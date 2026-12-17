@@ -59,6 +59,7 @@ extension AgentPanelModel {
         provider = choice
         handOver()
         selectionBox.value = settings.selection(for: choice, vault: vault.id)
+        rememberLastUsed()
         if let kind = choice.kind { Task { await settings.refreshKey(for: kind) } }
     }
 
@@ -78,6 +79,7 @@ extension AgentPanelModel {
             selectionBox.value = settings.selection(for: provider, vault: vault.id)
         }
         handOver()
+        rememberLastUsed()
     }
 
     /// The name of the chosen ACP agent as set in the settings.

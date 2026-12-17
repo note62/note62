@@ -47,23 +47,15 @@ struct PalettePanel<Content: View, Footer: View>: View {
                     .font(.title3)
                     .focused($focused)
                     .onSubmit(onSubmit)
-                    .onKeyPress(.upArrow) {
-                        onMove(-1)
-                        return .handled
-                    }
-                    .onKeyPress(.downArrow) {
-                        onMove(1)
-                        return .handled
-                    }
+                    .onKeyPress(.upArrow) { run(.up) }
+                    .onKeyPress(.downArrow) { run(.down) }
+                    // Plain Return goes through `onSubmit` of the field; only ⌘Return is handled here.
                     .onKeyPress(.return, phases: .down) { press in
-                        guard press.modifiers.contains(.command), let onSubmitAlternate else { return .ignored }
-                        onSubmitAlternate()
-                        return .handled
+                        press.modifiers.contains(.command) ? run(.commandReturn) : .ignored
                     }
-                    .onKeyPress(.escape) {
-                        onClose()
-                        return .handled
-                    }
+                    // Esc is also caught in the window (`PaletteKeyboardView`), for when the field has no focus yet.
+                    .onKeyPress(.escape) { run(.escape) }
+                    .background { PaletteKeyboardView(onEscape: onClose) }
                     .accessibilityLabel(Text(prompt))
             }
             .padding(.horizontal, 16)
@@ -84,6 +76,16 @@ struct PalettePanel<Content: View, Footer: View>: View {
         .shadow(color: .black.opacity(0.25), radius: 24, y: 8)
         .onAppear { focused = true }
         .onExitCommand(perform: onClose)
+    }
+
+    private func run(_ key: PaletteKeyboard.Key) -> KeyPress.Result {
+        switch PaletteKeyboard.action(for: key, hasAlternate: onSubmitAlternate != nil) {
+        case .move(let delta): onMove(delta)
+        case .submitAlternate: onSubmitAlternate?()
+        case .close: onClose()
+        case nil: return .ignored
+        }
+        return .handled
     }
 }
 
