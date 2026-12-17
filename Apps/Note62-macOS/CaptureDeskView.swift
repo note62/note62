@@ -31,7 +31,7 @@ struct CaptureDeskView: View {
             if case .ready(let note) = model.state, model.mode == .note {
                 StatusLine(
                     note: note, savedAt: model.savedAt, chrome: chrome, openInApp: openInApp,
-                    moveSelection: { Task { await moveSelection() } })
+                    moveSelection: { Task { await moveSelection() } }, isMoving: model.isMoving)
             }
         }
         .frame(width: 500, height: 400)
@@ -116,6 +116,7 @@ private struct StatusLine: View {
     let chrome: ChromePalette
     var openInApp: () -> Void
     var moveSelection: () -> Void
+    var isMoving: Bool
 
     var body: some View {
         let stats = CaptureDesk.stats(of: note.text)
@@ -136,6 +137,7 @@ private struct StatusLine: View {
                 AppIconView(.moveNote, size: 15)
             }
             .buttonStyle(.plain)
+            .disabled(isMoving)
             .help("Move Selection to New Note")
             .accessibilityLabel(Text("Move Selection to New Note"))
             if CaptureDesk.canShare(note.text) {

@@ -111,10 +111,16 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private func openCaptureInApp() {
         let session = deskSessionNow()
         let target = CaptureDesk.storedTarget()
+        // The note the desk shows: after midnight today's note is another one than the text typed here.
+        let shown = deskModel.shownPath
         popover?.close()
         guard let session else { return }
-        Task { openInDeskVault(await session.deskNotePath(for: target), in: session) }
+        Task { openInDeskVault(await shown ?? session.deskNotePath(for: target), in: session) }
     }
+
+    /// Whether the vault of the desk has daily notes on (the setting of the target is shown only then); without a
+    /// vault open it stays available.
+    var dailyNotesAvailable: Bool { deskSessionNow()?.dailyNotesEnabled ?? true }
 
     /// Shows `path` of the desk's vault in a window: the one that has the vault open, else the link opener opens the
     /// vault (as a `note62://` link does).

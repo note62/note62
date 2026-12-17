@@ -47,6 +47,32 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
         #expect(CaptureDesk.newNoteTitle(from: "  \n", fallback: "Untitled") == "Untitled")
     }
 
+    @Test func relativeLinksStillPointToTheSameFileAfterTheMove() {
+        let text = "[a](Plan.md) ![i](../img/a.png#x) [w](https://x.org/a) [h](#top) [r](/Abs.md) [[Wiki]] [o](../../out.md)"
+        let moved = CaptureDesk.rebasingRelativeLinks(in: text, from: "Journal/2026-12-17.md", to: "Inbox/New.md")
+        #expect(
+            moved
+                == "[a](../Journal/Plan.md) ![i](../img/a.png#x) [w](https://x.org/a) [h](#top) [r](/Abs.md) [[Wiki]] [o](../../out.md)"
+        )
+        // The same folder, and a note in the root: nothing or the plain path.
+        #expect(CaptureDesk.rebasingRelativeLinks(in: "[a](B.md)", from: "Inbox/X.md", to: "Inbox/Y.md") == "[a](B.md)")
+        #expect(CaptureDesk.rebasingRelativeLinks(in: "[a](B.md)", from: "X.md", to: "Inbox/Y.md") == "[a](../B.md)")
+        #expect(CaptureDesk.rebasingRelativeLinks(in: "[a](B.md)", from: "Inbox/X.md", to: "Y.md") == "[a](Inbox/B.md)")
+    }
+
+    @Test func theDeskShowsTheNoteItWasLoadedWith() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        session.now = { today }
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        #expect(model.shownPath == nil)
+        await model.load(from: session, target: .dailyNote)
+        // The clock moves on: the desk still shows the note of the day it was opened.
+        session.now = { today.addingTimeInterval(86_400) }
+        #expect(model.shownPath == "Journal/2026-12-11.md")
+    }
+
     @Test func whiteSpaceIsNotShared() {
         #expect(!CaptureDesk.canShare(" \n\t"))
         #expect(CaptureDesk.canShare("a"))

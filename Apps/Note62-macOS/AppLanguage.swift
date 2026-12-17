@@ -119,7 +119,7 @@ struct GeneralSettingsView: View {
                 Toggle("Show Icon in the Menu Bar", isOn: $menuBarIcon)
                 if menuBarIcon { ShortcutRecorder() }
                 // Daily notes can be off (the folder role "Journal" is unused): then the desk keeps Capture.md.
-                if menuBarIcon, NoteLinkOpener.shared.activeModel?.session?.dailyNotesEnabled ?? true {
+                if menuBarIcon, MenuBarController.shared.dailyNotesAvailable {
                     LabeledContent("Menu Bar Window Writes To") {
                         AppPopup(
                             options: [

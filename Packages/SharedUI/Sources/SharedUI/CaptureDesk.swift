@@ -39,6 +39,49 @@ public enum CaptureDesk {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// `text` written in the note `source` and moved to the note `destination`: the relative destinations of its
+    /// Markdown links and images (`[a](Plan.md)`, `![](../img/a.png)`) are written again so that they point to the
+    /// same file from the new folder. Links with a scheme, absolute paths, anchors and links that leave the vault
+    /// stay as they are.
+    public static func rebasingRelativeLinks(in text: String, from source: String, to destination: String) -> String {
+        let sourceFolder = VaultPath.parent(of: source)
+        let destinationFolder = VaultPath.parent(of: destination)
+        guard sourceFolder != destinationFolder, text.contains("](") else { return text }
+        let pattern = #"(!?\[[^\]\n]*\]\()([^)\s]+)((?:\s+"[^"\n]*")?\))"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
+        let nsText = text as NSString
+        var result = ""
+        var last = 0
+        for match in regex.matches(in: text, range: NSRange(location: 0, length: nsText.length)) {
+            result += nsText.substring(with: NSRange(location: last, length: match.range.location - last))
+            result += nsText.substring(with: match.range(at: 1))
+            result += rebased(nsText.substring(with: match.range(at: 2)), from: source, toFolder: destinationFolder)
+            result += nsText.substring(with: match.range(at: 3))
+            last = NSMaxRange(match.range)
+        }
+        result += nsText.substring(from: last)
+        return result
+    }
+
+    /// One destination of a link, see ``rebasingRelativeLinks(in:from:to:)``.
+    private static func rebased(_ target: String, from note: String, toFolder destinationFolder: String) -> String {
+        let split = target.firstIndex { $0 == "#" || $0 == "?" } ?? target.endIndex
+        let path = String(target[..<split])
+        let suffix = String(target[split...])
+        let scheme = path.firstIndex(of: ":").map { colon in !path[..<colon].contains("/") } ?? false
+        guard !path.isEmpty, !path.hasPrefix("/"), !scheme,
+            let absolute = VaultSession.relativePath(path, from: note)
+        else { return target }
+        let targetParts = absolute.split(separator: "/").map(String.init)
+        let folderParts = destinationFolder.split(separator: "/").map(String.init)
+        var common = 0
+        while common < folderParts.count, common < targetParts.count - 1, folderParts[common] == targetParts[common] {
+            common += 1
+        }
+        let up = Array(repeating: "..", count: folderParts.count - common)
+        return (up + targetParts[common...]).joined(separator: "/") + suffix
+    }
+
     /// What the status line of the desk counts.
     public struct Stats: Equatable, Sendable {
         public var lines: Int
