@@ -81,7 +81,7 @@ Vývoj řídí plugin [`agentic-dev`](https://github.com/jvaclavovic/agentic-dev
 | Časový limit lokálně | build 20 min, testy jednoho balíčku 15 min, lint 5 min |
 | CI workflow | `CI` (`.github/workflows/ci.yml`) |
 | Souběžní vývojáři | nejvýš 4 |
-| Souběžné CI běhy s macOS | nejvýš 2 (GitHub pouští nejvýš 5 souběžných macOS jobů na účet) |
+| Souběžné CI běhy s macOS | nejvýš 4 – jeden běh má jeden macOS job, GitHub Free pouští nejvýš 5 souběžných macOS jobů a jeden zůstává pro CI na `main`. PR CI se spouští samo při pushi, limit hlídá jen ruční běhy |
 | Strop velikosti PR | ~800 přidaných řádků, větší issue se rozdělí |
 | První review | nejvýš 2 kola oprav |
 | Codex | potvrzení do 5 min, výsledek do 20 min, nejvýš 3 kola s nálezy |
