@@ -15,8 +15,6 @@ import VaultKit
         let setup = try await base.setup([[.text("Never")]])
         defer { base.finish(setup) }
         await setup.settings.removeKey()
-        // The model of this device may be available on the machine that runs the test.
-        setup.settings.setAgent(AgentChoiceKey.device, enabled: false)
         #expect(!setup.panel.hasConfiguredAgent)
         #expect(setup.panel.availability == .noAgent)
         #expect(await setup.panel.restoreLastUsed() == false)
@@ -112,6 +110,46 @@ import VaultKit
         #expect(await second.panel.restoreLastUsed())
         #expect(second.panel.entries.isEmpty)
         #expect(second.panel.availability == .ready)
+    }
+
+    @Test func aConversationThatWasLeftIsNotRestored() async throws {
+        let first = try await base.setup([[.text("Answer.")]])
+        defer { base.finish(first) }
+        #expect(await base.ask(first, "Question"))
+        first.panel.newConversation()
+        first.panel.shutdown()
+
+        let second = try await base.setup([[.text("y")]], history: first.history, folder: first.folder)
+        defer {
+            second.panel.shutdown()
+            second.session.stop()
+        }
+        #expect(await second.panel.restoreLastUsed())
+        #expect(second.panel.entries.isEmpty)
+        // It is in the history, as before.
+        #expect(await base.listed(second).count == 1)
+    }
+
+    @Test func aLockedConversationWaitsForTheUnlockAndAgentGetsNothingOfIt() async throws {
+        let first = try await base.setup([[.text("It says \(secret).")]], lock: true)
+        defer { base.finish(first) }
+        #expect(await base.conversation(about: "Secret.md", first))
+        try await first.session.lockNote("Secret.md")
+        first.panel.shutdown()
+
+        let second = try await base.setup([[.text("y")]], history: first.history, folder: first.folder)
+        defer {
+            second.panel.shutdown()
+            second.session.stop()
+        }
+        #expect(second.session.locks.state == .locked)
+        #expect(await second.panel.restoreLastUsed())
+        #expect(second.panel.entries.isEmpty)
+        // Once the notes are unlocked the next start opens it, as the history does, and nothing is sent.
+        try await second.session.locks.unlock(password: "pw")
+        #expect(await second.panel.restoreLastUsed())
+        #expect(second.panel.entries.last?.kind == .notice(.freshAgentContext))
+        #expect(second.provider.requests.isEmpty)
     }
 
     @Test func theNoteOfLastUsedHoldsNoText() async throws {

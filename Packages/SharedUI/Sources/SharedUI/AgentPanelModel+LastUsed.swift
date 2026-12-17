@@ -17,27 +17,42 @@ struct LastUsedState: Codable, Equatable, Sendable {
 
 extension AgentPanelModel {
     /// Whether anything is set up that the panel can talk to: a provider of the direct API with a key (or one that
-    /// needs none), the model of the device, or an ACP agent. Without any, the panel asks to set one up instead of
-    /// asking for the key of a provider the person never chose.
+    /// needs none), an ACP agent, or the model of the device when the settings chose it as the default (it is on in
+    /// every vault that existed before, so on its own it does not mean the person set an agent up). Without any, the
+    /// panel asks to set one up instead of asking for the key of a provider the person never chose.
     public var hasConfiguredAgent: Bool {
-        !providerChoices.isEmpty || !acpChoices.isEmpty || !remoteChoices.isEmpty
+        let device = providerChoices.contains(.appleOnDevice) && effective.provider == .appleOnDevice
+        return providerChoices.contains { $0 != .appleOnDevice } || device || !acpChoices.isEmpty
+            || !remoteChoices.isEmpty
     }
 
     /// Opens the panel as it was left: with the agent used last and its last conversation, when something is set up.
     /// Nothing is sent and no agent is started (the connection is made with the first message). Returns whether the
-    /// panel has an agent to open on; the caller shows the tab of the agent then.
+    /// panel was opened on an agent; the caller shows the tab of the agent then.
     @discardableResult
     public func restoreLastUsed() async -> Bool {
         guard !isShutDown, hasConfiguredAgent else { return false }
         // The person was faster than the start: what they began stays.
-        guard entries.isEmpty, conversation == nil, viewed == nil else { return true }
+        guard entries.isEmpty, conversation == nil, viewed == nil else { return false }
         let last = await readLastUsed()
+        // The person was faster while the file was read.
+        guard !isShutDown, entries.isEmpty, conversation == nil, viewed == nil else { return false }
+        isRestoringLastUsed = true
+        defer { isRestoringLastUsed = false }
         chooseAgent(last?.agent)
-        if let id = last?.conversation, openConversation(id) == .opened, recipientGone || viewingOnly {
+        guard let id = last?.conversation else { return true }
+        switch openConversation(id) {
+        case .opened where recipientGone || viewingOnly:
             // The agent of that conversation is gone or the folders changed since: the panel starts empty with an agent
             // that can be used, and the conversation stays in the history.
             resetConversation(notice: nil)
             chooseAgent(last?.agent)
+        case .opened:
+            isRestoringLastUsed = false
+            rememberLastUsed()
+        case .needsUnlock, .unavailable:
+            // The file keeps pointing to it: it opens at the next start, when the notes are unlocked.
+            break
         }
         return true
     }
@@ -46,8 +61,8 @@ extension AgentPanelModel {
 
     /// Keeps the agent (and the open conversation) for the next start of the vault.
     func rememberLastUsed() {
-        guard let store = historyStore, !isShutDown, !recipientGone else { return }
-        let state = LastUsedState(agent: storedAgent, conversation: (conversation ?? viewed)?.id)
+        guard let store = historyStore, !isShutDown, !recipientGone, !isRestoringLastUsed else { return }
+        let state = LastUsedState(agent: storedAgent, conversation: conversation?.id)
         guard let data = try? JSONEncoder().encode(state) else { return }
         let directory = store.directory
         historyQueue.async {

@@ -105,9 +105,12 @@ public final class AgentPanelModel {
     @ObservationIgnored var conversation: ConversationState? {
         didSet {
             shownIDs.update(open: conversation?.id)
-            if conversation != nil { rememberLastUsed() }
+            // A new conversation that was begun is the last one; one that was left (plus, deleted) leaves none.
+            rememberLastUsed()
         }
     }
+    /// The start of the panel switches agents and opens a conversation: what it keeps is written once it is done.
+    @ObservationIgnored var isRestoringLastUsed = false
     /// A conversation of the history that is shown but not continued (the excluded folders changed since it was saved):
     /// the next message starts a new conversation.
     @ObservationIgnored var viewingOnly = false
