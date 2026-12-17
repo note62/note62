@@ -33,18 +33,18 @@
         }
       }
     },
-    "%lld files over the size limit were left out. They are only at the old place.": {
+    "%lld files over the size limit were left out. They are only at the old place: do not delete the old data before you have saved them.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Souborů nad limit velikosti vynecháno: %lld. Jsou jen na původním místě."
+            "value": "Souborů nad limit velikosti vynecháno: %lld. Jsou jen na původním místě: nemažte stará data, dokud si je neuložíte."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld files over the size limit were left out. They are only at the old place."
+            "value": "%lld files over the size limit were left out. They are only at the old place: do not delete the old data before you have saved them."
           }
         }
       }

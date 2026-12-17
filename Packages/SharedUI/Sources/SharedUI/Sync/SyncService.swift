@@ -125,6 +125,8 @@ public final class SyncService {
     /// Lock metadata files (state, keys, journal) the last run could not transfer: the notes sync without them, but
     /// this Mac may hold stale or missing lock state.
     public internal(set) var lockMetadataFailures: [String] = []
+    /// Files the last run left out because they are over the size limit, on this Mac or only on the server.
+    public internal(set) var skippedFiles: [String] = []
     /// A conversion that was going on when the app ended: something may be left at its new place (`SyncConversion.swift`).
     public internal(set) var interruptedConversion: InterruptedConversion?
 
@@ -387,6 +389,7 @@ public final class SyncService {
             failedFiles = report.failed
             deferredFiles = report.deferred + report.lockDeferred
             lockMetadataFailures = report.lockJournalFailures.map(\.path)
+            skippedFiles = report.skipped
             collisions = report.collisions
             listingIssues = report.listingIssues
             lastRun = clock()
@@ -548,6 +551,7 @@ public final class SyncService {
         failedFiles = []
         deferredFiles = []
         lockMetadataFailures = []
+        skippedFiles = []
         collisions = []
         listingIssues = []
         consecutiveFailures = 0

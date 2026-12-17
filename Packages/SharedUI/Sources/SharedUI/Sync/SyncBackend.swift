@@ -485,6 +485,8 @@ public struct MemorySyncBackend: SyncBackend {
     public var notifier: ChangeNotifier?
     /// What the adapter says its listings left out (a test of what the popover shows).
     public var listingIssues: [ListingIssue] = []
+    /// The size limit of the files of the engine (a test makes it small).
+    public var maximumFileSize: Int64 = SyncOptions(deviceName: "").maximumFileSize
     /// What the probe was given as headers, the last time (a test looks at it).
     let probedHeaders = RecordedHeaders()
 
@@ -556,7 +558,8 @@ public struct MemorySyncBackend: SyncBackend {
         let key = "\(target.kind.rawValue)\n\(principal)"
         let outcome = try await VaultConversion.transfer(
             local: VaultLocalStore(vault: vault), destination: destination,
-            options: SyncOptions(deviceName: deviceName), storage: staging, progress: progress)
+            options: SyncOptions(deviceName: deviceName, maximumFileSize: maximumFileSize), storage: staging,
+            progress: progress)
         return ConvertedVault(outcome: outcome, adopt: { [states] in states.set(staging, for: key) }, discard: {})
     }
 
@@ -565,7 +568,7 @@ public struct MemorySyncBackend: SyncBackend {
         preparation: AdapterPreparation
     ) async throws -> SyncEngine {
         let adapter = try await preparation.prepare(try await makeAdapter(account: account, vault: vault))
-        var options = SyncOptions(deviceName: deviceName)
+        var options = SyncOptions(deviceName: deviceName, maximumFileSize: maximumFileSize)
         options.allowMassRemoteDeletion = allowMassDeletion
         options.allowMassLocalDeletion = allowMassDeletion
         return SyncEngine(

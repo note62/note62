@@ -237,11 +237,18 @@ struct SyncConversionSheet: View {
             } icon: {
                 AppIconView(.alert).foregroundStyle(.orange)
             }
-            if !result.skipped.isEmpty {
+            if !result.notTransferred.isEmpty {
                 Label {
-                    Text(
-                        "\(result.skipped.count) files over the size limit were left out. They are only at the old place."
-                    )
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(
+                            // swiftlint:disable:next line_length
+                            "\(result.notTransferred.count) files over the size limit were left out. They are only at the old place: do not delete the old data before you have saved them."
+                        )
+                        ForEach(result.notTransferred.prefix(5), id: \.path) { file in
+                            Text(verbatim: file.path).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
+                    }
                 } icon: {
                     AppIconView(.alert).foregroundStyle(.orange)
                 }

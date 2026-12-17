@@ -107,6 +107,31 @@ public enum SyncConversionProblem: Error, Equatable, Sendable {
     case connection(SyncFailure)
 }
 
+/// A file the conversion did not carry to the new place, and why.
+public struct NotTransferred: Sendable, Equatable, Hashable {
+    public enum Reason: Sendable, Equatable, Hashable {
+        /// Over the size limit of the synchronization, on this Mac or only on the old server (then it was never
+        /// downloaded here, and the new place cannot get it).
+        case overSizeLimit
+    }
+
+    public var path: String
+    public var reason: Reason
+
+    public init(path: String, reason: Reason) {
+        self.path = path
+        self.reason = reason
+    }
+
+    /// The lists of the phases as one: every path once, in order of the phases.
+    static func merged(sourceRun: [String], upload: [String]) -> [NotTransferred] {
+        var seen = Set<String>()
+        return (sourceRun + upload).compactMap { path in
+            seen.insert(path).inserted ? NotTransferred(path: path, reason: .overSizeLimit) : nil
+        }
+    }
+}
+
 /// A conversion that failed: why, and how many objects could not be removed from the new place again (the user is told
 /// to delete them). The old place and the account are as they were.
 public struct SyncConversionError: Error, Equatable, Sendable {
@@ -118,8 +143,10 @@ public struct SyncConversionError: Error, Equatable, Sendable {
 public struct ConversionResult: Sendable, Equatable {
     public var direction: EncryptionConversion
     public var fileCount: Int
-    /// Files over the size limit, which stay at the old place only.
-    public var skipped: [String]
+    /// Everything that was not carried to the new place, from every phase (the synchronization before the conversion, the
+    /// local scan, the upload), one entry per path with the reason. Not empty means the old place holds something the new
+    /// one does not, which the user must know before deleting the old data.
+    public var notTransferred: [NotTransferred]
     /// The place the vault was synchronized with before: its data are still there, unchanged, for the user to delete.
     public var previousPlace: SyncAccount
     /// Decrypting: the key could not be removed from the Keychain (or the shared copy from iCloud Keychain).
@@ -322,6 +349,9 @@ extension SyncService {
             try Task.checkCancellation()
             conversion = SyncConversionProgress(phase: .switching)
             let previous = account
+            // What the synchronization before the conversion left out is read now: switching the account clears it.
+            let notTransferred = NotTransferred.merged(
+                sourceRun: skippedFiles, upload: uploaded?.outcome.skipped ?? [])
             try await switchAccount(to: prepared, previous: previous)
             uploaded?.adopt()
             // The account is switched: nothing is interrupted any more, whatever happens next.
@@ -330,7 +360,7 @@ extension SyncService {
             if prepared.direction == .decrypt { keysRemoved = await forgetKeysOfLeftVault(prepared) }
             return ConversionResult(
                 direction: prepared.direction, fileCount: uploaded?.outcome.fileCount ?? 0,
-                skipped: uploaded?.outcome.skipped ?? [], previousPlace: previous, keyRemovalFailed: !keysRemoved)
+                notTransferred: notTransferred, previousPlace: previous, keyRemovalFailed: !keysRemoved)
         } catch {
             // Only what this conversion wrote goes: when the new place turned out not to be empty (another Mac was
             // first), nothing was written and whatever is there stays.

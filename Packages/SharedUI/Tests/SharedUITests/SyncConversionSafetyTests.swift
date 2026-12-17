@@ -283,6 +283,52 @@ import VaultKit
         #expect(dav(new).sharesPlace(with: dav(old)) == same)
     }
 
+    /// A Mac with a small size limit, whose server holds `remoteOnly` (never downloaded here) and whose vault holds `local`.
+    private func limitedMac(
+        old: InMemoryRemoteServer, new: InMemoryRemoteServer, remoteOnly: [String], local: [String]
+    ) async throws -> EncryptionClient {
+        for path in remoteOnly { await old.put(path, Data(count: 2000)) }
+        let mac = try EncryptionClient(server: old, files: ["Small.md": "# Small\n"], maximumFileSize: 1000)
+        for path in local { try mac.folder.writeBytes(path, [UInt8](repeating: 1, count: 2000)) }
+        mac.backend.place(new, at: base.newAddress)
+        mac.service.start()
+        await mac.begin()
+        await mac.model.setEnabled(true)
+        await mac.service.syncNow()
+        return mac
+    }
+
+    @Test func aFileOverTheLimitThatIsOnlyOnTheOldServerIsReportedAsNotTransferred() async throws {
+        let old = InMemoryRemoteServer()
+        let new = InMemoryRemoteServer()
+        let mac = try await limitedMac(old: old, new: new, remoteOnly: ["Remote.bin"], local: [])
+        #expect(mac.service.skippedFiles == ["Remote.bin"])
+        let prepared = try await mac.service.prepareConversion(
+            .encrypt, to: base.newTarget(), password: testVaultPassword, acknowledged: true)
+
+        let result = try await mac.service.runConversion(prepared)
+
+        #expect(result.notTransferred == [NotTransferred(path: "Remote.bin", reason: .overSizeLimit)])
+        #expect(await old.data("Remote.bin") != nil)
+    }
+
+    @Test func everyPhaseTheConversionLeavesOutFilesInIsInTheResultOncePerPath() async throws {
+        let old = InMemoryRemoteServer()
+        let new = InMemoryRemoteServer()
+        // Over the limit only on the server, only here, and in both places (the same file once).
+        await old.put("Both.bin", Data(count: 2000))
+        let mac = try await limitedMac(
+            old: old, new: new, remoteOnly: ["Remote.bin"], local: ["Local.bin", "Both.bin"])
+        let prepared = try await mac.service.prepareConversion(
+            .encrypt, to: base.newTarget(), password: testVaultPassword, acknowledged: true)
+
+        let result = try await mac.service.runConversion(prepared)
+
+        #expect(result.notTransferred.map(\.path).sorted() == ["Both.bin", "Local.bin", "Remote.bin"])
+        #expect(Set(result.notTransferred.map(\.path)).count == result.notTransferred.count)
+        #expect(result.fileCount == 1)  // only the small note was carried
+    }
+
     // MARK: A conversion that the app did not survive
 
     @Test func anInterruptedConversionIsToldAtTheNextStartAndTheNoticeGoesWhenItEndsWell() async throws {
