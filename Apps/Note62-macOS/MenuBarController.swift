@@ -115,7 +115,10 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         let shown = deskModel.shownPath
         popover?.close()
         guard let session else { return }
-        Task { openInDeskVault(await shown ?? session.deskNotePath(for: target), in: session) }
+        Task {
+            let path = if let shown { shown } else { await session.deskNotePath(for: target) }
+            openInDeskVault(path, in: session)
+        }
     }
 
     /// Whether the vault of the desk has daily notes on (the setting of the target is shown only then); without a

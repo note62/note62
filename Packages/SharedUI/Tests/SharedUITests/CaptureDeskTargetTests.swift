@@ -48,7 +48,8 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
     }
 
     @Test func relativeLinksStillPointToTheSameFileAfterTheMove() {
-        let text = "[a](Plan.md) ![i](../img/a.png#x) [w](https://x.org/a) [h](#top) [r](/Abs.md) [[Wiki]] [o](../../out.md)"
+        let text =
+            "[a](Plan.md) ![i](../img/a.png#x) [w](https://x.org/a) [h](#top) [r](/Abs.md) [[Wiki]] [o](../../out.md)"
         let moved = CaptureDesk.rebasingRelativeLinks(in: text, from: "Journal/2026-12-17.md", to: "Inbox/New.md")
         #expect(
             moved
