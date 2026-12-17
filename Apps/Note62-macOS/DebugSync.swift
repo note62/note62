@@ -46,7 +46,7 @@ enum DebugSync {
     /// Opens the Settings window on the Synchronization tab.
     static func openSettingsIfRequested() {
         guard mode == "settings" else { return }
-        UserDefaults.standard.set(SettingsTab.sync, forKey: SettingsTab.storageKey)
+        UserDefaults.standard.set(SettingsSection.sync.rawValue, forKey: SettingsSection.storageKey)
         Task {
             try? await Task.sleep(for: .seconds(2))
             NSApp.activate()

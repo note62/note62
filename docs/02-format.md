@@ -62,9 +62,57 @@ aliases: [Note 62]
 
 > [!tip]- Sbalený callout
 > Obsah se rozbalí kliknutím.
+
+> [!Něco]{.red.home}- Vlastní název, barva, ikona a nadpis
+> Text.
 ```
 
-Typy: `note`, `info`, `tip`, `success`, `question`, `warning`, `danger`, `bug`, `example`, `quote`, plus aliasy (`hint` → `tip`, `error` → `danger` …). `-` = výchozí sbalený, `+` = výchozí rozbalený.
+Zápis je `[!název]{…}`, pak volitelné `+` / `-` a volitelný nadpis, v tomto pořadí. Za `]` (nebo za `}`) musí být mezera nebo konec řádku.
+
+- **Název** je libovolný text bez `]` a bez odřádkování (mezery, diakritika). Vestavěné typy a aliasy se poznají bez ohledu na velikost písmen. Jiný název je callout **s vlastním názvem**: výchozí barva jako `note`, bez ikony, nadpis je název, jak je napsaný. Vlastní typy platné pro celý vault neexistují, vše se píše v textu poznámky.
+- **`{…}` hned za `]`** nese třídy oddělené tečkou (`{.red.home}`), přijme se i zápis s mezerou (`{.red .home}`). Na pořadí nezáleží, platí nejvýš jedna barva a jedna ikona (první z každé). Neznámá třída se ignoruje a `{…}` se nikdy nezobrazí.
+  - **Barva** je název z palety štítků: `gray`, `blue`, `green`, `yellow`, `orange`, `red`, `purple`. Bez barvy v `{…}` platí výchozí barva typu.
+  - **Ikona** je název ikony Lucide z pevné sady (níže). Bez `{…}` má vestavěný typ svou výchozí ikonu; **s `{…}` je ikona jen ta, kterou závorka uvádí**: `{}` a `{.blue}` jsou bez ikony, `{.home}` má ikonu home.
+- `-` = výchozí sbalený, `+` = výchozí rozbalený.
+
+| Zápis | Výsledek |
+| --- | --- |
+| `[!tip]` | zelený, výchozí ikona tipu |
+| `[!tip]{}` | zelený, bez ikony |
+| `[!tip]{.blue}` | modrý, bez ikony |
+| `[!tip]{.home}` | zelený, ikona home |
+| `[!tip]{.blue.home}` | modrý, ikona home |
+| `[!Něco]{.red.home}` | vlastní název „Něco“, červený, ikona home |
+| `[!Něco]{.red.home}- Nadpis` | totéž, sbalený a s vlastním nadpisem |
+
+### Vestavěné typy
+
+| Typ | Barva | Ikona | Název bez nadpisu |
+| --- | --- | --- | --- |
+| `note` | `blue` | `pencil` | Poznámka |
+| `info` | `blue` | `info` | Informace |
+| `tip` | `green` | `lightbulb` | Tip |
+| `success` | `green` | `circle-check` | Hotovo |
+| `question` | `yellow` | `circle-help` | Otázka |
+| `warning` | `orange` | `triangle-alert` | Pozor |
+| `danger` | `red` | `zap` | Nebezpečí |
+| `bug` | `red` | `bug` | Chyba |
+| `example` | `purple` | `list` | Příklad |
+| `quote` | `gray` | `quote` | Citát |
+| `you` | `blue` | `user` | Ty |
+| `agent` | `purple` | `bot` | Agent |
+
+`you` a `agent` slouží k uložení konverzace s agentem do poznámky: střídající se callouty, co napsal uživatel a co odpověděl agent. Ukládání z panelu agenta je samostatná funkce, tady jsou jen typy. Aliasy (viz „Hraniční případy“) mají barvu a ikonu svého typu.
+
+### Ikony calloutů
+
+Pevná sada ikon [Lucide](https://lucide.dev) (verze v `Packages/IconKit/LUCIDE_VERSION`), názvy v zápisu jsou názvy Lucide: `home`, `user`, `users`, `bot`, `star`, `heart`, `flag`, `bookmark`, `calendar`, `clock`, `lightbulb`, `flame`, `zap`, `check`, `x`, `triangle-alert`, `circle-alert`, `info`, `circle-help`, `book`, `code`, `link`, `map-pin`, `mail`, `phone`, `camera`, `music`, `banknote`, `shopping-cart`, `gift`, `lock`, `key`, `bug`, `rocket`, `target`, `trophy`, `coffee`, `pencil`, `list`, `quote`, `circle-check`, `circle-x`, `octagon-x`, `shield`, `thumbs-up`, `thumbs-down`, `eye`, `search`, `settings`, `wrench`, `tag`, `pin`, `bell`, `globe`, `message-square`, `brain`, `sparkles`, `clipboard`, `file-text`, `folder`, `graduation-cap`, `hourglass`, `party-popper`, `flask-conical`, `scale`, `puzzle`, `compass`, `database`, `terminal`, `wallet`.
+
+Seznam je jeden, v `CalloutVocabulary` (`MarkdownKit`); ikony pro náhled (`Web/src/plugins/callout-icons.js`) vznikají z téže verze Lucide skriptem `scripts/import-lucide.py`, který hlídá `--check` i testy (obě sady musí být shodné).
+
+### Kompatibilita
+
+Obsidian `{…}` nezná (v nadpisu ukáže text `{.red}`), název s mezerou nepozná jako callout a `[!you]` / `[!agent]` vykreslí jako neznámý typ. Stejně jako u štítků je to přijatelné.
 
 ## Badge
 
@@ -130,8 +178,8 @@ Strom vaultu, sledování, index i synchronizace vynechávají `.note62/` v koř
 | Holé adresy | odkaz je jen `http://`, `https://`, `ftp://` (v libovolné velikosti písmen), `www.`, `mailto:` a e-mail, jako v náhledu; jiná schémata (`file://`, `ws://`) jsou text |
 | Setext nadpis | text nadpisu jsou všechny řádky odstavce nad podtržením spojené mezerou (`a⏎b⏎---` je nadpis „a b“); osnova i kotva v náhledu vychází ze stejného textu |
 | `${toc}` mimo samostatný řádek | obyčejný text |
-| Callout neznámého typu | vykreslí se jako `note`, typ se zobrazí v nadpisu |
-| Aliasy calloutů | `abstract`, `summary`, `tldr`, `todo` → `info`; `hint` → `tip`; `check`, `done` → `success`; `help`, `faq` → `question`; `caution`, `attention` → `warning`; `error`, `fail`, `failure`, `missing` → `danger`; `cite` → `quote` |
+| Callout s vlastním názvem | libovolný text v `[!…]` bez `]` (i s mezerami a diakritikou), vykreslí se s barvou `note`, bez ikony a s názvem jako nadpisem (jak je napsaný). `[!]` a `[! ]` (název prázdný po ořezu bílých znaků jako `String.prototype.trim` v náhledu: i nezlomitelná mezera, `U+FEFF`; `U+0085` mezera není) a značka bez mezery za `]` či `}` (`[!tip]x`) callout nejsou |
+| Aliasy calloutů | (bez ohledu na velikost písmen) `abstract`, `summary`, `tldr`, `todo` → `info`; `hint` → `tip`; `check`, `done` → `success`; `help`, `faq` → `question`; `caution`, `attention` → `warning`; `error`, `fail`, `failure`, `missing` → `danger`; `cite` → `quote` |
 | Odkazy, tagy, úkoly v kódu a v komentáři `%% %%` | nejsou to odkazy, tagy ani úkoly (neindexují se) |
 | Rozměr a stránka u embedu | `![[a.png\|300]]` je šířka v px, `![[a.png\|300x200]]` šířka a výška; rozměr je poslední část za `\|`, text před ním je alt (`![[a.png\|popis\|300]]`). Rozměr platí jen u obrázků a PDF (podle přípony cíle); u poznámky, zvuku, videa a u běžného odkazu (`[[A\|300]]`) je to text. `#page=N` (N ≥ 1, i `#page=2&zoom=50`) je stránka jen u cíle s příponou `.pdf` (i v `[text](a.pdf#page=2)`); u poznámky (`[[Poznámka#page=3]]`) je to název nadpisu |
 | Neplatný frontmatter | frontmatter je jen na úplném začátku (za volitelným BOM), uzavřený `---` nebo `...` bez odsazení; neuzavřený je obyčejný text. Neplatný YAML (včetně opakovaného klíče, tabulátoru a jiného než slovníku) = chyba s řádkem a sloupcem, poznámka se zobrazí a indexuje s prázdnými vlastnostmi, tělo se zpracuje normálně. Hodnoty jsou typované (text, číslo, ano/ne, datum, seznam, slovník); klíč je text tak, jak je zapsaný |

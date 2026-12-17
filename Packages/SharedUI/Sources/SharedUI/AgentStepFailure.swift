@@ -46,6 +46,53 @@ public enum AgentStepFailure: String, Equatable, Sendable, Codable {
         return joined.isEmpty ? nil : String(joined.prefix(2000))
     }
 
+    /// The most characters of an error text that the panel keeps.
+    static let errorTextLimit = 300
+
+    /// What the agent said about the error: the `error`, `message` and `stderr` of `rawOutput`. The text of `content` and
+    /// a plain text `rawOutput` only when `includesResult` (the result of the call may be shown at all): for a command,
+    /// a search or a listing they are what it printed (an ACP agent puts the whole output of a failed command there),
+    /// which may hold lines of notes the agent may not see, and that is never shown.
+    /// Lines that are only the fence of a code block (` ```console `, `~~~`) are dropped; the result is one line (not
+    /// shortened yet).
+    static func errorText(content: [ACPToolContent]?, rawOutput: JSONValue?, includesResult: Bool) -> String? {
+        errorTexts(content: content, rawOutput: rawOutput, includesResult: includesResult).text
+    }
+
+    /// The same, and whether the text holds something from the result (the content or a plain text `rawOutput`), not
+    /// only the structured fields: only a text that is purely structured survives the call turning into a command.
+    /// The text is not cut here: it is checked whole before it is shortened.
+    static func errorTexts(
+        content: [ACPToolContent]?, rawOutput: JSONValue?, includesResult: Bool
+    ) -> (text: String?, usesResult: Bool) {
+        var parts: [String] = []
+        var usesResult = false
+        if includesResult {
+            for item in content ?? [] {
+                if case .text(let text) = item {
+                    parts.append(text)
+                    usesResult = true
+                }
+            }
+        }
+        if let text = rawOutput?.stringValue {
+            if includesResult {
+                parts.append(text)
+                usesResult = true
+            }
+        } else if let fields = rawOutput?.objectValue {
+            for key in ["error", "message", "stderr"] {
+                if let text = fields[key]?.stringValue { parts.append(text) }
+            }
+        }
+        let lines = parts.joined(separator: "\n")
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && $0.range(of: #"^(`{3,}|~{3,})\s*[^\s`]*$"#, options: .regularExpression) == nil }
+        let joined = lines.joined(separator: " ")
+        return (joined.isEmpty ? nil : joined, usesResult)
+    }
+
     /// The exit code a shell tool reported in `rawOutput` (`exit_code`, `exitCode`), when it did.
     static func exitCode(of output: JSONValue?) -> Int? {
         guard let fields = output?.objectValue else { return nil }

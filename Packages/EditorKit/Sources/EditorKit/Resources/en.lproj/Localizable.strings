@@ -26,6 +26,7 @@
 "badge.orange" = "Orange";
 "badge.red" = "Red";
 "badge.purple" = "Purple";
+"callout.noIcon" = "No icon";
 "badge.remove" = "Remove badge";
 "accessory.tag" = "Insert tag";
 "accessory.date" = "Insert date";
@@ -52,6 +53,15 @@
 "slash.callout-note" = "Callout: note";
 "slash.callout-tip" = "Callout: tip";
 "slash.callout-warning" = "Callout: warning";
+"slash.callout-info" = "Callout: info";
+"slash.callout-success" = "Callout: success";
+"slash.callout-question" = "Callout: question";
+"slash.callout-bug" = "Callout: bug";
+"slash.callout-example" = "Callout: example";
+"slash.callout-quote" = "Callout: quote";
+"slash.callout-you" = "Callout: you";
+"slash.callout-agent" = "Callout: agent";
+"slash.callout-custom" = "Callout: custom name…";
 "slash.callout-danger" = "Callout: danger";
 "slash.table" = "Table";
 "slash.code" = "Code block";

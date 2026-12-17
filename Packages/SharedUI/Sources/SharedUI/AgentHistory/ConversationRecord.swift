@@ -137,10 +137,17 @@ struct StoredToolCall: Codable, Equatable, Sendable {
     /// Why the call failed (the category only) and the exit code of a command; absent in older records.
     var failure: AgentStepFailure?
     var exitCode: Int?
+    /// What the agent said about the error (shortened, only when it could be shown) and whether it was left out; both
+    /// absent in older records.
+    var errorText: String?
+    var errorWithheld: Bool?
+    /// The agent sent a command; absent in older records.
+    var sentCommand: Bool?
 
     init(
         id: String, kind: AgentToolCard.Kind, status: AgentToolCard.Status, step: AgentStep?, input: String?,
-        detail: String?, paths: [String], failure: AgentStepFailure? = nil, exitCode: Int? = nil
+        detail: String?, paths: [String], failure: AgentStepFailure? = nil, exitCode: Int? = nil,
+        errorText: String? = nil, errorWithheld: Bool? = nil, sentCommand: Bool? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -151,6 +158,9 @@ struct StoredToolCall: Codable, Equatable, Sendable {
         self.paths = paths
         self.failure = failure
         self.exitCode = exitCode
+        self.errorText = errorText
+        self.errorWithheld = errorWithheld
+        self.sentCommand = sentCommand
     }
 }
 
@@ -208,7 +218,11 @@ extension StoredEntry {
                     input: (step?.showsInput ?? false) ? card.input : nil,
                     detail: (step?.showsOutput ?? false) ? card.detail : nil,
                     paths: (step?.isProtected ?? false) ? [] : card.paths,
-                    failure: card.status == .failed ? card.failure : nil, exitCode: card.exitCode))
+                    failure: card.status == .failed ? card.failure : nil, exitCode: card.exitCode,
+                    // The text of the error is kept like the command: only of a call that is open.
+                    errorText: card.status == .failed && (step?.showsInput ?? false) ? card.errorText : nil,
+                    errorWithheld: card.status == .failed && card.isErrorRecorded ? card.errorWithheld : nil,
+                    sentCommand: card.sentCommand))
         case .externalChanges(let paths, let rescan):
             self = .externalChanges(paths: paths, rescan: rescan)
         case .failure, .remoteConflicts, .agentNote:
@@ -331,6 +345,10 @@ extension AgentChatEntry.Kind {
             card.input = call.input
             card.failure = call.failure
             card.exitCode = call.exitCode
+            card.errorText = call.errorText
+            card.sentCommand = call.sentCommand ?? false
+            card.errorWithheld = call.errorWithheld ?? false
+            card.isErrorRecorded = call.errorWithheld != nil || call.status != .failed
             return RestoredEntry(kind: .toolCall(card))
         case .externalChanges(let paths, let rescan):
             return RestoredEntry(kind: .externalChanges(paths: paths, rescan: rescan))

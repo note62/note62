@@ -393,12 +393,15 @@ private func autolinkEnd(_ s: Scalars, _ open: Int, _ hi: Int) -> Int? {
     return j < hi && s[j] == ">" ? j + 1 : nil
 }
 
-/// Positions of `%%` outside inline code in `s`.
-func commentMarkers(_ s: Scalars) -> [Int] {
+/// Positions of `%%` outside inline code in `s`. The text in `skipped` is not scanned at all: the marker of a callout,
+/// `[!name]{.red}`, is no text (a `%%` or a backtick in its braces is nothing, the preview drops them).
+func commentMarkers(_ s: Scalars, skipping skipped: Range<Int>? = nil) -> [Int] {
     var result: [Int] = []
     var i = 0
     while i < s.count {
-        if s[i] == "`" {
+        if let skipped, i == skipped.lowerBound {
+            i = skipped.upperBound
+        } else if s[i] == "`" {
             i = codeSpanEnd(s, i, s.count) ?? i + backtickRun(s, i, s.count)
         } else if s[i] == "%", i + 1 < s.count, s[i + 1] == "%" {
             result.append(i)
@@ -408,6 +411,30 @@ func commentMarkers(_ s: Scalars) -> [Int] {
         }
     }
     return result
+}
+
+/// End of the marker `[!name]{…}` and its fold sign that starts at `start`, when the line is the first line of a
+/// callout (the caller knows that a quote opens just before): a name that is not empty after trimming (white space as
+/// `String.prototype.trim` knows it), optional braces without braces inside, an optional `+` or `-`, then a space or
+/// the line end. The same rule as `LineScanner.calloutEnd` in `MarkdownKit` (this package does not depend on it).
+func calloutMarkerEnd(_ s: Scalars, from start: Int) -> Int? {
+    guard start + 3 < s.count, s[start] == "[", s[start + 1] == "!" else { return nil }
+    var i = start + 2
+    var hasName = false
+    while i < s.count, s[i] != "]" {
+        if !(s[i].properties.isWhitespace && s[i] != "\u{85}") && s[i] != "\u{FEFF}" { hasName = true }
+        i += 1
+    }
+    guard hasName, i < s.count else { return nil }
+    i += 1
+    if i < s.count, s[i] == "{" {
+        var close = i + 1
+        while close < s.count, s[close] != "}", s[close] != "{" { close += 1 }
+        guard close < s.count, s[close] == "}" else { return nil }
+        i = close + 1
+    }
+    if i < s.count, s[i] == "+" || s[i] == "-" { i += 1 }
+    return i == s.count || isSpace(s[i]) ? i : nil
 }
 
 // swiftlint:enable identifier_name

@@ -35,7 +35,7 @@ Soubor `.mermaid`, `.mmd`, `.puml` nebo `.plantuml` ([05](05-prilohy.md)) se ote
 | `@2026-12-11 09:30` | chip (modrý text na světle modrém pozadí), po termínu červený (i dnes, když čas termínu už nastal), dnes oranžový |
 | `!`, `!!`, `!!!` | oranžová až červená |
 | `- [ ]`, `- [@]`, `- [x]`, `- [-]`, `- [~]` | značka zůstává viditelným textem: `[ ]` a `[~]` šedě tlumeně, `[@]` modře tučně, `[x]` a `[-]` šedě přeškrtnutě, text hotového a zrušeného úkolu stejně; klikací čtverečky jsou jen v [náhledu](04-nahled.md) |
-| callout `> [!warning]` | značka `[!warning]` a `>` v akcentové barvě, text běžný |
+| callout `> [!warning]` | značka `[!název]{…}` (i s `+` / `-`) a `>` v akcentové barvě (barva z `{…}` se v editoru nepoužije), text běžný |
 | kód | monospace, blok bez pozadí; inline kód s jemným pozadím |
 | frontmatter | bez pozadí, šedé hodnoty, klíče fialově |
 | `%% komentář %%` | šedě kurzívou |
@@ -110,9 +110,13 @@ Příkazy jsou ve skupinách, mezi kterými seznam kreslí tenkou čáru (bez na
 
 1. **Nadpisy** (jen když před `/` na řádku nic není): Nadpis 1 až 3.
 2. **Seznamy:** Úkol, Seznam, Číslovaný seznam.
-3. **Bloky:** Citace, Callout (poznámka, tip, varování, nebezpečí), Tabulka (2 sloupce, kurzor v hlavičce), Kódový blok, Diagram Mermaid, Diagram PlantUML (vloží blok ` ```plantuml ` s `@startuml` / `@enduml` a kurzorem mezi nimi; klíčová slova `uml`, `diagram`, `graf`), Matematika, Oddělovač, `${toc}`.
+3. **Bloky:** Citace, Callout (všechny vestavěné typy: poznámka, informace, tip, hotovo, otázka, varování, nebezpečí, chyba, příklad, citát, a dále „Ty“, „Agent“ a „Vlastní název…“, který vloží `> [!]` s kurzorem v názvu), Tabulka (2 sloupce, kurzor v hlavičce), Kódový blok, Diagram Mermaid, Diagram PlantUML (vloží blok ` ```plantuml ` s `@startuml` / `@enduml` a kurzorem mezi nimi; klíčová slova `uml`, `diagram`, `graf`), Matematika, Oddělovač, `${toc}`.
 4. **Vkládání** (i za textem): Dnešní datum (vloží `@` a otevře se výběr data), Štítek (vloží `[]{.badge .gray}` s kurzorem v závorkách a nabídne barvu), Odkaz na poznámku (vloží `[[]]` a otevře se našeptávání odkazů).
 5. **Šablony:** Šablona: název (jeden příkaz na každou šablonu ze složky šablon vaultu, bez frontmatteru, s doplněnými proměnnými).
+
+**Barva a ikona calloutu.** Klik na značku `[!název]{…}` (kdekoli od `[!` po `+` / `-`) otevře stejný seznam jako klik na štítek: sedm barev palety s barevným čipem a lokalizovaným názvem, pak „Bez ikony“ a ikony z pevné sady ([02](02-format.md)) pojmenované jejich názvy v zápisu (kreslené ikony Lucide seznam nemá, jsou jen v náhledu). Volba přepíše jen obsah `{…}` a vytvoří ho, když chybí; zbytek značky, nadpis ani text se nemění. Pravidlo „s `{…}` je ikona jen uvedená“ platí i tady: přidá-li se barva vestavěnému typu bez `{…}`, zapíše se jeho výchozí ikona výslovně (`[!tip]` → `[!tip]{.red.lightbulb}`), aby se nezměnila; ikona bez barvy nechá výchozí barvu typu (`[!tip]{.home}`), „Bez ikony“ dá `{}` nebo jen barvu (`{.blue}`). Jiné třídy v závorce a slova bez tečky (`foo`, `#id`) zůstanou, druhá barva nebo ikona (první z každé platí) se při změně zahodí. Volba, kterou callout už má, nic nezapíše. Klik otevře seznam jen na samotné značce (ne za koncem řádku) a jen u prvního řádku citace: `> text` a pod ním `> [!tip]` je jedna citace, ne callout, a nic se nenabízí (jako u ostatních míst se rozhoduje podle předchozího řádku, líné pokračování odstavce bez `>` editor nepozná). Změna je jeden krok zpět (undo).
+
+**Třídy calloutu.** Po napsání `.` ve složených závorkách za názvem calloutu (`> [!tip]{.`; musí to být první řádek citace, tedy aspoň jedno `>` před `[!`) se nabídne našeptávání: nejdřív sedm barev (s barevným čipem jako u štítku), pak ikony z pevné sady jen jako názvy. Filtruje se podle začátku, pak podle obsahu; co už závorka obsahuje (jedna barva, jedna ikona), se nenabízí znovu. Vybraná třída nahradí napsanou část.
 
 Skupiny 1 až 3 a 5 se nabízejí jen na začátku řádku; uprostřed řádku zbývá jediná skupina Vkládání, bez čáry. Čára není řádek: šipky, myš ani Return ji nevidí, výběr ji přeskakuje a výška seznamu i posun k vybranému příkazu s ní počítají. Prázdná skupina se nekreslí. Při psaní dotazu se pořadí řídí shodou (začátek názvu před klíčovým slovem); čáry zůstanou jen mezi sousedními příkazy různých skupin, a pokud shoda pořadí podle skupin rozbila, nekreslí se žádné (`SlashMenu.separators`).
 - Logika (kdy se menu otevře, filtr, vložený text a poloha kurzoru) jsou čisté funkce `SlashMenu` v EditorKit s testy. Seznam kreslí stejné okno jako našeptávání odkazů (`CompletionPopup`), takže je zatím jen na Macu; iOS našeptávání vůbec nemá.

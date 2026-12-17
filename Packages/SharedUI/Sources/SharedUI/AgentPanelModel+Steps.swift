@@ -75,6 +75,49 @@ extension AgentPanelModel {
         }
     }
 
+    /// What the agent said about the error of a failed call, for the detail of the line. It is shown (and kept in the
+    /// history) only when the call itself is open (`showsInput`: nothing in it touches what the agent may not see) and
+    /// the text passes `isSafeErrorText`; otherwise the line says that the detail is hidden. The text is shortened and
+    /// the paths in it are relative to the vault. As the category, it may come while the call is still "in progress".
+    static func recordError(
+        of call: ACPToolCall, on card: inout AgentToolCard, step: AgentStep, visibility: AgentStepVisibility, root: URL
+    ) {
+        // A text taken from the result while the step could show it is not kept once the step cannot (the call turned
+        // into a command or a search): it may be what a command printed.
+        if !step.showsOutput, card.reportedErrorFromResult {
+            card.reportedError = nil
+            card.reportedErrorWithheld = true
+            card.reportedErrorFromResult = false
+        }
+        let found = AgentStepFailure.errorTexts(
+            content: call.content, rawOutput: call.rawOutput, includesResult: step.showsOutput)
+        if let raw = found.text {
+            // The whole text is checked, then shortened (a text over the limit of the check is not safe: it is left out).
+            let full = display(raw, root: root)
+            if step.showsInput, !card.rawUnsafe, AgentStepDescriber.isSafeErrorText(full, visibility: visibility) {
+                card.reportedError = AgentStepText.shortened(full, limit: AgentStepFailure.errorTextLimit)
+                card.reportedErrorWithheld = false
+                card.reportedErrorFromResult = found.usesResult
+            } else {
+                card.reportedError = nil
+                card.reportedErrorWithheld = true
+            }
+        }
+        guard card.status == .failed else {
+            card.errorText = nil
+            card.errorWithheld = false
+            return
+        }
+        // What a step may show only ever narrows: a call that turned out to touch something hidden keeps no text.
+        if step.showsInput, !card.rawUnsafe {
+            card.errorText = card.reportedError
+            card.errorWithheld = card.reportedErrorWithheld
+        } else {
+            card.errorText = nil
+            card.errorWithheld = true
+        }
+    }
+
     /// The command of a shell call, the arguments of a tool of Note62, or the words of the agent for the other calls
     /// that have no file to name (the detail of the line).
     static func inputDetail(of card: AgentToolCard, root: URL) -> String? {
@@ -82,7 +125,7 @@ extension AgentPanelModel {
             return AgentSteps.inputText(tool: tool, input: card.rawInput)
         }
         switch card.kind {
-        case .execute:
+        case .other where card.sentCommand || AgentStepDescriber.commandString(card.rawInput) != nil, .execute:
             guard let command = AgentStepDescriber.commandString(card.rawInput) else {
                 // The agent sent no command: what it sent (its title) is shown, not nothing.
                 return card.title.isEmpty ? nil : AgentStepText.shortened(card.title, limit: 400)
