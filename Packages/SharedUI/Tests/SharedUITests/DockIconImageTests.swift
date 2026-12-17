@@ -1,0 +1,51 @@
+#if canImport(AppKit)
+import AppKit
+import Testing
+
+/// The images the Mac app puts into the Dock at run time (`DockIconController`) are the icon of `AppIcon.icon`
+/// rendered with Icon Composer (`ictool`, light and dark rendition), padded to the 824 pt tile of a 1024 pt icon.
+/// The dot has to keep its inset shadow in both of them (a flat blue circle is the old icon, #695).
+@Suite struct DockIconImageTests {
+    private static let catalog = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Apps/Note62-macOS/Assets.xcassets", isDirectory: true)
+
+    private static func bitmap(_ imageSet: String, _ file: String) throws -> NSBitmapImageRep {
+        let url = catalog.appendingPathComponent("\(imageSet).imageset/\(file)")
+        return try #require(NSBitmapImageRep(data: try Data(contentsOf: url)))
+    }
+
+    /// Brightness (0...1) of the pixel at `x`, `y` of a 1024 pt canvas.
+    private static func brightness(_ rep: NSBitmapImageRep, _ x: Int, _ y: Int) -> Double {
+        let scale = Double(rep.pixelsWide) / 1024
+        let color = rep.colorAt(x: Int(Double(x) * scale), y: Int(Double(y) * scale))?.usingColorSpace(.sRGB)
+        return Double(color?.brightnessComponent ?? 0)
+    }
+
+    @Test(arguments: [("DockIconLight", "dock-icon-light.png"), ("DockIconDark", "dock-icon-dark.png")])
+    func dotHasItsInsetShadow(imageSet: String, file: String) throws {
+        let rep = try Self.bitmap(imageSet, file)
+        #expect(rep.pixelsWide == 1024 && rep.pixelsHigh == 1024)
+        // The dot: centre (512, 512), radius about 222 pt in the 824 pt tile. Inside it, the shadow of the
+        // inset darkens the upper left.
+        let centre = Self.brightness(rep, 512, 512)
+        let upperLeft = Self.brightness(rep, 512 - 190, 512 - 100)
+        #expect(upperLeft < centre - 0.1, "no shadow at the upper left of the dot: \(upperLeft) vs \(centre)")
+    }
+
+    @Test func lightTileIsWhiteAndDarkTileIsDark() throws {
+        // Next to the dot, inside the tile (not in the transparent margin around it).
+        let light = Self.brightness(try Self.bitmap("DockIconLight", "dock-icon-light.png"), 200, 512)
+        let dark = Self.brightness(try Self.bitmap("DockIconDark", "dock-icon-dark.png"), 200, 512)
+        #expect(light > 0.9)
+        #expect(dark < 0.2)
+    }
+
+    @Test func marginAroundTheTileIsTransparent() throws {
+        let rep = try Self.bitmap("DockIconLight", "dock-icon-light.png")
+        #expect((rep.colorAt(x: 20, y: 20)?.alphaComponent ?? 1) < 0.01)
+        #expect((rep.colorAt(x: 512, y: 512)?.alphaComponent ?? 0) > 0.99)
+    }
+}
+#endif
