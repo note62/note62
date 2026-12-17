@@ -81,6 +81,7 @@ extension LinkRefactor {
         let text: String
         if let overlay, overlay.isStoredLocked(path), let locked {
             do { text = try locked.read(path).text } catch VaultError.notUTF8 { return false } catch { return true }
+            overlay.inputs.record(path, text: text, locked: true)
         } else {
             do {
                 text = try vault.readNote(at: path, maxBytes: Self.includeFileLimit)
@@ -90,6 +91,7 @@ extension LinkRefactor {
                 return false
             } catch { return true }
         }
+        if let overlay, !overlay.isStoredLocked(path) { overlay.inputs.record(path, text: text, locked: false) }
         return text.contains("!include")
     }
 

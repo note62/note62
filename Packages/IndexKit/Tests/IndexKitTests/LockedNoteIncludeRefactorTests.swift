@@ -5,6 +5,14 @@ import VaultKit
 @testable import IndexKit
 
 /// What stays where it is when a locked note moves: includes, links the plan cannot rewrite, what cannot be read.
+/// A plan of the tests that moves an attachment, with what it was made from.
+struct PlannedAttachmentMove {
+    let fx: LinkFixture
+    let locks: FakeLocks
+    let refactor: LinkRefactor
+    let plan: LinkChangePlan
+}
+
 extension LockedNoteRefactorTests {
     @Test func aFileTheMovedNoteIncludesStaysAndTheNoteIsWarned() async throws {
         let (fx, _, refactor) = try fixture(
@@ -170,5 +178,49 @@ extension LockedNoteRefactorTests {
             from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock", attachmentsMayMove: false)
         #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
         #expect(plan.warnings.contains { $0.kind == .attachmentNotMoved })
+    }
+    /// A plan that moves `mine.png` with the locked `Secret.md`, and the places it could be stopped from outside.
+    private func planWithAnAttachment() async throws -> PlannedAttachmentMove {
+        let (fx, locks, refactor) = try fixture(
+            files: ["Inbox/Plain.md": "No images here.\n"],
+            locked: ["Inbox/Secret.md": "![a](attachments/mine.png)\n", "Inbox/Friend.md": "No links.\n"],
+            protected: ["Inbox/attachments/mine.png": "PNG"])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        #expect(plan.moves.map(\.to).contains("Archive/attachments/mine.png.n62lock"))
+        return PlannedAttachmentMove(fx: fx, locks: locks, refactor: refactor, plan: plan)
+    }
+
+    @Test func aLinkAddedToAnotherLockedNoteSinceThePlanMakesItStale() async throws {
+        let planned = try await planWithAnAttachment()
+        let (fx, locks, refactor, plan) = (planned.fx, planned.locks, planned.refactor, planned.plan)
+        // A synchronization brings a new version of the note that uses the attachment too.
+        try locks.replace(
+            "Inbox/Friend.md", with: "![b](attachments/mine.png)\n", bom: false, ifUnchangedFrom: "No links.\n")
+        #expect(throws: LinkRefactorError.planChanged("Inbox/Friend.md")) { try refactor.apply(plan) }
+        #expect(fx.env.exists("Inbox/attachments/mine.png.n62lock") && fx.env.exists("Inbox/Secret.md.n62lock"))
+    }
+
+    @Test func aLinkAddedToAReadableNoteSinceThePlanMakesItStale() async throws {
+        let planned = try await planWithAnAttachment()
+        let (fx, refactor, plan) = (planned.fx, planned.refactor, planned.plan)
+        try fx.env.write("Inbox/Plain.md", "Now with ![b](attachments/mine.png)\n")
+        #expect(throws: LinkRefactorError.planChanged("Inbox/Plain.md")) { try refactor.apply(plan) }
+        #expect(fx.env.exists("Inbox/attachments/mine.png.n62lock") && fx.env.exists("Inbox/Secret.md.n62lock"))
+    }
+
+    @Test func aNewFileInTheVaultSinceThePlanMakesItStale() async throws {
+        let planned = try await planWithAnAttachment()
+        let (fx, refactor, plan) = (planned.fx, planned.refactor, planned.plan)
+        try fx.env.write("Elsewhere/New.md", "![b](Inbox/attachments/mine.png)\n")
+        #expect(throws: LinkRefactorError.planChanged("")) { try refactor.apply(plan) }
+        #expect(fx.env.exists("Inbox/attachments/mine.png.n62lock") && fx.env.exists("Inbox/Secret.md.n62lock"))
+    }
+
+    @Test func aPlanThatNothingChangedUnderStillWorks() async throws {
+        let planned = try await planWithAnAttachment()
+        let (fx, refactor, plan) = (planned.fx, planned.refactor, planned.plan)
+        try refactor.apply(plan)
+        #expect(fx.env.exists("Archive/attachments/mine.png.n62lock"))
     }
 }

@@ -106,4 +106,18 @@ extension LockedItemsRefactorTests {
         #expect(preview.plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
         #expect(preview.plan.warnings.contains { $0.kind == .attachmentNotMoved })
     }
+    @Test(.timeLimit(.minutes(1)))
+    func aPlanIsStaleWhenAnotherNoteChangedSinceItDecidedOnTheAttachments() async throws {
+        let (folder, session) = try await fixture()
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        let preview = try await session.planRefactor(.move(path: "Inbox/Secret.md.n62lock", folder: "Archive"))
+        #expect(preview.plan.moves.contains { $0.reason == .exclusiveAttachment })
+        // The preview is open; a synchronization brings a note that links the attachment.
+        try folder.write("Brought.md", "![b](Inbox/attachments/pic.png)\n")
+        await #expect(throws: RefactorError.refactor(.planChanged(""))) { try await session.applyRefactor(preview) }
+        #expect(folder.exists("Inbox/Secret.md.n62lock") && folder.exists("Inbox/attachments/pic.png.n62lock"))
+    }
 }

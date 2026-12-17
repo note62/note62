@@ -29,6 +29,15 @@ public struct PlannedNoteEdit: Sendable, Hashable {
     public var isLocked = false
 }
 
+/// A text that a decision of a plan stands on: the apply checks that it is still the same.
+public struct PlanDependency: Sendable, Hashable {
+    /// The plain name for a locked note, the path otherwise.
+    public var path: String
+    /// SHA-256 of the text as the index hashes notes.
+    public var hash: String
+    public var locked: Bool
+}
+
 /// One move of a file or a folder.
 public struct PlannedMove: Sendable, Hashable {
     public enum Kind: String, Sendable, Hashable {
@@ -85,6 +94,14 @@ public struct LinkChangePlan: Sendable, Hashable {
     public var lockedNotes: Set<String> = []
     /// The moves by the plain names the links know (``moves`` are the files on the disk).
     var logicalMoves: [PlannedMove] = []
+
+    /// What the decisions about the attachments stand on, other than the notes that are moved or rewritten (those have
+    /// their own checks): every note and file read for the use of attachments and for includes, locked ones too.
+    /// The apply refuses the plan when one of them is not what it was (a synchronization added a link, an include).
+    public var dependencies: [PlanDependency] = []
+    /// A fingerprint of the list of files of the vault when the plan decided on the attachments; `nil` when it did not.
+    /// A file that came or went since makes the plan stale (it could be a new user of an attachment).
+    public var inventoryHash: String?
 
     /// Notes whose text changes.
     public var changedNoteCount: Int { edits.count }
@@ -216,6 +233,8 @@ public struct LinkRefactor: Sendable {
         if let overlay {
             plan.usesLockedNotes = true
             plan.lockedNotes = Set(lockedUnedited.map(Keys.path))
+            plan.dependencies = overlay.inputs.dependencies
+            plan.inventoryHash = overlay.inputs.usesInventory ? overlay.inventoryHash : nil
             plan.logicalMoves = moves
         }
         if kind == .folder {

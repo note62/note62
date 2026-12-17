@@ -26,8 +26,18 @@ extension LinkRefactor {
                 protected.append(plain)
             }
         }
-        return LockedOverlay(notes: notes, files: protected, isComplete: !Self.hasUnreadable(tree))
+        return LockedOverlay(
+            notes: notes, files: protected, isComplete: !Self.hasUnreadable(tree),
+            inventoryHash: Self.inventoryHash(of: files))
     }
+
+    /// A fingerprint of the list of files of the vault: a file that came or went changes it.
+    static func inventoryHash(of files: [String]) -> String {
+        sha256Hex(Data(files.map(Keys.path).sorted().joined(separator: "\n").utf8))
+    }
+
+    /// The fingerprint of the vault as it is now (the apply compares it with the one of the plan).
+    func currentInventoryHash() throws -> String { Self.inventoryHash(of: try vault.scan().files.map(\.path)) }
 
     /// The scan left out something it could not read (a folder without access): a note there may use any attachment.
     static func hasUnreadable(_ tree: VaultTree) -> Bool { tree.issues.contains { $0.kind == .unreadable } }
@@ -100,6 +110,17 @@ extension LinkRefactor {
         return stored.map { overlay.plain($0) }.filter { snapshot.containsFile(at: $0) }
     }
 
+    /// Remembers the text of an included file (a text; an image or a file too large includes nothing).
+    func recordInclude(_ path: String, overlay: LockedOverlay) {
+        if overlay.isStoredLocked(path) {
+            if let text = try? readLocked(path, overlay: overlay).text {
+                overlay.inputs.record(path, text: text, locked: true)
+            }
+        } else if let text = try? vault.readNote(at: path, maxBytes: 256 * 1024) {
+            overlay.inputs.record(path, text: text, locked: false)
+        }
+    }
+
     /// The files a note links to, by their plain names, as the host reads links: the complete list the preview and the
     /// protection of attachments use (multi-line destinations, reference definitions, HTML, wikilinks, embeds).
     /// ``linkedFiles(by:of:in:)`` knows only what the line-based model reports.
@@ -127,6 +148,8 @@ extension LinkRefactor {
     /// decide, means nothing goes along.
     func attachmentUsage(in snapshot: LinkSnapshot, overlay: LockedOverlay) -> AttachmentUsage? {
         var usage = AttachmentUsage()
+        // The decision stands on every text read below and on the list of files: the apply checks both.
+        overlay.inputs.useInventory()
         let diagrams = snapshot.files.filter { DiagramFile.isDiagram(VaultPath.name(of: $0)) }
         for path in snapshot.notes.map(\.path) + diagrams {
             let text: String
@@ -140,9 +163,12 @@ extension LinkRefactor {
                 guard let read = try? vault.readNote(at: path) else { return nil }
                 text = read
             }
+            overlay.inputs.record(path, text: text, locked: overlay.isStoredLocked(path))
             guard let included = try? includedFiles(by: text, of: path, in: snapshot, overlay: overlay) else {
                 return nil
             }
+            // What an include pulls in, at any depth, is read by the host: the files themselves are inputs too.
+            for file in included { recordInclude(file, overlay: overlay) }
             usage.included.formUnion(included.map(Keys.path))
             guard !DiagramFile.isDiagram(VaultPath.name(of: path)) else { continue }
             guard let linked = try? hostLinkedFiles(by: text, of: path, in: snapshot, overlay: overlay) else {

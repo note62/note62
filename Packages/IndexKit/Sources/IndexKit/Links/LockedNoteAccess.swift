@@ -35,6 +35,32 @@ struct LockedOverlay: Sendable {
     /// Every locked note is read once in a plan: the text that the plan goes through and the hash it checks at the
     /// apply are of the same read, and so is what other decisions of the plan take from the note.
     let reads = Reads()
+    /// What the decisions of the plan stand on: the texts it read for the use of attachments and the list of files of
+    /// the vault. ``LinkChangePlan/dependencies``: the apply refuses the plan when one of them changed.
+    let inputs = Inputs()
+    /// The files of the vault as the scan that made this found them (a fingerprint, see ``LinkChangePlan/inventoryHash``).
+    let inventoryHash: String
+
+    final class Inputs: @unchecked Sendable {
+        private let lock = NSLock()
+        private var recorded: [String: PlanDependency] = [:]
+        private var inventoryUsed = false
+
+        /// The text of a note or a file was read for a decision of the plan.
+        func record(_ path: String, text: String, locked: Bool) {
+            let dependency = PlanDependency(path: path, hash: noteContentHash(text), locked: locked)
+            lock.withLock { recorded[Keys.path(path)] = dependency }
+        }
+
+        /// The plan decided on the list of files of the vault (a new file could change the decision).
+        func useInventory() { lock.withLock { inventoryUsed = true } }
+
+        var dependencies: [PlanDependency] {
+            lock.withLock { recorded.values.sorted { Keys.path($0.path) < Keys.path($1.path) } }
+        }
+
+        var usesInventory: Bool { lock.withLock { inventoryUsed } }
+    }
 
     final class Reads: @unchecked Sendable {
         private let lock = NSLock()
@@ -52,10 +78,11 @@ struct LockedOverlay: Sendable {
     private let noteKeys: Set<String>
     private let fileKeys: Set<String>
 
-    init(notes: [String], files: [String], isComplete: Bool = true) {
+    init(notes: [String], files: [String], isComplete: Bool = true, inventoryHash: String = "") {
         self.notes = notes
         self.files = files
         self.isComplete = isComplete
+        self.inventoryHash = inventoryHash
         noteKeys = Set(notes.map(Keys.path))
         fileKeys = Set(files.map(Keys.path))
     }

@@ -21,8 +21,8 @@ public struct LinkChangeReceipt: Sendable, Hashable {
             || holdsLockedText
             || steps.contains {
                 switch $0 {
-                case .verify(_, _, let locked), .write(_, _, _, _, let locked): locked
-                case .members, .move: false
+                case .verify(_, _, let locked), .write(_, _, _, _, let locked), .depends(_, _, let locked): locked
+                case .members, .move, .inventory: false
                 }
             }
     }
@@ -67,10 +67,14 @@ enum LinkChangeStep: Sendable, Hashable {
     /// Checks that the notes in a folder are the ones the plan was made for (a note that appeared since would be
     /// carried along with its links unchecked). `locked`: the locked notes in the folder count too.
     case members(folder: String, notes: [String], locked: Bool)
+    /// Checks that a text the plan read for a decision (not one that is moved or rewritten) is still the same.
+    case depends(path: String, hash: String, locked: Bool)
+    /// Checks that the list of files of the vault is still the one the plan decided on.
+    case inventory(hash: String)
 
     var isCheck: Bool {
         switch self {
-        case .verify, .members: return true
+        case .verify, .members, .depends, .inventory: return true
         case .write, .move: return false
         }
     }
@@ -80,7 +84,7 @@ enum LinkChangeStep: Sendable, Hashable {
         case .write(let path, let expected, let new, let bom, let locked):
             return .write(path: path, expected: new, new: expected, bom: bom, locked: locked)
         case .move(let from, let to): return .move(from: to, to: from)
-        case .verify, .members: return self
+        case .verify, .members, .depends, .inventory: return self
         }
     }
 
@@ -90,6 +94,8 @@ enum LinkChangeStep: Sendable, Hashable {
         case .move(let from, _): return from
         case .verify(let path, _, _): return path
         case .members(let folder, _, _): return folder
+        case .depends(let path, _, _): return path
+        case .inventory: return ""
         }
     }
 }
@@ -106,6 +112,8 @@ extension LinkRefactor {
         steps += plan.movedNoteHashes.sorted { $0.key < $1.key }.map {
             .verify(path: $0.key, hash: $0.value, locked: plan.lockedNotes.contains(Keys.path($0.key)))
         }
+        steps += plan.dependencies.map { .depends(path: $0.path, hash: $0.hash, locked: $0.locked) }
+        if let inventory = plan.inventoryHash { steps.append(.inventory(hash: inventory)) }
         steps += plan.edits.map {
             .write(
                 path: $0.path, expected: $0.originalText, new: $0.newText, bom: $0.hadBOM, locked: $0.isLocked)
@@ -204,7 +212,7 @@ extension LinkRefactor {
                 guard (try? currentText(path, locked: locked)) == expected else {
                     throw LinkRefactorError.planChanged(path)
                 }
-            case .verify, .members:
+            case .verify, .members, .depends, .inventory:
                 try perform(step)
             case .move(let from, let to):
                 guard exists(from) else { throw LinkRefactorError.notFound(from) }
@@ -232,6 +240,14 @@ extension LinkRefactor {
             }
         case .move(let from, let to):
             try vault.move(from: from, to: to)
+        case .members, .depends, .inventory, .verify:
+            try check(step)
+        }
+    }
+
+    /// The steps that only look: the notes and files are what the plan was made from.
+    private func check(_ step: LinkChangeStep) throws {
+        switch step {
         case .members(let folder, let notes, let withLocked):
             var current = try vault.scan(subtree: folder).notes.map { Keys.path($0.path) }
             if withLocked {
@@ -239,10 +255,14 @@ extension LinkRefactor {
                 current += try lockedNotes(under: folder).map(Keys.path)
             }
             guard current.sorted() == notes.map(Keys.path).sorted() else { throw LinkRefactorError.planChanged(folder) }
-        case .verify(let path, let hash, let isLocked):
+        case .inventory(let hash):
+            guard (try? currentInventoryHash()) == hash else { throw LinkRefactorError.planChanged("") }
+        case .depends(let path, let hash, let isLocked), .verify(let path, let hash, let isLocked):
             guard let text = try? currentText(path, locked: isLocked), noteContentHash(text) == hash else {
                 throw LinkRefactorError.planChanged(path)
             }
+        case .write, .move:
+            break
         }
     }
 
