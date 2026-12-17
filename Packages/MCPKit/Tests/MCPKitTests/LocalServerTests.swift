@@ -89,7 +89,7 @@ private final class LocalEnv: @unchecked Sendable {
         let names = list.json?["result"]?["tools"]?.arrayValue?.compactMap { $0["name"]?.stringValue }
         #expect(
             names == [
-                "search_notes", "read_note", "list_notes", "get_backlinks", "list_tasks", "list_tags",
+                "search_notes", "read_note", "list_notes", "get_backlinks", "list_tasks", "list_tags", "get_outline",
                 "get_vault_instructions",
             ])
 
@@ -137,7 +137,7 @@ private final class LocalEnv: @unchecked Sendable {
 
         let list = try await local.post(
             ["jsonrpc": "2.0", "id": 2, "method": "tools/list"], session: sessionA)
-        #expect(list.json?["result"]?["tools"]?.arrayValue?.count == 7)
+        #expect(list.json?["result"]?["tools"]?.arrayValue?.count == 8)
         let call = try await local.post(
             [
                 "jsonrpc": "2.0", "id": 3, "method": "tools/call",

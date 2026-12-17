@@ -60,6 +60,7 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 | `get_backlinks` | read | zpětné odkazy |
 | `list_tasks` | read | pohledy na úkoly (today, overdue, upcoming, tag …) |
 | `list_tags` | read | tagy vaultu s počty poznámek |
+| `get_outline` | read | osnova poznámky: nadpisy s čísly řádků a `version` (#681, část 3) |
 | `create_note` | write | nová poznámka (`path`, `content` nebo `template`); nikdy nepřepíše existující |
 | `append_to_note` | write | připojení textu (`text`) na konec poznámky nebo do sekce (`heading`) |
 | `edit_note` | write | nahrazení přesného úseku textu (`old_text` → `new_text`, `replace_all`); úsek se musí v poznámce najít právě jednou, jinak chyba |
@@ -72,6 +73,9 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 | `list_trash` | write | výpis koše vaultu (`limit`, `cursor`) bez položek zamčených poznámek a chráněných složek |
 | `restore_from_trash` | write | vrácení položky z koše na původní místo (`path` z `list_trash`), nic se nepřepíše |
 | `empty_trash` | write | **nevratné** smazání natrvalo všeho, co `list_trash` vypíše (`confirm: true`); u `propose` nedostupné |
+| `write_note` | write | přepsání celé poznámky s podmínkou verze (`path`, `content`, `version`); při souběžné změně odmítne a nic nepřepíše (#681, část 3) |
+| `insert_into_note` | write | vložení textu na `start`, `after_heading`, `end_of_section` nebo `line`; volitelná `version` |
+| `set_properties` | write | nastavení / odebrání vlastností frontmatteru bez přepisu zbytku souboru (`set`, `remove`; volitelná `version`) |
 
 - MCP resources `note62://note/<cesta>` pro poznámky (aby je klient mohl připojit jako kontext) zatím nejsou: `MCPServer` neobsluhuje `resources/*`.
 - Bez GUI není schvalování zápisů jako v aplikaci. Ochrana: oprávnění tokenu, vyloučené složky, **každý zápis se uloží do historie verzí** a do auditního logu (kdo – token, kdy, co), takže jde vrátit. Volitelně režim „jen návrhy“ (viz níže).

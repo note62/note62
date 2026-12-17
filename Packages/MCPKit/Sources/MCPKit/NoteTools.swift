@@ -22,6 +22,7 @@ public func readOnlyNoteTools(_ configuration: NoteToolsConfiguration) -> [MCPTo
         backlinksTool(configuration, access),
         listTasksTool(configuration, access),
         listTagsTool(configuration, access),
+        outlineNoteTool(configuration, access),
     ]
 }
 

@@ -64,6 +64,7 @@ private final class WritableLocal: @unchecked Sendable {
     private static let writeTools = [
         "create_note", "append_to_note", "edit_note", "add_task", "update_task", "move_note", "delete_note",
         "delete_file", "archive_note", "list_trash", "restore_from_trash", "empty_trash",
+        "write_note", "insert_into_note", "set_properties",
     ]
 
     @Test func withoutWritesTheServerOnlyReads() async throws {

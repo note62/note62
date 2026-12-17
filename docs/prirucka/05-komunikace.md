@@ -243,6 +243,9 @@ Pro zápis (`noteWriteTools`, jen `note62d`):
 | `list_trash` | `limit`, `cursor` | vypíše koš vaultu (bez zamčených poznámek a chráněných složek) |
 | `restore_from_trash` | **`path`** | vrátí položku z koše na původní místo, nic nepřepíše |
 | `empty_trash` | **`confirm`** | nevratně smaže koš natrvalo; jediný nástroj, který maže natrvalo |
+| `write_note` | **`path`**, **`content`**, **`version`** | přepíše celou poznámku, jen když je verze (z `read_note` / `get_outline`) stále aktuální |
+| `insert_into_note` | **`path`**, **`text`**, **`where`** (`start`, `after_heading`, `end_of_section`, `line`), `heading`, `line`, `version` | vloží text na přesné místo |
+| `set_properties` | **`path`**, `set`, `remove`, `version` | změní jen uvedené vlastnosti ve frontmatteru, zbytek souboru nechá být |
 
 **Viditelnost** (`NoteAccess.swift`): skryté a nerozlišitelné od „neexistuje“ jsou ignorované cesty, `.note62/`, koš a složky vyloučené pro agenty; cesty jen relativní k vaultu; každý výsledek z indexu se znovu ověří na disku.
 
