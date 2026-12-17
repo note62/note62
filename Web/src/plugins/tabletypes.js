@@ -125,12 +125,23 @@ function plainTextOrAny(inline) {
   return (inline.children || []).map((c) => (c.type === "text" ? c.content : "\u0000")).join("");
 }
 
+/** The text a reader sees in a cell with formatting or links (the markup itself must not decide the order). */
+function visibleText(inline) {
+  let text = "";
+  for (const child of inline.children || []) {
+    if (child.type === "text" || child.type === "code_inline") text += child.content;
+    else if (child.type === "softbreak" || child.type === "hardbreak") text += " ";
+    else if (child.type === "image") text += child.content;
+  }
+  return text.trim();
+}
+
 /** What a cell holds, for sorting and the summary (`spec` is null for a text column); read before `applyCell` rewrites it. */
 function cellInfo(spec, inline) {
   const raw = (inline.content || "").trim();
   if (spec && spec.type === "bool") return { kind: raw === "" ? "empty" : "ok", checked: readBool(plainTextOrAny(inline)) };
   const text = plainText(inline);
-  if (!spec) return raw === "" ? { kind: "empty" } : { kind: "ok", text: text === null ? raw : text };
+  if (!spec) return raw === "" ? { kind: "empty" } : { kind: "ok", text: text === null ? visibleText(inline) : text };
   const read = text === null ? { bad: true } : readValue(spec, text);
   if (read.empty) return { kind: "empty" };
   if (read.bad) return { kind: "bad" };

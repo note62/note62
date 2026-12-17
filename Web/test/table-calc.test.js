@@ -72,6 +72,21 @@ describe("řazení", () => {
     expect(column(root, 1)).toEqual(["2", "3", "1", "4"]);
   });
 
+  it("řadí podle viditelného textu, ne podle značek Markdownu", () => {
+    const root = hydrated(withTypes(["sort 1"], rows(["**Zebra**", "Apple", "[Mango](https://example.com)"])));
+    expect(column(root, 0)).toEqual(["Apple", "Mango", "Zebra"]);
+  });
+
+  it("prázdný bool jde na konec", () => {
+    const root = hydrated(withTypes(["bool, sort 1"], "| t | k |\n|---|---|\n| | e |\n| y | y |\n| n | n |\n"));
+    expect(column(root, 1)).toEqual(["n", "y", "e"]);
+  });
+
+  it("průměr má přesnost sloupce", () => {
+    const root = hydrated(withTypes(["number(4), avg"], rows(["1", "0", "0"])));
+    expect(nbsp(foot(root)[0])).toBe("Average 0,3333");
+  });
+
   it("priorita řeší shody, shodná priorita jde zleva", () => {
     const src = withTypes(["sort 2", "sort 1:desc"], "| a | b |\n|---|---|\n| x | 1 |\n| y | 2 |\n| x | 2 |\n| y | 1 |\n");
     const root = hydrated(src);
@@ -114,7 +129,7 @@ describe("souhrnný řádek", () => {
     const root = hydrated(withTypes(["count", "money(CZK), sum", "date, min", "number, avg"], body));
     expect(root.querySelectorAll("tfoot").length).toBe(1);
     expect(root.querySelector("table").lastElementChild.tagName).toBe("TFOOT");
-    expect(foot(root).map(nbsp)).toEqual(["Count 2", "Součet 1 544,50 Kč", "Min. 20. 11. 2026", "Average 5,00"]);
+    expect(foot(root).map(nbsp)).toEqual(["Count 2", "Součet 1 544,50 Kč", "Minimum 20. 11. 2026", "Average 5,00"]);
   });
 
   it("nepoužitelná kombinace nechá buňku prázdnou, bez použitelné funkce není tfoot", () => {

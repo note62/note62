@@ -31,8 +31,8 @@
 "table.summary.sum" = "Sum";
 "table.summary.avg" = "Average";
 "table.summary.count" = "Count";
-"table.summary.min" = "Min.";
-"table.summary.max" = "Max.";
+"table.summary.min" = "Minimum";
+"table.summary.max" = "Maximum";
 "table.noticeExtra" = "The table has more directive lines than columns, they were probably shifted (the extra lines are not used)";
 "table.noticeLimit" = "Only part of the table is shown (total rows: {rows}, total columns: {cols})";
 "view.placeholder" = "View";

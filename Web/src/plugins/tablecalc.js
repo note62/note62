@@ -53,7 +53,7 @@ const readyCells = (cells) => cells.filter((c) => c && c.kind === "ok");
 
 /** Sort keys of a column: BigInt for numbers, a string for dates and text, 0 or 1 for `bool`; null for an empty or unreadable cell. */
 function columnKeys(cells, spec) {
-  if (spec && spec.type === "bool") return cells.map((c) => (c && c.checked ? 1 : 0));
+  if (spec && spec.type === "bool") return cells.map((c) => (c && c.kind === "ok" ? (c.checked ? 1 : 0) : null));
   if (spec && NUMERIC.has(spec.type)) {
     const scale = Math.max(0, ...readyCells(cells).map((c) => decimalsOf(c.value)));
     return cells.map((c) => (c && c.kind === "ok" ? toScaled(c.value, scale) : null));
@@ -111,7 +111,7 @@ export function summarize(fn, spec, cells) {
   const total = scaled.reduce((a, b) => a + b, 0n);
   if (fn === "sum") return { type: spec.type, value: fromScaled(total, scale) };
   // the average has at least two decimals; the last one is rounded half away from zero
-  const places = Math.max(scale, 2);
+  const places = Math.max(scale, 2, typeof spec.digits === "number" ? spec.digits : 0);
   const count = BigInt(scaled.length);
   const numerator = total * 10n ** BigInt(places - scale);
   const half = count / 2n;

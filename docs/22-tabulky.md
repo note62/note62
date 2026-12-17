@@ -100,8 +100,8 @@ Souhrn sloupce: `sum`, `avg`, `count`, `min`, `max`. Je-li v tabulce aspoň jede
 - `sum`, `avg` jen pro `number`, `money`, `percent`; `min`, `max` i pro `date`; `count` pro jakýkoli sloupec. Jiná kombinace (`sum` u data, `avg` u textu) se nespočítá a buňka souhrnu zůstane prázdná.
 - Počítá se jen z čitelných hodnot; `count` počítá neprázdné buňky.
 - Výsledek má formát sloupce (`avg` u `number(0)` je zaokrouhlený na celé číslo); `count` je celé číslo podle locale.
-- V buňce souhrnu je u hodnoty malý popisek funkce (součet, průměr, počet, min., max.) přes lokalizaci (`table.summary.*`).
-- `avg` má aspoň dvě desetinná místa (u sloupce s `number(n)` či `money(KÓD, n)` podle `n`); `sum` je 0 i bez čitelné hodnoty, `avg`, `min`, `max` bez čitelné hodnoty nechají buňku prázdnou. `count` sloupce `bool` počítá neprázdné buňky, ne zaškrtnuté.
+- V buňce souhrnu je u hodnoty malý popisek funkce (součet, průměr, počet, minimum, maximum) přes lokalizaci (`table.summary.*`).
+- `avg` má aspoň dvě desetinná místa (u sloupce s `number(n)` či `money(KÓD, n)` podle `n`); `sum` je 0 i bez čitelné hodnoty, `avg`, `min`, `max` bez čitelné hodnoty nechají buňku prázdnou. `count` sloupce `bool` počítá neprázdné buňky, ne zaškrtnuté. Prázdná buňka `bool` se při řazení řadí na konec, jako každá prázdná hodnota.
 - Souhrn a řazení pracují se všemi řádky, i s těmi, které se kvůli limitu nezobrazí.
 
 ## Limit velikosti
