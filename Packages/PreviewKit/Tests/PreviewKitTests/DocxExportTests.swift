@@ -241,6 +241,15 @@ import AppKit
         #expect(xml.contains(">a</w:t>") && xml.contains(">c</w:t>"))
     }
 
+    @Test func aRowspanKeepsTheValuesUnderTheirHeaders() async throws {
+        let html =
+            "<table><tr><th>A</th><th>B</th></tr><tr><td rowspan=\"2\">x</td><td>y</td></tr><tr><td>z</td></tr></table>\n"
+        let package = try await export(html)
+        let xml = package.text(of: "word/document.xml") ?? ""
+        // three rows of two cells: the row under the span starts with an empty cell, so z stays in the second column
+        #expect(xml.components(separatedBy: "<w:tc>").count - 1 == 6, "\(xml.suffix(1500))")
+    }
+
     @Test func aNoteOverTheNodeLimitIsCutShortWithANotice() async throws {
         var limits = DocxLimits()
         limits.maxNodes = 60

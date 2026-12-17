@@ -147,8 +147,14 @@ enum DocxExtractor {
         function diagram(el, target) {
           const svg = el.querySelector('svg');
           const rect = svg ? svg.getBoundingClientRect() : null;
-          if (!rect || !rect.width || !rect.height) return false;
+          if (!rect) return false;
           const alt = labels.diagram.replace('%@', el.getAttribute('data-kind') || '');
+          if (!rect.width || !rect.height) {
+            // a diagram that is not laid out (inside a closed callout) cannot be photographed: its name stands for it
+            paragraph(target);
+            target.blocks.push({ t: 'p', i: [{ t: 'text', s: alt }] });
+            return true;
+          }
           if (images.length >= limits.maxImages) {
             truncated = true;
             paragraph(target);
@@ -170,7 +176,8 @@ enum DocxExtractor {
             if (nodes > limits.maxNodes) { truncated = true; break; }
             const content = blocksOf(li, style);
             if (nodes > limits.maxNodes && !content.length) break;
-            items.push({ task: !!li.querySelector(':scope > .task-circle'), b: content });
+            // a task of a loose list has its button inside the first paragraph, the item itself says it is a task
+            items.push({ task: li.hasAttribute('data-task') || !!li.querySelector(':scope > .task-circle'), b: content });
           }
           // the numbers Word accepts for a start
           const start = el.nodeName === 'OL' ? parseInt(el.getAttribute('start') || '1', 10) : 1;
@@ -187,21 +194,38 @@ enum DocxExtractor {
             widths.push(parseFloat(col.style.width) || 0);
           }
           const rows = [];
+          const held = [];  // by column: how many more rows a cell from above takes
           for (const tr of el.querySelectorAll('tr')) {
             if (tr.closest('table') !== el) continue;
             if (rows.length >= limits.maxRows || nodes > limits.maxNodes) { truncated = true; break; }
             const head = !!tr.closest('thead');
             const cells = [];
+            let column = 0;
+            // the places a cell of a row above takes (a rowspan) are filled with empty cells, so that the values
+            // of the row stay under their headers
+            const fill = () => {
+              while (column < held.length && held[column] > 0 && cells.length < limits.maxColumns) {
+                held[column]--;
+                cells.push({ b: [], align: null, th: false, span: 1 });
+                column++;
+              }
+            };
             for (const cell of tr.children) {
               if (cell.nodeName !== 'TD' && cell.nodeName !== 'TH') continue;
+              fill();
               if (cells.length >= limits.maxColumns || nodes > limits.maxNodes) { truncated = true; break; }
+              const span = Math.min(limits.maxColumns, Math.max(1, parseInt(cell.getAttribute('colspan') || '1', 10) || 1));
+              const down = Math.min(limits.maxRows, Math.max(1, parseInt(cell.getAttribute('rowspan') || '1', 10) || 1));
               cells.push({
                 b: blocksOf(cell, style),
                 align: alignOf(cell),
                 th: cell.nodeName === 'TH',
-                span: Math.min(limits.maxColumns, Math.max(1, parseInt(cell.getAttribute('colspan') || '1', 10) || 1)),
+                span,
               });
+              for (let k = 0; k < span && column + k < limits.maxColumns; k++) held[column + k] = down - 1;
+              column += span;
             }
+            fill();
             if (cells.length) rows.push({ head, cells });
           }
           return { t: 'table', widths: widths.every((x) => x > 0) ? widths : [], rows };

@@ -214,6 +214,14 @@ import AppKit
         #expect(!wholeXml.contains("CUT-NOTICE") && wholeXml.contains("PICTURE-NOTICE"))
     }
 
+    @Test func twoTablesInAListItemStaySeparate() {
+        let small = DocxTable(rows: [DocxTableRow(cells: [DocxTableCell(blocks: [.text("x")])])])
+        let item = DocxListItem(blocks: [.text("a"), .table(small), .table(small)])
+        let xml = body([.list(ordered: false, start: 1, items: [item])])
+        #expect(!xml.contains("</w:tbl><w:tbl>"))
+        #expect(xml.components(separatedBy: "<w:tbl>").count - 1 == 2)
+    }
+
     @Test func aTableAfterTheBodyLimitIsNotWrittenWithoutARow() {
         var limits = DocxLimits()
         limits.maxBodyBytes = 1_500

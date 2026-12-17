@@ -329,7 +329,10 @@ final class DocxBuilder {
                 } else {
                     var nested = after
                     nested.width = context.width - (textIndent - context.indent)
-                    xml += self.block(block, nested, gapBefore: false)
+                    let written = self.block(block, nested, gapBefore: false)
+                    // two tables in a row would merge into one, in an item too
+                    if written.hasPrefix("<w:tbl>"), xml.hasSuffix("</w:tbl>") { xml += "<w:p/>" }
+                    xml += written
                 }
                 first = false
             }
