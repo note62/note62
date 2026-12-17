@@ -69,7 +69,8 @@ struct NoteBarView: View {
     @ViewBuilder private var noteMenu: some View {
         if let path = session.openNotePath {
             let actions = NoteActionList(
-                session: session, items: itemActions, lockFlow: lockFlow, exportPDF: noteActions?.exportPDF
+                session: session, items: itemActions, lockFlow: lockFlow, exportPDF: noteActions?.exportPDF,
+                exportDOCX: noteActions?.exportDOCX
             ).actions(for: path)
             let isProtected = LockedNoteName.isLocked(VaultPath.name(of: path))
             if isProtected {
