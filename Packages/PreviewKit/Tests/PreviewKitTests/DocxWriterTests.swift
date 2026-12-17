@@ -1,5 +1,8 @@
+import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
+import UniformTypeIdentifiers
 import ZIPFoundation
 
 @testable import PreviewKit
@@ -168,6 +171,50 @@ import AppKit
         #expect(DocxInvariants.violations(in: xml).isEmpty)
     }
 
+    @Test func aPictureOfAnyNumbersHasAFiniteSizeWithinThePage() {
+        let image = DocxImage(data: Self.png, format: .png, pixelWidth: 4, pixelHeight: 8_000)
+        let numbers: [Double?] = [nil, 0, -5, .infinity, -.infinity, .nan, 1e308, 1e15, 300]
+        var pictures: [DocxBlock] = []
+        for width in numbers {
+            for height in numbers {
+                pictures.append(
+                    .paragraph([.picture(DocxPicture(id: "a", width: width, height: height))], alignment: nil))
+            }
+        }
+        let xml = body(pictures, images: ["a": image])
+        #expect(xml.components(separatedBy: "<wp:extent ").count == 82)
+        for match in xml.components(separatedBy: "<wp:extent cx=\"").dropFirst() {
+            let cx = Int(match.prefix { $0.isNumber }) ?? 0
+            let cy = Int(match.drop { $0 != "y" }.dropFirst(3).prefix { $0.isNumber }) ?? 0
+            #expect(cx >= 1 && cx <= 9_638 * 635)
+            #expect(cy >= 1 && cy <= 900 * 9_525)
+        }
+    }
+
+    @Test func aTableAfterTheBodyLimitIsNotWrittenWithoutARow() {
+        var limits = DocxLimits()
+        limits.maxBodyBytes = 1_500
+        let small = DocxTable(rows: [DocxTableRow(cells: [DocxTableCell(blocks: [.text("x")])])])
+        let items = (0..<40).map { DocxListItem(blocks: [.text("položka \($0)"), .table(small)]) }
+        let package = DocxWriter.package(
+            for: DocxDocument(title: "t", blocks: [.list(ordered: false, start: 1, items: items)]), limits: limits)
+        let xml = package.text(of: "word/document.xml") ?? ""
+        #expect(xml.contains("too large to export"))
+        #expect(DocxInvariants.violations(in: xml).isEmpty)
+    }
+
+    @Test func aListStartsWhereWordAllowsIt() {
+        let item = DocxListItem(blocks: [.text("a")])
+        let numbering =
+            package([
+                .list(ordered: true, start: 2_000_000_000, items: [item]),
+                .list(ordered: true, start: -7, items: [item]),
+            ]).text(of: "word/numbering.xml") ?? ""
+        #expect(numbering.contains("<w:startOverride w:val=\"32767\"/>"))
+        #expect(numbering.contains("<w:startOverride w:val=\"0\"/>"))
+        #expect(!numbering.contains("2000000000") && !numbering.contains("-7"))
+    }
+
     @Test func aTableCannotGrowPastTheLimits() {
         // a colspan of two billion: the grid stays at the limit and nothing is allocated for the rest
         var limits = DocxLimits()
@@ -334,4 +381,45 @@ import AppKit
         #expect(text.string.contains("Buňka"))
     }
     #endif
+}
+
+/// Pictures of files as the Word writer takes them (no page, no window).
+@Suite struct DocxImageFileTests {
+    /// A JPEG of 8 x 4 pixels that says it is to be turned by 90 degrees.
+    private func turnedJPEG() throws -> Data {
+        let space = CGColorSpaceCreateDeviceRGB()
+        let context = try #require(
+            CGContext(
+                data: nil, width: 8, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.setFillColor(CGColor(red: 0.2, green: 0.6, blue: 0.3, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 8, height: 4))
+        let image = try #require(context.makeImage())
+        let output = NSMutableData()
+        let destination = try #require(
+            CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, [kCGImagePropertyOrientation: 6] as CFDictionary)
+        #expect(CGImageDestinationFinalize(destination))
+        return output as Data
+    }
+
+    @Test func aTurnedPhotographStaysAJPEGAndIsTurned() throws {
+        let image = try #require(PreviewExporter.docxImage(from: try turnedJPEG()))
+        #expect(image.format == .jpeg)
+        #expect(image.pixelWidth == 4 && image.pixelHeight == 8)
+    }
+
+    @Test func aFileThatIsNotAFileIsNotRead() throws {
+        let vault = FileManager.default.temporaryDirectory.appendingPathComponent("note62-fifo-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: vault, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: vault) }
+        #expect(mkfifo(vault.appendingPathComponent("pipe.png").path, 0o600) == 0)
+        // a named pipe would block the read for ever: it is refused before it is opened
+        #expect(PreviewExporter.vaultFile("note62://vault/pipe.png", root: vault) == nil)
+    }
+
+    @Test func aNoteTooLargeToWriteHasAMessageOfItsOwn() {
+        #expect(PreviewExportError.tooLarge.errorDescription?.isEmpty == false)
+        #expect(PreviewExportError.printFailed.errorDescription == nil)
+    }
 }

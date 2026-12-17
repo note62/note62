@@ -293,6 +293,42 @@ import AppKit
         #expect(PreviewExporter.docxImage(from: PageHarness.png, maxPixels: 0) == nil)
     }
 
+    @Test func aHugeWidthOfAPictureDoesNotCrashTheExport() async throws {
+        let vault = try makeVault()
+        defer { try? FileManager.default.removeItem(at: vault) }
+        let environment = PreviewEnvironment(links: ["pic.png": PreviewLinkTarget(path: "attachments/pic.png")])
+        let huge = String(repeating: "0", count: 308)
+        let package = try await export(
+            "![[pic.png|1\(huge)]]\n\n![[pic.png|99999999]]\n", vault: vault, environment: environment)
+        let xml = package.text(of: "word/document.xml") ?? ""
+        #expect(xml.components(separatedBy: "<w:drawing>").count == 3)
+    }
+
+    @Test func aPictureOverItsLimitLeavesItsFileNameAndANotice() async throws {
+        let vault = try makeVault()
+        defer { try? FileManager.default.removeItem(at: vault) }
+        var limits = DocxLimits()
+        limits.maxImagePixels = 0
+        let environment = PreviewEnvironment(links: ["pic.png": PreviewLinkTarget(path: "attachments/pic.png")])
+        let package = try await export("![[pic.png]]\n", vault: vault, environment: environment, limits: limits)
+        let xml = package.text(of: "word/document.xml") ?? ""
+        #expect(!xml.contains("<w:drawing>"))
+        #expect(xml.contains(">pic.png</w:t>"))
+        #expect(xml.contains("Some pictures are not in this document"))
+    }
+
+    @Test func aListOverTheNodeLimitHasNoEmptyBulletsAndAStartInRange() async throws {
+        var limits = DocxLimits()
+        limits.maxNodes = 40
+        let items = (1...100).map { "- položka \($0)" }.joined(separator: "\n")
+        let package = try await export(items + "\n\n<ol start=\"99999999999\"><li>a</li></ol>\n", limits: limits)
+        let xml = package.text(of: "word/document.xml") ?? ""
+        #expect(xml.contains("too large to export"))
+        #expect(!xml.contains("</w:numPr><w:ind w:left=\"567\" w:hanging=\"340\"/></w:pPr></w:p>"), "an empty bullet")
+        let numbering = package.text(of: "word/numbering.xml") ?? ""
+        #expect(!numbering.contains("99999999999"))
+    }
+
     @Test func lineBreaksFollowStrictLineBreaks() async throws {
         for strict in [false, true] {
             let package = try await export(

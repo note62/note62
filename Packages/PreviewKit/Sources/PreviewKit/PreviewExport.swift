@@ -6,11 +6,19 @@ import AppKit
 #endif
 
 /// Why a note could not be exported.
-public enum PreviewExportError: Error, Equatable {
+public enum PreviewExportError: Error, Equatable, LocalizedError {
     /// The page did not give its content.
     case noContent
     /// The print operation did not produce a file (the user cancelled or the folder is not writable).
     case printFailed
+    /// The document would be larger than the export may write (`DocxLimits.maxPackageBytes`).
+    case tooLarge
+
+    public var errorDescription: String? {
+        self == .tooLarge
+            ? NSLocalizedString("docx.tooLarge", bundle: .module, comment: "The note is too large for the Word export")
+            : nil
+    }
 }
 
 /// Exports a note the way the preview shows it (docs/04): HTML in one file, PDF and printing. It owns a web view of
@@ -252,7 +260,9 @@ public final class PreviewExporter {
         guard let url = URL(string: address),
             case .file(let file) = PreviewSchemeHandler.resolve(url: url, appRoot: root, vaultRoot: root),
             // a file larger than anything the export may hold is not read at all
-            ((try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) <= maxFileBytes,
+            let values = try? file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+            values.isRegularFile == true,  // a named pipe or a device would block the read
+            (values.fileSize ?? 0) <= maxFileBytes,
             let bytes = try? Data(contentsOf: file)
         else { return nil }
         return (bytes, PreviewSchemeHandler.mimeType(for: file))

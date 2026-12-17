@@ -18,25 +18,33 @@ extension PreviewExporter {
     /// Everything is bounded by `docxLimits`: what does not fit is left out, with a text in its place.
     public func docx(title: String) async throws -> Data {
         var limits = docxLimits
-        if limits == DocxLimits() { limits.truncationNotice = Self.localized("docx.truncated") }
+        if limits == DocxLimits() {
+            limits.truncationNotice = Self.localized("docx.truncated")
+            limits.imageNotice = Self.localized("docx.imagesOmitted")
+        }
         try await layoutForDocx(limits)
         let arguments: [String: Any] = [
             "limits": [
                 "maxNodes": limits.maxNodes, "maxDepth": limits.maxDepth, "maxColumns": limits.maxColumns,
                 "maxRows": limits.maxRows, "maxImages": limits.maxImages,
-            ]
+            ],
+            "labels": ["diagram": Self.localized("docx.diagram")],
         ]
         guard let json = try await controller.callJS(DocxExtractor.script, arguments: arguments) as? String else {
             throw PreviewExportError.noContent
         }
         let extraction: DocxExtraction
         do { extraction = try DocxExtraction(json: json) } catch { throw PreviewExportError.noContent }
-        let images = await docxImages(extraction.images, limits)
+        let (images, omitted) = await docxImages(extraction.images, limits)
         var blocks = extraction.blocks
         if extraction.truncated { blocks.append(.text(limits.truncationNotice)) }
+        if omitted { blocks.append(.text(limits.imageNotice)) }
         let document = DocxDocument(title: title, language: extraction.language, blocks: blocks)
+        // the zip is made off the main thread (the document and the images are plain values)
         do {
-            return try DocxWriter.data(for: document, images: images, limits: limits)
+            return try await Task.detached { try DocxWriter.data(for: document, images: images, limits: limits) }.value
+        } catch DocxWriter.WriteError.tooLarge {
+            throw PreviewExportError.tooLarge
         } catch {
             throw PreviewExportError.printFailed
         }
@@ -59,38 +67,70 @@ extension PreviewExporter {
         _ = try await controller.callJS(settle)
     }
 
+    /// The pictures of the document. What cannot be taken (over a limit, not readable, not decodable) is not in the
+    /// result, and `omitted` says so; the document keeps the description or the file name in its place. The budget is
+    /// counted on what goes into the file, after a conversion. Files are read and decoded off the main thread.
     private func docxImages(
         _ requests: [DocxExtraction.ImageRequest], _ limits: DocxLimits
-    ) async -> [String: DocxImage] {
+    ) async -> (images: [String: DocxImage], omitted: Bool) {
         var images: [String: DocxImage] = [:]
         var total = 0
+        var omitted = false
         var snapshotPixels = 0
         // what the host decrypts (protected attachments), by address
         let addresses = requests.filter { $0.kind == .file }.map { " src=\"" + Self.escape($0.source) + "\"" }
         let protectedFiles = await protectedImages(in: addresses.joined(), budget: imageBudget)
-        for request in requests.prefix(limits.maxImages) {
-            var data: Data?
+        let root = controller.vaultRoot
+        let pixels = limits.maxImagePixels
+        let longest = imageBudget * 2
+        for request in requests {
+            var image: DocxImage?
+            let source = request.source
             switch request.kind {
             case .file:
-                if let root = controller.vaultRoot { data = Self.vaultFile(request.source, root: root)?.bytes }
-                if data == nil { data = protectedFiles[request.source]?.bytes }
+                let protected = protectedFiles[source]?.bytes
+                image = await Task.detached {
+                    let data = root.flatMap { Self.vaultFile(source, root: $0)?.bytes } ?? protected
+                    return data.flatMap { Self.docxImage(from: $0, maxPixels: pixels) }
+                }.value
             case .data:
                 // an address longer than the budget can hold is not even decoded
-                if request.source.utf8.count <= imageBudget * 2 { data = Self.dataURIBytes(request.source) }
+                image = await Task.detached {
+                    guard source.utf8.count <= longest, let data = Self.dataURIBytes(source) else { return nil }
+                    return Self.docxImage(from: data, maxPixels: pixels)
+                }.value
             case .snapshot:
+                var taken: (data: Data, pixels: Int)?
                 if let frame = request.frame {
-                    let taken = await snapshotPNG(of: frame, limits, usedPixels: snapshotPixels)
-                    data = taken?.data
+                    taken = await snapshotPNG(of: frame, limits, usedPixels: snapshotPixels)
+                }
+                if let png = taken?.data {
                     snapshotPixels += taken?.pixels ?? 0
+                    image = await Task.detached { Self.docxImage(from: png, maxPixels: pixels) }.value
                 }
             }
-            guard let data, total + data.count <= imageBudget,
-                let image = Self.docxImage(from: data, maxPixels: limits.maxImagePixels)
-            else { continue }
+            guard let image, total + image.data.count <= imageBudget else {
+                omitted = true
+                continue
+            }
             total += image.data.count
             images[request.id] = image
         }
-        return images
+        return (images, omitted)
+    }
+
+    /// The snapshot of the view, or `nil` when the page gives none in 15 seconds (a page that does not answer must not
+    /// hold the export for ever).
+    private static func takeSnapshot(_ view: WKWebView, _ configuration: WKSnapshotConfiguration) async -> NSImage? {
+        let answer = SnapshotAnswer()
+        return await withCheckedContinuation { continuation in
+            answer.continuation = continuation
+            view.takeSnapshot(with: configuration) { image, _ in answer.finish(image) }
+            Task {
+                try? await Task.sleep(for: .seconds(15))
+                answer.finish(nil)
+            }
+        }
     }
 
     /// The largest whole scale (3 at most: print resolution) at which a place of `size` points makes a picture within
@@ -132,9 +172,7 @@ extension PreviewExporter {
         let display = view.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 1
         configuration.snapshotWidth = NSNumber(value: Double(rect.width * scale / display))
         configuration.afterScreenUpdates = true
-        let image: NSImage? = await withCheckedContinuation { continuation in
-            view.takeSnapshot(with: configuration) { image, _ in continuation.resume(returning: image) }
-        }
+        let image = await Self.takeSnapshot(view, configuration)
         // the bitmap and its PNG are freed here, not when the whole export is done
         return autoreleasepool {
             guard let image, let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
@@ -143,6 +181,20 @@ extension PreviewExporter {
             else { return nil }
             return (png, cgImage.width * cgImage.height)
         }
+    }
+}
+
+/// Hands the answer of a snapshot to the one who waits for it, once (the answer or the timeout, whichever is first).
+private final class SnapshotAnswer: @unchecked Sendable {
+    private let lock = NSLock()
+    var continuation: CheckedContinuation<NSImage?, Never>?
+
+    func finish(_ image: NSImage?) {
+        lock.lock()
+        let waiting = continuation
+        continuation = nil
+        lock.unlock()
+        waiting?.resume(returning: image)
     }
 }
 #endif
@@ -158,7 +210,7 @@ extension PreviewExporter {
     }
 
     /// An image the way Word takes it: PNG, JPEG and GIF as they are (when they need no turning), anything else
-    /// the system can read (WebP, HEIC, TIFF ...) as PNG. `nil` for what is no image.
+    /// the system can read (WebP, HEIC, TIFF ...) as JPEG, or as PNG when it has transparency. `nil` for what is no image.
     nonisolated static func docxImage(from data: Data, maxPixels: Int = DocxLimits().maxImagePixels) -> DocxImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0,
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -185,11 +237,16 @@ extension PreviewExporter {
             kCGImageSourceThumbnailMaxPixelSize: max(width, height),
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        // a photograph stays a JPEG (a PNG of it is several times larger); a picture with transparency is a PNG
+        let opaque = [.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
         let output = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil)
+        let kind = opaque ? UTType.jpeg : UTType.png
+        guard let destination = CGImageDestinationCreateWithData(output, kind.identifier as CFString, 1, nil)
         else { return nil }
-        CGImageDestinationAddImage(destination, image, nil)
+        let quality = [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary
+        CGImageDestinationAddImage(destination, image, opaque ? quality : nil)
         guard CGImageDestinationFinalize(destination) else { return nil }
-        return DocxImage(data: output as Data, format: .png, pixelWidth: image.width, pixelHeight: image.height)
+        return DocxImage(
+            data: output as Data, format: opaque ? .jpeg : .png, pixelWidth: image.width, pixelHeight: image.height)
     }
 }

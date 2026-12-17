@@ -79,8 +79,12 @@ enum DocxExtractor {
           depth--;
         }
         function number(value) {
+          // a size in pixels: finite, positive, and no larger than anything the page can show
           const n = parseFloat(value);
-          return Number.isFinite(n) && n > 0 ? n : null;
+          return Number.isFinite(n) && n > 0 ? Math.min(n, 20000) : null;
+        }
+        function fileName(src) {
+          try { return decodeURIComponent(src.split('#')[0].split('?')[0].split('/').pop()); } catch (e) { return ''; }
         }
         function alignOf(el) {
           const a = (el.style && el.style.textAlign) || el.getAttribute('align') || '';
@@ -101,8 +105,9 @@ enum DocxExtractor {
 
         const known = new Map();
         function picture(el, target, style) {
-          const alt = el.getAttribute('alt') || '';
           const src = el.getAttribute('src') || '';
+          // what stays in the place of a picture that cannot be put in: its description, else its file name
+          const alt = el.getAttribute('alt') || (src.startsWith('data:') ? '' : fileName(src));
           if (images.length >= limits.maxImages && !known.has(src)) {
             truncated = true;
             if (alt) addText(target, alt, style);
@@ -143,7 +148,7 @@ enum DocxExtractor {
           const svg = el.querySelector('svg');
           const rect = svg ? svg.getBoundingClientRect() : null;
           if (!rect || !rect.width || !rect.height) return false;
-          const alt = 'Diagram (' + (el.getAttribute('data-kind') || '') + ')';
+          const alt = labels.diagram.replace('%@', el.getAttribute('data-kind') || '');
           if (images.length >= limits.maxImages) {
             truncated = true;
             paragraph(target);
@@ -161,24 +166,35 @@ enum DocxExtractor {
           const items = [];
           for (const li of el.children) {
             if (li.nodeName !== 'LI') continue;
-            items.push({ task: !!li.querySelector(':scope > .task-circle'), b: blocksOf(li, style) });
+            // past the limit nothing is read, and an item that was cut is not an empty bullet
+            if (nodes > limits.maxNodes) { truncated = true; break; }
+            const content = blocksOf(li, style);
+            if (nodes > limits.maxNodes && !content.length) break;
+            items.push({ task: !!li.querySelector(':scope > .task-circle'), b: content });
           }
+          // the numbers Word accepts for a start
           const start = el.nodeName === 'OL' ? parseInt(el.getAttribute('start') || '1', 10) : 1;
-          return { t: 'list', ordered: el.nodeName === 'OL', start: Number.isFinite(start) ? start : 1, items };
+          return {
+            t: 'list', ordered: el.nodeName === 'OL', items,
+            start: Number.isFinite(start) ? Math.min(32767, Math.max(0, start)) : 1,
+          };
         }
 
         function tableOf(el, style) {
           const widths = [];
-          for (const col of el.querySelectorAll(':scope > colgroup > col')) widths.push(parseFloat(col.style.width) || 0);
+          for (const col of el.querySelectorAll(':scope > colgroup > col')) {
+            if (widths.length > limits.maxColumns) break;
+            widths.push(parseFloat(col.style.width) || 0);
+          }
           const rows = [];
           for (const tr of el.querySelectorAll('tr')) {
             if (tr.closest('table') !== el) continue;
-            if (rows.length >= limits.maxRows) { truncated = true; break; }
+            if (rows.length >= limits.maxRows || nodes > limits.maxNodes) { truncated = true; break; }
             const head = !!tr.closest('thead');
             const cells = [];
             for (const cell of tr.children) {
               if (cell.nodeName !== 'TD' && cell.nodeName !== 'TH') continue;
-              if (cells.length >= limits.maxColumns) { truncated = true; break; }
+              if (cells.length >= limits.maxColumns || nodes > limits.maxNodes) { truncated = true; break; }
               cells.push({
                 b: blocksOf(cell, style),
                 align: alignOf(cell),

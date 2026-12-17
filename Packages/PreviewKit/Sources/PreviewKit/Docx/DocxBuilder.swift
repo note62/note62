@@ -305,6 +305,7 @@ final class DocxBuilder {
             var after = inner
             after.indent = textIndent
             for block in blocks {
+                if !first, isFull { break }
                 if first, case .paragraph(let inlines, let alignment) = block {
                     var properties = ParagraphProperties(context)
                     properties.numbering = (id, level)
@@ -332,7 +333,7 @@ final class DocxBuilder {
 
     /// A new numbering (`w:num`) and its id.
     private func numbering(kind: Int, start: Int, level: Int) -> Int {
-        numberings.append(NumberingInstance(kind: kind, start: start, level: level))
+        numberings.append(NumberingInstance(kind: kind, start: min(32767, max(0, start)), level: level))
         return numberings.count
     }
 
@@ -340,7 +341,7 @@ final class DocxBuilder {
 
     private func table(_ table: DocxTable, _ context: DocxContext) -> String {
         // a table without a row is not a table of Word
-        guard table.rows.contains(where: { !$0.cells.isEmpty }) else { return "" }
+        guard !isFull, table.rows.contains(where: { !$0.cells.isEmpty }) else { return "" }
         // the size of the table is bounded by the limits, whatever the cells say (a `colspan` of a million)
         let maxColumns = max(1, limits.maxColumns)
         let rows = table.rows.prefix(limits.maxRows).map {
@@ -370,8 +371,8 @@ final class DocxBuilder {
         xml += "<w:tblLook w:val=\"0420\" w:firstRow=\"1\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" "
         xml += "w:noHBand=\"0\" w:noVBand=\"1\"/></w:tblPr><w:tblGrid>"
         xml += grid.map { "<w:gridCol w:w=\"\($0)\"/>" }.joined() + "</w:tblGrid>"
-        for row in rows {
-            if isFull { break }
+        for (index, row) in rows.enumerated() {
+            if index > 0, isFull { break }
             xml +=
                 "<w:tr>"
                 + (row.isHeader ? "<w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>" : "<w:trPr><w:cantSplit/></w:trPr>")
@@ -414,22 +415,7 @@ final class DocxBuilder {
         guard let image = images[picture.id], image.pixelWidth > 0, image.pixelHeight > 0 else {
             return picture.alt.isEmpty ? "" : run(DocxRun(picture.alt), bold: context.bold)
         }
-        let ratio = Double(image.pixelHeight) / Double(image.pixelWidth)
-        var width = picture.width ?? 0
-        var height = picture.height ?? 0
-        switch (width > 0, height > 0) {
-        case (true, true): break
-        case (true, false): height = width * ratio
-        case (false, true): width = height / ratio
-        case (false, false):
-            width = Double(image.pixelWidth)
-            height = Double(image.pixelHeight)
-        }
-        let maxWidth = Double(max(600, context.width)) / DocxWriter.twipsPerPixel
-        let maxHeight = 900.0
-        let scale = min(1, maxWidth / width, maxHeight / height)
-        let cx = max(1, Int((width * scale * DocxWriter.emuPerPixel).rounded()))
-        let cy = max(1, Int((height * scale * DocxWriter.emuPerPixel).rounded()))
+        let (cx, cy) = Self.pictureExtent(picture, image, width: context.width)
         let relationship = imageRelationship(for: picture.id, image)
         let number = nextPicture
         nextPicture += 1

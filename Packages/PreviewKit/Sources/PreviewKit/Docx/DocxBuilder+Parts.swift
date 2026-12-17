@@ -110,4 +110,34 @@ extension DocxBuilder {
         let parts = [(value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF]
         return parts.map { String(format: "%02X", ($0 * 10 + 255 * 90) / 100) }.joined()
     }
+
+    // MARK: pictures
+
+    /// The size of a picture in the document, in EMU: what the page said (CSS pixels, at 96 dpi), the proportions
+    /// of the picture where one side is missing, and never more than the text width or a page high. Whatever the
+    /// numbers are (infinite, not a number, enormous), the result is a finite size within the page.
+    static func pictureExtent(_ picture: DocxPicture, _ image: DocxImage, width available: Int) -> (cx: Int, cy: Int) {
+        func side(_ value: Double?) -> Double {
+            guard let value, value.isFinite, value > 0 else { return 0 }
+            return min(value, 100_000)
+        }
+        let ratio = Double(image.pixelHeight) / Double(max(1, image.pixelWidth))
+        var width = side(picture.width)
+        var height = side(picture.height)
+        switch (width > 0, height > 0) {
+        case (true, true): break
+        case (true, false): height = width * ratio
+        case (false, true): width = height / max(ratio, 1e-9)
+        case (false, false):
+            width = Double(image.pixelWidth)
+            height = Double(image.pixelHeight)
+        }
+        let maxWidth = Double(max(600, available)) / DocxWriter.twipsPerPixel
+        let scale = min(1, maxWidth / max(width, 1e-9), 900 / max(height, 1e-9))
+        func emu(_ pixels: Double) -> Int {
+            let value = (pixels * scale * DocxWriter.emuPerPixel).rounded()
+            return value.isFinite ? max(1, Int(min(value, 1e10))) : 1
+        }
+        return (emu(width), emu(height))
+    }
 }

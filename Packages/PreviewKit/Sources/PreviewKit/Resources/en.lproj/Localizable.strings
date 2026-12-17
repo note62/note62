@@ -72,3 +72,6 @@
 "include.unreadable" = "The included file cannot be read: %@";
 "include.unsupported" = "This form of !include is not supported: %@";
 "docx.truncated" = "(The rest of the note is not in this document: it is too large to export.)";
+"docx.imagesOmitted" = "(Some pictures are not in this document: they are too large to export.)";
+"docx.diagram" = "Diagram (%@)";
+"docx.tooLarge" = "The note is too large to export to Word.";

@@ -72,3 +72,6 @@
 "include.unreadable" = "Vložený soubor nejde přečíst: %@";
 "include.unsupported" = "Tento tvar !include není podporovaný: %@";
 "docx.truncated" = "(Zbytek poznámky v dokumentu není: je příliš velký na export.)";
+"docx.imagesOmitted" = "(Některé obrázky v dokumentu nejsou: jsou příliš velké na export.)";
+"docx.diagram" = "Diagram (%@)";
+"docx.tooLarge" = "Poznámka je příliš velká na export do Wordu.";

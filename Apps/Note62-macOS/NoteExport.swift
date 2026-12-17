@@ -123,7 +123,8 @@ enum NoteExport {
             try await exporter.writePDF(to: url, title: title)
         case .docx:
             // the title of the document is the `title` of the frontmatter, else the name of the note
-            let documentTitle = MarkdownDocument(note.text).frontmatter?.title ?? title
+            let named = MarkdownDocument(note.text).frontmatter?.title?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let documentTitle = named.flatMap { $0.isEmpty ? nil : $0 } ?? title
             try await exporter.docx(title: documentTitle).write(to: url, options: .atomic)
         }
     }
