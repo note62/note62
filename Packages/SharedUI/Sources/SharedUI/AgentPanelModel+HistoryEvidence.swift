@@ -12,6 +12,12 @@ extension AgentPanelModel {
         if let note = attached.currentNote { conversation?.evidence.add(note) }
         if let selection = attached.selection { conversation?.evidence.add(selection.path) }
         conversation?.evidence.add(contentsOf: attached.attachedNotes)
+        // A file of the vault goes to the agent (as content or as a link): its text may be quoted without a read event.
+        if !attached.files.isEmpty {
+            let access = AgentNoteAccess(vault: vault, excludedFolders: effective.excludedFolders)
+            conversation?.evidence.add(
+                contentsOf: attached.files.compactMap { $0.source.flatMap(access.vaultPath(of:)) })
+        }
         scheduleHistorySave()
     }
 

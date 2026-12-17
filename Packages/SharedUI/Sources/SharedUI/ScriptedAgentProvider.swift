@@ -110,6 +110,7 @@ extension ContentBlock {
         case .text(let text): text.count
         case .toolUse(_, let name, let input): name.count + input.text.count
         case .toolResult(_, let content, _): content.count
+        case .image, .document: 0
         }
     }
 }

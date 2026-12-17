@@ -75,6 +75,12 @@ extension AgentPanelModel {
                     imageNotice = AgentImageRejection.tooMany.message
                     return
                 }
+                // The limits hold for the images and the files together (their total size).
+                let all = AgentContext(images: imageAttachments + [image], files: fileAttachments)
+                if let problem = all.attachmentProblem {
+                    imageNotice = AgentAttachmentText.message(problem)
+                    return
+                }
                 imageAttachments.append(image)
             } catch let rejection as AgentImageRejection {
                 imageNotice = rejection.message

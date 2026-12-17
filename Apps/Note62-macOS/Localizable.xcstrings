@@ -28376,6 +28376,214 @@
           }
         }
       }
+    },
+    "%@ is a folder. Only files can be attached.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ je složka. Přiložit jde jen soubor."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is a folder. Only files can be attached."
+          }
+        }
+      }
+    },
+    "The file %@ could not be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor %@ se nepodařilo přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file %@ could not be read."
+          }
+        }
+      }
+    },
+    "A message can hold up to %lld images and %lld files.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zpráva může obsahovat nejvýše %lld obrázků a %lld souborů."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A message can hold up to %lld images and %lld files."
+          }
+        }
+      }
+    },
+    "The file %@ is too large to attach.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor %@ je na přiložení příliš velký."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file %@ is too large to attach."
+          }
+        }
+      }
+    },
+    "The attachments are too large together.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohy jsou dohromady příliš velké."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachments are too large together."
+          }
+        }
+      }
+    },
+    "The file %@ is protected or hidden from agents and is never sent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor %@ je chráněný nebo skrytý před agenty a nikdy se neodešle."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file %@ is protected or hidden from agents and is never sent."
+          }
+        }
+      }
+    },
+    "This agent does not accept PDF files (%@). Choose an agent that does.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento agent nepřijímá soubory PDF (%@). Vyberte agenta, který je přijímá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent does not accept PDF files (%@). Choose an agent that does."
+          }
+        }
+      }
+    },
+    "This agent cannot take the file %@. Text files, images and PDF files can be attached; other types only to an agent that reads files itself.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento agent soubor %@ nepřijme. Přiložit jde textový soubor, obrázek a PDF; jiné typy jen agentovi, který si soubory čte sám."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent cannot take the file %@. Text files, images and PDF files can be attached; other types only to an agent that reads files itself."
+          }
+        }
+      }
+    },
+    "Choose files to attach to the message": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyberte soubory, které se přiloží ke zprávě"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose files to attach to the message"
+          }
+        }
+      }
+    },
+    "Remove the file": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat soubor"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the file"
+          }
+        }
+      }
+    },
+    "Attach a file…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přiložit soubor…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attach a file…"
+          }
+        }
+      }
+    },
+    "Unavailable attachment": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nedostupná příloha"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable attachment"
+          }
+        }
+      }
+    },
+    "%@ · %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
