@@ -210,6 +210,33 @@ private func dashLengths(_ text: String) -> [Int] {
         #expect(align("<div>x</div>\n\n| a | bb |\n| - | - |\n| c | d‸ |")?.hasSuffix("| c | d‸  |") == true)
     }
 
+    @Test func aPipeInACodeSpanOfTheHeaderKeepsTheTable() {
+        #expect(align("| `a|b` | c |\n| --- | --- |\n| xxx | d |‸")?.hasPrefix("| `a|b` | c   |") == true)
+        #expect(align("| `a|b` | c |\n| --- | --- |\n| xxx‸ | d |") != nil)
+        #expect(align("| `a|b` | c |‸\n| --- | --- |\n| xxx | d |") != nil)
+    }
+
+    @Test func anHTMLTagInsideCodeOrFrontmatterOrMathOpensNoBlock() {
+        let table = "| a | bb |\n| - | - |\n| c | d‸ |"
+        #expect(align("```html\n<pre>\n```\n" + table)?.hasSuffix("| c | d‸  |") == true)
+        #expect(align("---\nt: <pre>\n---\n" + table)?.hasSuffix("| c | d‸  |") == true)
+        #expect(align("$$\n<pre>\n$$\n" + table)?.hasSuffix("| c | d‸  |") == true)
+    }
+
+    @Test func aRowWithALeadingEmptyCellIsKept() {
+        #expect(
+            align("| a | bb |\n| - | - |\n|| MARK |\n| c | d‸ |")
+                == "| a | bb |\n| - | -  |\n|| MARK |\n| c | d‸  |")
+        // the caret in the kept row stays where it is
+        #expect(align("| a | bb |\n| - | - |\n||‸ MARK |\n| c | d |") != nil)
+    }
+
+    @Test func twoBackslashesBeforeAPipeEscapeItAsInThePreview() {
+        #expect(
+            align("| a | b |\n| - | - |\n| MARK\\\\| tail | x‸ |")
+                == "| a            | b |\n| -            | - |\n| MARK\\\\| tail | x‸ |")
+    }
+
     @Test func anUnmatchedMathOpenerKeepsTheFences() {
         #expect(align("$$ stray\n\n```\n| a | bb |\n| - | - |\n| ccc | d‸ |\n```") == nil)
     }

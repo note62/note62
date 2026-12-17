@@ -68,6 +68,8 @@ extension TableAlign {
                 if open.closes(text, range) { html = nil }
                 continue
             }
+            // Code, frontmatter, math and comments are no HTML: a tag in them opens no block.
+            if isOtherBlock[index] { continue }
             if let opened = HTMLBlock.opening(text, range) {
                 if !opened.closes(text, range, isOpeningLine: true) { html = opened }
                 continue
@@ -78,9 +80,10 @@ extension TableAlign {
         }
     }
 
-    /// A delimiter row that starts with a single dash and a space (`- | -`) is a list item for the tokenizer, but
-    /// the preview reads it as the delimiter of a table, so the table is found here: the header is the line before
-    /// it, the rows go on up to a blank line or the start of another block.
+    /// A delimiter row the tokenizer does not take for one is found here when the preview reads it as the delimiter
+    /// of a table: one that starts with a single dash and a space (`- | -`, a list item for the tokenizer), or one
+    /// under a header with a pipe in a code span (`` `a|b` ``, which the tokenizer counts as a boundary). The header
+    /// is the line before it, the rows go on up to a blank line or the start of another block.
     private static func markSingleDashTables(
         _ isTableLine: inout [Bool], _ isOtherBlock: [Bool], _ lines: [Line], _ text: NSString
     ) {
@@ -90,14 +93,13 @@ extension TableAlign {
             let line = lines[index]
             let range = NSRange(location: line.start, length: line.contentEnd - line.start)
             let at = line.start + indent(text, range)
-            guard indent(text, range) <= 3, at + 1 < line.contentEnd, text.character(at: at) == 0x2D,
-                isBlank(text.character(at: at + 1))
+            let header = lines[index - 1]
+            let headerRange = NSRange(location: header.start, length: header.contentEnd - header.start)
+            guard indent(text, range) <= 3, isCandidateLine(text, range), isCandidateLine(text, headerRange),
+                !startsBlock(text, headerRange)
             else { continue }
             let marks = cells(of: line, in: text)
-            let header = lines[index - 1]
-            guard alignments(of: marks) != nil, cells(of: header, in: text).count == marks.count,
-                !startsBlock(text, NSRange(location: header.start, length: header.contentEnd - header.start))
-            else { continue }
+            guard alignments(of: marks) != nil, cells(of: header, in: text).count == marks.count else { continue }
             isTableLine[index - 1] = true
             isTableLine[index] = true
             var row = index + 1
@@ -183,7 +185,10 @@ extension TableAlign {
         while i < end {
             let unit = text.character(at: i)
             if unit == backslash {
-                i += 2
+                // The preview takes a pipe after any number of backslashes as escaped (`\\|` too).
+                var next = i + 1
+                while next < end, text.character(at: next) == backslash { next += 1 }
+                i = next < end && text.character(at: next) == pipe ? next + 1 : i + 2
             } else if unit == 0x60 {
                 let opening = run(at: i)
                 var scan = i + opening
