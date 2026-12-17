@@ -16,6 +16,20 @@ Z libovolné aplikace přes Sdílet → Note62.
 - Extension zapisuje rovnou do vaultu přes App Group kontejner nebo bookmark sdílený s aplikací a `NSFileCoordinator`. Synchronizace proběhne po otevření aplikace nebo na pozadí.
 - Limit paměti rozšíření (~120 MB na iOS, neověřeno pro aktuální verzi) – žádný index ani náhled v rozšíření, jen zápis souboru.
 
+## Rozšíření Safari (iOS a Mac)
+
+Rozšíření Safari (Safari Web Extension) uloží stránku, na kterou se uživatel dívá, jako poznámku (#722, zatím odloženo). Doplňuje sdílení výše: na Macu tlačítko v liště Safari, na iPhonu a iPadu položka v nabídce stránky (ikona „aA“ nebo dílek skládačky). Jedno rozšíření pro obě platformy, hlavní je iOS.
+
+- **Cíl:** `WebClips` ve složce s rolí Zdroje (bez role `Resources/WebClips`), chybějící složka se založí. Chráněná složka viz Zápis níže.
+- **Název souboru je titulek stránky** (v okně jde upravit), zkrácený nejvýš na 80 znaků na hranici slova, bez znaků, které název souboru nesnese; prázdný titulek dá název podle domény. Existující soubor se nepřepíše, nový dostane pořadové číslo (`Fancy stránka 2.md`).
+- **Okno:** název, tagy, volba Celý článek (výchozí), Jen výběr, Jen odkaz; po uložení potvrzení s odkazem do Note62 (`note62://open`).
+- **Obsah:** frontmatter `source_url`, `captured`, `type: source` (a `tags`), pod ním článek jako Markdown. Hlavní obsah stránky vytáhne Readability a na Markdown ho převede Turndown, obojí v rozšíření nad DOM stránky v Safari (funguje i za přihlášením). Obrázky zůstávají odkazy. Nové závislosti se zapíšou do [11](11-distribuce.md).
+- **Zápis: otevřená otázka, rozhodne se před vývojem, pro iOS a Mac zvlášť.** Rozšíření běží v sandboxu jako samostatný proces a do kontejneru aplikace (výchozí vault na iOS „Na mém iPhonu / Note62“) nevidí. Možnosti:
+  - **A – sdílená schránka:** rozšíření uloží hotový Markdown do schránky ve sdíleném kontejneru (App Group) a zůstane se v Safari bez dotazů a přepínání. Aplikace schránku převezme při příštím otevření nebo na pozadí a poznámku založí vlastní zápisovou cestou (název, žádné přepsání, synchronizace; do chráněné složky ji zašifruje, klíč má aplikace). Funguje s vaultem kdekoli. Nevýhoda: poznámka je ve vaultu až po otevření Note62 nebo po běhu na pozadí (iOS ho pouští, kdy uzná za vhodné); potvrzení nabídne „Otevřít v Note62“ pro okamžité převzetí. Při více vaultech dá okno výběr ze seznamu, který aplikace do schránky zapisuje.
+  - **B – předání odkazem (jako jiné aplikace):** rozšíření otevře `note62://clip?…` s obsahem, systém se zeptá na otevření, přepne do Note62 a ta poznámku hned uloží. Poznámka je ve vaultu okamžitě, ale za cenu dotazu a přepnutí aplikace; dlouhý článek se do odkazu nemusí vejít (pak přes schránku z A).
+  - **C – jen Mac, přes běžící aplikaci:** zápis přes místní MCP server s vlastním tokenem klienta (#719). Okamžité a bez přepínání, ale jen když Note62 běží (s ikonou v horní liště běží pořád, #718).
+- **Rozdělení:** část A společný základ a iOS (okno, Jen odkaz a Jen výběr, název souboru, zápis), část B Celý článek, část C totéž rozšíření na Macu.
+
 ## Widgety (WidgetKit)
 
 | Widget | Velikosti | Obsah |
@@ -84,6 +98,15 @@ Z libovolné aplikace přes Sdílet → Note62.
   - Omezení: když jsou všechna okna zavřená, odkaz nové okno neotevře (otevře se přes Dock).
 - `note62://new?vault=…&folder=…&text=…`, `note62://daily`, `note62://search?q=…` – zatím nejsou (aplikace je ignoruje).
 - Handoff (`NSUserActivity`): poznámka rozepsaná na Macu se nabídne na iPhonu na stejném řádku a naopak.
+
+## Raycast (Mac)
+
+Rozšíření pro Raycast, aby šla hlavní práce s vaultem z klávesnice bez přepnutí do Note62. Kód je v samostatném repozitáři `note62/raycast` (TypeScript, `@raycast/api`, licence MIT kvůli Raycast Store), protože má vlastní build a vydávání. Zveřejnění v Raycast Store dělá vlastník.
+
+- **Příkazy první verze** (note62/raycast#1): Hledat poznámky (název, aliasy a text s náhledem; Enter otevře poznámku přes `note62://open`, akce zkopírovat odkaz `[[…]]` a obsah), Zachytit (do `Capture.md` v Inboxu jako plocha v horní liště, #718; volba „jako úkol“ do dnešní poznámky), Nová poznámka (do Inboxu, volitelně ze schránky nebo výběru), Úkoly na dnes (dnešní a po termínu; odškrtnout, odložit na zítra, otevřít), Otevřít dnešní poznámku, Poslední poznámky.
+- **Rozhodnutí: rozšíření mluví s aplikací přes místní MCP server Note62** ([08](08-agent.md#mcp-server-v-aplikaci-mac-f7-4), `127.0.0.1`, výchozí port 47262, token v hlavičce), i když není AI. MCP je obecný protokol (JSON-RPC s pojmenovanými nástroji) a server už obsahuje všechna pravidla zápisu: historie verzí, zamčené a vyloučené složky, kontrola souběžných změn, mazání jen do koše. Vlastní rozhraní by je muselo zopakovat. Soubory vaultu ani vnitřní index rozšíření nečte (obešlo by zamčené poznámky a vyloučené složky a rozbilo by se se změnou indexu). Ukáže-li se MCP jako nedostačující (rychlost hledání při psaní, oznámení o změnách), lze pod rozšířením přístup vyměnit.
+- **Co k tomu potřebuje aplikace** (#719): vlastní pojmenovaný token klienta (zrušitelný samostatně, název klienta v auditním logu a v historii verzí místo „agent“), server i bez otevřeného okna (aplikace s ikonou v horní liště běží bez oken) a strukturovaný výstup (`structuredContent` s `outputSchema`) u nástrojů, které rozšíření používá. Tyto nástroje jsou tím veřejné rozhraní s verzí a testy tvaru; text pro agenty zůstává.
+- **Předvolby rozšíření:** port a token (typ password), nic z nastavení uživatele v kódu. Když Note62 neběží, rozšíření to řekne a nabídne ho spustit; neplatný token vede na Nastavení › Agent.
 
 ## Ostatní (pozdější verze)
 

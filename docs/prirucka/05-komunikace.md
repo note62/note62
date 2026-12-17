@@ -239,6 +239,10 @@ Pro zápis (`noteWriteTools`, jen `note62d`):
 | `move_note` | **`from`**, **`to`**, `update_links` (výchozí `true`) | přepíše odkazy, přesune přílohy používané jen touto poznámkou |
 | `delete_note` | **`path`** | do koše vaultu, ne natrvalo; odkazy nepřepisuje, výsledek říká, kolik jich zůstalo nefunkčních |
 | `delete_file` | **`path`** | příloha nebo jiný soubor, který není poznámka, do koše vaultu; ne složka, ne ve vaultu se zamčenými poznámkami |
+| `archive_note` | **`path`** | přesune poznámku do složky s rolí Archiv; preferovaná náhrada mazání |
+| `list_trash` | `limit`, `cursor` | vypíše koš vaultu (bez zamčených poznámek a chráněných složek) |
+| `restore_from_trash` | **`path`** | vrátí položku z koše na původní místo, nic nepřepíše |
+| `empty_trash` | **`confirm`** | nevratně smaže koš natrvalo; jediný nástroj, který maže natrvalo |
 
 **Viditelnost** (`NoteAccess.swift`): skryté a nerozlišitelné od „neexistuje“ jsou ignorované cesty, `.note62/`, koš a složky vyloučené pro agenty; cesty jen relativní k vaultu; každý výsledek z indexu se znovu ověří na disku.
 
