@@ -47,7 +47,7 @@ struct Note62App: App {
         }
         .defaultSize(width: 1020, height: 640)
         Window("About Note62", id: WindowID.about) {
-            AboutWindowView(updater: updater).environment(appearance)
+            AboutWindowView().environment(appearance)
         }
         .windowStyle(.hiddenTitleBar)
         .windowBackgroundDragBehavior(.enabled)

@@ -177,6 +177,90 @@ function locate(node, offset) {
   return out;
 }
 
+/** The entries of `data-sm` of an element (`plugins/srcpos.js`): `{ n }` characters without a position, or `{ n, rel, col, l }` from one. */
+export function textMap(el) {
+  const entries = [];
+  for (const word of (el.getAttribute("data-sm") || "").split(" ")) {
+    const gap = /^-(\d+)$/.exec(word);
+    const run = /^(\d+):(\d+)\+(\d+)(?:\/(\d+))?$/.exec(word);
+    if (gap) entries.push({ n: Number(gap[1]) });
+    else if (run) entries.push({ rel: Number(run[1]), col: Number(run[2]), n: Number(run[3]), l: run[4] ? Number(run[4]) : 0 });
+    else return [];
+  }
+  return entries;
+}
+
+/** The place of the character `before` of the text that is directly in an element, from its map: `{ rel, col }` or null. */
+function inMap(entries, before) {
+  let at = 0;
+  let previous = null; // the end of the run just before the entry the caret is at
+  for (const e of entries) {
+    if (before >= at && before < at + e.n) {
+      if (e.rel === undefined) return previous && before === at ? previous : null;
+      return { rel: e.rel, col: e.col + (e.l ? (before === at ? 0 : e.l) : before - at) };
+    }
+    previous = e.rel === undefined ? null : { rel: e.rel, col: e.col + (e.l || e.n) };
+    at += e.n;
+  }
+  return before === at ? previous : null;
+}
+
+/**
+ * The element of `twin` (the same note rendered again with the positions, `env.srcPos`, and sanitised the same way) that is `el` of
+ * the page: the one in the same place under the block of `el` that has a line, in the same order among the blocks of the same line
+ * and kind. The page itself carries no positions (they cost the parser time at every render): they are worked out for the click.
+ */
+export function twinElement(el, twin) {
+  const block = el.closest("[data-line]");
+  if (!block) return null;
+  const path = [];
+  for (let e = el; e !== block; e = e.parentElement) path.unshift(Array.prototype.indexOf.call(e.parentElement.children, e));
+  const line = block.getAttribute("data-line");
+  const same = (root) => Array.from(root.querySelectorAll(`[data-line="${line}"]`)).filter((e) => e.localName === block.localName);
+  const root = block.closest("#content") || block.getRootNode();
+  let found = same(twin)[same(root).indexOf(block)] || null;
+  for (const index of path) found = found ? found.children[index] || null : null;
+  return found && found.localName === el.localName ? found : null;
+}
+
+/**
+ * Where a caret is in the source, as the parser puts it (`plugins/srcpos.js`): `{ line, column }`, the 0-based line and the UTF-16
+ * column in it. `twin` is the note rendered with the positions (see `twinElement`): the text of an element has a map (`data-sm`) that
+ * gives the column of the caret in a run that is the source character for character, the start or the end of an atomic one (an
+ * escape, an entity); what the page makes up has the start of its token (`data-sp`). Null where there is no position.
+ */
+export function sourcePosition(node, offset, twin) {
+  if (!node || !twin) return null;
+  let text = null; // the text node of the caret, and the place in it
+  let at = offset;
+  if (node.nodeType === 3) text = node;
+  else {
+    const child = node.childNodes[offset] || null;
+    if (child && child.nodeType === 3) {
+      text = child;
+      at = 0;
+    } else if (child && child.nodeType === 1) node = child;
+    else return null;
+  }
+  const owner = text ? text.parentElement : node;
+  const block = owner ? owner.closest("[data-line]") : null;
+  if (!block || lineElement(owner) !== block) return null;
+  const line = sourceLine(block);
+  const holder = line === null ? null : twinElement(owner, twin);
+  if (!holder) return null;
+  let spot = null;
+  if (text && holder.hasAttribute("data-sm")) {
+    let before = at;
+    for (let p = text.previousSibling; p; p = p.previousSibling) if (p.nodeType === 3) before += p.data.length;
+    spot = inMap(textMap(holder), before);
+  }
+  if (!spot && holder.hasAttribute("data-sp")) {
+    const [rel, col] = holder.getAttribute("data-sp").split(":").map(Number);
+    if (Number.isInteger(rel) && Number.isInteger(col)) spot = { rel, col };
+  }
+  return spot ? { line: line + spot.rel, column: spot.col } : null;
+}
+
 export function sourcePoint(node, offset) {
   const found = locate(node, offset);
   if (!found) return null;

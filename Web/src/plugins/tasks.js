@@ -5,6 +5,7 @@
 
 import { own, vaultURL } from "../util.js";
 import { tokenRegExp } from "../task-grammar.js";
+import { cutToken, inheritSegs, segsOf } from "./srcpos.js";
 
 const STATES = { " ": "open", "@": "progress", x: "done", X: "done", "-": "cancelled", "~": "postponed" };
 
@@ -17,10 +18,11 @@ const TASK_STATE = tokenRegExp("taskState", "^");
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** Splits text into [{text}|{html}] pieces; only the first date counts, further ones stay text. */
+/** Splits text into [{text}|{html}] pieces (`at`: where each starts in the text); only the first date counts, further ones stay text. */
 export function decorateTaskText(text, state = { dateSeen: false }) {
   const pieces = [];
   let rest = text;
+  const at = () => text.length - rest.length;
   for (;;) {
     let best = null;
     for (const [kind, re] of [["date", DATE], ["priority", PRIORITY], ["repeat", REPEAT], ["done", DONE]]) {
@@ -30,23 +32,24 @@ export function decorateTaskText(text, state = { dateSeen: false }) {
     }
     if (!best) break;
     const { kind, m } = best;
-    if (m.index > 0) pieces.push({ text: rest.slice(0, m.index) });
+    if (m.index > 0) pieces.push({ text: rest.slice(0, m.index), at: at() });
+    const chipAt = at() + m.index;
     if (kind === "date") {
       state.dateSeen = true;
       const time = m[2] ? " " + (m[2].length === 4 ? "0" + m[2] : m[2]) : "";
       const clock = time ? ` data-time="${time.trim()}"` : "";
-      pieces.push({ html: `<span class="chip chip-date" data-date="${m[1]}"${clock}>${m[1]}${time}</span>` });
+      pieces.push({ html: `<span class="chip chip-date" data-date="${m[1]}"${clock}>${m[1]}${time}</span>`, at: chipAt });
     } else if (kind === "priority") {
-      pieces.push({ html: `<span class="chip chip-priority p${m[1].length}">${m[1]}</span>` });
+      pieces.push({ html: `<span class="chip chip-priority p${m[1].length}">${m[1]}</span>`, at: chipAt });
     } else if (kind === "repeat") {
       // the written token stays in `data-repeat`: hydration words it in the language of the app when it has the labels
-      pieces.push({ html: `<span class="chip chip-repeat" data-repeat="${esc(m[0])}">${esc(m[0])}</span>` });
+      pieces.push({ html: `<span class="chip chip-repeat" data-repeat="${esc(m[0])}">${esc(m[0])}</span>`, at: chipAt });
     } else {
-      pieces.push({ html: `<span class="chip chip-done" data-date="${m[1]}">${m[1]}</span>` });
+      pieces.push({ html: `<span class="chip chip-done" data-date="${m[1]}">${m[1]}</span>`, at: chipAt });
     }
     rest = rest.slice(m.index + m[0].length);
   }
-  if (rest) pieces.push({ text: rest });
+  if (rest) pieces.push({ text: rest, at: at() });
   return pieces;
 }
 
@@ -69,7 +72,9 @@ export default function tasksPlugin(md) {
       t[i].attrJoin("class", `task task-${state_}`);
       t[i].attrSet("data-task", state_);
 
+      const written = first.content.length;
       first.content = first.content.slice(m[0].length).replace(/^ +/, "");
+      cutToken(first, written - first.content.length, written);
       const label = own(labels, "task." + state_) || state_;
       const button = new state.Token("html_inline", "", 0);
       button.meta = { generated: true }; // not user HTML: the block splitter (segments.js) skips it
@@ -86,7 +91,12 @@ export default function tasksPlugin(md) {
         for (const piece of decorateTaskText(child.content, seen)) {
           const tok = new state.Token(piece.html ? "html_inline" : "text", "", 0);
           tok.content = piece.html || piece.text;
-          if (piece.html) tok.meta = { generated: true };
+          if (piece.html) {
+            // a chip is where the text it was made of starts
+            tok.meta = { generated: true };
+            const from = sourceStart(child, piece.at);
+            if (from !== undefined) tok.note62At = from;
+          } else inheritSegs(tok, child, piece.at, piece.at + piece.text.length);
           out.push(tok);
         }
       }
@@ -131,6 +141,12 @@ export default function tasksPlugin(md) {
     }
     return html + "</ul>";
   }
+}
+
+/** Where in the source the character `at` of the content of a text token comes from. */
+function sourceStart(token, at) {
+  const seg = segsOf(token).find((candidate) => candidate.c <= at && at < candidate.c + candidate.n);
+  return seg ? (seg.a ? seg.s : seg.s + (at - seg.c)) : undefined;
 }
 
 const STATE_NAMES = new Set(["open", "progress", "done", "cancelled", "postponed"]);

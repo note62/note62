@@ -114,6 +114,8 @@ extension HighlightController {
         switch language {
         case .diagram(let diagram):
             return scanDiagram(content, extent: extent, language: diagram)
+        case .code(let code):
+            return scanCode(content, extent: extent, language: code)
         case .markmap:
             let string = storage.string as NSString
             let lines = content.map {
@@ -121,6 +123,24 @@ extension HighlightController {
             }
             return MarkmapHighlighter.runs(for: lines, in: extent.lines)
         }
+    }
+
+    private func scanCode(_ content: [Token], extent: CodeBlockExtent, language: CodeLanguage) -> [StyleRun] {
+        let base = extent.lines.lowerBound
+        let units = Array((storage.string as NSString).substring(with: NSRange(extent.lines)).utf16)
+        let scanner = CodeLineScanner(language: language)
+        var result: [StyleRun] = []
+        var state = CodeScanState.none
+        for line in content {
+            let scanned = scanner.scan(
+                units, from: line.range.lowerBound - base, to: line.range.upperBound - base, state: state, base: base)
+            result.append(
+                contentsOf: scanned.tokens.map {
+                    StyleRun(range: $0.range, style: TextStyle.style(for: $0.kind))
+                })
+            state = scanned.state
+        }
+        return result
     }
 
     private func scanDiagram(_ content: [Token], extent: CodeBlockExtent, language: DiagramLanguage) -> [StyleRun] {
