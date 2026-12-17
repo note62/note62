@@ -17,7 +17,9 @@ final class VaultService: Sendable {
         delete_file (to the trash, not for good), list_trash, restore_from_trash and empty_trash (for good, only \
         when the owner asks); to get rid of a note prefer archive_note to deleting it. For exact edits use \
         get_outline (headings with line numbers), insert_into_note, set_properties (frontmatter) and write_note \
-        (replaces a whole note; needs the version from read_note and refuses if the note changed). Every change is kept in the \
+        (replaces a whole note; needs the version from read_note and refuses if the note changed). Tags: add_tag, \
+        remove_tag, rename_tag (whole vault); folders: create_folder, delete_folder (whole folder to the trash). \
+        Every change is kept in the \
         version history and logged.
         """
     let name: String
