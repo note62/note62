@@ -470,7 +470,8 @@ struct SidebarRow: View {
     static func symbol(for item: TreeItem) -> AppIcon {
         switch item.kind {
         case .folder: .folder
-        case .note: item.isLocked ? .lock : .note
+        case .note:
+            if item.isLocked { .lock } else if item.isAgentInstructions { .agentInstructions } else { .note }
         case .attachment:
             switch item.attachmentKind {
             case .image: .photo

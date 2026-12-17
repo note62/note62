@@ -103,6 +103,8 @@ public enum AppIcon: String, CaseIterable, Sendable {
     case tasks = "list-todo"
     case tasksOff = "list-x"
     case agent = "bot"
+    /// `AGENTS.md`, the rules of the vault for agents (#683).
+    case agentInstructions = "scroll-text"
     case user = "user"
     case views = "layers"
     case kanban = "columns-3"
