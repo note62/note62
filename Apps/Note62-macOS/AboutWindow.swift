@@ -3,14 +3,12 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-/// The "About Note62" window (docs/09): logo, version, copyright, links and, in the direct version, the update check.
+/// The "About Note62" window (docs/09): logo, version and copyright, centered, without buttons (Licenses and Website
+/// are items of the app menu).
 /// A single fixed-size window without a title bar, always in the dark look on the glow background of the website.
 struct AboutWindowView: View {
-    let updater: AppUpdater
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.openWindow) private var openWindow
-    @State private var copied = false
 
     private let info = AboutInfo(infoDictionary: Bundle.main.infoDictionary)
     /// The window is always dark (the background is the dark one of the website), whatever the system look is.
@@ -28,27 +26,10 @@ struct AboutWindowView: View {
                 .foregroundStyle(chrome.text)
                 .textSelection(.enabled)
             Text(info.copyright).font(chrome.font(11, .regular)).foregroundStyle(chrome.muted)
-            // Two rows: with the update check of the direct build, four localized labels do not fit the width of the
-            // window in one row (the labels are one line and the window cannot be widened).
-            VStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    Button("Website") { NSWorkspace.shared.open(AboutInfo.websiteURL) }
-                    Button("Source Code") { NSWorkspace.shared.open(AboutInfo.repositoryURL) }
-                    Button(copied ? "Copied" : "Copy Version") { copyVersion() }
-                }
-                Button("Licenses") { openWindow(id: WindowID.licenses) }
-                if updater.isOffered {
-                    Button("Check for Updates…") { updater.checkForUpdates() }
-                        .disabled(!updater.canCheckForUpdates)
-                }
-            }
-            .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
         }
         .padding(.horizontal, 28)
-        .padding(.top, 40)
-        .padding(.bottom, 24)
-        .frame(width: 400)
-        .fixedSize()
+        // The fixed size of the window (the height it had with the buttons); the content is centered in it.
+        .frame(width: 400, height: 260)
         // The background ignores the safe area itself: the window is taller than the content by the hidden title bar,
         // and a background kept inside the safe area leaves a strip of the window (white) under the content.
         .background(AboutBackground().ignoresSafeArea())
@@ -57,16 +38,6 @@ struct AboutWindowView: View {
         .environment(\.chrome, chrome)
         .environment(\.colorScheme, .dark)
         .tint(appearance.activeDark(contrast).tint)
-    }
-
-    private func copyVersion() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(info.reportText, forType: .string)
-        copied = true
-        Task {
-            try? await Task.sleep(for: .seconds(2))
-            copied = false
-        }
     }
 }
 
@@ -142,13 +113,17 @@ private struct AboutWindowConfigurator: NSViewRepresentable {
     }
 }
 
-/// Replaces the system "About Note62" panel with the window above (one window: a second call only shows it).
+/// Replaces the system "About Note62" panel with the window above (one window: a second call only shows it) and adds
+/// the Licenses and Website items below it ("Check for Updates…" of the direct build follows, `UpdateCommands`).
 struct AboutCommands: Commands {
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openURL) private var openURL
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About Note62") { openWindow(id: WindowID.about) }
+            Button("Licenses") { openWindow(id: WindowID.licenses) }
+            Button("Website") { openURL(AboutInfo.websiteURL) }
         }
     }
 }
