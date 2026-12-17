@@ -47,7 +47,7 @@ struct ShortcutRecorder: View {
 
     private var label: String {
         if recording { return String(localized: "Press the keys…") }
-        return shortcut?.display(spaceName: String(localized: "Space")) ??String(localized: "Off")
+        return shortcut?.display(spaceName: String(localized: "Space")) ?? String(localized: "Off")
     }
 
     private func set(_ value: String?) {
