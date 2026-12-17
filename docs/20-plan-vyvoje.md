@@ -6,9 +6,11 @@ Jak vývoj Note62 probíhá v praxi: kdo co dělá, jak vypadá úkol, jak se z 
 
 | Role | Kdo | Co dělá |
 | --- | --- | --- |
-| **Orchestrátor** | hlavní agent (Claude) | rozpadá fáze na issues, přiděluje je vývojářům, hlídá PR, opravy po review, merge, aktualizuje plán |
-| **Vývojáři** | subagenti na modelu Sonnet, **nejvýš 2 najednou** | implementují jedno issue: kód, testy, dokumentace, PR |
-| **Review** | Codex (`chatgpt-codex-connector[bot]`) | automatické review každého PR a každého pushe |
+| **Orchestrátor** | hlavní session v Orce (Claude, Opus), skill `agentic-dev:coordinator` | rozpadá fáze na issues, přiděluje je vývojářům, hlídá PR, CI a merge, aktualizuje plán |
+| **Vývojáři** | Orca workery na modelu Sonnet, skill `agentic-dev:feature-worker`, **nejvýš 4 najednou** | dotáhnou jedno issue: kód, testy, dokumentace, PR schválený Codexem |
+| **Pomocníci** | agenti `agentic-dev` na modelu Haiku | jednoduchý kód, testy podle zadání, hledání, build a testy, hlídání Codexu a CI |
+| **První review** | agent `agentic-dev:reviewer` (Sonnet) | review diffu proti zadání před Codexem |
+| **Review** | Codex (`chatgpt-codex-connector[bot]`) | review PR po schválení prvním review |
 | **Vlastník produktu** | uživatel | rozhoduje otevřené otázky ([12](12-otevrene-otazky.md)), věci kolem Apple Developer účtu, placené služby, mění pravidla |
 
 ## Úkol (GitHub issue)
@@ -29,23 +31,27 @@ Každý kus práce je issue v milníku své fáze. Issue obsahuje:
 flowchart LR
   I[Issue připravené] --> A[Vývojář v izolovaném worktree]
   A --> T[Build a testy lokálně]
-  T --> P[PR: Closes #N]
+  T --> R{První review}
+  R -- vráceno --> A
+  R -- schváleno --> P[PR: Closes #N]
   P --> C{Codex review}
-  C -- připomínky --> F[Oprava stejným vývojářem] --> C
-  C -- 👍 nebo nic nenalezeno --> M[Squash-merge, smazat větev]
+  C -- připomínky, nejvýš 3 kola --> F[Oprava stejným vývojářem] --> C
+  C -- 👍 nebo nic nenalezeno --> CI{CI}
+  CI -- zelená --> M[Squash-merge, smazat větev]
   M --> N[Další issue]
 ```
 
 1. Orchestrátor vybere issue, jehož závislosti jsou sloučené a které se nepřekrývá s rozpracovaným issue druhého vývojáře.
 2. Vývojář pracuje v **izolovaném git worktree** na větvi `feat/<číslo>-<krátký-popis>` (prototypy `proto/…`, infrastruktura `infra/…`) z aktuálního `main`.
 3. Před PR musí projít lokálně: build dotčených targetů, `swift test` dotčených balíčků, lint. Výstup přiloží do popisu PR.
-4. PR: název podle issue, popis (co a proč, jak ověřeno, co zůstává), `Closes #N`.
-5. Codex review:
-   - **👍 nebo zpráva, že nic nenašel** → orchestrátor PR squash-merguje a smaže větev.
-   - **Připomínky** → opraví je stejný vývojář (má kontext), pushne do stejné větve, odpoví u komentáře, review běží znovu.
+4. První review (`agentic-dev:reviewer`): kontrola diffu proti zadání. Bez kritických a středních nálezů → PR. Jinak oprava a kontrola jen oprav, nejvýš 2 kola, pak vývojář eskaluje orchestrátorovi.
+5. PR: název podle issue, popis (co a proč, jak ověřeno, co zůstává), `Closes #N`. Strop ~800 přidaných řádků; větší issue orchestrátor předem rozdělí.
+6. Codex review vyžádá vývojář komentářem `@codex review` a hlídá ho `agentic-dev:codex-watcher` podle stavu k aktuálnímu commitu (👍, zpráva „nic nenašel“, nebo skrytý stav v souhrnném komentáři Codexu):
+   - **Schváleno** → vývojář ohlásí hotovo, orchestrátor spustí CI.
+   - **Připomínky** → opraví je stejný vývojář (má kontext), první review zkontroluje opravy, push, nové `@codex review`. Drobnosti uzavře první review, znovu na Codex se jde kvůli středním a kritickým. **Nejvýš 3 kola** s připomínkami, pak vývojář eskaluje (nové problémy, nebo regrese z oprav?) a rozhodne orchestrátor nebo uživatel.
    - Připomínka, se kterou nesouhlasíme → odpověď s odůvodněním u komentáře; když jde o rozhodnutí produktu, rozhodne uživatel.
-6. Po sloučení: případný rebase rozpracované větve druhého vývojáře na nový `main`.
-7. Jakmile existuje CI, je zelená CI podmínkou sloučení.
+7. Zelená CI je podmínkou sloučení. Na běh čeká `agentic-dev:ci-watcher` s limity (fronta 15 min, běh 75 min). Souběžně nejvýš 2 CI běhy s macOS.
+8. Po sloučení: případný rebase rozpracovaných větví ostatních vývojářů na nový `main`.
 
 ## Pravidla pro vývojáře
 
@@ -58,7 +64,7 @@ flowchart LR
 
 ## Paralelizace
 
-- Nejvýš 2 vývojáři najednou (dokud uživatel neřekne jinak).
+- Nejvýš 4 vývojáři najednou (dokud uživatel neřekne jinak), každý ve vlastním worktree.
 - Dvojice se volí tak, aby se nepřekrývaly v souborech: různé balíčky, nebo kód vs. infrastruktura/prototyp.
 - Xcode projekt se generuje z `project.yml` (XcodeGen), `.xcodeproj` není v repu – odpadají konflikty v `project.pbxproj`.
 
@@ -67,9 +73,12 @@ flowchart LR
 | Situace | Postup |
 | --- | --- |
 | Orchestrátor nebo vývojáři narazí na limit kreditů | počkat na obnovu a pokračovat tam, kde se skončilo (stav je v issues a PR) |
-| Codex má vyčerpaný limit | nečekat: pokračovat na dalších issues a PR nechat ve frontě; po obnově Codexu zkontrolovat všechny čekající PR |
-| Codex review nepřijde do 1 h po pushi (bez limitu) | vyžádat komentářem `@codex review` |
-| Vývojář uvízne (opakovaně neprojde build/test) | orchestrátor issue zmenší nebo rozdělí, případně se zeptá uživatele |
+| Codex má vyčerpaný limit nebo hlásí chybu | hned říct uživateli; nečekat: pokračovat na dalších issues a PR nechat ve frontě; po obnově Codexu zkontrolovat všechny čekající PR |
+| Codex nepotvrdí `@codex review` (👀) do 5 min | vyžádat znovu jednou; když ani pak nereaguje, říct uživateli |
+| Codex potvrdí, ale výsledek nepřijde do 20 min | říct uživateli, PR nechat ve frontě |
+| CI job čeká na runner déle než 15 min a žádný jiný náš běh nedrží runner | zrušit a spustit znovu jednou; podruhé říct uživateli |
+| CI job běží déle než 75 min | zrušit a spustit znovu jednou; podruhé říct uživateli |
+| Vývojář uvízne (stejná chyba 2×, 2 kola prvního review, 3 kola Codexu) | orchestrátor issue zmenší nebo rozdělí, případně se zeptá uživatele |
 
 ## Kdy se ptát uživatele
 

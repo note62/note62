@@ -6,8 +6,10 @@ import VaultKit
 // Renaming and moving notes, attachments and folders with the links fixed (docs/02, docs/01): the plan is made
 // by `LinkRefactor`, the user sees what changes, and the operation can be taken back.
 //
-// The index does not know the text of locked notes (docs/16) and the refactor never decrypts them: links in a
-// locked note are not fixed, which the preview says. A locked note itself is not renamed or moved here.
+// The index does not know the text of locked notes (docs/16). A rename or a move that touches a locked note (or a
+// folder that holds one) works only in an unlocked session: the notes are read in memory, the links in them and to them
+// are fixed like in any note, and what is written back is encrypted again (`VaultSession+LockedRefactor.swift`). A
+// change that does not touch a locked note does not read them: links in them are not fixed, which the preview says.
 
 /// What the user asks for.
 public enum RefactorRequest: Sendable, Equatable {
@@ -31,7 +33,8 @@ public enum RefactorError: Error, Equatable, Sendable {
     case invalidName
     /// The open note has an unresolved conflict with the file on disk; settle it first.
     case unsavedConflict
-    /// Locked notes are not renamed or moved from here.
+    /// The item is, or holds, a locked note (or a protected attachment, or a locked folder), and the session is locked:
+    /// unlock it first.
     case lockedNote
     /// The item is (or holds) a protected attachment: plain notes link to it by its plain name, which the index and
     /// the rewriting of links do not know, so the links would break silently.
@@ -73,6 +76,13 @@ public struct RefactorOutcome: Sendable, Equatable {
     public let rewrittenLinkCount: Int
     /// The new path of the item.
     public let destination: String
+
+    /// The outcome without the text of the locked notes that the receipt holds (for what outlives the unlocking).
+    func discardingLockedText() -> RefactorOutcome {
+        RefactorOutcome(
+            request: request, receipt: receipt.discardingLockedText(), changedNoteCount: changedNoteCount,
+            rewrittenLinkCount: rewrittenLinkCount, destination: destination)
+    }
 }
 
 /// What the window showed before a refactor wrote files: the selection and the attachment, put back when the tree is
@@ -90,23 +100,36 @@ extension VaultSession {
     public func planRefactor(
         _ request: RefactorRequest, keepingInPlace: Set<String> = []
     ) async throws -> RefactorPreview {
-        guard !isLockedPath(request.path) else { throw RefactorError.lockedNote }
-        if let item = root.item(at: request.path), Self.holdsProtectedAttachment(item) {
+        // A protected attachment itself is not renamed or moved, whatever the state of the lock.
+        if let item = root.item(at: request.path), item.kind == .attachment, item.isProtectedAttachment {
             throw RefactorError.protectedAttachment
         }
+        let touchesLocked = touchesLockedItems(request.path)
+        if touchesLocked, locks.currentSession == nil { throw RefactorError.lockedNote }
+        // A folder with protected attachments is moved in an unlocked session (the links to them are known then); a
+        // protected attachment itself is not moved yet.
+        let blocking = root.item(at: request.path).map {
+            ($0.kind == .attachment || !touchesLocked) && Self.holdsProtectedAttachment($0)
+        }
+        if blocking == true { throw RefactorError.protectedAttachment }
         try refuseWhileLocking([request.path])
         // Another window may be locking the note, or moving it to the trash.
         if let busy = busyError(for: request.path) {
             throw busy == .beingMoved ? RefactorError.beingTrashed : RefactorError.noteBeingLocked
         }
-        try flushForRefactor()
-        let (refactor, _) = try await refactorTools()
+        try prepareVaultForPlan()
+        // The key is taken after the waiting for the index, and the locking waits until the plan is made.
+        let tools = try await refactorTools(needsLocked: touchesLocked)
+        let (refactor, held) = (tools.refactor, tools.held)
+        defer { if held { releaseLockedKey() } }
         let source = request.path
         let plan: LinkChangePlan
         do {
             switch request {
             case .rename(_, let name):
-                let target = try Self.itemName(name, like: root.item(at: source))
+                var target = try Self.itemName(name, like: root.item(at: source))
+                // A locked note keeps being one: the file has the suffix of locked files.
+                if isLockedPath(source) { target += Vault.lockedSuffix }
                 try refuseLockedSibling(VaultPath.join(VaultPath.parent(of: source), target), of: source)
                 plan = try await refactor.planRename(source, to: target)
             case .move(_, let folder):
@@ -121,7 +144,13 @@ extension VaultSession {
         } catch {
             throw RefactorError.other((error as NSError).localizedDescription)
         }
-        return RefactorPreview(request: request, plan: plan, lockedNoteCount: lockedNoteCount)
+        // The notes may have been locked while the plan was made: its pieces of locked text are not shown then.
+        if plan.usesLockedNotes, locks.currentSession == nil {
+            throw RefactorError.lockedNote
+        }
+        // Locked notes that were read have their links fixed: nothing is left to warn about.
+        return RefactorPreview(
+            request: request, plan: plan, lockedNoteCount: plan.usesLockedNotes ? 0 : lockedNoteCount)
     }
 
     /// Whether `item` is a protected attachment (`pic.png.n62lock`) or a folder with one somewhere below.
@@ -147,7 +176,9 @@ extension VaultSession {
     /// attachment must not take the plain name of a protected one (`pic.png` beside `pic.png.n62lock`): the preview
     /// serves the plain file before the protected twin, so the notes would show the wrong image.
     private func refuseLockedSibling(_ destination: String, of source: String) throws {
-        guard let kind = root.item(at: source)?.kind, kind == .note || kind == .attachment else { return }
+        // A locked note is checked by `LinkRefactor` (both the plain and the locked file of the name).
+        guard !isLockedPath(source), let kind = root.item(at: source)?.kind, kind == .note || kind == .attachment
+        else { return }
         let locked = destination + Vault.lockedSuffix
         let onDisk = FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + locked)
         if root.item(at: locked) != nil || onDisk {
@@ -194,21 +225,38 @@ extension VaultSession {
         }
     }
 
-    private func flushForRefactor() throws {
-        if let open = openNote {
-            if open.conflict != nil { throw RefactorError.unsavedConflict }
-            open.flushNow()
-            // The save found the file changed by somebody else: the editor asks the user first.
-            if open.conflict != nil { throw RefactorError.unsavedConflict }
-        }
+    /// Before every plan, every apply and every undo of a rename or a move: what is typed is written in every window
+    /// of the vault, because the plan, and the check of what it stood on, read the files. When something cannot be
+    /// written (a conflict with the file, a failed write) nothing is done: the editor asks the user first.
+    private func prepareVaultForPlan() throws {
+        guard allWindowsAreSaved() else { throw RefactorError.unsavedConflict }
     }
 
-    private func refactorTools() async throws -> (LinkRefactor, VaultIndexer) {
+    /// What ``refactorTools(needsLocked:)`` gives.
+    struct RefactorTools {
+        let refactor: LinkRefactor
+        let indexer: VaultIndexer
+        let held: Bool
+
+    }
+
+    /// The tools of a plan, an apply or an undo. With `needsLocked` the notes must be unlocked after the waiting for
+    /// the index (`.lockedNote` otherwise), and the key is taken then, not before: a session that locked meanwhile
+    /// gives no key. `held`: the lock of the notes waits (``holdLockedKey()``) until the caller is done, which
+    /// the caller then ends with ``releaseLockedKey()``.
+    private func refactorTools(needsLocked: Bool = false) async throws -> RefactorTools {
         await waitForIndex()
         guard let index, let indexer else { throw RefactorError.indexUnavailable }
         // The index is current when the plan is made (docs/01).
         do { _ = try await indexer.sync() } catch { throw RefactorError.indexUnavailable }
-        return (LinkRefactor(vault: vault, index: index), indexer)
+        var access: LockedNotesDisk?
+        if needsLocked {
+            guard let found = lockedNotesAccess() else { throw RefactorError.lockedNote }
+            access = found
+            holdLockedKey()
+        }
+        return RefactorTools(
+            refactor: LinkRefactor(vault: vault, index: index, locked: access), indexer: indexer, held: access != nil)
     }
 
     // MARK: - Apply
@@ -216,12 +264,21 @@ extension VaultSession {
     /// Does the plan, tells the index (in the order of docs/01) and updates the tree, the tabs and the open note.
     @discardableResult
     public func applyRefactor(_ preview: RefactorPreview) async throws -> RefactorOutcome {
-        try flushForRefactor()
-        // The preview may be old: a protected attachment that arrived since (synchronization) counts as well.
-        if holdsProtectedAttachmentOnDisk(preview.request.path) { throw RefactorError.protectedAttachment }
-        let (refactor, indexer) = try await refactorTools()
+        try prepareVaultForPlan()
         let plan = preview.plan
-        try refuseWhileBusy(plan.moves.flatMap { [$0.from, $0.to] } + plan.edits.map(\.path))
+        // A plan that read locked notes is done only while the session is unlocked: the key is needed to write them.
+        if plan.usesLockedNotes {
+            if locks.currentSession == nil { throw RefactorError.lockedNote }
+        } else if holdsProtectedAttachmentOnDisk(preview.request.path) {
+            // The preview may be old: a protected attachment that arrived since (synchronization) counts as well.
+            throw RefactorError.protectedAttachment
+        }
+        let tools = try await refactorTools(needsLocked: plan.usesLockedNotes)
+        let (refactor, indexer, held) = (tools.refactor, tools.indexer, tools.held)
+        defer { if held { releaseLockedKey() } }
+        try refuseWhileBusy(
+            plan.moves.flatMap { [$0.from, $0.to] }
+                + plan.edits.map { $0.isLocked ? $0.path + Vault.lockedSuffix : $0.path })
         let moving = plan.moves.map(\.from)
         pathsInRefactor += moving
         defer { endRefactor(of: moving) }
@@ -235,14 +292,15 @@ extension VaultSession {
             throw RefactorError.other((error as NSError).localizedDescription)
         }
         let autoLocked = await didChangeFiles(
-            moves: receipt.moves.map { ($0.from, $0.to) }, edited: receipt.editedPaths, indexer: indexer,
-            rewrites: receipt, shown: shown)
+            moves: receipt.moves.map { ($0.from, $0.to) }, edited: receipt.editedPaths,
+            lockedEdited: receipt.lockedEditedPaths, indexer: indexer, rewrites: receipt, shown: shown)
         let outcome = RefactorOutcome(
             request: preview.request, receipt: receipt, changedNoteCount: preview.changedNoteCount,
             rewrittenLinkCount: preview.rewrittenLinkCount, destination: preview.destination)
-        // A note that was locked on arrival is no longer the file the receipt describes: no undo is offered.
+        // A note that was locked on arrival is no longer the file the receipt describes: no undo is offered. Nor is one
+        // for a locked note whose links were rewritten: the receipt would keep its text in memory after the lock.
         earlierRefactors = []
-        lastRefactor = autoLocked > 0 ? nil : outcome
+        lastRefactor = autoLocked > 0 || receipt.holdsLockedText ? nil : outcome
         return outcome
     }
 
@@ -263,9 +321,12 @@ extension VaultSession {
     }
 
     private func undoOne(_ outcome: RefactorOutcome) async throws {
-        try flushForRefactor()
-        let (refactor, indexer) = try await refactorTools()
+        try prepareVaultForPlan()
         let receipt = outcome.receipt
+        if receipt.usesLockedNotes, locks.currentSession == nil { throw RefactorError.lockedNote }
+        let tools = try await refactorTools(needsLocked: receipt.usesLockedNotes)
+        let (refactor, indexer, held) = (tools.refactor, tools.indexer, tools.held)
+        defer { if held { releaseLockedKey() } }
         try refuseWhileBusy(receipt.moves.flatMap { [$0.from, $0.to] } + receipt.editedPaths)
         let moving = receipt.moves.map(\.to)
         pathsInRefactor += moving
@@ -282,8 +343,8 @@ extension VaultSession {
         // The undo is an operation of its own: its receipt tells the index what moved back and which notes got
         // their old text (the tasks of those notes keep their ids, docs/01).
         await didChangeFiles(
-            moves: undone.moves.map { ($0.from, $0.to) }, edited: undone.editedPaths, indexer: indexer,
-            rewrites: undone, shown: shown)
+            moves: undone.moves.map { ($0.from, $0.to) }, edited: undone.editedPaths,
+            lockedEdited: undone.lockedEditedPaths, indexer: indexer, rewrites: undone, shown: shown)
     }
 
     /// The refactor is over: its old paths no longer shield the tabs of vanished notes.
@@ -297,8 +358,8 @@ extension VaultSession {
     /// follow, and the tree is rescanned.
     @discardableResult
     private func didChangeFiles(
-        moves: [(from: String, to: String)], edited: [String], indexer: VaultIndexer, rewrites: LinkChangeReceipt?,
-        shown: ShownState
+        moves: [(from: String, to: String)], edited: [String], lockedEdited: [String] = [], indexer: VaultIndexer,
+        rewrites: LinkChangeReceipt?, shown: ShownState
     ) async -> Int {
         if let rewrites { try? await indexer.recordRewrites(rewrites) }
         for move in moves { _ = try? await indexer.recordMove(from: move.from, to: move.to) }
@@ -313,7 +374,8 @@ extension VaultSession {
         selection = shown.selection
         openAttachmentPath = shown.attachment
         remapPaths(moves)
-        var changes: [VaultChange] = edited.map { .changed($0) }
+        // A locked note that was rewritten is told to the windows (an open editor reads it again), never to the index.
+        var changes: [VaultChange] = (edited + lockedEdited).map { .changed($0) }
         for move in moves {
             changes.append(.subtreeChanged(VaultPath.parent(of: move.from)))
             changes.append(.subtreeChanged(VaultPath.parent(of: move.to)))
@@ -368,16 +430,16 @@ extension VaultSession {
 
     // MARK: - Models for the UI
 
-    /// The state of the rename dialog of the item at `path`; `nil` for what cannot be renamed (the root, a locked
-    /// note).
+    /// The state of the rename dialog of the item at `path`; `nil` for what cannot be renamed (the root). A locked
+    /// note can be renamed in an unlocked session (``needsUnlock(toChange:)``).
     public func renameModel(for path: String) -> RefactorModel? {
-        guard let item = root.item(at: path), !path.isEmpty, !item.isLocked else { return nil }
+        guard root.item(at: path) != nil, !path.isEmpty else { return nil }
         return RefactorModel(session: self, path: path, kind: .rename)
     }
 
     /// The model of a move of `path` into `folder`; `nil` when the item is not movable or is there already.
     public func moveModel(for path: String, into folder: String) -> RefactorModel? {
-        guard let item = root.item(at: path), !path.isEmpty, !item.isLocked,
+        guard root.item(at: path) != nil, !path.isEmpty,
             VaultPath.normalized(VaultPath.parent(of: path)) != VaultPath.normalized(folder),
             !VaultPath.isDescendant(folder, of: path)
         else { return nil }
@@ -389,7 +451,7 @@ extension VaultSession {
 
     /// The dialog of a move whose folder the user chooses (it starts at the folder the item is in).
     public func moveChooser(for path: String) -> RefactorModel? {
-        guard let item = root.item(at: path), !path.isEmpty, !item.isLocked else { return nil }
+        guard root.item(at: path) != nil, !path.isEmpty else { return nil }
         let model = RefactorModel(session: self, path: path, kind: .move)
         model.destinationFolder = VaultPath.parent(of: path)
         return model

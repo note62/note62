@@ -64,5 +64,24 @@ Před PR musí projít build dotčených targetů, testy dotčených balíčků 
 
 ## Review a merge
 
-- Review dělá Codex automaticky při otevření PR i po každém pushi. Připomínky oprav pushem do stejné větve a odpověz u komentáře. S připomínkou, se kterou nesouhlasíš, polemizuj odůvodněním u komentáře.
-- **Vývojář nemerguje.** Squash-merge a smazání větve dělá orchestrátor po schválení Codexem.
+- Před otevřením PR projde změna prvním review (agent `agentic-dev:reviewer`). Codex dostane PR až po jeho schválení.
+- Codex review se vyžádá komentářem `@codex review` a hlídá ho agent `agentic-dev:codex-watcher` (limity níže). Připomínky oprav pushem do stejné větve a odpověz u komentáře. S připomínkou, se kterou nesouhlasíš, polemizuj odůvodněním u komentáře.
+- **Vývojář nemerguje.** Squash-merge a smazání větve dělá orchestrátor po schválení Codexem a zelené CI.
+
+## Agentic dev
+
+Vývoj řídí plugin [`agentic-dev`](https://github.com/jvaclavovic/agentic-dev): orchestrátor postupuje podle skillu `agentic-dev:coordinator`, vývojáři podle `agentic-dev:feature-worker`. Postup a role jsou v `docs/20-plan-vyvoje.md`. Hodnoty pro tento projekt:
+
+| Nastavení | Hodnota |
+| --- | --- |
+| Build | `make generate`, pak `make build-macos` / `make build-ios` (jen dotčené targety) |
+| Testy | `swift test --package-path Packages/<Balíček>` pro dotčené balíčky; vše `make test` |
+| Lint | `swiftlint lint` a `swift-format lint -r Apps Packages` |
+| Časový limit lokálně | build 20 min, testy jednoho balíčku 15 min, lint 5 min |
+| CI workflow | `CI` (`.github/workflows/ci.yml`) |
+| Souběžní vývojáři | nejvýš 4 |
+| Souběžné CI běhy s macOS | nejvýš 2 (GitHub pouští nejvýš 5 souběžných macOS jobů na účet) |
+| Strop velikosti PR | ~800 přidaných řádků, větší issue se rozdělí |
+| První review | nejvýš 2 kola oprav |
+| Codex | potvrzení do 5 min, výsledek do 20 min, nejvýš 3 kola s nálezy |
+| CI | fronta 15 min, běh 75 min (macOS job má `timeout-minutes: 60`) |

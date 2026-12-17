@@ -136,17 +136,23 @@ public final class VaultLockModel {
     /// postpones the locking.
     @ObservationIgnored var willLock: (@MainActor () -> Bool)?
     @ObservationIgnored var didUnlock: (@MainActor () -> Void)?
-    @ObservationIgnored private var lockObservers: [@MainActor () -> Void] = []
+    @ObservationIgnored private var lockObservers: [(id: UUID, handler: @MainActor () -> Void)] = []
     @ObservationIgnored private var unlockObservers: [@MainActor () -> Void] = []
 
     /// Calls `handler` whenever the key got into the memory (the preview shows the protected attachments again).
     public func onUnlocked(_ handler: @escaping @MainActor () -> Void) { unlockObservers.append(handler) }
 
     /// Calls `handler` whenever the key leaves the memory (the vault was locked, by hand or automatically). The
-    /// preview uses it to drop the protected attachments it has rendered.
-    public func onLocked(_ handler: @escaping @MainActor () -> Void) { lockObservers.append(handler) }
+    /// preview uses it to drop the protected attachments it has rendered. Returns the function that removes the
+    /// observer.
+    @discardableResult
+    public func onLocked(_ handler: @escaping @MainActor () -> Void) -> @MainActor @Sendable () -> Void {
+        let id = UUID()
+        lockObservers.append((id, handler))
+        return { [weak self] in self?.lockObservers.removeAll { $0.id == id } }
+    }
 
-    private func notifyLocked() { for handler in lockObservers { handler() } }
+    private func notifyLocked() { for observer in lockObservers { observer.handler() } }
 
     public init(vaultRoot: URL, services: LockServices = LockServices()) {
         self.services = services

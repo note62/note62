@@ -3477,38 +3477,6 @@
         }
       }
     },
-    "Locked notes cannot be moved to the trash from here.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zamčené poznámky se odsud do koše přesunout nedají."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Locked notes cannot be moved to the trash from here."
-          }
-        }
-      }
-    },
-    "Locked notes cannot be renamed or moved.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zamčené poznámky nejde přejmenovat ani přesunout."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Locked notes cannot be renamed or moved."
-          }
-        }
-      }
-    },
     "Locked notes were set up in this vault in the meantime. Unlock with that password.": {
       "localizations": {
         "cs": {
@@ -9073,6 +9041,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "unknown key `%@`"
+          }
+        }
+      }
+    },
+    "Unlock the password protected notes first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nejdřív odemkněte poznámky chráněné heslem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock the password protected notes first."
           }
         }
       }

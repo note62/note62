@@ -542,6 +542,23 @@ extension Vault {
         ownWrites.record(text, at: path)
     }
 
+    /// Replaces the content of an existing file (an encrypted note, docs/16) atomically, but only while the file still
+    /// has exactly the bytes the caller read: the check is part of the replacement (the exchange is checked afterwards
+    /// and put back on a difference, see ``replaceNote(_:at:ifUnchangedFrom:)``), so a writer that changed the file
+    /// in between (a synchronization) makes this a conflict, never a loss. Goes through ``lockGate``.
+    /// - Throws: ``VaultError/conflict(_:)`` when the file differs from `expected`.
+    public func replaceFile(_ data: Data, at path: String, ifBytesUnchangedFrom expected: Data) throws {
+        try lockGate.write(to: path) {
+            let url = try url(for: path)
+            let parts = try VaultPath.validatedComponents(path)
+            let directory = try openDirectory(Array(parts.dropLast()), create: false, path: path)
+            defer { close(directory) }
+            let target = AtomicFile.ReplaceTarget(
+                directory: directory, name: parts[parts.count - 1], path: path, hookKey: url.path)
+            try AtomicFile.replaceIfUnchanged(data, in: target, matches: { $0 == expected })
+        }
+    }
+
     /// Creates a folder (and missing parents). Succeeds when it already exists.
     public func createDirectory(at path: String) throws {
         _ = try url(for: path)

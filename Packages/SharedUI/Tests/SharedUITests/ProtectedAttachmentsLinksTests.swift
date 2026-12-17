@@ -343,9 +343,12 @@ extension ProtectedAttachmentsTests {
         for request in [
             RefactorRequest.rename(path: "attachments/pic.png.n62lock", name: "other.png"),
             RefactorRequest.move(path: "attachments/pic.png.n62lock", folder: "Archive"),
-            RefactorRequest.rename(path: "attachments", name: "files"),
         ] {
             await #expect(throws: RefactorError.protectedAttachment) { try await session.planRefactor(request) }
+        }
+        // The folder that holds it waits for the unlocking (the links to it are known then, docs/16).
+        await #expect(throws: RefactorError.lockedNote) {
+            try await session.planRefactor(.rename(path: "attachments", name: "files"))
         }
         #expect(folder.exists("attachments/pic.png.n62lock"))
     }

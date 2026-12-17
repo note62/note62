@@ -41,6 +41,8 @@ struct ConversationEvidence: Codable, Equatable, Sendable {
     /// The paths follow notes and folders that were moved or renamed in the app.
     mutating func follow(_ moves: [(from: String, to: String)]) {
         guard !moves.isEmpty else { return }
+        // The evidence names notes by their plain name, a locked note moves as `Note.md.n62lock` (docs/16).
+        let moves = moves.map { (from: Self.plain($0.from), to: Self.plain($0.to)) }
         var moved: [String] = []
         for path in paths {
             let target = VaultSession.moved(path, by: moves)
