@@ -68,6 +68,16 @@ th { background: var(--n62-chrome); }
 /* column widths from the separator row (<col> percentages) are shares of the line, the cells wrap */
 table.n62-col-widths { display: table; width: 100%; }
 table.n62-col-widths td, table.n62-col-widths th { overflow-wrap: anywhere; }
+/* typed columns (docs/22): numbers to the right unless the column has its own alignment (the inline style wins) */
+th.n62-num, td.n62-num { text-align: right; }
+/* a value that cannot be read as the type of the column stays as written, with a quiet mark */
+td.n62-unreadable { text-decoration: underline dotted var(--n62-text-muted); text-underline-offset: 0.2em; }
+/* `bool`: a read-only glyph (text, so the export and copying keep it); a click writes nothing */
+.n62-bool[aria-checked="true"] { color: var(--n62-accent); }
+.n62-bool { font-size: 1.1em; line-height: 1; }
+/* the notices over and under a table: too many lines of directives, rows left out */
+.n62-table-notice { margin: 0.4em 0; font-size: 0.85em; color: var(--n62-text-muted); }
+.n62-table-notice:empty { display: none; }
 
 .tag { color: var(--n62-tag-fg, var(--n62-accent)); background: var(--n62-tag-bg, color-mix(in srgb, var(--n62-accent) 12%, transparent)); border-radius: 10px; padding: 0 0.5em; font-size: 0.92em; }
 .badge { display: inline-block; font-size: 0.8em; font-weight: 600; border-radius: 999px; padding: 0.05em 0.7em; line-height: 1.5; vertical-align: 0.08em; }

@@ -26,7 +26,7 @@ export function separatorCells(line) {
 }
 
 /** Items of one directive line, split at commas outside parentheses. */
-function items(line) {
+export function items(line) {
   const out = [];
   let depth = 0;
   let item = "";

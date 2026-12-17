@@ -12,9 +12,9 @@ const WORD = /[\p{L}\p{N}_]+/gu;
 
 /**
  * What the page makes up and the source does not have: the number of a footnote and its way back, the name of a callout
- * type shown as its title (`data-generated`), the chips of a task (its date, priority, repeat), the table of contents, a formula. Its text is not counted as words of a line.
+ * type shown as its title (`data-generated`), the chips of a task (its date, priority, repeat), the table of contents, a formula, the typed cells of a table (`1 234,50` is written by the page from `1234.5`) and the notices of a table. Its text is not counted as words of a line.
  */
-const GENERATED = "[data-generated], .footnote-ref, .footnote-backref, .table-of-contents, .katex, .chip";
+const GENERATED = "[data-generated], .footnote-ref, .footnote-backref, .table-of-contents, .katex, .chip, [data-n62-type], .n62-bool, .n62-table-notice";
 
 /** A longer word is not sent: the host refuses it (`BridgeMessage.maxWordLength`, UTF-16 units), the click then goes to the line only. */
 export const MAX_WORD = 200;
@@ -245,6 +245,8 @@ export function sourcePosition(node, offset, twin) {
   const owner = text ? text.parentElement : node;
   const block = owner ? owner.closest("[data-line]") : null;
   if (!block || lineElement(owner) !== block) return null;
+  // the text of a typed cell is written by the page, an offset in it is no offset in the source
+  if (owner.closest("[data-n62-type]")) return null;
   const line = sourceLine(block);
   const holder = line === null ? null : twinElement(owner, twin);
   if (!holder) return null;

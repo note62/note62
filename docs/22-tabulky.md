@@ -80,6 +80,8 @@ date, width(1)
 
 **Pořadí prací:** zrušení vlivu pomlček nemusí čekat na celé #570. Šířka přes komentář ale potřebuje blokový komentář `<!-- -->` v `MarkdownKit` (bod 1 rozdělení). Návrh: zrušení vlivu pomlček a `width(n)` udělat spolu jako jedno dílčí issue hned po bodu 1, aby mezitím nevznikla doba, kdy šířky nejdou nastavit vůbec. Upravit [02](02-format.md#tabulky) (odstavec „Šířka sloupců“).
 
+**Provedení (#732).** Plugin `Web/src/plugins/tabletypes.js` čte řádky pokynů z tokenu komentáře těsně nad tabulkou a při vykreslení hodnotu v buňce přečte do strojového tvaru (`data-n62-type`, `data-n62-value`, `data-n62-digits`, `data-n62-currency`, `data-n62-time`). Text buňky zůstane, jak je napsaný; do podoby podle locale ho přepíše `hydrate.js` (`labels.locale`, `labels.hourCycle`) stejně jako data úkolů. Nečitelná hodnota dostane třídu `n62-unreadable` a popisek s důvodem (`table.unreadable.*`). `bool` se kreslí hned jako prázdný nebo zaškrtnutý čtvereček (`n62-bool`, jen zobrazení). Tabulka se spojením řádků (`^^`) se zatím netypuje (sloupce by se posunuly), limit 1 000 řádků a 100 sloupců platí i pro ni. Upozornění (víc řádků pokynů než sloupců, zkrácená tabulka) jsou prázdné odstavce `n62-table-notice`, text jim dá stránka z lokalizace (`table.noticeExtra`, `table.noticeLimit`). Počet sloupců je počet buněk prvního řádku tabulky.
+
 ## Řazení
 
 `sort n:asc` nebo `sort n:desc`, kde `n` je **priorita** (1 = řadí se nejdřív, při shodě podle sloupce s 2 atd.). Rozhoduje pořadí čísel, mezera v číslování (1, 3) nevadí. Dva sloupce se stejnou prioritou: první zleva má přednost. `sort n` bez směru je `asc`.

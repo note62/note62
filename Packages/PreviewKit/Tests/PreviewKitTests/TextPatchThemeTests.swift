@@ -155,7 +155,7 @@ import Testing
 
     @Test func localisedStringsExistForEveryLabel() {
         let labels = PreviewLabels.localized()
-        #expect(labels.count == 12 + 5 + 6 + 6 + 2 + 4 + 1 + 3 + 1)
+        #expect(labels.count == 12 + 5 + 6 + 6 + 2 + 4 + 1 + 3 + 1 + 6)
         for (key, text) in labels {
             // an untranslated key would show as "callout.note"
             // (the locales of the page are identifiers, not a string of the catalog)

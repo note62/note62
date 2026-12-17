@@ -24,6 +24,12 @@
 "tasks.placeholder" = "Task view";
 "tasks.empty" = "No tasks";
 "tasks.error" = "Error in the tasks block";
+"table.unreadable.number" = "The value cannot be read as a number";
+"table.unreadable.money" = "The value cannot be read as an amount";
+"table.unreadable.percent" = "The value cannot be read as a percentage";
+"table.unreadable.date" = "The value cannot be read as a date";
+"table.noticeExtra" = "The table has more directive lines than columns, they were probably shifted (the extra lines are not used)";
+"table.noticeLimit" = "Only part of the table is shown (total rows: {rows}, total columns: {cols})";
 "view.placeholder" = "View";
 "view.empty" = "No notes match";
 "view.error" = "Error in the view block";
