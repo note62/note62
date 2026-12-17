@@ -29145,6 +29145,52 @@
         }
       }
     },
+    "Space": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Mezerník" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Space" } }
+      }
+    },
+    "Shortcut": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Zkratka" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Shortcut" } }
+      }
+    },
+    "Off": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Vypnuto" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Off" } }
+      }
+    },
+    "Press the keys…": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Stiskněte klávesy…" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Press the keys…" } }
+      }
+    },
+    "Use ⌘, ⌥ or ⌃ together with a key.": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Použijte ⌘, ⌥ nebo ⌃ spolu s klávesou." } },
+        "en": { "stringUnit": { "state": "translated", "value": "Use ⌘, ⌥ or ⌃ together with a key." } }
+      }
+    },
+    "This shortcut is already used by another app or the system. Choose another one.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tuto zkratku už používá jiná aplikace nebo systém. Zvolte jinou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This shortcut is already used by another app or the system. Choose another one."
+          }
+        }
+      }
+    },
     "Show Icon in the Menu Bar": {
       "localizations": {
         "cs": {

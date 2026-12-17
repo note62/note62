@@ -41,6 +41,9 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func apply() {
+        // The shortcut opens the desk under the icon, so it needs the icon; a change of the setting counts at once.
+        GlobalShortcut.shared.onPress = { [weak self] in self?.showDeskFromShortcut() }
+        GlobalShortcut.shared.apply(CaptureDesk.isIconEnabled() ? CaptureDesk.storedShortcut() : nil)
         if CaptureDesk.isIconEnabled() {
             guard item == nil else { return }
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -91,9 +94,15 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         Task { await deskModel.load(from: await deskSession()) }
     }
 
+    /// The global shortcut opens the desk, or closes it when it is already open.
+    private func showDeskFromShortcut() {
+        togglePopover(mode: .note)
+    }
+
     func popoverDidClose(_ notification: Notification) {
         deskModel.close()
         popover = nil
+        retireStandalone(ifOpenInWindow: standalone?.session?.vault.id)
     }
 
     private func openCaptureInApp() {
@@ -147,8 +156,19 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         return NoteLinkOpener.shared.activeModel?.session ?? standalone?.session
     }
 
+    /// A window that has the vault of the standalone session open takes over (its session synchronizes): the
+    /// standalone one stops, so the vault is never synchronized twice.
+    private func retireStandalone(ifOpenInWindow id: UUID?) {
+        guard let standalone, let id, standalone.session?.vault.id == id,
+            NoteLinkOpener.shared.openModels.contains(where: { $0 !== standalone && $0.session?.vault.id == id })
+        else { return }
+        standalone.shutdown()
+        self.standalone = nil
+    }
+
     /// The session the desk writes to; without a window the vault is opened by the icon itself.
     private func deskSession() async -> VaultSession? {
+        retireStandalone(ifOpenInWindow: standalone?.session?.vault.id)
         if let session = deskSessionNow() { return session }
         let model = standalone ?? makeStandalone()
         standalone = model
@@ -168,7 +188,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
             enrichment: SearchSettings.enrichment, recentsStore: UserDefaultsNoteRecentsStore(),
             trashSweepStore: UserDefaultsTrashSweepStore(), gitSyncNoticeStore: UserDefaultsGitSyncNoticeStore(),
-            lockServices: .app,
+            // The same synchronization as in a window: text typed into the desk without a window goes out at once.
+            lockServices: .app, syncServices: RootView.syncServices,
             applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first)
     }
 

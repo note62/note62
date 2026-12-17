@@ -148,7 +148,7 @@ struct RootView: View {
 
     /// Accounts of the vaults in `Application Support`, the secrets in the Keychain. Debug runs with
     /// `-N62DebugSync` use a server in memory (see `DebugSync`).
-    private static var syncServices: SyncServices {
+    static var syncServices: SyncServices {
         #if DEBUG
         if DebugSync.isOn { return DebugSync.services() }
         #endif
