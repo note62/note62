@@ -456,8 +456,7 @@ extension MainWindowView {
             PaletteCommand(id: "exportPDF", title: String(localized: "Export as PDF…"), isEnabled: note != nil) {
                 note?.exportPDF()
             },
-            NoteExport.wordCommand(note),
-            AgentInstructionsAction.paletteCommand(session),
+            NoteExport.wordCommand(note), AgentInstructionsAction.paletteCommand(session),
             PaletteCommand(id: "print", title: String(localized: "Print…"), shortcut: "⌘P", isEnabled: note != nil) {
                 note?.printNote()
             },
