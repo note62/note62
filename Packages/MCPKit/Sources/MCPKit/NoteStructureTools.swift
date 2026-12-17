@@ -375,110 +375,107 @@ private func quotedKey(_ line: Substring, quote: Character) -> (key: String, res
     return nil
 }
 
-// swiftlint:disable cyclomatic_complexity function_body_length
-/// Whether a YAML anchor (`&a`) or alias (`*a`) starts a node anywhere in the frontmatter lines. It follows the YAML
-/// tokens instead of searching the text: a `*` or `&` inside a quoted string, a comment, a block scalar or a plain
-/// word (`a*b`) is not one. A node starts at the beginning of a value, after a sequence dash or a mapping key, and
-/// after `[`, `{`, `,` or `:` in a flow collection.
+/// Whether the frontmatter lines may hold a YAML anchor (`&a`) or alias (`*a`). This is a deliberately conservative
+/// filter, not a YAML parser: a `*` or `&` is accepted only where it is clearly harmless (inside a quoted string that
+/// opens where a value starts and closes on the same line, in a comment, in a block scalar, or in the middle of a word
+/// such as `a*b`). Everywhere else it counts as an anchor or alias, so a plain `title: Notes *draft*` is refused too;
+/// a false refusal is better than an alias left dangling.
 func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {
-    func isNameStart(_ character: Character?) -> Bool {
-        guard let character else { return false }
-        return character.isLetter || character.isNumber || character == "_" || character == "-"
-    }
-    var flowDepth = 0
-    var quote: Character?  // the quote of a string that continues from the previous line
-    var blockParentIndent: Int?  // the indent of the line that opened a block scalar
-    var expectNode = true
-    var nodeIndent = 0  // the indent of the line where the current block node started
-    var afterQuote = false  // the previous token was a quoted string
-    var entryColumn: Int?  // the column where the first node of the line started, after any dashes
+    var blockParent: Int?  // the indent a line must exceed to belong to the open block scalar
     for line in lines {
         let chars = Array(line)
         let indent = chars.prefix(while: { $0 == " " || $0 == "\t" }).count
-        if let parent = blockParentIndent {
+        if let parent = blockParent {
             if indent == chars.count || indent > parent { continue }
-            blockParentIndent = nil
+            blockParent = nil
         }
-        entryColumn = nil
-        if quote == nil, flowDepth == 0 {
-            // An indented line after a plain value continues it; its first characters are text, not a node start.
-            if expectNode || indent <= nodeIndent {
-                expectNode = true
-                nodeIndent = indent
-            }
-        }
-        var index = 0
-        while index < chars.count {
-            let character = chars[index]
-            let next: Character? = index + 1 < chars.count ? chars[index + 1] : nil
-            let previousIsSpace = index == 0 || chars[index - 1] == " " || chars[index - 1] == "\t"
-            index += 1
-            if let open = quote {
-                if open == "\"", character == "\\" {
-                    index += 1
-                } else if character == open {
-                    if open == "'", next == "'" {
-                        index += 1
-                    } else {
-                        quote = nil
-                        afterQuote = true
-                    }
-                }
-                continue
-            }
-            if character == " " || character == "\t" { continue }
-            let wasQuoted = afterQuote
-            afterQuote = false
-            if character == "#", previousIsSpace { break }
-            let endsIndicator = next == nil || next == " " || next == "\t"
-            if expectNode {
-                let isIndicator = (character == "-" || character == "?") && endsIndicator
-                if flowDepth == 0, entryColumn == nil, !isIndicator { entryColumn = index - 1 }
-                switch character {
-                case "&", "*":
-                    if isNameStart(next) { return true }
-                    expectNode = false
-                case "\"", "'":
-                    quote = character
-                    expectNode = false
-                case "|", ">":
-                    if flowDepth == 0 {
-                        blockParentIndent = entryColumn == index - 1 ? indent : (entryColumn ?? indent)
-                        index = chars.count
-                    } else {
-                        expectNode = false
-                    }
-                case "[", "{": flowDepth += 1
-                case "!":
-                    while index < chars.count, !" \t,[]{}".contains(chars[index]) { index += 1 }
-                case "-":
-                    if !(endsIndicator && flowDepth == 0) { expectNode = false }
-                case "?":
-                    if !endsIndicator { expectNode = false }
-                case ",": break
-                case "]", "}":
-                    flowDepth = max(0, flowDepth - 1)
-                    expectNode = false
-                case ":":
-                    if !endsIndicator { expectNode = false }
-                default: expectNode = false
-                }
-            } else if flowDepth > 0 {
-                switch character {
-                case ",": expectNode = true
-                case "]", "}": flowDepth = max(0, flowDepth - 1)
-                case ":":
-                    if wasQuoted || endsIndicator || next == "," || next == "]" || next == "}" { expectNode = true }
-                default: break
-                }
-            } else if character == ":", endsIndicator {
-                expectNode = true
-            }
+        if let header = blockScalarHeader(chars, indent: indent) {
+            if lineMayHoldAnchor(Array(header.prefix)) { return true }
+            blockParent = header.parent
+        } else if lineMayHoldAnchor(chars) {
+            return true
         }
     }
     return false
 }
-// swiftlint:enable cyclomatic_complexity function_body_length
+
+/// The part before the `|` or `>` of a line that opens a block scalar (`key: |`, `- |`, `- key: >-`), and the indent
+/// its content must exceed.
+private func blockScalarHeader(_ chars: [Character], indent: Int) -> (prefix: String, parent: Int)? {
+    var column = indent
+    while column + 1 < chars.count, chars[column] == "-", chars[column + 1] == " " {
+        column += 2
+        while column < chars.count, chars[column] == " " { column += 1 }
+    }
+    let rest = String(chars[min(column, chars.count)...])
+    let header = #/^(?<key>(?:[^#]*?:\s+)?)[|>][+\-0-9]*(?:\s+#.*)?\s*$/#
+    guard let match = rest.wholeMatch(of: header) else { return nil }
+    let key = String(match.output.key)
+    return (String(chars[..<min(column, chars.count)]) + key, key.isEmpty ? indent : column)
+}
+
+/// Whether one line outside a block scalar has a `*` or `&` that is not clearly harmless (see `frontmatterUsesAnchors`).
+private func lineMayHoldAnchor(_ chars: [Character]) -> Bool {
+    var flowDepth = 0
+    func isSpace(_ character: Character) -> Bool { character == " " || character == "\t" }
+    /// A quote opens a string, and a bracket a flow collection, only where a value starts.
+    func startsValue(at index: Int) -> Bool {
+        var before = index - 1
+        while before >= 0, isSpace(chars[before]) { before -= 1 }
+        guard before >= 0 else { return true }
+        let spaced = before < index - 1
+        switch chars[before] {
+        case "-", "?": return spaced && (before == 0 || isSpace(chars[before - 1]))
+        case ":": return spaced || flowDepth > 0
+        case "[", "{", ",": return flowDepth > 0
+        default: return false
+        }
+    }
+    var index = 0
+    while index < chars.count {
+        let character = chars[index]
+        switch character {
+        case "\"", "'":
+            if startsValue(at: index) {
+                guard let end = closingQuote(chars, opening: index) else { return true }
+                index = end
+            }
+        case "#":
+            if index == 0 || isSpace(chars[index - 1]) { return false }
+        case "[", "{":
+            if startsValue(at: index) { flowDepth += 1 }
+        case "]", "}":
+            flowDepth = max(0, flowDepth - 1)
+        case "*", "&":
+            if index == 0 || !(chars[index - 1].isLetter || chars[index - 1].isNumber) { return true }
+        default:
+            break
+        }
+        index += 1
+    }
+    return false
+}
+
+/// The index of the quote that closes the string opened at `opening`, or nil when it does not close on the line.
+private func closingQuote(_ chars: [Character], opening: Int) -> Int? {
+    let quote = chars[opening]
+    var index = opening + 1
+    while index < chars.count {
+        if quote == "\"", chars[index] == "\\" {
+            index += 2
+            continue
+        }
+        if chars[index] == quote {
+            if quote == "'", index + 1 < chars.count, chars[index + 1] == "'" {
+                index += 2
+                continue
+            }
+            return index
+        }
+        index += 1
+    }
+    return nil
+}
 
 /// A frontmatter this tool does not edit line by line: an indented mapping, or anchors and aliases (`&a`, `*a`), which
 /// a replaced line could leave dangling.

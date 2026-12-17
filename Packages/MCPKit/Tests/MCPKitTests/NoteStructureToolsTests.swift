@@ -293,11 +293,9 @@ import VaultKit
             "key: value # *note &a",
             "# *comment",
             "formula: a*b",
-            "mix: x &y z",
             "text: |\n  *not alias\n  &not anchor\nafter: 1",
             "text: >-\n  *folded\n\n  &more",
             "list:\n  - \"*a\"\n  - 'b &c'\n  - a*b",
-            "title: hello\n  *continued &text",
             "flow: {\"a\": \"*b\",\n  c: d}",
             "list:\n  - |\n    *literal\n  - b",
             "m:\n  - text: |\n      *lit\n    other: x",
@@ -331,6 +329,14 @@ import VaultKit
             "source: [!!str,&a value]",
             "copy: [!!str,*a]",
             "list:\n  - text: |\n      literal\n    anchor: &a value",
+            "source: {[key]:&a value}",
+            "copy: {[key]:*a}",
+            "source: !<tag:a,b> &a value",
+            "copy: !<tag:a,b> *a",
+            "source:\n  - - text: |\n      lit\n    anchor: &a value",
+            "title: Notes *draft*",
+            "mix: x &y z",
+            "title: hello\n  *continued &text",
         ]
         for body in real {
             #expect(frontmatterUsesAnchors(body.split(separator: "\n", omittingEmptySubsequences: false)), "\(body)")
