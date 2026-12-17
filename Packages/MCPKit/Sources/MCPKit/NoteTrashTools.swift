@@ -60,6 +60,7 @@ private struct AgentTrashItem {
     var originalPath: String
     var size: Int64
     var trashedAt: Date
+    var entry: TrashEntry
 }
 
 extension NoteWriter {
@@ -77,24 +78,24 @@ extension NoteWriter {
             }
             items.append(
                 AgentTrashItem(
-                    trashPath: entry.path, originalPath: original, size: entry.size, trashedAt: entry.trashedAt))
+                    trashPath: entry.path, originalPath: original, size: entry.size, trashedAt: entry.trashedAt,
+                    entry: entry))
         }
         return (items, hidden)
     }
 
-    fileprivate func listTrash(limit: Int) throws -> ToolOutput {
+    fileprivate func listTrash(_ paging: Paging) throws -> ToolOutput {
         let (items, hidden) = try visibleTrash()
-        let shown = items.prefix(limit).map { item -> JSONValue in
+        let (page, next) = paging.slice(items)
+        let shown = page.map { item -> JSONValue in
             .object([
                 "path": .string(item.trashPath), "originalPath": .string(item.originalPath),
                 "size": .int(Int(item.size)), "trashedAt": .string(item.trashedAt.isoString),
             ])
         }
-        var result: [String: JSONValue] = [
-            "items": .array(Array(shown)), "total": .int(items.count), "truncated": .bool(items.count > limit),
-        ]
-        if hidden > 0 { result["notShown"] = .int(hidden) }
-        return ToolOutput(.object(result))
+        var extra: [String: JSONValue] = ["total": .int(items.count)]
+        if hidden > 0 { extra["notShown"] = .int(hidden) }
+        return pageResult(Array(shown), next: next, extra: extra)
     }
 
     fileprivate func restore(_ requested: String) async throws -> WriteDone {
@@ -114,9 +115,12 @@ extension NoteWriter {
         let vault = vault
         let policy = policy
         let restored: String = try await configuration.serializer.exclusively {
+            try Task.checkCancellation()
             for counter in 0..<1000 {
                 let path = counter == 0 ? item.originalPath : Self.restoredName(item.originalPath, counter)
                 try policy.allowed(path)
+                // A name that is the same with another letter case or Unicode spelling is taken as well.
+                if try !policy.entries(like: path).isEmpty { continue }
                 do {
                     // One atomic rename that never replaces: a name that is taken (also a moment ago) is skipped.
                     try vault.restoreFromTrash(item.trashPath, to: path)
@@ -140,13 +144,14 @@ extension NoteWriter {
         if actor.proposalsOnly {
             throw ToolError("Emptying the trash cannot be proposed: only the owner does it, in the app.")
         }
-        let (items, hidden) = try visibleTrash()
-        let entries = try vault.listTrash(now: configuration.notes.clock())
-        let doomed = Set(items.map(\.trashPath))
         let vault = vault
-        let toDelete = entries.filter { doomed.contains($0.path) }
-        let result = try await configuration.serializer.exclusively {
-            vault.deleteFromTrash(toDelete, requireRecord: false)
+        let writer = self
+        // What may go is decided again here, when the write is its turn: a folder that became protected or a locked note
+        // that appeared while the call waited keeps its items, and a call that was cancelled meanwhile deletes nothing.
+        let (result, hidden) = try await configuration.serializer.exclusively {
+            try Task.checkCancellation()
+            let (items, hidden) = try writer.visibleTrash()
+            return (vault.deleteFromTrash(items.map(\.entry), requireRecord: false), hidden)
         }
         if let failure = result.failure, result.deleted == 0 {
             configuration.log("empty_trash failed: \(failure)")
@@ -179,16 +184,16 @@ func listTrashTool(_ writer: NoteWriter) -> MCPTool {
     MCPTool(
         name: "list_trash", title: "List the trash",
         description:
-            "Lists files in the trash of the vault (newest first, up to 'limit'), with the path they had before. "
-            + "Items of locked notes and protected folders are not shown. Restore one with restore_from_trash.",
+            "Lists files in the trash of the vault (newest first, a page at a time), with the path they had before. "
+            + "Items of locked notes and protected folders are not shown. Restore one with restore_from_trash. "
+            + "A long list continues with the 'nextCursor'.",
         inputSchema: objectSchema([
-            "limit": ["type": "integer", "description": "How many items at most (1-200, default 50)."]
+            "limit": Paging.limitProperty(writer.configuration.notes), "cursor": Paging.cursorProperty,
         ]),
         readOnly: false
     ) { arguments in
-        try arguments.requireOnly(["limit"])
-        let limit = try arguments.int("limit", in: 1...200) ?? 50
-        return try writer.listTrash(limit: limit)
+        try arguments.requireOnly(["limit", "cursor"])
+        return try writer.listTrash(try Paging(arguments, configuration: writer.configuration.notes))
     }
 }
 

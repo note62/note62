@@ -240,7 +240,7 @@ Pro zápis (`noteWriteTools`, jen `note62d`):
 | `delete_note` | **`path`** | do koše vaultu, ne natrvalo; odkazy nepřepisuje, výsledek říká, kolik jich zůstalo nefunkčních |
 | `delete_file` | **`path`** | příloha nebo jiný soubor, který není poznámka, do koše vaultu; ne složka, ne ve vaultu se zamčenými poznámkami |
 | `archive_note` | **`path`** | přesune poznámku do složky s rolí Archiv; preferovaná náhrada mazání |
-| `list_trash` | `limit` | vypíše koš vaultu (bez zamčených poznámek a chráněných složek) |
+| `list_trash` | `limit`, `cursor` | vypíše koš vaultu (bez zamčených poznámek a chráněných složek) |
 | `restore_from_trash` | **`path`** | vrátí položku z koše na původní místo, nic nepřepíše |
 | `empty_trash` | **`confirm`** | nevratně smaže koš natrvalo; jediný nástroj, který maže natrvalo |
 

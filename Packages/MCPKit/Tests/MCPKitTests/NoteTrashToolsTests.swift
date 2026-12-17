@@ -4,6 +4,17 @@ import VaultKit
 
 @testable import MCPKit
 
+/// A value that a serializer of a test changes while a call waits.
+final class Locked<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+    init(_ value: Value) { stored = value }
+    var value: Value {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
+    }
+}
+
 /// `archive_note`, `list_trash`, `restore_from_trash` and `empty_trash` (docs/08, #681 part 2), and the rule that no tool
 /// deletes for good except `empty_trash`.
 @Suite(.serialized, .timeLimit(.minutes(1))) struct NoteTrashToolsTests {
@@ -126,6 +137,70 @@ import VaultKit
         let left = try env.env.vault.listTrash().map(\.path).sorted()
         #expect(left == [".trash/Resources/Skryta.md", ".trash/Tajna.md.n62lock"])
         #expect(env.audit.entries.last?.tool == "empty_trash")
+    }
+
+    /// A serializer that does something just before the work, like another writer who was ahead in the queue.
+    private struct BeforeWork: WriteSerializer {
+        let act: @Sendable () -> Void
+        func exclusively<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+            act()
+            return try work()
+        }
+    }
+
+    @Test func emptyTrashDecidesAgainWhenItsTurnComes() async throws {
+        let root = Locked<URL?>(nil)
+        let env = try await WriteEnv(
+            serializer: BeforeWork {
+                // A locked note of the same name appears while the call waited (armed after the delete).
+                guard let url = root.value else { return }
+                try? Data("zamčeno".utf8).write(to: url.appendingPathComponent("Projects/Kolo/Servis kola.md.n62lock"))
+            })
+        #expect(!(await env.call("delete_note", ["path": .string(Self.servis)])).isError)
+        root.value = env.root
+        let result = await env.call("empty_trash", ["confirm": true])
+        #expect(!result.isError, "\(result.text)")
+        #expect(result.data?["deleted"]?.intValue == 0)
+        #expect(try env.env.vault.listTrash().count == 1)
+    }
+
+    @Test func aCancelledCallChangesNothingInTheTrash() async throws {
+        let cancelling = Locked(false)
+        let env = try await WriteEnv(
+            serializer: BeforeWork {
+                if cancelling.value { withUnsafeCurrentTask { $0?.cancel() } }
+            })
+        #expect(!(await env.call("delete_note", ["path": .string(Self.servis)])).isError)
+        let trashPath = try #require(try env.env.vault.listTrash().first?.path)
+        cancelling.value = true
+        _ = await env.call("empty_trash", ["confirm": true])
+        _ = await env.call("restore_from_trash", ["path": .string(trashPath)])
+        #expect(try env.env.vault.listTrash().count == 1)
+        #expect(!env.exists(Self.servis))
+    }
+
+    @Test func restoreSkipsANameThatDiffersOnlyInCase() async throws {
+        let env = try await WriteEnv()
+        #expect(!(await env.call("delete_note", ["path": .string(Self.servis)])).isError)
+        let trashPath = try #require(try env.env.vault.listTrash().first?.path)
+        try Data("jiné\n".utf8).write(to: env.root.appendingPathComponent("Projects/Kolo/servis KOLA.md"))
+        let result = await env.call("restore_from_trash", ["path": .string(trashPath)])
+        #expect(!result.isError, "\(result.text)")
+        #expect(result.data?["restoredTo"]?.stringValue == "Projects/Kolo/Servis kola (obnoveno).md")
+    }
+
+    @Test func theTrashListContinuesWithACursor() async throws {
+        let env = try await WriteEnv()
+        for name in ["A", "B", "C"] {
+            try Data("\(name)\n".utf8).write(to: env.root.appendingPathComponent("\(name).md"))
+            #expect(!(await env.call("delete_note", ["path": .string("\(name).md")])).isError)
+        }
+        let first = await env.call("list_trash", ["limit": 2])
+        #expect(first.data?["items"]?.arrayValue?.count == 2)
+        let cursor = try #require(first.data?["nextCursor"]?.stringValue)
+        let second = await env.call("list_trash", ["limit": 2, "cursor": .string(cursor)])
+        #expect(second.data?["items"]?.arrayValue?.count == 1)
+        #expect(second.data?["nextCursor"] == nil)
     }
 
     @Test func aProposingTokenCannotEmptyTheTrash() async throws {

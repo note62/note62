@@ -69,7 +69,7 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 | `delete_note` | write | smazání poznámky (`path`) do koše vaultu, ne natrvalo; odkazy se nepřepisují, výsledek počítá nefunkční |
 | `delete_file` | write | smazání přílohy nebo jiného souboru, který není poznámka (`path`), do koše vaultu; ne složky |
 | `archive_note` | write | přesun poznámky do složky s rolí Archiv (`path`); preferovaná náhrada mazání (#681, část 2) |
-| `list_trash` | write | výpis koše vaultu (`limit`) bez položek zamčených poznámek a chráněných složek |
+| `list_trash` | write | výpis koše vaultu (`limit`, `cursor`) bez položek zamčených poznámek a chráněných složek |
 | `restore_from_trash` | write | vrácení položky z koše na původní místo (`path` z `list_trash`), nic se nepřepíše |
 | `empty_trash` | write | **nevratné** smazání natrvalo všeho, co `list_trash` vypíše (`confirm: true`); u `propose` nedostupné |
 

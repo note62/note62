@@ -200,7 +200,7 @@ Agentům se při `session/new` předá MCP server Note62 (běží v aplikaci, lo
 | `delete_note` | smazání poznámky **do koše vaultu** (`path`), nikdy natrvalo; odkazy v jiných poznámkách se nepřepisují, výsledek říká, kolik jich zůstalo nefunkčních (#531) |
 | `delete_file` | smazání přílohy nebo jiného souboru, který není poznámka, do koše vaultu (`path`); složku nesmaže |
 | `archive_note` | **preferovaná náhrada mazání** (#681, část 2): přesune poznámku do složky s rolí Archiv (`path`), stejnou cestou jako akce Archivovat v aplikaci (odkazy v jiných poznámkách se opraví, přílohy jen této poznámky jdou s ní); bez složky Archiv, u poznámky už v archivu a při obsazeném jménu v archivu selže. Složku nearchivuje |
-| `list_trash` | výpis koše vaultu (`limit`, nejnovější první): `path` v koši, `originalPath`, `size`, `trashedAt`; položky zamčených poznámek, chráněných a skrytých složek se nevypisují (`notShown`) |
+| `list_trash` | výpis koše vaultu (`limit`, `cursor`, nejnovější první): `path` v koši, `originalPath`, `size`, `trashedAt`; položky zamčených poznámek, chráněných a skrytých složek se nevypisují (`notShown`) |
 | `restore_from_trash` | vrátí položku z koše na původní místo (`path` z `list_trash`); nic nepřepíše, obsazené místo vyřeší název `jméno (obnoveno).ext` jako v aplikaci |
 | `empty_trash` | **nevratně** smaže natrvalo to, co vypíše `list_trash` (`confirm: true` je povinné); položky zamčených poznámek a chráněných složek zůstanou. Jediný nástroj, který maže natrvalo; v režimu „jen návrhy“ není k dispozici |
 | `get_vault_instructions` | pravidla vaultu pro agenty: text souboru `AGENTS.md` z kořene vaultu (`found`, `text`, `truncated`, `characters`); chybějící soubor není chyba (`found: false`) |
