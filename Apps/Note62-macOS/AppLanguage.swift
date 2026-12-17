@@ -79,7 +79,7 @@ struct GeneralSettingsView: View {
     }
 
     var body: some View {
-        Form {
+        SettingsForm {
             Section {
                 LabeledContent("Language") {
                     AppPopup(options: AppLanguage.allCases.map { ($0, $0.title) }, selection: $language)
@@ -126,7 +126,6 @@ struct GeneralSettingsView: View {
                 .foregroundStyle(.secondary)
             }
         }
-        .formStyle(.grouped)
         .scrollDisabled(true)
     }
 }

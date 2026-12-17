@@ -106,7 +106,7 @@ struct TaskSettingsView: View {
 
     var body: some View {
         @Bindable var service = service
-        Form {
+        SettingsForm {
             Section {
                 Toggle("Notify of tasks with a due date", isOn: $service.preferences.enabled)
                 Toggle("Notify of tasks without a time", isOn: $service.preferences.notifyWithoutTime)
@@ -135,7 +135,6 @@ struct TaskSettingsView: View {
                 }
             }
         }
-        .formStyle(.grouped)
         .padding(.vertical, 4)
     }
 

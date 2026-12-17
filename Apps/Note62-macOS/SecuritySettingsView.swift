@@ -20,10 +20,9 @@ struct SecuritySettingsView: View {
     }
 
     private func message(_ text: LocalizedStringKey) -> some View {
-        Form {
+        SettingsForm {
             Text(text).foregroundStyle(.secondary)
         }
-        .formStyle(.grouped)
         .frame(maxHeight: .infinity)
     }
 }
@@ -41,7 +40,7 @@ private struct SecurityForm: View {
     ]
 
     var body: some View {
-        Form {
+        SettingsForm {
             Section {
                 LabeledContent("Lock After Inactivity") {
                     AppPopup(
@@ -101,7 +100,6 @@ private struct SecurityForm: View {
                 }
             }
         }
-        .formStyle(.grouped)
         .frame(maxHeight: .infinity)
         .sheet(item: $flow) { item in
             LockFlowSheet(session: session, flow: item) { flow = nil }
