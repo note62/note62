@@ -121,4 +121,34 @@ import VaultKit
         #expect(failure == .attachment(AgentAttachmentText.message(.tooLarge(name: "big.pdf"))))
         #expect(!failure.allowsRetry)
     }
+
+    @Test func anSVGImageIsAttachedAsATextFileNotRefused() async throws {
+        let setup = try await setup()
+        defer { finish(setup) }
+        try setup.folder.write("Data/logo.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>\n")
+        await setup.panel.attachFiles([setup.folder.url.appendingPathComponent("Data/logo.svg")])
+        #expect(setup.panel.imageAttachments.isEmpty)
+        #expect(setup.panel.fileAttachments.map(\.name) == ["logo.svg"])
+        #expect(setup.panel.fileAttachments.first?.kind == .text)
+        #expect(setup.panel.imageNotice == nil)
+    }
+
+    @Test func aDamagedPictureIsAttachedAsAFileNotRefused() async throws {
+        let setup = try await setup()
+        defer { finish(setup) }
+        try setup.folder.write("Data/broken.png", "not a picture\n")
+        await setup.panel.attachFiles([setup.folder.url.appendingPathComponent("Data/broken.png")])
+        #expect(setup.panel.imageAttachments.isEmpty)
+        #expect(setup.panel.fileAttachments.map(\.name) == ["broken.png"])
+        #expect(setup.panel.imageNotice == nil)
+    }
+
+    @Test func aProtectedSVGIsStillRefused() async throws {
+        let setup = try await setup()
+        defer { finish(setup) }
+        try setup.folder.write("Data/logo.svg.n62lock", "N62LOCK 1\n{}\nAAAA\n")
+        await setup.panel.attachFiles([setup.folder.url.appendingPathComponent("Data/logo.svg.n62lock")])
+        #expect(setup.panel.fileAttachments.isEmpty)
+        #expect(setup.panel.imageNotice != nil)
+    }
 }

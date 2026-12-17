@@ -78,6 +78,15 @@ private func pixelSize(_ data: Data) -> (Int, Int)? {
         #expect(throws: AgentImageRejection.notAnImage) { try AgentImageIntake.image(from: .data(Data(), name: "x")) }
     }
 
+    @Test func onlyWhatTheSystemDecodesCountsAsAnImageFile() {
+        for name in ["a.png", "a.jpg", "a.gif", "a.tiff"] {
+            #expect(AgentImageIntake.isImageFile(URL(fileURLWithPath: "/tmp/\(name)")), "\(name)")
+        }
+        for name in ["a.svg", "a.txt", "a.pdf", "a"] {
+            #expect(!AgentImageIntake.isImageFile(URL(fileURLWithPath: "/tmp/\(name)")), "\(name)")
+        }
+    }
+
     @Test func aHugeInputIsRefusedWithoutDecoding() {
         let data = Data(count: AgentImageIntake.maxInputBytes + 1)
         #expect(throws: AgentImageRejection.tooLarge) { try AgentImageIntake.image(from: .data(data, name: "x")) }
