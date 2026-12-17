@@ -30,6 +30,7 @@ struct NoteBarView: View {
             // Only a note has modes: not the tasks, a view, an attachment or an empty tab.
             if showsModes {
                 favoriteButton
+                NoteHistoryButton(session: session)
                 noteMenu
                 ViewModeSwitch(mode: $mode)
             }
