@@ -11,9 +11,8 @@ import VaultKit
 // | `delete_note` | a note to the trash; its text is kept in the version history first |
 // | `delete_file` | an attachment or another file that is not a note to the trash |
 //
-// There is no tool for a folder: a folder would have to be checked item by item (a locked note, an excluded or a
-// protected folder below it), and what is below it is not in the history. An agent that wants to clear a folder
-// deletes its notes and files one by one, each under the rules below.
+// A whole folder is deleted by `delete_folder` (`NoteFolderTools.swift`), which checks every item in it first and keeps
+// the text of its notes in the history.
 
 func deleteNoteTool(_ writer: NoteWriter) -> MCPTool {
     MCPTool(
@@ -62,7 +61,7 @@ func deleteFileTool(_ writer: NoteWriter) -> MCPTool {
 }
 
 /// The links that point to a deleted item and are left behind.
-private struct BrokenLinks {
+struct BrokenLinks {
     /// The links; nil when the index does not count them (an attachment: only the notes are known).
     var links: Int?
     var notes: [String]
@@ -215,11 +214,11 @@ extension NoteWriter {
     }
 
     /// True when the vault has a locked note or a protected folder (the index does not know what they link to).
-    private static let lockedNotesRefusal = ToolError(
+    static let lockedNotesRefusal = ToolError(
         "This vault has locked notes. Links inside them are not known to agents, so a file that one of them "
             + "may use is not deleted by agents. Ask the owner to delete it in the app.")
 
-    private static func vaultHoldsLockedNotes(_ vault: Vault) throws -> Bool {
+    static func vaultHoldsLockedNotes(_ vault: Vault) throws -> Bool {
         if !(try ProtectedFolders(vault: vault)).folders.isEmpty { return true }
         guard
             let walk = FileManager.default.enumerator(
@@ -239,7 +238,7 @@ extension NoteWriter {
 
     /// The notes whose links point to the note and now point nowhere. The index is brought up to date first. Notes that
     /// agents cannot see are not counted, as in `get_backlinks`.
-    private func brokenLinks(toNote path: String) async throws -> BrokenLinks {
+    func brokenLinks(toNote path: String) async throws -> BrokenLinks {
         let notes = configuration.notes
         _ = try await VaultIndexer(vault: notes.vault, index: notes.index).sync()
         guard let note = try await notes.index.note(atPath: path) else { return BrokenLinks(links: 0, notes: []) }
@@ -249,7 +248,7 @@ extension NoteWriter {
         return BrokenLinks(links: links.count, notes: sources)
     }
 
-    private func brokenLinks(toFile path: String) async throws -> BrokenLinks {
+    func brokenLinks(toFile path: String) async throws -> BrokenLinks {
         let notes = configuration.notes
         _ = try await VaultIndexer(vault: notes.vault, index: notes.index).sync()
         let sources = try await notes.index.notesLinking(toAttachment: path).filter { access.canReveal($0) }.sorted()
@@ -259,7 +258,7 @@ extension NoteWriter {
     /// The most paths of linking notes that the answer lists.
     private static let listedNotes = 20
 
-    private static func deleteSummary(_ what: String, _ broken: BrokenLinks) -> String {
+    static func deleteSummary(_ what: String, _ broken: BrokenLinks) -> String {
         var summary = "moved \(what) to the trash"
         if !broken.notes.isEmpty {
             let links = broken.links.map { "\($0) link\($0 == 1 ? "" : "s") in " } ?? "links in "
@@ -268,7 +267,7 @@ extension NoteWriter {
         return summary
     }
 
-    private static func deleted(
+    static func deleted(
         _ path: String, trashed: String, summary: String, broken: BrokenLinks, version: String?
     ) -> WriteDone {
         var extra: [String: JSONValue] = [

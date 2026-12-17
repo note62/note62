@@ -336,7 +336,9 @@ struct NoteWriter: Sendable {
             throw ToolError("The proposal would be too large.")
         }
         try checkPendingProposals(in: inbox, adding: data.count)
-        let name = String(VaultPath.name(of: path).dropLast(3)).replacingOccurrences(of: "/", with: "-")
+        // A note loses `.md`; a folder keeps its name.
+        let last = VaultPath.name(of: path)
+        let name = (NoteAccess.isNote(last) ? String(last.dropLast(3)) : last).replacingOccurrences(of: "/", with: "-")
         let base = Self.truncated(name.precomposedStringWithCanonicalMapping, bytes: 200)
         let vault = vault
         for counter in 1...50 {

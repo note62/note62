@@ -10,15 +10,16 @@ let package = Package(
     dependencies: [
         .package(path: "../VaultKit"),
         .package(path: "../IndexKit"),
+        .package(path: "../MarkdownKit"),
         .package(path: "../TasksKit"),
     ],
     targets: [
         .target(
             name: "MCPKit",
             dependencies: [
-                "VaultKit", "TasksKit",
+                "VaultKit", "TasksKit", "MarkdownKit",
                 .product(name: "IndexKit", package: "IndexKit"),
             ]),
-        .testTarget(name: "MCPKitTests", dependencies: ["MCPKit", "VaultKit", "IndexKit", "TasksKit"]),
+        .testTarget(name: "MCPKitTests", dependencies: ["MCPKit", "VaultKit", "IndexKit", "TasksKit", "MarkdownKit"]),
     ]
 )
