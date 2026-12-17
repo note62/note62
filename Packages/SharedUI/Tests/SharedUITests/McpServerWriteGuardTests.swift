@@ -137,6 +137,22 @@ private typealias JSONValue = MCPKit.JSONValue
 
     private struct TokenFailure: Error {}
 
+    @Test func aVersionWhoseContentIsMissingIsNotTrustedAndIsKeptAgain() async throws {
+        let support = try TempFolder()
+        let directory = support.url.appendingPathComponent("history")
+        let agent = AgentVaultHistory(directory: directory)
+        let text = Data("old".utf8)
+        _ = try await agent.preserve(path: "A.md", data: text, tool: "edit_note", protecting: [])
+        // The content of the version is lost, the entry of the index stays.
+        let blob = directory.appendingPathComponent("blobs/\(ContentHash.sha256Hex(text))")
+        try FileManager.default.removeItem(at: blob)
+        let id = try await agent.preserve(path: "A.md", data: text, tool: "edit_note", protecting: [])
+        #expect(id != nil)
+        #expect(FileManager.default.fileExists(atPath: blob.path))
+        let history = SharedVersionHistories.history(directory: directory, deviceName: "test")
+        #expect(try await history.versions(of: "A.md").count == 1)
+    }
+
     @Test func lockingANoteMakesTheServerForgetWhatItsWritesKept() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "# A\n\nText\n")

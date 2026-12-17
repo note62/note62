@@ -31,13 +31,19 @@ struct AgentVaultHistory: NoteVersionRecorder {
 
     func preserve(path: String, data: Data, tool: String, protecting: [String]) async throws -> String? {
         let history = history()
-        try await history.preserve(path: path, data: data, reason: .replacedByAgent)
         let hash = ContentHash.sha256Hex(data)
-        guard let id = try await history.versions(of: path).first(where: { $0.hash == hash })?.id else {
-            throw ToolError("The earlier text could not be kept in the version history. Nothing was changed.")
+        // The version must be there in full: an entry of the index whose content is missing is no version. Such an
+        // entry is dropped once and the text is kept again (the history skips a text that the newest entry has).
+        for attempt in 0..<2 {
+            try await history.preserve(path: path, data: data, reason: .replacedByAgent)
+            guard let version = try await history.versions(of: path).first(where: { $0.hash == hash }) else { break }
+            if (try? await history.data(for: version)) == data {
+                _ = try await history.trim(toBytes: maxBytes, protecting: Set(protecting + [version.id]))
+                return version.id
+            }
+            if attempt == 0 { _ = try await history.forget(versionIDs: [version.id]) }
         }
-        _ = try await history.trim(toBytes: maxBytes, protecting: Set(protecting + [id]))
-        return id
+        throw ToolError("The earlier text could not be kept in the version history. Nothing was changed.")
     }
 
     func forget(path: String) async throws {

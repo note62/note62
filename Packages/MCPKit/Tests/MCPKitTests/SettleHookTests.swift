@@ -27,6 +27,15 @@ import Testing
         #expect(told.calls == [[Self.servis], ["Projects/Kolo/Servis 2027.md"]])
     }
 
+    @Test func deletingAFileTellsTheHostToo() async throws {
+        let told = Told()
+        let env = try await WriteEnv(configure: { $0.settle = { told.add($0) } })
+        let unused = "attachments/Nepouzita-2026-10-01-0800.png"
+        let result = await env.call("delete_file", ["path": .string(unused)])
+        #expect(!result.isError, "\(result.text)")
+        #expect(told.calls == [[unused]])
+    }
+
     @Test func editsAndAppendsDoNotNeedIt() async throws {
         let told = Told()
         let env = try await WriteEnv(configure: { configuration in

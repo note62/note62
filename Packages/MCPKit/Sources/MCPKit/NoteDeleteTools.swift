@@ -136,6 +136,8 @@ extension NoteWriter {
         try policy.allowed(path)
         if NoteAccess.isNote(path) { throw ToolError("This is a note: use delete_note.") }
         try Self.requireRegularFile(path, in: vault)
+        // A diagram source open in an editor is saved first: its autosave would write the deleted file back.
+        await configuration.settle?([path])
         // The links inside locked notes are not known (docs/16, "Přílohy a Nepoužité přílohy"): a plain attachment
         // may be the one a locked note shows, and the trash would break that note without anybody seeing it.
         if try Self.vaultHoldsLockedNotes(vault) { throw Self.lockedNotesRefusal }
