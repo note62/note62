@@ -97,7 +97,7 @@ extension AgentPanelModel {
         return ConversationSnapshot(record: record, evidence: evidence, started: state.started)
     }
 
-    private var storedAgent: StoredAgent {
+    var storedAgent: StoredAgent {
         // A conversation without its recipient is saved with the one it was held with, not with what the panel shows
         // (a rename of a note saves it too); only the person's choice (`handOver`) changes it.
         if recipientGone, let gone = goneRecipient { return gone }
