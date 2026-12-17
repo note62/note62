@@ -125,7 +125,22 @@ extension LockJournalSyncTests {
 
         let report = try await mac.sync()
         #expect(report.uploaded.isEmpty)
+        #expect(report.lockDeferred == ["Secret.md"])
         await expectNoReadableCopy(of: "readable text")
+    }
+
+    @Test func aDeletedLockedNoteIsNotBroughtBackByALocalEdit() async throws {
+        let (mac, phone) = try await twoDevices("Secret.md")
+        try await lock(phone, "Secret.md", as: "phone")
+        try await phone.sync()
+        await phone.local.remove("Secret.md.n62lock")
+        try await phone.sync()
+        await mac.edit("Secret.md", "edited on the Mac\n")
+        clock.advance(by: Self.week)
+
+        try await mac.sync()
+        #expect(await mac.local.text("Secret.md") == nil)
+        await expectNoReadableCopy(of: "edited on the Mac")
     }
 
     @Test func unlockingStillBringsTheReadableNoteBack() async throws {

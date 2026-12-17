@@ -476,7 +476,8 @@ extension SyncEngine {
                     report.lockJournalFailures.append(.init(path: copy, message: "\(error)"))
                 }
             }
-            report.conflicts.append(.init(path: to, copyPath: copy))
+            // Without the twin `to` does not exist: the report names the readable path the edit came from.
+            report.conflicts.append(.init(path: locked == nil ? from : to, copyPath: copy))
             return true
         }
         holdLocalFile(from)
@@ -495,6 +496,7 @@ extension SyncEngine {
             holdLocalFile(from)
             return false
         }
+        // Unchanged: the ordinary decision (the deletion; the trash is local, nothing readable goes to the server).
         guard hash != base.hash else { return false }
         let name = localName(from)
         await local.holdWriters(name)
