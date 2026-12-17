@@ -12,10 +12,17 @@ public enum ContentBlock: Sendable, Hashable {
     case text(String)
     case toolUse(id: String, name: String, input: JSONValue)
     case toolResult(toolUseID: String, content: String, isError: Bool)
+    /// An image of the user's message (PNG, JPEG, GIF or WebP). Only a provider that takes them gets it
+    /// (`AgentProvider.acceptsBinaryAttachments`).
+    case image(mimeType: String, data: Data)
+    /// A PDF of the user's message, with the name of the file.
+    case document(name: String, mimeType: String, data: Data)
 
     /// The characters this block adds to the context (an estimate of its size).
     var size: Int {
         switch self {
+        case .image: 6_000
+        case .document(_, _, let data): max(6_000, data.count / 16)
         case .text(let text): text.count
         case .toolUse(_, let name, let input): name.count + input.text.count
         case .toolResult(_, let content, _): content.count
@@ -174,4 +181,12 @@ public protocol AgentProvider: Sendable {
     /// Streams the answer. The stream finishes with `.completed`, or throws. Cancelling the consumer cancels the
     /// request.
     func respond(to request: ProviderRequest) -> AsyncThrowingStream<ProviderEvent, any Error>
+
+    /// Whether the provider takes images and PDF files in a message (`ContentBlock.image` and `.document`). One that
+    /// does not gets text files only: a message with other attachments is refused before it is sent.
+    var acceptsBinaryAttachments: Bool { get }
+}
+
+extension AgentProvider {
+    public var acceptsBinaryAttachments: Bool { false }
 }

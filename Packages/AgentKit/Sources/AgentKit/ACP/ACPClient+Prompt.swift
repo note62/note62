@@ -10,7 +10,8 @@ extension ACPClient {
     /// `promptCapabilities.image` (`acceptsImages`) and the image does not come from a locked file; an image left out
     /// is returned in `skipped` by its name, never dropped silently.
     public nonisolated func promptBlocks(
-        text: String, context: AgentContext = AgentContext(), acceptsImages: Bool = false
+        text: String, context: AgentContext = AgentContext(), acceptsImages: Bool = false,
+        acceptsEmbeddedContext: Bool = false
     ) -> (blocks: [ACPPromptBlock], skipped: [String]) {
         var blocks: [ACPPromptBlock] = [.text(text)]
         var skipped: [String] = []
@@ -38,7 +39,8 @@ extension ACPClient {
                     ? .vaultNote(normalized)
                     : .resourceLink(uri: url.absoluteString, name: url.lastPathComponent, mimeType: "text/markdown"))
         }
-        for image in context.images {
+        let (images, files) = context.normalizedAttachments
+        for image in images {
             // The rules are asked again now: a folder excluded after the paste stops an image read from it.
             let allowed = image.source.map { access.canSendImageFile(at: $0) } ?? true
             if acceptsImages, !image.isLocked, allowed, AgentImage.supportedMimeTypes.contains(image.mimeType) {
@@ -47,6 +49,44 @@ extension ACPClient {
                 skipped.append(image.name)
             }
         }
+        for file in files {
+            if let block = fileBlock(file, acceptsEmbeddedContext: acceptsEmbeddedContext, linked: &linked) {
+                blocks.append(block)
+            } else if !linked.contains(file.id.uuidString) {
+                skipped.append(file.name)
+            }
+        }
         return (blocks, skipped)
+    }
+
+    /// The block of one attached file, or `nil` when it cannot go (a protected or hidden file, or no way to give the
+    /// agent its content). A file of the vault goes as a link like an attached note (the agent reads it itself), any
+    /// other file with its content when the agent takes embedded resources, otherwise as a `file://` link to the file
+    /// the person chose. A remote agent never gets a local path: it gets the content or nothing.
+    private nonisolated func fileBlock(
+        _ file: AgentFile, acceptsEmbeddedContext: Bool, linked: inout Set<String>
+    ) -> ACPPromptBlock? {
+        let allowed = file.source.map { access.canSendImageFile(at: $0) } ?? true
+        guard !file.isLocked, allowed else { return nil }
+        if !configuration.isRemote, let source = file.source {
+            if let path = access.vaultPath(of: source) {
+                guard linked.insert(path).inserted else {
+                    // The note is linked already: nothing more to say about this file.
+                    linked.insert(file.id.uuidString)
+                    return nil
+                }
+                let url = access.vault.rootURL.standardizedFileURL.appendingPathComponent(path)
+                return .resourceLink(uri: url.absoluteString, name: file.name, mimeType: file.mimeType)
+            }
+            if !acceptsEmbeddedContext {
+                return .resourceLink(
+                    uri: source.standardizedFileURL.absoluteString, name: file.name, mimeType: file.mimeType)
+            }
+        }
+        guard acceptsEmbeddedContext else { return nil }
+        let uri = "attachment:///" + (file.name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "file")
+        return file.kind == .text
+            ? .resourceText(uri: uri, mimeType: file.mimeType, text: file.text)
+            : .resourceBlob(uri: uri, mimeType: file.mimeType, data: file.data)
     }
 }
