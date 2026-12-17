@@ -39,6 +39,8 @@ struct CodeLineRun {
     var atKeyStart = true
     /// The mark just scanned (`- `) leaves a key possible after it.
     var keepKeyStart = false
+    /// Where a shell `${` found no `}` up to the end of the line.
+    var noBraceFrom = Int.max
 
     init(units: [UInt16], lo: Int, end: Int, language: CodeLanguage, rules: CodeRules, base: Int) {
         self.units = units
@@ -70,7 +72,8 @@ struct CodeLineRun {
         }
         keepKeyStart = false
         let handled =
-            scanComment() || scanYAMLKey() || scanQuoted() || scanVariable() || scanNumber() || scanWord()
+            scanComment() || scanShellEscape() || scanYAMLKey() || scanQuoted() || scanVariable() || scanNumber()
+            || scanWord()
             || scanOperator()
         if !handled { i += 1 }
         if !keepKeyStart { atKeyStart = false }
@@ -143,11 +146,21 @@ struct CodeLineRun {
     private mutating func scanQuoted() -> Bool {
         let ch = units[i]
         guard rules.quotes.contains(ch) else { return false }
+        guard opensString(at: i) else { return false }
         // A JSON string followed by `:` is a key.
         let triple = rules.tripleQuotes && at(i + 1) == ch && at(i + 2) == ch
         scanString(opening: i, quote: ch, triple: triple, from: i + (triple ? 3 : 1))
         if language == .json, state == .none, isKey(afterIndex: i) { recolorLast(.keyword) }
         return true
+    }
+
+    /// A quote in the middle of a plain YAML scalar (`it's`) does not open a string.
+    private func opensString(at index: Int) -> Bool {
+        guard language == .yaml else { return true }
+        var j = index - 1
+        while j >= lo, units[j] == 0x20 || units[j] == 0x09 { j -= 1 }
+        guard j >= lo else { return true }
+        return [0x3A, 0x2D, 0x2C, 0x5B, 0x7B, 0x3F].contains(units[j])
     }
 
     /// Whether the next unit after spaces, from `index`, is a `:`.
@@ -210,14 +223,17 @@ struct CodeLineRun {
     // MARK: Shell variables
 
     /// The end of the variable that starts with the `$` at `index`: `$X`, `${X}`, `$1`, `$?`.
-    private func variableEnd(at index: Int) -> Int? {
+    private mutating func variableEnd(at index: Int) -> Int? {
         guard let next = at(index + 1) else { return nil }
         if next == 0x7B {
+            // A `${` without `}` up to the end of the line: no later one finds a `}` either.
+            guard index < noBraceFrom else { return nil }
             var j = index + 2
             while j < hi {
                 if units[j] == 0x7D { return j + 1 }
                 j += 1
             }
+            noBraceFrom = index
             return nil
         }
         if Self.isIdentStart(next) {
@@ -228,6 +244,13 @@ struct CodeLineRun {
         if Self.isDigit(next) { return index + 2 }
         if [0x3F, 0x40, 0x23, 0x24, 0x21, 0x2A, 0x2D].contains(next) { return index + 2 }
         return nil
+    }
+
+    /// A backslash outside strings escapes the next unit (`\"`), so it opens nothing.
+    private mutating func scanShellEscape() -> Bool {
+        guard language == .shell, units[i] == 0x5C else { return false }
+        i = min(i + 2, hi)
+        return true
     }
 
     private mutating func scanVariable() -> Bool {

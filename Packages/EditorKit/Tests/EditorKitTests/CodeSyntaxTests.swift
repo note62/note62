@@ -149,6 +149,24 @@ import Testing
         #expect(state == .none)
     }
 
+    @Test func anApostropheInAPlainYamlScalarOpensNoString() {
+        let result = scanned("d: it's fine\nenabled: true\n", .yaml)
+        #expect(result.state == .none)
+        #expect(result.tokens.map(\.kind) == [.keyword, .keyword, .keyword])
+    }
+
+    @Test func anEscapedQuoteInAShellWordOpensNoString() {
+        let result = scanned("echo \\\"hello\nif x; then y; fi\n", .shell)
+        #expect(result.state == .none)
+        #expect(result.tokens.map(\.kind) == [.keyword, .keyword, .operator, .keyword, .operator, .keyword])
+    }
+
+    @Test func manyUnclosedShellExpansionsAreLinear() {
+        let line = String(repeating: "${X ", count: 40_000) + "\n"
+        let time = ContinuousClock().measure { _ = scanned(line, .shell) }
+        #expect(time < .seconds(5))
+    }
+
     // MARK: Edge cases
 
     @Test func anUnclosedStringEndsWithItsLineExceptWhereItGoesOn() {
