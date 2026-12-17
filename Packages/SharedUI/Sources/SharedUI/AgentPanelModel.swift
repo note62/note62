@@ -32,6 +32,8 @@ public final class AgentPanelModel {
     public var draft = ""
     /// Images pasted into the composer, sent with the next message (see `AgentPanelModel+Images`).
     public internal(set) var imageAttachments: [AgentImage] = []
+    /// Files of other types attached to the composer (see `AgentPanelModel+Files`), sent with the next message.
+    public internal(set) var fileAttachments: [AgentFile] = []
     /// Why the last paste of an image did not attach it, or why the message did not go; shown under the field.
     public internal(set) var imageNotice: String?
     /// What each agent announced about images (`promptCapabilities.image`), learned when it was started.
@@ -58,6 +60,10 @@ public final class AgentPanelModel {
     /// is shown for reading, nothing goes out, and its text is handed to another agent only after the person chooses
     /// one (`selectBackend`, `selectProvider`).
     public internal(set) var recipientGone = false
+    /// Whether the ACP agent of the conversation was given the MCP server of Note62 (docs/08): `nil` while no
+    /// session has started (and for every other backend). A change of the server in the settings counts from the
+    /// next new session, so this is what the running one has.
+    public internal(set) var hasNoteTools: Bool?
     /// The recipient the shown conversation was saved with while `recipientGone`: what is saved, exported and shown as
     /// its agent until the person chooses one, whatever the panel itself has selected.
     @ObservationIgnored var goneRecipient: StoredAgent?
@@ -296,6 +302,11 @@ public final class AgentPanelModel {
             imageNotice = AgentImageRejection.unsupportedByAgent.message
             return
         }
+        // A file the agent that is chosen now cannot take: the message stays as it is, the person is told.
+        if let problem = firstRefusedFile {
+            imageNotice = AgentAttachmentText.message(problem)
+            return
+        }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         applySettings()
         leaveConversationThatCannotGoOn()
@@ -529,6 +540,9 @@ struct LiveProvider: AgentProvider {
     let make: AgentPanelModel.ProviderBuilder
 
     var id: String { box.value.choice.rawValue }
+
+    /// What the provider chosen now takes (an image or a PDF goes only to one that says so).
+    var acceptsBinaryAttachments: Bool { make(box.value, secrets)?.acceptsBinaryAttachments ?? false }
 
     func respond(to request: ProviderRequest) -> AsyncThrowingStream<ProviderEvent, any Error> {
         guard let provider = make(box.value, secrets) else {

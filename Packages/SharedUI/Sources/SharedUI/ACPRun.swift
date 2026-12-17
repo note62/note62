@@ -17,6 +17,8 @@ final class ACPRun {
     let isRestored: Bool
     /// The agent announced `promptCapabilities.image`: only then the images of a message go to it.
     let acceptsImages: Bool
+    /// The agent announced `promptCapabilities.embeddedContext`: files of a message may go to it with their content.
+    let acceptsEmbeddedContext: Bool
     var eventTask: Task<Void, Never>?
     /// The failure of this agent was shown (the turn and the event of the connection both report it).
     var failureShown = false
@@ -27,7 +29,8 @@ final class ACPRun {
 
     init(
         id: UUID, client: ACPClient, launched: ACPLaunchedAgent, sessionID: ACPSessionID,
-        excludedFolders: [String], isRestored: Bool = false, acceptsImages: Bool = false
+        excludedFolders: [String], isRestored: Bool = false, acceptsImages: Bool = false,
+        acceptsEmbeddedContext: Bool = false
     ) {
         self.id = id
         self.client = client
@@ -36,6 +39,7 @@ final class ACPRun {
         self.excludedFolders = excludedFolders
         self.isRestored = isRestored
         self.acceptsImages = acceptsImages
+        self.acceptsEmbeddedContext = acceptsEmbeddedContext
     }
 }
 

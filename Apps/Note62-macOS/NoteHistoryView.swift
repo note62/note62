@@ -1,0 +1,180 @@
+import AgentKit
+import AppKit
+import GitKit
+import SharedUI
+import SwiftUI
+
+/// The button of the note bar that opens the history of the open note (docs/09): versions from Git and from the app,
+/// and the comparison with the text of the note.
+struct NoteHistoryButton: View {
+    let session: VaultSession
+    @Environment(\.gitState) private var git
+    @State private var shown = false
+
+    var body: some View {
+        if let path = session.openNotePath, let note = session.openNote, !Self.isLocked(path) {
+            Button {
+                shown.toggle()
+            } label: {
+                HeaderIcon(symbol: .history)
+            }
+            .buttonStyle(.plain)
+            .help("Note History")
+            .accessibilityLabel(Text("Note History"))
+            .popover(isPresented: $shown, arrowEdge: .bottom) {
+                NoteHistoryView(
+                    model: NoteHistoryModel(
+                        path: path, currentText: note.text, vaultID: session.vault.id, git: git)
+                )
+                .solidPopover()
+            }
+        }
+    }
+
+    /// A locked note keeps only sealed copies in the history and an encrypted file in Git: nothing to compare.
+    private static func isLocked(_ path: String) -> Bool { path.hasSuffix(".n62lock") }
+}
+
+private struct NoteHistoryView: View {
+    @State var model: NoteHistoryModel
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Divider()
+            if model.isLoading {
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if model.sources.isEmpty {
+                Text("There are no earlier versions of this note.")
+                    .foregroundStyle(chrome.muted)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                HSplitView {
+                    list.frame(minWidth: 200, idealWidth: 220, maxWidth: 280)
+                    comparison.frame(minWidth: 280)
+                }
+            }
+        }
+        .frame(width: 660, height: 420)
+        .task { await model.load() }
+    }
+
+    private var header: some View {
+        HStack {
+            Text("Note History").fontWeight(.semibold)
+            Spacer()
+            if model.sources.count > 1 {
+                Picker("Source", selection: $model.source) {
+                    ForEach(model.sources, id: \.self) { source in
+                        Text(Self.name(of: source)).tag(Optional(source))
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
+        }
+        .padding(10)
+    }
+
+    private static func name(of source: NoteHistorySource) -> LocalizedStringKey {
+        switch source {
+        case .app: "Saved Versions"
+        case .git: "Git"
+        }
+    }
+
+    private var list: some View {
+        List(selection: $model.selection) {
+            ForEach(model.shownEntries) { entry in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.title).lineLimit(2)
+                    Text(entry.detail).font(.caption).foregroundStyle(chrome.muted).lineLimit(1)
+                }
+                .tag(entry.id)
+            }
+        }
+        .listStyle(.plain)
+    }
+
+    @ViewBuilder private var comparisonContent: some View {
+        switch model.comparison {
+        case .none:
+            message("Select a version to compare it with the note.")
+        case .loading:
+            ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .same: message("The note is the same as this version.")
+        case .notText: message("This version is not a text.")
+        case .tooLarge: message("This version is too large to compare.")
+        case .missing: message("This version could not be read.")
+        case .rows(let rows):
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(rows) { row in DiffRowView(row: row) }
+                }
+            }
+        }
+    }
+
+    /// The comparison and, whenever the text of the version is known (also when it equals the note), the copy button.
+    private var comparison: some View {
+        VStack(spacing: 0) {
+            comparisonContent
+            if let text = model.versionText {
+                Divider()
+                HStack {
+                    Spacer()
+                    Button("Copy Version Text") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(text, forType: .string)
+                    }
+                    .controlSize(.small)
+                }
+                .padding(8)
+            }
+        }
+    }
+
+    private func message(_ text: LocalizedStringKey) -> some View {
+        Text(text).foregroundStyle(chrome.muted).multilineTextAlignment(.center).padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct DiffRowView: View {
+    let row: HistoryDiffRow
+    @Environment(\.chrome) private var chrome
+
+    private func note(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(chrome.muted)
+            .padding(.horizontal, 10).padding(.vertical, 3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(chrome.text.opacity(0.04))
+    }
+
+    var body: some View {
+        switch row.content {
+        case .skipped(let count):
+            Text("\(count) unchanged lines")
+                .font(.caption)
+                .foregroundStyle(chrome.muted)
+                .padding(.horizontal, 10).padding(.vertical, 3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(chrome.text.opacity(0.04))
+        case .versionLacksFinalBreak:
+            note("The version has no line break at the end.")
+        case .noteLacksFinalBreak:
+            note("The note has no line break at the end.")
+        case .line(let kind, let text):
+            Text((kind == .added ? "+ " : kind == .removed ? "− " : "  ") + (text.isEmpty ? " " : text))
+                .font(.system(size: 12, design: .monospaced))
+                .padding(.horizontal, 10).padding(.vertical, 1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    kind == .added ? Color.green.opacity(0.18) : kind == .removed ? Color.red.opacity(0.18) : .clear)
+        }
+    }
+}

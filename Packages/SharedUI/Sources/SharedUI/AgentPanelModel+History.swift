@@ -93,7 +93,7 @@ extension AgentPanelModel {
             id: state.id, createdAt: state.createdAt, updatedAt: state.updatedAt,
             title: ConversationRecord.title(of: first), agent: storedAgent,
             excludedFolders: transcriptExcluded ?? effective.excludedFolders, acpSessionID: state.acpSessionID,
-            entries: entries.map { Lossy(StoredEntry($0)) }.filter { $0.value != nil })
+            entries: StoredEntry.stored(entries))
         return ConversationSnapshot(record: record, evidence: evidence, started: state.started)
     }
 
@@ -410,6 +410,12 @@ extension AgentPanelModel {
         selectionBox.value = settings.selection(for: provider, vault: vault.id)
         for stored in record.entries.compactMap(\.value) {
             let restored = AgentChatEntry.Kind.restored(stored)
+            if let attachments = restored.attachments {
+                if let last = entries.indices.last, case .user = entries[last].kind {
+                    entries[last].attachments = attachments
+                }
+                continue
+            }
             nextID += 1
             var entry = AgentChatEntry(id: nextID, kind: restored.kind)
             entry.step = restored.step

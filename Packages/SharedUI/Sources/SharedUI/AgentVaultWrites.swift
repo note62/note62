@@ -63,6 +63,24 @@ struct AgentVaultHistory: NoteVersionRecorder {
         await forgetAgentVersions { keys.contains(NoteAccess.key($0)) }
     }
 
+    /// Like ``forgetAgentVersions(of:)``, but the failure is not swallowed and the result is checked: it throws when the
+    /// history cannot be read or written or an agent version of the notes is still there afterwards. A lock that
+    /// reported success must not leave their plain text behind. Also removes the readable blobs that an earlier
+    /// failed forgetting left without a version.
+    func forgetAgentVersionsOrThrow(of paths: [String]) async throws {
+        let keys = Set(paths.map(NoteAccess.key))
+        let history = history()
+        var doomed: Set<String> = []
+        for path in try await history.paths() where keys.contains(NoteAccess.key(path)) {
+            doomed.formUnion(try await history.versions(of: path).filter { $0.reason == .replacedByAgent }.map(\.id))
+        }
+        _ = try await history.forget(versionIDs: doomed)
+        for path in try await history.paths() where keys.contains(NoteAccess.key(path)) {
+            let rest = try await history.versions(of: path).filter { $0.reason == .replacedByAgent }
+            if !rest.isEmpty { throw CocoaError(.fileWriteUnknown) }
+        }
+    }
+
     /// Forgets the agent's versions of notes that were locked since (the plain file is gone, the locked one is
     /// there): what a lock that was not told about them, or an app that ended too early, left behind.
     func forgetAgentVersionsOfLockedNotes(in vault: Vault) async {

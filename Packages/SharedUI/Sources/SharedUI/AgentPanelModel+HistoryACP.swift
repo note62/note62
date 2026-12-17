@@ -19,11 +19,15 @@ extension AgentPanelModel {
     private func loadACPSession(
         _ id: ACPSessionID, client: ACPClient, capabilities: ACPAgentCapabilities
     ) async -> Bool {
+        let servers = acpMCPServers(capabilities)
         do {
-            try await client.loadSession(id, mcpServers: acpMCPServers(capabilities))
+            try await client.loadSession(id, mcpServers: servers)
+            hasNoteTools = !servers.isEmpty
             return true
         } catch ACPError.unsupported {
-            return (try? await client.loadSession(id, mcpServers: [])) != nil
+            let loaded = (try? await client.loadSession(id, mcpServers: [])) != nil
+            if loaded { hasNoteTools = false }
+            return loaded
         } catch {
             return false
         }

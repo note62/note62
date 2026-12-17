@@ -267,11 +267,13 @@ func claude(
 /// A provider that plays back prepared responses (for the tests of the loop that do not need HTTP).
 final class ScriptedProvider: AgentProvider, @unchecked Sendable {
     let id = "scripted"
+    let acceptsBinaryAttachments: Bool
     private let lock = NSLock()
     private var responses: [ProviderResponse]
     private var recorded: [ProviderRequest] = []
 
-    init(_ responses: [ProviderResponse]) {
+    init(_ responses: [ProviderResponse], acceptsBinaryAttachments: Bool = false) {
+        self.acceptsBinaryAttachments = acceptsBinaryAttachments
         self.responses = responses
     }
 

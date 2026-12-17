@@ -69,6 +69,15 @@ private struct BrokenLinks {
 }
 
 extension NoteWriter {
+    /// What is typed in every window of the vault is saved first (an editor of another window would write a deleted or
+    /// moved note back); when something cannot be saved the call is refused.
+    func requireEverythingSaved() async throws {
+        if let saveAll = configuration.settleVault, !(await saveAll()) {
+            throw ToolError(
+                "Something typed in the app cannot be saved yet (a conflict with the file). Try again later.")
+        }
+    }
+
     // MARK: Notes
 
     func deleteNote(_ requested: String) async throws -> WriteDone {
@@ -76,6 +85,7 @@ extension NoteWriter {
         let path = try resolveExisting(requested, notFound: "Note not found: \(requested)")
         try policy.existing(path)
         await configuration.settle?([path])
+        try await requireEverythingSaved()
         let notes = configuration.notes
         let current = try read(path)
         let prefix = hasBOM(path) ? "\u{FEFF}" : ""
@@ -138,6 +148,7 @@ extension NoteWriter {
         try Self.requireRegularFile(path, in: vault)
         // A diagram source open in an editor is saved first: its autosave would write the deleted file back.
         await configuration.settle?([path])
+        try await requireEverythingSaved()
         // The links inside locked notes are not known (docs/16, "Přílohy a Nepoužité přílohy"): a plain attachment
         // may be the one a locked note shows, and the trash would break that note without anybody seeing it.
         if try Self.vaultHoldsLockedNotes(vault) { throw Self.lockedNotesRefusal }

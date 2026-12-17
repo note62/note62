@@ -34,6 +34,15 @@ extension VaultSession {
         return { [weak self] in self?.observers.protection[id] = nil }
     }
 
+    /// Adds a step that runs before notes are locked with a password, with their paths, and may refuse the locking by
+    /// throwing (what saved elsewhere holds their text must be protected before the first file is encrypted, and when it
+    /// cannot be, the notes stay as they are). Returns the function that removes the step.
+    func addProtectionStep(_ step: @escaping @MainActor ([String]) async throws -> Void) -> () -> Void {
+        let id = UUID()
+        observers.steps[id] = step
+        return { [weak self] in self?.observers.steps[id] = nil }
+    }
+
     /// Runs `handler` when notes or folders were moved or renamed in the app, with the old and the new paths. Returns
     /// the function that removes the observer.
     public func observeMoves(_ handler: @escaping @MainActor ([(from: String, to: String)]) -> Void) -> () -> Void {
@@ -50,4 +59,6 @@ final class ProtectionObservers {
     /// Observers that may be told not to delete (`VaultSession.observeGuardedProtection`).
     var guarded: [UUID: @MainActor ([String], HistoryProtectionStep) -> Int] = [:]
     var confirmHistoryLoss: (@MainActor (Int) async -> HistoryLossChoice)?
+    /// Steps that must succeed before notes are locked (`VaultSession.addProtectionStep`): a throw refuses the locking.
+    var steps: [UUID: @MainActor ([String]) async throws -> Void] = [:]
 }

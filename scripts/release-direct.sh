@@ -182,6 +182,7 @@ SPARKLE_BIN=$DERIVED/SourcePackages/artifacts/sparkle/Sparkle/bin
 if ! ((DRY)); then
   [[ -d $APP ]] || problem "the build did not produce $APP"
   [[ -d $APP/Contents/Frameworks/Sparkle.framework ]] || problem "Sparkle.framework is missing in the built app"
+  scripts/check-app-icon.sh "$APP" || problem "the built app has no appearance-aware icon (light and dark variant)"
 fi
 
 # ---- sign ---------------------------------------------------------------------------------------------------------
@@ -221,6 +222,10 @@ if ! ((DRY)) && [[ -d $APP/Contents/Frameworks ]]; then
     sign "$nested"
   done < <(find "$APP/Contents/Frameworks" -maxdepth 1 -mindepth 1 \( -name '*.framework' -o -name '*.dylib' \) ! -name 'Sparkle.framework')
 fi
+# The bridge of the MCP server (docs/08) is nested code too: signed on its own before the app, without entitlements.
+BRIDGE=$APP/Contents/MacOS/note62-mcp-bridge
+if ! ((DRY)) && [[ ! -x $BRIDGE ]]; then problem "note62-mcp-bridge is missing in the built app"; fi
+sign "$BRIDGE"
 sign --entitlements "$ENTITLEMENTS_FILE" "$APP"
 step "Verify signature"
 run codesign --verify --deep --strict --verbose=2 "$APP"

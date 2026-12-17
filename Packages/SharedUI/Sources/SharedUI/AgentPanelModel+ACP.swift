@@ -106,6 +106,9 @@ extension AgentPanelModel {
             // The agent turned out not to take images (it was not known before it started): nothing is sent.
             learnedImageSupport[backend] = (run.acceptsImages, imageEndpoint)
             if !context.images.isEmpty, !run.acceptsImages { throw ACPError.imagesNotSupported }
+            if let problem = context.attachmentProblem {
+                throw AgentError.attachment(problem)
+            }
             // A change of the model or the effort the user just made is applied before the question is sent.
             // (Stop does not wait for the agent to answer it.)
             if let change = acp.configTask { _ = await valueUnlessCancelled { await change.value } }
@@ -114,7 +117,9 @@ extension AgentPanelModel {
                 await endTurnCancelledBeforePrompt()
                 return
             }
-            var prompt = run.client.promptBlocks(text: text, context: context, acceptsImages: run.acceptsImages)
+            var prompt = run.client.promptBlocks(
+                text: text, context: context, acceptsImages: run.acceptsImages,
+                acceptsEmbeddedContext: run.acceptsEmbeddedContext)
             // An agent that loaded its session has the conversation: it is sent as text only to a new session.
             if run.isRestored { handoff = [] }
             if let earlier = handoffPrompt {
@@ -277,7 +282,8 @@ extension AgentPanelModel {
             }
             let run = ACPRun(
                 id: runID, client: client, launched: launched, sessionID: session, excludedFolders: excluded,
-                isRestored: isRestored, acceptsImages: capabilities.promptImage)
+                isRestored: isRestored, acceptsImages: capabilities.promptImage,
+                acceptsEmbeddedContext: capabilities.promptEmbeddedContext)
             conversation?.acpSessionID = session
             // Cards that were restored from the history belong to another session unless this one is that session: the
             // IDs of the tools of a new session are not theirs.
@@ -336,11 +342,16 @@ extension AgentPanelModel {
     private func newACPSession(
         client: ACPClient, capabilities: ACPAgentCapabilities
     ) async throws -> ACPSessionID {
+        let servers = acpMCPServers(capabilities)
         do {
-            return try await client.newSession(mcpServers: acpMCPServers(capabilities))
+            let id = try await client.newSession(mcpServers: servers)
+            hasNoteTools = !servers.isEmpty
+            return id
         } catch ACPError.unsupported {
             // The agent cannot connect to this kind of MCP server: it works without it.
-            return try await client.newSession(mcpServers: [])
+            let id = try await client.newSession(mcpServers: [])
+            hasNoteTools = false
+            return id
         }
     }
 
@@ -348,6 +359,7 @@ extension AgentPanelModel {
     func endACPConversation() {
         endRemoteConversation()
         resetACPOptions()
+        hasNoteTools = nil
         acp.configTask = nil
         guard let run = acp.run else { return }
         acp.run = nil

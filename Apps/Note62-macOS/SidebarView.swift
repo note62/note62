@@ -1,4 +1,5 @@
 import AppKit
+import GitKit
 import SharedUI
 import SwiftUI
 import ThemeKit
@@ -212,6 +213,7 @@ private struct FilesSidebar: View {
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.chrome) private var chrome
     @Environment(\.itemActions) private var itemActions
+    @Environment(\.gitState) private var git
     @Environment(\.newItemBinding) private var newItem
     @FocusState private var focused: Bool
 
@@ -309,11 +311,17 @@ private struct FilesSidebar: View {
         dimmed.contains { $0 == path || path.hasPrefix($0 + "/") }
     }
 
+    /// The Git mark of a row: the state of a file, or the strongest state below a folder (nil outside a repository).
+    private func gitMark(for row: TreeRow) -> GitFileState? {
+        guard let snapshot = git?.snapshot else { return nil }
+        return row.item.isFolder ? snapshot.mark(forFolder: row.id) : snapshot.mark(forFile: row.id)
+    }
+
     private func treeRow(_ row: TreeRow, boldFolders: Bool, dimmed: Set<String>) -> some View {
         SidebarRow(
             row: row, isSelected: session.isSelected(row.id), boldFolder: boldFolders && row.item.isFolder,
             dimmed: Self.isDimmed(row.id, in: dimmed), isLockedFolder: session.isInLockedFolder(row.id),
-            hasLocalTasks: row.item.isFolder && session.hasLocalTasks(row.id)
+            hasLocalTasks: row.item.isFolder && session.hasLocalTasks(row.id), gitMark: gitMark(for: row)
         ) {
             let modifiers = NSEvent.modifierFlags
             if modifiers.contains(.command) {
@@ -444,6 +452,8 @@ struct SidebarRow: View {
     var isLockedFolder = false
     /// A folder with the role "Tasks only in notes" (docs/07).
     var hasLocalTasks = false
+    /// The state of the file in Git, or of the files below the folder (docs/09); nil when unchanged.
+    var gitMark: GitFileState?
     let choose: () -> Void
     let toggle: () -> Void
     @Environment(\.chrome) private var chrome
@@ -504,6 +514,11 @@ struct SidebarRow: View {
                     .foregroundStyle(chrome.faint)
                     .opacity(fadeOfMarks)
                     .accessibilityLabel(Text("Tasks only in notes"))
+            }
+            if let gitMark {
+                Spacer(minLength: 4)
+                GitMarkView(state: gitMark, isFolder: row.item.isFolder)
+                    .opacity(fadeOfMarks)
             }
         }
         .chromeFont(12.5, isSelected || boldFolder ? .semibold : .regular)

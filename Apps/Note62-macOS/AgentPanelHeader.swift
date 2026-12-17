@@ -31,6 +31,7 @@ struct AgentHeader: View {
                 Circle().fill(chrome.accent).frame(width: 8, height: 8).accessibilityHidden(true)
                 Text(model.currentAgentName).chromeFont(12, .semibold).foregroundStyle(chrome.text).lineLimit(1)
                     .accessibilityLabel(Text("Agent \(model.currentAgentName)"))
+                noteToolsBadge
                 Spacer(minLength: 0)
                 AgentNewConversationButton(model: model, openSettings: openSettings)
                 if model.hasHistory { AgentHistoryButton(model: model) }
@@ -50,6 +51,22 @@ struct AgentHeader: View {
             guard saveResult != nil else { return }
             try? await Task.sleep(for: .seconds(8))
             if !Task.isCancelled { saveResult = nil }
+        }
+    }
+
+    /// Whether the agent of this conversation got the MCP server of Note62 (docs/08): shown once its session exists.
+    @ViewBuilder private var noteToolsBadge: some View {
+        if let hasTools = model.hasNoteTools {
+            HStack(spacing: 4) {
+                AppIconView(.tools, size: 11).accessibilityHidden(true)
+                Text(hasTools ? "Note62 tools" : "No Note62 tools").chromeFont(11).lineLimit(1)
+            }
+            .foregroundStyle(hasTools ? chrome.accent : chrome.muted)
+            .help(
+                hasTools
+                    ? "The agent can use the Note62 tools (search, read notes, tasks)."
+                    : "No Note62 tools here. Turn on the MCP server in Settings › Agent; it applies from the next new conversation."
+            )
         }
     }
 

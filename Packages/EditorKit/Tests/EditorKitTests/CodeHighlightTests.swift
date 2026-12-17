@@ -30,7 +30,7 @@ import ThemeKit
     }
 
     @Test func anUnknownLanguageStaysOneColor() {
-        let (storage, _) = makeHighlighted("```swift\nlet a = 1\n```\n")
+        let (storage, _) = makeHighlighted("```cobol\nlet a = 1\n```\n")
         #expect(color(storage, "let") == expected(.syntaxCode))
     }
 
@@ -96,6 +96,37 @@ import ThemeKit
             controller.styleAllNow()
         }
         #expect(edited < .seconds(5))
+    }
+
+    @Test func aBigBlockOfEveryNewLanguageIsStyledInTime() {
+        let lines: [String: String] = [
+            "swift": "@MainActor func f(i) -> Int { let s = \"a\" // c",
+            "sql": "SELECT a, count(*) FROM t WHERE x = 's' AND y > 10 -- c",
+            "html": "<a href=\"x\" data-id='1'>text</a><!-- c -->",
+            "css": "a:hover { color: #fff; margin: -1.5em 50% } /* c */",
+            "go": "func f() { s := `raw` + \"a\" } // c",
+            "rust": "fn f<'a>(x: &'a str) -> u32 { 5u32 } // c",
+            "java": "@Override public void f() { long n = 10L; } // c",
+            "kotlin": "fun f() = when (x) { 1 -> \"a\" else -> null } // c",
+            "c": "#include <stdio.h> int main() { return 0x10u; } // c",
+        ]
+        let clock = ContinuousClock()
+        for (language, line) in lines {
+            var text = "```\(language)\n"
+            for _ in 0..<500 { text += line + "\n" }
+            text += "```\n"
+            let loaded = clock.measure {
+                let (storage, _) = makeHighlighted(text)
+                #expect(storage.length == text.utf16.count)
+            }
+            #expect(loaded < .seconds(10), "\(language)")
+            let (storage, controller) = makeHighlighted(text)
+            let edited = clock.measure {
+                storage.replaceCharacters(in: NSRange(location: 20, length: 0), with: "/*")
+                controller.styleAllNow()
+            }
+            #expect(edited < .seconds(5), "\(language)")
+        }
     }
 }
 #endif

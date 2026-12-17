@@ -53,6 +53,11 @@ public enum AgentImageIntake {
     /// The longest side of an image that is converted or scaled, in pixels; smaller steps follow when it is still big.
     static let edges = [2_048, 1_536, 1_024, 768]
 
+    /// Whether the name of a file says it is an image (a file that is not goes the way of the other files).
+    public static func isImageFile(_ url: URL) -> Bool {
+        UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
+    }
+
     /// - Parameters:
     ///   - access: when the vault is known, a file inside it must be one the agent may see.
     public static func image(from source: AgentImageSource, access: AgentNoteAccess? = nil) throws -> AgentImage {

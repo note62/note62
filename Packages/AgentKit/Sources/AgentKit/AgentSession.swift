@@ -39,14 +39,21 @@ public struct AgentContext: Sendable, Equatable {
     public var attachedNotes: [String]
     /// Images pasted into the message. Only an ACP agent that accepts images gets them (`ACPClient.promptBlocks`).
     public var images: [AgentImage]
+    /// Files of any other type attached to the message (docs/08, "Přílohy ve zprávě"). Each goes the way the agent can
+    /// take it; one it cannot take is not sent silently: the direct API refuses the message, an ACP agent gets what
+    /// it announced and the rest is reported as skipped.
+    public var files: [AgentFile]
 
     public init(
-        currentNote: String? = nil, selection: Selection? = nil, attachedNotes: [String] = [], images: [AgentImage] = []
+        currentNote: String? = nil, selection: Selection? = nil, attachedNotes: [String] = [],
+        images: [AgentImage] = [],
+        files: [AgentFile] = []
     ) {
         self.currentNote = currentNote
         self.selection = selection
         self.attachedNotes = attachedNotes
         self.images = images
+        self.files = files
     }
 }
 
@@ -215,7 +222,7 @@ public actor AgentSession {
             turn = nil
         }
         var working = history
-        let user = AgentMessage(role: .user, text: try composeUserMessage(text, context: context, emit: emit))
+        let user = AgentMessage(role: .user, content: try composeUserMessage(text, context: context, emit: emit))
         working.append(user)
         try await loop(&working, startEpoch: startEpoch, emit: emit)
         // Everything or nothing: a failed or cancelled turn leaves the history as it was.
@@ -322,10 +329,12 @@ public actor AgentSession {
 
     private func composeUserMessage(
         _ text: String, context: AgentContext, emit: @Sendable (AgentEvent) -> Void
-    ) throws -> String {
+    ) throws -> [ContentBlock] {
         var sections: [String] = []
         var seen = Set<String>()
         var entered: [String] = []
+        let attachments = try attachmentSections(context, into: &entered)
+        sections.append(contentsOf: attachments.sections)
         func attach(_ path: String, label: String) {
             guard seen.insert(path).inserted else { return }
             guard let access, let normalized = try? access.normalizedPath(path),
@@ -358,8 +367,54 @@ public actor AgentSession {
             }
         }
         if !entered.isEmpty { emit(.contentEntered(paths: entered)) }
-        guard !sections.isEmpty else { return text }
-        return "<context>\n" + sections.joined(separator: "\n") + "\n</context>\n\n" + text
+        let body =
+            sections.isEmpty ? text : "<context>\n" + sections.joined(separator: "\n") + "\n</context>\n\n" + text
+        return attachments.blocks + [.text(body)]
+    }
+
+    /// The attachments of the message for the direct API: images and PDF files as blocks, text files as text of the
+    /// context (with the name of the file). What the provider cannot take, or what the rules forbid, refuses the whole
+    /// message with a clear reason; nothing is dropped silently. `entered` gets the vault path of a file read from the
+    /// vault (its content enters the conversation, so the protection of notes must know).
+    private func attachmentSections(
+        _ context: AgentContext, into entered: inout [String]
+    ) throws -> (blocks: [ContentBlock], sections: [String]) {
+        let (images, files) = context.normalizedAttachments
+        guard !images.isEmpty || !files.isEmpty else { return ([], []) }
+        if let problem = context.attachmentProblem {
+            throw AgentError.attachment(problem)
+        }
+        func allowed(_ name: String, _ source: URL?) throws {
+            let permitted = source.map { access?.canSendImageFile(at: $0) ?? false } ?? !AgentNoteAccess.isLocked(name)
+            if !permitted { throw AgentError.attachment(.locked(name: name)) }
+        }
+        var blocks: [ContentBlock] = []
+        var sections: [String] = []
+        for image in images {
+            try allowed(image.name, image.source)
+            guard provider.acceptsBinaryAttachments else { throw AgentError.attachment(.imagesUnsupported) }
+            blocks.append(.image(mimeType: image.mimeType, data: image.data))
+        }
+        for file in files {
+            try allowed(file.name, file.source)
+            switch file.kind {
+            case .pdf:
+                guard provider.acceptsBinaryAttachments else {
+                    throw AgentError.attachment(.pdfUnsupported(name: file.name))
+                }
+                blocks.append(.document(name: file.name, mimeType: file.mimeType, data: file.data))
+            case .text:
+                let content = NoteText.normalized(file.text)
+                let cut = content.count > limits.maxAttachmentCharacters
+                sections.append(
+                    "<file name=\"\(escape(file.name))\">\n" + String(content.prefix(limits.maxAttachmentCharacters))
+                        + (cut ? "\n[cut]" : "") + "\n</file>")
+            case .image, .other:
+                throw AgentError.attachment(.typeUnsupported(name: file.name))
+            }
+            if let source = file.source, let path = access?.vaultPath(of: source) { entered.append(path) }
+        }
+        return (blocks, sections)
     }
 
     private func escape(_ text: String) -> String {

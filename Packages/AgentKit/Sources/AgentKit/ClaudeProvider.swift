@@ -55,6 +55,8 @@ public struct ClaudeConfiguration: Sendable, Equatable {
 /// Anthropic Messages API with streaming (`POST /v1/messages`, server-sent events).
 public struct ClaudeProvider: AgentProvider {
     public let id = "anthropic"
+    /// Images and PDF files go as `image` and `document` blocks.
+    public var acceptsBinaryAttachments: Bool { true }
     public let configuration: ClaudeConfiguration
     private let secrets: any SecretStore
     private let transport: any HTTPTransport
@@ -224,11 +226,22 @@ public struct ClaudeProvider: AgentProvider {
         return .object(object)
     }
 
+    private static func base64Source(mimeType: String, data: Data) -> JSONValue {
+        ["type": "base64", "media_type": .string(mimeType), "data": .string(data.base64EncodedString())]
+    }
+
     private static func wire(_ message: AgentMessage) -> JSONValue {
         let blocks = message.content.map { block -> JSONValue in
             switch block {
             case .text(let text):
                 ["type": "text", "text": .string(text)]
+            case .image(let mimeType, let data):
+                ["type": "image", "source": Self.base64Source(mimeType: mimeType, data: data)]
+            case .document(let name, let mimeType, let data):
+                [
+                    "type": "document", "title": .string(name),
+                    "source": Self.base64Source(mimeType: mimeType, data: data),
+                ]
             case .toolUse(let id, let name, let input):
                 ["type": "tool_use", "id": .string(id), "name": .string(name), "input": input]
             case .toolResult(let toolUseID, let content, let isError):

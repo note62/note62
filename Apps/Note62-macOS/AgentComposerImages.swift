@@ -6,21 +6,22 @@ import SwiftUI
 import ThemeKit
 import UniformTypeIdentifiers
 
-/// ⌘V with an image on the clipboard (the data of a screenshot, or an image file copied in the Finder) attaches it
-/// to the message. What is not an image is pasted as text, as before. A clipboard that also holds text (a table
+/// ⌘V with an image on the clipboard (the data of a screenshot) or with files copied in the Finder attaches them
+/// to the message. Anything else is pasted as text, as before. A clipboard that also holds text (a table
 /// copied from a spreadsheet carries a picture of it) pastes the text.
 @MainActor func pasteFromClipboard(into model: AgentPanelModel) {
     let board = NSPasteboard.general
     let text = board.string(forType: .string)
     let urls =
         (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
-    // A protected file is no image by its name, but it is refused with a message, not pasted as a path.
-    let candidates = urls.filter {
-        $0.pathExtension.lowercased() == "n62lock"
-            || UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) == true
+    // Files copied in the Finder are attachments, not a path pasted as text: images go the way of the images, the
+    // rest (a protected file, a folder, one over the limit) is attached or refused with a message.
+    if !urls.isEmpty {
+        Task { await model.attachFiles(urls) }
+        return
     }
-    var sources: [AgentImageSource] = candidates.map { .file($0) }
-    if sources.isEmpty, urls.isEmpty, text?.isEmpty ?? true {
+    var sources: [AgentImageSource] = []
+    if text?.isEmpty ?? true {
         if let pictureData = imageData(on: board) {
             sources = [.data(pictureData, name: String(localized: "Pasted image"))]
         } else {
@@ -30,7 +31,7 @@ import UniformTypeIdentifiers
         }
     }
     guard !sources.isEmpty else {
-        insertAsText(text ?? urls.map(\.path).joined(separator: "\n"), into: model)
+        insertAsText(text ?? "", into: model)
         return
     }
     Task { await model.attachImages(sources) }

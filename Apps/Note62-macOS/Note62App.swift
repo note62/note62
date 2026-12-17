@@ -33,6 +33,7 @@ struct Note62App: App {
                 .environment(activeSync)
                 .environment(taskNotifications)
                 .environment(agentSettings)
+                .task { DockIconController.shared.start(model: appearance) }
         }
         .defaultSize(width: 1100, height: 700)
         .commands {
@@ -78,6 +79,15 @@ enum WindowID {
 enum McpServerSetup {
     /// The MCP server of the app (docs/08); the token is kept in the Keychain.
     @MainActor static func makeModel() -> McpServerModel {
+        let model = makeStoredModel()
+        // The bridge for agents that cannot connect over HTTP: only the direct version bundles it and starts agents.
+        if BuildFlavor.isDirect {
+            model.bridgeExecutable = Bundle.main.url(forAuxiliaryExecutable: "note62-mcp-bridge")
+        }
+        return model
+    }
+
+    @MainActor private static func makeStoredModel() -> McpServerModel {
         #if DEBUG
         // Screenshots and automation: `-N62McpToken <text>` keeps a fixed token in memory instead of the Keychain,
         // and `-N62McpEnabled YES` turns the server on for that run.

@@ -315,7 +315,9 @@ public final class PreviewHost: PreviewControllerDelegate {
 
     public func preview(_ preview: PreviewController, editAt point: PreviewEditPoint) {
         jumpToEditor { editor in
-            editor.place(line: point.line, word: point.word, occurrence: point.occurrence, offset: point.offset)
+            editor.place(
+                line: point.line, word: point.word, occurrence: point.occurrence, offset: point.offset,
+                source: point.source.map { (line: $0.line, column: $0.column) })
         }
     }
 
