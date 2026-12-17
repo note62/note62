@@ -197,6 +197,109 @@ struct ACPConfigTests {
         await rig.client.shutdown()
     }
 
+    /// The shape Copilot CLI 1.0.125 announced in the response to `session/new` (trimmed to what matters, nothing
+    /// personal in it): the same value `auto` twice, in `models` and in the `model` option.
+    static let copilotModels: JSONValue = [
+        "availableModels": [
+            ["modelId": "auto", "name": "Auto", "description": "Let Copilot pick the best model"],
+            [
+                "modelId": "auto", "name": "Auto", "description": "Auto",
+                "_meta": ["copilotUsage": "1x", "copilotEnablement": "enabled"],
+            ],
+        ],
+        "currentModelId": "auto",
+    ]
+    static let copilotOptions: JSONValue = [
+        [
+            "type": "select", "id": "model", "name": "Model", "category": "model",
+            "description": "The AI model Copilot uses to generate responses.", "currentValue": "auto",
+            "options": [
+                ["value": "auto", "name": "Auto", "description": "Let Copilot pick the best model", "_meta": .null],
+                [
+                    "value": "auto", "name": "Auto", "description": "Auto",
+                    "_meta": ["copilotUsage": "1x", "copilotEnablement": "enabled"],
+                ],
+            ],
+        ],
+        [
+            "type": "select", "id": "allow_all", "name": "Permissions", "category": "permissions",
+            "currentValue": "off",
+            "options": [["value": "off", "name": "Manual"], ["value": "on", "name": "Allow All"]],
+        ],
+    ]
+
+    @Test func aValueListedTwiceIsOneChoiceInTheOptionsOfTheAgent() async throws {
+        let rig = try await ACPHarness.make(
+            sessionExtra: ["configOptions": Self.copilotOptions, "models": Self.copilotModels])
+        let session = try await rig.openSession()
+        let model = try #require(await rig.client.configOptions(session: session).first)
+        #expect(model.choices.map(\.value) == ["auto"])
+        #expect(model.choices.first?.detail == "Let Copilot pick the best model")
+        #expect(!model.isChoosable)
+        await rig.client.shutdown()
+    }
+
+    @Test func aValueListedTwiceIsOneChoiceInTheOlderModels() async throws {
+        let rig = try await ACPHarness.make(sessionExtra: ["models": Self.copilotModels])
+        let session = try await rig.openSession()
+        let model = try #require(await rig.client.configOptions(session: session).first)
+        #expect(model.isLegacyModel)
+        #expect(model.choices.map(\.value) == ["auto"])
+        await rig.client.shutdown()
+    }
+
+    @Test func whatTheCopyOfAValueSaysDifferentlyIsAddedToItsDetail() {
+        let first = ACPConfigChoice(value: "a", name: "A", detail: "First", group: "G")
+        let second = ACPConfigChoice(value: "a", name: "A", detail: "Second", group: nil)
+        let same = ACPConfigChoice(value: "a", name: "A", detail: "First", group: nil)
+        let other = ACPConfigChoice(value: "b", name: "B", detail: nil, group: nil)
+        let merged = ACPConfigChoice.deduplicated([first, second, same, other])
+        #expect(merged.map(\.value) == ["a", "b"])
+        #expect(merged[0].detail == "First · Second")
+        #expect(merged[0].group == "G")
+    }
+
+    @Test func aTierOfAModelIsAnOptionOfItsOwnAndAnOptionIdIsListedOnce() async throws {
+        // Not captured from Copilot (the sample had no Fusion): a model with a tier as the protocol allows it.
+        let options: JSONValue = [
+            [
+                "id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": "fusion",
+                "options": [["value": "fusion", "name": "Copilot Fusion"], ["value": "gpt", "name": "GPT"]],
+            ],
+            [
+                "id": "tier", "name": "Tier", "category": "_tier", "type": "select", "currentValue": "standard",
+                "options": [
+                    ["value": "standard", "name": "Standard"], ["value": "high", "name": "High"],
+                    ["value": "max", "name": "Max"],
+                ],
+            ],
+            [
+                "id": "tier", "name": "Tier again", "type": "select", "currentValue": "x",
+                "options": [["value": "x", "name": "X"], ["value": "y", "name": "Y"]],
+            ],
+        ]
+        let rig = try await ACPHarness.make(sessionExtra: ["configOptions": options])
+        let session = try await rig.openSession()
+        let listed = await rig.client.configOptions(session: session)
+        #expect(listed.map(\.id) == ["model", "tier"])
+        #expect(listed[1].choices.map(\.name) == ["Standard", "High", "Max"])
+        await rig.client.shutdown()
+    }
+
+    @Test func anOptionOfThePermissionsCategoryIsNeverSetByTheClient() async throws {
+        let rig = try await ACPHarness.make(sessionExtra: ["configOptions": Self.copilotOptions])
+        let session = try await rig.openSession()
+        var refused = false
+        do {
+            _ = try await rig.client.setConfigOption(session: session, option: "allow_all", value: "on")
+        } catch {
+            refused = true
+        }
+        #expect(refused)
+        #expect(await rig.agent.requests("session/set_config_option").isEmpty)
+        await rig.client.shutdown()
+    }
+
     @Test func anOptionOfTheModeCategoryIsNeverSetByTheClient() async throws {
         let modeOption: JSONValue = [
             [

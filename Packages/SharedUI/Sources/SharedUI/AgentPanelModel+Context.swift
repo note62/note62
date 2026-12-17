@@ -16,6 +16,7 @@ extension AgentPanelModel {
             if !selection.text.isEmpty && access.canUse(selection.path) { attached.selection = selection }
         }
         attached.images = imageAttachments
+        attached.files = fileAttachments
         return attached
     }
 

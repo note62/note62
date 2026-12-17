@@ -47,6 +47,9 @@ public struct ACPConfigOption: Sendable, Equatable, Identifiable, Codable {
     public static let modelCategory = "model"
     public static let effortCategory = "thought_level"
     public static let modeCategory = "mode"
+    /// The approval of tools (Copilot's `allow_all`): not in the list of the protocol, but like the mode it is the
+    /// application's to decide, so the menu of the model does not offer it.
+    public static let permissionsCategory = "permissions"
 
     /// The name of the current value (the value itself when the agent does not list it).
     public var currentName: String { choices.first { $0.value == currentValue }?.name ?? currentValue }
@@ -85,7 +88,7 @@ public struct ACPConfigOption: Sendable, Equatable, Identifiable, Codable {
         detail = value["description"]?.stringValue
         category = value["category"]?.stringValue
         currentValue = current
-        self.choices = choices
+        self.choices = ACPConfigChoice.deduplicated(choices)
     }
 
     /// The options of the response to `session/new` or `session/load`. The options of the agent win; only when it has
@@ -116,18 +119,42 @@ public struct ACPConfigOption: Sendable, Equatable, Identifiable, Codable {
         }
         guard !choices.isEmpty else { return nil }
         var option = ACPConfigOption(
-            id: "model", name: "Model", detail: nil, category: modelCategory, currentValue: current, choices: choices)
+            id: "model", name: "Model", detail: nil, category: modelCategory, currentValue: current,
+            choices: ACPConfigChoice.deduplicated(choices))
         option.isLegacyModel = true
         return option
     }
 
     /// The options of a response or notification; what is not a usable `select` is left out.
     static func list(_ value: JSONValue?) -> [ACPConfigOption] {
-        (value?.arrayValue ?? []).compactMap(ACPConfigOption.init)
+        // An id is one option: a second one with the same id could not be told from the first when it is set.
+        var seen: Set<String> = []
+        return (value?.arrayValue ?? []).compactMap(ACPConfigOption.init).filter { seen.insert($0.id).inserted }
     }
 }
 
 extension ACPConfigChoice {
+    /// One choice per value: an agent can list the same value twice (Copilot announces "Auto" twice, once with a
+    /// description of its own and once with the usage), and a value is what is sent back, so the two are one choice.
+    /// The first keeps its place, name and description; what the later copy says differently is added to the
+    /// description, so nothing the agent said is lost.
+    static func deduplicated(_ choices: [ACPConfigChoice]) -> [ACPConfigChoice] {
+        var result: [ACPConfigChoice] = []
+        for choice in choices {
+            guard let index = result.firstIndex(where: { $0.value == choice.value }) else {
+                result.append(choice)
+                continue
+            }
+            let first = result[index]
+            // A description that only repeats the name ("Auto" for "Auto") says nothing new.
+            guard let extra = choice.detail, !extra.isEmpty, extra != choice.name, extra != first.name,
+                !(first.detail ?? "").components(separatedBy: " · ").contains(extra)
+            else { continue }
+            result[index].detail = first.detail.map { "\($0) · \(extra)" } ?? extra
+        }
+        return result
+    }
+
     fileprivate init?(_ value: JSONValue, group: String?) {
         guard let raw = value["value"]?.stringValue, let name = value["name"]?.stringValue else { return nil }
         self.init(value: raw, name: name, detail: value["description"]?.stringValue, group: group)
@@ -163,7 +190,7 @@ extension ACPClient {
         guard let known = state.configOptions.first(where: { $0.id == option }),
             known.choices.contains(where: { $0.value == value }),
             // The mode is the application's to set (`restrictMode`): an option of that category would widen it.
-            known.category != ACPConfigOption.modeCategory
+            known.category != ACPConfigOption.modeCategory, known.category != ACPConfigOption.permissionsCategory
         else { throw ACPError.unsupported("session/set_config_option") }
         if known.isLegacyModel {
             // Answers `{}`; an agent that does not know the method answers "method not found" (the caller ignores it).
