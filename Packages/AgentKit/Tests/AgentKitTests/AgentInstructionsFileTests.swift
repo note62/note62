@@ -109,6 +109,15 @@ struct AgentInstructionsFileTests {
         #expect(AgentSession.systemPrompt(instructions: nil, vaultRules: "") == AgentSession.defaultSystemPrompt)
     }
 
+    @Test func theVaultRulesKeepTheAnsweringRuleOfTheDefaultPrompt() {
+        let prompt = AgentSession.systemPrompt(instructions: nil, vaultRules: "Piš česky.")
+        #expect(prompt.contains("Answer in the language of the user. Keep answers short."))
+        #expect(prompt.contains("Piš česky."))
+        // The person's own instructions decide how to answer themselves.
+        let own = AgentSession.systemPrompt(instructions: "Be brief.", vaultRules: "Piš česky.")
+        #expect(!own.contains("Answer in the language of the user"))
+    }
+
     @Test func longRulesAreCutAndLockedOrExcludedOnesAreNotPassedOn() throws {
         try withVault { vault, root in
             let long = String(repeating: "Pravidlo.\n", count: 2_000)
