@@ -199,6 +199,7 @@ V Nastavení › Editor je přepínač **Striktní zalomení řádků** (výchoz
 
 ## Co se nepodporuje
 
+- HTML komentář `<!-- … -->` na začátku řádku je blok podle CommonMark (HTML blok typu 2): končí řádkem s `-->`, neuzavřený pokračuje do konce dokumentu (nebo kontejneru). Nadpisy, seznamy, podtržení nadpisu, tagy, odkazy a úkoly se v něm nečtou, editor ho obarví jako komentář a index ho ignoruje. Na tom stojí skryté pokyny tabulek ([22](22-tabulky.md)).
 - HTML se v náhledu sanitizuje (DOMPurify). Povolené jsou bezpečné značky (`<kbd>`, `<sub>`, `<sup>`, `<details>`, `<br>`), skripty ani iframe ne.
 - Dotazovací jazyk nad poznámkami a úkoly – místo něj jsou pevné pohledy na úkoly (07).
 
@@ -272,13 +273,13 @@ Editor, index a hledání parsují vlastním **MarkdownKitem**, náhled **markdo
 
 | Sada | Shodně |
 | --- | --- |
-| CommonMark 0.31.2 | 586 / 652 |
+| CommonMark 0.31.2 | 587 / 652 |
 | GFM 0.29 (rozšíření) | 23 / 28 |
 | Vlastní příklady Note62 | 25 / 25 |
-| markdown-it: příklady specifikací | 619 / 680 |
+| markdown-it: příklady specifikací | 620 / 680 |
 | markdown-it: `Fixtures/SampleVault` | 39 / 42 |
 
-CommonMark podle sekcí: ATX headings 18/18, Autolinks 15/19, Backslash escapes 12/13, Blank lines 1/1, Block quotes 25/25, Code spans 18/22, Emphasis and strong emphasis 125/132, Entity and numeric character references 16/17, Fenced code blocks 28/29, HTML blocks 17/44, Hard line breaks 9/15, Images 21/22, Indented code blocks 12/12, Inlines 1/1, Link reference definitions 26/27, Links 86/90, List items 48/48, Lists 26/26, Paragraphs 8/8, Precedence 1/1, Raw HTML 15/20, Setext headings 23/27, Soft line breaks 2/2, Tabs 11/11, Textual content 3/3, Thematic breaks 19/19. GFM: Autolinks 11/14, Disallowed Raw HTML 0/1, Strikethrough 2/3, Tables 8/8, Task list items 2/2. Vlastní: Alerts 5/5, Definitions 3/3, Footnotes 3/3, Math 7/7, Obsidian syntax 3/3, Tasks 4/4.
+CommonMark podle sekcí: ATX headings 18/18, Autolinks 15/19, Backslash escapes 12/13, Blank lines 1/1, Block quotes 25/25, Code spans 18/22, Emphasis and strong emphasis 125/132, Entity and numeric character references 16/17, Fenced code blocks 28/29, HTML blocks 18/44, Hard line breaks 9/15, Images 21/22, Indented code blocks 12/12, Inlines 1/1, Link reference definitions 26/27, Links 86/90, List items 48/48, Lists 26/26, Paragraphs 8/8, Precedence 1/1, Raw HTML 15/20, Setext headings 23/27, Soft line breaks 2/2, Tabs 11/11, Textual content 3/3, Thematic breaks 19/19. GFM: Autolinks 11/14, Disallowed Raw HTML 0/1, Strikethrough 2/3, Tables 8/8, Task list items 2/2. Vlastní: Alerts 5/5, Definitions 3/3, HTML comment blocks 11/11, Footnotes 3/3, Math 7/7, Obsidian syntax 3/3, Tasks 4/4.
 
 Kategorie známých rozdílů (počet vstupů v CommonMark / GFM / vlastních / markdown-it; vstup se může objevit ve více sadách):
 
@@ -290,7 +291,7 @@ Kategorie známých rozdílů (počet vstupů v CommonMark / GFM / vlastních / 
 | `footnotesAndMath` | záměrná odchylka | 0 / 0 / 0 / 1 |
 | `frontmatter` | záměrná odchylka | 2 / 0 / 0 / 0 |
 | `multilineInline` | záměrná odchylka | 15 / 0 / 0 / 15 |
-| `rawHTML` | záměrná odchylka | 40 / 1 / 0 / 41 |
+| `rawHTML` | záměrná odchylka | 39 / 1 / 0 / 40 |
 | `strikethrough` | záměrná odchylka | 0 / 1 / 0 / 0 |
 | `tildeRuns` | záměrná odchylka | 0 / 0 / 0 / 1 |
 | `referenceLinks` | známé omezení | 2 / 0 / 0 / 2 |

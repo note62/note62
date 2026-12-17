@@ -40,7 +40,8 @@ public struct ACPConfigOption: Sendable, Equatable, Identifiable, Codable {
         detail = try container.decodeIfPresent(String.self, forKey: .detail)
         category = try container.decodeIfPresent(String.self, forKey: .category)
         currentValue = try container.decode(String.self, forKey: .currentValue)
-        choices = try container.decode([ACPConfigChoice].self, forKey: .choices)
+        // An offer remembered before the duplicates were dropped may list a value twice (Copilot's "Auto").
+        choices = ACPConfigChoice.deduplicated(try container.decode([ACPConfigChoice].self, forKey: .choices))
         isLegacyModel = try container.decodeIfPresent(Bool.self, forKey: .isLegacyModel) ?? false
     }
 

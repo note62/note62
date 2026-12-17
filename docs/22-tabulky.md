@@ -1,0 +1,191 @@
+# 22 – Tabulky: pokyny a CSV
+
+Návrh rozšíření Markdown tabulek: skryté pokyny v HTML komentáři (typy a formáty sloupců, řazení, souhrnný řádek) a tabulky ze souborů CSV ve vaultu. Celý návrh je níže, na konci je rozdělení na dílčí issues.
+
+**Stav: ve vývoji, dílčí issues v #570.**
+
+Obyčejná Markdown tabulka (GFM s rozšířeními z [02](02-format.md#tabulky)) dostane skryté pokyny: typ a formát sloupců, řazení a souhrnný řádek. Data tabulky mohou být i v souboru CSV ve vaultu. Pokyny jsou v HTML komentáři, takže je jiné aplikace (GitHub, VS Code, Obsidian) neukážou a tabulku vykreslí jako obvykle, jen bez formátování, řazení a součtů.
+
+Vše se děje jen v náhledu. Soubor se nemění: řazení nepřeskládá řádky, součty se nezapíšou. V náhledu se nic neupravuje; jedinou výjimkou v celém náhledu zůstávají zaškrtávátka úkolů ([07](07-ukoly.md)).
+
+**Zásada: blbuvzdornost.** Chybný pokyn nikdy nerozbije tabulku ani ostatní pokyny. Co nejde použít, se vynechá (souhrn, který pro typ sloupce nedává smysl, se nespočítá; neznámá položka se přeskočí) a zbytek platí. Drobné chyby ukazuje jen editor u řádku pokynu ([Editor](#editor)). Když nesedí něco podstatného, ukáže náhled nad tabulkou nenápadné varování, jako u chybného diagramu (PlantUML): víc řádků pokynů, než má tabulka sloupců, chybějící nebo nečitelný soubor CSV. Tabulka se i pak vykreslí.
+
+## Zápis
+
+Komentář `<!-- table` stojí **těsně nad tabulkou** (bez prázdného řádku mezi). Každý další řádek komentáře patří jednomu sloupci, v pořadí sloupců zleva. Komentář končí řádkem `-->`.
+
+```markdown
+<!-- table
+-
+date
+number(0), avg
+money(CZK), sum, sort 1:desc
+bool
+-->
+| Název | Datum      | Počet | Cena   | Hotovo |
+|-------|------------|------:|--------|--------|
+| Šroub | 2026-12-01 | 12    | 1234.5 | y      |
+| Matka | 2026-11-20 | 40    | 310    | n      |
+```
+
+- `-` znamená sloupec bez pokynů. Prázdný řádek se nepoužívá: snadno se ztratí nebo přidá a všechno pod ním by se posunulo.
+- Řádky `-` na konci komentáře se smějí vynechat: méně řádků než sloupců je v pořádku.
+- Řádky navíc (víc řádků, než má tabulka sloupců) se nepoužijí; editor je označí a náhled ukáže varování (pokyny se nejspíš posunuly proti sloupcům).
+- Řádek je výčet položek oddělených čárkou, na pořadí nezáleží: typ, řazení, souhrn. Velikost písmen nerozhoduje. Neznámá položka se přeskočí; je-li některá položka uvedena víckrát, platí první.
+- Komentář, který nestojí těsně nad tabulkou ani nad vloženým CSV, je obyčejný komentář a nic nedělá.
+- Počet sloupců určuje oddělovací řádek tabulky (spojené buňky `||` a `^^` počet sloupců nemění).
+
+**Zarovnání** se nepíše do pokynů, patří do oddělovacího řádku GFM (`:---` vlevo, `:---:` na střed, `---:` vpravo), který funguje i mimo Note62. Sloupec typu `number`, `money` a `percent` bez vlastního zarovnání se zarovná vpravo.
+
+## Typy a formáty
+
+Typ sloupce určují jen pokyny. **Z obsahu buněk se nic neodvozuje**: sloupec bez typu je text a ukáže se přesně tak, jak je napsaný (roky, čísla objednávek, kódy).
+
+Hodnoty v souboru jsou ve strojovém tvaru, nezávisle na jazyce: čísla s desetinnou tečkou, bez oddělovače tisíců, se znaménkem `-`; data podle ISO. Zobrazení řídí locale uživatele (`labels.locale`, stejně jako termíny úkolů, [04](04-nahled.md)): desetinná čárka či tečka, oddělovač tisíců, znaménko, poloha měny, 12/24 h.
+
+| Typ | Zápis v buňce | Zobrazení (cs) |
+| --- | --- | --- |
+| `number` | `1234.5` | „1 234,5“, desetinná místa jako v souboru |
+| `number(n)` | `1234.5` | `number(2)` → „1 234,50“ (zaokrouhlí) |
+| `number(raw)` | `2026` | „2026“ beze změny; řadí a počítá se jako číslo |
+| `money(KÓD)` | `1234.5` | `money(CZK)` → „1 234,50 Kč“; desetinná místa podle měny (ISO 4217) |
+| `money(KÓD, n)` | `1234.5` | `money(CZK, 0)` → „1 235 Kč“ |
+| `percent`, `percent(n)` | `15` nebo `15%` | „15 %“; v buňce je počet procent, ne zlomek |
+| `date` | `2026-12-01`, `2026-12-01 09:30`, `2026-12-01T09:30` | datum, nebo datum a čas, podle locale; pásmo za časem se ignoruje (jako v [18](18-pohledy.md)) |
+| `bool` | ano: `1`, `t`, `y`, `yes`, `true`; ne: `0`, `f`, `n`, `no`, `false`, `-`, prázdná buňka | zaškrtávátko, jen zobrazení (klik nic nezapíše) |
+
+Hodnoty `bool` nerozlišují velikost písmen. Cokoli jiného ve sloupci `bool` je „ne“ (nezaškrtnuto) a nečitelná hodnota se u `bool` neoznačuje. Názvy typů `number`, `date` a `bool` odpovídají typům sloupců v pohledech ([18](18-pohledy.md)). Neznámý typ nebo chybný parametr (`money(KČ)`, `number(x)`) se přeskočí a sloupec je text.
+
+**Hodnota, kterou nejde přečíst** podle typu sloupce (`12 ks`, `1,5` v číselném sloupci, `31. 12.` v datu), se ukáže tak, jak je napsaná, s nenápadným označením (tečkované podtržení, popisek s důvodem). Do souhrnu se nepočítá a při řazení jde za čitelné hodnoty. Prázdná buňka je prázdná hodnota, ne chyba.
+
+Obsah buňky se nejdřív vykreslí jako Markdown (odkazy, zvýraznění zůstanou); typ se čte z textu buňky bez formátování. Buňka, která je odkazem nebo obsahuje víc než hodnotu, je nečitelná hodnota.
+
+## Šířka sloupců
+
+**Oddělovací řádek přestane určovat šířku sloupců.** Dnes náhled bere poměr z počtu pomlček (`|---|------|` = 1 : 2, #556, `Web/src/plugins/tablewidths.js`, [02](02-format.md#tabulky)). Kdo pomlčky v editoru používá jen k vizuálnímu zarovnání zdroje (příkaz „Zarovnat tabulku“ je dělá tak dlouhé jako obsah), dostane jako vedlejší efekt nechtěné šířky v náhledu a exportu. Rozhodnutí vlastníka (16. 12. 2026): pomlčky šířku neovlivňují, tabulka má automatické rozložení podle obsahu.
+
+Šířka se nově zadává **položkou v pokynech** sloupce:
+- `width(n)`: doporučený **podíl** sloupce, `width(1)` a `width(2)` = 1 : 2 (stejně jako dosud z pomlček). Sloupce bez `width` dostanou podíl 1, pokud má `width` aspoň jeden sloupec; když ho nemá žádný, rozložení je automatické.
+- Chování v náhledu jako dnes: `<colgroup>` s procenty, tabulka vyplní šířku textu, v úzkém okně se sloupce zmenší ve stejném poměru a obsah se zalamuje. Platí i pro export do HTML a PDF a pro vložené CSV.
+- `width` jde kombinovat s ostatními položkami (`money(CZK), sum, width(2)`), na pořadí nezáleží. Neplatná hodnota (`width(0)`, `width(x)`) se přeskočí a editor ji označí.
+
+```markdown
+<!-- table
+width(3)
+date, width(1)
+-->
+| Název | Datum |
+|---|---|
+```
+
+**Pořadí prací:** zrušení vlivu pomlček nemusí čekat na celé #570. Šířka přes komentář ale potřebuje blokový komentář `<!-- -->` v `MarkdownKit` (bod 1 rozdělení). Návrh: zrušení vlivu pomlček a `width(n)` udělat spolu jako jedno dílčí issue hned po bodu 1, aby mezitím nevznikla doba, kdy šířky nejdou nastavit vůbec. Upravit [02](02-format.md#tabulky) (odstavec „Šířka sloupců“).
+
+## Řazení
+
+`sort n:asc` nebo `sort n:desc`, kde `n` je **priorita** (1 = řadí se nejdřív, při shodě podle sloupce s 2 atd.). Rozhoduje pořadí čísel, mezera v číslování (1, 3) nevadí. Dva sloupce se stejnou prioritou: první zleva má přednost. `sort n` bez směru je `asc`.
+
+- Text se řadí podle locale (`Intl.Collator`, bez ohledu na velikost písmen), čísla, měny, procenta a data podle hodnoty, `bool` ne před ano.
+- Prázdné a nečitelné hodnoty jdou vždy na konec, bez ohledu na směr.
+- Řazení je stabilní: při úplné shodě zůstane pořadí ze souboru.
+- Tabulka se spojenými buňkami přes řádky (`^^`) se neřadí (řádky k sobě patří).
+
+## Souhrnný řádek
+
+Souhrn sloupce: `sum`, `avg`, `count`, `min`, `max`. Je-li v tabulce aspoň jeden použitelný, vznikne pod tabulkou řádek souhrnu (`<tfoot>`), vizuálně oddělený.
+
+- `sum`, `avg` jen pro `number`, `money`, `percent`; `min`, `max` i pro `date`; `count` pro jakýkoli sloupec. Jiná kombinace (`sum` u data, `avg` u textu) se nespočítá a buňka souhrnu zůstane prázdná.
+- Počítá se jen z čitelných hodnot; `count` počítá neprázdné buňky.
+- Výsledek má formát sloupce (`avg` u `number(0)` je zaokrouhlený na celé číslo); `count` je celé číslo podle locale.
+- V buňce souhrnu je u hodnoty malý popisek funkce (součet, průměr, počet, min., max.) přes lokalizaci.
+- Souhrn a řazení pracují se všemi řádky, i s těmi, které se kvůli limitu nezobrazí.
+
+## Limit velikosti
+
+Náhled ukáže nejvýš **1 000 řádků a 100 sloupců** (po seřazení); pod tabulkou řekne, kolik řádků a sloupců je celkem. Platí pro tabulku v textu i z CSV. Sloupce nad limit nemají pokyny ani souhrn.
+
+## Data ze souboru CSV
+
+Tabulka ze souboru CSV se do poznámky **vloží** stejně jako diagram ze souboru ([05](05-prilohy.md#soubory-diagramů)): `![[data/prodeje.csv]]` nebo `![](data/prodeje.csv)`. Komentář s pokyny může stát těsně nad vložením:
+
+```markdown
+<!-- table decimal: ,
+-
+date
+number(0), avg
+money(CZK), sum, sort 1:desc
+-->
+![[data/prodeje.csv]]
+```
+
+- Vložení funguje i bez komentáře (pak platí pokyny ze souboru, viz níže, a bez nich jsou všechny sloupce text). Řádky pokynů platí stejně jako u tabulky v textu; záhlaví je první řádek CSV.
+- Vložení je obyčejný odkaz na přílohu: index ho zná (CSV má zpětný odkaz na poznámku), přejmenování a přesun souboru ho přepíšou, chybějící soubor je nenalezené vložení. Žádná výjimka pro odkazy v komentářích není potřeba.
+- Mimo Note62 je vidět vložení: GitHub ukáže `![[…]]` jako text a `![](…)` jako nenačtený obrázek s odkazem; pokyny zůstanou skryté.
+- **Jen ke čtení.** Klik na tabulku (mimo odkaz v buňce) otevře CSV v editoru Note62 (viz níže). Po změně souboru se náhled překreslí, jako u vložených diagramů.
+- **Formát CSV:** RFC 4180 (uvozovky, `""` uvnitř hodnoty, nový řádek v uvozovkách), kódování UTF-8 jako všude v aplikaci (BOM se přeskočí). Oddělovač (`,`, `;`, tabulátor) se pozná z prvního řádku (mimo uvozovky). Řádek s menším počtem hodnot než záhlaví se doplní prázdnými hodnotami, nadbytečné hodnoty se zahodí.
+- **`decimal: ,`** v hlavičce komentáře je deklarace pro celý soubor (český Excel ukládá `1234,5` a oddělovač `;`). Platí jen pro sloupce typu `number`, `money`, `percent`; oddělovač tisíců se ani pak nepřijímá. Bez deklarace platí tečka. U tabulky v textu se `decimal` nepoužije.
+- **Odkud data:** soubor čte Swift (`PreviewKit`, stejná pravidla přístupu jako vložené soubory) a posílá ho stránce v prostředí náhledu podobně jako `diagramIncludes`; stránka nic nečte sama.
+
+## Pokyny v souboru CSV
+
+Pokyny mohou být i přímo v CSV, na začátku souboru před záhlavím. Hodí se pro CSV psané a udržované ručně (třeba v editoru Note62): soubor má pak plný náhled i sám o sobě a každé vložení ho bez dalšího ukáže stejně.
+
+```csv
+# table decimal: ,
+# -
+# date
+# money(CZK), sum, sort 1:desc
+Název;Datum;Cena
+Šroub;2026-12-01;1234,5
+```
+
+- Tvar je stejný jako komentář v poznámce, jen každý řádek začíná `# ` (mezera za `#` je volitelná) a konec se nepíše: pokyny končí prvním řádkem, který nezačíná `#`, a ten je záhlaví.
+- Pokyny se poznají **jen tehdy, když první řádek souboru je `# table`** (volitelně s `decimal: ,`). Soubor, který začíná jinak, nemá pokyny, i když jeho záhlaví začíná `#` (`#,Název`). Řádek dat, který začíná `#`, se tak nikdy nesplete s pokynem.
+- Řádky pokynů nejsou data: nepočítají se do řádků tabulky ani do limitu a oddělovač se pozná až ze záhlaví.
+- **Pozor na Excel:** standard CSV komentáře nezná. Excel ukáže řádky `#` jako data a nový export z Excelu je přepíše. Pro CSV, které se opakovaně exportuje z Excelu, patří pokyny do poznámky (komentář nad vložením).
+- **Přednost:** má-li vložení komentář s pokyny v poznámce, jeho řádky sloupců nahradí pokyny ze souboru celé (nemíchají se po sloupcích). `decimal` platí z poznámky, a když tam není, ze souboru.
+
+## Soubor CSV ve vaultu
+
+Soubory `.csv` se chovají jako soubory diagramů ([05](05-prilohy.md#soubory-diagramů)): pro vault, index a synchronizaci jsou to přílohy, ale **otevřou se v záložce v textovém editoru Note62** jako prostý text a náhled je vykreslí jako tabulku podle pokynů v souboru (bez nich všechny sloupce jako text), s limitem výše. Přepínač Editor / Vedle sebe / Náhled funguje jako u poznámky. Úprava v buňkách tabulky není a nebude; CSV se upravuje jako text v editoru (nebo v jiné aplikaci).
+
+Zamčená složka: CSV zůstane nešifrované jako každá příloha. iOS: jako soubory diagramů později.
+
+## Editor
+
+- **Nápověda sloupce:** na konci každého řádku pokynů je šedě a needitovatelně název sloupce ze záhlaví (`money(CZK), sum, sort 1:desc   ← Cena`); do souboru se nezapíše. U vloženého CSV se záhlaví čte ze souboru.
+- **Chyby:** položka, která se nepoužije (neznámá, opakovaná, `sum` u data), je podtržená s popiskem důvodu; řádek navíc dostane místo názvu sloupce poznámku „sloupec neexistuje“.
+- Příkazy editoru, které mění sloupce tabulky (vložit, smazat, přesunout sloupec, až budou), upraví i řádky pokynů.
+- Doplňování na řádku pokynů nabízí typy, `sort`, souhrny a `width`.
+- V CSV otevřeném v editoru platí totéž pro řádky `#` pokynů na začátku souboru (zvýraznění, nápověda názvu sloupce ze záhlaví, označení chyb, doplňování).
+- **Předpoklad:** `MarkdownKit` dnes HTML bloky ani víceřádkové `<!-- -->` nezná ([03](03-editor.md)), takže by řádky komentáře četl jako text (řádek `-` pod textem i jako podtržení nadpisu nebo položku seznamu). Komentář `<!-- … -->` se musí stát blokovou konstrukcí v `MarkdownKit` i `TasksKit` (bez tagů, odkazů a úkolů uvnitř), se stejnými pravidly jako markdown-it a s testy shody ([02](02-format.md)).
+
+## Náhled a export
+
+- Pokyny čte stránka (plugin nad markdown-it: HTML blok `<!-- table` následovaný tabulkou nebo vložením CSV).
+- Export do HTML a PDF a tisk převezmou vykreslenou tabulku: formát, seřazené řádky, souhrn, data z CSV (do limitu).
+- Mimo Note62 (GitHub, VS Code) je tabulka v textu obyčejná tabulka v pořadí ze souboru; místo tabulky z CSV je vidět vložení.
+
+## Mimo rozsah
+
+- Vzorce v buňkách (`=SUM(B2:B4)`), odkazy na buňky.
+- Úprava čehokoli v náhledu, včetně klikání na `bool`.
+- Filtrování řádků, dočasné řazení klikem na záhlaví (viz otázky).
+- Soubory `.tsv` a `.xlsx`.
+
+## Otevřené otázky
+
+1. Dočasné řazení klikem na záhlaví v náhledu (bez zápisu)? Bylo by to jediné interaktivní chování tabulky.
+
+## Rozdělení na issues (návrh)
+
+1. `MarkdownKit` / `TasksKit`: blokový HTML komentář `<!-- -->`, testy shody s markdown-it.
+2. Náhled: šířka sloupců jen z `width(n)` v pokynech, oddělovací řádek šířku neovlivňuje (zrušit plugin `tablewidths.js`).
+3. Náhled: pokyny tabulky, typy a formáty, nečitelné hodnoty, limit.
+4. Náhled: řazení a souhrnný řádek.
+5. Soubor CSV ve vaultu: záložka v editoru a náhled jako tabulka.
+6. Vložení CSV do poznámky (`![[…csv]]`): čtení souboru ve Swiftu, `decimal`, pokyny nad vložením.
+7. Pokyny v souboru CSV (`# table`) a jejich přednost před pokyny v poznámce.
+8. Editor: nápověda názvu sloupce, označení chyb, doplňování, úprava pokynů při změně sloupců.
+
+
+

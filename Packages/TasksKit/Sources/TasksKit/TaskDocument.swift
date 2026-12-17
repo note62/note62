@@ -6,8 +6,8 @@ extension TaskItem {
     /// subtask counts) and `attachedText`.
     ///
     /// Blocks are recognized by a small CommonMark subset (see `DocumentScan`), the same as `MarkdownKit` uses for
-    /// the editor (`$$` display math blocks are skipped like code). Not supported: HTML blocks,
-    /// multi-line `<!-- -->`, and a task that is not the first thing in its list item (`- - [ ] a`).
+    /// the editor (`$$` display math blocks and multi-line `<!-- -->` HTML blocks are skipped like code). Not
+    /// supported: other HTML blocks, and a task that is not the first thing in its list item (`- - [ ] a`).
     public static func parseAll(in text: String) -> [TaskItem] { parseAllWithLabels(in: text).tasks }
 
     /// `parseAll` and the link labels the note defines (`ReferenceLabels`).
@@ -209,6 +209,8 @@ struct DocumentScan {
     /// Number of open containers when a `$$` block started, and its first line.
     private var mathDepth: Int?
     private var mathOpener: Int?
+    /// Number of open containers when a multi-line `<!-- -->` HTML block started, nil outside one.
+    private var htmlCommentDepth: Int?
     private var inComment = false
     private var opener: [Int]?
     var previousParagraph = false
@@ -253,7 +255,7 @@ struct DocumentScan {
 
         // 2. Inside fenced code: the fence ends with its container or with a closing fence.
         if continuesFence(number, cursor, matched: matched) { return }
-        if continuesMath(number, matched: matched, from: cursor.index) { return }
+        if continuesVerbatimBlock(number, cursor, matched: matched) { return }
 
         if handlesLazyLine(number, cursor, matched: matched, of: openCount) { return }
         if matched < openCount { inTable = false }
@@ -337,7 +339,7 @@ struct DocumentScan {
             attach(number)
             previousParagraph = false
         } else {
-            return indent < 4 && opensMath(number, at: first.index)
+            return indent < 4 && (opensMath(number, at: first.index) || opensHTMLComment(number, at: first.index))
         }
         return true
     }
@@ -413,6 +415,7 @@ struct DocumentScan {
         }
         if let end = scanBulletEnd(s, from: i), end == s.count || isSpace(s[end]) { return false }
         if !ignoredMath.contains(number), mathOpening(s, at: i) != nil { return false }
+        if startsHTMLComment(s, at: i) { return false }
         return !isFootnoteDefinition(s, i)
     }
 
@@ -462,6 +465,37 @@ struct DocumentScan {
             mathDepth = stack.count
             mathOpener = number
         }
+        inTable = false
+        attach(number)
+        previousParagraph = false
+        return true
+    }
+
+    /// Inside a display math block or an HTML comment block (skipped like code).
+    private mutating func continuesVerbatimBlock(_ number: Int, _ cursor: Cursor, matched: Int) -> Bool {
+        continuesMath(number, matched: matched, from: cursor.index)
+            || continuesHTMLComment(number, cursor, matched: matched)
+    }
+
+    /// Inside a `<!-- -->` HTML block: it ends with the line that has `-->` or with its container. Returns whether
+    /// the line belongs to the block.
+    private mutating func continuesHTMLComment(_ number: Int, _ cursor: Cursor, matched: Int) -> Bool {
+        guard let depth = htmlCommentDepth else { return false }
+        if matched < depth {
+            htmlCommentDepth = nil
+            return false
+        }
+        if closesHTMLComment(lines[number].content, from: cursor.index) { htmlCommentDepth = nil }
+        attach(number)
+        previousParagraph = false
+        return true
+    }
+
+    /// A line that starts an HTML comment block; it is skipped like code.
+    private mutating func opensHTMLComment(_ number: Int, at index: Int) -> Bool {
+        let s = lines[number].content
+        guard startsHTMLComment(s, at: index) else { return false }
+        if !closesHTMLComment(s, from: index) { htmlCommentDepth = stack.count }
         inTable = false
         attach(number)
         previousParagraph = false
