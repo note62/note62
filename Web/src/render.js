@@ -43,7 +43,7 @@ function configureLinkify(linkify) {
   });
 }
 
-function create({ nested }) {
+function create({ nested, srcPos = false }) {
   const md = new MarkdownIt({ html: true, linkify: true, typographer: false, breaks: false });
   configureLinkify(md.linkify);
 
@@ -114,7 +114,8 @@ function create({ nested }) {
   md.use(blockIdPlugin);
   md.use(linksPlugin);
   md.use(dataLinePlugin);
-  md.use(srcPosPlugin); // the last plugin: it wraps the rules of all the others
+  // the last plugin: it wraps the rules of all the others. Only the instance that works out the positions of the source has it (a click that goes to the editor): its wrappers cost the parser time at every render
+  if (srcPos) md.use(srcPosPlugin);
 
   alignMathBlock(md);
   alignReference(md);
@@ -334,13 +335,14 @@ export function frontmatterHTML() {
 }
 
 let shared = null;
+let positioned = null;
 
-/** Renders a note to (unsanitised) HTML. `env` is described in README of Web/ and in docs/04. */
+/** Renders a note to (unsanitised) HTML. `env` is described in README of Web/ and in docs/04; `env.srcPos` (with `lineMarks`) adds the positions in the source. */
 export function renderMarkdown(text, env = {}) {
-  shared ||= create({ nested: false });
+  const md = env.srcPos ? (positioned ||= create({ nested: false, srcPos: true })) : (shared ||= create({ nested: false }));
   const { body, frontmatter } = prepare(text);
   // embedSeq numbers the transclusions of this render: their ids get a unique prefix
-  const html = shared.render(body, { ...env, embedSeq: { n: 0 } });
+  const html = md.render(body, { ...env, embedSeq: { n: 0 } });
   return (frontmatter !== null ? frontmatterHTML(frontmatter, env.labels) : "") + html;
 }
 

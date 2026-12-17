@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { textMap } from "../src/selection.js";
 
 export const SEED = 632;
 export const COUNT = 400;
@@ -94,6 +95,7 @@ export const KNOWN = [
 export const ENV = {
   notePath: "Note.md",
   lineMarks: true,
+  srcPos: true,
   links: { Page: "Page.md", Other: "Other.md", "pic.png": "pic.png" },
 };
 
@@ -348,26 +350,32 @@ export function wordsOf(doc, render, visibleWords, dom) {
 }
 
 /**
- * The invariant of the positions the page carries (`plugins/srcpos.js`): every run of text with a position is what the source has
- * there, character for character; an atomic one (`data-sl`) is something of that length in the source (an escape, an entity, an address). The runs it does not
- * hold are listed as `{ doc, line, column, shown, source }`; the runs that were checked are counted in `checked`.
+ * The invariant of the positions the page carries (`plugins/srcpos.js`): the text that is directly in an element with a map
+ * (`data-sm`) is what the map says, character for character: a run is what the source has at its position, an atomic one (an escape,
+ * an entity, an address) has that many characters in the source, and the map does not say more text than the element has. The
+ * problems are listed as `{ doc, line, column, shown, source }`; `checked` counts the runs that were looked at.
  */
 export function sourcePositionProblems(doc, render, dom) {
   dom.body.innerHTML = `<main id="content">${render(doc, ENV)}</main>`;
   const lines = doc.split("\n");
   const problems = [];
   let checked = 0;
-  for (const run of dom.querySelectorAll("#content [data-sp]")) {
-    if (run.tagName !== "SPAN" || run.hasAttribute("class") || run.childElementCount > 0) continue;
-    const block = run.closest("[data-line]");
-    const [rel, column] = run.getAttribute("data-sp").split(":").map(Number);
-    const line = Number(block.getAttribute("data-line")) + rel;
-    const shown = run.textContent;
-    const atomic = run.hasAttribute("data-sl");
-    const source = (lines[line] || "").slice(column, column + (atomic ? Number(run.getAttribute("data-sl")) : shown.length));
-    checked++;
-    const same = atomic ? source.length === Number(run.getAttribute("data-sl")) && source !== "" : source === shown;
-    if (!same) problems.push({ doc, line, column, shown, source });
+  for (const el of dom.querySelectorAll("#content [data-sm]")) {
+    const block = el.closest("[data-line]");
+    const direct = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join("");
+    let at = 0;
+    for (const e of textMap(el)) {
+      if (e.rel !== undefined) {
+        const line = Number(block.getAttribute("data-line")) + e.rel;
+        const shown = direct.slice(at, at + e.n);
+        const source = (lines[line] || "").slice(e.col, e.col + (e.l || e.n));
+        checked++;
+        const same = e.l ? source.length === e.l && source !== "" : source === shown && shown.length === e.n;
+        if (!same) problems.push({ doc, line, column: e.col, shown, source });
+      }
+      at += e.n;
+    }
+    if (at > direct.length) problems.push({ doc, line: -1, column: -1, shown: direct, source: `map of ${at} characters` });
   }
   return { problems, checked };
 }

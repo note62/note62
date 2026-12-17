@@ -74,12 +74,8 @@ public final class PreviewExporter {
         let value = try await controller.callJS(
             """
             const root = document.documentElement;
-            // the positions in the source (`data-sp`, `plugins/srcpos.js`) are for the editor: the runs of text are unwrapped
-            const page = document.getElementById('content').cloneNode(true);
-            for (const run of page.querySelectorAll('span[data-sp]:not([class])')) run.replaceWith(...run.childNodes);
-            for (const el of page.querySelectorAll('[data-sp]')) el.removeAttribute('data-sp');
             return {
-              content: page.innerHTML,
+              content: document.getElementById('content').innerHTML,
               style: root.getAttribute('style') || '',
               theme: root.dataset.theme || '',
               lang: root.getAttribute('lang') || ''

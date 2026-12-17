@@ -162,20 +162,6 @@ import PDFKit
         #expect(shown.contains("data:image/png;base64,"))
     }
 
-    @Test func exportCarriesNoPositionsInTheSource() async throws {
-        let exporter = PreviewExporter(
-            vaultRoot: nil, environment: PreviewEnvironment(),
-            theme: PreviewTheme(css: ":root { color-scheme: light; }"),
-            colorScheme: .light)
-        try await exporter.load(text: "Text **tučný** a \\* #tag &amp; konec\n", notePath: "N.md")
-        let html = try await exporter.html(title: "T")
-        #expect(!html.contains("data-sp"))
-        #expect(!html.contains("data-sl"))
-        #expect(html.contains("<strong>tučný</strong>"))
-        #expect(html.contains("class=\"tag\""))
-        #expect(html.contains("a * "))
-    }
-
     @Test func exportDrawsASingleLineBreakUnlessStrict() async throws {
         let theme = PreviewTheme(css: ":root { color-scheme: light; }")
         for strict in [false, true] {

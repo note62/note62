@@ -6,6 +6,7 @@ import DOMPurify from "dompurify";
 import morphdom from "morphdom";
 import { canonicalChildren } from "./canon.js";
 import { PreviewDocument } from "./preview-doc.js";
+import { renderMarkdown } from "./render.js";
 import { sanitize } from "./sanitize.js";
 import { localISODate, safePdfURL } from "./util.js";
 import { hydrateDiagrams, sourceOf, setTheme as setDiagramTheme, stats as diagramStats, whenIdle as diagramsIdle } from "./diagrams.js";
@@ -255,7 +256,13 @@ window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change",
 
 // ---- interaction -------------------------------------------------------------------------
 
-installEditClick(document, { post: (message) => post(forDocument(message)) });
+// the text the page shows, rendered again with the source positions (for a click that goes to the editor: not for every render)
+function positionedTwin() {
+  if (typeof current.text !== "string" || !current.renderEnv) return null;
+  return sanitize(DOMPurify, renderMarkdown(current.text, { ...current.renderEnv, srcPos: true }), { RETURN_DOM_FRAGMENT: true });
+}
+
+installEditClick(document, { post: (message) => post(forDocument(message)), twin: positionedTwin });
 
 document.addEventListener("click", (event) => {
   const target = event.target instanceof Element ? event.target : null;

@@ -57,9 +57,7 @@ import Testing
         _ = await harness.js(
             """
             const p = document.querySelector('p');
-            const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
-            let node = walker.nextNode();
-            while (node && !node.data.includes('last')) node = walker.nextNode();
+            const node = [...p.childNodes].filter((n) => n.nodeType === 3 && n.data.includes('last'))[0];
             const range = document.createRange();
             range.setStart(node, 0);
             range.setEnd(node, 4);
