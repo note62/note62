@@ -61,6 +61,12 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
         #expect(CaptureDesk.rebasingRelativeLinks(in: "[a](B.md)", from: "Inbox/X.md", to: "Y.md") == "[a](Inbox/B.md)")
     }
 
+    @Test func codeAndEscapedBracketsAreNotRewritten() {
+        let text = "`[a](Plan.md)` and \\[b](Plan.md) and\n```\n[c](Plan.md)\n```\n[d](Plan.md)"
+        let moved = CaptureDesk.rebasingRelativeLinks(in: text, from: "Journal/X.md", to: "Inbox/Y.md")
+        #expect(moved == "`[a](Plan.md)` and \\[b](Plan.md) and\n```\n[c](Plan.md)\n```\n[d](../Journal/Plan.md)")
+    }
+
     @Test func theDeskShowsTheNoteItWasLoadedWith() async throws {
         let folder = try TempFolder()
         let session = try await makeSession(folder)

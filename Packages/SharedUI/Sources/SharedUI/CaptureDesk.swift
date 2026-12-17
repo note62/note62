@@ -52,7 +52,12 @@ public enum CaptureDesk {
         let nsText = text as NSString
         var result = ""
         var last = 0
+        let literal = codeRanges(in: text)
         for match in regex.matches(in: text, range: NSRange(location: 0, length: nsText.length)) {
+            // Link-shaped text in code and an escaped bracket is not a link: it stays as typed.
+            let at = match.range.location
+            let escaped = at > 0 && nsText.character(at: at - 1) == 0x5C
+            if escaped || literal.contains(where: { NSLocationInRange(at, $0) }) { continue }
             result += nsText.substring(with: NSRange(location: last, length: match.range.location - last))
             result += nsText.substring(with: match.range(at: 1))
             result += rebased(nsText.substring(with: match.range(at: 2)), from: source, toFolder: destinationFolder)
@@ -61,6 +66,18 @@ public enum CaptureDesk {
         }
         result += nsText.substring(from: last)
         return result
+    }
+
+    /// The ranges of fenced code blocks and inline code spans of `text`.
+    private static func codeRanges(in text: String) -> [NSRange] {
+        let patterns = [
+            #"(?ms)^ {0,3}(```|~~~).*?(?:^ {0,3}\1[^\n]*$|\z)"#,
+            #"(?s)(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)"#,
+        ]
+        let whole = NSRange(location: 0, length: (text as NSString).length)
+        return patterns.compactMap { try? NSRegularExpression(pattern: $0) }.flatMap {
+            $0.matches(in: text, range: whole).map(\.range)
+        }
     }
 
     /// One destination of a link, see ``rebasingRelativeLinks(in:from:to:)``.
