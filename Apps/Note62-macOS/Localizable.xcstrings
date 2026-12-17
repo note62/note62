@@ -11341,22 +11341,6 @@
         }
       }
     },
-    "Lets agents such as Claude Desktop and Claude Code read your notes through MCP. The server runs only on this Mac (127.0.0.1) and every request needs the token. It only reads: locked notes and folders excluded from agents are never returned.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agenti jako Claude Desktop a Claude Code si přes MCP přečtou vaše poznámky. Server běží jen na tomto Macu (127.0.0.1) a každý požadavek potřebuje token. Jen čte: zamčené poznámky a složky vyloučené z agentů nikdy nevrací."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lets agents such as Claude Desktop and Claude Code read your notes through MCP. The server runs only on this Mac (127.0.0.1) and every request needs the token. It only reads: locked notes and folders excluded from agents are never returned."
-          }
-        }
-      }
-    },
     "Light": {
       "localizations": {
         "cs": {
@@ -28789,6 +28773,198 @@
           "stringUnit": {
             "state": "translated",
             "value": "Agent may write through MCP"
+          }
+        }
+      }
+    },
+    "Agent instructions": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokyny pro agenty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent instructions"
+          }
+        }
+      }
+    },
+    "Create Agent Instructions": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit pokyny pro agenty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create Agent Instructions"
+          }
+        }
+      }
+    },
+    "Vault Rules": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pravidla vaultu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault Rules"
+          }
+        }
+      }
+    },
+    "The vault has the file AGENTS.md. Edit it like any note; agents get its text.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault má soubor AGENTS.md. Upravujte ho jako každou poznámku; agenti dostanou jeho text."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault has the file AGENTS.md. Edit it like any note; agents get its text."
+          }
+        }
+      }
+    },
+    "Creates AGENTS.md in the vault with the conventions of Note62 (tasks, callouts, links, tags, folders). Agents follow it; an existing file is never replaced.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvoří ve vaultu AGENTS.md s konvencemi Note62 (úkoly, callouty, odkazy, tagy, složky). Agenti se jím řídí; existující soubor se nikdy nepřepíše."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creates AGENTS.md in the vault with the conventions of Note62 (tasks, callouts, links, tags, folders). Agents follow it; an existing file is never replaced."
+          }
+        }
+      }
+    },
+    "Agent instructions already exist": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokyny pro agenty už existují"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent instructions already exist"
+          }
+        }
+      }
+    },
+    "The file AGENTS.md is already in the vault. It was left as it is.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor AGENTS.md už ve vaultu je. Nechal jsem ho beze změny."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file AGENTS.md is already in the vault. It was left as it is."
+          }
+        }
+      }
+    },
+    "The agent instructions could not be created": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokyny pro agenty se nepodařilo vytvořit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent instructions could not be created"
+          }
+        }
+      }
+    },
+    "Create CLAUDE.md too?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit i CLAUDE.md?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create CLAUDE.md too?"
+          }
+        }
+      }
+    },
+    "Claude Code reads CLAUDE.md. The file will only hold the line @AGENTS.md, so Claude Code follows the same rules.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code čte CLAUDE.md. Soubor bude obsahovat jen řádek @AGENTS.md, takže se Claude Code řídí stejnými pravidly."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code reads CLAUDE.md. The file will only hold the line @AGENTS.md, so Claude Code follows the same rules."
+          }
+        }
+      }
+    },
+    "Create CLAUDE.md": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit CLAUDE.md"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create CLAUDE.md"
+          }
+        }
+      }
+    },
+    "Not Now": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teď ne"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Now"
           }
         }
       }

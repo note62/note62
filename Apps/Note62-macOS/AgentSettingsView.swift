@@ -28,6 +28,7 @@ struct AgentSettingsView: View {
                 AgentListSection(vaultID: vaultID, searchPath: searchPath, detecting: detecting)
                 RemoteAgentsSection(vaultID: vaultID)
                 InstructionsSection(vaultID: vaultID)
+                if let vault { AgentVaultRulesSection(vault: vault) }
                 McpSettingsSection(vaultID: vaultID)
                 HistorySection(vaultID: vaultID)
                 if let vault { OutputFolderSection(vault: vault) }
