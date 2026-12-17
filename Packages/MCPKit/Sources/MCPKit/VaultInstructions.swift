@@ -79,7 +79,13 @@ func vaultInstructionsTool(_ configuration: NoteToolsConfiguration) -> MCPTool {
         try arguments.requireOnly(["path"])
         var folder = ""
         if let path = try arguments.string("path"), !path.isEmpty {
-            folder = AgentInstructionChain.folder(forPath: try access.folder(path))
+            let root = access.vault.rootURL
+            folder = AgentInstructionChain.folder(forPath: try access.folder(path)) { relative in
+                var isDirectory: ObjCBool = false
+                let exists = FileManager.default.fileExists(
+                    atPath: root.appendingPathComponent(relative).path, isDirectory: &isDirectory)
+                return exists && isDirectory.boolValue
+            }
             guard !access.isHidden(folder, isDirectory: true) else { throw ToolError("Folder not found: \(path)") }
         }
         guard

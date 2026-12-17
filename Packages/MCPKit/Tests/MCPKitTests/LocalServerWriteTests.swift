@@ -237,6 +237,22 @@ private final class WritableLocal: @unchecked Sendable {
         #expect(try await local.instructions().contains("Dům") == false)
     }
 
+    @Test func aFolderWhoseNameEndsInMdIsStillAFolder() async throws {
+        let local = try await WritableLocal(
+            writes: true,
+            prepare: { root in
+                try FileManager.default.createDirectory(
+                    at: root.appendingPathComponent("Research.md"), withIntermediateDirectories: true)
+                try Data("Kořen".utf8).write(to: root.appendingPathComponent("AGENTS.md"))
+                try Data("Výzkum".utf8).write(to: root.appendingPathComponent("Research.md/AGENTS.md"))
+            })
+        let folder = try await local.call("get_vault_instructions", ["path": "Research.md"])
+        #expect(folder.data?["files"]?.arrayValue?.compactMap(\.stringValue) == ["AGENTS.md", "Research.md/AGENTS.md"])
+        // A note of that name that does not exist as a folder is still a note in the root.
+        let note = try await local.call("get_vault_instructions", ["path": "Other.md"])
+        #expect(note.data?["files"]?.arrayValue?.count == 1)
+    }
+
     @Test func aLockedFileOfAFolderIsSkippedAndOneOfAnExcludedFolderIsNotReachable() async throws {
         let local = try await WritableLocal(
             writes: true,

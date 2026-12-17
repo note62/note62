@@ -30,11 +30,12 @@ public enum AgentInstructionChain {
         public var totalCharacters: Int
     }
 
-    /// The folder `path` belongs to: a note (`.md`) lies in its parent, anything else is taken for a folder.
-    public static func folder(forPath path: String) -> String {
+    /// The folder `path` belongs to: a note (`.md`) lies in its parent, anything else is taken for a folder. A path
+    /// that `isDirectory` confirms is a folder even when its name ends in `.md`.
+    public static func folder(forPath path: String, isDirectory: (String) -> Bool = { _ in false }) -> String {
         let components = VaultPath.components(path)
         guard let last = components.last else { return "" }
-        let isNote = last.lowercased().hasSuffix(".md")
+        let isNote = last.lowercased().hasSuffix(".md") && !isDirectory(components.joined(separator: "/"))
         return (isNote ? components.dropLast() : components[...]).joined(separator: "/")
     }
 

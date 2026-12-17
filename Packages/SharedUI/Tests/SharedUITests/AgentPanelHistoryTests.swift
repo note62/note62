@@ -419,6 +419,18 @@ private struct FixedAnswerModel: OnDeviceModel {
         #expect(!evidence.isOpenEnded)
     }
 
+    /// The rules of the vault (AGENTS.md) are in the system prompt, so a conversation holds their text: locking the
+    /// file later has to seal the saved conversation.
+    @Test func theRulesOfTheVaultAreEvidenceOfTheConversation() async throws {
+        let folder = try lockNotesFolder()
+        try folder.write("AGENTS.md", "Write short notes.\n")
+        let setup = try await setup([[.text("Done.")]], folder: folder)
+        defer { finish(setup) }
+        #expect(await ask(setup, "Hello"))
+        let evidence = try #require(try firstHeader(setup).evidence)
+        #expect(evidence.paths == ["AGENTS.md"])
+    }
+
     /// Docs/16: the text of a protected note never goes to the agent: not as the open note, not as the selection, not
     /// through a tool, not through a search.
     @Test func aProtectedNoteNeverEntersTheConversation() async throws {

@@ -23,7 +23,7 @@ extension AgentPanelModel {
         }
         let excluded = effective.excludedFolders
         // The rules of the vault (AGENTS.md) are read when a conversation starts; a change applies to the next one.
-        let vaultRules = VaultRules.load(access: AgentNoteAccess(vault: vault, excludedFolders: excluded))
+        let rules = VaultRules.loadWithPaths(access: AgentNoteAccess(vault: vault, excludedFolders: excluded))
         let proposals = ProposalStore(vault: vault, excludedFolders: excluded)
         let configuration = VaultToolsConfiguration(
             vault: vault, index: index, proposals: proposals, excludedFolders: excluded)
@@ -34,10 +34,12 @@ extension AgentPanelModel {
         let session = AgentSession(
             provider: provider, tools: vaultTools(configuration), proposals: proposals, access: configuration.access,
             systemPrompt: AgentSession.systemPrompt(
-                instructions: current.instructions, allowsProposals: true, vaultRules: vaultRules),
+                instructions: current.instructions, allowsProposals: true, vaultRules: rules?.text),
             history: handoffMessages)
         handoff = []
-        built = Built(session: session, proposals: proposals, excludedFolders: excluded, index: index)
+        built = Built(
+            session: session, proposals: proposals, excludedFolders: excluded, index: index,
+            vaultRulePaths: rules?.paths ?? [])
         return session
     }
 
