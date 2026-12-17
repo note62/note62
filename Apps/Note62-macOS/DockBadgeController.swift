@@ -19,9 +19,16 @@ enum DockBadgeController {
 /// Keeps the Dock badge in step with the active vault of the app.
 struct DockBadgeModifier: ViewModifier {
     let activeSync: ActiveSync
+    /// The session of the window this modifier is on: when the window goes away, the badge it showed goes with it.
+    let session: VaultSession?
 
     func body(content: Content) -> some View {
         content
+            .onDisappear {
+                // A closed window shuts its session down, so its counts no longer change; another window that is
+                // brought to the front takes the badge over (`ActiveSync`).
+                if let session, activeSync.session === session { DockBadgeController.update(session: nil) }
+            }
             .onChange(of: activeSync.session?.taskCounts, initial: true) {
                 DockBadgeController.update(session: activeSync.session)
             }
