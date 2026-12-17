@@ -64,6 +64,21 @@ extension MainWindowView {
         }
     }
 
+    /// Align Table: pads the cells of the table at the caret so that the columns line up (docs/02). It does
+    /// nothing when the caret is in no table.
+    var alignTableCommand: PaletteCommand {
+        PaletteCommand(
+            id: "alignTable", title: String(localized: "Align Table"),
+            isEnabled: session.openNote != nil && session.openDiagram == nil && viewMode != .preview
+        ) {
+            // the palette closes first: the edit has to land in the editor that has the caret
+            Task {
+                try? await Task.sleep(for: .milliseconds(200))
+                session.openNote?.editor.alignTable()
+            }
+        }
+    }
+
     /// A command for each quick action on the selection and on the note (docs/08). The context is read when the
     /// palette opens, so only what can run now is listed.
     var quickActionCommands: [PaletteCommand] {

@@ -60,6 +60,9 @@ public final class GitStateModel {
         self.access = access
     }
 
+    /// The reader of the repository for the history and the comparison; `nil` outside a (readable) repository.
+    public var repositoryReader: (any GitStateReading)? { availability == .available ? reader : nil }
+
     /// Starts following the repository of `vault` (the window opened or the vault changed).
     public func attach(vault: URL) {
         detach()

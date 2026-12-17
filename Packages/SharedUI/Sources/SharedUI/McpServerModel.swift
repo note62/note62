@@ -417,16 +417,40 @@ public final class McpServerModel {
     /// `session`. Empty when the server is off and when the agent does not speak MCP over HTTP (the client refuses
     /// such a server). The agent gets a token of its own vault: it keeps reaching that vault (and no other, through
     /// MCP) when another window comes to the front, which a token of the shared endpoint would not guarantee.
+    ///
+    /// An agent that does not announce HTTP gets the server as a command instead (stdio is what every agent has to
+    /// support): the bridge bundled in the app (`bridgeExecutable`) forwards the lines of the agent to the server. The
+    /// address and the token go in the environment of the command, not in its arguments (any process reads those).
+    /// Without a bridge (a build that does not bundle one) such an agent gets nothing.
     public func acpServers(for session: VaultSession, capabilities: ACPAgentCapabilities) -> [ACPMCPServer] {
-        guard capabilities.mcpHTTP, let server, session.index != nil else { return [] }
+        guard let server, session.index != nil else { return [] }
+        if !capabilities.mcpHTTP && bridgeExecutable == nil { return [] }
         let token = scopedToken(for: session, on: server)
         guard let description = server.description(scopedToken: token) else { return [] }
+        if capabilities.mcpHTTP {
+            return [
+                .http(
+                    name: description.name, url: description.url.absoluteString,
+                    headers: ["Authorization": description.authorizationHeader])
+            ]
+        }
+        guard let bridgeExecutable else { return [] }
         return [
-            .http(
-                name: description.name, url: description.url.absoluteString,
-                headers: ["Authorization": description.authorizationHeader])
+            .stdio(
+                name: description.name, command: bridgeExecutable.path, args: [],
+                env: [
+                    Self.bridgeURLVariable: description.url.absoluteString, Self.bridgeTokenVariable: description.token,
+                ])
         ]
     }
+
+    /// The bridge to hand to agents that cannot connect over HTTP: the executable bundled in the app (`nil` in a build
+    /// without one, and in tests that do not need it).
+    @ObservationIgnored public var bridgeExecutable: URL?
+
+    /// The environment variables the bridge reads (`Tools/note62-mcp-bridge`).
+    public static let bridgeURLVariable = "NOTE62_MCP_URL"
+    public static let bridgeTokenVariable = "NOTE62_MCP_TOKEN"
 
     /// The configuration to paste into `client`. With `revealToken` off the token is replaced by a placeholder
     /// (the text for the screen); the text to copy always has the real one.

@@ -49,7 +49,7 @@ import Testing
         for word in ["json", "jsonc"] { #expect(CodeLanguage(info: word) == .json) }
         for word in ["yaml", "yml"] { #expect(CodeLanguage(info: word) == .yaml) }
         for word in ["sh", "bash", "zsh", "shell"] { #expect(CodeLanguage(info: word) == .shell) }
-        #expect(CodeLanguage(info: "swift") == nil)
+        #expect(CodeLanguage(info: "cobol") == nil)
         #expect(CodeLanguage(info: "") == nil)
         #expect(BlockLanguage(info: "py") == .code(.python))
         #expect(BlockLanguage(info: "mermaid") == .diagram(.mermaid))
