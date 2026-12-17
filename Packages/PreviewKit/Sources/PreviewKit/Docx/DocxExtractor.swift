@@ -1,0 +1,254 @@
+import Foundation
+
+/// The script that reads the rendered page of the preview into the model of the Word writer (`DocxExtraction`).
+/// It runs in the page of the exporter, after the page is finished, and returns JSON. The page already has what
+/// the Markdown means: embedded notes are in it, a `tasks` or `view` block is the table or list the host
+/// computed, a diagram is the SVG that was drawn, a formula keeps its TeX in an annotation. Reading it, and not
+/// the Markdown, makes the Word file say what the PDF and the HTML say.
+enum DocxExtractor {
+    static let script = #"""
+        const root = document.getElementById('content');
+        await Promise.race([
+          Promise.all(
+            Array.from(document.images, (i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; }))),
+          ),
+          new Promise((r) => setTimeout(r, 5000)),
+        ]);
+        const images = [];
+        let sequence = 0;
+        const GLYPHS = { open: '☐', progress: '◐', done: '☑', cancelled: '☒', postponed: '◌' };
+        const SKIP = new Set([
+          'SCRIPT', 'STYLE', 'SVG', 'BUTTON', 'NOSCRIPT', 'TEMPLATE', 'INPUT', 'SELECT', 'TEXTAREA', 'AUDIO', 'VIDEO',
+          'IFRAME',
+        ]);
+        const BLOCK = new Set([
+          'P', 'DIV', 'SECTION', 'ARTICLE', 'ASIDE', 'HEADER', 'FOOTER', 'MAIN', 'FIGURE', 'FIGCAPTION', 'DETAILS',
+          'SUMMARY', 'DL', 'DT', 'DD', 'LI', 'CAPTION', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'PRE',
+          'BLOCKQUOTE', 'TABLE', 'HR',
+        ]);
+
+        const sink = () => ({ blocks: [], runs: [] });
+        const endsWithSpace = (runs) => {
+          const last = runs[runs.length - 1];
+          return !last || last.t === 'br' || (last.t === 'text' && /\s$/.test(last.s));
+        };
+        function addText(target, text, style) {
+          let s = text.replace(/[ \t\r\n\f]+/g, ' ');
+          if (endsWithSpace(target.runs)) s = s.replace(/^ /, '');
+          if (!s) return;
+          target.runs.push(Object.assign({ t: 'text', s }, style));
+        }
+        function trimRuns(runs) {
+          const list = runs.slice();
+          while (list.length && list[list.length - 1].t === 'br') list.pop();
+          const last = list[list.length - 1];
+          if (last && last.t === 'text') {
+            last.s = last.s.replace(/ +$/, '');
+            if (!last.s) { list.pop(); return trimRuns(list); }
+          }
+          return list;
+        }
+        function paragraph(target, extra) {
+          const runs = trimRuns(target.runs);
+          target.runs = [];
+          if (!runs.length) return;
+          target.blocks.push(Object.assign({ t: 'p', i: runs }, extra || {}));
+        }
+        function inlineRuns(el, style) {
+          const inner = sink();
+          walkChildren(el, style, inner);
+          return trimRuns(inner.runs);
+        }
+        function blocksOf(el, style) {
+          const inner = sink();
+          walkChildren(el, style, inner);
+          paragraph(inner);
+          return inner.blocks;
+        }
+        function walkChildren(el, style, target) {
+          for (const child of el.childNodes) walk(child, style, target);
+        }
+        function number(value) {
+          const n = parseFloat(value);
+          return Number.isFinite(n) && n > 0 ? n : null;
+        }
+        function alignOf(el) {
+          const a = (el.style && el.style.textAlign) || el.getAttribute('align') || '';
+          return ['left', 'center', 'right', 'justify'].includes(a) ? a : null;
+        }
+        function tex(el) {
+          const annotation = el.querySelector('annotation[encoding="application/x-tex"]');
+          const text = annotation ? annotation.textContent : (el.querySelector('.katex-mathml') || el).textContent;
+          return text.trim();
+        }
+        function textOf(el) {
+          return el.textContent.replace(/\s+/g, ' ').trim();
+        }
+        function snapshotRect(el) {
+          const r = el.getBoundingClientRect();
+          return [r.left + window.scrollX, r.top + window.scrollY, r.width, r.height];
+        }
+
+        function picture(el, target, style) {
+          const alt = el.getAttribute('alt') || '';
+          const src = el.getAttribute('src') || '';
+          const id = 'i' + (++sequence);
+          const rect = el.getBoundingClientRect();
+          let w = number(el.getAttribute('width'));
+          let h = number(el.getAttribute('height'));
+          if (!w && !h && el.complete && el.naturalWidth) {
+            // what the page shows (a picture is never wider than the text)
+            w = rect.width || null;
+            h = rect.height || null;
+          }
+          if (/^data:image\/svg/i.test(src) || /\.svg(\?|#|$)/i.test(src)) {
+            if (!rect.width || !rect.height) { if (alt) addText(target, alt, style); return; }
+            images.push({ id, kind: 'snapshot', src: '', rect: snapshotRect(el) });
+            target.runs.push({ t: 'img', id, w: rect.width, h: rect.height, alt });
+            return;
+          }
+          if (/^note62:\/\/vault\//.test(src)) images.push({ id, kind: 'file', src });
+          else if (/^data:image\//i.test(src)) images.push({ id, kind: 'data', src });
+          else { if (alt) addText(target, alt, style); return; }
+          target.runs.push({ t: 'img', id, w, h, alt });
+        }
+
+        function diagram(el, target) {
+          const svg = el.querySelector('svg');
+          const rect = svg ? svg.getBoundingClientRect() : null;
+          if (!rect || !rect.width || !rect.height) return false;
+          const id = 'i' + (++sequence);
+          images.push({ id, kind: 'snapshot', src: '', rect: snapshotRect(svg) });
+          paragraph(target);
+          const alt = el.getAttribute('data-kind') || 'diagram';
+          target.blocks.push({ t: 'p', align: 'center', i: [{ t: 'img', id, w: rect.width, h: rect.height, alt }] });
+          return true;
+        }
+
+        function listOf(el, style) {
+          const items = [];
+          for (const li of el.children) {
+            if (li.nodeName !== 'LI') continue;
+            items.push({ task: !!li.querySelector(':scope > .task-circle'), b: blocksOf(li, style) });
+          }
+          const start = el.nodeName === 'OL' ? parseInt(el.getAttribute('start') || '1', 10) : 1;
+          return { t: 'list', ordered: el.nodeName === 'OL', start: Number.isFinite(start) ? start : 1, items };
+        }
+
+        function tableOf(el, style) {
+          const widths = [];
+          for (const col of el.querySelectorAll(':scope > colgroup > col')) widths.push(parseFloat(col.style.width) || 0);
+          const rows = [];
+          for (const tr of el.querySelectorAll('tr')) {
+            if (tr.closest('table') !== el) continue;
+            const head = !!tr.closest('thead');
+            const cells = [];
+            for (const cell of tr.children) {
+              if (cell.nodeName !== 'TD' && cell.nodeName !== 'TH') continue;
+              cells.push({
+                b: blocksOf(cell, style),
+                align: alignOf(cell),
+                th: cell.nodeName === 'TH',
+                span: Math.max(1, parseInt(cell.getAttribute('colspan') || '1', 10) || 1),
+              });
+            }
+            if (cells.length) rows.push({ head, cells });
+          }
+          return { t: 'table', widths: widths.every((x) => x > 0) ? widths : [], rows };
+        }
+
+        function walk(node, style, target) {
+          if (node.nodeType === 3) { addText(target, node.data, style); return; }
+          if (node.nodeType !== 1) return;
+          const tag = node.nodeName.toUpperCase();
+          const cls = node.classList;
+          if (SKIP.has(tag) && !cls.contains('task-circle')) return;
+          if (node.hidden || cls.contains('footnote-backref') || cls.contains('callout-icon') || cls.contains('view-open')) return;
+
+          if (cls.contains('task-circle')) {
+            const glyph = GLYPHS[node.getAttribute('data-state')] || GLYPHS.open;
+            target.runs.push({ t: 'text', s: glyph + ' ' });
+            return;
+          }
+          if (cls.contains('katex')) {
+            const source = tex(node);
+            if (source) addText(target, node.closest('.katex-display') ? '$$' + source + '$$' : '$' + source + '$', style);
+            return;
+          }
+          if (tag === 'BR') { target.runs.push({ t: 'br' }); return; }
+          if (tag === 'IMG') { picture(node, target, style); return; }
+          if (cls.contains('diagram') && !cls.contains('has-error')) {
+            if (diagram(node, target)) return;
+          }
+
+          if (!BLOCK.has(tag)) {
+            const next = Object.assign({}, style);
+            if (tag === 'STRONG' || tag === 'B') next.b = 1;
+            else if (tag === 'EM' || tag === 'I') next.i = 1;
+            else if (tag === 'S' || tag === 'DEL' || tag === 'STRIKE') next.st = 1;
+            else if (tag === 'U' || tag === 'INS') next.u = 1;
+            else if (tag === 'MARK') next.hl = 1;
+            else if (tag === 'CODE' || tag === 'KBD' || tag === 'SAMP') next.c = 1;
+            else if (tag === 'SUP') next.sup = 1;
+            else if (tag === 'SUB') next.sub = 1;
+            else if (cls.contains('chip')) next.mu = 1;
+            else if (tag === 'A') {
+              const href = node.getAttribute('href') || '';
+              if (/^(https?:|mailto:)/i.test(href)) next.link = node.href;
+            }
+            walkChildren(node, next, target);
+            return;
+          }
+
+          // block elements
+          paragraph(target);
+          if (/^H[1-6]$/.test(tag)) {
+            const runs = inlineRuns(node, style);
+            if (runs.length) target.blocks.push({ t: 'h', level: parseInt(tag[1], 10), i: runs });
+          } else if (tag === 'P') {
+            const runs = inlineRuns(node, style);
+            if (runs.length) {
+              const extra = {};
+              const align = alignOf(node) || (cls.contains('katex-block') ? 'center' : null);
+              if (align) extra.align = align;
+              target.blocks.push(Object.assign({ t: 'p', i: runs }, extra));
+            }
+          } else if (tag === 'PRE') {
+            const language = (node.querySelector('code') || node).className.match(/language-([\w+#-]+)/);
+            target.blocks.push({ t: 'code', text: node.textContent.replace(/\n$/, ''), lang: language ? language[1] : '' });
+          } else if (tag === 'BLOCKQUOTE') {
+            target.blocks.push({ t: 'quote', b: blocksOf(node, style) });
+          } else if (tag === 'UL' || tag === 'OL') {
+            target.blocks.push(listOf(node, style));
+          } else if (tag === 'TABLE') {
+            target.blocks.push(tableOf(node, style));
+          } else if (tag === 'HR') {
+            target.blocks.push({ t: 'hr' });
+          } else if (cls.contains('callout')) {
+            const title = node.querySelector(':scope > .callout-title');
+            const content = node.querySelector(':scope > .callout-content');
+            target.blocks.push({
+              t: 'callout',
+              color: node.getAttribute('data-callout-color') || 'blue',
+              title: title ? inlineRuns(title, style) : [],
+              b: content ? blocksOf(content, style) : [],
+            });
+          } else if (tag === 'SUMMARY') {
+            const runs = inlineRuns(node, Object.assign({}, style, { b: 1 }));
+            if (runs.length) target.blocks.push({ t: 'p', i: runs });
+          } else {
+            // a container (a div, an embedded note, a section): its content goes on in the same flow
+            const inner = sink();
+            walkChildren(node, style, inner);
+            paragraph(inner);
+            target.blocks.push(...inner.blocks);
+          }
+        }
+
+        // the pictures are measured where the page lays them out (a snapshot is taken from the same layout)
+        const out = sink();
+        if (root) walkChildren(root, {}, out);
+        paragraph(out);
+        return JSON.stringify({ blocks: out.blocks, images, lang: document.documentElement.getAttribute('lang') || '' });
+        """#
+}

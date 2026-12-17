@@ -25,7 +25,7 @@ public final class PreviewExporter {
     /// How many bytes of images go into an exported HTML file (decrypted ones count while they are collected).
     var imageBudget = 25_000_000
     #if os(macOS)
-    private var window: NSWindow?
+    var window: NSWindow?
     #endif
 
     /// - Parameters:
@@ -244,7 +244,7 @@ public final class PreviewExporter {
     }
 
     /// The file `note62://vault/…` points to, when the preview itself would serve it.
-    private nonisolated static func vaultFile(_ address: String, root: URL) -> (bytes: Data, mime: String)? {
+    nonisolated static func vaultFile(_ address: String, root: URL) -> (bytes: Data, mime: String)? {
         guard let url = URL(string: address),
             case .file(let file) = PreviewSchemeHandler.resolve(url: url, appRoot: root, vaultRoot: root),
             let bytes = try? Data(contentsOf: file)
