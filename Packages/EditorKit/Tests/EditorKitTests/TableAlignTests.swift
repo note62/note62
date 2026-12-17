@@ -223,6 +223,16 @@ private func dashLengths(_ text: String) -> [Int] {
         #expect(align("$$\n<pre>\n$$\n" + table)?.hasSuffix("| c | d‸  |") == true)
     }
 
+    @Test func anInlineCommentInARowKeepsTheTable() {
+        #expect(align("| a %%hidden%% | b |\n| --- | --- |\n| long text | d‸ |") != nil)
+        #expect(align("| a %%hidden%%‸ | b |\n| --- | --- |\n| long text | d |") != nil)
+    }
+
+    @Test func aLongRunOfBackslashesIsScannedInOnePass() {
+        let run = String(repeating: "\\", count: 20_000)
+        #expect(align("| a | b |\n| - | - |\n| \(run) x | y‸ |") != nil)
+    }
+
     @Test func aRowWithALeadingEmptyCellIsKept() {
         #expect(
             align("| a | bb |\n| - | - |\n|| MARK |\n| c | d‸ |")

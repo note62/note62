@@ -68,9 +68,9 @@ extension TableAlign {
                 if open.closes(text, range) { html = nil }
                 continue
             }
-            // Code, frontmatter, math and comments are no HTML: a tag in them opens no block.
-            if isOtherBlock[index] { continue }
-            if let opened = HTMLBlock.opening(text, range) {
+            // Code, frontmatter, math and comments are no HTML: a tag in them opens no block (a row with an inline
+            // comment can still be a table row).
+            if !isOtherBlock[index], let opened = HTMLBlock.opening(text, range) {
                 if !opened.closes(text, range, isOpeningLine: true) { html = opened }
                 continue
             }
@@ -188,7 +188,12 @@ extension TableAlign {
                 // The preview takes a pipe after any number of backslashes as escaped (`\\|` too).
                 var next = i + 1
                 while next < end, text.character(at: next) == backslash { next += 1 }
-                i = next < end && text.character(at: next) == pipe ? next + 1 : i + 2
+                if next < end, text.character(at: next) == pipe {
+                    i = next + 1
+                } else {
+                    // Pairs of backslashes escape each other, a lone one the character after it (one pass).
+                    i += (next - i + 1) / 2 * 2
+                }
             } else if unit == 0x60 {
                 let opening = run(at: i)
                 var scan = i + opening
