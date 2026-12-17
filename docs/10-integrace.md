@@ -16,6 +16,16 @@ Z libovolné aplikace přes Sdílet → Note62.
 - Extension zapisuje rovnou do vaultu přes App Group kontejner nebo bookmark sdílený s aplikací a `NSFileCoordinator`. Synchronizace proběhne po otevření aplikace nebo na pozadí.
 - Limit paměti rozšíření (~120 MB na iOS, neověřeno pro aktuální verzi) – žádný index ani náhled v rozšíření, jen zápis souboru.
 
+## Rozšíření Safari (Mac)
+
+Tlačítko Note62 v liště Safari uloží stránku, na kterou se uživatel dívá, jako poznámku (#722). Doplňuje sdílení výše: jedno kliknutí místo nabídky Sdílet. Zatím jen Mac.
+
+- **Cíl:** `WebClips` ve složce s rolí Zdroje (bez role `Resources/WebClips`), chybějící složka se založí. Zamčená nebo chráněná složka se nikdy nezapíše prostým textem.
+- **Název souboru je titulek stránky** (v okně jde upravit), zkrácený nejvýš na 80 znaků na hranici slova, bez znaků, které název souboru nesnese; prázdný titulek dá název podle domény. Existující soubor se nepřepíše, nový dostane pořadové číslo (`Fancy stránka 2.md`).
+- **Okno:** název, tagy, volba Celý článek (výchozí), Jen výběr, Jen odkaz; po uložení potvrzení s odkazem do Note62 (`note62://open`).
+- **Obsah:** frontmatter `source_url`, `captured`, `type: source` (a `tags`), pod ním článek jako Markdown. Hlavní obsah stránky vytáhne Readability a na Markdown ho převede Turndown, obojí v rozšíření nad DOM stránky v Safari (funguje i za přihlášením). Obrázky zůstávají odkazy.
+- **Zápis jde přes aplikaci** (místní MCP server s vlastním tokenem klienta, #719, nebo jiná cesta uvnitř balíčku aplikace), takže platí stejná pravidla jako jinde: historie verzí, zamčené složky, výlučné vytvoření. Když Note62 neběží, rozšíření to řekne a nabídne ji spustit.
+
 ## Widgety (WidgetKit)
 
 | Widget | Velikosti | Obsah |
