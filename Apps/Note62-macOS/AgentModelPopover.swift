@@ -39,7 +39,7 @@ struct AgentModelButton: View {
         .menuStyle(.button)
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
-        .fixedSize()
+        .fixedSize(horizontal: false, vertical: true)
         .help("Choose the model and the effort")
         .accessibilityLabel(Text("Model and effort \(title)"))
     }
