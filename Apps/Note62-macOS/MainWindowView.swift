@@ -133,6 +133,7 @@ struct MainWindowView: View {
                 panelUsed: { follow.panelUsed(at: Date()) }, contentClicked: { followContent(afterClick: true) })
         }
         .onDisappear { activity.stop() }
+        .modifier(GitStateFollowing(session: session))
         .onChange(of: ObjectIdentifier(session), initial: true) { makeAgent() }
         .onDisappear { mcp.revokeScope(for: session) }
         .modifier(ShutdownOnQuit(agent: agent))

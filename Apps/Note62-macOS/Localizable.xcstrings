@@ -33,6 +33,58 @@
         }
       }
     },
+    "%lld changes": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld změna"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld změny"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld změny"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld změn"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld change"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld changes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld files over the size limit were left out. They are only at the old place: do not delete the old data before you have saved them.": {
       "localizations": {
         "cs": {
@@ -517,6 +569,38 @@
         }
       }
     },
+    "Allow": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Povolit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow"
+          }
+        }
+      }
+    },
+    "Allow Git Access…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Povolit přístup ke Gitu…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Git Access…"
+          }
+        }
+      }
+    },
     "Application": {
       "localizations": {
         "cs": {
@@ -581,6 +665,22 @@
         }
       }
     },
+    "Branch %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Větev %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch %@"
+          }
+        }
+      }
+    },
     "Bringing the synchronization up to date and checking the new place…": {
       "localizations": {
         "cs": {
@@ -629,6 +729,22 @@
         }
       }
     },
+    "Choose the folder of the Git repository that holds this vault. Note62 only reads it and never changes it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyberte složku Git repozitáře, ve kterém je tento vault. Note62 ji jen čte a nikdy nemění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the folder of the Git repository that holds this vault. Note62 only reads it and never changes it."
+          }
+        }
+      }
+    },
     "Confirm that you understand the data become readable on the new place.": {
       "localizations": {
         "cs": {
@@ -641,6 +757,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Confirm that you understand the data become readable on the new place."
+          }
+        }
+      }
+    },
+    "Conflict in Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konflikt v Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflict in Git"
           }
         }
       }
@@ -705,6 +837,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Custom order"
+          }
+        }
+      }
+    },
+    "Deleted in Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazáno v Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted in Git"
+          }
+        }
+      }
+    },
+    "Detached HEAD at %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odpojený HEAD na %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detached HEAD at %@"
           }
         }
       }
@@ -933,6 +1097,22 @@
         }
       }
     },
+    "Go to First": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přejít na první"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to First"
+          }
+        }
+      }
+    },
     "Go to Link in Note": {
       "localizations": {
         "cs": {
@@ -1125,6 +1305,38 @@
         }
       }
     },
+    "Modified in Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změněno v Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modified in Git"
+          }
+        }
+      }
+    },
+    "Modified: %lld, new: %lld, deleted: %lld, conflicts: %lld": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změněno: %lld, nových: %lld, smazaných: %lld, konfliktů: %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modified: %lld, new: %lld, deleted: %lld, conflicts: %lld"
+          }
+        }
+      }
+    },
     "Move %lld items": {
       "localizations": {
         "cs": {
@@ -1297,6 +1509,22 @@
         }
       }
     },
+    "New in Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nové v Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New in Git"
+          }
+        }
+      }
+    },
     "No attachments": {
       "localizations": {
         "cs": {
@@ -1309,6 +1537,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "No attachments"
+          }
+        }
+      }
+    },
+    "No changes in Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné změny v Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No changes in Git"
           }
         }
       }
@@ -1373,6 +1617,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not moved:"
+          }
+        }
+      }
+    },
+    "Note62 needs your permission to read the Git repository above this vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 potřebuje vaše svolení číst Git repozitář nad tímto vaultem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 needs your permission to read the Git repository above this vault."
           }
         }
       }
@@ -1869,6 +2129,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Switching to the new place…"
+          }
+        }
+      }
+    },
+    "Synchronization in Note62 and Git can change the same files, so check what changed before you commit or pull. The .git folder is not synchronized.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace v Note62 i Git mohou měnit stejné soubory, takže před commitem nebo pullem zkontrolujte, co se změnilo. Složka .git se nesynchronizuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronization in Note62 and Git can change the same files, so check what changed before you commit or pull. The .git folder is not synchronized."
           }
         }
       }
@@ -2445,6 +2721,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The new place must be another folder, not the old one and not inside or around it."
+          }
+        }
+      }
+    },
+    "The note contains an unresolved conflict from Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka obsahuje nevyřešený konflikt z Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note contains an unresolved conflict from Git"
           }
         }
       }
@@ -20633,6 +20925,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This vault has no recovery key. A forgotten password cannot be reset."
+          }
+        }
+      }
+    },
+    "This vault is in a Git repository": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault leží v repozitáři Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault is in a Git repository"
           }
         }
       }
