@@ -24,6 +24,12 @@
 "tasks.placeholder" = "Pohled na úkoly";
 "tasks.empty" = "Žádné úkoly";
 "tasks.error" = "Chyba v bloku tasks";
+"table.unreadable.number" = "Hodnotu nejde přečíst jako číslo";
+"table.unreadable.money" = "Hodnotu nejde přečíst jako částku";
+"table.unreadable.percent" = "Hodnotu nejde přečíst jako procenta";
+"table.unreadable.date" = "Hodnotu nejde přečíst jako datum";
+"table.noticeExtra" = "Pokynů tabulky je víc než sloupců, nejspíš se posunuly (přebývající řádky se nepoužijí)";
+"table.noticeLimit" = "Zobrazena jen část tabulky (řádků celkem: {rows}, sloupců celkem: {cols})";
 "view.placeholder" = "Pohled";
 "view.empty" = "Žádné poznámky nevyhovují";
 "view.error" = "Chyba v bloku view";
