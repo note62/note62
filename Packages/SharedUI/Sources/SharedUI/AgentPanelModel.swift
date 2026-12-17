@@ -188,6 +188,8 @@ public final class AgentPanelModel {
         let proposals: ProposalStore
         let excludedFolders: [String]
         let index: VaultIndex
+        /// The notes the rules in the system prompt come from: their text is in the conversation (docs/16).
+        let vaultRulePaths: [String]
     }
 
     /// - Parameters:
