@@ -83,6 +83,28 @@ import Testing
         #expect(setup.panel.acpModelTitle == "Fast · Low")
     }
 
+    @Test func anotherOptionOfTheAgentIsOfferedWithTheModelButNotTheModeOrThePermissions() async throws {
+        // A tier next to the model (not captured from a real agent; the protocol allows any select).
+        let tiered =
+            options + [
+                .init(
+                    "tier", "Tier", category: "_tier", values: [("standard", "Standard"), ("max", "Max")],
+                    current: "standard"),
+                .init(
+                    "perm", "Permissions", category: "permissions", values: [("off", "Manual"), ("on", "All")],
+                    current: "off"),
+                .init("mode", "Mode", category: "mode", values: [("a", "Agent"), ("b", "Plan")], current: "a"),
+            ]
+        let setup = try await setup([[.text("Hi")]], configOptions: tiered)
+        defer { helper.finish(setup) }
+        #expect(await helper.ask(setup, "Hello"))
+        #expect(setup.panel.acpChoiceOptions.map(\.id) == ["model", "effort", "tier"])
+        #expect(setup.panel.acpModelTitle == "Fast · Low · Standard")
+        setup.panel.selectACPChoice(option: "tier", value: "max")
+        #expect(await eventually { setup.panel.acpModelTitle == "Fast · Low · Max" })
+        #expect(setup.agent.outcomes.contains("config:tier=max"))
+    }
+
     @Test func anOptionWithOneValueIsAShownNotChosen() async throws {
         let single = [
             ScriptedACPAgent.ConfigOption(

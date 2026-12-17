@@ -45,7 +45,7 @@ struct AgentACPModelButton: View {
     let title: String
 
     var body: some View {
-        let sections = [model.acpModelOption, model.acpEffortOption].compactMap { $0 }.filter(\.isChoosable)
+        let sections = model.acpChoiceOptions
         Menu {
             ForEach(Array(sections.enumerated()), id: \.element.id) { index, option in
                 if index > 0 { Divider() }
@@ -55,8 +55,13 @@ struct AgentACPModelButton: View {
                         get: { option.currentValue },
                         set: { model.selectACPChoice(option: option.id, value: $0) })
                 ) {
-                    ForEach(option.choices) { choice in
-                        Text(verbatim: choice.name).tag(choice.value)
+                    // A group the agent made is a heading of its own; values without one stay as they are.
+                    ForEach(Self.runs(of: option.choices), id: \.first) { run in
+                        if let group = run.group {
+                            Section(group) { choices(run.choices) }
+                        } else {
+                            choices(run.choices)
+                        }
                     }
                 }
                 .pickerStyle(.inline)
@@ -72,5 +77,30 @@ struct AgentACPModelButton: View {
         .disabled(model.isRunning)
         .help("Choose the model and the effort")
         .accessibilityLabel(Text("Model and effort \(title)"))
+    }
+
+    private struct Run {
+        var group: String?
+        var choices: [ACPConfigChoice]
+        var first: String { choices.first?.value ?? "" }
+    }
+
+    /// The choices in the order of the agent, split where the group changes.
+    private static func runs(of choices: [ACPConfigChoice]) -> [Run] {
+        var runs: [Run] = []
+        for choice in choices {
+            if let last = runs.last, last.group == choice.group {
+                runs[runs.count - 1].choices.append(choice)
+            } else {
+                runs.append(Run(group: choice.group, choices: [choice]))
+            }
+        }
+        return runs
+    }
+
+    private func choices(_ choices: [ACPConfigChoice]) -> some View {
+        ForEach(choices) { choice in
+            Text(verbatim: choice.name).tag(choice.value)
+        }
     }
 }
