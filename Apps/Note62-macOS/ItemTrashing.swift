@@ -191,12 +191,12 @@ struct ItemManagement: ViewModifier {
                 isPresented: Binding(get: { model.explainsArchive }, set: { model.explainsArchive = $0 })
             ) {
                 Button("Open Settings") {
-                    UserDefaults.standard.set(SettingsTab.vault, forKey: SettingsTab.storageKey)
+                    UserDefaults.standard.set(SettingsSection.folders.rawValue, forKey: SettingsSection.storageKey)
                     openSettings()
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("No folder has the role Archive. Choose one in Settings › Vault.")
+                Text("No folder has the role Archive. Choose one in Settings › Folders and Roles.")
             }
             .alert(
                 "The change could not be made",

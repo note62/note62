@@ -189,6 +189,14 @@ struct AgentStepRowView: View {
                         Text(output).chromeFont(10).foregroundStyle(chrome.muted).lineLimit(5)
                             .textSelection(.enabled)
                     }
+                    if let error = item.errorText {
+                        Text(error).chromeFont(10).foregroundStyle(chrome.dangerText).lineLimit(6)
+                            .textSelection(.enabled)
+                    }
+                    if let note = item.noteText {
+                        Text(note).chromeFont(10).foregroundStyle(chrome.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
