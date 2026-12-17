@@ -45,8 +45,8 @@ final class DocxBuilder {
 
     let limits: DocxLimits
     /// How much XML the paragraphs have written, and whether something was left out for the limit.
-    private var written = 0
-    private(set) var truncated = false
+    fileprivate var written = 0
+    fileprivate(set) var truncated = false
 
     init(images: [String: DocxImage], limits: DocxLimits = DocxLimits()) {
         self.images = images
@@ -55,7 +55,7 @@ final class DocxBuilder {
 
     /// Over the limit of the body: what comes next is left out.
     private var isFull: Bool {
-        if written > limits.maxBodyBytes { truncated = true }
+        truncated = truncated || written > limits.maxBodyBytes
         return written > limits.maxBodyBytes
     }
 
@@ -212,12 +212,7 @@ final class DocxBuilder {
 
     private func run(_ source: DocxRun, bold: Bool) -> String {
         var run = source
-        // one long text is cut at what the body has room for (a character takes at least a byte)
-        let room = max(0, limits.maxBodyBytes - written)
-        if run.text.utf8.count > room {
-            run.text = String(run.text.prefix(room))
-            truncated = true
-        }
+        run.text = fitted(run.text)
         guard !run.text.isEmpty else { return "" }
         var properties = ""
         if run.link != nil {
@@ -279,7 +274,10 @@ final class DocxBuilder {
             if index == lines.count - 1 { properties.spaceAfter = 160 }
             // an empty line keeps its height: a paragraph without a run has the height of its mark
             if isFull { break }
-            let paragraph = "<w:p>" + properties.xml + (line.isEmpty ? "" : "<w:r>\(Self.text(line))</w:r>") + "</w:p>"
+            let shown = fitted(line)
+            if shown.isEmpty, !line.isEmpty { break }
+            let run = shown.isEmpty ? "" : "<w:r>\(Self.text(shown))</w:r>"
+            let paragraph = "<w:p>" + properties.xml + run + "</w:p>"
             written += paragraph.utf8.count
             xml += paragraph
         }
@@ -471,4 +469,15 @@ final class DocxBuilder {
         return id
     }
 
+}
+
+extension DocxBuilder {
+    /// One long text is cut at what the body has room for (a character takes at least a byte), and the cut is
+    /// remembered. Runs of paragraphs (also in quotes, callouts and cells) and lines of code both go through here.
+    fileprivate func fitted(_ text: String) -> String {
+        let room = max(0, limits.maxBodyBytes - written)
+        guard text.utf8.count > room else { return text }
+        truncated = true
+        return String(text.prefix(room))
+    }
 }
