@@ -258,6 +258,21 @@ import Testing
         #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 1, offset: 0, in: row) == 10)
     }
 
+    @Test func anEscapeAndAnEntityAreShownAsWhatTheyStandFor() {
+        // the page shows `hello_world` for `hello\_world`: the backslash is not there
+        let escaped = "prefix hello\\_world hello_world\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "hello_world", occurrence: 1, offset: 0, in: escaped) == 20)
+        // `&amp;` is `&` (no word), `&#65;` is `A` (a word), `&nbsp;` is a space
+        let entities = "a&amp;b &#65; &nbsp;c\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "A", occurrence: 0, offset: 0, in: entities) == 8)
+        #expect(SourceJump.caret(line: 0, word: "b", occurrence: 0, offset: 0, in: entities) == 6)
+        // an escaped ampersand is not the start of an entity; code is as written
+        let literal = "\\&amp; `a\\_b` a\\_b\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "amp", occurrence: 0, offset: 0, in: literal) == 2)
+        #expect(SourceJump.caret(line: 0, word: "a", occurrence: 0, offset: 0, in: literal) == 8)
+        #expect(SourceJump.caret(line: 0, word: "a_b", occurrence: 0, offset: 0, in: literal) == 14)
+    }
+
     @Test func aWordWithAccentsIsFoundWhole() {
         let line = "žluťoučký kůň úpěl\n" as NSString
         #expect(SourceJump.caret(line: 0, word: "kůň", occurrence: 0, offset: 1, in: line) == 11)

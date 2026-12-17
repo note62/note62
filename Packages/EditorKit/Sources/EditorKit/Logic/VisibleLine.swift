@@ -11,7 +11,33 @@ struct VisibleLine {
     /// The shown text of the line.
     let text: NSString
     /// The pieces of the source the text is made of, in order: where each starts in the source and how long it is.
-    private let pieces: [(source: Int, length: Int)]
+    /// `shown` is what stands for the piece when it is not the source itself (a character that an entity is for).
+    private let pieces: [Piece]
+
+    /// A piece of the source: where it starts, how long it is and, when something else stands for it, that.
+    struct Piece {
+        var source: Int
+        var length: Int
+        var shown: String?
+    }
+
+    /// What is cut out of the line: ranges that are not shown and ranges that something else stands for.
+    struct Plan {
+        var hidden: [Range<Int>] = []
+        var replacements: [Replacement] = []
+    }
+
+    struct Replacement {
+        var range: Range<Int>
+        var text: String
+    }
+
+    /// What the text writes differently from what the page shows.
+    struct Written {
+        var escapes: [Range<Int>] = []
+        var escaped = Set<Int>()
+        var entities: [Replacement] = []
+    }
 
     /// The words of the page: a run of letters, numbers and `_` (`Web/src/selection.js`).
     private static let words = try? NSRegularExpression(pattern: "[\\p{L}\\p{N}_]+")
@@ -59,14 +85,22 @@ struct VisibleLine {
         var end = NSMaxRange(source.lineRange(for: NSRange(location: start, length: 0)))
         while end > start, [10, 13].contains(source.character(at: end - 1)) { end -= 1 }
         let line = start..<end
-        let hidden = Self.hiddenRanges(in: line, of: source)
-        var pieces: [(source: Int, length: Int)] = []
+        let plan = Self.plan(in: line, of: source)
+        var pieces: [Piece] = []
         var shown = ""
         var at = start
-        for range in hidden + [end..<end] {
+        // what is cut out of the source (nothing, or the character an entity is for), in order
+        let cuts =
+            (plan.hidden.map { ($0, String?.none) } + plan.replacements.map { ($0.range, String?.some($0.text)) })
+            .sorted { $0.0.lowerBound < $1.0.lowerBound }
+        for (range, replacement) in cuts + [(end..<end, nil)] {
             if range.lowerBound > at {
-                pieces.append((at, range.lowerBound - at))
+                pieces.append(Piece(source: at, length: range.lowerBound - at, shown: nil))
                 shown += source.substring(with: NSRange(location: at, length: range.lowerBound - at))
+            }
+            if let replacement, range.lowerBound >= at {
+                pieces.append(Piece(source: range.lowerBound, length: range.count, shown: replacement))
+                shown += replacement
             }
             at = max(at, range.upperBound)
         }
@@ -75,8 +109,8 @@ struct VisibleLine {
     }
 
     /// The ranges of the line that are not shown, ordered and not overlapping.
-    private static func hiddenRanges(in line: Range<Int>, of source: NSString) -> [Range<Int>] {
-        guard !line.isEmpty else { return [] }
+    private static func plan(in line: Range<Int>, of source: NSString) -> Plan {
+        guard !line.isEmpty else { return Plan() }
         let tokenizer = MarkdownTokenizer(source as String)
         let tokens = tokenizer.tokens(in: line)
         var hidden: [Range<Int>] = []
@@ -112,12 +146,21 @@ struct VisibleLine {
             case .definition:
                 let head = NSRange(location: token.range.lowerBound, length: min(2, token.range.count))
                 let isFootnote = source.substring(with: head) == "[^"
-                hide(isFootnote ? token.range : token.range.lowerBound..<line.upperBound)
+                // a footnote that nothing refers to is not drawn at all
+                let isUsed = isFootnote && isReferenced(token.range, in: source, tokenizer)
+                hide(isFootnote && isUsed ? token.range : token.range.lowerBound..<line.upperBound)
             }
         }
-        hidden += htmlTags(in: line, of: source, tokens: tokens)
         hidden += commentRanges(in: line, source, tokenizer)
-        return merged(hidden)
+        // what the text itself writes differently from what it shows: an escape and an entity, not in code
+        let literal: Set<TokenKind> = [.inlineCode, .codeBlock, .indentedCode, .url, .math, .mathBlock]
+        let kept = merged(hidden + tokens.filter { literal.contains($0.kind) }.map(\.range))
+        let written = escapesAndEntities(in: line, of: source, outside: kept)
+        // a tag whose `<` is escaped is the text of a tag, not a tag
+        hidden += htmlTags(in: line, of: source, tokens: tokens).filter { !written.escaped.contains($0.lowerBound) }
+        // the text of a note in a line (`^[text]`) is drawn with the footnotes, not in the line
+        let notes = inlineNotes(in: line, of: source, outside: kept)
+        return Plan(hidden: merged(hidden + written.escapes + notes), replacements: written.entities)
     }
 
     /// The range of the first token of `kind` that lies inside `outer`.
@@ -156,6 +199,95 @@ struct VisibleLine {
         }
     }
 
+    /// Is the footnote of the definition `marker` (`[^name]:`) referred to by a `[^name]` that is no definition and is
+    /// drawn (not in code, a comment or the frontmatter)?
+    private static func isReferenced(_ marker: Range<Int>, in source: NSString, _ md: MarkdownTokenizer) -> Bool {
+        let name = source.substring(with: NSRange(location: marker.lowerBound, length: marker.count - 1))
+        let hidden: Set<TokenKind> = [.inlineCode, .codeBlock, .indentedCode, .comment, .frontmatter]
+        var from = 0
+        while from < source.length {
+            let found = source.range(of: name, range: NSRange(location: from, length: source.length - from))
+            if found.location == NSNotFound { return false }
+            let after = NSMaxRange(found)
+            from = after
+            if after < source.length, source.character(at: after) == 0x3A { continue }
+            let drawn = !md.tokens(in: found.location..<(found.location + 1)).contains {
+                hidden.contains($0.kind)
+            }
+            if drawn { return true }
+        }
+        return false
+    }
+
+    /// The backslashes that escape a punctuation character (the page does not show them) and the entities (`&amp;`,
+    /// `&#65;`) with the text they stand for, in what is not code, an address or a formula (`outside` is what is not to
+    /// be touched). A backslash at the end of the line is the mark of a line break.
+    private static func escapesAndEntities(in line: Range<Int>, of source: NSString, outside: [Range<Int>]) -> Written {
+        func isKept(_ index: Int) -> Bool { outside.contains { $0.contains(index) } }
+        var written = Written()
+        var index = line.lowerBound
+        while index < line.upperBound {
+            if source.character(at: index) == 0x5C, !isKept(index) {
+                let next = index + 1
+                if next == line.upperBound {
+                    written.escapes.append(index..<next)
+                } else if isEscapable(source.character(at: next)) {
+                    written.escapes.append(index..<next)
+                    written.escaped.insert(next)
+                    index = next
+                }
+            }
+            index += 1
+        }
+        let found =
+            entityPattern?.matches(
+                in: source as String, range: NSRange(location: line.lowerBound, length: line.count)) ?? []
+        for match in found where !written.escaped.contains(match.range.location) && !isKept(match.range.location) {
+            let name = source.substring(
+                with: NSRange(location: match.range.location + 1, length: match.range.length - 2))
+            if let text = decodeEntity(name) {
+                written.entities.append(Replacement(range: match.range.location..<NSMaxRange(match.range), text: text))
+            }
+        }
+        return written
+    }
+
+    private static func isEscapable(_ unit: unichar) -> Bool {
+        Unicode.Scalar(unit).map { asciiPunctuation.contains(Character($0)) } ?? false
+    }
+
+    /// The characters a backslash escapes (CommonMark).
+    private static let asciiPunctuation = Set("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
+
+    /// The `^[text]` notes of the line, not in code or a formula, and not escaped.
+    private static func inlineNotes(in line: Range<Int>, of source: NSString, outside: [Range<Int>]) -> [Range<Int>] {
+        let found =
+            notePattern?.matches(in: source as String, range: NSRange(location: line.lowerBound, length: line.count))
+            ?? []
+        return found.compactMap { match in
+            let range = match.range.location..<NSMaxRange(match.range)
+            let isEscaped = range.lowerBound > line.lowerBound && source.character(at: range.lowerBound - 1) == 0x5C
+            return isEscaped || outside.contains { $0.contains(range.lowerBound) } ? nil : range
+        }
+    }
+
+    private static let notePattern = try? NSRegularExpression(pattern: "\\^\\[[^\\]]*\\]")
+
+    private static let entityPattern = try? NSRegularExpression(
+        pattern: "&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});")
+
+    /// The text of the entity `name` (without `&` and `;`), nil when it is not one.
+    private static func decodeEntity(_ name: String) -> String? {
+        if name.hasPrefix("#") {
+            let digits = name.dropFirst()
+            let value =
+                digits.first == "x" || digits.first == "X" ? UInt32(digits.dropFirst(), radix: 16) : UInt32(digits)
+            guard let value else { return nil }
+            return String(Unicode.Scalar(value).map(Character.init) ?? "\u{FFFD}")
+        }
+        return HTMLEntities.decode(name)
+    }
+
     private static func merged(_ ranges: [Range<Int>]) -> [Range<Int>] {
         var result: [Range<Int>] = []
         for range in ranges.sorted(by: { $0.lowerBound < $1.lowerBound }) {
@@ -173,8 +305,13 @@ struct VisibleLine {
     func sourceOffset(ofShown index: Int, after: Bool = false) -> Int {
         var remaining = max(index, 0)
         for piece in pieces {
-            if remaining < piece.length { return piece.source + remaining + (after ? 1 : 0) }
-            remaining -= piece.length
+            let shownLength = piece.shown?.utf16.count ?? piece.length
+            if remaining < shownLength {
+                // inside what an entity stands for the place is the entity as a whole
+                if piece.shown != nil { return after ? piece.source + piece.length : piece.source }
+                return piece.source + remaining + (after ? 1 : 0)
+            }
+            remaining -= shownLength
         }
         return pieces.last.map { $0.source + $0.length } ?? 0
     }
