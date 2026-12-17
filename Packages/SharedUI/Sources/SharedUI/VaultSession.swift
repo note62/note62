@@ -198,6 +198,11 @@ public final class VaultSession {
     let autosaveDelay: Duration
     let indexLocation: IndexLocation
     let recentsStore: (any NoteRecentsStore)?
+    /// The folder of the version history of the vault in Application Support; without it the versions of a moved note
+    /// are left where they are (tests, tools). See ``HistoryMoves``.
+    let versionHistoryDirectory: URL?
+    /// The last move that was handed to the version history; the next one waits for it, so they happen in order.
+    @ObservationIgnored var versionHistoryMove: Task<Void, Never>?
     /// When the trash was emptied last; without it the trash is never emptied by the session (tests, tools).
     let trashSweepStore: (any TrashSweepStore)?
     @ObservationIgnored private var watcher: (any VaultWatcher)?
@@ -275,7 +280,7 @@ public final class VaultSession {
         autosaveDelay: Duration = .seconds(1), indexLocation: IndexLocation = .none,
         recentsStore: (any NoteRecentsStore)? = nil, workspaceStore: (any WorkspaceStore)? = nil,
         trashSweepStore: (any TrashSweepStore)? = nil, lockServices: LockServices = LockServices(),
-        sync: SyncServices? = nil,
+        sync: SyncServices? = nil, versionHistoryDirectory: URL? = nil,
         dayNotifications: NotificationCenter = .default
     ) {
         self.vault = vault
@@ -288,6 +293,7 @@ public final class VaultSession {
         self.autosaveDelay = autosaveDelay
         self.indexLocation = indexLocation
         self.recentsStore = recentsStore
+        self.versionHistoryDirectory = versionHistoryDirectory
         self.trashSweepStore = trashSweepStore
         self.recentPaths = recentsStore?.load(vault: vault.id) ?? []
         self.root = .emptyRoot(name: vault.name)

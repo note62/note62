@@ -405,6 +405,7 @@ extension VaultSession {
     func remapPaths(_ moves: [(from: String, to: String)]) {
         let map = { (path: String) in Self.moved(path, by: moves) }
         for observer in observers.moves.values { observer(moves) }
+        followInVersionHistory(moves)
         for index in tabs.indices { tabs[index].history.remapPaths(map) }
         mergeDuplicateTabs()
         recentPaths = recentPaths.map(map)
@@ -426,6 +427,18 @@ extension VaultSession {
             loadNote(newPath)
         }
         persistWorkspace()
+    }
+
+    /// The versions of the moved notes follow them (also for a vault without synchronization; the history is the one
+    /// the synchronization and the write tools of the MCP server use). One move after another, off the main thread.
+    private func followInVersionHistory(_ moves: [(from: String, to: String)]) {
+        guard let directory = versionHistoryDirectory, !moves.isEmpty else { return }
+        let previous = versionHistoryMove
+        versionHistoryMove = Task {
+            await previous?.value
+            let history = SharedVersionHistories.history(directory: directory, deviceName: SyncServices.deviceName())
+            await HistoryMoves.apply(moves, to: history)
+        }
     }
 
     // MARK: - Models for the UI
