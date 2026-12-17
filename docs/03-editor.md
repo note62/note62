@@ -56,6 +56,15 @@ Zdroj Mermaid, PlantUML a Graphviz (DOT) se barví v souboru diagramu (`.mermaid
 - **KaTeX:** uvnitř `$…$` a `$$…$$` (tokeny `math` a `mathBlock`) rozlišuje `MathLineScanner` po řádcích a bez stavu příkazy (`\frac`, `\alpha`, `\begin`, `\\`, `\$`, `\%`) jako klíčové slovo, složené závorky, `^`, `_` a `&` jako operátor, čísla a komentář `%` do konce řádku (bez uzavírajícího `$`). Zbytek vzorce má dál barvu `syntax.math`. Obsah zůstává matematikou: nevznikají v něm příkazy pro seznamy a úkoly. Neuzavřený `$` vzorec netvoří, nic se v něm tedy neobarví. Víceřádkový `$$` se skenuje po řádcích, úprava přebarví jen svůj řádek.
 - Barvy jsou stejné tokeny motivu jako u diagramů (`syntax.keyword`, `syntax.operator`, `syntax.number`, `syntax.comment`), nové tokeny nevznikají.
 
+### Konfliktní značky z Gitu
+
+Po neúspěšném `git merge`, `pull` nebo `rebase` zůstanou v souboru značky konfliktu. Aplikace je jen ukazuje, nikdy je sama neřeší ani nemaže (issue #592, část 1C).
+
+- **Rozpoznání** (`ConflictMarkers.scan`, `MarkdownKit`): značka je jen na začátku řádku, vždy sedm znaků (`<<<<<<<` a `>>>>>>>` následované mezerou nebo koncem řádku, `=======` samotná na řádku, u stylu `diff3` i `|||||||` s mezerou nebo koncem řádku). Konec řádku `\r\n` nevadí. Konflikt je úplný, má-li otevírací značku, oddělovač a zavírací značku (mezi nimi případně základ `diff3`); neúplný konflikt se nehlásí a nová otevírací značka opouští předchozí rozepsaný konflikt. Značky v bloku kódu, v bloku matematiky, ve frontmatteru a v komentáři `%% … %%` se neberou (podle tokenů tokenizéru, tedy stejně jako zbytek editoru), takže poznámka o Gitu smí konflikt ukazovat jako ukázku. Výsledek (`MergeConflict`) nese rozsahy značek a stran v UTF-16 a číslo řádku otevírací značky. Rychlá cesta: text bez značky na začátku řádku se tokenizérem neprochází.
+- **Zvýraznění v editoru** (`ConflictStylePlanner`, `HighlightController+Conflicts`): značky se kreslí přes styly tokenů tokenem motivu `syntax.keyword` tučně, naše strana pozadím `highlight.bg`, základ `diff3` pozadím `code.bg`, jejich strana pozadím `tag.bg`. Nové tokeny motivu nevznikají. Po úpravě se konflikty hledají znovu jen v poznámce, která nějaký má, nebo když upravený řádek obsahuje značku; přebarví se jen rozsah, ve kterém se konflikt změnil (smazaný oddělovač zruší zvýraznění obou stran). Náhled se nemění, zobrazí text i se značkami.
+- **Pruh nad poznámkou** (`MergeConflictStrip`, `SharedUI`): „Poznámka obsahuje nevyřešený konflikt z Gitu“, počet konfliktů a tlačítko „Přejít na první“ (`EditorSession.reveal(line:)`). Pruh zmizí, jakmile v textu žádný úplný konflikt není; v režimu jen náhled se neukazuje. Soubory diagramů (prostý text) se nehledají.
+- Testy: `MergeConflictTests` (`MarkdownKit`: značky v bloku kódu, neúplný, víc konfliktů, CRLF, `diff3`, UTF-16), `ConflictHighlightTests` (`EditorKit`: styly, úpravy, kódový blok).
+
 ## Chování kláves
 
 | Akce | Chování |

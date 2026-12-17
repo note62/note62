@@ -365,6 +365,22 @@
         }
       }
     },
+    "Go to First": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přejít na první"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to First"
+          }
+        }
+      }
+    },
     "Only the password opens the vault from now on, and a forgotten password cannot be reset. The old words stop working, except on a copy of the server made before (a backup).": {
       "localizations": {
         "cs": {
@@ -541,6 +557,22 @@
         }
       }
     },
+    "Synchronization in Note62 and Git can change the same files, so check what changed before you commit or pull. The .git folder is not synchronized.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace v Note62 i Git mohou měnit stejné soubory, takže před commitem nebo pullem zkontrolujte, co se změnilo. Složka .git se nesynchronizuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronization in Note62 and Git can change the same files, so check what changed before you commit or pull. The .git folder is not synchronized."
+          }
+        }
+      }
+    },
     "Testing…": {
       "localizations": {
         "cs": {
@@ -665,6 +697,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The image is too large, even after scaling it down. The limit is %@ per image."
+          }
+        }
+      }
+    },
+    "The note contains an unresolved conflict from Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka obsahuje nevyřešený konflikt z Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note contains an unresolved conflict from Git"
           }
         }
       }
@@ -8689,6 +8737,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This vault has no recovery key. A forgotten password cannot be reset."
+          }
+        }
+      }
+    },
+    "This vault is in a Git repository": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault leží v repozitáři Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault is in a Git repository"
           }
         }
       }

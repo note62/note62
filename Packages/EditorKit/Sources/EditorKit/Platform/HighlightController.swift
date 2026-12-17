@@ -24,12 +24,15 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         didSet { restyleAll() }
     }
     private(set) var syntax = SyntaxModel("")
+    /// The conflicts Git left in the note, drawn on top of the tokens (`HighlightController+Conflicts`).
+    var conflicts: [MergeConflict] = []
     /// The text is not Markdown (a diagram source): it has the base style only and no tokens. Set before the text
     /// is loaded; changing it restyles what is there.
     var isPlainText = false {
         didSet {
             guard isPlainText != oldValue else { return }
             syntax = SyntaxModel(isPlainText ? "" : storage.string)
+            loadConflicts()
             fileModel = makeFileModel()
             restyleAll()
         }
@@ -50,7 +53,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     var diagramBlockCache: [Int: DiagramBlockTokens] = [:]
     private(set) var diagramBlockScans = 0
     /// Everything before this offset is styled with the current tokens; what follows is waiting for a slice.
-    private(set) var styledEnd = 0
+    var styledEnd = 0
     private var suppressed = false
     private var slicePending = false
     /// Edits with a bigger rescanned range than this (UTF-16 units) are not styled at once.
@@ -87,6 +90,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         suppressed = false
         diagramBlockCache.removeAll()
         syntax = SyntaxModel(isPlainText ? "" : storage.string)
+        loadConflicts()
         fileModel = makeFileModel()
         storage.setAttributes(style.baseAttributes, range: NSRange(location: 0, length: storage.length))
         styledEnd = 0
@@ -145,6 +149,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         }
         paintMath(tokens: tokens, runs: runs, range: range)
         paintDiagramBlocks(tokens: tokens, range: range)
+        paintConflicts(in: range)
         let hanging = StylePlanner.hangingIndents(for: tokens) { offset in
             string.lineRange(for: NSRange(location: offset, length: 0)).location
         }
@@ -235,6 +240,8 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         } else if edited.location < styledEnd {
             styledEnd = edited.location + edited.length
         }
+        let conflictRegion = refreshConflicts(afterEdit: edited, oldLength: oldLength)
+        defer { if let conflictRegion { repaintConflicts(in: conflictRegion) } }
         if update.range.count <= synchronousLimit {
             apply(update)
         } else {
