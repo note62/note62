@@ -53,9 +53,16 @@ public enum AgentImageIntake {
     /// The longest side of an image that is converted or scaled, in pixels; smaller steps follow when it is still big.
     static let edges = [2_048, 1_536, 1_024, 768]
 
-    /// Whether the name of a file says it is an image (a file that is not goes the way of the other files).
+    /// The image types the system can decode (PNG, JPEG, GIF, WebP, TIFF, HEIC, ...). SVG is an image by its type but
+    /// not one of these: it is text and goes as a file.
+    private static let decodableTypes: [UTType] =
+        (CGImageSourceCopyTypeIdentifiers() as? [String] ?? []).compactMap { UTType($0) }
+
+    /// Whether the name of a file says it is an image the agent can be given as one (a file that is not, an SVG
+    /// included, goes the way of the other files).
     public static func isImageFile(_ url: URL) -> Bool {
-        UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
+        guard let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image) else { return false }
+        return decodableTypes.contains { type.conforms(to: $0) }
     }
 
     /// - Parameters:
