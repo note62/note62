@@ -29,7 +29,6 @@ import Testing
         #expect(settings.defaultAgentID == "claude")
         #expect(settings.provider == .gemini)
         #expect(settings.providerModels == ["gemini": "gemini-x"])
-        #expect(settings.instructions == nil)
         #expect(settings.historyRetentionDays == AgentSettings.defaultRetentionDays)
         #expect(settings.disabledAgents.isEmpty)
     }
@@ -58,13 +57,10 @@ import Testing
         first.setModel("claude-opus-5-5")
         first.ensureOwnSettings(for: vaultA)
         first.setHistoryRetention(days: 7, for: vaultA)
-        first.setInstructions("Answer in verse.", for: vaultA)
 
         let second = model(UserDefaultsAgentSettingsStore(defaults: defaults))
         #expect(second.settings.historyRetentionDays == AgentSettings.defaultRetentionDays)
-        #expect(second.settings.instructions == nil)
         #expect(second.settings(for: vaultA).historyRetentionDays == 7)
-        #expect(second.settings(for: vaultA).instructions == "Answer in verse.")
         // The copy started from the global model.
         #expect(second.settings(for: vaultA).model == "claude-opus-5-5")
         #expect(second.settings(for: vaultB).historyRetentionDays == AgentSettings.defaultRetentionDays)
@@ -122,29 +118,21 @@ import Testing
         #expect(AgentChoiceKey.api(.ollama) == "api:ollama")
     }
 
-    // MARK: Instructions
+    // MARK: Instructions (removed, #752)
 
-    @Test func theInstructionsAreTrimmedLimitedAndTheDefaultComesBack() {
-        let model = model()
-        #expect(AgentInstructions.effective(model.settings) == AgentInstructions.defaultText)
-        model.setInstructions("  Be brief.\n")
-        #expect(model.settings.instructions == "Be brief.")
-        #expect(AgentInstructions.effective(model.settings) == "Be brief.")
-
-        model.setInstructions(String(repeating: "x", count: AgentInstructions.characterLimit + 50))
-        #expect(model.settings.instructions?.count == AgentInstructions.characterLimit)
-
-        model.setInstructions("   ")
-        #expect(model.settings.instructions == nil)
-        model.setInstructions("Be brief.")
-        model.setInstructions(AgentInstructions.defaultText)
-        #expect(model.settings.instructions == nil)
-    }
-
-    @Test func theDefaultInstructionsDescribeNote62() {
-        let text = AgentInstructions.defaultText
-        for word in ["Markdown", "Tasks", "[[Note name]]", "confirms"] { #expect(text.contains(word)) }
-        #expect(text.count < AgentInstructions.characterLimit)
+    @Test func settingsThatStillHoldTheRemovedInstructionsAreReadAndTheTextIsDropped() throws {
+        // The basic instructions were removed (the rules live in AGENTS.md): old settings carry them, and are read.
+        let json = #"{"instructions":"Answer in verse.","historyRetentionDays":30,"excludedFolders":["Private"]}"#
+        let settings = try JSONDecoder().decode(AgentSettings.self, from: Data(json.utf8))
+        #expect(settings.historyRetentionDays == 30)
+        #expect(settings.excludedFolders == ["Private"])
+        // Nothing of the old text is written back.
+        let written = try #require(String(data: try JSONEncoder().encode(settings), encoding: .utf8))
+        #expect(!written.contains("instructions"))
+        #expect(!written.contains("verse"))
+        // Even a value of the wrong type does not fail the decoding of the settings.
+        let odd = #"{"instructions":42,"historyRetentionDays":7}"#
+        #expect(try JSONDecoder().decode(AgentSettings.self, from: Data(odd.utf8)).historyRetentionDays == 7)
     }
 
     @Test func settingsThatStillHoldTheRemovedPermissionLevelAreRead() throws {

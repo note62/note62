@@ -34,7 +34,7 @@ extension AgentPanelModel {
         let session = AgentSession(
             provider: provider, tools: vaultTools(configuration), proposals: proposals, access: configuration.access,
             systemPrompt: AgentSession.systemPrompt(
-                instructions: current.instructions, allowsProposals: true, vaultRules: rules?.text),
+                allowsProposals: true, vaultRules: rules?.text),
             history: handoffMessages)
         handoff = []
         built = Built(
