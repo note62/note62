@@ -22,6 +22,14 @@ private struct BlindLocator: GitRepositoryLocating {
     func repository(forVault vault: URL) async -> (any GitStateReading)? { nil }
 }
 
+/// Looks the repository up slowly, so that a test can switch the vault in the middle.
+private struct SlowLocator: GitRepositoryLocating {
+    func repository(forVault vault: URL) async -> (any GitStateReading)? {
+        try? await Task.sleep(for: .milliseconds(300))
+        return await LibGit2Locator().repository(forVault: vault)
+    }
+}
+
 @Suite("GitKit: state model of a window")
 @MainActor
 struct GitStateModelTests {
@@ -89,6 +97,22 @@ struct GitStateModelTests {
         model.attach(vault: repo.root.appendingPathComponent("Vault"))
         await model.grantAccess(folder: other.root)
         #expect(access.saved.isEmpty)
+    }
+
+    @Test func repositoryFoundForAnOldVaultIsNotKept() async throws {
+        let repoA = try TestRepository(branch: "a")
+        try repoA.commit(["x.md": "x\n"], message: "first")
+        let repoB = try TestRepository(branch: "b")
+        try repoB.commit(["y.md": "y\n"], message: "first")
+        let model = GitStateModel(locator: SlowLocator())
+        model.attach(vault: repoA.root)
+        let slow = Task { await model.refresh() }
+        try await Task.sleep(for: .milliseconds(50))
+        // The window switches to another vault while the first one is still being looked up.
+        model.attach(vault: repoB.root)
+        await slow.value
+        await model.refresh()
+        #expect(model.snapshot?.head == .branch("b"))
     }
 
     @Test func detachEndsTheAccessAndForgetsTheState() async throws {

@@ -60,7 +60,8 @@ public struct GitStatusSnapshot: Equatable, Sendable {
             fileMarks[path] = file.state
             // A folder with a deleted file inside is changed; the file itself is no longer in the tree.
             let folderState: GitFileState = file.state == .deleted ? .modified : file.state
-            var parts = path.split(separator: "/").map(String.init)
+            // Split by scalar: a name that starts with a combining mark must not glue to the "/" before it.
+            var parts = path.unicodeScalars.split(separator: "/").map { String(String.UnicodeScalarView($0)) }
             parts.removeLast()
             var folder = ""
             for part in parts {

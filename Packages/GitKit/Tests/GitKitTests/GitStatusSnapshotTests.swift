@@ -74,6 +74,12 @@ struct GitStatusSnapshotTests {
         #expect(result.mark(forFile: "Caf\u{E9}.md") == .added)
     }
 
+    @Test func folderMarkSurvivesNameStartingWithCombiningMark() {
+        let result = GitStatusSnapshot(
+            head: .branch("main"), files: [GitFileStatus(path: "folder/\u{301}note.md", state: .modified)])
+        #expect(result.mark(forFolder: "folder") == .modified)
+    }
+
     @Test func headNames() throws {
         #expect(GitHead.branch("feature/x").displayName == "feature/x")
         #expect(GitHead.unborn(branch: "main").displayName == "main")

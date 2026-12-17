@@ -93,8 +93,12 @@ public final class GitStateModel {
     private func readOnce() async {
         guard let vault else { return }
         let started = generation
-        if reader == nil { reader = await locator.repository(forVault: vault) }
-        guard started == generation else { return }
+        if reader == nil {
+            let found = await locator.repository(forVault: vault)
+            // The vault may have changed while the repository was looked for: that result is not ours.
+            guard started == generation else { return }
+            reader = found
+        }
         guard let reader else {
             snapshot = nil
             if let folder = GitRepositoryFolder.above(vault: vault), access?.isDeclined(forVault: vault) == false {
