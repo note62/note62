@@ -246,7 +246,7 @@ extension DocumentScan {
         if s[i] == ">" || isThematicBreak(s, from: i) || isSetextUnderline(s, at: i) || isHeading(s, at: i) {
             return false
         }
-        if opensFence(s, from: i) != nil { return false }
+        if opensFence(s, from: i) != nil || startsHTMLComment(s, at: i) { return false }
         if !ignoredMath.contains(number), mathOpening(s, at: i) != nil { return false }
         guard let end = scanBulletEnd(s, from: i), end == s.count || isSpace(s[end]) else { return true }
         // An empty item and an ordered one that does not start with 1 cannot interrupt a paragraph.

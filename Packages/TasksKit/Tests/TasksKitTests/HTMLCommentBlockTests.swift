@@ -29,6 +29,11 @@ import Testing
         #expect(tasks[0].attachedText.map(\.lineNumber) == [1, 2, 3, 4])
     }
 
+    @Test func commentAfterADefinitionOpenerIsNotItsDestination() {
+        #expect(lines("[ref]:\n<!--note>\n- [ ] phantom\n-->\n- [ ] real\n") == [4])
+        #expect(lines("[ref]: /url\n<!--note>\n- [ ] phantom\n-->\n- [ ] real\n") == [4])
+    }
+
     @Test func percentMarkersInsideAreNothing() {
         // The `%%` is no comment opener, so the task after the block is read.
         #expect(lines("<!-- a %%\n-->\n- [ ] b\n") == [2])

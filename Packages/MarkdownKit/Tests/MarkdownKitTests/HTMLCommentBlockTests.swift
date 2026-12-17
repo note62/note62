@@ -72,6 +72,13 @@ private let tableNote = "<!-- table\n-\ndate\nmoney(CZK), sum\n-->\n| a | b | c 
     #expect(note.comments.map(\.text) == [" hidden "])
 }
 
+@Test func commentAfterADefinitionOpenerIsNotItsDestination() {
+    for opener in ["[ref]:", "[ref]: /url"] {
+        let note = MarkdownDocument(opener + "\n<!--note>\n- [ ] phantom\n-->\n- [ ] real\n")
+        #expect(note.taskLines.count == 1)
+    }
+}
+
 @Test func percentMarkersInsideTheCommentAreNothing() {
     // The `%%` neither opens a hidden comment nor is left unclosed.
     let text = "<!-- a %% b\n-->\n# H\n"
