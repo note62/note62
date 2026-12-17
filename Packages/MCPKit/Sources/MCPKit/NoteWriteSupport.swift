@@ -194,6 +194,13 @@ public struct NoteWriteConfiguration: Sendable {
     /// Told after `move_note` moved files and rewrote links, with what was done and the path before and after: the
     /// index keeps the identity (the id) of the tasks that were rewritten (`- [ ] [[Old]]` became `[[New]]`).
     public var moved: (@Sendable (LinkChangeReceipt, String, String) async -> Void)?
+    /// Called before a tool moves or deletes a note, with its path, so that a host that has the note open in an editor
+    /// can save what is typed in it first (an editor that is left behind would write the note back to the old place).
+    public var settle: (@Sendable ([String]) async -> Void)?
+    /// Called before `move_note` makes its plan: a host saves what is typed in every window of the vault (the plan reads
+    /// the files, and the notes that use an attachment decide whether it goes with the moved note). `false`: something
+    /// could not be saved, the move is refused.
+    public var settleVault: (@Sendable () async -> Bool)?
     /// Told about what goes wrong that the caller cannot be told (a failed log of an already made change).
     public var log: @Sendable (String) -> Void = { _ in }
 

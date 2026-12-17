@@ -28760,6 +28760,38 @@
           }
         }
       }
+    },
+    "Lets agents such as Claude Desktop and Claude Code work with your notes through MCP. The server runs only on this Mac (127.0.0.1) and every request needs the token. With \"Agent may write through MCP\" on, agents can also create, change, move and delete notes (deleted items go to the trash, every change keeps the earlier text in the version history); off, they only read. Locked notes and folders excluded from agents are never returned or changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenti jako Claude Desktop a Claude Code s vašimi poznámkami přes MCP pracují. Server běží jen na tomto Macu (127.0.0.1) a každý požadavek potřebuje token. Když je zapnuto „Agent smí zapisovat přes MCP“, agenti poznámky také vytvářejí, upravují, přesouvají a mažou (smazané položky jdou do koše, každá změna zachová dřívější text v historii verzí); vypnuto, jen čtou. Zamčené poznámky a složky vyloučené z agentů se nikdy nevracejí ani nemění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lets agents such as Claude Desktop and Claude Code work with your notes through MCP. The server runs only on this Mac (127.0.0.1) and every request needs the token. With \"Agent may write through MCP\" on, agents can also create, change, move and delete notes (deleted items go to the trash, every change keeps the earlier text in the version history); off, they only read. Locked notes and folders excluded from agents are never returned or changed."
+          }
+        }
+      }
+    },
+    "Agent may write through MCP": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent smí zapisovat přes MCP"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent may write through MCP"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

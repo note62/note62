@@ -6,7 +6,10 @@ import SwiftUI
 /// The switch, the address, the configuration for the clients and the token of the MCP server. The logic is in
 /// `McpServerModel` and MCPKit; this only shows it.
 struct McpSettingsSection: View {
+    /// The vault whose agent settings the switch for writing belongs to; `nil` for the settings of the device.
+    let vaultID: UUID?
     @Environment(McpServerModel.self) private var mcp
+    @Environment(AgentSettingsModel.self) private var agentSettings
     @State private var client = MCPServerDescription.Client.claudeCode
     @State private var showsToken = McpSettingsSection.startsWithTokenShown
     @State private var copied = false
@@ -33,6 +36,11 @@ struct McpSettingsSection: View {
             if mcp.isEnabled {
                 portRow
             }
+            Toggle(
+                "Agent may write through MCP",
+                isOn: Binding(
+                    get: { agentSettings.settings(for: vaultID).allowsMCPWrites },
+                    set: { agentSettings.setMCPWrites($0, for: vaultID) }))
             if case .running(let port) = mcp.state {
                 LabeledContent("Address") {
                     Text(verbatim: "127.0.0.1:\(port)").monospaced().textSelection(.enabled)
@@ -50,9 +58,11 @@ struct McpSettingsSection: View {
         } footer: {
             Text(
                 """
-                Lets agents such as Claude Desktop and Claude Code read your notes through MCP. \
+                Lets agents such as Claude Desktop and Claude Code work with your notes through MCP. \
                 The server runs only on this Mac (127.0.0.1) and every request needs the token. \
-                It only reads: locked notes and folders excluded from agents are never returned.
+                With "Agent may write through MCP" on, agents can also create, change, move and delete notes (deleted \
+                items go to the trash, every change keeps the earlier text in the version history); off, they only \
+                read. Locked notes and folders excluded from agents are never returned or changed.
                 """)
         }
         if case .running = mcp.state {

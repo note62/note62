@@ -109,21 +109,42 @@ public final class LocalMCPServer: @unchecked Sendable {
     }
 
     /// The vault the tools work on, or `nil` when none is open (requests get "no vault is open"). The index is
-    /// the one the app keeps current, so the answers follow the notes without a copy of their own.
-    public func setVault(_ configuration: NoteToolsConfiguration?) {
-        endpoint.setServerFactory(configuration.map(factory(for:)))
+    /// the one the app keeps current, so the answers follow the notes without a copy of their own. With `writes`
+    /// (made for the same vault) the server also offers the tools that change notes; without it, it only reads.
+    public func setVault(_ configuration: NoteToolsConfiguration?, writes: NoteWriteConfiguration? = nil) {
+        endpoint.setServerFactory(configuration.map { factory(for: $0, writes: writes, actor: Self.sharedActor) })
     }
 
-    /// Binds the scoped `token` to a vault: a client that sends it reaches this vault only, whatever ``setVault(_:)``
-    /// serves meanwhile (an agent started for one vault must not read another). `nil` revokes the token.
-    public func setScopedVault(token: String, _ configuration: NoteToolsConfiguration?) {
-        endpoint.setScope(token: token, factory: configuration.map(factory(for:)))
+    /// Binds the scoped `token` to a vault: a client that sends it reaches this vault only, whatever
+    /// ``setVault(_:writes:)`` serves meanwhile (an agent started for one vault must not read another). `nil`
+    /// revokes the token.
+    public func setScopedVault(
+        token: String, _ configuration: NoteToolsConfiguration?, writes: NoteWriteConfiguration? = nil
+    ) {
+        endpoint.setScope(
+            token: token, factory: configuration.map { factory(for: $0, writes: writes, actor: Self.agentActor) })
     }
 
-    private func factory(for configuration: NoteToolsConfiguration) -> MCPHTTPEndpoint.ServerFactory {
-        let tools = readOnlyNoteTools(configuration)
+    /// The names the audit log shows for the writes of a client of the shared token and of an agent of the app.
+    static let sharedActor = WriteActor(name: "mcp-client")
+    static let agentActor = WriteActor(name: "app-agent")
+
+    private func factory(
+        for configuration: NoteToolsConfiguration, writes: NoteWriteConfiguration?, actor: WriteActor
+    ) -> MCPHTTPEndpoint.ServerFactory {
+        let access = NoteAccess(configuration: configuration)
+        let tools =
+            readOnlyNoteTools(configuration) + [vaultInstructionsTool(configuration)]
+            + (writes.map { noteWriteTools($0, actor: actor) } ?? [])
+        let writable = writes != nil
         let log = log
-        return { MCPServer(info: Self.info, instructions: noteToolsInstructions, tools: tools, log: log) }
+        // The rules of the vault are read when a client connects, so a changed file reaches the next client.
+        return {
+            let rules = VaultInstructions.load(access: access, limit: VaultInstructions.maxServerCharacters)
+            return MCPServer(
+                info: Self.info, instructions: VaultInstructions.serverInstructions(writable: writable, rules: rules),
+                tools: tools, log: log)
+        }
     }
 
     /// How a client reaches the server with a scoped token; `nil` while it is not running.

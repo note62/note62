@@ -384,15 +384,11 @@ private func moveNoteTool(_ writer: NoteWriter) -> MCPTool {
 }
 
 extension NoteWriter {
-    func move(from: String, to: String, updateLinks: Bool) async throws -> WriteDone {
-        try policy.existing(from)
-        try policy.allowed(to)
-        if from == to { throw ToolError("'from' and 'to' are the same.") }
-        // Anything at the new path, under any spelling of its names, is in the way. The note itself is not (a change
-        // of letter case only is a rename of the same file on a case-insensitive volume).
-        if try policy.entries(like: to).contains(where: { $0 != from }) {
-            throw ToolError("Something already exists at the new path.")
-        }
+    /// The plan of a move: made from the index (brought up to date first), cut to what an agent may write to.
+    private func movePlan(
+        from: String, to: String, updateLinks: Bool
+    ) async throws -> (plan: LinkChangePlan, skipped: Bool) {
+        try await requireEverythingSaved()
         let notes = configuration.notes
         // Links to the note are found through the index: bring it up to date, the plan is made from it.
         _ = try await VaultIndexer(vault: notes.vault, index: notes.index).sync()
@@ -415,6 +411,40 @@ extension NoteWriter {
             return allowed
         }
         try limit(&plan, updateLinks: updateLinks)
+        return (plan, skipped)
+    }
+
+    /// The attachments that go along with a moved note (a diagram source may be open in an editor) are saved first as
+    /// well. What the editors hold then decides which attachments may go (an include typed in a diagram keeps it in
+    /// place), so the plan is made again from what is saved.
+    private func settledMovePlan(
+        from: String, to: String, updateLinks: Bool
+    ) async throws -> (plan: LinkChangePlan, skipped: Bool) {
+        var result = try await movePlan(from: from, to: to, updateLinks: updateLinks)
+        var settled: Set<String> = []
+        for _ in 0..<2 {
+            let attachments = result.plan.moves.map(\.from).filter { $0 != from && !settled.contains($0) }
+            if attachments.isEmpty { break }
+            await configuration.settle?(attachments)
+            settled.formUnion(attachments)
+            result = try await movePlan(from: from, to: to, updateLinks: updateLinks)
+        }
+        return result
+    }
+
+    func move(from: String, to: String, updateLinks: Bool) async throws -> WriteDone {
+        try policy.existing(from)
+        try policy.allowed(to)
+        if from == to { throw ToolError("'from' and 'to' are the same.") }
+        await configuration.settle?([from])
+        // Anything at the new path, under any spelling of its names, is in the way. The note itself is not (a change
+        // of letter case only is a rename of the same file on a case-insensitive volume).
+        if try policy.entries(like: to).contains(where: { $0 != from }) {
+            throw ToolError("Something already exists at the new path.")
+        }
+        let (plan, skipped) = try await settledMovePlan(from: from, to: to, updateLinks: updateLinks)
+        let notes = configuration.notes
+        let refactor = LinkRefactor(vault: notes.vault, index: notes.index)
         let links = plan.rewrittenLinkCount
         let moved = plan.moves.count - 1
         var summary = "moved a note"

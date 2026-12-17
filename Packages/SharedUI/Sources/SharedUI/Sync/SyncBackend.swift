@@ -409,9 +409,9 @@ public struct LiveSyncBackend: SyncBackend {
         var options = SyncOptions(deviceName: deviceName)
         options.allowMassRemoteDeletion = allowMassDeletion
         options.allowMassLocalDeletion = allowMassDeletion
-        let history = StoredVersionHistory(
-            storage: FileVersionHistoryStorage(
-                directory: VaultSupportFolders.history(applicationSupport: applicationSupport, vaultID: vault.id)),
+        // The same instance as the write tools of the MCP server use (`SharedVersionHistories`).
+        let history = SharedVersionHistories.history(
+            directory: VaultSupportFolders.history(applicationSupport: applicationSupport, vaultID: vault.id),
             deviceName: deviceName)
         return SyncEngine(
             local: VaultLocalStore(vault: vault, syncsLockJournal: true),
