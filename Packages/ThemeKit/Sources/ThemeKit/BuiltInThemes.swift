@@ -17,7 +17,8 @@ extension Theme {
     /// For accessibility: black and white with strong colors (AAA contrast for text).
     public static let highContrast: Theme = builtIn(BuiltInThemeSources.highContrast)
 
-    /// Modern (id `studio`): deep navy background, white headings, light blue links and tags without a chip.
+    /// Modern (id `studio`): a gray frame around a prominent page, white headings, light blue links and tags without a
+    /// chip, a blue status bar.
     public static let studio: Theme = builtIn(BuiltInThemeSources.studio)
 
     /// The built-in themes: Výchozí (Default), Papír, Vysoký kontrast, Moderní (Modern).
@@ -288,18 +289,19 @@ enum BuiltInThemeSources {
           "appearances": ["light", "dark"],
           "tokens": {
             "light": {
-              "accent": "#2452B8",
-              "background": "#F5F7FB",
-              "chrome": "#E9EEF6",
-              "text": "#141C2E",
-              "textMuted": "#55627A",
+              "accent": "#2F5DA8",
+              "background": "#FFFFFF",
+              "chrome": "#E4E4E4",
+              "text": "#2D2D2D",
+              "textMuted": "#5E5E5E",
               "heading": "text",
-              "border": "#D3DBE8",
+              "border": "#D0D0D0",
               "tag": { "fg": "accent", "bg": { "alpha": ["accent", 0] } },
               "date": { "fg": "#1D4496", "bg": { "alpha": ["accent", 0.12] } },
               "highlight": { "bg": "#FFE9A6", "fg": "#4A3600" },
+              "gutter": { "fg": "#A5A5A5" },
               "syntax": {
-                "marker": "textMuted",
+                "marker": "#A5A5A5",
                 "strikethrough": "textMuted",
                 "frontmatter": "textMuted",
                 "link": "accent",
@@ -311,24 +313,35 @@ enum BuiltInThemeSources {
                 "operator": "#A8430A",
                 "string": "#1B6B3A",
                 "number": "#0B6280"
-              }
+              },
+              "rail": { "icon": "#828282", "iconActive": "text", "activeBg": "#D8D8D8" },
+              "tree": {
+                "dimFolder": "#ACACAC",
+                "icon": "#828282",
+                "selection": { "bg": "#D1D7E3", "fg": "#2A55A0" }
+              },
+              "hover": { "bg": "#D8D8D8" },
+              "noteBar": { "fg": "#6F6F6F", "icon": "#828282" },
+              "inspector": { "bg": "chrome", "tabIcon": "#828282" },
+              "statusBar": { "bg": "#D6E4F7", "fg": "#1F3A63", "border": { "mix": ["#D6E4F7", "#000000", 0.1] } }
             },
             "dark": {
-              "accent": "#7AA7FF",
-              "background": "#0F1626",
-              "chrome": "#131C30",
-              "text": "#E6ECF8",
-              "textMuted": "#93A1B8",
+              "accent": "#81A9E2",
+              "background": "#252525",
+              "chrome": "#3E3E3E",
+              "text": "#E1E1E1",
+              "textMuted": "#AAAAAA",
               "heading": "#FFFFFF",
-              "border": "#243049",
+              "border": "#505050",
               "tag": { "fg": "#8FB4FF", "bg": { "alpha": ["accent", 0] } },
               "date": { "fg": "#8FB4FF", "bg": { "alpha": ["accent", 0.2] } },
               "highlight": { "bg": "#4A3F10", "fg": "#FFE9A6" },
+              "gutter": { "fg": "#797979" },
               "syntax": {
-                "marker": "textMuted",
+                "marker": "#797979",
                 "strikethrough": "textMuted",
                 "frontmatter": "textMuted",
-                "link": "#8FB4FF",
+                "link": "#81A9E2",
                 "code": "#FF9D8A",
                 "math": "#C8B0FF",
                 "frontmatterKey": "#8FB4FF",
@@ -337,7 +350,17 @@ enum BuiltInThemeSources {
                 "operator": "#FFB070",
                 "string": "#8EE0A0",
                 "number": "#8FD0FF"
-              }
+              },
+              "rail": { "icon": "#AFAFAF", "iconActive": "text", "activeBg": "#4E4E4E" },
+              "tree": {
+                "dimFolder": "#7D7D7D",
+                "icon": "#AFAFAF",
+                "selection": { "bg": "#434D5F", "fg": "#A6C4F2" }
+              },
+              "hover": { "bg": "#4E4E4E" },
+              "noteBar": { "fg": "#C0C0C0", "icon": "#AFAFAF" },
+              "inspector": { "bg": "chrome", "tabIcon": "#AFAFAF" },
+              "statusBar": { "bg": "#1F3A63", "fg": "#DCE6F5", "border": { "mix": ["#1F3A63", "#000000", 0.2] } }
             }
           }
         }

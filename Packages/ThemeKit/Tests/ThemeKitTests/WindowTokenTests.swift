@@ -248,6 +248,46 @@ func aThemeWithoutWindowTokensKeepsTheLookOfTheWindowBeforeThem(id: String, appe
     }
 }
 
+@Test(arguments: Appearance.allCases)
+func theModernThemeHasAGrayFrameABrightPageAndABlueStatusBar(appearance: Appearance) throws {
+    let colors = try #require(Theme.studio.resolved(appearance))
+    let dark = appearance == .dark
+    // The values read from the screenshots of the owner (issue #641).
+    #expect(colors[.chrome].hex == (dark ? "#3E3E3E" : "#E4E4E4"))
+    #expect(colors[.background].hex == (dark ? "#252525" : "#FFFFFF"))
+    #expect(colors[.text].hex == (dark ? "#E1E1E1" : "#2D2D2D"))
+    #expect(colors[.hoverBG].hex == (dark ? "#4E4E4E" : "#D8D8D8"))
+    #expect(colors[.railActiveBG].hex == colors[.hoverBG].hex)
+    #expect(colors[.treeSelectionBG].hex == (dark ? "#434D5F" : "#D1D7E3"))
+    #expect(colors[.treeDimFolder].hex == (dark ? "#7D7D7D" : "#ACACAC"))
+    #expect(colors[.statusBarBG].hex == (dark ? "#1F3A63" : "#D6E4F7"))
+    #expect(colors[.statusBarFG].hex == (dark ? "#DCE6F5" : "#1F3A63"))
+    // The frame is one gray: the rail, the sidebar, the tabs and the panel on the right; the page is the card.
+    for token in [ColorToken.railBG, .sidebarBG, .tabBarBG, .inspectorBG] { #expect(colors[token] == colors[.chrome]) }
+    for token in [ColorToken.tabActiveBG, .noteBarBG, .agentComposerBG] {
+        #expect(colors[token] == colors[.background])
+    }
+}
+
+@Test(arguments: Appearance.allCases)
+func theModernThemeKeepsTheContrastOfTheStatusBarAndTheCard(appearance: Appearance) throws {
+    let colors = try #require(Theme.studio.resolved(appearance))
+    for pair in [
+        ContrastPair(.statusBarFG, on: .statusBarBG), ContrastPair(.statusBarIcon, on: .statusBarBG),
+        ContrastPair(.text, on: .background), ContrastPair(.noteBarFG, on: .noteBarBG),
+    ] {
+        #expect(colors.contrast(of: pair).passes, "\(appearance) \(pair.foreground.rawValue)")
+    }
+}
+
+@Test(arguments: Appearance.allCases)
+func theBadgesOnTheModernStatusBarAreReadable(appearance: Appearance) throws {
+    // The indexing badge and the syncing button on the bar: its text at 12 % over its background (ThemePalette).
+    let colors = try #require(Theme.studio.resolved(appearance))
+    let chip = colors[.statusBarFG].withAlpha(0.12).composited(over: colors[.statusBarBG])
+    #expect(Contrast.ratio(colors[.statusBarFG], chip) >= Contrast.aaNormalText, "\(appearance)")
+}
+
 @Test func aLowContrastWindowPairIsReported() throws {
     let result = try theme(light: ##""statusBar": {"bg": "#FFFFFF", "fg": "#EEEEEE"}"##)
     let colors = try #require(result.resolved(.light))
