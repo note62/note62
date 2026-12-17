@@ -109,9 +109,26 @@ public enum ACPPromptBlock: Sendable, Equatable {
     /// An image (`ImageContent`): base64 data and the MIME type. Only for an agent that announced
     /// `promptCapabilities.image`.
     case image(data: Data, mimeType: String)
+    /// A file with its content (`EmbeddedResource`): a text resource, or a blob (base64) for anything else. The `uri`
+    /// names it (`attachment:///name`), it is not a path. Only for an agent that announced
+    /// `promptCapabilities.embeddedContext`.
+    case resourceText(uri: String, mimeType: String, text: String)
+    case resourceBlob(uri: String, mimeType: String, data: Data)
 
     var json: JSONValue {
         switch self {
+        case .resourceText(let uri, let mimeType, let text):
+            return .object([
+                "type": "resource",
+                "resource": .object(["uri": .string(uri), "mimeType": .string(mimeType), "text": .string(text)]),
+            ])
+        case .resourceBlob(let uri, let mimeType, let data):
+            return .object([
+                "type": "resource",
+                "resource": .object([
+                    "uri": .string(uri), "mimeType": .string(mimeType), "blob": .string(data.base64EncodedString()),
+                ]),
+            ])
         case .text(let text):
             return .object(["type": "text", "text": .string(text)])
         case .resourceLink(let uri, let name, let mimeType):

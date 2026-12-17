@@ -81,6 +81,18 @@ import Testing
         #expect(!env.exists("Projects/Kolo/Servis 2027.md"))
     }
 
+    @Test func aDeleteWaitsWhenTheHostCannotSaveWhatIsTypedInAnyWindow() async throws {
+        let env = try await WriteEnv(configure: { $0.settleVault = { false } })
+        let note = await env.call("delete_note", ["path": .string(Self.servis)])
+        #expect(note.isError && note.text.contains("cannot be saved"), "\(note.text)")
+        #expect(env.exists(Self.servis))
+        let unused = "attachments/Nepouzita-2026-10-01-0800.png"
+        let file = await env.call("delete_file", ["path": .string(unused)])
+        #expect(file.isError && file.text.contains("cannot be saved"), "\(file.text)")
+        #expect(env.exists(unused))
+        #expect(try env.env.vault.listTrash().isEmpty)
+    }
+
     @Test func aMoveGoesOnWhenTheHostSavedEverything() async throws {
         let env = try await WriteEnv(configure: { $0.settleVault = { true } })
         let result = await env.call("move_note", ["from": .string(Self.servis), "to": "Projects/Kolo/Servis 2027.md"])

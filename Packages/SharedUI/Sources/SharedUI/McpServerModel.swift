@@ -252,6 +252,14 @@ public final class McpServerModel {
             if isForeground || attached == nil || attached?.owner == id {
                 attached = (id, WeakSession(value: session))
             }
+            // The versions an agent kept stay protected when a note is locked, whether or not the server runs or
+            // writes now (the server may have been switched off after it wrote).
+            if let support = supportDirectory {
+                followLocks(
+                    of: session,
+                    history: AgentVaultHistory(
+                        directory: VaultSupportFolders.history(applicationSupport: support, vaultID: session.vault.id)))
+            }
         } else if attached?.owner == id {
             attached = nil
         }

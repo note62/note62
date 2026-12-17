@@ -1,0 +1,39 @@
+import AppKit
+import SharedUI
+import SwiftUI
+import TasksKit
+
+/// The badge on the Dock icon: the number of tasks due today or overdue in the open vault (docs/07). With several
+/// windows the badge follows the vault of the window the user was in last (`ActiveSync.session`); without an open
+/// vault, or with nothing due, it is cleared. The session keeps its counts fresh itself (index changes, midnight,
+/// wake from sleep, a new time zone), so the badge only follows them.
+@MainActor
+enum DockBadgeController {
+    static func update(session: VaultSession?) {
+        let count = session.map { $0.taskCounts.today + $0.taskCounts.overdue } ?? 0
+        let label = TaskDockBadge.label(forCount: count)
+        if NSApp.dockTile.badgeLabel != label { NSApp.dockTile.badgeLabel = label }
+    }
+}
+
+/// Keeps the Dock badge in step with the active vault of the app.
+struct DockBadgeModifier: ViewModifier {
+    let activeSync: ActiveSync
+    /// The session of the window this modifier is on: when the window goes away, the badge it showed goes with it.
+    let session: VaultSession?
+
+    func body(content: Content) -> some View {
+        content
+            .onDisappear {
+                // A closed window shuts its session down, so its counts no longer change; another window that is
+                // brought to the front takes the badge over (`ActiveSync`).
+                if let session, activeSync.session === session { DockBadgeController.update(session: nil) }
+            }
+            .onChange(of: activeSync.session?.taskCounts, initial: true) {
+                DockBadgeController.update(session: activeSync.session)
+            }
+            .onChange(of: activeSync.session.map(ObjectIdentifier.init)) {
+                DockBadgeController.update(session: activeSync.session)
+            }
+    }
+}

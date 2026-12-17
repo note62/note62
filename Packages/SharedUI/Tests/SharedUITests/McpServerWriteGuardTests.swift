@@ -180,6 +180,32 @@ private typealias JSONValue = MCPKit.JSONValue
         session.stop()
     }
 
+    @Test func theProtectionOfKeptVersionsDoesNotDependOnTheServerRunning() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n\nText\n")
+        let support = try TempFolder()
+        let session = try await makeIndexedSession(folder)
+        let directory = VaultSupportFolders.history(applicationSupport: support.url, vaultID: session.vault.id)
+        // A version an agent kept in an earlier run of the app.
+        let agent = AgentVaultHistory(directory: directory)
+        _ = try await agent.preserve(
+            path: "A.md", data: Data("# A\n\nStarý text\n".utf8), tool: "edit_note", protecting: [])
+        let history = SharedVersionHistories.history(directory: directory, deviceName: "test")
+        #expect(try await history.versions(of: "A.md").count == 1)
+
+        // The server is off (and so are the writes), the window only shows the vault.
+        let model = try makeModel(support: support)
+        model.attach(session: session, owner: NSObject())
+        for observer in session.observers.protection.values { observer(["A.md"]) }
+        var gone = false
+        for _ in 0..<100 where !gone {
+            gone = (try? await history.versions(of: "A.md").isEmpty) ?? false
+            if !gone { try await Task.sleep(for: .milliseconds(50)) }
+        }
+        #expect(gone)
+        session.stop()
+    }
+
     @Test func versionsOfARenamedNoteAreForgottenWhenSomethingIsLockedButThoseOfATrashedNoteStay() async throws {
         let support = try TempFolder()
         let folder = try TempFolder()

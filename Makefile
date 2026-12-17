@@ -10,7 +10,7 @@ DERIVED_DIRECT := .build/xcode-direct
 # Bez podpisu, aby šlo sestavit i bez vývojářského účtu; pro podepsaný build přepište SIGNING=
 SIGNING  ?= CODE_SIGNING_ALLOWED=NO
 
-.PHONY: libgit2 generate build-macos build-macos-direct build-ios test test-scripts release-direct clean
+.PHONY: libgit2 generate build-macos build-macos-direct build-ios check-app-icon test test-scripts release-direct clean
 
 # Static libgit2 (offline-only) for GitKit, built from a pinned release; skipped when it is current (docs/11-distribuce.md).
 libgit2:
@@ -26,6 +26,11 @@ build-macos: libgit2
 build-macos-direct: libgit2
 	xcodebuild -project Note62.xcodeproj -scheme Note62-macOS-Direct -destination 'platform=macOS' \
 		-derivedDataPath $(DERIVED_DIRECT) $(SIGNING) build
+
+# Verifies that the built app has the appearance-aware icon (light and dark variant) in Assets.car (#695).
+# make check-app-icon [APP=path/to/Note62.app]; the default is the Debug build of build-macos.
+check-app-icon:
+	@scripts/check-app-icon.sh $(APP)
 
 build-ios: libgit2
 	xcodebuild -project Note62.xcodeproj -scheme Note62-iOS -destination 'generic/platform=iOS Simulator' \

@@ -57,6 +57,8 @@ extension AgentNoteAccess {
         let file = url.standardizedFileURL.resolvingSymlinksInPath().path
         guard file.hasPrefix(root + "/") else { return true }
         let relative = String(file.dropFirst(root.count + 1))
-        return !isHidden(relative) && !isPresent(relative + Vault.lockedSuffix)
+        // The plaintext file has to be there and carry no locked payload now: a file overwritten in place with the locked
+        // format after it was attached must not be sent from the bytes read before.
+        return !isHidden(relative) && isPlainNote(relative)
     }
 }

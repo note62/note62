@@ -33,6 +33,58 @@
         }
       }
     },
+    "%lld changes": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld změna"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld změny"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld změny"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld změn"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld change"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld changes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld files over the size limit were left out. They are only at the old place: do not delete the old data before you have saved them.": {
       "localizations": {
         "cs": {
@@ -501,6 +553,38 @@
         }
       }
     },
+    "Allow": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Povolit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow"
+          }
+        }
+      }
+    },
+    "Allow Git Access…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Povolit přístup ke Gitu…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Git Access…"
+          }
+        }
+      }
+    },
     "Application": {
       "localizations": {
         "cs": {
@@ -565,6 +649,22 @@
         }
       }
     },
+    "Branch %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Větev %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch %@"
+          }
+        }
+      }
+    },
     "Bringing the synchronization up to date and checking the new place…": {
       "localizations": {
         "cs": {
@@ -613,6 +713,22 @@
         }
       }
     },
+    "Choose the folder of the Git repository that holds this vault. Note62 only reads it and never changes it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyberte složku Git repozitáře, ve kterém je tento vault. Note62 ji jen čte a nikdy nemění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the folder of the Git repository that holds this vault. Note62 only reads it and never changes it."
+          }
+        }
+      }
+    },
     "Confirm that you understand the data become readable on the new place.": {
       "localizations": {
         "cs": {
@@ -625,6 +741,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Confirm that you understand the data become readable on the new place."
+          }
+        }
+      }
+    },
+    "Conflict in Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konflikt v Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflict in Git"
           }
         }
       }
@@ -689,6 +821,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Custom order"
+          }
+        }
+      }
+    },
+    "Deleted in Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazáno v Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted in Git"
+          }
+        }
+      }
+    },
+    "Detached HEAD at %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odpojený HEAD na %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detached HEAD at %@"
           }
         }
       }
@@ -917,6 +1081,22 @@
         }
       }
     },
+    "Go to First": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přejít na první"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to First"
+          }
+        }
+      }
+    },
     "Go to Link in Note": {
       "localizations": {
         "cs": {
@@ -1109,6 +1289,38 @@
         }
       }
     },
+    "Modified in Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změněno v Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modified in Git"
+          }
+        }
+      }
+    },
+    "Modified: %lld, new: %lld, deleted: %lld, conflicts: %lld": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změněno: %lld, nových: %lld, smazaných: %lld, konfliktů: %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modified: %lld, new: %lld, deleted: %lld, conflicts: %lld"
+          }
+        }
+      }
+    },
     "Move %lld items": {
       "localizations": {
         "cs": {
@@ -1281,6 +1493,22 @@
         }
       }
     },
+    "New in Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nové v Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New in Git"
+          }
+        }
+      }
+    },
     "No attachments": {
       "localizations": {
         "cs": {
@@ -1293,6 +1521,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "No attachments"
+          }
+        }
+      }
+    },
+    "No changes in Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné změny v Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No changes in Git"
           }
         }
       }
@@ -1357,6 +1601,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not moved:"
+          }
+        }
+      }
+    },
+    "Note62 needs your permission to read the Git repository above this vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 potřebuje vaše svolení číst Git repozitář nad tímto vaultem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 needs your permission to read the Git repository above this vault."
           }
         }
       }
@@ -1853,6 +2113,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Switching to the new place…"
+          }
+        }
+      }
+    },
+    "Synchronization in Note62 and Git can change the same files, so check what changed before you commit or pull. The .git folder is not synchronized.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace v Note62 i Git mohou měnit stejné soubory, takže před commitem nebo pullem zkontrolujte, co se změnilo. Složka .git se nesynchronizuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronization in Note62 and Git can change the same files, so check what changed before you commit or pull. The .git folder is not synchronized."
           }
         }
       }
@@ -2429,6 +2705,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The new place must be another folder, not the old one and not inside or around it."
+          }
+        }
+      }
+    },
+    "The note contains an unresolved conflict from Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka obsahuje nevyřešený konflikt z Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note contains an unresolved conflict from Git"
           }
         }
       }
@@ -10853,6 +11145,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Last Synchronized Version"
+          }
+        }
+      }
+    },
+    "Lets agents such as Claude Desktop and Claude Code read your notes through MCP. The server runs only on this Mac (127.0.0.1) and every request needs the token. It only reads: locked notes and folders excluded from agents are never returned.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenti jako Claude Desktop a Claude Code si přes MCP přečtou vaše poznámky. Server běží jen na tomto Macu (127.0.0.1) a každý požadavek potřebuje token. Jen čte: zamčené poznámky a složky vyloučené z agentů nikdy nevrací."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lets agents such as Claude Desktop and Claude Code read your notes through MCP. The server runs only on this Mac (127.0.0.1) and every request needs the token. It only reads: locked notes and folders excluded from agents are never returned."
           }
         }
       }
@@ -20605,6 +20913,22 @@
         }
       }
     },
+    "This vault is in a Git repository": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault leží v repozitáři Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault is in a Git repository"
+          }
+        }
+      }
+    },
     "This vault was created by a newer version of Note62. Update the app to open it.": {
       "localizations": {
         "cs": {
@@ -27905,6 +28229,214 @@
           "stringUnit": {
             "state": "translated",
             "value": "Use Default"
+          }
+        }
+      }
+    },
+    "%@ is a folder. Only files can be attached.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ je složka. Přiložit jde jen soubor."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is a folder. Only files can be attached."
+          }
+        }
+      }
+    },
+    "The file %@ could not be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor %@ se nepodařilo přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file %@ could not be read."
+          }
+        }
+      }
+    },
+    "A message can hold up to %lld images and %lld files.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zpráva může obsahovat nejvýše %lld obrázků a %lld souborů."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A message can hold up to %lld images and %lld files."
+          }
+        }
+      }
+    },
+    "The file %@ is too large to attach.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor %@ je na přiložení příliš velký."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file %@ is too large to attach."
+          }
+        }
+      }
+    },
+    "The attachments are too large together.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohy jsou dohromady příliš velké."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachments are too large together."
+          }
+        }
+      }
+    },
+    "The file %@ is protected or hidden from agents and is never sent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor %@ je chráněný nebo skrytý před agenty a nikdy se neodešle."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file %@ is protected or hidden from agents and is never sent."
+          }
+        }
+      }
+    },
+    "This agent does not accept PDF files (%@). Choose an agent that does.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento agent nepřijímá soubory PDF (%@). Vyberte agenta, který je přijímá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent does not accept PDF files (%@). Choose an agent that does."
+          }
+        }
+      }
+    },
+    "This agent cannot take the file %@. Text files, images and PDF files can be attached; other types only to an agent that reads files itself.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento agent soubor %@ nepřijme. Přiložit jde textový soubor, obrázek a PDF; jiné typy jen agentovi, který si soubory čte sám."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent cannot take the file %@. Text files, images and PDF files can be attached; other types only to an agent that reads files itself."
+          }
+        }
+      }
+    },
+    "Choose files to attach to the message": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyberte soubory, které se přiloží ke zprávě"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose files to attach to the message"
+          }
+        }
+      }
+    },
+    "Remove the file": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat soubor"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the file"
+          }
+        }
+      }
+    },
+    "Attach a file…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přiložit soubor…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attach a file…"
+          }
+        }
+      }
+    },
+    "Unavailable attachment": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nedostupná příloha"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable attachment"
+          }
+        }
+      }
+    },
+    "%@ · %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@"
           }
         }
       }

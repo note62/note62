@@ -200,6 +200,8 @@ public final class VaultSession {
     let recentsStore: (any NoteRecentsStore)?
     /// When the trash was emptied last; without it the trash is never emptied by the session (tests, tools).
     let trashSweepStore: (any TrashSweepStore)?
+    /// The notice about Git and synchronization (docs/06); it never appears without a store.
+    public let gitSyncNotice: GitSyncNotice
     @ObservationIgnored private var watcher: (any VaultWatcher)?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
     @ObservationIgnored let savedViewsWatch = SavedViewsWatch()
@@ -274,7 +276,8 @@ public final class VaultSession {
         vault: Vault, scope: SecurityScope? = nil, watcherBackend: VaultWatchBackend = .automatic,
         autosaveDelay: Duration = .seconds(1), indexLocation: IndexLocation = .none,
         recentsStore: (any NoteRecentsStore)? = nil, workspaceStore: (any WorkspaceStore)? = nil,
-        trashSweepStore: (any TrashSweepStore)? = nil, lockServices: LockServices = LockServices(),
+        trashSweepStore: (any TrashSweepStore)? = nil, gitSyncNoticeStore: (any GitSyncNoticeStore)? = nil,
+        lockServices: LockServices = LockServices(),
         sync: SyncServices? = nil,
         dayNotifications: NotificationCenter = .default
     ) {
@@ -289,6 +292,7 @@ public final class VaultSession {
         self.indexLocation = indexLocation
         self.recentsStore = recentsStore
         self.trashSweepStore = trashSweepStore
+        self.gitSyncNotice = GitSyncNotice(vault: vault.id, root: vault.rootURL, store: gitSyncNoticeStore)
         self.recentPaths = recentsStore?.load(vault: vault.id) ?? []
         self.root = .emptyRoot(name: vault.name)
         locks.willLock = { [weak self] in self?.mayLockNotes() ?? true }
@@ -343,7 +347,8 @@ public final class VaultSession {
         sync?.attach()
         if let stream {
             watchTask = Task { [weak self] in
-                for await batch in stream {
+                // A burst from outside (`git pull`, `checkout`, `rebase`) arrives as one batch, not as hundreds.
+                for await batch in stream.settled() {
                     guard let self else { return }
                     await self.handle(batch)
                 }

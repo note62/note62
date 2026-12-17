@@ -384,6 +384,63 @@ private final class JumpBuffer: EditorBuffer {
         #expect(other.carets.isEmpty)
     }
 
+    // The position the parser of the preview gave (#657): a straight jump, the word only without it.
+
+    @Test func aPositionGoesStraightToTheColumn() {
+        let source = "para text\n- item *em*\n> quote\n> [!note] Title\n> body\n| a | b |\n" as NSString
+        // paragraph; list (the prefix `- ` counted); quote; callout body; table cell
+        #expect(SourceJump.offset(line: 0, column: 5, in: source) == 5)
+        #expect(SourceJump.offset(line: 1, column: 3, in: source) == 13)
+        #expect(SourceJump.offset(line: 1, column: 8, in: source) == 18)
+        #expect(SourceJump.offset(line: 2, column: 2, in: source) == 24)
+        #expect(SourceJump.offset(line: 4, column: 2, in: source) == 48)
+        #expect(SourceJump.offset(line: 5, column: 6, in: source) == 59)
+    }
+
+    @Test func aPositionAfterAnEscapeAndAnEntityIsNotShifted() {
+        // the word search drops these; the column counts them as written
+        let source = "a \\* b &amp; c\n" as NSString
+        #expect(SourceJump.offset(line: 0, column: 5, in: source) == 5)  // at `b`, after the escape
+        #expect(SourceJump.offset(line: 0, column: 12, in: source) == 12)  // after `&amp;`
+        #expect(source.substring(from: 12).hasPrefix(" c"))
+    }
+
+    @Test func aGeneratedElementJumpsToTheStartOfItsToken() {
+        // `[[note|]]` shows the name of the note; the page gives the start of the token
+        let source = "see [[note]] here\n" as NSString
+        #expect(SourceJump.offset(line: 0, column: 4, in: source) == 4)
+    }
+
+    @Test func aPositionCountsUTF16Units() {
+        let source = "😀 text\n" as NSString
+        #expect(SourceJump.offset(line: 0, column: 3, in: source) == 3)
+    }
+
+    @Test func theEndOfALineIsAPlaceButNotItsLineBreak() {
+        let source = "ab\ncd" as NSString
+        #expect(SourceJump.offset(line: 0, column: 2, in: source) == 2)
+        #expect(SourceJump.offset(line: 0, column: 3, in: source) == nil)
+        #expect(SourceJump.offset(line: 1, column: 2, in: source) == 5)
+        #expect(SourceJump.offset(line: 2, column: 0, in: source) == nil)
+        #expect(SourceJump.offset(line: -1, column: 0, in: source) == nil)
+        #expect(SourceJump.offset(line: 0, column: -1, in: source) == nil)
+    }
+
+    @Test func theSessionJumpsToThePositionAndFallsBackToTheWordWithoutIt() {
+        let (session, buffer) = attached()
+        // `second word word`: line 1 starts at 6; the position wins over the word
+        session.place(line: 1, word: "word", occurrence: 0, offset: 0, source: (line: 1, column: 3))
+        #expect(buffer.carets == [9])
+        // no position: the word
+        session.place(line: 1, word: "word", occurrence: 1, offset: 1)
+        #expect(buffer.carets == [9, 19])
+        // a position the note does not have: the word again
+        session.place(line: 1, word: "word", occurrence: 0, offset: 0, source: (line: 1, column: 99))
+        #expect(buffer.carets == [9, 19, 13])
+        session.place(line: 1, word: nil, source: (line: 9, column: 0))
+        #expect(buffer.carets == [9, 19, 13, 6])
+    }
+
     @Test func theCaretLineFollowsTheSelection() {
         let (session, _) = attached()
         #expect(session.caretLine == 0)
