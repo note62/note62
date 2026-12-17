@@ -53,9 +53,11 @@ public final class McpServerModel {
     @ObservationIgnored public var supportDirectory: URL? =
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
     @ObservationIgnored private let serializer = LocalWriteSerializer()
-    @ObservationIgnored private var writeBases:
-        [ObjectIdentifier: (session: WeakSession, writes: NoteWriteConfiguration)] =
-            [:]
+    /// What the windows of one vault share of the write tools: the gate, the limit of writes, the audit log and the
+    /// history (by vault, not by window: two windows of one vault write the same files).
+    @ObservationIgnored private var writeBases: [UUID: NoteWriteConfiguration] = [:]
+    /// The windows whose notes being locked are followed (the history of the agent forgets them).
+    @ObservationIgnored private var lockObserved: [ObjectIdentifier: WeakSession] = [:]
 
     @ObservationIgnored private let store: any MCPTokenStore
     @ObservationIgnored private let defaults: UserDefaults
@@ -304,20 +306,20 @@ public final class McpServerModel {
     ) -> NoteWriteConfiguration? {
         guard let support = supportDirectory else { return nil }
         let vault = session.vault
-        // One configuration for each vault, made once: its audit log, its gate and its limit of writes are shared by
-        // the clients of the shared token and the agents, however often the notes configuration is made again.
-        writeBases = writeBases.filter { $0.value.session.value != nil }
-        let key = ObjectIdentifier(session)
-        if var known = writeBases[key], known.session.value === session {
-            known.writes.notes = notes
-            return known.writes
-        }
-        let root = VaultSupportFolders.root(applicationSupport: support, vaultID: vault.id)
+        // The gate, the limit of writes, the audit log and the history are made once for each vault: its clients and
+        // agents share them whatever window serves them and however often the notes configuration is made again.
         let history = AgentVaultHistory(
             directory: VaultSupportFolders.history(applicationSupport: support, vaultID: vault.id))
-        var writes = NoteWriteConfiguration(
-            notes: notes, serializer: serializer, history: history,
-            audit: AgentWriteAudit(directory: root, vault: vault.name))
+        var writes =
+            writeBases[vault.id]
+            ?? NoteWriteConfiguration(
+                notes: notes, serializer: serializer, history: history,
+                audit: AgentWriteAudit(
+                    directory: VaultSupportFolders.root(applicationSupport: support, vaultID: vault.id),
+                    vault: vault.name))
+        writeBases[vault.id] = writes
+        writes.notes = notes
+        // What is specific to a window: its index and its editors.
         writes.moved = { [weak session] receipt, from, to in
             guard let indexer = await MainActor.run(body: { session?.indexer }) else { return }
             try? await indexer.recordRewrites(receipt)
@@ -328,13 +330,22 @@ public final class McpServerModel {
         writes.settle = { [weak session] paths in
             await MainActor.run { session?.settleBeforeAgentWrite(paths) }
         }
-        // The plain text an agent's write kept must not outlive the password protection of the note (docs/16).
+        followLocks(of: session, history: history)
+        return writes
+    }
+
+    /// The plain text an agent's write kept must not outlive the password protection of the note (docs/16): the versions
+    /// are forgotten when the window locks the note, and the notes that are locked already are swept once.
+    private func followLocks(of session: VaultSession, history: AgentVaultHistory) {
+        lockObserved = lockObserved.filter { $0.value.value != nil }
+        let key = ObjectIdentifier(session)
+        guard lockObserved[key]?.value !== session else { return }
+        lockObserved[key] = WeakSession(value: session)
         _ = session.observeProtection { paths in
             Task { await history.forgetAgentVersions(of: paths) }
         }
+        let vault = session.vault
         Task { await history.forgetAgentVersionsOfLockedNotes(in: vault) }
-        writeBases[key] = (WeakSession(value: session), writes)
-        return writes
     }
 
     /// Keeps the scoped tokens of the agents current: each serves the vault it was made for, and ends with it.

@@ -1,3 +1,4 @@
+import AgentKit
 import EditorKit
 import Foundation
 import MCPKit
@@ -26,7 +27,7 @@ private typealias JSONValue = MCPKit.JSONValue
     }
 
     private func call(
-        _ model: McpServerModel, _ tool: String, _ arguments: [String: JSONValue]
+        _ model: McpServerModel, _ tool: String, _ arguments: [String: JSONValue], token: String? = nil
     ) async throws -> JSONValue? {
         let url = try #require(model.serverDescription?.url)
         var request = URLRequest(url: url)
@@ -41,7 +42,7 @@ private typealias JSONValue = MCPKit.JSONValue
         let message: JSONValue = ["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params]
         request.httpBody = message.serialized()
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(try #require(model.token))", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(try #require(token ?? model.token))", forHTTPHeaderField: "Authorization")
         let (data, _) = try await URLSession.shared.data(for: request)
         return JSONValue.parse(data)?["result"]
     }
@@ -94,6 +95,47 @@ private typealias JSONValue = MCPKit.JSONValue
         await agent.forgetAgentVersionsOfLockedNotes(in: vault)
         #expect(try await history.versions(of: "B.md").isEmpty)
     }
+
+    @Test func twoWindowsOfOneVaultShareTheAuditLogAndTheGate() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        let support = try TempFolder()
+        let first = try await makeIndexedSession(folder)
+        let second = try await makeIndexedSession(folder)
+        let model = try makeModel(support: support)
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        model.attach(session: first, owner: NSObject())
+        var http = ACPAgentCapabilities()
+        http.mcpHTTP = true
+        func token(_ session: VaultSession) throws -> String {
+            guard case .http(_, _, let headers)? = model.acpServers(for: session, capabilities: http).first,
+                let header = headers["Authorization"]
+            else { throw TokenFailure() }
+            return String(header.dropFirst("Bearer ".count))
+        }
+        let tokens = [try token(first), try token(second)]
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for number in 0..<20 {
+                let agent = tokens[number % 2]
+                group.addTask { [self] in
+                    let result = try await call(
+                        model, "create_note", ["path": .string("Agent/N\(number).md"), "content": "x\n"], token: agent)
+                    #expect(result?["isError"] != true, "\(String(describing: result))")
+                }
+            }
+            try await group.waitForAll()
+        }
+        let root = VaultSupportFolders.root(applicationSupport: support.url, vaultID: first.vault.id)
+        let lines = try String(contentsOf: root.appendingPathComponent("mcp-audit.log"), encoding: .utf8)
+            .split(separator: "\n")
+        #expect(lines.count == 20)
+        #expect(lines.allSatisfy { JSONValue.parse(Data($0.utf8)) != nil })
+        first.stop()
+        second.stop()
+    }
+
+    private struct TokenFailure: Error {}
 
     @Test func lockingANoteMakesTheServerForgetWhatItsWritesKept() async throws {
         let folder = try TempFolder()
