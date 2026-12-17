@@ -5,9 +5,7 @@ import Foundation
 public struct AboutInfo: Sendable, Equatable {
     /// The copyright line used when the `Info.plist` has none.
     public static let fallbackCopyright = "Copyright © 2026 Jiří Václavovič"
-    /// The address of the source repository shown in the window.
-    public static let repositoryURL = URL(string: "https://github.com/note62/note62")!
-    /// The address of the website of the project shown in the window.
+    /// The address of the website of the project opened by the "Website" item of the app menu.
     public static let websiteURL = URL(string: "https://note62.com")!
 
     public let version: String?
@@ -39,16 +37,6 @@ public struct AboutInfo: Sendable, Equatable {
             String(localized: "Build \(build)")
         case (nil, nil):
             String(localized: "Version unknown")
-        }
-    }
-
-    /// The text of the "Copy Version" button, not localized: it goes into bug reports ("Note62 0.1.0 (42)").
-    public var reportText: String {
-        switch (version, build) {
-        case (let version?, let build?) where build != version: "Note62 \(version) (\(build))"
-        case (let version?, _): "Note62 \(version)"
-        case (nil, let build?): "Note62 (\(build))"
-        case (nil, nil): "Note62"
         }
     }
 

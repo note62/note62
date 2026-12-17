@@ -37,16 +37,16 @@ import Testing
             selection.addRange(range);
             return 1
             """)
-        await harness.sleep(0.3)
+        await harness.wait { harness.controller.selectedLines != nil }
         #expect(harness.controller.selectedLines == 2...6)
         #expect(harness.controller.selectionMarkdown() == "první\ndruhý\n\n- a\n- b")
         // the text changed: the lines of the old text are not given until the page says them again
         harness.controller.setDocument(text: "nový řádek\n\n" + text, notePath: "S.md")
         #expect(harness.controller.selectedLines == nil)
-        await harness.sleep(0.8)
+        await harness.wait { harness.controller.selectedLines != nil }
         #expect(harness.controller.selectedLines == 4...8, "\(String(describing: harness.controller.selectedLines))")
         _ = await harness.js("window.getSelection().removeAllRanges(); return 1")
-        await harness.sleep(0.3)
+        await harness.wait { harness.controller.selectedLines == nil }
         #expect(harness.controller.selectedLines == nil)
     }
 
@@ -66,7 +66,7 @@ import Testing
             selection.addRange(range);
             return 1
             """)
-        await harness.sleep(0.3)
+        await harness.wait { harness.controller.selectedLines != nil }
         #expect(harness.controller.selectedLines == 2...2, "\(String(describing: harness.controller.selectedLines))")
     }
 }

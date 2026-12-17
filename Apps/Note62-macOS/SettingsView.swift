@@ -88,8 +88,8 @@ struct SettingsView: View {
         }
         .frame(width: Self.sidebarWidth)
         .frame(maxHeight: .infinity)
+        // No vertical hairline: the system title bar would cut it short; the colour of the background divides.
         .background(chrome.chrome)
-        .overlay(alignment: .trailing) { chrome.hairline.frame(width: 1) }
     }
 
     /// The panes that belong to a vault say which one it is: the vault of the window the user was in last.

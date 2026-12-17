@@ -126,7 +126,8 @@ jobs:
           xcodebuild -version
           swift --version
 
-      # The cache holds the downloaded dependencies (GRDB) and the build folders. Compiled code of our own packages
+      # The cache holds the downloaded dependencies (GRDB), the build folders and the built libgit2 (GitKit).
+      # Compiled code of our own packages
       # is rebuilt anyway (a fresh checkout changes file times), so the cache is keyed by the manifests and by the
       # compiler only. Pull requests only read it; a push to main writes it when the key is new.
       - name: Restore cache
@@ -138,7 +139,9 @@ jobs:
             .build/spm
             .build/xcode
             .build/xcode-direct
-          key: spm-macos-v2-${{ runner.arch }}-${{ steps.xcode.outputs.name }}-${{ hashFiles('Packages/*/Package.swift', 'project.yml') }}
+            .build/libgit2
+            Packages/GitKit/Vendor
+          key: spm-macos-v2-${{ runner.arch }}-${{ steps.xcode.outputs.name }}-${{ hashFiles('Packages/*/Package.swift', 'project.yml', 'scripts/build-libgit2.sh', 'Packages/GitKit/Support/module.modulemap') }}
           restore-keys: |
             spm-macos-v2-${{ runner.arch }}-${{ steps.xcode.outputs.name }}-
 
@@ -151,6 +154,8 @@ jobs:
           tools=""
           [ "$NEED_XCODEGEN" = true ] && tools="$tools xcodegen"
           [ "$NEED_LINT" = true ] && tools="$tools swiftlint swift-format"
+          # libgit2 (GitKit) is built by scripts/build-libgit2.sh; the cache above keeps the result.
+          command -v cmake >/dev/null || tools="$tools cmake"
           for t in $tools; do command -v "$t" >/dev/null || brew install "$t"; done
 
       # Cheap checks first, so that a style error fails the run in seconds.
@@ -210,6 +215,8 @@ jobs:
             .build/spm
             .build/xcode
             .build/xcode-direct
+            .build/libgit2
+            Packages/GitKit/Vendor
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
   linux:
