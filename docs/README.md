@@ -34,6 +34,7 @@ Tento adresář je podrobný návrh aplikace. Číslované dokumenty níže jsou
 | [19 – Nápady do budoucna](19-napady.md) | Mimo realizaci: sdílený vault, import, zálohy, publikace |
 | [20 – Plán vývoje](20-plan-vyvoje.md) | Role, průběh úkolu, paralelizace, review a merge, backlog |
 | [21 – Ověření před zkušebním provozem](21-overeni-pred-zkusebnim-provozem.md) | Scénáře bezpečnosti dat, zamčené poznámky, měření výkonu na vaultu 5 000 a 20 000 poznámek, jak měření opakovat |
+| [22 – Tabulky](22-tabulky.md) | Skryté pokyny tabulek v HTML komentáři (typy, formáty, řazení, souhrny), tabulky ze souborů CSV, rozdělení na issues |
 
 ## Rozhodnuto
 

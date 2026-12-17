@@ -81,6 +81,8 @@ struct LineScanner {
                 return finish()
             }
         }
+        // Inside an HTML comment block: it ends with a line that has `-->` or with its container.
+        if continuesHTMLComment(cursor, matched: matched) { return finish() }
         // A line that is text of the paragraph before and starts no block belongs to it although it does not
         // continue the containers around it (a lazy continuation line): they stay open.
         if matched < openCount, state.paragraph, !state.table, !state.comment, continuesParagraphLazily(cursor) {
@@ -239,6 +241,7 @@ struct LineScanner {
             openFence(opened, at: first.index, cursor)
             return
         }
+        if indent < 4, opensHTMLComment(cursor, first) { return }
         if indent < 4, !overrides.ignoredMath.contains(number), let closed = mathOpening(at: first.index) {
             state.table = false
             state.paragraph = false
@@ -366,14 +369,6 @@ struct LineScanner {
         case "~": .postponed
         default: nil
         }
-    }
-
-    private func isTocLine(from i: Int) -> Bool {
-        // `${toc}`, compared in place: this runs for every text line.
-        guard i + 6 <= s.count, s[i] == "$", s[i + 1] == "{", s[i + 2] == "t", s[i + 3] == "o", s[i + 4] == "c",
-            s[i + 5] == "}"
-        else { return false }
-        return s[(i + 6)...].allSatisfy(isSpace)
     }
 
     /// The next line is the delimiter row of a table whose header has `cells` cells.

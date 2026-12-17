@@ -91,7 +91,8 @@ struct DocumentBuilder {
             markerEnd[line] = max(markerEnd[line], token.range.upperBound)
         case .calloutMarker: calloutMarkers.append(LineToken(line: line, token: token))
         case .blockID: blockIDTokens.append(LineToken(line: line, token: token))
-        case .comment: commentTokens.append(LineToken(line: line, token: token))
+        case .comment where infos[line].kind != .htmlComment:
+            commentTokens.append(LineToken(line: line, token: token))
         case .taskCheckbox(let state):
             taskLines.append(
                 TaskLine(state: state, location: index.location(lineContent(line)), checkboxRange: token.range))
