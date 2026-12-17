@@ -102,10 +102,8 @@ struct NoteActionList {
     func actions(for path: String) -> [NoteAction] {
         guard let item = session.root.item(at: path), !path.isEmpty else { return [] }
         var list: [NoteAction] = [
-            NoteAction(id: "rename", group: .manage, title: "Rename…", isEnabled: !item.isLocked) {
-                items.rename(path)
-            },
-            NoteAction(id: "move", group: .manage, title: "Move…", isEnabled: !item.isLocked) { items.move(path) },
+            NoteAction(id: "rename", group: .manage, title: "Rename…") { items.rename(path) },
+            NoteAction(id: "move", group: .manage, title: "Move…") { items.move(path) },
         ]
         if let archive = archiveAction(for: path) { list.insert(archive, at: 2) }
         if let favorite = favoriteAction(for: path) { list.insert(favorite, at: 0) }

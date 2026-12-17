@@ -172,9 +172,7 @@ struct MainWindowView: View {
         .focusedSceneValue(\.lockFlow, $lockFlow)
         .lockDialogs(session: session, flow: $lockFlow)
         .environment(\.lockFlowBinding, $lockFlow)
-        .sheet(item: $refactor) { item in
-            RefactorSheet(session: session, model: item) { refactor = nil }
-        }
+        .refactorSheet(session: session, model: $refactor, lockFlow: $lockFlow)
         .sheet(item: $newItem) { item in
             NewItemSheet(model: item) { newItem = nil }
         }

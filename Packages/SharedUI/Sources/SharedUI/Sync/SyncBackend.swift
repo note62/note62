@@ -132,6 +132,67 @@ public protocol SyncBackend: Sendable {
     /// The notifications of the server of the account (a `note62d` that says what it can do), or `nil` when it has
     /// none: the service then relies on its own schedule alone.
     func makeNotifier(account: SyncAccount, vault: Vault) async throws -> ChangeNotifier?
+    /// The raw adapter of another place than the stored account (the new place of a conversion), with the secret and
+    /// the header values it is to be used with: nothing is read from, or written to, the store of the account.
+    func makeAdapter(account: SyncAccount, secret: SyncSecret, headers: [String: String]) async throws
+        -> any SyncAdapter
+    /// Uploads the vault to `destination`, the prepared adapter of the new place (the encryption layer, or the guard
+    /// of a readable place), and verifies it (``VaultConversion``). The state the upload leaves is what the
+    /// synchronization of `target` goes on with when the account is switched (``ConvertedVault/adopt()``).
+    func convert(
+        vault: Vault, to destination: any SyncAdapter, target: SyncAccount, principal: String,
+        progress: (@Sendable (VaultConversion.Progress) -> Void)?
+    ) async throws -> ConvertedVault
+    /// Notes that a conversion is about to write to its new place, so that the next start can tell the user if the app
+    /// ended meanwhile (no secret in it). The same backend removes it again (``clearConversionNotice(vault:)``).
+    func saveConversionNotice(_ notice: InterruptedConversion, vault: UUID)
+    /// The notice of a conversion that was interrupted, or `nil`. Also drops what such a conversion left of its state.
+    func interruptedConversion(vault: UUID) -> InterruptedConversion?
+    func clearConversionNotice(vault: UUID)
+}
+
+/// A vault that was uploaded to a new place and verified: what it did, and the state it left for the synchronization
+/// of that place.
+public struct ConvertedVault: Sendable {
+    public let outcome: VaultConversion.Outcome
+    private let adoptState: @Sendable () -> Void
+    private let discardState: @Sendable () -> Void
+
+    public init(
+        outcome: VaultConversion.Outcome, adopt: @escaping @Sendable () -> Void,
+        discard: @escaping @Sendable () -> Void
+    ) {
+        self.outcome = outcome
+        adoptState = adopt
+        discardState = discard
+    }
+
+    /// The account is switched: the state becomes the one of the synchronization of the new place. Best effort: when it
+    /// fails, the first run compares the files by content instead.
+    public func adopt() { adoptState() }
+
+    /// The conversion was given up: the state is dropped.
+    public func discard() { discardState() }
+}
+
+extension SyncBackend {
+    /// A backend that cannot reach another place (a test double that wraps one): no conversion.
+    public func makeAdapter(
+        account: SyncAccount, secret: SyncSecret, headers: [String: String]
+    ) async throws -> any SyncAdapter {
+        throw SyncSetupError.notConfigured
+    }
+
+    public func convert(
+        vault: Vault, to destination: any SyncAdapter, target: SyncAccount, principal: String,
+        progress: (@Sendable (VaultConversion.Progress) -> Void)?
+    ) async throws -> ConvertedVault {
+        throw SyncSetupError.notConfigured
+    }
+
+    public func saveConversionNotice(_ notice: InterruptedConversion, vault: UUID) {}
+    public func interruptedConversion(vault: UUID) -> InterruptedConversion? { nil }
+    public func clearConversionNotice(vault: UUID) {}
 }
 
 extension SyncBackend {
@@ -263,6 +324,83 @@ public struct LiveSyncBackend: SyncBackend {
         return adapter
     }
 
+    public func makeAdapter(
+        account: SyncAccount, secret: SyncSecret, headers: [String: String]
+    ) async throws -> any SyncAdapter {
+        switch (account.kind, secret) {
+        case (.webDAV, .webDAV(let user, let password)):
+            guard let url = account.webDAVBaseURL else { throw SyncSetupError.notConfigured }
+            guard let profile = account.webDAVProfile else { throw SyncSetupError.notTested }
+            return WebDAVAdapter(
+                baseURL: url, credentials: StaticCredentialProvider(.basic(user: user, password: password)),
+                profile: profile, extraHeaders: headers)
+        case (.s3, .s3(let key, let secretKey)):
+            guard let configuration = account.s3Configuration else { throw SyncSetupError.notConfigured }
+            guard let profile = account.s3Profile else { throw SyncSetupError.notTested }
+            return S3Adapter(
+                configuration: configuration,
+                credentials: StaticS3CredentialProvider(S3Credential(accessKeyID: key, secretAccessKey: secretKey)),
+                profile: profile)
+        default:
+            throw SyncSetupError.missingCredentials
+        }
+    }
+
+    public func convert(
+        vault: Vault, to destination: any SyncAdapter, target: SyncAccount, principal: String,
+        progress: (@Sendable (VaultConversion.Progress) -> Void)?
+    ) async throws -> ConvertedVault {
+        let real = Self.stateFolder(
+            applicationSupport: applicationSupport, vault: vault.id, kind: target.kind, principal: principal)
+        // Beside the state of the synchronization of the old place, which stays as it is until the account is switched.
+        let staging = real.deletingLastPathComponent().appendingPathComponent(
+            "conversion-\(UUID().uuidString.lowercased())", isDirectory: true)
+        let discard: @Sendable () -> Void = { try? FileManager.default.removeItem(at: staging) }
+        do {
+            let outcome = try await VaultConversion.transfer(
+                local: VaultLocalStore(vault: vault, syncsLockJournal: true), destination: destination,
+                options: SyncOptions(deviceName: deviceName), lock: Self.lockSupport(for: vault),
+                storage: FileSyncStateStorage(directory: staging), progress: progress)
+            return ConvertedVault(
+                outcome: outcome,
+                adopt: {
+                    try? FileManager.default.removeItem(at: real)
+                    try? FileManager.default.moveItem(at: staging, to: real)
+                },
+                discard: discard)
+        } catch {
+            discard()
+            throw error
+        }
+    }
+
+    private func noticeURL(_ vault: UUID) -> URL {
+        VaultSupportFolders.sync(applicationSupport: applicationSupport, vaultID: vault)
+            .appendingPathComponent("conversion-interrupted.json")
+    }
+
+    public func saveConversionNotice(_ notice: InterruptedConversion, vault: UUID) {
+        let url = noticeURL(vault)
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(notice) { try? data.write(to: url, options: .atomic) }
+    }
+
+    public func interruptedConversion(vault: UUID) -> InterruptedConversion? {
+        // The state a conversion staged beside the real one is useless after the app ended in the middle of it.
+        let folder = VaultSupportFolders.sync(applicationSupport: applicationSupport, vaultID: vault)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        for name in names where name.hasPrefix("conversion-") && name != "conversion-interrupted.json" {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
+        guard let data = try? Data(contentsOf: noticeURL(vault)) else { return nil }
+        return try? JSONDecoder().decode(InterruptedConversion.self, from: data)
+    }
+
+    public func clearConversionNotice(vault: UUID) {
+        try? FileManager.default.removeItem(at: noticeURL(vault))
+    }
+
     public func makeEngine(
         account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool,
         preparation: AdapterPreparation
@@ -332,7 +470,9 @@ extension SyncProtection {
 /// A server in memory (``InMemoryRemoteServer``) behind the engine, the state and the history in memory: for tests
 /// and for the debug runs of the app that must not touch a network or the Keychain.
 public struct MemorySyncBackend: SyncBackend {
+    /// The server of every address that has no server of its own (``place(_:at:)``).
     public let server: InMemoryRemoteServer
+    private let places = MemoryPlaces()
     public let adapterHooks: AdapterHooks
     private let deviceName: String
     private let states = StatesByPrincipal()
@@ -345,6 +485,8 @@ public struct MemorySyncBackend: SyncBackend {
     public var notifier: ChangeNotifier?
     /// What the adapter says its listings left out (a test of what the popover shows).
     public var listingIssues: [ListingIssue] = []
+    /// The size limit of the files of the engine (a test makes it small).
+    public var maximumFileSize: Int64 = SyncOptions(deviceName: "").maximumFileSize
     /// What the probe was given as headers, the last time (a test looks at it).
     let probedHeaders = RecordedHeaders()
 
@@ -386,7 +528,39 @@ public struct MemorySyncBackend: SyncBackend {
     public func makeAdapter(account: SyncAccount, vault: Vault) async throws -> any SyncAdapter {
         guard account.isTested else { throw SyncSetupError.notTested }
         return InMemorySyncAdapter(
-            server: server, capabilities: capabilities, hooks: adapterHooks, issues: listingIssues)
+            server: places.server(at: account.address) ?? server, capabilities: capabilities, hooks: adapterHooks,
+            issues: listingIssues)
+    }
+
+    public func saveConversionNotice(_ notice: InterruptedConversion, vault: UUID) { places.setNotice(notice, vault) }
+    public func interruptedConversion(vault: UUID) -> InterruptedConversion? { places.notice(vault) }
+    public func clearConversionNotice(vault: UUID) { places.setNotice(nil, vault) }
+
+    /// Makes `place` the server of the accounts with this address (see ``SyncAccount/address``); the others keep
+    /// ``server``.
+    public func place(_ place: InMemoryRemoteServer, at address: String) { places.set(place, at: address) }
+
+    public func makeAdapter(
+        account: SyncAccount, secret: SyncSecret, headers: [String: String]
+    ) async throws -> any SyncAdapter {
+        guard account.isTested else { throw SyncSetupError.notTested }
+        guard secret.kind == account.kind else { throw SyncSetupError.missingCredentials }
+        return InMemorySyncAdapter(
+            server: places.server(at: account.address) ?? server, capabilities: capabilities, hooks: adapterHooks,
+            issues: listingIssues)
+    }
+
+    public func convert(
+        vault: Vault, to destination: any SyncAdapter, target: SyncAccount, principal: String,
+        progress: (@Sendable (VaultConversion.Progress) -> Void)?
+    ) async throws -> ConvertedVault {
+        let staging = InMemoryStateStorage()
+        let key = "\(target.kind.rawValue)\n\(principal)"
+        let outcome = try await VaultConversion.transfer(
+            local: VaultLocalStore(vault: vault), destination: destination,
+            options: SyncOptions(deviceName: deviceName, maximumFileSize: maximumFileSize), storage: staging,
+            progress: progress)
+        return ConvertedVault(outcome: outcome, adopt: { [states] in states.set(staging, for: key) }, discard: {})
     }
 
     public func makeEngine(
@@ -394,35 +568,12 @@ public struct MemorySyncBackend: SyncBackend {
         preparation: AdapterPreparation
     ) async throws -> SyncEngine {
         let adapter = try await preparation.prepare(try await makeAdapter(account: account, vault: vault))
-        var options = SyncOptions(deviceName: deviceName)
+        var options = SyncOptions(deviceName: deviceName, maximumFileSize: maximumFileSize)
         options.allowMassRemoteDeletion = allowMassDeletion
         options.allowMassLocalDeletion = allowMassDeletion
         return SyncEngine(
             local: VaultLocalStore(vault: vault),
             adapter: adapter,
             storage: states.storage(for: "\(account.kind.rawValue)\n\(principal)"), history: history, options: options)
-    }
-}
-
-/// The headers a backend was last asked to probe with.
-final class RecordedHeaders: @unchecked Sendable {
-    private let lock = NSLock()
-    private var headers: [String: String] = [:]
-    var value: [String: String] { lock.withLock { headers } }
-    func set(_ new: [String: String]) { lock.withLock { headers = new } }
-}
-
-/// The states of ``MemorySyncBackend``, one per principal like the folders of ``LiveSyncBackend``.
-private final class StatesByPrincipal: @unchecked Sendable {
-    private let lock = NSLock()
-    private var states: [String: InMemoryStateStorage] = [:]
-
-    func storage(for key: String) -> InMemoryStateStorage {
-        lock.withLock {
-            if let existing = states[key] { return existing }
-            let created = InMemoryStateStorage()
-            states[key] = created
-            return created
-        }
     }
 }

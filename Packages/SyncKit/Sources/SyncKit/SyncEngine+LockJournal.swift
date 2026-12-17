@@ -36,7 +36,7 @@ extension SyncEngine {
     /// after that. A step that fails is reported and does not stop the run, but nothing is removed or uploaded
     /// readable without a key (`SyncLockSupport.hasKey`), and what a missing record could describe waits.
     func processLockJournal() async throws {
-        guard let lock else { return }
+        guard let lock, options.replaysLockTransitions else { return }
         for path in order where LockStatePaths.isStateFile(path) { try await processJournalFile(path) }
         let journal = order.filter { LockJournalPaths.isJournalFile($0) }
         for path in journal { try await processJournalFile(path) }

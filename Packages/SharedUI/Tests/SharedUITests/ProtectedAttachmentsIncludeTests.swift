@@ -87,6 +87,8 @@ import VaultKit
         let text = block("!include missing.puml\n!include common.puml\n!include <C4/C4_Context>")
         let files = AttachmentProtection.includedFiles(
             in: text, of: "Other.md", tree: session.root, vault: session.vault, session: nil)
-        #expect(files == ["common.puml"])
+        #expect(files.files == ["common.puml"])
+        // A name that leads nowhere says nothing unknown: the list is complete.
+        #expect(files.isComplete)
     }
 }

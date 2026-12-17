@@ -322,6 +322,9 @@ public struct SyncOptions: Sendable, Equatable {
     /// A file whose recorded modification time is closer than this (seconds) to the moment of recording is hashed
     /// again instead of trusted by size and time.
     public var racyWindow: Double
+    /// Applies the lock transitions of other devices from the journal (`docs/16`). Off for the conversion to a new place,
+    /// which copies the lock state and the journal as they are and must not replay old transitions against an empty place.
+    public var replaysLockTransitions = true
 
     public init(
         deviceName: String, maximumFileSize: Int64 = 100 * 1024 * 1024, filter: SyncFilter = SyncFilter(),
