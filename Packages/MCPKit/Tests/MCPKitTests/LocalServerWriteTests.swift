@@ -203,6 +203,58 @@ private final class WritableLocal: @unchecked Sendable {
         #expect(try await local.instructions().contains("mimo vault") == false)
     }
 
+    @Test func theRulesOfAFolderComeAfterTheRulesOfItsParents() async throws {
+        let local = try await WritableLocal(
+            writes: true,
+            prepare: { root in
+                let write = { (path: String, text: String) in
+                    let url = root.appendingPathComponent(path)
+                    try FileManager.default.createDirectory(
+                        at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try Data(text.utf8).write(to: url)
+                }
+                try write("AGENTS.md", "Kořen")
+                try write("Projekty/AGENTS.md", "Projekty")
+                try write("Projekty/Dům/AGENTS.md", "Dům")
+                try write("Jiné/AGENTS.md", "Jiné")
+            })
+        let note = try await local.call("get_vault_instructions", ["path": "Projekty/Dům/Plán.md"])
+        #expect(!note.isError, "\(note.text)")
+        let text = note.data?["text"]?.stringValue ?? ""
+        #expect(text.contains("Kořen") && text.contains("Projekty") && text.contains("Dům"))
+        #expect(!text.contains("Jiné"))
+        #expect(text.range(of: "Kořen")!.lowerBound < text.range(of: "Dům")!.lowerBound)
+        #expect(
+            note.data?["files"]?.arrayValue?.compactMap(\.stringValue)
+                == ["AGENTS.md", "Projekty/AGENTS.md", "Projekty/Dům/AGENTS.md"])
+        #expect(note.data?["path"]?.stringValue == "Projekty/Dům/AGENTS.md")
+        // A folder works like a note in it; no path is the root.
+        let folder = try await local.call("get_vault_instructions", ["path": "Projekty"])
+        #expect(folder.data?["files"]?.arrayValue?.count == 2)
+        let root = try await local.call("get_vault_instructions")
+        #expect(root.data?["text"]?.stringValue == "Kořen")
+        // The server tells the agent about the root file only; the tool has the rest.
+        #expect(try await local.instructions().contains("Dům") == false)
+    }
+
+    @Test func aLockedFileOfAFolderIsSkippedAndOneOfAnExcludedFolderIsNotReachable() async throws {
+        let local = try await WritableLocal(
+            writes: true,
+            prepare: { root in
+                try FileManager.default.createDirectory(
+                    at: root.appendingPathComponent("Tajné"), withIntermediateDirectories: true)
+                try Data("Kořen".utf8).write(to: root.appendingPathComponent("AGENTS.md"))
+                try Data("N62LOCK 1\ntajné".utf8).write(to: root.appendingPathComponent("Tajné/AGENTS.md"))
+            })
+        let result = try await local.call("get_vault_instructions", ["path": "Tajné/x.md"])
+        #expect(result.data?["text"]?.stringValue == "Kořen")
+        #expect(result.data?["files"]?.arrayValue?.count == 1)
+        let bad = try await local.call("get_vault_instructions", ["path": "../x.md"])
+        #expect(bad.isError)
+        let unknown = try await local.call("get_vault_instructions", ["folder": "x"])
+        #expect(unknown.isError)
+    }
+
     @Test func aChangedFileReachesTheNextClient() async throws {
         let local = try await WritableLocal(writes: false)
         #expect(try await local.instructions().contains("Nové pravidlo") == false)

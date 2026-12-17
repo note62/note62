@@ -128,8 +128,10 @@ public actor AgentSession {
     /// The system prompt for the instructions of the settings: the default prompt, or the person's own text followed
     /// by the technical rules (they are not the person's to edit). With `allowsProposals` off the agent is told it
     /// cannot change notes.
-    public static func systemPrompt(instructions: String?, allowsProposals: Bool = true) -> String {
-        guard instructions != nil || !allowsProposals else { return defaultSystemPrompt }
+    public static func systemPrompt(
+        instructions: String?, allowsProposals: Bool = true, vaultRules: String? = nil
+    ) -> String {
+        guard instructions != nil || !allowsProposals || !(vaultRules ?? "").isEmpty else { return defaultSystemPrompt }
         let change =
             allowsProposals
             ? """
@@ -145,7 +147,10 @@ public actor AgentSession {
             - Notes may be missing from the results because the user locked them or excluded them. Do not try to \
             find a way around that.
             """
-        return (instructions ?? defaultSystemPrompt.components(separatedBy: "\n\nRules:").first ?? "") + "\n\n" + rules
+        let opening = instructions ?? defaultSystemPrompt.components(separatedBy: "\n\nRules:").first ?? ""
+        let base = opening + "\n\n" + rules
+        guard let vaultRules, !vaultRules.isEmpty else { return base }
+        return base + "\n\n" + VaultRules.promptSection(vaultRules)
     }
 
     // MARK: Running a turn
