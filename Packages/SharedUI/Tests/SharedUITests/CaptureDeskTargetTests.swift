@@ -75,7 +75,8 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
         let moved = CaptureDesk.rebasingRelativeLinks(in: text, from: "Journal/X.md", to: "Inbox/Y.md")
         #expect(
             moved
-                == "[a][plan] ![i][img]\n\n[plan]: ../Journal/Plan.md\n[img]: <../img/a b.png> \"T\"\n[web]: https://x.org")
+                == "[a][plan] ![i][img]\n\n[plan]: ../Journal/Plan.md\n[img]: <../img/a b.png> \"T\"\n[web]: https://x.org"
+        )
     }
 
     @Test func aDailyNoteThatCannotBeMadeIsAFailureNotAnotherTarget() async throws {
