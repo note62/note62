@@ -79,7 +79,8 @@ final class TestRepository {
     @discardableResult
     func commit(
         _ files: [String: String] = [:], removing: [String] = [], message: String, author: String = "Ada Lovelace",
-        at date: Date = Date(timeIntervalSince1970: 1_700_000_000)
+        at date: Date = Date(timeIntervalSince1970: 1_700_000_000), parents parentHashes: [String]? = nil,
+        movingHead: Bool = true
     ) throws -> String {
         for (path, text) in files { try write(path, text) }
         try stage(Array(files.keys))
@@ -97,18 +98,24 @@ final class TestRepository {
             git_signature_new(&signature, author, "ada@example.com", git_time_t(date.timeIntervalSince1970), 0))
         defer { git_signature_free(signature) }
 
-        var parent: OpaquePointer?
-        var parentId = git_oid()
-        if git_reference_name_to_id(&parentId, repo, "HEAD") >= 0 {
-            try Self.check(git_commit_lookup(&parent, repo, &parentId))
+        // Parents: the given ones (a merge, or a side branch), else the current HEAD.
+        var hashes: [String] = parentHashes ?? []
+        if parentHashes == nil, let head = try? headCommit() { hashes = [head] }
+        var parentCommits: [OpaquePointer?] = []
+        defer { parentCommits.forEach { git_commit_free($0) } }
+        for hash in hashes {
+            var oid = git_oid()
+            try Self.check(git_oid_fromstr(&oid, hash))
+            var parent: OpaquePointer?
+            try Self.check(git_commit_lookup(&parent, repo, &oid))
+            parentCommits.append(parent)
         }
-        defer { if let parent { git_commit_free(parent) } }
         var commitId = git_oid()
-        var parents: [OpaquePointer?] = parent.map { [$0] } ?? []
-        try parents.withUnsafeMutableBufferPointer { buffer in
+        try parentCommits.withUnsafeMutableBufferPointer { buffer in
             try Self.check(
                 git_commit_create(
-                    &commitId, repo, "HEAD", signature, signature, nil, message, tree, buffer.count, buffer.baseAddress)
+                    &commitId, repo, movingHead ? "HEAD" : nil, signature, signature, nil, message, tree,
+                    buffer.count, buffer.baseAddress)
             )
         }
         return hex(commitId)

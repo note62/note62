@@ -69,7 +69,7 @@ LIBS=$(find "$WORK/build" -name '*.a' -not -path '*/CMakeFiles/*' | tr '\n' ' ')
 [ -n "$LIBS" ] || { echo "no static library found" >&2; exit 1; }
 mkdir -p "$WORK/merged"
 # shellcheck disable=SC2086
-libtool -static -o "$WORK/merged/libgit2.a" $LIBS 2>/dev/null
+libtool -static -o "$WORK/merged/libgit2.a" $LIBS
 
 # Hermetic build: nothing from MacPorts or Homebrew (a foreign iconv.h would reference libiconv symbols the system
 # does not have), and none of the network libraries.

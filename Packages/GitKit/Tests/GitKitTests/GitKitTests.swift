@@ -192,7 +192,7 @@ struct GitKitTests {
         #expect(elapsed < .seconds(10))
     }
 
-    @Test func statusDoesNotBlockTheMainThread() async throws {
+    @Test @MainActor func statusDoesNotBlockTheMainThread() async throws {
         let repo = try TestRepository()
         var files: [String: String] = [:]
         for file in 0..<2000 { files["n\(file).md"] = "x\(file)\n" }
@@ -200,7 +200,7 @@ struct GitKitTests {
         for file in 0..<2000 { try repo.write("n\(file).md", "changed\(file)\n") }
         let reader = try await open(repo.root)
 
-        // The main actor keeps running while the status is read in the background.
+        // Called from the main actor: its ticker keeps running while the status is read in the background.
         let ticks = Task { @MainActor in
             var count = 0
             while !Task.isCancelled {
@@ -256,13 +256,48 @@ struct GitKitTests {
         #expect(try await open(repo.root).history(of: "nope.md", limit: 5).isEmpty)
     }
 
-    @Test func historySkipsCommitsThatRestoreAParentVersion() async throws {
+    @Test func historySkipsCommitsThatLeaveTheFileAlone() async throws {
         let repo = try TestRepository()
         let c1 = try repo.commit(["a.md": "one\n"], message: "one")
         try repo.commit(["b.md": "x\n"], message: "unrelated")
         let c3 = try repo.commit(["a.md": "two\n"], message: "two")
         let history = try await open(repo.root).history(of: "a.md", limit: 10)
         #expect(history.map(\.id) == [c3, c1])
+    }
+
+    /// base, then a side commit from base that changes a.md, a main commit that touches only b.md, and their merge.
+    private func mergedRepository(mergedA: String) throws -> (TestRepository, [String: String]) {
+        let repo = try TestRepository()
+        let start = 1_700_000_000.0
+        let base = try repo.commit(
+            ["a.md": "base\n", "b.md": "b\n"], message: "base", at: Date(timeIntervalSince1970: start))
+        let side = try repo.commit(
+            ["a.md": "side\n"], message: "side", at: Date(timeIntervalSince1970: start + 1), parents: [base],
+            movingHead: false)
+        let main = try repo.commit(
+            ["a.md": "base\n", "b.md": "b2\n"], message: "main", at: Date(timeIntervalSince1970: start + 2))
+        let merge = try repo.commit(
+            ["a.md": mergedA], message: "merge", at: Date(timeIntervalSince1970: start + 3), parents: [main, side])
+        return (repo, ["base": base, "side": side, "main": main, "merge": merge])
+    }
+
+    @Test func historyLeavesOutAMergeThatTookOneSide() async throws {
+        let (repo, ids) = try mergedRepository(mergedA: "side\n")
+        let history = try await open(repo.root).history(of: "a.md", limit: 10)
+        // The merge has the same a.md as its side parent, so it did not change the file.
+        #expect(history.map(\.id) == [ids["side"]!, ids["base"]!])
+    }
+
+    @Test func historyKeepsAMergeThatEditedTheFile() async throws {
+        let (repo, ids) = try mergedRepository(mergedA: "resolved by hand\n")
+        let history = try await open(repo.root).history(of: "a.md", limit: 10)
+        #expect(history.map(\.id) == [ids["merge"]!, ids["side"]!, ids["base"]!])
+    }
+
+    @Test func historyOfAFileOnlyTheMainLineChangedIgnoresTheMerge() async throws {
+        let (repo, ids) = try mergedRepository(mergedA: "side\n")
+        let history = try await open(repo.root).history(of: "b.md", limit: 10)
+        #expect(history.map(\.id) == [ids["main"]!, ids["base"]!])
     }
 
     @Test func historyShowsDeletionNotAsAVersion() async throws {

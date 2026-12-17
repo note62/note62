@@ -58,7 +58,7 @@ public struct GitCommit: Equatable, Sendable {
 /// Which version of a file to read.
 public enum GitRevision: Equatable, Sendable {
     case head
-    /// A commit by hash (4 to 64 hex digits; an abbreviation must be unambiguous).
+    /// A commit by hash (4 to 40 hex digits; an abbreviation must be unambiguous).
     case commit(String)
 }
 

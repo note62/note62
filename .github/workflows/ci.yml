@@ -126,7 +126,8 @@ jobs:
           xcodebuild -version
           swift --version
 
-      # The cache holds the downloaded dependencies (GRDB), the build folders and the built libgit2 (GitKit). Compiled code of our own packages
+      # The cache holds the downloaded dependencies (GRDB), the build folders and the built libgit2 (GitKit).
+      # Compiled code of our own packages
       # is rebuilt anyway (a fresh checkout changes file times), so the cache is keyed by the manifests and by the
       # compiler only. Pull requests only read it; a push to main writes it when the key is new.
       - name: Restore cache
