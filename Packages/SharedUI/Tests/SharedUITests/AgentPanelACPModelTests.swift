@@ -83,12 +83,52 @@ import Testing
         #expect(setup.panel.acpModelTitle == "Fast · Low")
     }
 
-    @Test func anotherOptionOfTheAgentIsOfferedWithTheModelButNotTheModeOrThePermissions() async throws {
-        // A tier next to the model (not captured from a real agent; the protocol allows any select).
+    @Test func onlyTheModelAndTheEffortAreOfferedNotTheSwitchesTheSubagentsTheModeOrThePermissions() async throws {
+        // Not captured from a real agent: a shape built from the protocol (switches, subagents, a custom option).
+        let crowded =
+            options + [
+                .init("fast_mode", "Fast", category: nil, values: [("off", "Off"), ("on", "On")], current: "off"),
+                .init(
+                    "agent", "Agent", category: nil, values: [("default", "Default"), ("x:y", "x:y")],
+                    current: "default"),
+                .init("custom", "Custom", category: "_custom", values: [("a", "A"), ("b", "B")], current: "a"),
+                .init(
+                    "perm", "Permissions", category: "permissions", values: [("off", "Manual"), ("on", "All")],
+                    current: "off"),
+                .init("mode", "Mode", category: "mode", values: [("a", "Agent"), ("b", "Plan")], current: "a"),
+            ]
+        let setup = try await setup([[.text("Hi")]], configOptions: crowded)
+        defer { helper.finish(setup) }
+        #expect(await helper.ask(setup, "Hello"))
+        #expect(setup.panel.acpChoiceOptions.map(\.id) == ["model", "effort"])
+        #expect(setup.panel.acpModelTitle == "Fast · Low")
+        // A hidden option is not set, not even when asked.
+        setup.panel.selectACPChoice(option: "fast_mode", value: "on")
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(setup.agent.outcomes.filter { $0.hasPrefix("config:") }.isEmpty)
+        #expect(setup.panel.acpModelTitle == "Fast · Low")
+    }
+
+    @Test func aStoredChoiceOfAHiddenOptionIsNotSentToANewSession() async throws {
+        let crowded =
+            options + [
+                .init("fast_mode", "Fast", category: nil, values: [("off", "Off"), ("on", "On")], current: "off")
+            ]
+        let setup = try await setup([[.text("Hi")]], configOptions: crowded)
+        defer { helper.finish(setup) }
+        setup.settings.updateSettings(for: setup.session.vault.id) {
+            $0.acpChoices["fake"] = ["fast_mode": "on", "model": "deep"]
+        }
+        #expect(await helper.ask(setup, "Hello"))
+        #expect(setup.agent.outcomes.filter { $0.hasPrefix("config:") } == ["config:model=deep"])
+    }
+
+    @Test func aTierThatIsPartOfTheModelIsOfferedWhenTheAgentAnnouncesItAsTheEffort() async throws {
+        // A tier next to the model (not captured from a real agent: the capture of Copilot had only `auto`).
         let tiered =
             options + [
                 .init(
-                    "tier", "Tier", category: "_tier", values: [("standard", "Standard"), ("max", "Max")],
+                    "tier", "Tier", category: "thought_level", values: [("standard", "Standard"), ("max", "Max")],
                     current: "standard"),
                 .init(
                     "perm", "Permissions", category: "permissions", values: [("off", "Manual"), ("on", "All")],
