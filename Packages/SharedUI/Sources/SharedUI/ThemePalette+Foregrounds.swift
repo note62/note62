@@ -112,12 +112,26 @@ extension ThemePalette {
         return derive(part)
     }
 
+    /// The one place where a foreground is chosen for a background: the first of `candidates` that holds `minimum`
+    /// as it is drawn (a translucent candidate over the background), then black or white, whichever holds, then the
+    /// better of the two. Nothing is accepted without being measured. Parts, surfaces and tints all use it.
+    static func resolveForeground(
+        on background: RGBA, candidates: [RGBA], minimum: Double = Contrast.aaNormalText
+    ) -> RGBA {
+        func drawn(_ color: RGBA) -> Double { Contrast.ratio(color.composited(over: background), background) }
+        let all = candidates + [RGBA.black, RGBA.white]
+        if let holding = all.first(where: { drawn($0) >= minimum }) { return holding }
+        return all.max { drawn($0) < drawn($1) } ?? RGBA.black
+    }
+
     /// The foregrounds that hold their contrast on the background of `part`, the colors the palette already has
     /// kept when they hold.
     private func derive(_ part: AreaSpec) -> Foregrounds {
         let page = resolved[.background].withAlpha(1)
         let background = part.background.composited(over: page)
-        let foreground = part.foreground
+        // The foreground of the part is a candidate, never taken as it is: a theme may set only the background, and
+        // the foreground is then the text of the page (dark) on a dark bar.
+        let foreground = Self.resolveForeground(on: background, candidates: [part.foreground])
         func ratio(_ color: RGBA, over base: RGBA = background) -> Double {
             Contrast.ratio(foreground: color, background: base, over: base)
         }
@@ -198,8 +212,7 @@ extension ThemePalette {
     /// The foregrounds that hold on an opaque color: the text of the theme when it holds, otherwise the best of the
     /// text, black and white.
     func foregrounds(onOpaque color: RGBA, ownHover: Bool) -> Foregrounds {
-        let candidates = [resolved[.text], RGBA.black, RGBA.white]
-        let foreground = candidates.max { Contrast.ratio($0, color) < Contrast.ratio($1, color) } ?? resolved[.text]
+        let foreground = Self.resolveForeground(on: color, candidates: [resolved[.text]])
         return derive(
             AreaSpec(
                 background: color, foreground: foreground, text: resolved[.text], muted: resolved[.textMuted],
@@ -250,7 +263,9 @@ extension ThemePalette {
     /// lies in (the part, the page), and the foregrounds worked out for that one color by the rule of the parts. The
     /// surface draws that color itself (`tintedSurface`), no card puts the colors together by hand.
     public func onTint(_ tint: Tint, alpha: Double? = nil) -> ThemePalette {
-        guard let found = tintForegrounds(tint, alpha: alpha) else { return self }
+        // Always the palette of the color the surface paints, also when the tint equals what it lies on (a black
+        // panel with a black "removed" tint): the palette of the place would carry the page background.
+        let found = tintForegrounds(tint, alpha: alpha)
         let page = scoped(to: .page)
         var palette = page
         palette.apply(found)
@@ -260,9 +275,9 @@ extension ThemePalette {
         return palette
     }
 
-    /// The foregrounds on a tint composed over the background of this palette, or `nil` when the tint changes
-    /// nothing there.
-    func tintForegrounds(_ tint: Tint, alpha: Double? = nil) -> Foregrounds? {
+    /// The foregrounds on a tint composed over the background of this palette. `background` is the color the
+    /// surface paints.
+    func tintForegrounds(_ tint: Tint, alpha: Double? = nil) -> Foregrounds {
         let page = scoped(to: .page)
         let opacity = alpha ?? tint.alpha
         let source: RGBA
@@ -280,12 +295,11 @@ extension ThemePalette {
         case .border: source = page.resolved[.border]
         }
         let color = source.withAlpha(source.alpha * opacity).composited(over: base)
-        if color == base { return nil }
         return page.foregrounds(onOpaque: color, ownHover: false)
     }
 
     /// The tint as a color over `base`, the way the app paints it (for the tests of the old, hand made mixes).
-    func tintColor(_ tint: Tint, alpha: Double? = nil) -> RGBA? { tintForegrounds(tint, alpha: alpha)?.background }
+    func tintColor(_ tint: Tint, alpha: Double? = nil) -> RGBA { tintForegrounds(tint, alpha: alpha).background }
 
     /// The least contrast of a border or a hairline on its background (not a text, just to be seen).
     static let lineContrast = 1.5
@@ -297,15 +311,7 @@ extension ThemePalette {
         dark: Bool, tokens: ResolvedTokens, over background: RGBA, fallback: RGBA
     ) -> (success: RGBA, warning: RGBA) {
         func pick(_ candidates: [RGBA]) -> RGBA {
-            let holding = candidates.first {
-                Contrast.ratio($0.composited(over: background), background) >= Contrast.aaNormalText
-            }
-            if let holding { return holding }
-            let readable = [fallback, RGBA.black, RGBA.white]
-            return readable.first {
-                Contrast.ratio($0.composited(over: background), background) >= Contrast.aaNormalText
-            }
-                ?? readable.max { Contrast.ratio($0, background) < Contrast.ratio($1, background) } ?? fallback
+            resolveForeground(on: background, candidates: candidates + [fallback])
         }
         func green(_ dark: Bool) -> RGBA {
             dark ? RGBA(red8: 0x7D, green8: 0xD9, blue8: 0x9E) : RGBA(red8: 0x1E, green8: 0x6B, blue8: 0x3A)

@@ -1,3 +1,5 @@
+// swiftlint:disable file_length
+// The tests of the rule of the parts share their themes and tables, so they stay in one file.
 import Foundation
 import SwiftUI
 import Testing
@@ -402,7 +404,7 @@ import ThemeKit
         for theme in Theme.builtIn + [hostile] where theme.supports(appearance) {
             for (place, base) in try tintBases(theme, appearance) {
                 for tint in ThemePalette.Tint.allCases {
-                    guard let found = base.tintForegrounds(tint) else { continue }
+                    let found = base.tintForegrounds(tint)
                     let name = "\(theme.id) \(appearance) \(place) \(tint)"
                     expectReadable(found, name)
                     #expect(Self.drawnRatio(found.text, found.background) >= 4.5, "text \(name)")
@@ -410,6 +412,50 @@ import ThemeKit
                     #expect(Self.drawnRatio(found.dangerText, found.background) >= 4.5, "danger text \(name)")
                 }
             }
+        }
+    }
+
+    /// A theme that sets only the background of a part, only its foreground, or a tint that equals what it lies on:
+    /// the foregrounds of every part and of every kind of tint still hold their contrast on the color really painted.
+    @Test(arguments: [(Appearance.light, "#000000", "#FFFFFF"), (Appearance.dark, "#FFFFFF", "#000000")])
+    func aPartWithOnlyItsBackgroundOrOnlyItsForegroundSetStillReads(
+        appearance: Appearance, background: String, foreground: String
+    ) throws {
+        for (area, tokens) in Self.coloredAreas {
+            let backgroundOnly = tokens.replacingOccurrences(of: ", \"fg\": \"FG\"", with: "")
+                .replacingOccurrences(of: ", \"icon\": \"FG\"", with: "")
+            let foregroundOnly = tokens.replacingOccurrences(of: "\"bg\": \"BG\", ", with: "")
+            for (kind, source) in [("only bg", backgroundOnly), ("only fg", foregroundOnly)] {
+                let theme = try coloredTheme(source, background: background, foreground: foreground, appearance)
+                let base = palette(theme, appearance)
+                let found = try #require(base.foregrounds(for: area), "\(kind) \(area)")
+                expectReadable(found, "\(kind) \(appearance) \(area)")
+                #expect(base.scoped(to: area).text == found.text.color, "\(kind) \(area)")
+            }
+        }
+    }
+
+    /// A tint equal to the background it lies on (black "removed" over a black panel): the palette still paints
+    /// the composed color, and the foregrounds read on it.
+    @Test(arguments: Appearance.allCases)
+    func aTintEqualToItsBackgroundGivesThePaletteOfThatColor(appearance: Appearance) throws {
+        let dark = appearance == .dark
+        let ink = dark ? "#FFFFFF" : "#000000"
+        let json = """
+            {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["\(appearance.rawValue)"],
+             "tokens": {"\(appearance.rawValue)": {
+               "inspector": {"bg": "\(ink)", "fg": "\(dark ? "#000000" : "#FFFFFF")"},
+               "diff": {"removedBg": "\(ink)", "addedBg": "\(ink)"},
+               "border": "\(ink)"}}}
+            """
+        let base = palette(try Theme(json: Data(json.utf8)), appearance)
+        let inspector = base.scoped(to: .inspector)
+        for tint in ThemePalette.Tint.allCases {
+            let found = inspector.tintForegrounds(tint)
+            expectReadable(found, "\(appearance) \(tint)")
+            #expect(Self.drawnRatio(found.muted, found.background) >= 4.5, "secondary \(tint)")
+            // The palette paints exactly the color the foregrounds were worked out for.
+            #expect(inspector.onTint(tint).background == found.background.color, "\(tint)")
         }
     }
 
@@ -425,7 +471,7 @@ import ThemeKit
         #expect(Self.drawnRatio(panel.text, old) < 4.5)
         #expect(Self.drawnRatio(panel.muted, old) < 4.5)
         // Now: the palette of the card is worked out for that color.
-        let card = try #require(base.scoped(to: .inspector).tintForegrounds(.removed))
+        let card = base.scoped(to: .inspector).tintForegrounds(.removed)
         #expect(abs(card.background.red - old.red) < 0.01)
         #expect(Self.drawnRatio(card.text, card.background) >= 4.5)
         #expect(Self.drawnRatio(card.muted, card.background) >= 4.5)
