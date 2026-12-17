@@ -363,7 +363,10 @@ extension SyncEngine {
         guard case .present = initialRemote(to) else {
             // The readable file is gone from the server and its encrypted twin has not arrived yet: the ordinary
             // decision would move the readable file to the trash and into the history. It waits instead.
-            return wait(for: from, recent)
+            if recent { return wait(for: from, recent) }
+            // The record is old and the twin is not at `to`: the locked note was moved, renamed or deleted on the
+            // other device (#648). The readable file is not uploaded whatever happened to it here.
+            return try await settleOrphanedLock(from, as: to, hash: hash, support: support)
         }
         // Without a base the file is not known to be the one that was locked (the state was reset, or it is a new
         // file with the same name): it is not uploaded readable next to its encrypted twin, and it is not erased.
@@ -396,7 +399,7 @@ extension SyncEngine {
             let done =
                 hash == base.hash
                 ? try await eraseWithBackup(from, hash: hash, support: support)
-                : try await keepEditedCopy(of: from, locked: (to, encryptedFile), hash: hash, support: support)
+                : try await keepEditedCopy(of: from, as: to, locked: encryptedFile, hash: hash, support: support)
             await local.releaseWriters(name)
             return done
         } catch {
@@ -441,9 +444,8 @@ extension SyncEngine {
     /// `from` was edited here after it was locked on the other device: the edit is kept, encrypted, as a conflict
     /// copy next to the locked note. It is never uploaded readable.
     private func keepEditedCopy(
-        of from: String, locked: (path: String, data: Data), hash: String, support: SyncLockSupport
+        of from: String, as to: String, locked: Data?, hash: String, support: SyncLockSupport
     ) async throws -> Bool {
-        let to = locked.path
         guard let data = try? await local.read(localName(from)) else {
             holdLocalFile(from)
             return false
@@ -466,16 +468,44 @@ extension SyncEngine {
             // The readable file is gone for good: what follows must not fail the run.
             localInfos[copy] = (try? await local.stat(copy)) ?? nil
             order.append(copy)
-            do {
-                try await registerConflict(edit: (copy, encrypted), locked: locked)
-            } catch {
-                report.lockJournalFailures.append(.init(path: copy, message: "\(error)"))
+            // Without the twin (the locked note was moved or deleted) there is no other version to merge with.
+            if let locked {
+                do {
+                    try await registerConflict(edit: (copy, encrypted), locked: (to, locked))
+                } catch {
+                    report.lockJournalFailures.append(.init(path: copy, message: "\(error)"))
+                }
             }
             report.conflicts.append(.init(path: to, copyPath: copy))
             return true
         }
         holdLocalFile(from)
         return false
+    }
+
+    /// A lock of another device whose encrypted file is not at `to` any more and whose record is no longer young: the
+    /// note was moved, renamed (also with its folder) or deleted there. A readable file here that is what was
+    /// locked goes through the ordinary decision (the deletion, as before). One that was changed here is never
+    /// uploaded (the rule "a change wins over a deletion" must not bring a locked note back readable): its content
+    /// is kept encrypted as a copy of the note. A file without a base is not known to be the locked one and waits.
+    private func settleOrphanedLock(
+        _ from: String, as to: String, hash: String, support: SyncLockSupport
+    ) async throws -> Bool {
+        guard let base = state.entries[from] else {
+            holdLocalFile(from)
+            return false
+        }
+        guard hash != base.hash else { return false }
+        let name = localName(from)
+        await local.holdWriters(name)
+        do {
+            let done = try await keepEditedCopy(of: from, as: to, locked: nil, hash: hash, support: support)
+            await local.releaseWriters(name)
+            return done
+        } catch {
+            await local.releaseWriters(name)
+            throw error
+        }
     }
 
     /// The encrypted copy of the edit and the locked note of the other device go to the conflict list, like any
