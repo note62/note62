@@ -27,6 +27,25 @@ import Testing
         #expect(told.calls == [[Self.servis], ["Projects/Kolo/Servis 2027.md"]])
     }
 
+    @Test func movingANoteTellsTheHostAboutItsAttachmentsToo() async throws {
+        let told = Told()
+        let env = try await WriteEnv(
+            prepare: { root in
+                let folder = root.appendingPathComponent("Skici/attachments")
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try Data([0x89, 0x50, 0x4E, 0x47]).write(to: folder.appendingPathComponent("Nakres.png"))
+                try "# Plán\n\n![](attachments/Nakres.png)\n".write(
+                    to: root.appendingPathComponent("Skici/Plán.md"), atomically: true, encoding: .utf8)
+            },
+            configure: { $0.settle = { told.add($0) } })
+        let result = await env.call("move_note", ["from": "Skici/Plán.md", "to": "Plán.md"])
+        #expect(!result.isError, "\(result.text)")
+        #expect(env.exists("attachments/Nakres.png"), "the attachment went along")
+        let all = told.calls.flatMap { $0 }
+        #expect(all.contains("Skici/Plán.md"))
+        #expect(all.contains("Skici/attachments/Nakres.png"))
+    }
+
     @Test func deletingAFileTellsTheHostToo() async throws {
         let told = Told()
         let env = try await WriteEnv(configure: { $0.settle = { told.add($0) } })

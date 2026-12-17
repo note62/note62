@@ -384,6 +384,12 @@ private func moveNoteTool(_ writer: NoteWriter) -> MCPTool {
 }
 
 extension NoteWriter {
+    /// The attachments that go along with a moved note (a diagram source may be open in an editor) are saved first as well.
+    private func settleAttachments(of plan: LinkChangePlan, besides note: String) async {
+        let attachments = plan.moves.map(\.from).filter { $0 != note }
+        if !attachments.isEmpty { await configuration.settle?(attachments) }
+    }
+
     func move(from: String, to: String, updateLinks: Bool) async throws -> WriteDone {
         try policy.existing(from)
         try policy.allowed(to)
@@ -416,6 +422,7 @@ extension NoteWriter {
             return allowed
         }
         try limit(&plan, updateLinks: updateLinks)
+        await settleAttachments(of: plan, besides: from)
         let links = plan.rewrittenLinkCount
         let moved = plan.moves.count - 1
         var summary = "moved a note"
