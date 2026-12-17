@@ -148,8 +148,9 @@ extension AgentPanelModel {
         to session: VaultSession, at date: Date, timeZone: TimeZone = .current
     ) async throws -> CapturedNote? {
         guard let input = conversationExportInput(at: date, timeZone: timeZone) else { return nil }
-        let text = await OffMain.job { input.render() }.value
+        // The folder and the excluded folders are the ones of the click, not of when the text is done.
         let settings = effective
+        let text = await OffMain.job { input.render() }.value
         return try await session.saveAgentOutput(
             name: input.name, text: text, folder: settings.outputFolder, excludedFolders: settings.excludedFolders)
     }

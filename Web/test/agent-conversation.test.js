@@ -30,7 +30,7 @@ function show(markdown) {
 
 describe("saved conversations in the preview", () => {
   it("has the notes of the export", () => {
-    expect(notes.length).toBeGreaterThan(50);
+    expect(notes.length).toBeGreaterThan(70);
   });
 
   it.each(notes.map((note) => [note.section.slice("Agent conversation: ".length), note.markdown]))(
@@ -45,6 +45,8 @@ describe("saved conversations in the preview", () => {
       // no callout inside another, and no element that fakes one
       expect(callouts.every((el) => el.parentElement === host || !el.parentElement.closest(".callout"))).toBe(true);
       expect(host.querySelectorAll("[data-callout]").length).toBe(callouts.length);
+      // a marked text of the message is never hidden
+      if (markdown.includes("HIDDENZZ")) expect(host.textContent).toContain("HIDDENZZ");
       const [, agent] = callouts;
       expect(agent.textContent).toContain("Answer");
       expect(agent.textContent).toContain("Searched for “<textarea>”");

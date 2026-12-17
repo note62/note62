@@ -13,6 +13,7 @@ struct AgentHeader: View {
     let openSettings: () -> Void
     @Environment(\.chrome) private var chrome
     @State private var saveResult: SaveResult?
+    @State private var isSaving = false
     @State private var confirmsDeletion = false
 
     /// What the last "Save as note" did, for the line under the header.
@@ -58,7 +59,7 @@ struct AgentHeader: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(chrome.muted)
-        .disabled(!model.canSaveConversation)
+        .disabled(!model.canSaveConversation || isSaving)
         .help("Save the Conversation as a Note")
         .accessibilityLabel(Text("Save the Conversation as a Note"))
     }
@@ -113,9 +114,11 @@ struct AgentHeader: View {
     }
 
     private func save() {
-        guard model.canSaveConversation else { return }
+        guard model.canSaveConversation, !isSaving else { return }
+        isSaving = true
         let session = session
         Task {
+            defer { isSaving = false }
             do {
                 guard let note = try await model.saveConversation(to: session, at: Date()) else { return }
                 saveResult = .saved(path: note.path)

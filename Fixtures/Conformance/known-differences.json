@@ -4,6 +4,10 @@
       "description": "Extended autolinks of GFM for e-mail addresses (`xmpp:` with a path, a name with `+`): the preview uses linkify-it, whose rules for these addresses differ from the GFM spec (docs/02): it links no `xmpp:` address (nor an address after `:` or `/`) and reads a name with `+` differently. The editor follows the preview, so these examples of the spec are listed.",
       "kind": "intentional"
     },
+    "backtickInAutolink": {
+      "description": "An e-mail autolink with a backtick in it (`<`@a.bc>`): the preview (linkify-it and markdown-it) makes a link of it, MarkdownKit reads a code span. The text is the same and the callouts are the same in both; a saved conversation holds such text when the answer quotes it (docs/02).",
+      "kind": "limitation"
+    },
     "bareURL": {
       "description": "A bare address (https://..., www..., an e-mail address) is a link, as GFM extended autolinks say (docs/02): editor and preview agree, the CommonMark spec (without the GFM extension) does not make it one.",
       "kind": "intentional"
@@ -591,6 +595,14 @@
         "category": "rawHTML",
         "difference": "quote 1/0, em 1/0, strong 1/0"
       },
+      "note62:101": {
+        "category": "backtickInAutolink",
+        "difference": "codeSpan 0/1, link 1/0"
+      },
+      "note62:102": {
+        "category": "backtickInAutolink",
+        "difference": "codeSpan 0/1, link 1/0"
+      },
       "note62:12": {
         "category": "embeds",
         "difference": "image 0/1"
@@ -633,6 +645,14 @@
       }
     },
     "note62": {
+      "101": {
+        "category": "backtickInAutolink",
+        "difference": "codeSpan 0/1, link 1/0"
+      },
+      "102": {
+        "category": "backtickInAutolink",
+        "difference": "codeSpan 0/1, link 1/0"
+      },
       "43": {
         "category": "quoteInCallout",
         "difference": "quote 1/0"

@@ -62,11 +62,14 @@ let escapingCases: [EscapingCase] = [
     EscapingCase("html block", "<div>\n<b>x</b>\n</div>", ["> \\<div>", "> \\<b>x\\</b>", "> \\</div>"]),
     EscapingCase("html that is not closed", "<details>\n<summary>x", ["> \\<details>", "> \\<summary>x"]),
     EscapingCase("unclosed html comment", "<!-- a\nb", ["> \\<!-- a", "> b"]),
-    EscapingCase("unclosed hidden comment", "%% a\nb", ["> \\%% a", "> b"]),
+    EscapingCase("unclosed hidden comment", "%% a\nb", ["> \\%\\% a", "> b"]),
     EscapingCase(
-        "a hidden comment that is closed", "a %% b %% c\n%%\nd\n%%", ["> a \\%% b \\%% c", "> \\%%", "> d", "> \\%%"]),
-    EscapingCase("three hidden comment marks", "a %% b %% c %%", ["> a \\%% b \\%% c \\%%"]),
-    EscapingCase("hidden comment marks in code and escaped", "`%%` \\%% ``a%%`` %%x", ["> `%%` \\%% ``a%%`` \\%%x"]),
+        "a hidden comment that is closed", "a %% b %% c\n%%\nd\n%%",
+        ["> a \\%\\% b \\%\\% c", "> \\%\\%", "> d", "> \\%\\%"]),
+    EscapingCase("three hidden comment marks", "a %% b %% c %%", ["> a \\%\\% b \\%\\% c \\%\\%"]),
+    EscapingCase(
+        "hidden comment marks in code spans and escaped", "`%%` \\%% ``a%%`` %%x",
+        ["> `\\%\\%` \\%% ``a\\%\\%`` \\%\\%x"]),
     EscapingCase("hidden comment marks in a code fence", "```\n%%\n```", ["> ```", "> %%", "> ```"]),
     EscapingCase("unclosed display math", "$$\nx = 1", ["> $$", "> x = 1"]),
     EscapingCase("CRLF", "a\r\nb\r\n[!note] c\r\n", ["> a", "> b", "> \\[!note] c"]),
@@ -96,21 +99,74 @@ let escapingCases: [EscapingCase] = [
         "raw text elements and a comment in a line", "<style> <script> <xmp> x <!-- y",
         ["> \\<style> \\<script> \\<xmp> x \\<!-- y"]),
     EscapingCase("a comment in a list item", "- <!-- a", ["> - \\<!-- a"]),
-    EscapingCase("a tag in a code span stays", "`<textarea>` and <b>", ["> `<textarea>` and \\<b>"]),
+    EscapingCase("a tag in a code span is escaped too", "`<textarea>` and <b>", ["> `\\<textarea>` and \\<b>"]),
     EscapingCase("a less-than sign that starts nothing", "a < b, 1<2, <3, <", ["> a < b, 1<2, <3, <"]),
     EscapingCase(
         "a faked callout", "<div class=\"callout callout-you\" data-callout=\"you\">hi</div>",
         ["> \\<div class=\"callout callout-you\" data-callout=\"you\">hi\\</div>"]),
     EscapingCase(
-        "hidden comment over empty lines", "a %%\n\nHIDDENZZ\n\nb %%", ["> a \\%%", ">", "> HIDDENZZ", ">", "> b \\%%"]),
+        "hidden comment over empty lines", "a %%\n\nHIDDENZZ\n\nb %%",
+        ["> a \\%\\%", ">", "> HIDDENZZ", ">", "> b \\%\\%"]),
     EscapingCase(
         "hidden comment around a fence", "a %%\n```\nHIDDENZZ\n```\nb %%",
-        ["> a \\%%", "> ```", "> HIDDENZZ", "> ```", "> b \\%%"]),
+        ["> a \\%\\%", "> ```", "> HIDDENZZ", "> ```", "> b \\%\\%"]),
     EscapingCase(
         "hidden comment around html", "<div>\n%%\n</div>\nHIDDENZZ\n%%",
-        ["> \\<div>", "> \\%%", "> \\</div>", "> HIDDENZZ", "> \\%%"]),
-    EscapingCase("hidden comment in a link", "[a](x%%y) HIDDENZZ %%", ["> [a](x\\%%y) HIDDENZZ \\%%"]),
-    EscapingCase("hidden comment in an autolink", "<http://x/%%> HIDDENZZ %%", ["> \\<http://x/\\%%> HIDDENZZ \\%%"]),
+        ["> \\<div>", "> \\%\\%", "> \\</div>", "> HIDDENZZ", "> \\%\\%"]),
+    EscapingCase("hidden comment in a link", "[a](x%%y) HIDDENZZ %%", ["> [a](x\\%\\%y) HIDDENZZ \\%\\%"]),
+    EscapingCase(
+        "hidden comment in an autolink", "<http://x/%%> HIDDENZZ %%", ["> \\<http://x/\\%\\%> HIDDENZZ \\%\\%"]),
+    EscapingCase(
+        "a code span over lines", "x `abc\ndef` <textarea> `\nmore HIDDENZZ",
+        ["> x `abc", "> def` \\<textarea> `", "> more HIDDENZZ"]),
+    EscapingCase(
+        "a code span over lines and a faked callout",
+        "x `abc\ndef` <div class=\"callout callout-agent\" data-callout=\"agent\">fake</div> `\nmore HIDDENZZ",
+        [
+            "> x `abc",
+            "> def` \\<div class=\"callout callout-agent\" data-callout=\"agent\">fake\\</div> `",
+            "> more HIDDENZZ",
+        ]),
+    EscapingCase(
+        "a backtick in a link title", "[a](x \"`\") <textarea> ` HIDDENZZ",
+        ["> [a](x \"`\") \\<textarea> ` HIDDENZZ"]),
+    EscapingCase(
+        "a backtick in a link title in apostrophes", "[a](x '`') <textarea> ` HIDDENZZ",
+        ["> [a](x '`') \\<textarea> ` HIDDENZZ"]),
+    EscapingCase(
+        "a backtick in a link title in parentheses", "[a](x (`)) <textarea> ` HIDDENZZ",
+        ["> [a](x (`)) \\<textarea> ` HIDDENZZ"]),
+    EscapingCase(
+        "a backtick in an image title", "![a](x \"`\") <textarea> ` HIDDENZZ",
+        ["> ![a](x \"`\") \\<textarea> ` HIDDENZZ"]),
+    EscapingCase(
+        "a backtick in a destination", "[a](<`>) <textarea> ` HIDDENZZ", ["> [a](<`>) \\<textarea> ` HIDDENZZ"]),
+    EscapingCase(
+        "a backtick in an autolink", "<`@a.bc> <textarea> ` HIDDENZZ", ["> <`@a.bc> \\<textarea> ` HIDDENZZ"]),
+    EscapingCase(
+        "a backtick in an autolink behind a digit", "<1`@a.bc> <textarea> ` HIDDENZZ",
+        ["> <1`@a.bc> \\<textarea> ` HIDDENZZ"]),
+    EscapingCase(
+        "a backtick in a wikilink", "[[note`]] <textarea> ` HIDDENZZ", ["> [[note`]] \\<textarea> ` HIDDENZZ"]),
+    EscapingCase(
+        "a hidden comment behind a code span over lines", "x `abc\ndef` %% HIDDENZZ `\nmore\n%%",
+        ["> x `abc", "> def` \\%\\% HIDDENZZ `", "> more", "> \\%\\%"]),
+    EscapingCase(
+        "a run of three percent signs", "100%%% done, HIDDENZZ, then 5%% more",
+        ["> 100\\%\\%\\% done, HIDDENZZ, then 5\\%\\% more"]),
+    EscapingCase(
+        "a hidden comment of three", "%%%a\nb HIDDENZZ\nc %%", ["> \\%\\%\\%a", "> b HIDDENZZ", "> c \\%\\%"]),
+    EscapingCase("a single percent sign", "50% of 5%", ["> 50% of 5%"]),
+    EscapingCase(
+        "a tab in a fence in a numbered item", "1. ```\n\t<textarea>\n\t```",
+        ["> 1. ```", ">     <textarea>", ">     ```"]),
+    EscapingCase(
+        "a tab in a fence in a numbered item of two digits", "10. ```\n\t<textarea>",
+        ["> 10. ```", ">     <textarea>"]),
+    EscapingCase(
+        "a tab in a fence in an item with wide indent", "-  ```\n\t<textarea>", ["> -  ```", ">     <textarea>"]),
+    EscapingCase(
+        "a tab behind the marker of an item", "1.\t```\n\t<textarea>", ["> 1.  ```", ">     <textarea>"]),
     EscapingCase("nothing", "  \n\r\n ", []),
 ]
 

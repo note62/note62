@@ -139,13 +139,13 @@ public enum AgentConversationExport {
     /// Any Markdown text as the lines of the body of a callout: every line starts with `> ` (a blank line is a
     /// bare `>`, so the callout goes on through it). Nothing in the text can make a callout of its own, end the
     /// callout or leak into what follows it:
-    /// - every kind of line break (CRLF, CR, NEL, line and paragraph separators) is a plain `\n`, and a tab in the
-    ///   indent of a line (outside code) is spaces, because the `> ` in front of it would shift the tab stops;
+    /// - every kind of line break (CRLF, CR, NEL, line and paragraph separators) is a plain `\n`, and every tab is
+    ///   spaces, because the `> ` in front of it would shift the tab stops;
     /// - a `[!` that would open a callout (at the start of a line, behind quote marks, list markers and spaces) is
     ///   escaped as `\[!`, except in a fenced code block, where the text is code (what MarkdownKit, the parser of
     ///   the editor, finds as a fenced block, also in a list item or a quote);
     /// - a fenced code block that is not closed gets its closing fence, so the code never runs into what follows;
-    /// - outside code (fenced blocks and code spans of a line) every `%%` (a hidden comment, which the editor pairs
+    /// - outside fenced blocks every `%` of a run of two or more (`%%` is a hidden comment, which the editor pairs
     ///   over the whole note) and every `<` that starts a tag, a comment or a declaration (`<a`, `</`, `<!`, `<?`)
     ///   is escaped: a saved conversation hides nothing and holds no raw HTML, so no `<textarea>`, `<!--` or `<div
     ///   class="callout">` of a message can swallow or fake what follows.
@@ -159,16 +159,12 @@ public enum AgentConversationExport {
         var lines = unified.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         lines = Array(lines.drop { isBlank($0) })
         while let last = lines.last, isBlank(last) { lines.removeLast() }
-        let expanded = lines.map(expandingIndent)
-        let blocks = blockLines(in: expanded)
-        let code = blocks.code
-        // The text of a code line stays as it is (a tab in it is code), unless it could be a fence (`\t```` behind
-        // `> ` closes a block, as the tab then reaches only the second column); the others have spaces for tabs.
-        var contents = lines.indices.map { index in
-            code.contains(index) && !expanded[index].drop(while: { $0 == " " }).hasPrefix("`")
-                && !expanded[index].drop(while: { $0 == " " }).hasPrefix("~") ? lines[index] : expanded[index]
-        }
-        for index in contents.indices where !code.contains(index) {
+        // Every tab is spaces before anything reads the text: the analysis and the note then see the same indent (behind
+        // `> ` a tab reaches only the second column and would end a list item or a fence).
+        let contents0 = lines.map(expandingTabs)
+        let blocks = blockLines(in: contents0)
+        var contents = contents0
+        for index in contents.indices where !blocks.code.contains(index) {
             contents[index] = escapingInline(escapingCalloutMarker(contents[index]))
         }
         var result = contents.map { isBlank($0) ? ">" : "> " + $0 }
@@ -176,13 +172,22 @@ public enum AgentConversationExport {
         return result
     }
 
-    /// `line` with the tabs in its indent turned into spaces (tab stops of 4 from the start of the line).
-    private static func expandingIndent(_ line: String) -> String {
-        let indent = line.prefix { $0 == " " || $0 == "\t" }
-        guard indent.contains("\t") else { return line }
+    /// `line` with every tab turned into spaces (tab stops of 4 columns from the start of the line).
+    private static func expandingTabs(_ line: String) -> String {
+        guard line.contains("\t") else { return line }
+        var result = ""
         var column = 0
-        for character in indent { column = character == "\t" ? (column / 4 + 1) * 4 : column + 1 }
-        return String(repeating: " ", count: column) + line.dropFirst(indent.count)
+        for character in line {
+            if character == "\t" {
+                let width = 4 - column % 4
+                result += String(repeating: " ", count: width)
+                column += width
+            } else {
+                result.append(character)
+                column += 1
+            }
+        }
+        return result
     }
 
     /// The lines of the fenced blocks MarkdownKit finds (fences included), and the closing fence of a block that is
@@ -225,9 +230,10 @@ public enum AgentConversationExport {
         }
     }
 
-    /// `line` with every `%%` and every `<` that starts a tag, a comment or a declaration escaped, except in code
-    /// spans that close on the line and behind a backslash that escapes (as the scanners of the editor and of the
-    /// preview read it).
+    /// `line` with every `%` of a run of two or more (`%%` is a hidden comment) and every `<` that starts a tag, a
+    /// comment or a declaration escaped, behind a backslash that escapes as it is. Code spans are no exception: where
+    /// a backtick starts a span and where another construct (a link title, a destination, an autolink, a wikilink)
+    /// takes it is for the parsers to say, and they differ; an escape too many only shows a backslash in the code.
     private static func escapingInline(_ line: String) -> String {
         let scalars = Array(line.unicodeScalars)
         var result = String.UnicodeScalarView()
@@ -239,16 +245,12 @@ public enum AgentConversationExport {
                 let length = index + 1 < scalars.count && isASCIIPunctuation(scalars[index + 1]) ? 2 : 1
                 result.append(contentsOf: scalars[index..<index + length])
                 index += length
-            } else if scalar == "`" {
-                var run = 0
-                while index + run < scalars.count, scalars[index + run] == "`" { run += 1 }
-                let end = codeSpanEnd(in: scalars, from: index + run, length: run) ?? index + run
-                result.append(contentsOf: scalars[index..<end])
-                index = end
             } else if scalar == "%", index + 1 < scalars.count, scalars[index + 1] == "%" {
-                result.append("\\")
-                result.append(contentsOf: scalars[index..<index + 2])
-                index += 2
+                while index < scalars.count, scalars[index] == "%" {
+                    result.append("\\")
+                    result.append("%")
+                    index += 1
+                }
             } else if scalar == "<", index + 1 < scalars.count, startsMarkup(scalars[index + 1]) {
                 result.append("\\")
                 result.append(scalar)
@@ -270,22 +272,6 @@ public enum AgentConversationExport {
     private static func isASCIIPunctuation(_ scalar: Unicode.Scalar) -> Bool {
         (33...47).contains(scalar.value) || (58...64).contains(scalar.value) || (91...96).contains(scalar.value)
             || (123...126).contains(scalar.value)
-    }
-
-    /// The index after the closing backtick run of the length `length`, searched from `start`; `nil` without one.
-    private static func codeSpanEnd(in scalars: [Unicode.Scalar], from start: Int, length: Int) -> Int? {
-        var index = start
-        while index < scalars.count {
-            if scalars[index] == "`" {
-                var run = 0
-                while index + run < scalars.count, scalars[index + run] == "`" { run += 1 }
-                if run == length { return index + run }
-                index += run
-            } else {
-                index += 1
-            }
-        }
-        return nil
     }
 
     private static func isBlank(_ line: String) -> Bool {
