@@ -21,6 +21,12 @@ final class RemotePanelState {
     var tracker = RemoteChangeTracker()
     /// Listens to the synchronization runs of the vault.
     var feedTask: Task<Void, Never>?
+    /// How many reports the feed had published when the panel began to listen, and how many the panel has handled
+    /// since (`AgentPanelModel.waitForHandledRuns`).
+    var feedBaseline = 0
+    var feedHandled = 0
+    /// How many reports the feed has published so far; `nil` when the feed cannot tell (then the wait is one hop).
+    var feedPublished: (@MainActor () -> Int)?
     /// Listens to the conflicts the server reports on the open connection.
     var conflictTask: Task<Void, Never>?
     /// Asks for a synchronization run (when the agent's turn ended, so its changes come without waiting).
@@ -159,7 +165,7 @@ extension AgentPanelModel {
     func synchronizeBeforeRemoteUse(context: AgentContext, turn: Int) async throws {
         guard let syncPending = acp.remote.syncPending else { return }
         let readiness = await syncPending()
-        await Task.yield()
+        await waitForHandledRuns()
         // `syncNow` does not pass a cancellation on to its run, so this can resume long after the conversation was
         // reset: it must not touch the link or the state of the conversation that has begun since.
         try checkStartIsCurrent(turn)
@@ -169,6 +175,23 @@ extension AgentPanelModel {
         }
         acp.remote.freshness.record(unsynchronized: readiness.unsynchronized)
         try checkContextIsOnServer(context)
+    }
+
+    /// The reports of the runs that ended are handled by the task that listens to the feed. One `Task.yield` does not
+    /// guarantee that it got its turn (the executor may order jobs by priority), so when the feed can tell how many
+    /// reports it published, the wait lasts until the panel handled that many. The wait is bounded: a report that the
+    /// feed dropped (its buffer is limited) is never handled.
+    func waitForHandledRuns() async {
+        guard let published = acp.remote.feedPublished else {
+            await Task.yield()
+            return
+        }
+        var hops = 0
+        while acp.remote.feedBaseline + acp.remote.feedHandled < published(), hops < 400, !Task.isCancelled {
+            // A yield alone may come back before the listener (it is resumed from the stream, on another hop).
+            try? await Task.sleep(for: .milliseconds(5))
+            hops += 1
+        }
     }
 
     /// A start that was overtaken (the conversation was reset or the window closed meanwhile) ends here.
@@ -287,15 +310,20 @@ extension AgentPanelModel {
     /// right after) is shown as changed without approval. `requestSync` starts a run when the agent's turn ended.
     public func attachSyncRuns(
         _ runs: AsyncStream<SyncPull>, requestSync: (@MainActor () -> Void)? = nil,
-        syncPending: (@MainActor () async -> SyncReadiness)? = nil
+        syncPending: (@MainActor () async -> SyncReadiness)? = nil,
+        published: (@MainActor () -> Int)? = nil
     ) {
         acp.remote.feedTask?.cancel()
         acp.remote.requestSync = requestSync
         acp.remote.syncPending = syncPending
+        acp.remote.feedPublished = published
+        acp.remote.feedBaseline = published?() ?? 0
+        acp.remote.feedHandled = 0
         acp.remote.feedTask = Task { [weak self] in
             for await run in runs {
                 guard let self, !isShutDown else { return }
                 handleSyncRun(run)
+                acp.remote.feedHandled += 1
             }
         }
     }

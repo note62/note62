@@ -42,7 +42,8 @@ extension AgentPanelModel {
                 syncPending: { [weak sync] in
                     guard let sync else { return .ready }
                     return await sync.synchronizeBeforeConnecting()
-                })
+                },
+                published: { [weak sync] in sync?.reports.publishedCount ?? 0 })
         }
     }
 }
