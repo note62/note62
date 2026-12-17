@@ -27,12 +27,28 @@ import VaultKit
     }
 
     @Test func theShortcutIsWrittenLikeInMenus() {
-        #expect(CaptureDesk.Shortcut.standard.display == "⌥⌘N")
+        #expect(CaptureDesk.Shortcut.standard.display() == "⌥⌘N")
         let all =
             CaptureDesk.Shortcut.control | CaptureDesk.Shortcut.option | CaptureDesk.Shortcut.shift
             | CaptureDesk.Shortcut.command
-        #expect(CaptureDesk.Shortcut(keyCode: 49, modifiers: all).display == "⌃⌥⇧⌘Space")
-        #expect(CaptureDesk.Shortcut(keyCode: 200, modifiers: CaptureDesk.Shortcut.command).display == "⌘#200")
+        #expect(CaptureDesk.Shortcut(keyCode: 49, modifiers: all).display() == "⌃⌥⇧⌘Space")
+        #expect(CaptureDesk.Shortcut(keyCode: 200, modifiers: CaptureDesk.Shortcut.command).display() == "⌘#200")
+    }
+
+    @Test func theLabelOfTheRecordedLayoutIsShownAndSurvivesStoring() {
+        // Key code 16 is Y on a US keyboard and Z on a German one: the label is what the user saw.
+        let german = CaptureDesk.Shortcut(keyCode: 16, modifiers: CaptureDesk.Shortcut.command, label: "z")
+        #expect(german.display() == "⌘Z")
+        #expect(CaptureDesk.Shortcut(stored: german.stored)?.label == "Z")
+        let sign = CaptureDesk.Shortcut(keyCode: 43, modifiers: CaptureDesk.Shortcut.control, label: ",")
+        #expect(sign.display() == "⌃,")
+        #expect(CaptureDesk.Shortcut(stored: sign.stored)?.display() == "⌃,")
+        #expect(german == CaptureDesk.Shortcut(keyCode: 16, modifiers: CaptureDesk.Shortcut.command))
+    }
+
+    @Test func theSpaceBarIsNamedByTheCaller() {
+        let space = CaptureDesk.Shortcut(keyCode: 49, modifiers: CaptureDesk.Shortcut.option, label: " ")
+        #expect(space.display(spaceName: "Mezerník") == "⌥Mezerník")
     }
 
     @Test func aKeyWithoutCommandOptionOrControlIsRefused() {

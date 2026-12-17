@@ -47,7 +47,7 @@ struct ShortcutRecorder: View {
 
     private var label: String {
         if recording { return String(localized: "Press the keys…") }
-        return shortcut?.display ?? String(localized: "Off")
+        return shortcut?.display(spaceName: String(localized: "Space")) ??String(localized: "Off")
     }
 
     private func set(_ value: String?) {
@@ -75,7 +75,8 @@ struct ShortcutRecorder: View {
             if flags.contains(.option) { modifiers |= CaptureDesk.Shortcut.option }
             if flags.contains(.control) { modifiers |= CaptureDesk.Shortcut.control }
             if flags.contains(.shift) { modifiers |= CaptureDesk.Shortcut.shift }
-            let candidate = CaptureDesk.Shortcut(keyCode: Int(event.keyCode), modifiers: modifiers)
+            let candidate = CaptureDesk.Shortcut(
+                keyCode: Int(event.keyCode), modifiers: modifiers, label: event.charactersIgnoringModifiers)
             if candidate.isValid {
                 set(candidate.stored)
             } else {

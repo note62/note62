@@ -77,10 +77,19 @@ public enum CaptureDesk {
 
         public var keyCode: Int
         public var modifiers: Int
+        /// What the key showed in the layout of the keyboard when it was recorded (a letter, a digit, a sign); the
+        /// registration uses the physical key, so only the label depends on the layout. Not part of the identity.
+        public var label: String?
 
-        public init(keyCode: Int, modifiers: Int) {
+        public init(keyCode: Int, modifiers: Int, label: String? = nil) {
             self.keyCode = keyCode
             self.modifiers = modifiers & Self.modifierMask
+            let trimmed = label?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            self.label = trimmed?.isEmpty == false ? trimmed : nil
+        }
+
+        public static func == (lhs: Shortcut, rhs: Shortcut) -> Bool {
+            lhs.keyCode == rhs.keyCode && lhs.modifiers == rhs.modifiers
         }
 
         /// ⌥⌘N.
@@ -89,34 +98,41 @@ public enum CaptureDesk {
         /// A key without ⌘, ⌥ or ⌃ is refused: the shortcut is global and Shift alone would catch ordinary typing.
         public var isValid: Bool { modifiers & (Self.command | Self.option | Self.control) != 0 }
 
-        private static let keyNames: [Int: String] = [
+        /// Keys that are the same in every layout.
+        private static let specialNames: [Int: String] = [
+            36: "↩", 48: "⇥", 123: "←", 124: "→", 125: "↓", 126: "↑", 122: "F1", 120: "F2", 99: "F3", 118: "F4",
+            96: "F5", 97: "F6", 98: "F7", 100: "F8", 101: "F9", 109: "F10", 103: "F11", 111: "F12",
+        ]
+
+        /// The US letters, for a shortcut stored without a label (the default).
+        private static let usNames: [Int: String] = [
             0: "A", 11: "B", 8: "C", 2: "D", 14: "E", 3: "F", 5: "G", 4: "H", 34: "I", 38: "J", 40: "K", 37: "L",
             46: "M", 45: "N", 31: "O", 35: "P", 12: "Q", 15: "R", 1: "S", 17: "T", 32: "U", 9: "V", 13: "W", 7: "X",
             16: "Y", 6: "Z", 29: "0", 18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8",
-            25: "9", 49: "Space", 36: "↩", 48: "⇥", 123: "←", 124: "→", 125: "↓", 126: "↑", 122: "F1", 120: "F2",
-            99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8", 101: "F9", 109: "F10", 103: "F11",
-            111: "F12",
+            25: "9",
         ]
 
-        /// The shortcut as the menus of macOS write it, e.g. "⌥⌘N" (modifiers in the order ⌃⌥⇧⌘).
-        public var display: String {
+        /// The shortcut as the menus of macOS write it, e.g. "⌥⌘N" (modifiers in the order ⌃⌥⇧⌘). `spaceName` is the
+        /// localized name of the space bar; a key without a sign is written by its code.
+        public func display(spaceName: String = "Space") -> String {
             var text = ""
             if modifiers & Self.control != 0 { text += "⌃" }
             if modifiers & Self.option != 0 { text += "⌥" }
             if modifiers & Self.shift != 0 { text += "⇧" }
             if modifiers & Self.command != 0 { text += "⌘" }
-            return text + (Self.keyNames[keyCode] ?? "#\(keyCode)")
+            if keyCode == 49 { return text + spaceName }
+            return text + (Self.specialNames[keyCode] ?? label ?? Self.usNames[keyCode] ?? "#\(keyCode)")
         }
 
-        /// The stored form `"<key code>:<modifiers>"`.
-        public var stored: String { "\(keyCode):\(modifiers)" }
+        /// The stored form `"<key code>:<modifiers>"`, with `":<label>"` when the key has one.
+        public var stored: String { "\(keyCode):\(modifiers)" + (label.map { ":" + $0 } ?? "") }
 
         public init?(stored: String) {
-            let parts = stored.split(separator: ":")
-            guard parts.count == 2, let key = Int(parts[0]), let modifiers = Int(parts[1]), key >= 0 else {
+            let parts = stored.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+            guard parts.count >= 2, let key = Int(parts[0]), let modifiers = Int(parts[1]), key >= 0 else {
                 return nil
             }
-            self.init(keyCode: key, modifiers: modifiers)
+            self.init(keyCode: key, modifiers: modifiers, label: parts.count == 3 ? String(parts[2]) : nil)
             guard isValid else { return nil }
         }
     }
