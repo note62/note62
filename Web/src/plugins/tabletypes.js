@@ -9,6 +9,7 @@
 // data attributes, the text is written by the page with the labels.
 
 import { items } from "./tablewidths.js";
+import { lineSort, lineSummary, sortOrder, summarize, summaryUsable } from "./tablecalc.js";
 
 export const LIMIT_ROWS = 1000;
 export const LIMIT_COLS = 100;
@@ -124,6 +125,59 @@ function plainTextOrAny(inline) {
   return (inline.children || []).map((c) => (c.type === "text" ? c.content : "\u0000")).join("");
 }
 
+/** What a cell holds, for sorting and the summary (`spec` is null for a text column); read before `applyCell` rewrites it. */
+function cellInfo(spec, inline) {
+  const raw = (inline.content || "").trim();
+  if (spec && spec.type === "bool") return { kind: raw === "" ? "empty" : "ok", checked: readBool(plainTextOrAny(inline)) };
+  const text = plainText(inline);
+  if (!spec) return raw === "" ? { kind: "empty" } : { kind: "ok", text: text === null ? raw : text };
+  const read = text === null ? { bad: true } : readValue(spec, text);
+  if (read.empty) return { kind: "empty" };
+  if (read.bad) return { kind: "bad" };
+  return { kind: "ok", value: read.value, time: read.time };
+}
+
+/** Replaces the tokens `from..to` (inclusive) by `list`, in place and without spreading a long list into a call. */
+function replaceRange(tokens, from, to, list) {
+  const tail = tokens.slice(to + 1);
+  tokens.length = from;
+  for (const t of list) tokens.push(t);
+  for (const t of tail) tokens.push(t);
+}
+
+/** The `<tfoot>` tokens of the summary row, or null when no column has a usable function. */
+function summaryTokens(Token, columns, specs, summaries, grid, align) {
+  const cells = [];
+  let any = false;
+  for (let col = 0; col < columns; col++) {
+    const fn = summaries[col];
+    const spec = specs[col] || null;
+    const td = new Token("td_open", "td", 1);
+    if (align[col]) td.attrSet("style", align[col]);
+    const inline = new Token("inline", "", 0);
+    inline.children = [];
+    if (fn && summaryUsable(fn, spec)) {
+      any = true;
+      const result = summarize(fn, spec, grid.map((row) => row[col]));
+      if (result) {
+        const numeric = result.type === "number" || result.type === "money" || result.type === "percent";
+        if (numeric) td.attrJoin("class", "n62-num");
+        let attrs = `data-n62-type="${result.type}" data-n62-value="${result.value}"`;
+        if (result.time) attrs += ` data-n62-time="${result.time}"`;
+        const digits = result.digits !== undefined ? result.digits : spec.raw ? "raw" : spec.digits;
+        if (digits !== undefined) attrs += ` data-n62-digits="${digits}"`;
+        if (spec && spec.currency) attrs += ` data-n62-currency="${spec.currency}"`;
+        const html = new Token("html_inline", "", 0);
+        html.content = `<span class="n62-summary-fn" data-n62-summary="${fn}"></span> <span ${attrs}></span>`;
+        inline.children.push(html);
+      }
+    }
+    cells.push(td, inline, new Token("td_close", "td", -1));
+  }
+  if (!any) return null;
+  return [new Token("tfoot_open", "tfoot", 1), new Token("tr_open", "tr", 1), ...cells, new Token("tr_close", "tr", -1), new Token("tfoot_close", "tfoot", -1)];
+}
+
 /** The directive lines of the comment that is the HTML block token right before the table at `index`, or null. */
 function directiveBefore(tokens, index) {
   const open = tokens[index];
@@ -217,7 +271,7 @@ function typeTables(state) {
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i].type !== "table_open") continue;
     const open = tokens[i];
-    const close = tableEnd(tokens, i);
+    let close = tableEnd(tokens, i);
     const directive = directiveBefore(tokens, i);
     const hasRowspan = tokens.slice(i, close).some((t) => t.type === "td_open" && t.attrGet("rowspan") !== null);
     const columns = firstRowColumns(tokens, i, close);
@@ -227,25 +281,61 @@ function typeTables(state) {
         const comment = tokens[i - 1];
         comment.meta = { ...(comment.meta || {}), n62Notice: "extra" };
       }
-      if (!hasRowspan && specs.some((s) => s)) {
+      // sorting and the summary: columns over the limit have no directives (docs/22 "Limit velikosti")
+      const reach = Math.min(columns, LIMIT_COLS);
+      const sorts = [];
+      const summaries = [];
+      for (let c = 0; c < Math.min(directive.length, reach); c++) {
+        const sort = lineSort(directive[c]);
+        if (sort) sorts.push({ col: c, desc: sort.desc, priority: sort.priority, spec: specs[c] });
+        summaries[c] = lineSummary(directive[c]);
+      }
+      sorts.sort((x, y) => x.priority - y.priority || x.col - y.col);
+      const calc = sorts.length > 0 || summaries.some((fn) => fn);
+      if (!hasRowspan && (calc || specs.some((s) => s))) {
         let inBody = false;
         let col = 0;
+        let row = null;
+        const rows = [];
+        const align = [];
         for (let j = i; j < close; j++) {
           const t = tokens[j];
           if (t.type === "tbody_open") inBody = true;
-          else if (t.type === "tr_open") col = 0;
-          else if (t.type === "th_open" || t.type === "td_open") {
+          else if (t.type === "tr_open") {
+            col = 0;
+            if (inBody) rows.push((row = { from: j, to: j, cells: [] }));
+          } else if (t.type === "tr_close") {
+            if (row) row.to = j;
+            row = null;
+          } else if (t.type === "th_open" || t.type === "td_open") {
             const spec = specs[col];
+            const body = t.type === "td_open" && inBody && tokens[j + 1] && tokens[j + 1].type === "inline";
+            if (t.type === "th_open" && t.attrGet("style") && col < reach) align[col] = t.attrGet("style");
+            if (body && row && calc && col < reach) row.cells[col] = cellInfo(spec || null, tokens[j + 1]);
             if (spec && columns && col < columns) {
-              if (t.type === "td_open" && inBody && tokens[j + 1] && tokens[j + 1].type === "inline") applyCell(t, tokens[j + 1], spec);
+              if (body) applyCell(t, tokens[j + 1], spec);
               else if (spec.type === "number" || spec.type === "money" || spec.type === "percent") t.attrJoin("class", "n62-num");
               if (t.type === "td_open" && (spec.type === "number" || spec.type === "money" || spec.type === "percent")) t.attrJoin("class", "n62-num");
             }
             col += Number(t.attrGet("colspan")) || 1;
           }
         }
+        if (sorts.length && rows.length > 1) {
+          const groups = rows.map((r) => tokens.slice(r.from, r.to + 1));
+          const sorted = [];
+          for (const k of sortOrder(rows, sorts)) for (const t of groups[k]) sorted.push(t);
+          replaceRange(tokens, rows[0].from, rows[rows.length - 1].to, sorted);
+        }
+        if (summaries.some((fn) => fn)) {
+          const foot = summaryTokens(open.constructor, reach, specs, summaries, rows.map((r) => r.cells), align);
+          if (foot) {
+            const end = tableEnd(tokens, i);
+            replaceRange(tokens, end, end - 1, foot);
+          }
+        }
       }
     }
+    close = tableEnd(tokens, i);
     const cut = limitTable(tokens, i, close);
     if (cut) {
       const end = tableEnd(tokens, i);
