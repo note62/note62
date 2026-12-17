@@ -116,6 +116,7 @@ struct GeneralSettingsView: View {
             }
             Section {
                 Toggle("Show Icon in the Menu Bar", isOn: $menuBarIcon)
+                if menuBarIcon { ShortcutRecorder() }
             } footer: {
                 Text(
                     """
