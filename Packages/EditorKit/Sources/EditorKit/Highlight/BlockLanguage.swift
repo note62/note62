@@ -40,7 +40,7 @@ enum MarkmapHighlighter {
         for line in lines {
             starts.append(length)
             var text = line.text
-            if !text.hasSuffix("\n") { text += "\n" }
+            if text.utf16.last != 0x0A { text += "\n" }
             joined += text
             length += text.utf16.count
         }

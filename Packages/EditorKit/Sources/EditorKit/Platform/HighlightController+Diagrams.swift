@@ -145,13 +145,17 @@ extension HighlightController {
             let touchesFence = update.tokens.contains {
                 ($0.kind == .codeFence || $0.kind == .codeLanguage) && extent.lines.contains($0.range.lowerBound)
             }
-            guard touchesFence || blockLanguage(of: extent) != nil else { continue }
-            let lower = touchesFence ? extent.lines.lowerBound : range.lowerBound
+            let language = blockLanguage(of: extent)
+            guard touchesFence || language != nil else { continue }
+            // Markdown depends on the lines after an edit too (a frontmatter that closes, a setext underline): the
+            // whole block of a markmap is styled again, not only what follows the edit.
+            let fromStart = touchesFence || language == .markmap
+            let lower = fromStart ? extent.lines.lowerBound : range.lowerBound
             let upper = max(range.upperBound, extent.lines.upperBound)
             if extent.lines.count <= Self.widenLimit {
                 range = min(range.lowerBound, lower)..<upper
             } else {
-                dirtyFrom = min(dirtyFrom ?? Int.max, touchesFence ? extent.lines.lowerBound : update.range.upperBound)
+                dirtyFrom = min(dirtyFrom ?? Int.max, fromStart ? extent.lines.lowerBound : update.range.upperBound)
             }
         }
         let tokens = range == update.range ? update.tokens : syntax.tokens(in: range)

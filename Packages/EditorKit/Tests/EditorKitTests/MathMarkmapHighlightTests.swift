@@ -178,6 +178,34 @@ import ThemeKit
         #expect(color(storage, "bold") == expected(.syntaxStrong))
     }
 
+    @Test func anEditInsideTheBlockEqualsAFreshStyle() {
+        // Closing and opening the frontmatter, a setext underline, a blank line inside the list.
+        let edits: [(String, String)] = [
+            ("```markmap\n---\nmarkmap:\n  a: 1\n# Root\n```\n", "# Root"),
+            ("```markmap\n---\nmarkmap:\n  a: 1\n---\n# Root\n```\n", "# Root"),
+            ("```markmap\nTitle\n- item\n```\n", "- item"),
+            ("```markmap\n- one\n\n- two **x**\n  - deep\n```\n", "- two"),
+        ]
+        for (text, marker) in edits {
+            let (storage, _) = makeHighlighted(text)
+            let spot = (storage.string as NSString).range(of: marker)
+            storage.replaceCharacters(in: NSRange(location: spot.location + spot.length - 1, length: 1), with: "=")
+            #expect(firstDifference(storage, makeHighlighted(storage.string).0) == nil)
+            storage.replaceCharacters(in: NSRange(location: spot.location, length: 0), with: "---\n")
+            #expect(firstDifference(storage, makeHighlighted(storage.string).0) == nil)
+        }
+    }
+
+    @Test func anEditOutsideTheBlockDoesNotScanItAgainAndAFormulaStylesOnlyItsLine() {
+        let (storage, controller) = makeHighlighted("```markmap\n# Root\n```\n\nA $x$ b\n")
+        #expect(controller.diagramBlockScans == 1)
+        storage.replaceCharacters(
+            in: NSRange(location: (storage.string as NSString).range(of: "x").location, length: 1), with: "\\pi")
+        #expect(controller.diagramBlockScans == 1)
+        #expect(controller.styledEnd == storage.length)
+        #expect(color(storage, "\\pi") == expected(.syntaxKeyword))
+    }
+
     // MARK: Performance
 
     @Test func aBigMarkmapBlockAndFormulasAreStyledInTime() {
