@@ -28968,6 +28968,54 @@
           }
         }
       }
+    },
+    "The vault has rules for agents": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault má pravidla pro agenty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault has rules for agents"
+          }
+        }
+      }
+    },
+    "Open AGENTS.md": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít AGENTS.md"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open AGENTS.md"
+          }
+        }
+      }
+    },
+    "The vault has rules for agents: open AGENTS.md": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault má pravidla pro agenty: otevřít AGENTS.md"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault has rules for agents: open AGENTS.md"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
