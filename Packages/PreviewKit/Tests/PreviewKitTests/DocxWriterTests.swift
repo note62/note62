@@ -1,0 +1,253 @@
+import Foundation
+import Testing
+import ZIPFoundation
+
+@testable import PreviewKit
+
+#if os(macOS)
+import AppKit
+#endif
+
+/// The Word writer (`DocxWriter`): a pure function of the document, so the parts of the file are read directly.
+@Suite struct DocxWriterTests {
+    private static let png = Data(
+        base64Encoded:
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
+
+    private func package(
+        _ blocks: [DocxBlock], images: [String: DocxImage] = [:], language: String = "cs"
+    ) -> DocxPackage {
+        DocxWriter.package(
+            for: DocxDocument(title: "Moje <poznámka> & spol.", language: language, blocks: blocks), images: images,
+            date: Date(timeIntervalSince1970: 1_800_000_000))
+    }
+
+    private func body(_ blocks: [DocxBlock], images: [String: DocxImage] = [:]) -> String {
+        package(blocks, images: images).text(of: "word/document.xml") ?? ""
+    }
+
+    private func runs(_ text: String) -> [DocxInline] { [.run(DocxRun(text))] }
+
+    @Test func everyPartIsWellFormedXMLAndTheZipIsValid() throws {
+        let document = package(
+            [
+                .heading(level: 1, runs("Nadpis")),
+                .paragraph([.run(DocxRun("odkaz", link: "https://example.com/?a=1&b=2"))], alignment: nil),
+                .list(ordered: true, start: 1, items: [DocxListItem(blocks: [.text("jedna")])]),
+                .table(DocxTable(rows: [DocxTableRow(isHeader: true, cells: [DocxTableCell(blocks: [.text("A")])])])),
+                .paragraph([.picture(DocxPicture(id: "p", alt: "obrázek"))], alignment: nil),
+            ], images: ["p": DocxImage(data: Self.png, format: .png, pixelWidth: 1, pixelHeight: 1)])
+        for file in document.files where file.name.hasSuffix(".xml") || file.name.hasSuffix(".rels") {
+            let parser = XMLParser(data: file.data)
+            #expect(parser.parse(), "\(file.name): \(parser.parserError?.localizedDescription ?? "")")
+        }
+        let archive = try Archive(data: try document.archive(), accessMode: .read)
+        let names = archive.map(\.path)
+        #expect(names.first == "[Content_Types].xml")
+        for name in [
+            "_rels/.rels", "word/document.xml", "word/styles.xml", "word/numbering.xml", "word/_rels/document.xml.rels",
+            "word/media/image1.png", "docProps/core.xml",
+        ] {
+            #expect(names.contains(name), "\(name)")
+        }
+        // every entry reads back with a valid checksum
+        for entry in archive { _ = try archive.extract(entry, consumer: { _ in }) }
+    }
+
+    @Test func headingsUseTheStylesOfWord() {
+        let xml = body((1...6).map { .heading(level: $0, runs("H\($0)")) })
+        for level in 1...6 { #expect(xml.contains("<w:pStyle w:val=\"Heading\(level)\"/>")) }
+        let styles = package([]).text(of: "word/styles.xml") ?? ""
+        for level in 1...6 {
+            #expect(styles.contains("w:styleId=\"Heading\(level)\""))
+            #expect(styles.contains("<w:outlineLvl w:val=\"\(level - 1)\"/>"))
+        }
+        for id in ["Normal", "Quote", "Code", "Hyperlink"] { #expect(styles.contains("w:styleId=\"\(id)\"")) }
+    }
+
+    @Test func inlineFormattingHyperlinksAndEscaping() {
+        let package = package([
+            .paragraph(
+                [
+                    .run(DocxRun("tučné", bold: true)), .run(DocxRun("kurzíva", italic: true)),
+                    .run(DocxRun("pryč", strike: true)), .run(DocxRun("zvýraznění", highlight: true)),
+                    .run(DocxRun("kód", code: true)), .run(DocxRun("1", superscript: true)),
+                    .run(DocxRun("a < b & \"c\"")), .lineBreak,
+                    .run(DocxRun("web", link: "https://example.com/?a=1&b=2")),
+                    .run(DocxRun("znovu", link: "https://example.com/?a=1&b=2")),
+                ], alignment: nil)
+        ])
+        let xml = package.text(of: "word/document.xml") ?? ""
+        #expect(xml.contains("<w:b/><w:bCs/></w:rPr><w:t xml:space=\"preserve\">tučné</w:t>"))
+        #expect(xml.contains("<w:i/><w:iCs/></w:rPr><w:t xml:space=\"preserve\">kurzíva</w:t>"))
+        #expect(xml.contains("<w:strike/></w:rPr><w:t xml:space=\"preserve\">pryč</w:t>"))
+        #expect(xml.contains("<w:highlight w:val=\"yellow\"/>"))
+        #expect(xml.contains("<w:rStyle w:val=\"InlineCode\"/>"))
+        #expect(xml.contains("<w:vertAlign w:val=\"superscript\"/>"))
+        #expect(xml.contains("a &lt; b &amp; &quot;c&quot;"))
+        #expect(xml.contains("<w:br/>"))
+        // one relationship for an address used twice, with the address escaped
+        let relationships = package.text(of: "word/_rels/document.xml.rels") ?? ""
+        #expect(relationships.components(separatedBy: "TargetMode=\"External\"").count == 2)
+        #expect(relationships.contains("Target=\"https://example.com/?a=1&amp;b=2\""))
+        #expect(xml.contains("<w:rStyle w:val=\"Hyperlink\"/>"))
+        #expect(
+            package.text(of: "docProps/core.xml")?.contains("<dc:title>Moje &lt;poznámka&gt; &amp; spol.</dc:title>")
+                == true)
+        #expect(package.text(of: "word/styles.xml")?.contains("<w:lang w:val=\"cs\"/>") == true)
+    }
+
+    @Test func charactersXMLDoesNotAllowAreDropped() {
+        let xml = body([.text("a\u{0}b\u{1B}c\u{FFFE}d\te")])
+        #expect(xml.contains("<w:t xml:space=\"preserve\">abcd</w:t><w:tab/><w:t xml:space=\"preserve\">e</w:t>"))
+    }
+
+    @Test func orderedAndBulletListsAreRealNumberedListsEvenNested() {
+        let nested = DocxBlock.list(
+            ordered: false, start: 1, items: [DocxListItem(blocks: [.text("vnořená odrážka")])])
+        let xml = body([
+            .list(
+                ordered: true, start: 3,
+                items: [
+                    DocxListItem(blocks: [.text("třetí"), nested]),
+                    DocxListItem(blocks: [.text("čtvrtá")]),
+                ]),
+            .list(ordered: false, start: 1, items: [DocxListItem(blocks: [.text("odrážka")])]),
+        ])
+        // the numbered list is its own numbering with the level 0, the nested one a bullet list of the level 1
+        #expect(xml.contains("<w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr>"))
+        #expect(xml.contains("<w:numPr><w:ilvl w:val=\"1\"/><w:numId w:val=\"2\"/></w:numPr>"))
+        #expect(xml.contains("<w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"3\"/></w:numPr>"))
+        // the text of an item is a centimeter in from its list, a nested list starts at the text of its item
+        #expect(xml.contains("<w:ind w:left=\"567\" w:hanging=\"340\"/>"))
+        #expect(xml.contains("<w:ind w:left=\"1134\" w:hanging=\"340\"/>"))
+        let numbering = package([]).text(of: "word/numbering.xml") ?? ""
+        #expect(numbering.contains("<w:numFmt w:val=\"bullet\"/>"))
+        #expect(numbering.contains("<w:numFmt w:val=\"decimal\"/>"))
+        #expect(numbering.contains("<w:numFmt w:val=\"lowerLetter\"/>"))
+        // a list that starts at 3 says so; the others start at 1
+        let document =
+            package([
+                .list(ordered: true, start: 3, items: [DocxListItem(blocks: [.text("a")])]),
+                .list(ordered: true, start: 1, items: [DocxListItem(blocks: [.text("b")])]),
+            ]).text(of: "word/numbering.xml") ?? ""
+        #expect(document.components(separatedBy: "<w:startOverride w:val=\"3\"/>").count == 2)
+        #expect(document.components(separatedBy: "<w:startOverride").count == 2)
+    }
+
+    @Test func tasksHaveNoBulletButTheirOwnNumbering() {
+        let xml = body([
+            .list(
+                ordered: false, start: 1,
+                items: [
+                    DocxListItem(isTask: true, blocks: [.text("\u{2610} úkol")]),
+                    DocxListItem(isTask: false, blocks: [.text("odrážka")]),
+                ])
+        ])
+        let numbering =
+            package([
+                .list(ordered: false, start: 1, items: [DocxListItem(isTask: true, blocks: [.text("x")])])
+            ]).text(of: "word/numbering.xml") ?? ""
+        #expect(xml.contains("<w:numId w:val=\"2\"/>"), "the task has the numbering without a marker")
+        #expect(xml.contains("<w:numId w:val=\"1\"/>"))
+        #expect(numbering.contains("<w:numFmt w:val=\"none\"/>"))
+        #expect(xml.contains("\u{2610} úkol"))
+    }
+
+    @Test func aTableHasAHeaderRowAlignmentAndTheWidthsOfThePreview() {
+        let header = DocxTableRow(
+            isHeader: true,
+            cells: [
+                DocxTableCell(blocks: [.text("A")], alignment: .left, isHeader: true),
+                DocxTableCell(blocks: [.text("B")], alignment: .right, isHeader: true),
+            ])
+        let row = DocxTableRow(
+            cells: [
+                DocxTableCell(blocks: [.text("1")], alignment: .left),
+                DocxTableCell(blocks: [.text("2")], alignment: .right),
+            ])
+        let xml = body([.table(DocxTable(columnWidths: [25, 75], rows: [header, row]))])
+        #expect(xml.contains("<w:tblStyle w:val=\"TableGrid\"/>"))
+        #expect(xml.contains("<w:tblHeader/>"))
+        #expect(xml.contains("<w:tblLayout w:type=\"fixed\"/>"))
+        // 25 % and 75 % of the text width of the page
+        #expect(xml.contains("<w:gridCol w:w=\"2410\"/><w:gridCol w:w=\"7228\"/>"), "\(xml.prefix(900))")
+        #expect(xml.contains("<w:jc w:val=\"right\"/>"))
+        #expect(xml.components(separatedBy: "<w:tr>").count == 3)
+        // the header is bold, the body is not
+        #expect(xml.contains("<w:b/><w:bCs/></w:rPr><w:t xml:space=\"preserve\">B</w:t>"))
+        #expect(!xml.contains("<w:b/><w:bCs/></w:rPr><w:t xml:space=\"preserve\">2</w:t>"))
+        // the body ends with a paragraph after the table
+        #expect(xml.hasSuffix("</w:tbl><w:p/>" + "<w:sectPr>" + sectionTail))
+    }
+
+    private var sectionTail: String {
+        "<w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1134\" w:right=\"1134\" w:bottom=\"1134\" w:left=\"1134\" "
+            + "w:header=\"709\" w:footer=\"709\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>"
+    }
+
+    @Test func aPictureIsInTheFileOnceAndRespectsItsWidth() {
+        let image = DocxImage(data: Self.png, format: .png, pixelWidth: 400, pixelHeight: 200)
+        let picture = DocxPicture(id: "a", width: 300, alt: "Popis")
+        let document = package(
+            [
+                .paragraph([.picture(picture)], alignment: nil),
+                .paragraph([.picture(picture)], alignment: nil),
+                .paragraph([.picture(DocxPicture(id: "a", width: 4000))], alignment: nil),
+                .paragraph([.picture(DocxPicture(id: "missing", alt: "chybí"))], alignment: nil),
+            ], images: ["a": image])
+        let xml = document.text(of: "word/document.xml") ?? ""
+        // 300 px wide, half as high: 96 dpi is 9525 EMU per pixel
+        #expect(xml.contains("<wp:extent cx=\"2857500\" cy=\"1428750\"/>"))
+        // a wider picture than the text is scaled down to the width of the text (9638 twips)
+        #expect(xml.contains("<wp:extent cx=\"\(9638 * 635)\" cy=\"\(9638 * 635 / 2)\"/>"))
+        #expect(xml.contains("descr=\"Popis\""))
+        #expect(document.files.filter { $0.name.hasPrefix("word/media/") }.count == 1)
+        #expect(document.text(of: "[Content_Types].xml")?.contains("Extension=\"png\"") == true)
+        // a picture that is not there leaves its description
+        #expect(xml.contains(">chybí</w:t>"))
+    }
+
+    @Test func quotesCalloutsCodeAndRules() {
+        let xml = body([
+            .quote([.text("citace"), .quote([.text("vnořená")])]),
+            .callout(color: "orange", title: runs("Pozor"), blocks: [.text("obsah")]),
+            .code("řádek 1\n\tvcelku\n\nřádek 4\n"),
+            .rule,
+        ])
+        #expect(xml.contains("<w:pStyle w:val=\"Quote\"/>"))
+        #expect(xml.contains("<w:ind w:left=\"567\"/>"))
+        #expect(xml.contains("<w:ind w:left=\"1134\"/>"), "a quote in a quote is shifted again")
+        #expect(xml.contains("w:color=\"EA580C\""))
+        #expect(xml.contains("<w:b/><w:bCs/></w:rPr><w:t xml:space=\"preserve\">Pozor</w:t>"))
+        // one paragraph for every line of code, the empty one included
+        #expect(xml.components(separatedBy: "<w:pStyle w:val=\"Code\"/>").count == 5)
+        #expect(xml.contains("<w:tab/>"))
+        #expect(xml.contains("<w:pBdr><w:bottom"))
+    }
+
+    #if os(macOS)
+    /// What opens the file at all: the system reader of Word documents takes it without an error.
+    @Test func theSystemReadsTheFile() throws {
+        let image = DocxImage(data: Self.png, format: .png, pixelWidth: 1, pixelHeight: 1)
+        let data = try DocxWriter.data(
+            for: DocxDocument(
+                title: "Test", language: "cs",
+                blocks: [
+                    .heading(level: 1, runs("Nadpis")), .text("Odstavec s textem."),
+                    .list(ordered: true, start: 1, items: [DocxListItem(blocks: [.text("první")])]),
+                    .table(
+                        DocxTable(rows: [DocxTableRow(isHeader: true, cells: [DocxTableCell(blocks: [.text("Buňka")])])]
+                        )),
+                    .paragraph([.picture(DocxPicture(id: "p"))], alignment: nil),
+                ]), images: ["p": image])
+        let text = try NSAttributedString(
+            data: data, options: [.documentType: NSAttributedString.DocumentType.officeOpenXML], documentAttributes: nil
+        )
+        #expect(text.string.contains("Nadpis"))
+        #expect(text.string.contains("Odstavec s textem."))
+        #expect(text.string.contains("první"))
+        #expect(text.string.contains("Buňka"))
+    }
+    #endif
+}
