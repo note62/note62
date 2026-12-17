@@ -38,6 +38,10 @@ public struct ThemePalette: Equatable, Sendable {
     /// Overdue tasks.
     public var danger: Color
     public var dangerText: Color
+    /// The state colors of text and icons ("done", "attention"), worked out against the background they lie on:
+    /// the page, a part, a surface or a tint. Use these, never a color of the diff, for such a mark.
+    public var success: Color
+    public var warning: Color
     /// The diff of a proposal of the agent (docs/09): added and removed lines.
     public var addedBackground: Color
     public var addedText: Color
@@ -146,6 +150,11 @@ public struct ThemePalette: Equatable, Sendable {
         let dark = active.appearance == .dark
         danger = dark ? Color(red8: 0xF0, 0x6A, 0x5C) : Color(red8: 0xD9, 0x4A, 0x38)
         dangerText = dark ? Color(red8: 0xFF, 0x8A, 0x7A) : Color(red8: 0xB2, 0x38, 0x2A)
+        let statusColors = Self.statusColors(
+            dark: dark, tokens: tokens, over: tokens[.background].withAlpha(1), fallback: tokens[.text])
+        success = statusColors.success.color
+        warning = statusColors.warning.color
+        statusRGBA = ["success": statusColors.success, "warning": statusColors.warning]
         addedBackground = tokens[.diffAddedBG].color
         addedText = tokens[.diffAddedFG].color
         removedBackground = tokens[.diffRemovedBG].color
@@ -276,6 +285,8 @@ public struct ThemePalette: Equatable, Sendable {
     var resolved: ResolvedTokens
     var defined: Set<ColorToken>
     var isDark: Bool
+    /// The state colors as numbers (for the tests); the colors above are the same.
+    var statusRGBA: [String: RGBA]
 
     /// The color of the bars and the sidebar: the token, with the accent mixed in when the option is on.
     private static func chromeColor(_ tokens: ResolvedTokens, options: [String: OptionValue]) -> RGBA {

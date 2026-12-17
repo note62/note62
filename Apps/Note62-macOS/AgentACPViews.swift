@@ -32,7 +32,7 @@ struct AgentPlanCard: View {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     AppIconView(symbol(item.status), size: 12)
-                        .foregroundStyle(item.status == .completed ? chrome.addedText : chrome.accent)
+                        .foregroundStyle(item.status == .completed ? chrome.success : chrome.accent)
                         .accessibilityHidden(true)
                     Text(item.content).chromeFont(11.5)
                         .foregroundStyle(item.status == .completed ? chrome.muted : chrome.text)
@@ -147,7 +147,7 @@ struct AgentStepRowView: View {
                 .accessibilityHidden(true)
         case .done:
             AppIconView(.check, size: 9.5)
-                .foregroundStyle(chrome.addedText).accessibilityHidden(true)
+                .foregroundStyle(chrome.success).accessibilityHidden(true)
         case .failed:
             AppIconView(.alert, size: 10.5)
                 .foregroundStyle(chrome.danger).accessibilityHidden(true)

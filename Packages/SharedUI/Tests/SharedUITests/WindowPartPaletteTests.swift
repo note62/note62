@@ -224,6 +224,8 @@ import ThemeKit
             "accent": Check(color: found.accent, base: bar, minimum: 3),
             "danger": Check(color: found.danger, base: bar, minimum: 3),
             "dangerText": Check(color: found.dangerText, base: bar, minimum: 4.5),
+            "success": Check(color: found.success, base: bar, minimum: 4.5),
+            "warning": Check(color: found.warning, base: bar, minimum: 4.5),
             "accentText": Check(color: found.accentText, base: tile, minimum: 3),
             "accentFill": Check(color: found.accentFill, base: bar, minimum: 3),
             "onAccentFill": Check(
@@ -242,7 +244,7 @@ import ThemeKit
     /// The members of the palette the rule above checks (a contrast each), and the ones it does not and why.
     static let checkedMembers: Set<String> = [
         "text", "muted", "faint", "accent", "accentFill", "onAccentFill", "accentText", "accentSoft", "danger",
-        "dangerText", "border", "hairline",
+        "dangerText", "success", "warning", "border", "hairline",
         "hover",
     ]
     static let exemptMembers: Set<String> = [
@@ -254,7 +256,7 @@ import ThemeKit
         // The tokens the views read directly: `adjustedParts`, checked below.
         "parts",
         // The inner state of the palette.
-        "areas", "resolved", "defined", "isDark", "origin", "baseColor",
+        "areas", "resolved", "defined", "isDark", "origin", "baseColor", "statusRGBA",
     ]
 
     /// Fails when somebody adds a member to `ThemePalette` and puts it in neither list: it would be drawn in the
@@ -427,6 +429,73 @@ import ThemeKit
         #expect(abs(card.background.red - old.red) < 0.01)
         #expect(Self.drawnRatio(card.text, card.background) >= 4.5)
         #expect(Self.drawnRatio(card.muted, card.background) >= 4.5)
+    }
+
+    // MARK: - The ground of a foreground
+
+    /// The members of the palette that are backgrounds or states of the surface itself, not foregrounds.
+    private static let notForegrounds: Set<String> = [
+        "background", "chrome", "accentSoft", "accentFill", "addedBackground", "removedBackground",
+    ]
+
+    /// Every foreground color of the palette has one declared ground; a new foreground without it fails here.
+    @Test func everyForegroundOfThePaletteHasADeclaredGround() {
+        let colors = Mirror(reflecting: ThemePalette.fallback).children.filter { $0.value is Color }.compactMap(\.label)
+        let foregrounds = Set(colors).subtracting(Self.notForegrounds)
+        let declared = Set(ThemePalette.foregroundGrounds.keys)
+        #expect(foregrounds.subtracting(declared).isEmpty, "no ground: \(foregrounds.subtracting(declared).sorted())")
+        #expect(
+            declared.subtracting(foregrounds).isEmpty, "not a foreground: \(declared.subtracting(foregrounds).sorted())"
+        )
+        // The diff colors are for the diff only.
+        #expect(ThemePalette.foregroundGrounds["addedText"] == .diffAdded)
+        #expect(ThemePalette.foregroundGrounds["removedText"] == .diffRemoved)
+        #expect(ThemePalette.foregroundGrounds.filter { $0.value != .diffAdded && $0.value != .diffRemoved }.count > 10)
+    }
+
+    /// The state colors read on the page itself, in every built-in theme and in a hostile one whose diff colors
+    /// are white on black while the page is white: the "added" text would be white on white there.
+    @Test(arguments: Appearance.allCases)
+    func theStateColorsReadOnThePageWhateverTheDiffColorsAre(appearance: Appearance) throws {
+        let page = appearance == .light ? "#FFFFFF" : "#000000"
+        let ink = appearance == .light ? "#000000" : "#FFFFFF"
+        let hostile = try Theme(
+            json: Data(
+                """
+                {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["\(appearance.rawValue)"],
+                 "tokens": {"\(appearance.rawValue)": {"background": "\(page)",
+                   "diff": {"addedBg": "\(ink)", "addedFg": "\(page)", "removedBg": "\(ink)", "removedFg": "\(page)"}}}}
+                """.utf8))
+        for theme in Theme.builtIn + [hostile] where theme.supports(appearance) {
+            let tokens = try #require(theme.resolved(appearance))
+            let background = tokens[.background].withAlpha(1)
+            let base = palette(theme, appearance)
+            for (name, color) in base.statusRGBA {
+                #expect(Self.drawnRatio(color, background) >= 4.5, "\(theme.id) \(appearance) \(name)")
+            }
+        }
+        // Without the state colors the footer of a proposal drew `addedText`, white on the white page.
+        let tokens = try #require(hostile.resolved(appearance))
+        #expect(Self.drawnRatio(tokens[.diffAddedFG], tokens[.background].withAlpha(1)) < 1.5)
+    }
+
+    /// The colors of the diff exist for the diff: no view outside the diff view uses them.
+    @Test func theDiffColorsAreNotUsedOutsideTheDiffView() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let folder = root.appendingPathComponent("Apps/Note62-macOS")
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".swift") }
+        try #require(!files.isEmpty, "the sources of the app were not found at \(folder.path)")
+        let names = ["addedText", "removedText", "addedBackground", "removedBackground"]
+        for file in files {
+            let text = try String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8)
+            let lines = text.components(separatedBy: "\n")
+            let diffStart = lines.firstIndex { $0.contains("struct DiffView") }
+            for (index, line) in lines.enumerated() where names.contains(where: { line.contains("chrome." + $0) }) {
+                let insideDiff = file == "AgentProposalViews.swift" && diffStart.map { index > $0 } == true
+                #expect(insideDiff, "\(file):\(index + 1) uses a diff color outside the diff view: \(line)")
+            }
+        }
     }
 
     /// A translucent surface color is composed with the page once: the foregrounds are worked out for, and the

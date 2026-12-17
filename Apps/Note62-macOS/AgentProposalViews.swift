@@ -73,7 +73,7 @@ struct ProposalCard: View {
             case .applied:
                 HStack {
                     Label("Written to the note", icon: .checkCircle)
-                        .chromeFont(11.5, .medium).foregroundStyle(chrome.addedText)
+                        .chromeFont(11.5, .medium).foregroundStyle(chrome.success)
                     Spacer()
                     Button("Open Note") { session.open(proposal.path) }.controlSize(.small)
                 }

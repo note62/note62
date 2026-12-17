@@ -32,6 +32,8 @@ extension ThemePalette {
         var selection: RGBA
         var danger: RGBA
         var dangerText: RGBA
+        var success: RGBA
+        var warning: RGBA
     }
 
     struct AreaSpec {
@@ -149,6 +151,7 @@ extension ThemePalette {
             ?? labels.max { Contrast.ratio($0, fillBase) < Contrast.ratio($1, fillBase) } ?? .white
         let danger = Self.readableDanger(
             dark: isDark, minimum: Contrast.aaLargeText, over: background, text: false, else: foreground)
+        let status = Self.statusColors(dark: isDark, tokens: resolved, over: background, fallback: text)
         let dangerText = Self.readableDanger(
             dark: isDark, minimum: Contrast.aaNormalText, over: background, text: true, else: foreground)
         let hairlineOriginal = part.hairline ?? resolved[.divider]
@@ -162,7 +165,7 @@ extension ThemePalette {
             accent: ratio(accent) >= Contrast.aaLargeText ? accent : foreground, accentFill: fill, onAccentFill: onFill,
             accentText: ownSelection ? foreground : part.selectedText,
             selection: ownSelection ? foreground.withAlpha(0.12) : part.selectedTile, danger: danger,
-            dangerText: dangerText)
+            dangerText: dangerText, success: status.success, warning: status.warning)
     }
 
     /// The palette of a surface that draws its own opaque background `token` (`agent.composerBg`, `diff.removedBg`):
@@ -203,6 +206,28 @@ extension ThemePalette {
                 own: [], selectedText: resolved[.dateFG], selectedTile: resolved[.dateBG],
                 selectedMinimum: Contrast.aaNormalText, alwaysOwnHover: ownHover, mutedMinimum: Contrast.aaNormalText))
     }
+
+    /// The background a foreground color of the palette may be used on (every foreground has exactly one).
+    public enum Ground: Sendable, Equatable {
+        /// The background of the place the palette belongs to: the page, a part, a surface or a tint.
+        case surface
+        /// The soft accent tile (`accentSoft`).
+        case accentTile
+        /// The fill of the primary button.
+        case accentFill
+        /// The background of the lines added or removed in a diff, and only there.
+        case diffAdded
+        case diffRemoved
+    }
+
+    /// The declared ground of every foreground member of the palette. The test checks that each foreground is
+    /// listed here and that it holds its contrast on that ground in every theme.
+    public static let foregroundGrounds: [String: Ground] = [
+        "text": .surface, "muted": .surface, "faint": .surface, "accent": .surface, "danger": .surface,
+        "dangerText": .surface, "success": .surface, "warning": .surface, "priority": .surface, "tag": .surface,
+        "border": .surface, "hairline": .surface, "hover": .surface, "accentText": .accentTile,
+        "onAccentFill": .accentFill, "addedText": .diffAdded, "removedText": .diffRemoved,
+    ]
 
     /// A tinted surface: a card, a badge or a banner filled with a translucent color over what it lies on.
     public enum Tint: Sendable, CaseIterable {
@@ -264,6 +289,35 @@ extension ThemePalette {
 
     /// The least contrast of a border or a hairline on its background (not a text, just to be seen).
     static let lineContrast = 1.5
+
+    /// The state colors of text and icons on `background` (4.5 : 1): the green the theme gave its added lines when
+    /// it reads there, then the green and the amber of the appearance, then the ones of the other appearance, then
+    /// `fallback`. The diff colors are made for the diff background only, so they are never used as they are.
+    static func statusColors(
+        dark: Bool, tokens: ResolvedTokens, over background: RGBA, fallback: RGBA
+    ) -> (success: RGBA, warning: RGBA) {
+        func pick(_ candidates: [RGBA]) -> RGBA {
+            let holding = candidates.first {
+                Contrast.ratio($0.composited(over: background), background) >= Contrast.aaNormalText
+            }
+            if let holding { return holding }
+            let readable = [fallback, RGBA.black, RGBA.white]
+            return readable.first {
+                Contrast.ratio($0.composited(over: background), background) >= Contrast.aaNormalText
+            }
+                ?? readable.max { Contrast.ratio($0, background) < Contrast.ratio($1, background) } ?? fallback
+        }
+        func green(_ dark: Bool) -> RGBA {
+            dark ? RGBA(red8: 0x7D, green8: 0xD9, blue8: 0x9E) : RGBA(red8: 0x1E, green8: 0x6B, blue8: 0x3A)
+        }
+        func amber(_ dark: Bool) -> RGBA {
+            dark ? RGBA(red8: 0xF6, green8: 0xC5, blue8: 0x7E) : RGBA(red8: 0x8A, green8: 0x52, blue8: 0x00)
+        }
+        return (
+            success: pick([tokens[.diffAddedFG], green(dark), green(!dark)]),
+            warning: pick([amber(dark), amber(!dark)])
+        )
+    }
 
     static func dangerRGBA(dark: Bool, text: Bool) -> RGBA {
         switch (dark, text) {
@@ -355,6 +409,9 @@ extension ThemePalette {
         accentSoft = foregrounds.selection.color
         danger = foregrounds.danger.color
         dangerText = foregrounds.dangerText.color
+        success = foregrounds.success.color
+        warning = foregrounds.warning.color
+        statusRGBA = ["success": foregrounds.success, "warning": foregrounds.warning]
         faint = foregrounds.faint.color
         border = foregrounds.border.color
         hairline = foregrounds.hairline.color
