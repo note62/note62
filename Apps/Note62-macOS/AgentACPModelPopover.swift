@@ -38,68 +38,39 @@ struct AgentModelChipLabel: View {
     }
 }
 
-/// The button of an ACP agent: its popover lists the values of the model and of the effort as the agent announced them.
+/// The button of an ACP agent: its native menu lists the values of the model and of the effort as the agent
+/// announced them, each option as a group with a check at the current value, drawn by the system.
 struct AgentACPModelButton: View {
     let model: AgentPanelModel
     let title: String
-    @State private var open = false
-
-    var body: some View {
-        Button {
-            open.toggle()
-        } label: {
-            AgentModelChipLabel(title: title)
-        }
-        .buttonStyle(.plain)
-        .disabled(model.isRunning)
-        .help("Choose the model and the effort")
-        .accessibilityLabel(Text("Model and effort \(title)"))
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            AgentACPModelPopover(model: model).solidPopover()
-        }
-    }
-}
-
-private struct AgentACPModelPopover: View {
-    let model: AgentPanelModel
-    @Environment(\.chrome) private var chrome
 
     var body: some View {
         let sections = [model.acpModelOption, model.acpEffortOption].compactMap { $0 }.filter(\.isChoosable)
-        VStack(alignment: .leading, spacing: 0) {
+        Menu {
             ForEach(Array(sections.enumerated()), id: \.element.id) { index, option in
-                if index > 0 { chrome.hairline.frame(height: 1).padding(.vertical, 6) }
-                section(option)
-            }
-        }
-        .padding(.vertical, 6)
-        .frame(width: 240)
-    }
-
-    private func section(_ option: ACPConfigOption) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: option.name).chromeFont(11).foregroundStyle(chrome.muted)
-                .padding(.horizontal, 10).padding(.bottom, 4)
-            ForEach(option.choices) { choice in
-                Button {
-                    model.selectACPChoice(option: option.id, value: choice.value)
-                } label: {
-                    HStack(spacing: 8) {
-                        AppIconView(.check, size: 11)
-                            .foregroundStyle(chrome.accent)
-                            .opacity(choice.value == option.currentValue ? 1 : 0)
-                            .frame(width: 14)
-                            .accessibilityHidden(true)
-                        Text(verbatim: choice.name).chromeFont(12).foregroundStyle(chrome.text).lineLimit(1)
-                        Spacer(minLength: 0)
+                if index > 0 { Divider() }
+                Picker(
+                    option.name,
+                    selection: Binding(
+                        get: { option.currentValue },
+                        set: { model.selectACPChoice(option: option.id, value: $0) })
+                ) {
+                    ForEach(option.choices) { choice in
+                        Text(verbatim: choice.name).tag(choice.value)
                     }
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(choice.value == option.currentValue ? .isSelected : [])
+                .pickerStyle(.inline)
+                .labelsHidden()
             }
+        } label: {
+            AgentModelChipLabel(title: title)
         }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .disabled(model.isRunning)
+        .help("Choose the model and the effort")
+        .accessibilityLabel(Text("Model and effort \(title)"))
     }
 }

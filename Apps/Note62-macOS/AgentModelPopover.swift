@@ -2,99 +2,52 @@ import AgentKit
 import SharedUI
 import SwiftUI
 
-/// The button in the header with the model and the effort, e.g. "Sonnet 5.5 · Med". It opens a popover with the
-/// models of the provider and a slider for the effort (docs/08, "Model a úsilí").
+/// The button in the header with the model and the effort, e.g. "Sonnet 5.5 · Med". It opens a native menu with the
+/// models of the provider and the effort levels, each as a group with a check at the chosen one, drawn by the system
+/// like in any menu (docs/08, "Model a úsilí").
 struct AgentModelButton: View {
     let model: AgentPanelModel
-    @State private var open = Self.opensAtStart
 
     var body: some View {
-        Button {
-            open.toggle()
+        Menu {
+            Picker(
+                "Model",
+                selection: Binding(get: { model.selectedModel }, set: { model.selectModel($0) })
+            ) {
+                ForEach(model.modelOptions) { option in
+                    Text(verbatim: AgentModelText.name(option.id)).tag(option.id)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            if model.effortLevels.count > 1, let effort = model.selectedEffort {
+                Divider()
+                Picker(
+                    "Effort",
+                    selection: Binding(get: { effort }, set: { model.selectEffort($0) })
+                ) {
+                    ForEach(model.effortLevels, id: \.self) { level in
+                        Text(verbatim: AgentModelText.name(level)).tag(level)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            }
         } label: {
             AgentModelChipLabel(title: title)
         }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
         .buttonStyle(.plain)
+        .fixedSize()
         .help("Choose the model and the effort")
         .accessibilityLabel(Text("Model and effort \(title)"))
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            AgentModelPopover(model: model).solidPopover()
-        }
-    }
-
-    /// Debug builds: `-N62OpenModelPopover YES` opens the popover at once (for the screenshots).
-    private static var opensAtStart: Bool {
-        #if DEBUG
-        UserDefaults.standard.bool(forKey: "N62OpenModelPopover")
-        #else
-        false
-        #endif
     }
 
     private var title: String {
         let name = AgentModelText.family(model.selectedModel)
         guard let effort = model.selectedEffort else { return name }
         return "\(name) · \(AgentModelText.short(effort))"
-    }
-}
-
-/// The list of models with a check at the chosen one (a click changes the choice and keeps the popover) and the
-/// effort as a slider with fixed steps.
-private struct AgentModelPopover: View {
-    let model: AgentPanelModel
-    @Environment(\.chrome) private var chrome
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(model.modelOptions) { option in
-                Button {
-                    model.selectModel(option.id)
-                } label: {
-                    HStack(spacing: 8) {
-                        AppIconView(.check, size: 11)
-                            .foregroundStyle(chrome.accent)
-                            .opacity(option.id == model.selectedModel ? 1 : 0)
-                            .frame(width: 14)
-                            .accessibilityHidden(true)
-                        Text(verbatim: AgentModelText.name(option.id)).chromeFont(12).foregroundStyle(chrome.text)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(option.id == model.selectedModel ? .isSelected : [])
-            }
-            if model.effortLevels.count > 1, let effort = model.selectedEffort {
-                chrome.hairline.frame(height: 1).padding(.vertical, 6)
-                effortRow(levels: model.effortLevels, selected: effort)
-            }
-        }
-        .padding(.vertical, 6)
-        .frame(width: 240)
-    }
-
-    private func effortRow(levels: [AgentEffort], selected: AgentEffort) -> some View {
-        let index = levels.firstIndex(of: selected) ?? 0
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Effort").chromeFont(11).foregroundStyle(chrome.muted)
-                Spacer()
-                Text(AgentModelText.name(selected)).chromeFont(11, .medium).foregroundStyle(chrome.text)
-            }
-            Slider(
-                value: Binding(
-                    get: { Double(index) },
-                    set: { model.selectEffort(levels[min(max(Int($0.rounded()), 0), levels.count - 1)]) }),
-                in: 0...Double(levels.count - 1), step: 1
-            )
-            .tint(chrome.accent)
-            .accessibilityLabel(Text("Effort"))
-            .accessibilityValue(Text(AgentModelText.name(selected)))
-        }
-        .padding(.horizontal, 10)
-        .padding(.bottom, 4)
     }
 }
 
