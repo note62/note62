@@ -65,7 +65,7 @@ private struct AgentACPModelPopover: View {
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        let sections = [model.acpModelOption, model.acpEffortOption].compactMap { $0 }.filter(\.isChoosable)
+        let sections = model.acpChoiceOptions
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(sections.enumerated()), id: \.element.id) { index, option in
                 if index > 0 { chrome.hairline.frame(height: 1).padding(.vertical, 6) }
@@ -80,7 +80,12 @@ private struct AgentACPModelPopover: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: option.name).chromeFont(11).foregroundStyle(chrome.muted)
                 .padding(.horizontal, 10).padding(.bottom, 4)
-            ForEach(option.choices) { choice in
+            ForEach(Array(option.choices.enumerated()), id: \.element.id) { index, choice in
+                // A group the agent made is a small heading of its own.
+                if let group = choice.group, index == 0 || option.choices[index - 1].group != group {
+                    Text(verbatim: group).chromeFont(10).foregroundStyle(chrome.faint)
+                        .padding(.horizontal, 10).padding(.top, 4)
+                }
                 Button {
                     model.selectACPChoice(option: option.id, value: choice.value)
                 } label: {
@@ -98,6 +103,7 @@ private struct AgentACPModelPopover: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .help(choice.detail ?? "")
                 .accessibilityAddTraits(choice.value == option.currentValue ? .isSelected : [])
             }
         }
