@@ -241,7 +241,7 @@ enum DebugScreenshot {
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 
-    /// The window of an open popover (`-N62OpenModelPopover YES` opens the one of the model and the effort).
+    /// The window of an open popover.
     private static func capturePopover(to path: String) {
         let popover = NSApp.windows.first {
             $0.isVisible && $0.contentView != nil && String(describing: type(of: $0)).contains("Popover")
