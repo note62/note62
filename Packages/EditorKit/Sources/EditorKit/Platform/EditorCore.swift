@@ -116,6 +116,7 @@ final class EditorCore {
         chrome = EditorChrome(style: style)
         highlight = HighlightController(storage: storage, style: style)
         fragmentFactory = FragmentFactory(chrome: chrome)
+        highlight.onConflictsChange = { [weak self] conflicts in self?.session.mergeConflicts = conflicts }
         highlight.diagramLanguage = configuration.diagramLanguage
         highlight.isPlainText = configuration.isPlainText
     }
