@@ -240,7 +240,8 @@ import VaultKit
         let setup = try await setup([[.text("Never")]], withKey: false)
         defer { finish(setup) }
         #expect(setup.settings.keyState == .missing)
-        #expect(setup.panel.availability == .needsAPIKey)
+        // Nothing is set up, so the panel asks to set an agent up, not for the key of a provider nobody chose.
+        #expect(setup.panel.availability == .noAgent)
         setup.panel.draft = "Hello"
         #expect(!setup.panel.canSend)
         setup.panel.send()
