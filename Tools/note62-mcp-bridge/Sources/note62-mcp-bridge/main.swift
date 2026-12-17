@@ -46,7 +46,8 @@ func write(_ line: String) {
     }
 }
 
-await withTaskGroup(of: Void.self) { group in
+// A discarding group releases a finished request at once: a session lasts as long as the conversation.
+await withDiscardingTaskGroup { group in
     while let line = readLine(strippingNewline: true) {
         guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
         group.addTask {
