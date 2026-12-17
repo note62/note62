@@ -14,14 +14,21 @@ public enum CSVFile {
     static let delimiters: [Character] = [",", ";", "\t"]
 
     /// The delimiter of `text`: the one that occurs most in the first record outside quotes (`,` when none does).
+    /// Empty lines before the first record do not count.
     public static func delimiter(of text: String) -> Character {
         var counts: [Character: Int] = [:]
         var inQuotes = false
+        var started = false
         for character in text {
             if character == "\"" {
                 inQuotes.toggle()
+                started = true
             } else if !inQuotes {
-                if character.isNewline { break }
+                if character.isNewline {
+                    if started { break }
+                    continue
+                }
+                started = true
                 if delimiters.contains(character) { counts[character, default: 0] += 1 }
             }
         }
@@ -38,10 +45,18 @@ public enum CSVFile {
     /// A leading byte order mark is skipped, an empty line is not a record. Every record has as many values as the
     /// first one (the header): a shorter record is padded with empty values, extra values are dropped. An empty text
     /// has no records.
-    public static func parse(_ text: String) -> [[String]] {
+    public static func parse(_ text: String) -> [[String]] { scan(text).records }
+
+    /// The 0-based line of the file on which each record of ``parse(_:)`` starts (a value in quotes may span lines).
+    public static func recordLines(of text: String) -> [Int] { scan(text).lines }
+
+    private static func scan(_ text: String) -> (records: [[String]], lines: [Int]) {
         let source = text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
         let separator = delimiter(of: source).unicodeScalars.first
         var records: [[String]] = []
+        var lines: [Int] = []
+        var line = 0
+        var recordLine = 0
         var record: [String] = []
         var value = ""
         var inQuotes = false
@@ -57,7 +72,10 @@ public enum CSVFile {
         func endRecord() {
             let empty = record.isEmpty && value.isEmpty && !valueStarted
             endValue()
-            if !empty { records.append(record) }
+            if !empty {
+                records.append(record)
+                lines.append(recordLine)
+            }
             record = []
         }
         while index < scalars.count {
@@ -72,6 +90,9 @@ public enum CSVFile {
                         inQuotes = false
                     }
                 } else {
+                    if scalar == "\n" || (scalar == "\r" && !(index < scalars.count && scalars[index] == "\n")) {
+                        line += 1
+                    }
                     value.unicodeScalars.append(scalar)
                 }
             } else if scalar == "\"" && !valueStarted {
@@ -79,9 +100,13 @@ public enum CSVFile {
                 valueStarted = true
             } else if scalar == "\n" {
                 endRecord()
+                line += 1
+                recordLine = line
             } else if scalar == "\r" {
                 if index < scalars.count, scalars[index] == "\n" { index += 1 }
                 endRecord()
+                line += 1
+                recordLine = line
             } else if scalar == separator {
                 endValue()
                 valueStarted = false
@@ -92,10 +117,20 @@ public enum CSVFile {
         }
         // The last record has no line break; a text that ends with one has no empty record after it.
         if valueStarted || !value.isEmpty || !record.isEmpty { endRecord() }
-        guard let width = records.first?.count else { return [] }
-        return records.map { row in
+        guard let width = records.first?.count else { return ([], []) }
+        let padded = records.map { row in
             row.count >= width ? Array(row.prefix(width)) : row + Array(repeating: "", count: width - row.count)
         }
+        return (padded, lines)
+    }
+
+    /// The line of the file that a line of the table of ``previewMarkdown(for:)`` comes from: the header and the line
+    /// under it are the first record, every other line is one record. Past the last record: its line.
+    public static func sourceLine(ofPreviewLine previewLine: Int, in text: String) -> Int {
+        let lines = recordLines(of: text)
+        guard !lines.isEmpty else { return previewLine }
+        let record = previewLine <= 1 ? 0 : previewLine - 1
+        return lines[min(max(record, 0), lines.count - 1)]
     }
 
     /// The text that makes the preview draw `source` as one table: a Markdown table with the first record as its

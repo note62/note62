@@ -43,6 +43,21 @@ import Testing
         #expect(CSVFile.parse("Název;Cena\nŠroub;1,5") == [["Název", "Cena"], ["Šroub", "1,5"]])
     }
 
+    @Test func emptyLinesBeforeTheHeaderDoNotHideTheDelimiter() {
+        #expect(CSVFile.delimiter(of: "\n\nName;Price\nScrew;1,5\n") == ";")
+        #expect(CSVFile.parse("\nName;Price\nScrew;1,5\n") == [["Name", "Price"], ["Screw", "1,5"]])
+    }
+
+    @Test func aTableLineMapsBackToTheLineOfItsRecord() {
+        // lines: 0 empty, 1 header, 2 row, 3-4 row with a line break in quotes, 5 empty, 6 row
+        let text = "\nName,Note\na,b\n\"c\",\"x\ny\"\n\nd,e\n"
+        #expect(CSVFile.recordLines(of: text) == [1, 2, 3, 6])
+        #expect(CSVFile.recordLines(of: text.replacingOccurrences(of: "\n", with: "\r\n")) == [1, 2, 3, 6])
+        let mapped = (0...5).map { CSVFile.sourceLine(ofPreviewLine: $0, in: text) }
+        #expect(mapped == [1, 1, 2, 3, 6, 6])
+        #expect(CSVFile.sourceLine(ofPreviewLine: 3, in: "") == 3)
+    }
+
     @Test func shortRecordsArePaddedAndLongOnesTrimmed() {
         #expect(CSVFile.parse("a,b,c\n1\n1,2,3,4") == [["a", "b", "c"], ["1", "", ""], ["1", "2", "3"]])
     }

@@ -310,10 +310,17 @@ public final class PreviewHost: PreviewControllerDelegate {
 
     public func preview(_ preview: PreviewController, editLine line: Int) {
         // The mode change that follows must not land by the rule of ⌘E over this jump.
+        let line = session?.openNote?.sourceLine(ofPreviewLine: line) ?? line
         jumpToEditor { $0.place(line: line, word: nil) }
     }
 
     public func preview(_ preview: PreviewController, editAt point: PreviewEditPoint) {
+        if session?.openNote?.isCSV == true {
+            // The words and columns of the table are not those of the file: only the line is known.
+            let line = session?.openNote?.sourceLine(ofPreviewLine: point.line) ?? point.line
+            jumpToEditor { $0.place(line: line, word: nil) }
+            return
+        }
         jumpToEditor { editor in
             editor.place(
                 line: point.line, word: point.word, occurrence: point.occurrence, offset: point.offset,
@@ -322,7 +329,11 @@ public final class PreviewHost: PreviewControllerDelegate {
     }
 
     public func preview(_ preview: PreviewController, editLines lines: ClosedRange<Int>) {
-        jumpToEditor { $0.reveal(lines: lines) }
+        let note = session?.openNote
+        let range = note.map {
+            $0.sourceLine(ofPreviewLine: lines.lowerBound)...$0.sourceLine(ofPreviewLine: lines.upperBound)
+        }
+        jumpToEditor { $0.reveal(lines: range ?? lines) }
     }
 
     /// How long the editor needs to come on screen after the mode changed: it takes the keyboard only then.
@@ -387,7 +398,11 @@ public final class PreviewHost: PreviewControllerDelegate {
         switch landing {
         case .none:
             break
-        case .selectLines(let lines):
+        case .selectLines(var lines):
+            if let note = session?.openNote {
+                lines =
+                    note.sourceLine(ofPreviewLine: lines.lowerBound)...note.sourceLine(ofPreviewLine: lines.upperBound)
+            }
             Task { [weak editor] in
                 try? await Task.sleep(for: Self.landingDelay)
                 editor?.reveal(lines: lines)
