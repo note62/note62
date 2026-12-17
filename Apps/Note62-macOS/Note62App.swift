@@ -28,12 +28,16 @@ struct Note62App: App {
     var body: some Scene {
         WindowGroup(id: WindowID.main) {
             RootView()
+                .modifier(OpenSettingsHandoff())
                 .environment(appearance)
                 .environment(mcp)
                 .environment(activeSync)
                 .environment(taskNotifications)
                 .environment(agentSettings)
-                .task { DockIconController.shared.start(model: appearance) }
+                .task {
+                    DockIconController.shared.start(model: appearance)
+                    MenuBarController.shared.start(appearance: appearance)
+                }
         }
         .defaultSize(width: 1100, height: 700)
         .commands {
@@ -66,6 +70,19 @@ struct Note62App: App {
                 .environment(agentSettings)
         }
         .windowResizability(.contentSize)
+    }
+}
+
+/// Hands the `openSettings` action of the scene to the icon in the menu bar, which has no view of its own.
+private struct OpenSettingsHandoff: ViewModifier {
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
+
+    func body(content: Content) -> some View {
+        content.onAppear {
+            MenuBarController.shared.openSettings = { openSettings() }
+            MenuBarController.shared.openMainWindow = { openWindow(id: WindowID.main) }
+        }
     }
 }
 

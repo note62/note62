@@ -20,10 +20,12 @@ public final class UserNotificationsCenter: NSObject, TaskNotificationCenter {
     }
 
     public func authorization() async -> NotificationAuthorization {
-        switch await center.notificationSettings().authorizationStatus {
-        case .notDetermined: .notDetermined
-        case .denied: .denied
-        default: .authorized
+        let settings = await center.notificationSettings()
+        switch settings.authorizationStatus {
+        case .notDetermined: return .notDetermined
+        case .denied: return .denied
+        // The Dock badge may have asked for the badge only (docs/07): the alerts were never asked for.
+        default: return settings.alertSetting == .notSupported ? .notDetermined : .authorized
         }
     }
 

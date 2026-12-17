@@ -1,0 +1,332 @@
+import AppKit
+import SharedUI
+import SwiftUI
+import VaultKit
+
+/// The icon of the app in the menu bar (docs/09, "Ikona v menubaru"): a left click opens the capture desk, a right
+/// click the menu. The rules are in `CaptureDesk`; this wires them to the status item, the popover and the windows.
+@MainActor
+final class MenuBarController: NSObject, NSPopoverDelegate {
+    static let shared = MenuBarController()
+
+    private static let vaultKey = "menuBarVaultID"
+
+    private var item: NSStatusItem?
+    private var appearance: AppearanceModel?
+    /// Opens the Settings scene (`@Environment(\.openSettings)` of a window, see `OpenSettingsHandoff`).
+    var openSettings: (@MainActor () -> Void)?
+    /// Opens the main window scene (`@Environment(\.openWindow)`, handed over like `openSettings`).
+    var openMainWindow: (@MainActor () -> Void)?
+    private var popover: NSPopover?
+    private let deskModel = CaptureDeskModel()
+    /// The vault of the desk when no window has it open (the app runs without windows).
+    private var standalone: AppModel?
+    private var observer: NSObjectProtocol?
+
+    /// Starts following the setting; a repeated call does nothing.
+    func start(appearance: AppearanceModel) {
+        guard self.appearance == nil else { return }
+        self.appearance = appearance
+        observer = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.apply() }
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.deskModel.flushForQuit() }
+        }
+        apply()
+    }
+
+    private func apply() {
+        if CaptureDesk.isIconEnabled() {
+            guard item == nil else { return }
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+            item.button?.image = MenuBarIcon.image
+            item.button?.target = self
+            item.button?.action = #selector(clicked)
+            item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            self.item = item
+        } else if let item {
+            popover?.close()
+            NSStatusBar.system.removeStatusItem(item)
+            self.item = nil
+        }
+    }
+
+    @objc private func clicked() {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+            showMenu()
+        } else {
+            togglePopover(mode: .note)
+        }
+    }
+
+    // MARK: Desk
+
+    private func togglePopover(mode: CaptureDeskModel.Mode) {
+        if let popover, popover.isShown {
+            popover.close()
+            return
+        }
+        guard let button = item?.button, let appearance else { return }
+        deskModel.mode = mode
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.delegate = self
+        popover.contentViewController = NSHostingController(
+            rootView: CaptureDeskView(
+                model: deskModel, openInApp: { [weak self] in self?.openCaptureInApp() },
+                // Closes the popover that made this view, not the one that is open by the time an action finishes.
+                close: { [weak popover] in popover?.close() }
+            ).environment(appearance))
+        self.popover = popover
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        NSApp.activate(ignoringOtherApps: true)
+        // The previous target goes at once: the vault may take a moment to open, and Return must not write to the old one.
+        deskModel.close()
+        Task { await deskModel.load(from: await deskSession()) }
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        deskModel.close()
+        popover = nil
+    }
+
+    private func openCaptureInApp() {
+        let session = deskSessionNow()
+        popover?.close()
+        guard let session else { return }
+        openInDeskVault(session.captureDeskPath, in: session)
+    }
+
+    /// Shows `path` of the desk's vault in a window: the one that has the vault open, else the link opener opens the
+    /// vault (as a `note62://` link does).
+    private func openInDeskVault(_ path: String, in session: VaultSession) {
+        showApp()
+        let id = session.vault.id
+        let sessions = NoteLinkOpener.shared.openModels.map(\.session)
+        let index = CaptureDesk.windowIndex(forVault: id, among: sessions.map { $0?.vault.id })
+        if let index, let window = sessions[index] {
+            Task { await window.openAfterRefresh(path) }
+            return
+        }
+        // No window has the vault: a window opens it by its ID (a link names it, and names are not unique).
+        guard let recent = (NoteLinkOpener.shared.activeModel ?? standalone)?.recents.first(where: { $0.id == id })
+        else { return }
+        Task {
+            for _ in 0..<50 {
+                if let model = NoteLinkOpener.shared.activeModel ?? NoteLinkOpener.shared.openModels.first {
+                    await model.open(recent: recent)
+                    if model.session?.vault.id == id { await model.session?.openAfterRefresh(path) }
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+    }
+
+    // MARK: Vault
+
+    private var chosenVaultID: UUID? {
+        UserDefaults.standard.string(forKey: Self.vaultKey).flatMap(UUID.init(uuidString:))
+    }
+
+    /// The session of a window that has the chosen vault (the vault of the active window when none is chosen).
+    private func deskSessionNow() -> VaultSession? {
+        let models = NoteLinkOpener.shared.openModels
+        if let id = chosenVaultID {
+            return models.compactMap(\.session).first { $0.vault.id == id }
+                ?? standalone?.session.flatMap {
+                    $0.vault.id == id ? $0 : nil
+                }
+        }
+        return NoteLinkOpener.shared.activeModel?.session ?? standalone?.session
+    }
+
+    /// The session the desk writes to; without a window the vault is opened by the icon itself.
+    private func deskSession() async -> VaultSession? {
+        if let session = deskSessionNow() { return session }
+        let model = standalone ?? makeStandalone()
+        standalone = model
+        model.refreshRecents()
+        if let id = chosenVaultID {
+            // An explicit choice is never replaced by another vault: when it cannot be opened, there is no desk.
+            guard let recent = model.recents.first(where: { $0.id == id }) else { return nil }
+            await model.open(recent: recent)
+            return model.session?.vault.id == id ? model.session : nil
+        }
+        await model.restoreLastVault()
+        return model.session
+    }
+
+    private func makeStandalone() -> AppModel {
+        AppModel(
+            store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
+            enrichment: SearchSettings.enrichment, recentsStore: UserDefaultsNoteRecentsStore(),
+            trashSweepStore: UserDefaultsTrashSweepStore(), gitSyncNoticeStore: UserDefaultsGitSyncNoticeStore(),
+            lockServices: .app,
+            applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first)
+    }
+
+    // MARK: Menu
+
+    private func showMenu() {
+        popover?.close()
+        guard let item else { return }
+        let session = deskSessionNow()
+        // Without a window the remembered vaults are read from the store, so the Vault submenu is there too.
+        let model = NoteLinkOpener.shared.activeModel ?? standalone ?? makeStandalone()
+        if standalone == nil, NoteLinkOpener.shared.activeModel == nil { standalone = model }
+        model.refreshRecents()
+        let recents = model.recents.sorted { $0.lastOpened > $1.lastOpened }
+        let current = session?.vault.id ?? chosenVaultID
+        let vaults = recents.map { CaptureDesk.VaultChoice(id: $0.id, name: $0.name, isCurrent: $0.id == current) }
+        let notes = (session?.recentPaths ?? []).map {
+            CaptureDesk.RecentNote(path: $0, title: (VaultPath.name(of: $0) as NSString).deletingPathExtension)
+        }
+        let entries = CaptureDesk.menu(vaults: vaults, recents: notes, hasVault: session != nil || !recents.isEmpty)
+        let menu = NSMenu()
+        build(entries, into: menu)
+        item.menu = menu
+        item.button?.performClick(nil)
+        item.menu = nil
+    }
+
+    private func build(_ entries: [CaptureDesk.MenuEntry], into menu: NSMenu) {
+        for entry in entries {
+            switch entry {
+            case .separator:
+                menu.addItem(.separator())
+            case .action(let action, let title, let isEnabled):
+                let item = ClosureMenuItem(title: Self.text(title)) { [weak self] in self?.perform(action) }
+                item.isEnabled = isEnabled
+                menu.addItem(item)
+            case .submenu(let title, let entries):
+                let item = NSMenuItem(title: Self.text(title), action: nil, keyEquivalent: "")
+                let submenu = NSMenu()
+                build(entries, into: submenu)
+                item.submenu = submenu
+                item.isEnabled = !entries.isEmpty
+                menu.addItem(item)
+            }
+        }
+    }
+
+    private static func text(_ title: CaptureDesk.MenuTitle) -> String {
+        switch title {
+        case .newNote: String(localized: "New Note")
+        case .addTask: String(localized: "Add Task…")
+        case .openToday: String(localized: "Open Today's Note")
+        case .recentNotes: String(localized: "Recent Notes")
+        case .search: String(localized: "Search…")
+        case .vault: String(localized: "Vault")
+        case .openApp: String(localized: "Open Note62")
+        case .settings: String(localized: "Settings…")
+        case .quit: String(localized: "Quit Note62")
+        case .literal(let text): text
+        }
+    }
+
+    private func perform(_ action: CaptureDesk.MenuAction) {
+        switch action {
+        case .newNote:
+            Task {
+                guard let session = await deskSession(),
+                    let path = await session.createNote(
+                        named: String(localized: "Untitled"), in: session.captureFolder, opening: false)
+                else { return }
+                openInDeskVault(path, in: session)
+            }
+        case .addTask:
+            togglePopover(mode: .task)
+        case .openToday:
+            Task {
+                guard let session = await deskSession(), let path = await session.openDailyNote(reveal: false)
+                else { return }
+                openInDeskVault(path, in: session)
+            }
+        case .openRecent(let path):
+            Task {
+                guard let session = await deskSession() else { return }
+                openInDeskVault(path, in: session)
+            }
+        case .search:
+            withWindowSession { _ in NotificationCenter.default.post(name: .menuBarSearch, object: nil) }
+        case .chooseVault(let id):
+            UserDefaults.standard.set(id.uuidString, forKey: Self.vaultKey)
+            Task { await switchVault(to: id) }
+        case .openApp:
+            showApp()
+        case .openSettings:
+            showApp(window: false)
+            // The supported way is the `openSettings` action of SwiftUI, handed over by a window of the app; the
+            // responder action of the system is only the fallback.
+            if let openSettings {
+                openSettings()
+            } else {
+                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+            }
+        case .quit:
+            NSApp.terminate(nil)
+        }
+    }
+
+    private func switchVault(to id: UUID) async {
+        guard deskSessionNow() == nil else { return }
+        let model = standalone ?? makeStandalone()
+        standalone = model
+        if let recent = model.recents.first(where: { $0.id == id }) { await model.open(recent: recent) }
+    }
+
+    // MARK: Windows
+
+    /// Brings the app forward. Without a window of the editor (the Licenses or About window is none) the main window
+    /// scene is opened.
+    private func showApp(window: Bool = true) {
+        NSApp.activate(ignoringOtherApps: true)
+        guard window, NoteLinkOpener.shared.openModels.isEmpty else { return }
+        if let openMainWindow {
+            openMainWindow()
+        } else {
+            NSWorkspace.shared.open(Bundle.main.bundleURL)
+        }
+    }
+
+    /// Runs `body` with the session of a window, waiting a few seconds for the window to come up when there is none.
+    private func withWindowSession(_ body: @escaping @MainActor (VaultSession) -> Void) {
+        showApp()
+        Task {
+            for _ in 0..<50 {
+                if let session = NoteLinkOpener.shared.activeModel?.session {
+                    body(session)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+    }
+}
+
+extension Notification.Name {
+    /// The menu of the icon asks the window in front to open the search of the vault.
+    static let menuBarSearch = Notification.Name("Note62.menuBarSearch")
+}
+
+/// A menu item that runs a closure.
+private final class ClosureMenuItem: NSMenuItem {
+    private let handler: () -> Void
+
+    init(title: String, handler: @escaping () -> Void) {
+        self.handler = handler
+        super.init(title: title, action: #selector(run), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    @objc private func run() { handler() }
+}
