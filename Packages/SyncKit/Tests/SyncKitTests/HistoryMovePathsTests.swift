@@ -5,8 +5,11 @@ import Testing
 
 /// The versions follow a note that was renamed or moved (`StoredVersionHistory.movePaths`, docs/06 "Historie verzí").
 @Suite struct HistoryMovePathsTests {
-    private func history(_ storage: any VersionHistoryStorage = InMemoryVersionHistoryStorage()) -> StoredVersionHistory
-    {
+    private func history() -> StoredVersionHistory {
+        history(InMemoryVersionHistoryStorage())
+    }
+
+    private func history(_ storage: any VersionHistoryStorage) -> StoredVersionHistory {
         StoredVersionHistory(storage: storage, deviceName: "Mac", calendar: TestDevice.utcCalendar)
     }
 
