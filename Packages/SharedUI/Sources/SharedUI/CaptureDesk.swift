@@ -47,6 +47,86 @@ public enum CaptureDesk {
         windowVaults.firstIndex { $0 == id }
     }
 
+    /// Whether a batch of watcher changes may have changed the note at `path`: the note itself, a folder above it
+    /// (moved or removed) or a lost event (rescan).
+    public static func affects(_ batch: [VaultChange], note path: String) -> Bool {
+        let key = VaultPath.normalized(path)
+        return batch.contains { change in
+            switch change {
+            case .changed(let changed): VaultPath.normalized(changed) == key
+            case .subtreeChanged(let folder): VaultPath.isDescendant(key, of: VaultPath.normalized(folder))
+            case .rescan: true
+            }
+        }
+    }
+
+    // MARK: Shortcut
+
+    /// The key of the global shortcut that opens the desk in `UserDefaults` (the encoded ``Shortcut``; absent means
+    /// the default, an empty string means off).
+    public static let shortcutKey = "menuBarShortcut"
+
+    /// A global shortcut: a key of the keyboard (its virtual key code) and the modifiers held with it.
+    public struct Shortcut: Equatable, Sendable {
+        public static let command = 1 << 8
+        public static let shift = 1 << 9
+        public static let option = 1 << 11
+        public static let control = 1 << 12
+        /// The modifiers that count; Caps Lock, Fn and the like do not.
+        public static let modifierMask = command | shift | option | control
+
+        public var keyCode: Int
+        public var modifiers: Int
+
+        public init(keyCode: Int, modifiers: Int) {
+            self.keyCode = keyCode
+            self.modifiers = modifiers & Self.modifierMask
+        }
+
+        /// ⌥⌘N.
+        public static let standard = Shortcut(keyCode: 45, modifiers: command | option)
+
+        /// A key without ⌘, ⌥ or ⌃ is refused: the shortcut is global and Shift alone would catch ordinary typing.
+        public var isValid: Bool { modifiers & (Self.command | Self.option | Self.control) != 0 }
+
+        private static let keyNames: [Int: String] = [
+            0: "A", 11: "B", 8: "C", 2: "D", 14: "E", 3: "F", 5: "G", 4: "H", 34: "I", 38: "J", 40: "K", 37: "L",
+            46: "M", 45: "N", 31: "O", 35: "P", 12: "Q", 15: "R", 1: "S", 17: "T", 32: "U", 9: "V", 13: "W", 7: "X",
+            16: "Y", 6: "Z", 29: "0", 18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8",
+            25: "9", 49: "Space", 36: "↩", 48: "⇥", 123: "←", 124: "→", 125: "↓", 126: "↑", 122: "F1", 120: "F2",
+            99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8", 101: "F9", 109: "F10", 103: "F11",
+            111: "F12",
+        ]
+
+        /// The shortcut as the menus of macOS write it, e.g. "⌥⌘N" (modifiers in the order ⌃⌥⇧⌘).
+        public var display: String {
+            var text = ""
+            if modifiers & Self.control != 0 { text += "⌃" }
+            if modifiers & Self.option != 0 { text += "⌥" }
+            if modifiers & Self.shift != 0 { text += "⇧" }
+            if modifiers & Self.command != 0 { text += "⌘" }
+            return text + (Self.keyNames[keyCode] ?? "#\(keyCode)")
+        }
+
+        /// The stored form `"<key code>:<modifiers>"`.
+        public var stored: String { "\(keyCode):\(modifiers)" }
+
+        public init?(stored: String) {
+            let parts = stored.split(separator: ":")
+            guard parts.count == 2, let key = Int(parts[0]), let modifiers = Int(parts[1]), key >= 0 else {
+                return nil
+            }
+            self.init(keyCode: key, modifiers: modifiers)
+            guard isValid else { return nil }
+        }
+    }
+
+    /// The shortcut as stored: the default when nothing is stored, `nil` when it is off (cleared) or unreadable.
+    public static func storedShortcut(_ defaults: UserDefaults = .standard) -> Shortcut? {
+        guard let value = defaults.string(forKey: shortcutKey) else { return .standard }
+        return Shortcut(stored: value)
+    }
+
     // MARK: Menu
 
     /// What a click on an entry of the menu does (the app maps it onto the windows).

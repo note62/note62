@@ -108,6 +108,39 @@ import VaultKit
         #expect(session.openNotePath == "Inbox/Capture.md")
     }
 
+    @Test func anExternalChangeOfTheNoteShowsInTheOpenDesk() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox/Capture.md", "old\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        await model.load(from: session)
+        let note = try #require(readyNote(model))
+        #expect(note.text == "old\n")
+        try folder.write("Inbox/Capture.md", "old\nfrom sync\n")
+        await session.handle([.changed("Inbox/Capture.md")])
+        for _ in 0..<100 where note.text != "old\nfrom sync\n" {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(note.text == "old\nfrom sync\n")
+    }
+
+    @Test func aChangeOfAnotherNoteLeavesTheOpenDeskAlone() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox/Capture.md", "old\n")
+        try folder.write("Inbox/Other.md", "x\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        await model.load(from: session)
+        let note = try #require(readyNote(model))
+        #expect(note.editor.applyTextChange(to: "old\ntyped\n"))
+        try folder.write("Inbox/Other.md", "y\n")
+        await session.handle([.changed("Inbox/Other.md")])
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(note.text == "old\ntyped\n")
+    }
+
     @Test func quittingWritesTheTypedText() async throws {
         let folder = try TempFolder()
         try folder.write("Inbox/Capture.md", "old\n")

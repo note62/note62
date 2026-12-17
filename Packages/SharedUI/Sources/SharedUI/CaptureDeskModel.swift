@@ -32,6 +32,8 @@ public final class CaptureDeskModel {
     @ObservationIgnored private var unsaved: [String: OpenNote] = [:]
     /// Counts the loads and closes: a load that finishes after a newer one started is dropped.
     @ObservationIgnored private var generation = 0
+    /// Follows the changes of the vault while a note is shown (``watchDisk(of:in:)``).
+    @ObservationIgnored private var watchTask: Task<Void, Never>?
 
     public init() {}
 
@@ -71,6 +73,7 @@ public final class CaptureDeskModel {
             // A newer load or a close came meanwhile: this note was never shown, nothing typed is lost.
             guard generation == mine else { return }
             state = .ready(note)
+            watchDisk(of: note, in: session)
             // The cursor goes to the end of the text (after a final line break: on the empty line), and the editor
             // gets the keyboard.
             let lines = note.text.split(separator: "\n", omittingEmptySubsequences: false)
@@ -89,6 +92,8 @@ public final class CaptureDeskModel {
     /// written is kept for the next opening of the same vault.
     public func close() {
         generation += 1
+        watchTask?.cancel()
+        watchTask = nil
         if case .ready(let note) = state, !note.close(), let session {
             unsaved[Self.key(session)] = note
         }
@@ -102,6 +107,27 @@ public final class CaptureDeskModel {
         // `finally`: text that disagrees with the file (an unsettled conflict) goes to a local copy, not nowhere.
         if case .ready(let note) = state { _ = note.close(finally: true) }
         for note in unsaved.values { _ = note.close(finally: true) }
+    }
+
+    /// Shows a change of `Capture.md` from outside (synchronization, the main window, another app) in the open
+    /// editor: the text is read again and handed to the editor like a change of the file in a window (a note without
+    /// unsaved changes shows the new text, otherwise it is merged or the user is asked).
+    private func watchDisk(of note: OpenNote, in session: VaultSession) {
+        watchTask?.cancel()
+        let changes = session.changes()
+        let vault = session.vault
+        let path = session.captureDeskPath
+        watchTask = Task { [weak self] in
+            for await batch in changes {
+                guard CaptureDesk.affects(batch, note: path) else { continue }
+                let started = Date()
+                let text = await OffMain.job { try? vault.readNote(at: path) }.value
+                // The desk was closed or reloaded meanwhile, or the file is gone: nothing to show.
+                guard !Task.isCancelled, let text, let self, case .ready(let shown) = self.state, shown === note
+                else { continue }
+                note.diskDidChange(text, readStartedAt: started)
+            }
+        }
     }
 
     /// Adds a task to today's note; `nil` when it was written, else why not (`.empty` is not an error to show).
