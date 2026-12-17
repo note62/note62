@@ -110,4 +110,11 @@ import VaultKit
         #expect(newPath("Older/a.md") == nil)
         #expect(newPath("z.md") == nil)
     }
+
+    @Test func aFolderNamedLikeALockedFileDoesNotMoveWithItsNeighbour() {
+        let newPath = HistoryMoves.newPath(after: [(from: "Docs", to: "Archive")])
+        #expect(newPath("Docs/A.md") == "Archive/A.md")
+        #expect(newPath("Docs.n62lock/Unmoved.md") == nil)
+        #expect(newPath("Docs.n62lock") == "Archive.n62lock")
+    }
 }

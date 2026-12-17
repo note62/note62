@@ -10,13 +10,17 @@ enum HistoryMoves {
     /// The new path of a path after `moves` (all of them happen at once, the first that fits decides); `nil` when it
     /// stays. A locked note keeps its versions under the path with the suffix of a locked file, so that one follows too.
     static func newPath(after moves: [(from: String, to: String)]) -> @Sendable (String) -> String? {
-        let pairs = moves.flatMap { move in
-            [(move.from, move.to), (move.from + Vault.lockedSuffix, move.to + Vault.lockedSuffix)]
-        }
+        // The locked counterpart is exactly that file, never a subtree: a folder `Docs.n62lock` is an ordinary folder
+        // next to `Docs` and does not move with it.
+        let locked = moves.map { (from: $0.from + Vault.lockedSuffix, to: $0.to + Vault.lockedSuffix) }
         return { path in
-            for pair in pairs where VaultPath.isDescendant(path, of: pair.0) {
-                let rest = VaultPath.components(path).dropFirst(VaultPath.components(pair.0).count)
-                return ([pair.1] + rest).joined(separator: "/")
+            for pair in moves where VaultPath.isDescendant(path, of: pair.from) {
+                let rest = VaultPath.components(path).dropFirst(VaultPath.components(pair.from).count)
+                return ([pair.to] + rest).joined(separator: "/")
+            }
+            for pair in locked where VaultPath.isDescendant(path, of: pair.from) {
+                guard VaultPath.components(path).count == VaultPath.components(pair.from).count else { continue }
+                return pair.to
             }
             return nil
         }

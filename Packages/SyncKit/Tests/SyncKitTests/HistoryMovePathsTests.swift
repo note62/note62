@@ -80,6 +80,28 @@ import Testing
         #expect(try await history.movePaths { $0 } == 0)
     }
 
+    @Test func aMoveMadeBySynchronizationMovesTheVersionsOfAFileAndOfAFolder() async throws {
+        let history = history()
+        try await keep(history, "a.md", "one")
+        try await keep(history, "Dir/b.md", "two")
+        try await keep(history, "Dirt/c.md", "three")
+        await history.moved(from: "a.md", to: "A.md")
+        await history.moved(from: "Dir", to: "New")
+        #expect(try await history.paths() == ["A.md", "Dirt/c.md", "New/b.md"])
+    }
+
+    @Test func aRenameMadeOnTheServerAndAppliedBySynchronizationBringsTheVersionsAlong() async throws {
+        let server = InMemoryRemoteServer()
+        let clock = TestClock(start: 1_800_000_000)
+        let mac = TestDevice("Mac", server: server, clock: clock)
+        try await mac.versions.preserve(path: "a.md", data: Data("older".utf8), reason: .replacedByAgent)
+        await mac.edit("a.md", "one\n")
+        try await mac.sync()
+        _ = try await InMemorySyncAdapter(server: server, capabilities: .full).move(from: "a.md", to: "A.md")
+        try await mac.sync()
+        #expect(try await mac.versions.paths() == ["A.md"])
+    }
+
     @Test func aLockedNoteIsForgottenByItsNewPathNotItsOld() async throws {
         let history = history()
         try await keep(history, "a.md", "one")

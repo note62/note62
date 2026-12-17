@@ -231,6 +231,9 @@ public protocol SyncHistory: Sendable {
     /// Whether an earlier sealing stopped halfway: readable content that no version refers to is still stored. The
     /// default is `false`.
     func hasLeftovers() async -> Bool
+    /// A file or folder was moved or renamed by the synchronization (a change from another device): the versions of
+    /// everything under `source` follow it to `destination`. The default does nothing.
+    func moved(from source: String, to destination: String) async
     /// A note was locked (`path` became `lockedPath`): every version of `path` is replaced by its encrypted form,
     /// filed under `lockedPath`, and the readable content is removed. Throws, with the readable versions still in
     /// place, when a version cannot be encrypted. Returns the number of versions sealed. The default does nothing.
@@ -243,6 +246,7 @@ public protocol SyncHistory: Sendable {
 extension SyncHistory {
     public func hasVersions(of path: String) async -> Bool { false }
     public func hasLeftovers() async -> Bool { false }
+    public func moved(from source: String, to destination: String) async {}
 
     @discardableResult
     public func sealVersions(

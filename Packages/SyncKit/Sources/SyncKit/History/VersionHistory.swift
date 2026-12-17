@@ -190,6 +190,16 @@ public actor StoredVersionHistory: VersionHistory {
         return data
     }
 
+    /// The synchronization moved a file or a folder (``SyncHistory/moved(from:to:)``): the versions of it and of
+    /// everything below follow. A failure is not an error of the synchronization: the versions stay where they were.
+    public func moved(from source: String, to destination: String) async {
+        let below = source + "/"
+        _ = try? await movePaths { path in
+            if path == source { return destination }
+            return path.hasPrefix(below) ? destination + "/" + path.dropFirst(below.count) : nil
+        }
+    }
+
     @discardableResult
     public func prune() async throws -> Int {
         try await exclusively { try await pruneNow() }
