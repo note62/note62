@@ -28,6 +28,11 @@
 "table.unreadable.money" = "Hodnotu nejde přečíst jako částku";
 "table.unreadable.percent" = "Hodnotu nejde přečíst jako procenta";
 "table.unreadable.date" = "Hodnotu nejde přečíst jako datum";
+"table.summary.sum" = "Součet";
+"table.summary.avg" = "Průměr";
+"table.summary.count" = "Počet";
+"table.summary.min" = "Minimum";
+"table.summary.max" = "Maximum";
 "table.noticeExtra" = "Pokynů tabulky je víc než sloupců, nejspíš se posunuly (přebývající řádky se nepoužijí)";
 "table.noticeLimit" = "Zobrazena jen část tabulky (řádků celkem: {rows}, sloupců celkem: {cols})";
 "view.placeholder" = "Pohled";

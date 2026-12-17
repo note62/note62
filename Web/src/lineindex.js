@@ -5,10 +5,12 @@ export class LineIndex {
   constructor(root) {
     this.root = root;
     this.items = null;
+    this.sorted = null;
   }
 
   invalidate() {
     this.items = null;
+    this.sorted = null;
   }
 
   build() {
@@ -22,14 +24,23 @@ export class LineIndex {
       if (Number.isFinite(start)) items.push({ el, start, end: Number.isFinite(end) ? end : start + 1 });
     }
     this.items = items;
+    // a sorted table shows its rows in another order than the source: the lookup by line needs them by start line
+    // (a stable sort keeps a parent before its children); the viewport lookups keep the order of the page
+    this.sorted = items.some((it, i) => i > 0 && it.start < items[i - 1].start)
+      ? items
+          .map((it, i) => ({ it, i }))
+          .sort((a, b) => a.it.start - b.it.start || a.i - b.i)
+          .map((x) => x.it)
+      : items;
     return items;
   }
 
   /** Innermost block containing `line`, or the closest block before it. */
   find(line) {
-    const items = this.build();
+    this.build();
+    const items = this.sorted;
     if (!items.length) return null;
-    // last item (in document order) whose start <= line
+    // last item (by start line) whose start <= line
     let lo = 0;
     let hi = items.length - 1;
     let found = -1;

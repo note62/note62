@@ -21,6 +21,15 @@ describe("LineIndex", () => {
     '<details class="callout" data-line="2" data-line-end="8"><summary>T</summary><div><p data-line="4" data-line-end="6">inner</p></div></details>' +
     '<p data-line="9" data-line-end="10">b</p>';
 
+  it("finds a line in a table whose rows were reordered by sorting", () => {
+    const idx = build(
+      '<table data-line="3" data-line-end="7"><tbody data-line="5" data-line-end="7"><tr data-line="6" data-line-end="7"><td data-line="6" data-line-end="7">b</td></tr>' +
+        '<tr data-line="5" data-line-end="6"><td data-line="5" data-line-end="6">a</td></tr></tbody></table>',
+    );
+    expect(idx.find(5).el.textContent).toBe("a");
+    expect(idx.find(6).el.textContent).toBe("b");
+  });
+
   it("maps a line inside a folded callout to the callout itself", () => {
     const idx = build(html);
     expect(idx.find(4).el.tagName).toBe("DETAILS");

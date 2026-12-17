@@ -28,6 +28,11 @@
 "table.unreadable.money" = "The value cannot be read as an amount";
 "table.unreadable.percent" = "The value cannot be read as a percentage";
 "table.unreadable.date" = "The value cannot be read as a date";
+"table.summary.sum" = "Sum";
+"table.summary.avg" = "Average";
+"table.summary.count" = "Count";
+"table.summary.min" = "Minimum";
+"table.summary.max" = "Maximum";
 "table.noticeExtra" = "The table has more directive lines than columns, they were probably shifted (the extra lines are not used)";
 "table.noticeLimit" = "Only part of the table is shown (total rows: {rows}, total columns: {cols})";
 "view.placeholder" = "View";

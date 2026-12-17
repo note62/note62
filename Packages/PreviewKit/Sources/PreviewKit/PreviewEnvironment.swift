@@ -221,7 +221,7 @@ public enum PreviewLabels {
         // The values of typed table columns are written by the page; these are the marks and notices around them.
         for name in [
             "unreadable.number", "unreadable.money", "unreadable.percent", "unreadable.date", "noticeExtra",
-            "noticeLimit",
+            "noticeLimit", "summary.sum", "summary.avg", "summary.count", "summary.min", "summary.max",
         ] {
             labels["table.\(name)"] = string("table.\(name)")
         }
