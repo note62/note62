@@ -38,6 +38,9 @@ packages:
     path: Packages/ViewsKit
   IconKit:
     path: Packages/IconKit
+  # macOS only (libgit2 is not built for iOS): a dependency of the two macOS targets, never of Note62-iOS.
+  GitKit:
+    path: Packages/GitKit
   SharedUI:
     path: Packages/SharedUI
   # Sparkle (updates of the direct version only): a dependency of Note62-macOS-Direct, never of the other targets.
@@ -75,6 +78,7 @@ targets:
       - package: MCPKit
       - package: IntelligenceKit
       - package: ViewsKit
+      - package: GitKit
       - package: IconKit
         product: IconKitUI
       - package: SharedUI
@@ -116,6 +120,7 @@ targets:
       - package: MCPKit
       - package: IntelligenceKit
       - package: ViewsKit
+      - package: GitKit
       - package: IconKit
         product: IconKitUI
       - package: SharedUI
