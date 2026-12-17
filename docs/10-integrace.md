@@ -85,6 +85,15 @@ Z libovolné aplikace přes Sdílet → Note62.
 - `note62://new?vault=…&folder=…&text=…`, `note62://daily`, `note62://search?q=…` – zatím nejsou (aplikace je ignoruje).
 - Handoff (`NSUserActivity`): poznámka rozepsaná na Macu se nabídne na iPhonu na stejném řádku a naopak.
 
+## Raycast (Mac)
+
+Rozšíření pro Raycast, aby šla hlavní práce s vaultem z klávesnice bez přepnutí do Note62. Kód je v samostatném repozitáři `note62/raycast` (TypeScript, `@raycast/api`, licence MIT kvůli Raycast Store), protože má vlastní build a vydávání. Zveřejnění v Raycast Store dělá vlastník.
+
+- **Příkazy první verze** (note62/raycast#1): Hledat poznámky (název, aliasy a text s náhledem; Enter otevře poznámku přes `note62://open`, akce zkopírovat odkaz `[[…]]` a obsah), Zachytit (do `Capture.md` v Inboxu jako plocha v horní liště, #718; volba „jako úkol“ do dnešní poznámky), Nová poznámka (do Inboxu, volitelně ze schránky nebo výběru), Úkoly na dnes (dnešní a po termínu; odškrtnout, odložit na zítra, otevřít), Otevřít dnešní poznámku, Poslední poznámky.
+- **Rozhodnutí: rozšíření mluví s aplikací přes místní MCP server Note62** ([08](08-agent.md#mcp-server-v-aplikaci-mac-f7-4), `127.0.0.1`, výchozí port 47262, token v hlavičce), i když není AI. MCP je obecný protokol (JSON-RPC s pojmenovanými nástroji) a server už obsahuje všechna pravidla zápisu: historie verzí, zamčené a vyloučené složky, kontrola souběžných změn, mazání jen do koše. Vlastní rozhraní by je muselo zopakovat. Soubory vaultu ani vnitřní index rozšíření nečte (obešlo by zamčené poznámky a vyloučené složky a rozbilo by se se změnou indexu). Ukáže-li se MCP jako nedostačující (rychlost hledání při psaní, oznámení o změnách), lze pod rozšířením přístup vyměnit.
+- **Co k tomu potřebuje aplikace** (#719): vlastní pojmenovaný token klienta (zrušitelný samostatně, název klienta v auditním logu a v historii verzí místo „agent“), server i bez otevřeného okna (aplikace s ikonou v horní liště běží bez oken) a strukturovaný výstup (`structuredContent` s `outputSchema`) u nástrojů, které rozšíření používá. Tyto nástroje jsou tím veřejné rozhraní s verzí a testy tvaru; text pro agenty zůstává.
+- **Předvolby rozšíření:** port a token (typ password), nic z nastavení uživatele v kódu. Když Note62 neběží, rozšíření to řekne a nabídne ho spustit; neplatný token vede na Nastavení › Agent.
+
 ## Ostatní (pozdější verze)
 
 - Quick Note na Macu (rohová akce): otevře malé plovoucí okno se zápisem do Inboxu.
