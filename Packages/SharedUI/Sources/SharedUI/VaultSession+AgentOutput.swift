@@ -4,7 +4,8 @@ import VaultKit
 
 /// Why a note of the agent was not written to its folder (besides the errors of a quick capture).
 public enum AgentOutputError: Error, Equatable, Sendable {
-    /// The folder is not a path of the vault (empty, absolute, `.` or `..`, or one that the vault cannot hold).
+    /// The folder is not a path of the vault (no name in it, a `.` or `..` in it, or a path the vault cannot hold such
+    /// as `.note62`). A leading or doubled `/` is not an error: `/Work//Bots/` is `Work/Bots`.
     case invalidFolder(String)
     /// The folder is one the agent never sees (the settings exclude it, or it is ignored or internal), so nothing
     /// is written to it.

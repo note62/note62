@@ -615,14 +615,6 @@
         "category": "headerlessTable",
         "difference": "table 1/0"
       },
-      "note62:78": {
-        "category": "rawHTML",
-        "difference": "codeBlock 0/1, quote 1/0"
-      },
-      "note62:79": {
-        "category": "rawHTML",
-        "difference": "codeBlock 0/1, quote 1/0"
-      },
       "note62:81": {
         "category": "quoteInCallout",
         "difference": "quote 1/0"
@@ -660,14 +652,6 @@
       "59": {
         "category": "headerlessTable",
         "difference": "table 1/0"
-      },
-      "78": {
-        "category": "rawHTML",
-        "difference": "codeBlock 0/1, quote 1/0"
-      },
-      "79": {
-        "category": "rawHTML",
-        "difference": "codeBlock 0/1, quote 1/0"
       },
       "81": {
         "category": "quoteInCallout",

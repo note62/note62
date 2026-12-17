@@ -125,11 +125,12 @@ public enum AgentConversationExport {
     }
 
     /// `text` with what the Markdown would take for something other than text escaped: a backslash, a backtick, a
-    /// bracket and the percent sign (`%%` is a hidden comment that the editor pairs over the whole note).
+    /// bracket, the percent sign (`%%` is a hidden comment) and `<` (raw HTML: an opened `<textarea>` or `<!--` would
+    /// swallow the rest of the preview).
     static func inlineEscaped(_ text: String) -> String {
         var result = ""
         for character in text {
-            if "\\`[]%".contains(character) { result.append("\\") }
+            if "\\`[]%<".contains(character) { result.append("\\") }
             result.append(character)
         }
         return result
@@ -141,12 +142,13 @@ public enum AgentConversationExport {
     /// - every kind of line break (CRLF, CR, NEL, line and paragraph separators) is a plain `\n`, and a tab in the
     ///   indent of a line (outside code) is spaces, because the `> ` in front of it would shift the tab stops;
     /// - a `[!` that would open a callout (at the start of a line, behind quote marks, list markers and spaces) is
-    ///   escaped as `\[!`, except in a fenced code block, where the text is code. What is code is what MarkdownKit,
-    ///   the parser of the editor, finds as a fenced block (also in a list item or a quote), without what the
-    ///   preview takes for an HTML block (a fence in it is no fence there): the lines the two do not agree on are
-    ///   escaped;
+    ///   escaped as `\[!`, except in a fenced code block, where the text is code (what MarkdownKit, the parser of
+    ///   the editor, finds as a fenced block, also in a list item or a quote);
     /// - a fenced code block that is not closed gets its closing fence, so the code never runs into what follows;
-    /// - a `%%` that is not closed is escaped (the editor pairs them over the whole note).
+    /// - outside code (fenced blocks and code spans of a line) every `%%` (a hidden comment, which the editor pairs
+    ///   over the whole note) and every `<` that starts a tag, a comment or a declaration (`<a`, `</`, `<!`, `<?`)
+    ///   is escaped: a saved conversation hides nothing and holds no raw HTML, so no `<textarea>`, `<!--` or `<div
+    ///   class="callout">` of a message can swallow or fake what follows.
     ///
     /// The blank lines at the ends of the text go; an empty text gives no lines.
     public static func calloutLines(of text: String) -> [String] {
@@ -155,7 +157,7 @@ public enum AgentConversationExport {
             unified = unified.replacingOccurrences(of: separator, with: "\n")
         }
         var lines = unified.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        while let first = lines.first, isBlank(first) { lines.removeFirst() }
+        lines = Array(lines.drop { isBlank($0) })
         while let last = lines.last, isBlank(last) { lines.removeLast() }
         let expanded = lines.map(expandingIndent)
         let blocks = blockLines(in: expanded)
@@ -166,18 +168,8 @@ public enum AgentConversationExport {
             code.contains(index) && !expanded[index].drop(while: { $0 == " " }).hasPrefix("`")
                 && !expanded[index].drop(while: { $0 == " " }).hasPrefix("~") ? lines[index] : expanded[index]
         }
-        var markers: [(line: Int, offset: Int)] = []
-        for index in contents.indices {
-            if code.contains(index) { continue }
-            contents[index] = escapingCalloutMarker(contents[index])
-            markers += commentMarkerOffsets(in: contents[index]).map { (index, $0) }
-        }
-        // The editor pairs the `%%` of a note over its whole length (the preview only inside a block), so a `%%` that
-        // is not closed in its message would hide everything up to the next one. The last one is escaped then.
-        if markers.count % 2 == 1, let last = markers.last {
-            var scalars = Array(contents[last.line].unicodeScalars)
-            scalars.insert("\\", at: last.offset)
-            contents[last.line] = String(String.UnicodeScalarView(scalars))
+        for index in contents.indices where !code.contains(index) {
+            contents[index] = escapingInline(escapingCalloutMarker(contents[index]))
         }
         var result = contents.map { isBlank($0) ? ">" : "> " + $0 }
         if let closing = blocks.closing { result.append("> " + closing) }
@@ -193,20 +185,17 @@ public enum AgentConversationExport {
         return String(repeating: " ", count: column) + line.dropFirst(indent.count)
     }
 
-    /// The lines that are code for the editor and for the preview (the lines of the fenced blocks MarkdownKit finds,
-    /// fences included, except the lines of an HTML block as far as a loose reading of CommonMark finds them), and
-    /// the lines of HTML blocks.
+    /// The lines of the fenced blocks MarkdownKit finds (fences included), and the closing fence of a block that is
+    /// not closed, when that closes it (a fence in a list item or a quote ends with its container, and a fence at the
+    /// margin would only start another one).
     private static func blockLines(in lines: [String]) -> BlockLines {
-        let html = htmlBlockLines(in: lines)
-        let blocks = fencedBlocks(in: lines).filter { !html.contains($0.line) }
+        let blocks = fencedBlocks(in: lines)
         var code = Set<Int>()
         for block in blocks { code.formUnion(block.line...block.lastLine) }
-        // A block of the text that is not closed: the closing fence, when that closes it (a fence in a list item or
-        // a quote ends with its container, and a fence at the margin would only start another one).
         var closing: String?
         let unclosed = blocks.filter { !$0.isClosed }
         if let last = unclosed.last, let fence = Fence(opening: lines[last.line]) {
-            let after = fencedBlocks(in: lines + [fence.closing]).filter { !html.contains($0.line) && !$0.isClosed }
+            let after = fencedBlocks(in: lines + [fence.closing]).filter { !$0.isClosed }
             if after.count < unclosed.count { closing = fence.closing }
         }
         return BlockLines(code: code, closing: closing)
@@ -236,121 +225,46 @@ public enum AgentConversationExport {
         }
     }
 
-    private static let htmlBlockNames: Set<String> = [
-        "address", "article", "aside", "base", "basefont", "blockquote", "body", "caption", "center", "col",
-        "colgroup", "dd", "details", "dialog", "dir", "div", "dl", "dt", "fieldset", "figcaption", "figure",
-        "footer", "form", "frame", "frameset", "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hr", "html",
-        "iframe", "legend", "li", "link", "main", "menu", "menuitem", "nav", "noframes", "ol", "optgroup", "option",
-        "p", "param", "search", "section", "summary", "table", "tbody", "td", "tfoot", "th", "thead", "title", "tr",
-        "track", "ul",
-    ]
-
-    /// The lines that are in an HTML block (CommonMark, types 1 to 7), found from the line without the marks of
-    /// quotes and list items in front of it. Loose on purpose: a line taken for HTML that is none only gets
-    /// escaped more.
-    private static func htmlBlockLines(in lines: [String]) -> Set<Int> {
-        var result = Set<Int>()
-        var end: String??  // inside a block: its closing text, `.some(nil)` for the end at a blank line
-        for (index, line) in lines.enumerated() {
-            let core = withoutContainerMarks(line)
-            if let closing = end {
-                if let closing {
-                    result.insert(index)
-                    if core.lowercased().contains(closing) { end = nil }
-                } else if isBlank(core) {
-                    end = nil
-                } else {
-                    result.insert(index)
-                }
-                continue
-            }
-            guard core.hasPrefix("<") else { continue }
-            let lower = core.lowercased()
-            let closing: String??
-            if let tag = ["script", "pre", "style", "textarea"].first(where: { lowerStartsTag(lower, $0) }) {
-                closing = .some("</\(tag)>")
-            } else if lower.hasPrefix("<!--") {
-                closing = .some("-->")
-            } else if lower.hasPrefix("<?") {
-                closing = .some("?>")
-            } else if lower.hasPrefix("<![cdata[") {
-                closing = .some("]]>")
-            } else if lower.hasPrefix("<!"), lower.dropFirst(2).first?.isLetter == true {
-                closing = .some(">")
-            } else if isBlockTag(lower) || isLoneTag(core) {
-                closing = .some(nil)
-            } else {
-                continue
-            }
-            result.insert(index)
-            // Types 1 to 5 end on the line when it holds the end already.
-            if let outer = closing, let text = outer, lower.dropFirst().contains(text) { continue }
-            end = closing
-        }
-        return result
-    }
-
-    private static func lowerStartsTag(_ line: String, _ name: String) -> Bool {
-        guard line.hasPrefix("<" + name) else { return false }
-        let rest = line.dropFirst(name.count + 1)
-        return rest.isEmpty || rest.first == " " || rest.first == "\t" || rest.first == ">"
-    }
-
-    private static func isBlockTag(_ lower: String) -> Bool {
-        var rest = lower.dropFirst()
-        if rest.first == "/" { rest = rest.dropFirst() }
-        let name = rest.prefix { $0.isLetter || $0.isNumber }
-        guard htmlBlockNames.contains(String(name)) else { return false }
-        let after = rest.dropFirst(name.count)
-        return after.isEmpty || after.first == " " || after.first == "\t" || after.first == ">" || after.hasPrefix("/>")
-    }
-
-    /// A line of nothing but one open or closing tag.
-    private static func isLoneTag(_ line: String) -> Bool {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        guard trimmed.hasPrefix("<"), trimmed.hasSuffix(">"), trimmed.count > 2 else { return false }
-        let name = trimmed.dropFirst(trimmed.hasPrefix("</") ? 2 : 1)
-        return name.first?.isLetter == true && !trimmed.dropFirst().contains("<")
-    }
-
-    /// `line` without the spaces, quote marks and list markers in front of it.
-    private static func withoutContainerMarks(_ line: String) -> String {
-        var index = line.startIndex
-        while index < line.endIndex {
-            if line[index] == " " || line[index] == "\t" || line[index] == ">" {
-                index = line.index(after: index)
-            } else if let marker = listMarkerEnd(in: line, at: index) {
-                index = marker
-            } else {
-                break
-            }
-        }
-        return String(line[index...])
-    }
-
-    /// The positions (in scalars) of the `%%` of a line that start or end a hidden comment: not escaped, not in
-    /// inline code.
-    private static func commentMarkerOffsets(in line: String) -> [Int] {
+    /// `line` with every `%%` and every `<` that starts a tag, a comment or a declaration escaped, except in code
+    /// spans that close on the line and behind a backslash that escapes (as the scanners of the editor and of the
+    /// preview read it).
+    private static func escapingInline(_ line: String) -> String {
         let scalars = Array(line.unicodeScalars)
-        var offsets: [Int] = []
+        var result = String.UnicodeScalarView()
         var index = 0
         while index < scalars.count {
             let scalar = scalars[index]
             if scalar == "\\" {
                 // An escaped punctuation mark is plain text.
-                index += index + 1 < scalars.count && isASCIIPunctuation(scalars[index + 1]) ? 2 : 1
+                let length = index + 1 < scalars.count && isASCIIPunctuation(scalars[index + 1]) ? 2 : 1
+                result.append(contentsOf: scalars[index..<index + length])
+                index += length
             } else if scalar == "`" {
                 var run = 0
                 while index + run < scalars.count, scalars[index + run] == "`" { run += 1 }
-                index = codeSpanEnd(in: scalars, from: index + run, length: run) ?? index + run
+                let end = codeSpanEnd(in: scalars, from: index + run, length: run) ?? index + run
+                result.append(contentsOf: scalars[index..<end])
+                index = end
             } else if scalar == "%", index + 1 < scalars.count, scalars[index + 1] == "%" {
-                offsets.append(index)
+                result.append("\\")
+                result.append(contentsOf: scalars[index..<index + 2])
                 index += 2
+            } else if scalar == "<", index + 1 < scalars.count, startsMarkup(scalars[index + 1]) {
+                result.append("\\")
+                result.append(scalar)
+                index += 1
             } else {
+                result.append(scalar)
                 index += 1
             }
         }
-        return offsets
+        return String(result)
+    }
+
+    /// Whether the character behind a `<` makes it the start of a tag (a letter), a closing tag, a comment or a
+    /// declaration, an instruction.
+    private static func startsMarkup(_ scalar: Unicode.Scalar) -> Bool {
+        scalar == "/" || scalar == "!" || scalar == "?" || (scalar.isASCII && scalar.properties.isAlphabetic)
     }
 
     private static func isASCIIPunctuation(_ scalar: Unicode.Scalar) -> Bool {

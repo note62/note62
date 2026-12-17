@@ -95,9 +95,21 @@ extension AgentPanelModel {
         }
     }
 
-    /// The conversation as a note for the Inbox: the file name (without `.md`) and the text. `nil` without messages.
-    /// Only what the conversation shows goes in: the messages, and the name and target of each step.
-    public func conversationExport(at date: Date, timeZone: TimeZone = .current) -> (name: String, text: String)? {
+    /// What the conversation holds for a note, taken on the main actor; making the text of it (``render()``) is pure
+    /// and so can run anywhere.
+    struct ConversationExportInput: Sendable {
+        var name: String
+        var parts: [AgentExportPart]
+        var labels: AgentExportLabels
+        var date: Date
+        var timeZone: TimeZone
+
+        func render() -> String {
+            AgentConversationExport.markdown(parts: parts, labels: labels, date: date, timeZone: timeZone)
+        }
+    }
+
+    func conversationExportInput(at date: Date, timeZone: TimeZone) -> ConversationExportInput? {
         guard canSaveConversation else { return nil }
         var parts: [AgentExportPart] = []
         for line in stepLines(entries) {
@@ -117,23 +129,29 @@ extension AgentPanelModel {
         let labels = AgentExportLabels(
             title: String(localized: "Conversation with \(agent)"), agentName: agent,
             userHeading: String(localized: "You"), agentHeading: agent)
-        return (
-            AgentConversationExport.noteName(agent: agent, date: date, timeZone: timeZone),
-            AgentConversationExport.markdown(parts: parts, labels: labels, date: date, timeZone: timeZone)
-        )
+        return ConversationExportInput(
+            name: AgentConversationExport.noteName(agent: agent, date: date, timeZone: timeZone), parts: parts,
+            labels: labels, date: date, timeZone: timeZone)
+    }
+
+    /// The conversation as a note for the Inbox: the file name (without `.md`) and the text. `nil` without messages.
+    /// Only what the conversation shows goes in: the messages, and the name and target of each step.
+    public func conversationExport(at date: Date, timeZone: TimeZone = .current) -> (name: String, text: String)? {
+        conversationExportInput(at: date, timeZone: timeZone).map { ($0.name, $0.render()) }
     }
 
     /// Saves the conversation as a new note in the folder of the agent of this vault (Nastavení › Agent; `Inbox/Agent`
     /// by default), see ``VaultSession/saveAgentOutput(name:text:folder:excludedFolders:)``. `nil` without messages.
+    /// The text of a long conversation is made off the main thread.
     @discardableResult
     public func saveConversation(
         to session: VaultSession, at date: Date, timeZone: TimeZone = .current
     ) async throws -> CapturedNote? {
-        guard let export = conversationExport(at: date, timeZone: timeZone) else { return nil }
+        guard let input = conversationExportInput(at: date, timeZone: timeZone) else { return nil }
+        let text = await OffMain.job { input.render() }.value
         let settings = effective
         return try await session.saveAgentOutput(
-            name: export.name, text: export.text, folder: settings.outputFolder,
-            excludedFolders: settings.excludedFolders)
+            name: input.name, text: text, folder: settings.outputFolder, excludedFolders: settings.excludedFolders)
     }
 
     /// Whether the conversation of the panel is in the history (and so can be deleted from the "…" menu).

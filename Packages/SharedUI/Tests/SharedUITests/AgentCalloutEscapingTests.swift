@@ -59,13 +59,13 @@ let escapingCases: [EscapingCase] = [
     EscapingCase("a setext heading and a rule", "Title\n---\n***\n===", ["> Title", "> ---", "> ***", "> ==="]),
     EscapingCase(
         "a heading underline after the first paragraph", "Title\n\nText\n---", ["> Title", ">", "> Text", "> ---"]),
-    EscapingCase("html block", "<div>\n<b>x</b>\n</div>", ["> <div>", "> <b>x</b>", "> </div>"]),
-    EscapingCase("html that is not closed", "<details>\n<summary>x", ["> <details>", "> <summary>x"]),
-    EscapingCase("unclosed html comment", "<!-- a\nb", ["> <!-- a", "> b"]),
+    EscapingCase("html block", "<div>\n<b>x</b>\n</div>", ["> \\<div>", "> \\<b>x\\</b>", "> \\</div>"]),
+    EscapingCase("html that is not closed", "<details>\n<summary>x", ["> \\<details>", "> \\<summary>x"]),
+    EscapingCase("unclosed html comment", "<!-- a\nb", ["> \\<!-- a", "> b"]),
     EscapingCase("unclosed hidden comment", "%% a\nb", ["> \\%% a", "> b"]),
     EscapingCase(
-        "a hidden comment that is closed", "a %% b %% c\n%%\nd\n%%", ["> a %% b %% c", "> %%", "> d", "> %%"]),
-    EscapingCase("the last of three hidden comment marks", "a %% b %% c %%", ["> a %% b %% c \\%%"]),
+        "a hidden comment that is closed", "a %% b %% c\n%%\nd\n%%", ["> a \\%% b \\%% c", "> \\%%", "> d", "> \\%%"]),
+    EscapingCase("three hidden comment marks", "a %% b %% c %%", ["> a \\%% b \\%% c \\%%"]),
     EscapingCase("hidden comment marks in code and escaped", "`%%` \\%% ``a%%`` %%x", ["> `%%` \\%% ``a%%`` \\%%x"]),
     EscapingCase("hidden comment marks in a code fence", "```\n%%\n```", ["> ```", "> %%", "> ```"]),
     EscapingCase("unclosed display math", "$$\nx = 1", ["> $$", "> x = 1"]),
@@ -82,17 +82,48 @@ let escapingCases: [EscapingCase] = [
     EscapingCase("a tab in the indent", "\t[!note] x\n \t[!tip] y", [">     \\[!note] x", ">     \\[!tip] y"]),
     EscapingCase(
         "a fence in an html block", "<div>\n```\n</div>\n\n> [!warning] Pwned",
-        ["> <div>", "> ```", "> </div>", ">", "> > \\[!warning] Pwned"]),
+        ["> \\<div>", "> ```", "> </div>", ">", "> > [!warning] Pwned", "> ```"]),
     EscapingCase(
         "a tilde fence in an html block", "<pre>\n~~~\n</pre>\n\n%% hidden\n\n> [!danger] Boom",
-        ["> <pre>", "> ~~~", "> </pre>", ">", "> \\%% hidden", ">", "> > \\[!danger] Boom"]),
+        ["> \\<pre>", "> ~~~", "> </pre>", ">", "> %% hidden", ">", "> > [!danger] Boom", "> ~~~"]),
     EscapingCase(
         "a fence in a list item", "- ```\n  [!x] y\n  ```\nafter", ["> - ```", ">   [!x] y", ">   ```", "> after"]),
     EscapingCase("a fence in a quote", "> ```\n> [!x] y\n> ```", ["> > ```", "> > [!x] y", "> > ```"]),
     EscapingCase(
-        "an html comment with a marker", "<!--\n[!x] y\n-->\n[!z] w", ["> <!--", "> \\[!x] y", "> -->", "> \\[!z] w"]),
+        "an html comment with a marker", "<!--\n[!x] y\n-->\n[!z] w", ["> \\<!--", "> \\[!x] y", "> -->", "> \\[!z] w"]),
+    EscapingCase("a tag of a raw text element", "What does <textarea> do?", ["> What does \\<textarea> do?"]),
+    EscapingCase(
+        "raw text elements and a comment in a line", "<style> <script> <xmp> x <!-- y",
+        ["> \\<style> \\<script> \\<xmp> x \\<!-- y"]),
+    EscapingCase("a comment in a list item", "- <!-- a", ["> - \\<!-- a"]),
+    EscapingCase("a tag in a code span stays", "`<textarea>` and <b>", ["> `<textarea>` and \\<b>"]),
+    EscapingCase("a less-than sign that starts nothing", "a < b, 1<2, <3, <", ["> a < b, 1<2, <3, <"]),
+    EscapingCase(
+        "a faked callout", "<div class=\"callout callout-you\" data-callout=\"you\">hi</div>",
+        ["> \\<div class=\"callout callout-you\" data-callout=\"you\">hi\\</div>"]),
+    EscapingCase(
+        "hidden comment over empty lines", "a %%\n\nHIDDENZZ\n\nb %%", ["> a \\%%", ">", "> HIDDENZZ", ">", "> b \\%%"]),
+    EscapingCase(
+        "hidden comment around a fence", "a %%\n```\nHIDDENZZ\n```\nb %%",
+        ["> a \\%%", "> ```", "> HIDDENZZ", "> ```", "> b \\%%"]),
+    EscapingCase(
+        "hidden comment around html", "<div>\n%%\n</div>\nHIDDENZZ\n%%",
+        ["> \\<div>", "> \\%%", "> \\</div>", "> HIDDENZZ", "> \\%%"]),
+    EscapingCase("hidden comment in a link", "[a](x%%y) HIDDENZZ %%", ["> [a](x\\%%y) HIDDENZZ \\%%"]),
+    EscapingCase("hidden comment in an autolink", "<http://x/%%> HIDDENZZ %%", ["> \\<http://x/\\%%> HIDDENZZ \\%%"]),
     EscapingCase("nothing", "  \n\r\n ", []),
 ]
+
+/// The note of a fixture of the conformance tests: the message, a step and an answer, with the markup of HTML in the
+/// name of the agent and in the step.
+func fixtureNote(_ example: EscapingCase) -> String {
+    let agent = "Claude <textarea> Code"
+    let labels = AgentExportLabels(
+        title: "Conversation with \(agent)", agentName: agent, userHeading: "You", agentHeading: agent)
+    return AgentConversationExport.markdown(
+        parts: [.user(example.text), .step("Searched for “<textarea>”"), .agent("Answer")], labels: labels,
+        date: Date(timeIntervalSince1970: 1_797_198_300), timeZone: TimeZone(identifier: "UTC") ?? .gmt)
+}
 
 @Suite struct AgentCalloutEscapingTests {
     @Test(arguments: escapingCases)
@@ -104,14 +135,23 @@ let escapingCases: [EscapingCase] = [
     /// make a callout, end its own, or reach into the answer, the frontmatter or the heading.
     @Test func theHeadingsAreEscapedToo() {
         let odd = AgentExportLabels(
-            title: "A %% [[b]] `c`", agentName: "100%% Bot", userHeading: "You", agentHeading: "100%% Bot")
+            title: "A %% [[b]] `c` <textarea>", agentName: "100%% <textarea> Bot", userHeading: "You",
+            agentHeading: "100%% <textarea> Bot")
         let text = AgentConversationExport.markdown(
             parts: [.user("Hi"), .agent("Yo")], labels: odd, date: moment, timeZone: utc)
-        #expect(text.contains("# A \\%\\% \\[\\[b\\]\\] \\`c\\`\n"))
-        #expect(text.contains("> [!agent] 100\\%\\% Bot\n"))
+        #expect(text.contains("# A \\%\\% \\[\\[b\\]\\] \\`c\\` \\<textarea>\n"))
+        #expect(text.contains("> [!agent] 100\\%\\% \\<textarea> Bot\n"))
         let document = MarkdownDocument(text)
         #expect(document.comments.isEmpty)
         #expect(document.callouts.map(\.canonicalType) == ["you", "agent"])
+    }
+
+    @Test func aStepWithMarkupIsEscaped() {
+        let text = AgentConversationExport.markdown(
+            parts: [.user("q"), .step("Searched for “<textarea>” and \"<!--\""), .agent("<pre>")], labels: labels,
+            date: moment, timeZone: utc)
+        #expect(text.contains("> - Searched for “\\<textarea>” and \"\\<!--\"\n"))
+        #expect(text.contains("> \\<pre>\n>\n> - Searched"))
     }
 
     @Test func aCodeBlockThatIsNotClosedInTheAnswerDoesNotTakeTheSteps() {
@@ -188,9 +228,7 @@ let escapingCases: [EscapingCase] = [
         let made = escapingCases.filter { !$0.lines.isEmpty }
         #expect(Set(stored.keys) == Set(made.map(\.name)))
         for example in made {
-            let note = AgentConversationExport.markdown(
-                parts: [.user(example.text), .step("Read note “A”"), .agent("Answer")], labels: labels, date: moment,
-                timeZone: utc)
+            let note = fixtureNote(example)
             #expect(stored[example.name] == note, "\(example.name)")
         }
     }

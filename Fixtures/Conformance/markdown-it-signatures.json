@@ -2183,13 +2183,13 @@
  },
  "note62:78": {
   "h1": 1,
-  "quote": 1,
+  "codeBlock": 1,
   "callout": 2,
   "item": 1
  },
  "note62:79": {
   "h1": 1,
-  "quote": 1,
+  "codeBlock": 1,
   "callout": 2,
   "item": 1
  },
@@ -2210,6 +2210,65 @@
   "h1": 1,
   "callout": 2,
   "item": 1
+ },
+ "note62:83": {
+  "h1": 1,
+  "callout": 2,
+  "item": 1
+ },
+ "note62:84": {
+  "h1": 1,
+  "callout": 2,
+  "item": 1
+ },
+ "note62:85": {
+  "h1": 1,
+  "callout": 2,
+  "item": 2
+ },
+ "note62:86": {
+  "h1": 1,
+  "callout": 2,
+  "item": 1,
+  "codeSpan": 1
+ },
+ "note62:87": {
+  "h1": 1,
+  "callout": 2,
+  "item": 1
+ },
+ "note62:88": {
+  "h1": 1,
+  "callout": 2,
+  "item": 1
+ },
+ "note62:89": {
+  "h1": 1,
+  "callout": 2,
+  "item": 1
+ },
+ "note62:90": {
+  "h1": 1,
+  "codeBlock": 1,
+  "callout": 2,
+  "item": 1
+ },
+ "note62:91": {
+  "h1": 1,
+  "callout": 2,
+  "item": 1
+ },
+ "note62:92": {
+  "h1": 1,
+  "callout": 2,
+  "item": 1,
+  "link": 1
+ },
+ "note62:93": {
+  "h1": 1,
+  "callout": 2,
+  "item": 1,
+  "link": 1
  },
  "vault:Areas/Sport.md": {
   "h1": 1,
