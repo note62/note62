@@ -76,9 +76,13 @@ struct Note62App: App {
 /// Hands the `openSettings` action of the scene to the icon in the menu bar, which has no view of its own.
 private struct OpenSettingsHandoff: ViewModifier {
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
 
     func body(content: Content) -> some View {
-        content.onAppear { MenuBarController.shared.openSettings = { openSettings() } }
+        content.onAppear {
+            MenuBarController.shared.openSettings = { openSettings() }
+            MenuBarController.shared.openMainWindow = { openWindow(id: WindowID.main) }
+        }
     }
 }
 

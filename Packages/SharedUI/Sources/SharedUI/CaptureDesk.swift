@@ -133,6 +133,13 @@ extension VaultSession {
         VaultPath.join(captureFolder, CaptureDesk.noteName)
     }
 
+    /// Opens `path` after the tree knows it: a note that was just written by another editor (the desk) is not in the
+    /// tree until the change is taken in, and `open(_:)` ignores a path the tree does not have.
+    public func openAfterRefresh(_ path: String) async {
+        await handle([.changed(path)])
+        open(path)
+    }
+
     /// Opens the editor of the desk. Its text is the text of `Capture.md`, empty while the note does not exist yet;
     /// the file (and the Inbox folder) is made by the first save, so opening the desk writes nothing. The note is
     /// saved the way the main editor saves (`OpenNote`: a write only while the file is what the editor last saw), so

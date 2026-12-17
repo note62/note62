@@ -44,6 +44,8 @@ public final class CaptureDeskModel {
         close()
         let mine = generation
         guard let session else {
+            // No target: a task must not go to the vault used before.
+            self.session = nil
             state = .noVault
             return
         }

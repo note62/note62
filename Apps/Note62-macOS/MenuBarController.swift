@@ -15,6 +15,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private var appearance: AppearanceModel?
     /// Opens the Settings scene (`@Environment(\.openSettings)` of a window, see `OpenSettingsHandoff`).
     var openSettings: (@MainActor () -> Void)?
+    /// Opens the main window scene (`@Environment(\.openWindow)`, handed over like `openSettings`).
+    var openMainWindow: (@MainActor () -> Void)?
     private var popover: NSPopover?
     private let deskModel = CaptureDeskModel()
     /// The vault of the desk when no window has it open (the app runs without windows).
@@ -106,7 +108,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         let sessions = NoteLinkOpener.shared.openModels.map(\.session)
         let index = CaptureDesk.windowIndex(forVault: id, among: sessions.map { $0?.vault.id })
         if let index, let window = sessions[index] {
-            window.open(path)
+            Task { await window.openAfterRefresh(path) }
             return
         }
         // No window has the vault: a window opens it by its ID (a link names it, and names are not unique).
@@ -116,7 +118,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             for _ in 0..<50 {
                 if let model = NoteLinkOpener.shared.activeModel ?? NoteLinkOpener.shared.openModels.first {
                     await model.open(recent: recent)
-                    if model.session?.vault.id == id { model.session?.open(path) }
+                    if model.session?.vault.id == id { await model.session?.openAfterRefresh(path) }
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(100))
@@ -276,10 +278,14 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
     // MARK: Windows
 
-    /// Brings the app forward; without a window the system opens one (as a click on the Dock icon does).
+    /// Brings the app forward. Without a window of the editor (the Licenses or About window is none) the main window
+    /// scene is opened.
     private func showApp(window: Bool = true) {
         NSApp.activate(ignoringOtherApps: true)
-        if window, !NSApp.windows.contains(where: { $0.canBecomeMain && $0.isVisible }) {
+        guard window, NoteLinkOpener.shared.openModels.isEmpty else { return }
+        if let openMainWindow {
+            openMainWindow()
+        } else {
             NSWorkspace.shared.open(Bundle.main.bundleURL)
         }
     }

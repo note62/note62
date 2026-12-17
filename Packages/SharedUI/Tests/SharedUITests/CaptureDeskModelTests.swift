@@ -40,6 +40,33 @@ import VaultKit
                 == "old\ntyped\n")
     }
 
+    @Test func withoutAVaultNothingIsWrittenToTheVaultUsedBefore() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        await model.load(from: session)
+        await model.load(from: nil)
+        let result = await model.addTask("Pay rent")
+        #expect(result == .failed(message: ""))
+        #expect(!folder.exists("Inbox/Tasks.md"))
+        #expect(!folder.exists("Journal"))
+    }
+
+    @Test func aNoteWrittenByTheDeskOpensAfterTheTreeIsRefreshed() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        await model.load(from: session)
+        let note = try #require(readyNote(model))
+        #expect(note.editor.applyTextChange(to: "first\n"))
+        model.close()
+        // The file is new: the tree of the session does not have it yet, `open` alone would do nothing.
+        await session.openAfterRefresh("Inbox/Capture.md")
+        #expect(session.openNotePath == "Inbox/Capture.md")
+    }
+
     @Test func quittingWritesTheTypedText() async throws {
         let folder = try TempFolder()
         try folder.write("Inbox/Capture.md", "old\n")
