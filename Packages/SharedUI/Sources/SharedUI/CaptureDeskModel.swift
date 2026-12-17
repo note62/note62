@@ -26,8 +26,6 @@ public final class CaptureDeskModel {
     public var mode = Mode.note
     /// When the note was last written by the desk (shown relatively in the status line).
     public var savedAt: Date?
-    /// A selection is being moved to a new note: a second move waits until this one is done.
-    public private(set) var isMoving = false
     /// The path of the note the desk shows now (not the target of the setting, which can name another day's note).
     public var shownPath: String? {
         if case .ready(let note) = state { note.path } else { nil }
@@ -154,29 +152,6 @@ public final class CaptureDeskModel {
                 note.diskDidChange(text, readStartedAt: started)
             }
         }
-    }
-
-    /// Moves the selected text into a new note in the Inbox (named after its first line) and removes it from the
-    /// desk. The note is written first and the text leaves the desk only after that, so nothing is lost.
-    /// - Returns: the path of the new note; `nil` when nothing is selected or the note could not be written (the
-    ///   text then stays where it is).
-    public func moveSelectionToNewNote(fallbackTitle: String) async -> String? {
-        guard !isMoving, case .ready(let note) = state, mode == .note, let session,
-            let (range, text) = note.editor.selectedText()
-        else { return nil }
-        isMoving = true
-        defer { isMoving = false }
-        let title = CaptureDesk.newNoteTitle(from: text, fallback: fallbackTitle)
-        let folder = session.captureFolder
-        // The links of the text are relative to the note it is moved out of.
-        let inlined = CaptureDesk.inliningReferences(in: text, range: range, of: note.text)
-        let moved = CaptureDesk.rebasingRelativeLinks(
-            in: inlined, from: note.path, to: VaultPath.join(folder, "x.md"))
-        guard let path = await session.createNote(named: title, in: folder, text: moved, opening: false)
-        else { return nil }
-        // The desk may have been closed or reloaded meanwhile: then there is nothing to remove from.
-        if case .ready(let shown) = state, shown === note { note.editor.removeText(in: range, expecting: text) }
-        return path
     }
 
     /// Adds a task to today's note; `nil` when it was written, else why not (`.empty` is not an error to show).

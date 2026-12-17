@@ -1,5 +1,4 @@
 import Foundation
-import IndexKit
 import LockKit
 import VaultKit
 
@@ -30,27 +29,9 @@ public enum CaptureDesk {
         defaults.string(forKey: targetKey).flatMap(Target.init(rawValue:)) ?? .capture
     }
 
-    /// The title of a note made from selected text: its first line (docs/09), `fallback` when nothing is left.
-    public static func newNoteTitle(from text: String, fallback: String) -> String {
-        NoteIntentPlanner.title(from: text, fallback: fallback)
-    }
-
     /// Whether there is text to share: white space alone is not shared.
     public static func canShare(_ text: String) -> Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    /// `text` written in the note `source` and moved to the note `destination`: its relative links are written
-    /// again so that they point to the same files from the new folder. It is the rewriting a move of a note uses
-    /// (`LinkRefactor`), so every kind of link (inline, `<…>`, titles, definitions, images) is handled alike.
-    public static func rebasingRelativeLinks(in text: String, from source: String, to destination: String) -> String {
-        LinkRefactor.rebasingRelativeLinks(in: text, from: source, to: destination)
-    }
-
-    /// The selection `range` of `source` as text for another note: a reference link in it (`[x][p]`, `[x][]`, `[x]`)
-    /// whose definition is not in the selection becomes an inline link, so it still has a destination there.
-    public static func inliningReferences(in selection: String, range: NSRange, of source: String) -> String {
-        LinkRefactor.inliningReferences(in: selection, range: range, of: source)
     }
 
     /// What the status line of the desk counts.

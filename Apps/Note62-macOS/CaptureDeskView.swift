@@ -14,8 +14,6 @@ struct CaptureDeskView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
-    /// Why moving the selection failed; shown above the status line.
-    @State private var failure: String?
 
     private var active: ActiveTheme { appearance.active(colorScheme, contrast) }
     private var chrome: ChromePalette { ChromePalette(active) }
@@ -24,14 +22,9 @@ struct CaptureDeskView: View {
         VStack(spacing: 0) {
             topBar
             content
-            if let failure {
-                Text(failure).chromeFont(11.5).foregroundStyle(chrome.dangerText).padding(.vertical, 4)
-                    .frame(maxWidth: .infinity).background(chrome.chrome)
-            }
             if case .ready(let note) = model.state, model.mode == .note {
                 StatusLine(
-                    note: note, savedAt: model.savedAt, chrome: chrome, openInApp: openInApp,
-                    moveSelection: { Task { await moveSelection() } }, isMoving: model.isMoving)
+                    note: note, savedAt: model.savedAt, chrome: chrome, openInApp: openInApp)
             }
         }
         .frame(width: 500, height: 400)
@@ -94,15 +87,6 @@ struct CaptureDeskView: View {
         }
     }
 
-    /// Moves the selected text into a new note in the Inbox; a failure is told, the text stays where it is.
-    private func moveSelection() async {
-        failure = nil
-        guard await model.moveSelectionToNewNote(fallbackTitle: String(localized: "Untitled")) == nil,
-            case .ready(let note) = model.state, note.editor.selectedText() != nil
-        else { return }
-        failure = String(localized: "The selection could not be moved to a new note.")
-    }
-
     private func message(_ text: String) -> some View {
         Text(text).chromeFont(13).foregroundStyle(chrome.muted).multilineTextAlignment(.center).padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -115,8 +99,6 @@ private struct StatusLine: View {
     let savedAt: Date?
     let chrome: ChromePalette
     var openInApp: () -> Void
-    var moveSelection: () -> Void
-    var isMoving: Bool
 
     var body: some View {
         let stats = CaptureDesk.stats(of: note.text)
@@ -133,13 +115,6 @@ private struct StatusLine: View {
                 }
             }
             Spacer()
-            Button(action: moveSelection) {
-                AppIconView(.moveNote, size: 15)
-            }
-            .buttonStyle(.plain)
-            .disabled(isMoving)
-            .help("Move Selection to New Note")
-            .accessibilityLabel(Text("Move Selection to New Note"))
             if CaptureDesk.canShare(note.text) {
                 ShareLink(item: note.text) {
                     AppIconView(.share, size: 15)

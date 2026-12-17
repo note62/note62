@@ -29321,38 +29321,6 @@
         }
       }
     },
-    "Move Selection to New Note": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Přesunout výběr do nové poznámky"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Move Selection to New Note"
-          }
-        }
-      }
-    },
-    "The selection could not be moved to a new note.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Výběr se nepodařilo přesunout do nové poznámky."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The selection could not be moved to a new note."
-          }
-        }
-      }
-    },
     "Share": {
       "localizations": {
         "cs": {
