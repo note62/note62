@@ -32,6 +32,8 @@ public final class AgentPanelModel {
     public var draft = ""
     /// Images pasted into the composer, sent with the next message (see `AgentPanelModel+Images`).
     public internal(set) var imageAttachments: [AgentImage] = []
+    /// Files of other types attached to the composer (see `AgentPanelModel+Files`), sent with the next message.
+    public internal(set) var fileAttachments: [AgentFile] = []
     /// Why the last paste of an image did not attach it, or why the message did not go; shown under the field.
     public internal(set) var imageNotice: String?
     /// What each agent announced about images (`promptCapabilities.image`), learned when it was started.
@@ -294,6 +296,11 @@ public final class AgentPanelModel {
         // An agent known not to take images: the message stays as it is, the person is told (nothing is dropped).
         if !imageAttachments.isEmpty, imageSupport == .refused {
             imageNotice = AgentImageRejection.unsupportedByAgent.message
+            return
+        }
+        // A file the agent that is chosen now cannot take: the message stays as it is, the person is told.
+        if let problem = firstRefusedFile {
+            imageNotice = AgentAttachmentText.message(problem)
             return
         }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
