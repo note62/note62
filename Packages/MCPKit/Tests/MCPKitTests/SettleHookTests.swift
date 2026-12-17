@@ -46,6 +46,32 @@ import Testing
         #expect(all.contains("Skici/attachments/Nakres.png"))
     }
 
+    @Test func theMovePlanIsMadeAgainFromWhatTheEditorSaved() async throws {
+        let diagram = "Skici/attachments/Nakres.puml"
+        let env = try await WriteEnv(
+            prepare: { root in
+                let folder = root.appendingPathComponent("Skici/attachments")
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try "@startuml\nA -> B\n@enduml\n".write(
+                    to: folder.appendingPathComponent("Nakres.puml"), atomically: true, encoding: .utf8)
+                try "# Plán\n\n![](attachments/Nakres.puml)\n".write(
+                    to: root.appendingPathComponent("Skici/Plán.md"), atomically: true, encoding: .utf8)
+            },
+            configure: { configuration in
+                let root = configuration.notes.vault.rootURL
+                // The editor of the diagram saves an include that was typed but not saved yet.
+                configuration.settle = { paths in
+                    guard paths.contains(diagram) else { return }
+                    try? "@startuml\n!include Jiny.puml\n@enduml\n".write(
+                        to: root.appendingPathComponent(diagram), atomically: true, encoding: .utf8)
+                }
+            })
+        let result = await env.call("move_note", ["from": "Skici/Plán.md", "to": "Plán.md"])
+        #expect(!result.isError, "\(result.text)")
+        #expect(env.exists(diagram), "a diagram with an include stays where it is")
+        #expect(!env.exists("attachments/Nakres.puml"))
+    }
+
     @Test func deletingAFileTellsTheHostToo() async throws {
         let told = Told()
         let env = try await WriteEnv(configure: { $0.settle = { told.add($0) } })
