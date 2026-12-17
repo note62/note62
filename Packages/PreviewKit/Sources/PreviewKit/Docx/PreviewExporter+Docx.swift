@@ -67,14 +67,23 @@ extension PreviewExporter {
         return images
     }
 
-    /// A PNG of a place of the page, at print resolution. `nil` when the page does not give it.
+    /// A PNG of a place of the page, at print resolution. The page is scrolled to the place when it is beyond the
+    /// height of the view. `nil` when the place does not fit the view or the page does not give the picture (the
+    /// document then has the description of it, it does not lose it silently).
     private func snapshotPNG(of frame: CGRect) async -> Data? {
         let view = controller.webView
-        let rect = frame.integral.intersection(view.bounds)
-        guard rect.width >= 1, rect.height >= 1 else { return nil }
+        var rect = frame.integral
+        guard rect.width >= 1, rect.height >= 1, rect.height <= view.bounds.height else { return nil }
+        let top = rect.maxY > view.bounds.height ? max(0, rect.minY - 8) : 0
+        let scroll = "window.scrollTo(0, \(top)); await new Promise((r) => setTimeout(r, 60)); return window.scrollY"
+        let offset = ((try? await controller.callJS(scroll)) as? NSNumber)?.doubleValue ?? 0
+        rect.origin.y -= CGFloat(offset)
+        guard view.bounds.contains(rect) else { return nil }
         let configuration = WKSnapshotConfiguration()
         configuration.rect = rect
-        configuration.snapshotWidth = NSNumber(value: Double(rect.width * Self.docxSnapshotScale))
+        // the width is in points and the display multiplies it: three times the page, whatever the display
+        let display = view.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 1
+        configuration.snapshotWidth = NSNumber(value: Double(rect.width * Self.docxSnapshotScale / display))
         configuration.afterScreenUpdates = true
         let image: NSImage? = await withCheckedContinuation { continuation in
             view.takeSnapshot(with: configuration) { image, _ in continuation.resume(returning: image) }

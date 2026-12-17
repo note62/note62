@@ -17,9 +17,11 @@ import AppKit
     private func package(
         _ blocks: [DocxBlock], images: [String: DocxImage] = [:], language: String = "cs"
     ) -> DocxPackage {
-        DocxWriter.package(
+        let package = DocxWriter.package(
             for: DocxDocument(title: "Moje <poznámka> & spol.", language: language, blocks: blocks), images: images,
             date: Date(timeIntervalSince1970: 1_800_000_000))
+        #expect(DocxInvariants.violations(in: package.text(of: "word/document.xml") ?? "").isEmpty)
+        return package
     }
 
     private func body(_ blocks: [DocxBlock], images: [String: DocxImage] = [:]) -> String {
@@ -132,8 +134,56 @@ import AppKit
                 .list(ordered: true, start: 1, items: [DocxListItem(blocks: [.text("b")])]),
             ]).text(of: "word/numbering.xml") ?? ""
         #expect(document.components(separatedBy: "<w:startOverride w:val=\"3\"/>").count == 2)
-        #expect(document.components(separatedBy: "<w:startOverride").count == 2)
+        // every list says where it starts, or Word goes on counting through the lists that share the numbering
+        #expect(document.components(separatedBy: "<w:startOverride").count == 3)
+        #expect(document.contains("<w:startOverride w:val=\"1\"/>"))
     }
+
+    @Test func everyNumberedListStartsAnew() {
+        let item = DocxListItem(blocks: [.text("a")])
+        let nested = DocxBlock.list(ordered: true, start: 1, items: [item])
+        let numbering =
+            package([
+                .list(ordered: true, start: 1, items: [DocxListItem(blocks: [.text("x"), nested]), item]),
+                .text("odstavec mezi seznamy"),
+                .list(ordered: true, start: 1, items: [DocxListItem(blocks: [.text("y"), nested])]),
+            ]).text(of: "word/numbering.xml") ?? ""
+        // two lists and two nested lists: four numberings, each with its override of its level
+        #expect(numbering.components(separatedBy: "<w:num w:numId=").count == 5)
+        #expect(numbering.components(separatedBy: "<w:startOverride w:val=\"1\"/>").count == 5)
+        #expect(numbering.contains("<w:lvlOverride w:ilvl=\"1\">"))
+    }
+
+    @Test func aCellAlwaysEndsWithAParagraph() {
+        let item = DocxListItem(blocks: [.text("a"), .table(Self.small)])
+        let cells = [
+            DocxTableCell(blocks: [.list(ordered: false, start: 1, items: [item])]),
+            DocxTableCell(blocks: [.quote([])]),
+            DocxTableCell(blocks: [.quote([.table(Self.small)])]),
+            DocxTableCell(blocks: [.callout(color: "red", title: [], blocks: [.table(Self.small)])]),
+            DocxTableCell(blocks: []),
+        ]
+        let xml = body([.table(DocxTable(rows: [DocxTableRow(cells: cells)]))])
+        #expect(xml.components(separatedBy: "<w:tc>").count == 9)
+        #expect(DocxInvariants.violations(in: xml).isEmpty)
+    }
+
+    @Test func aTableWithoutRowsIsNotWrittenAndNeighborTablesAreParted() {
+        let empty = DocxTable(rows: [])
+        let xml = body([
+            .table(empty), .table(Self.small), .table(Self.small),
+            .list(
+                ordered: false, start: 1,
+                items: [
+                    DocxListItem(blocks: [.table(Self.small)])
+                ]), .table(Self.small),
+        ])
+        #expect(xml.components(separatedBy: "<w:tbl>").count == 5)
+        #expect(!xml.contains("</w:tbl><w:tbl>"))
+        #expect(DocxInvariants.violations(in: xml).isEmpty)
+    }
+
+    private static let small = DocxTable(rows: [DocxTableRow(cells: [DocxTableCell(blocks: [.text("x")])])])
 
     @Test func tasksHaveNoBulletButTheirOwnNumbering() {
         let xml = body([

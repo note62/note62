@@ -52,7 +52,7 @@ final class DocxBuilder {
     func body(_ blocks: [DocxBlock]) -> String {
         var xml = sequence(blocks, DocxContext())
         // Word wants a paragraph after a table at the end.
-        if case .table? = blocks.last { xml += "<w:p/>" }
+        if xml.hasSuffix("</w:tbl>") { xml += "<w:p/>" }
         return xml
     }
 
@@ -60,14 +60,15 @@ final class DocxBuilder {
         var xml = ""
         var previous: DocxBlock?
         for block in blocks {
-            // two tables in a row would merge into one
-            if case .table = block, case .table? = previous { xml += "<w:p/>" }
             var gap = false
             switch previous {
             case .table?, .code?, .callout?: gap = true
             default: break
             }
-            xml += self.block(block, context, gapBefore: gap)
+            let written = self.block(block, context, gapBefore: gap)
+            // two tables in a row would merge into one (decided by what is written, a table may be inside a list)
+            if written.hasPrefix("<w:tbl>"), xml.hasSuffix("</w:tbl>") { xml += "<w:p/>" }
+            xml += written
             previous = block
         }
         return xml
@@ -315,6 +316,8 @@ final class DocxBuilder {
     // MARK: tables
 
     private func table(_ table: DocxTable, _ context: DocxContext) -> String {
+        // a table without a row is not a table of Word
+        guard table.rows.contains(where: { !$0.cells.isEmpty }) else { return "" }
         let columns = max(1, table.rows.map { $0.cells.reduce(0) { $0 + $1.columnSpan } }.max() ?? 1)
         let available = max(1200, context.width)
         var grid: [Int]
@@ -353,11 +356,10 @@ final class DocxBuilder {
                 inner.width = max(600, width - 216)
                 inner.bold = header
                 inner.alignment = cell.alignment
-                var content = cell.blocks
-                if content.isEmpty { content = [.paragraph([], alignment: nil)] }
-                xml += sequence(content, inner)
-                // a cell ends with a paragraph
-                if case .table? = content.last { xml += "<w:p/>" }
+                var written = sequence(cell.blocks, inner)
+                // a cell ends with a paragraph, whatever its content wrote (nothing, or a table in a list or a quote)
+                if written.isEmpty || written.hasSuffix("</w:tbl>") { written += "<w:p/>" }
+                xml += written
                 xml += "</w:tc>"
             }
             // a row of fewer cells than the grid is filled up

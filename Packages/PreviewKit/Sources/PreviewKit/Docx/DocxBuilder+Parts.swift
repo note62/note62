@@ -37,10 +37,9 @@ extension DocxBuilder {
         xml += abstract(0, 0) + abstract(1, 1) + abstract(2, 2)
         for (index, instance) in numberings.enumerated() {
             xml += "<w:num w:numId=\"\(index + 1)\"><w:abstractNumId w:val=\"\(instance.kind)\"/>"
-            if instance.kind == 1, instance.start != 1 {
-                xml +=
-                    "<w:lvlOverride w:ilvl=\"\(instance.level)\"><w:startOverride w:val=\"\(instance.start)\"/></w:lvlOverride>"
-            }
+            // always: lists share an abstract numbering, and Word goes on counting through it
+            xml += "<w:lvlOverride w:ilvl=\"\(instance.level)\">"
+            xml += "<w:startOverride w:val=\"\(instance.start)\"/></w:lvlOverride>"
             xml += "</w:num>"
         }
         return xml + "</w:numbering>"

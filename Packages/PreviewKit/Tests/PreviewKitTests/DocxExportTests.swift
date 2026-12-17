@@ -37,7 +37,9 @@ import AppKit
             _ = try archive.extract(entry) { content.append($0) }
             files.append((entry.path, content))
         }
-        return DocxPackage(files: files, created: Date())
+        let package = DocxPackage(files: files, created: Date())
+        #expect(DocxInvariants.violations(in: package.text(of: "word/document.xml") ?? "").isEmpty)
+        return package
     }
 
     @Test func aNoteBecomesStylesListsATableAndLinks() async throws {
@@ -113,9 +115,7 @@ import AppKit
         #expect(xml.contains("<wp:extent cx=\"1143000\" cy=\"1143000\"/>"), "\(xml.suffix(2500))")
         #expect(xml.components(separatedBy: "<w:drawing>").count == 3)
         // the same file is in the document once
-        #expect(
-            package.files.filter { $0.name.hasPrefix("word/media/") }.count == 2
-                || package.files.filter { $0.name.hasPrefix("word/media/") }.count == 1)
+        #expect(package.files.filter { $0.name.hasPrefix("word/media/") }.count == 1)
     }
 
     @Test func aDiagramIsAPNGAtPrintResolution() async throws {
@@ -132,7 +132,9 @@ import AppKit
             xml.range(of: #"cx="(\d+)""#, options: .regularExpression).flatMap {
                 Int(xml[$0].dropFirst(4).dropLast())
             })
-        #expect(Double(image.pixelWidth) / (Double(pageWidth) / 9525) >= 2.5)
+        // really three times the size on the page, on a display of any density
+        let scale = Double(image.pixelWidth) / (Double(pageWidth) / 9525)
+        #expect(scale > 2.9 && scale < 3.1, "\(scale)")
     }
 
     @Test func anEmbeddedNoteAndATasksBlockAreInTheDocument() async throws {
@@ -168,6 +170,63 @@ import AppKit
         #expect(xml.contains("<w:tbl>"))
         #expect(xml.contains(">Kolo</w:t>"))
         #expect(xml.contains("type: kanban"))
+    }
+
+    @Test func tablesInCellsKeepTheStructureOfWord() async throws {
+        let environment = PreviewEnvironment(
+            links: [
+                "Vlozena": PreviewLinkTarget(path: "Vlozena.md"), "Q": PreviewLinkTarget(path: "Q.md"),
+                "Prazdna": PreviewLinkTarget(path: "Prazdna.md"),
+            ],
+            embeddedNotes: [
+                "Vlozena.md": "- a\n\n  | x |\n  |---|\n  | 1 |\n",
+                "Q.md": "> | x |\n> |---|\n> | 1 |\n",
+                "Prazdna.md": ">\n",
+            ])
+        let text = """
+            | A | B | C |
+            |---|---|---|
+            | ![[Vlozena]] | ![[Q]] | ![[Prazdna]] |
+
+            <table></table>
+
+            | A |
+            |---|
+            | 1 |
+            """
+        // the helper checks the rules on the whole output: a cell ends with a paragraph, a table has a row
+        let package = try await export(text, environment: environment)
+        let xml = package.text(of: "word/document.xml") ?? ""
+        #expect(xml.components(separatedBy: "<w:tbl>").count >= 4)
+    }
+
+    @Test func aPDFAttachmentLeavesItsFileName() async throws {
+        let vault = try makeVault()
+        defer { try? FileManager.default.removeItem(at: vault) }
+        try Data("%PDF-1.4\n%%EOF\n".utf8).write(to: vault.appendingPathComponent("attachments/doc.pdf"))
+        let environment = PreviewEnvironment(links: ["doc.pdf": PreviewLinkTarget(path: "attachments/doc.pdf")])
+        let package = try await export("před\n\n![[doc.pdf]]\n\npo\n", vault: vault, environment: environment)
+        #expect(package.text(of: "word/document.xml")?.contains(">doc.pdf</w:t>") == true)
+    }
+
+    @Test func aDiagramFarDownALongNoteIsStillThere() async throws {
+        let paragraphs = (1...1500).map { "Odstavec číslo \($0) s trochou textu, aby řádek něco vážil." }
+        let text = paragraphs.joined(separator: "\n\n") + "\n\n```mermaid\nflowchart LR\n  A --> B\n```\n"
+        let package = try await export(text)
+        let media = package.files.filter { $0.name.hasPrefix("word/media/") }
+        #expect(media.count == 1, "the diagram is not silently lost")
+        let image = try #require(media.first.flatMap { PreviewExporter.docxImage(from: $0.data) })
+        // not cut and not stretched: the proportions of the diagram on the page (a flowchart is wide, not tall)
+        #expect(image.pixelWidth > image.pixelHeight)
+        #expect(image.pixelWidth >= 300)
+    }
+
+    @Test func aPictureThatIsNotThereLeavesItsDescription() async throws {
+        let package = try await export("![vzdálený obrázek](https://example.com/a.svg)\n")
+        let xml = package.text(of: "word/document.xml") ?? ""
+        #expect(xml.contains("vzdálený obrázek"))
+        #expect(!xml.contains("<w:drawing>"))
+        #expect(package.files.allSatisfy { !$0.name.hasPrefix("word/media/") })
     }
 
     @Test func lineBreaksFollowStrictLineBreaks() async throws {

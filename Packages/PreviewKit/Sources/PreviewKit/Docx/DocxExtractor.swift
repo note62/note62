@@ -89,10 +89,12 @@ enum DocxExtractor {
           return [r.left + window.scrollX, r.top + window.scrollY, r.width, r.height];
         }
 
+        const known = new Map();
         function picture(el, target, style) {
           const alt = el.getAttribute('alt') || '';
           const src = el.getAttribute('src') || '';
-          const id = 'i' + (++sequence);
+          let id = known.get(src);
+          if (!id) id = 'i' + (++sequence);
           const rect = el.getBoundingClientRect();
           let w = number(el.getAttribute('width'));
           let h = number(el.getAttribute('height'));
@@ -102,14 +104,23 @@ enum DocxExtractor {
             h = rect.height || null;
           }
           if (/^data:image\/svg/i.test(src) || /\.svg(\?|#|$)/i.test(src)) {
-            if (!rect.width || !rect.height) { if (alt) addText(target, alt, style); return; }
+            // an SVG that is not there (not loaded, remote) has nothing to take a snapshot of
+            const local = /^(note62:\/\/vault\/|data:)/i.test(src);
+            if (!local || !el.complete || !el.naturalWidth || !rect.width || !rect.height) {
+              if (alt) addText(target, alt, style);
+              return;
+            }
             images.push({ id, kind: 'snapshot', src: '', rect: snapshotRect(el) });
             target.runs.push({ t: 'img', id, w: rect.width, h: rect.height, alt });
             return;
           }
-          if (/^note62:\/\/vault\//.test(src)) images.push({ id, kind: 'file', src });
-          else if (/^data:image\//i.test(src)) images.push({ id, kind: 'data', src });
-          else { if (alt) addText(target, alt, style); return; }
+          if (/^note62:\/\/vault\//.test(src) || /^data:image\//i.test(src)) {
+            // a picture is in the file once, however many times the note shows it
+            if (!known.has(src)) {
+              known.set(src, id);
+              images.push({ id, kind: src.startsWith('data:') ? 'data' : 'file', src });
+            }
+          } else { if (alt) addText(target, alt, style); return; }
           target.runs.push({ t: 'img', id, w, h, alt });
         }
 
@@ -120,7 +131,7 @@ enum DocxExtractor {
           const id = 'i' + (++sequence);
           images.push({ id, kind: 'snapshot', src: '', rect: snapshotRect(svg) });
           paragraph(target);
-          const alt = el.getAttribute('data-kind') || 'diagram';
+          const alt = 'Diagram (' + (el.getAttribute('data-kind') || '') + ')';
           target.blocks.push({ t: 'p', align: 'center', i: [{ t: 'img', id, w: rect.width, h: rect.height, alt }] });
           return true;
         }
@@ -165,6 +176,14 @@ enum DocxExtractor {
           if (SKIP.has(tag) && !cls.contains('task-circle')) return;
           if (node.hidden || cls.contains('footnote-backref') || cls.contains('callout-icon') || cls.contains('view-open')) return;
 
+          if (cls.contains('embed-pdf')) {
+            // a PDF has no place in the document: its file name stays
+            const path = node.getAttribute('data-path') || textOf(node);
+            const name = path.split('/').pop();
+            paragraph(target);
+            if (name) target.blocks.push({ t: 'p', i: [{ t: 'text', s: name }] });
+            return;
+          }
           if (cls.contains('task-circle')) {
             const glyph = GLYPHS[node.getAttribute('data-state')] || GLYPHS.open;
             target.runs.push({ t: 'text', s: glyph + ' ' });
