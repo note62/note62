@@ -427,8 +427,10 @@ private func lineMayHoldAnchor(_ chars: [Character]) -> Bool {
         guard before >= 0 else { return index == 0 }  // an indented line may continue a plain scalar
         let spaced = before < index - 1
         switch chars[before] {
-        case "-", "?": return spaced && (before == 0 || isSpace(chars[before - 1]))
-        case ":": return spaced || flowDepth > 0
+        case "-", "?":
+            // Only a dash that follows nothing but whitespace and other dashes is a sequence indicator.
+            return spaced && chars[..<before].allSatisfy { isSpace($0) || $0 == "-" }
+        case ":": return spaced
         case "[", "{", ",": return flowDepth > 0
         default: return false
         }
