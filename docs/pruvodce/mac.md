@@ -247,7 +247,7 @@ Do pole „Zeptejte se agenta…“ napište otázku; agent vidí otevřenou poz
 - **„Agent v panelu“:** lokální agenti přes protokol ACP – Claude (Claude Code), ChatGPT (Codex), Gemini (Antigravity), Copilot (GitHub Copilot CLI) nebo vlastní příkaz („Přidat příkaz“). Program musí být nainstalovaný („Nalezeno“ / „Nenalezeno“). Ve verzi z App Store: „V této verzi není k dispozici“. Pozor: ChatGPT (Codex) může spouštět příkazy bez ptaní.
 - **„Přímé API“:** Anthropic (Claude), OpenAI, Google Gemini, Ollama (jen na tomto počítači). Klíč API se ukládá do Klíčenky.
 - **„Vzdálení agenti“:** adresa `wss://…`, agent na serveru, token, „Otestovat spojení“. Server pro ně umí `note62d` (viz [provoz note62d](note62d.md#vzdálení-agenti)). V panelu je zatím vybrat nejde (rozpracováno, #302).
-- **„Základní pokyny“:** co se agent o Note62 dozví (do 4000 znaků; „Obnovit výchozí znění“).
+- **„Pravidla vaultu“:** tlačítko „Upravit pokyny pro agenty“ otevře `AGENTS.md` v kořeni vaultu (když ho nemáš, vytvoří ho a otevře). Platí pro všechny agenty a synchronizuje se jako každá poznámka.
 - **„Soukromí“:** složky vyloučené pro agenty – agent je nevidí ani přes server MCP. Seznam se zapisuje i do bloku v `AGENTS.md` v kořeni vaultu (zbytek souboru se nemění).
 
 ### Rychlé akce AI

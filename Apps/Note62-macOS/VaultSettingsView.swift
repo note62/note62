@@ -18,10 +18,9 @@ struct FolderRolesSettingsView: View {
         if let vault = active.service?.vault, let session = active.session {
             VaultRolesForm(vault: vault, session: session) { session.folderRolesDidChange() }.id(vault.id)
         } else {
-            Form {
+            SettingsForm {
                 Text("Open a vault to set the roles of its folders.").foregroundStyle(.secondary)
             }
-            .formStyle(.grouped)
             .frame(maxHeight: .infinity)
         }
     }
@@ -32,14 +31,13 @@ struct HomePageSettingsView: View {
     @Environment(ActiveSync.self) private var active
 
     var body: some View {
-        Form {
+        SettingsForm {
             if let session = active.session {
                 HomePageSection(session: session).id(session.vault.id)
             } else {
                 Text("Open a vault to set its home page.").foregroundStyle(.secondary)
             }
         }
-        .formStyle(.grouped)
         .padding(.vertical, 4)
     }
 }
@@ -49,14 +47,13 @@ struct SearchSettingsForm: View {
     @AppStorage(SearchSettings.enrichmentKey) private var enrichmentOn = true
 
     var body: some View {
-        Form {
+        SettingsForm {
             Section {
                 Toggle("Search by meaning and in images and PDFs", isOn: $enrichmentOn)
             } footer: {
                 Text("Search by meaning hint")
             }
         }
-        .formStyle(.grouped)
         .padding(.vertical, 4)
     }
 }
@@ -92,7 +89,7 @@ private struct VaultRolesForm: View {
     }
 
     var body: some View {
-        Form {
+        SettingsForm {
             Section {
                 ForEach(FolderRole.allCases, id: \.self) { role in
                     LabeledContent(Self.title(role)) {
@@ -119,7 +116,6 @@ private struct VaultRolesForm: View {
                 Section { Text(failure).foregroundStyle(chrome.dangerText) }
             }
         }
-        .formStyle(.grouped)
         .padding(.vertical, 4)
     }
 

@@ -1,37 +1,6 @@
 import AgentKit
 import Foundation
 
-/// The basic instructions of the agent: the system prompt it gets from a new conversation on (docs/08).
-public enum AgentInstructions {
-    /// The most characters the person may write; a longer text is cut.
-    public static let characterLimit = 4_000
-
-    /// The text used when the person wrote none: what Note62 is, how the agent works with notes, and the style.
-    public static let defaultText = """
-        You are the assistant of Note62, a note-taking app. The notes are Markdown files in a folder (the vault). \
-        Tasks are list items such as `- [ ] Call the plumber @2026-12-24`; notes link to each other with \
-        `[[Note name]]` and carry tags such as `#garden`.
-
-        Use the tools to read, search and list notes before you answer a question about them, and say which notes \
-        you used. Propose a change to a note only when asked; the person confirms every change, so never claim that \
-        something was changed before it was applied.
-
-        Answer in the language the person writes in, briefly and to the point. Do not state anything you did not \
-        verify in the notes as certain: say that you are not sure instead.
-        """
-
-    /// The text of the settings as it is stored: empty text (or the default itself) means the default, a longer text
-    /// than the limit is cut, white space at the ends goes.
-    public static func stored(_ text: String) -> String? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed != defaultText else { return nil }
-        return String(trimmed.prefix(characterLimit))
-    }
-
-    /// The instructions a conversation starts with: the person's text, or the default one.
-    public static func effective(_ settings: AgentSettings) -> String { settings.instructions ?? defaultText }
-}
-
 /// The keys that name an agent of the panel in the settings (`AgentSettings.disabledAgents`).
 public enum AgentChoiceKey {
     /// An ACP agent of the settings.
@@ -117,13 +86,7 @@ extension AgentSettingsModel {
         overrideRevision += 1
     }
 
-    // MARK: Instructions and the agents of the panel
-
-    /// Sets the basic instructions (`nil`, empty text or the default text bring the default back).
-    public func setInstructions(_ text: String?, for vault: UUID? = nil) {
-        let stored = text.flatMap { AgentInstructions.stored($0) }
-        updateSettings(for: vault) { $0.instructions = stored }
-    }
+    // MARK: The agents of the panel
 
     /// After how many days the saved conversations are deleted (`0`: never).
     public func setHistoryRetention(days: Int, for vault: UUID? = nil) {

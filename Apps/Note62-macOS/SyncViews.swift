@@ -365,10 +365,9 @@ struct SyncSettingsView: View {
         if let service = active.service {
             SyncSettingsForm(service: service).id(service.vault.id)
         } else {
-            Form {
+            SettingsForm {
                 Text("Open a vault to set up its synchronization.").foregroundStyle(.secondary)
             }
-            .formStyle(.grouped)
             .frame(maxHeight: .infinity)
         }
     }
@@ -385,7 +384,7 @@ private struct SyncSettingsForm: View {
 
     var body: some View {
         @Bindable var model = model
-        Form {
+        SettingsForm {
             if service.isEnabled { SyncStatusSection(service: service) }
             Section {
                 LabeledContent("Vault", value: service.vault.name)
@@ -426,7 +425,6 @@ private struct SyncSettingsForm: View {
                 }
             }
         }
-        .formStyle(.grouped)
         .padding(.vertical, 4)
         .frame(maxHeight: .infinity)
         .task { await model.load() }

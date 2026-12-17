@@ -89,6 +89,33 @@ struct AgentInstructionsFileTests {
         }
     }
 
+    // MARK: Edit action (#752)
+
+    @Test func theButtonOpensAnExistingAgentsFile() throws {
+        try withVault { vault, root in
+            try "Piš česky.\n".write(to: root.appendingPathComponent("AGENTS.md"), atomically: true, encoding: .utf8)
+            #expect(AgentInstructionsFile.editAction(in: vault) == .open("AGENTS.md"))
+        }
+    }
+
+    @Test func theButtonOpensALockedAgentsFileAsALockedNote() throws {
+        try withVault { vault, root in
+            try Data("N62LOCK 1\nx".utf8).write(to: root.appendingPathComponent("AGENTS.md.n62lock"))
+            #expect(AgentInstructionsFile.editAction(in: vault) == .open("AGENTS.md.n62lock"))
+        }
+    }
+
+    @Test func theButtonCreatesTheFileWhenTheVaultHasNone() throws {
+        try withVault { vault, root in
+            #expect(AgentInstructionsFile.editAction(in: vault) == .create)
+            // A file of the sub folder is not the rules of the root.
+            try FileManager.default.createDirectory(
+                at: root.appendingPathComponent("Sub"), withIntermediateDirectories: true)
+            try "x\n".write(to: root.appendingPathComponent("Sub/AGENTS.md"), atomically: true, encoding: .utf8)
+            #expect(AgentInstructionsFile.editAction(in: vault) == .create)
+        }
+    }
+
     // MARK: System prompt
 
     @Test func theRulesGoIntoTheSystemPromptAfterTheTechnicalRules() throws {
@@ -96,7 +123,7 @@ struct AgentInstructionsFileTests {
             try "Piš česky.\n".write(to: root.appendingPathComponent("AGENTS.md"), atomically: true, encoding: .utf8)
             let rules = try #require(VaultRules.load(access: AgentNoteAccess(vault: vault)))
             #expect(rules == "Piš česky.")
-            let prompt = AgentSession.systemPrompt(instructions: nil, vaultRules: rules)
+            let prompt = AgentSession.systemPrompt(vaultRules: rules)
             #expect(prompt.hasPrefix("You are the assistant of Note62"))
             #expect(prompt.contains("Rules:") && prompt.contains("Piš česky."))
             #expect(prompt.range(of: "Rules:")!.lowerBound < prompt.range(of: "Piš česky.")!.lowerBound)
@@ -105,17 +132,14 @@ struct AgentInstructionsFileTests {
     }
 
     @Test func withoutRulesThePromptDoesNotChange() {
-        #expect(AgentSession.systemPrompt(instructions: nil, vaultRules: nil) == AgentSession.defaultSystemPrompt)
-        #expect(AgentSession.systemPrompt(instructions: nil, vaultRules: "") == AgentSession.defaultSystemPrompt)
+        #expect(AgentSession.systemPrompt(vaultRules: nil) == AgentSession.defaultSystemPrompt)
+        #expect(AgentSession.systemPrompt(vaultRules: "") == AgentSession.defaultSystemPrompt)
     }
 
     @Test func theVaultRulesKeepTheAnsweringRuleOfTheDefaultPrompt() {
-        let prompt = AgentSession.systemPrompt(instructions: nil, vaultRules: "Piš česky.")
+        let prompt = AgentSession.systemPrompt(vaultRules: "Piš česky.")
         #expect(prompt.contains("Answer in the language of the user. Keep answers short."))
         #expect(prompt.contains("Piš česky."))
-        // The person's own instructions decide how to answer themselves.
-        let own = AgentSession.systemPrompt(instructions: "Be brief.", vaultRules: "Piš česky.")
-        #expect(!own.contains("Answer in the language of the user"))
     }
 
     @Test func longRulesAreCutAndLockedOrExcludedOnesAreNotPassedOn() throws {

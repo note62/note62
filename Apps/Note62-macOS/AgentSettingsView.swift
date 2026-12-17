@@ -5,8 +5,8 @@ import SwiftUI
 import ThemeKit
 import VaultKit
 
-/// The Agent pane of the settings (docs/09, "Nastavení > Agent"), in sections: the agent of the panel, the basic
-/// instructions, the permission level, the connection of an external agent (MCP), the history of conversations and the privacy. The settings are
+/// The Agent pane of the settings (docs/09, "Nastavení > Agent"), in sections: the agent of the panel, the rules of the vault (`AGENTS.md`),
+/// the permission level, the connection of an external agent (MCP), the history of conversations and the privacy. The settings are
 /// kept on this device, separately for each vault. The API keys live only in the Keychain.
 struct AgentSettingsView: View {
     @Environment(AgentSettingsModel.self) private var settings
@@ -23,11 +23,10 @@ struct AgentSettingsView: View {
     var current: AgentSettings { settings.settings(for: vaultID) }
 
     var body: some View {
-        Form {
+        SettingsForm {
             if vault != nil {
                 AgentListSection(vaultID: vaultID, searchPath: searchPath, detecting: detecting)
                 RemoteAgentsSection(vaultID: vaultID)
-                InstructionsSection(vaultID: vaultID)
                 if let vault { AgentVaultRulesSection(vault: vault) }
                 McpSettingsSection(vaultID: vaultID)
                 HistorySection(vaultID: vaultID)
@@ -39,7 +38,6 @@ struct AgentSettingsView: View {
                 McpSettingsSection(vaultID: vaultID)
             }
         }
-        .formStyle(.grouped)
         .padding(.vertical, 4)
         .frame(maxHeight: .infinity)
         .task { await settings.refreshAllKeys() }
@@ -321,72 +319,5 @@ struct RadioDot: View {
         .accessibilityLabel(Text("Start a new conversation with \(agent)"))
         .help("Start a new conversation with \(agent)")
         .frame(width: 18)
-    }
-}
-
-// MARK: - Instructions
-
-/// The basic instructions of the agent (its system prompt): the text, the count of characters and the limit, Save and
-/// "Restore the default". They apply from a new conversation on.
-private struct InstructionsSection: View {
-    let vaultID: UUID?
-    @Environment(AgentSettingsModel.self) private var settings
-    @Environment(\.chrome) private var chrome
-    @State private var text = ""
-    @State private var loaded = false
-    /// The saved text that was last loaded or taken over. A text that still equals it is not a draft.
-    @State private var baseline = ""
-
-    private var saved: String { AgentInstructions.effective(settings.settings(for: vaultID)) }
-    private var isDirty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines) != saved }
-
-    var body: some View {
-        Section {
-            TextEditor(text: $text)
-                .font(chrome.font(12.5))
-                .scrollContentBackground(.hidden)
-                .frame(height: 150)
-                .accessibilityLabel(Text("Basic Instructions"))
-                // Loaded once, on this one row (on the section it would run per row and replace what is typed).
-                .onAppear { if loaded { followSaved() } else { load() } }
-                .onChange(of: vaultID) { load() }
-                // What was saved changes (Save, Restore Default, another scope): an untouched text follows it, a
-                // draft the person is typing stays.
-                .onChange(of: saved) { followSaved() }
-            HStack(spacing: 8) {
-                Text("\(text.count) / \(AgentInstructions.characterLimit)")
-                    .chromeFont(11.5)
-                    .monospacedDigit()
-                    .foregroundStyle(text.count > AgentInstructions.characterLimit ? chrome.danger : chrome.muted)
-                Spacer()
-                Button("Restore Default") {
-                    text = AgentInstructions.defaultText
-                    settings.setInstructions(nil, for: vaultID)
-                }
-                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                .disabled(settings.settings(for: vaultID).instructions == nil)
-                Button("Save") { settings.setInstructions(text, for: vaultID) }
-                    .buttonStyle(AppButtonStyle(.primary, palette: chrome))
-                    .disabled(!isDirty || text.count > AgentInstructions.characterLimit)
-            }
-        } header: {
-            Text("Basic Instructions")
-        } footer: {
-            Text("What the agent is told about Note62 and how to answer. They apply from a new conversation on.")
-        }
-    }
-
-    private func load() {
-        text = saved
-        baseline = saved
-        loaded = true
-    }
-
-    /// Takes over a changed saved text unless the person has a draft; also when the editor was not on screen when it
-    /// changed (the scope was switched).
-    private func followSaved() {
-        guard baseline != saved else { return }
-        if text.trimmingCharacters(in: .whitespacesAndNewlines) == baseline { text = saved }
-        baseline = saved
     }
 }

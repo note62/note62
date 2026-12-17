@@ -538,7 +538,7 @@ import ThemeKit
         let allowed: Set<String> = [
             "ConflictsWindow", "EmptyWindowView", "DuePopover", "HomePageSettings", "NewItemSheet", "PalettePanel",
             "NewVaultSheet", "SettingsView", "TaskViewPanel", "UndoToast", "ViewTableView", "ViewQueryEditorView",
-            "ViewNameSheets", "ViewKanbanView", "ViewCalendarView",
+            "ViewNameSheets", "ViewKanbanView", "ViewCalendarView", "CaptureDeskView",
         ]
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

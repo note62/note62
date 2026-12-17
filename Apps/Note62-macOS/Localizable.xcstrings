@@ -7877,22 +7877,6 @@
         }
       }
     },
-    "Basic Instructions": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Základní pokyny"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Basic Instructions"
-          }
-        }
-      }
-    },
     "Both files stay as notes; the copy keeps “konflikt” in its name": {
       "localizations": {
         "cs": {
@@ -16133,22 +16117,6 @@
         }
       }
     },
-    "Restore Default": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Obnovit výchozí znění"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Restore Default"
-          }
-        }
-      }
-    },
     "Ribbon": {
       "localizations": {
         "cs": {
@@ -22333,22 +22301,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Welcome to Note62"
-          }
-        }
-      }
-    },
-    "What the agent is told about Note62 and how to answer. They apply from a new conversation on.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Co se agent dozví o Note62 a jak má odpovídat. Platí od nové konverzace."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "What the agent is told about Note62 and how to answer. They apply from a new conversation on."
           }
         }
       }
@@ -28793,6 +28745,22 @@
         }
       }
     },
+    "Edit Agent Instructions": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upravit pokyny pro agenty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Agent Instructions"
+          }
+        }
+      }
+    },
     "Create Agent Instructions": {
       "localizations": {
         "cs": {
@@ -29173,6 +29141,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open a vault in Note62 first."
+          }
+        }
+      }
+    },
+    "Space": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Mezerník" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Space" } }
+      }
+    },
+    "Shortcut": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Zkratka" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Shortcut" } }
+      }
+    },
+    "Off": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Vypnuto" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Off" } }
+      }
+    },
+    "Press the keys…": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Stiskněte klávesy…" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Press the keys…" } }
+      }
+    },
+    "Use ⌘, ⌥ or ⌃ together with a key.": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Použijte ⌘, ⌥ nebo ⌃ spolu s klávesou." } },
+        "en": { "stringUnit": { "state": "translated", "value": "Use ⌘, ⌥ or ⌃ together with a key." } }
+      }
+    },
+    "This shortcut is already used by another app or the system. Choose another one.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tuto zkratku už používá jiná aplikace nebo systém. Zvolte jinou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This shortcut is already used by another app or the system. Choose another one."
           }
         }
       }

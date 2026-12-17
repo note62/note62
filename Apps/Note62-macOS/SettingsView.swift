@@ -32,12 +32,14 @@ struct SettingsView: View {
         HStack(spacing: 0) {
             sidebar
             VStack(spacing: 0) {
-                vaultBanner
+                topBar
                 pane
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .background { WindowChrome(isFullScreen: .constant(false)).allowsHitTesting(false) }
         .background(chrome.background)
+        .ignoresSafeArea(.container, edges: .top)
         .environment(\.chrome, chrome)
         .frame(minWidth: Self.minWidth, idealWidth: Self.defaultWidth, maxWidth: .infinity)
         .frame(minHeight: Self.minHeight, idealHeight: Self.defaultHeight, maxHeight: .infinity)
@@ -56,6 +58,18 @@ struct SettingsView: View {
     }
 
     private var sidebar: some View {
+        VStack(spacing: 0) {
+            // The traffic lights hang over the top of the list, like over the first bar of the main window.
+            WindowDragArea().frame(height: WindowChrome.barHeight)
+            sectionList
+        }
+        .frame(width: Self.sidebarWidth)
+        .frame(maxHeight: .infinity)
+        // No vertical hairline: the colour of the background divides.
+        .background(chrome.chrome)
+    }
+
+    private var sectionList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(SettingsSection.Group.allCases) { group in
@@ -84,30 +98,29 @@ struct SettingsView: View {
                     }
                 }
             }
-            .padding(10)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 10)
         }
-        .frame(width: Self.sidebarWidth)
-        .frame(maxHeight: .infinity)
-        // No vertical hairline: the system title bar would cut it short; the colour of the background divides.
-        .background(chrome.chrome)
     }
 
-    /// The panes that belong to a vault say which one it is: the vault of the window the user was in last.
-    @ViewBuilder private var vaultBanner: some View {
-        if section.appliesToVault, let vault = activeSync.service?.vault ?? activeSync.session?.vault {
-            Label {
-                Text("These settings apply to the vault “\(vault.name)”.")
-            } icon: {
-                AppIconView(.folder)
+    /// The top of the pane, as high as the first bar of the main window: it drags the window. The panes that belong to
+    /// a vault say which one it is, as a line of text on the background of the pane (no bar of its own).
+    private var topBar: some View {
+        ZStack(alignment: .leading) {
+            WindowDragArea()
+            if section.appliesToVault, let vault = activeSync.service?.vault ?? activeSync.session?.vault {
+                Label {
+                    Text("These settings apply to the vault “\(vault.name)”.")
+                } icon: {
+                    AppIconView(.folder)
+                }
+                .font(.callout)
+                .foregroundStyle(chrome.muted)
+                .padding(.horizontal, 20)
+                .allowsHitTesting(false)
             }
-            .font(.callout)
-            .foregroundStyle(chrome.muted)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(chrome.chrome)
-            .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
         }
+        .frame(height: WindowChrome.barHeight)
     }
 
     @ViewBuilder private var pane: some View {
@@ -185,7 +198,7 @@ struct AppearanceSettingsView: View {
     var body: some View {
         @Bindable var model = appearance
         let active = appearance.active(colorScheme, contrast)
-        Form {
+        SettingsForm {
             Section {
                 LabeledContent("Appearance") {
                     AppSegmentedControl(
@@ -231,7 +244,6 @@ struct AppearanceSettingsView: View {
                 }
             }
         }
-        .formStyle(.grouped)
         .padding(.vertical, 4)
     }
 
@@ -450,7 +462,7 @@ struct EditorSettingsView: View {
     @AppStorage(EditorSetting.strictLineBreaksKey) private var strictLineBreaks = false
 
     var body: some View {
-        Form {
+        SettingsForm {
             Section {
                 LabeledContent("Text Size") {
                     HStack {
@@ -479,7 +491,6 @@ struct EditorSettingsView: View {
                 Text("Strict line breaks hint")
             }
         }
-        .formStyle(.grouped)
         .padding(.vertical, 4)
     }
 }

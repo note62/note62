@@ -8,6 +8,7 @@ import SwiftUI
 struct McpSettingsSection: View {
     /// The vault whose agent settings the switch for writing belongs to; `nil` for the settings of the device.
     let vaultID: UUID?
+    @Environment(\.chrome) private var chrome
     @Environment(McpServerModel.self) private var mcp
     @Environment(AgentSettingsModel.self) private var agentSettings
     @State private var client = MCPServerDescription.Client.claudeCode
@@ -107,7 +108,7 @@ struct McpSettingsSection: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+                .background(chrome.background, in: RoundedRectangle(cornerRadius: 6))
             HStack {
                 Button {
                     copy()

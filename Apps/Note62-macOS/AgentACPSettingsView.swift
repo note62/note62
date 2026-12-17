@@ -27,7 +27,7 @@ struct AgentEditor: View {
                 fields(agent)
             } label: {
                 HStack {
-                    Label(agent.name, icon: .terminal)
+                    Label(agent.name, icon: .agent)
                     Spacer()
                     if current.defaultAgentID == agent.id {
                         Text("Default").foregroundStyle(.secondary).font(.caption)

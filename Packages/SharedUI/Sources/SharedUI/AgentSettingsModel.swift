@@ -29,8 +29,6 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     public var acpOffers: [String: [ACPConfigOption]] = [:]
     /// The address of Ollama; `nil` is the default one. Only a loopback address is stored.
     public var ollamaURL: URL?
-    /// The basic instructions of the agent (the system prompt); `nil` is the default text (`AgentInstructions`).
-    public var instructions: String?
     /// Agents the person switched off for the panel, by `AgentChoiceKey` (`acp:<id>`, `api:<provider>`, `device`).
     public var disabledAgents: [String] = []
     /// After how many days a saved conversation is deleted (docs/08, "Historie konverzací"); `0` keeps them for ever.
@@ -76,9 +74,8 @@ public struct AgentSettings: Sendable, Codable, Equatable {
             (try? container.decodeIfPresent([String: [ACPConfigOption]].self, forKey: .acpOffers)) ?? [:]
         ollamaURL = (try? container.decodeIfPresent(URL.self, forKey: .ollamaURL))
             .flatMap { ProviderCatalog.isValidOllamaEndpoint($0) ? $0 : nil }
-        // Settings of an older version have none of these: the defaults apply.
-        instructions = (try? container.decodeIfPresent(String.self, forKey: .instructions))
-            .flatMap { AgentInstructions.stored($0) }
+        // The basic instructions an older version stored (`instructions`) are not read: the rules of the agent live in
+        // `AGENTS.md` of the vault (#752). Settings of an older version have none of the other keys: the defaults apply.
         disabledAgents = (try? container.decodeIfPresent([String].self, forKey: .disabledAgents)) ?? []
         historyRetentionDays =
             ((try? container.decodeIfPresent(Int.self, forKey: .historyRetentionDays)) ?? nil)

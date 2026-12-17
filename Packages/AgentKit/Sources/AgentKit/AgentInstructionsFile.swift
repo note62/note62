@@ -94,6 +94,33 @@ public enum AgentInstructionsFile {
             """ + "\n"
     }
 
+    /// What the button "Edit Agent Instructions" of the settings does (#752).
+    public enum EditAction: Sendable, Equatable {
+        /// `AGENTS.md` is there: open this path of the vault in the editor (a locked file opens like any locked note).
+        case open(String)
+        /// There is no `AGENTS.md` (or only the block of excluded folders): create it, then open it.
+        case create
+    }
+
+    /// Chooses the action of the button: open the existing `AGENTS.md` of the root, or create it.
+    public static func editAction(in vault: Vault) -> EditAction {
+        let lockedName = agentsName + ".n62lock"
+        if let lock = try? vault.url(for: lockedName), FileManager.default.fileExists(atPath: lock.path) {
+            return .open(lockedName)
+        }
+        do {
+            let existing = try vault.readNote(at: agentsName)
+            // The file Note62 made for the excluded folders (nothing else in it) is not the rules yet.
+            let withoutBlock = ExcludedFoldersBlock.updated(existing, folders: [])
+            let onlyTheBlock = withoutBlock?.allSatisfy(\.isWhitespace) == true && !existing.allSatisfy(\.isWhitespace)
+            return onlyTheBlock ? .create : .open(agentsName)
+        } catch VaultError.notFound {
+            return .create
+        } catch {
+            return .open(agentsName)
+        }
+    }
+
     /// Creates `AGENTS.md` in the root of the vault from the template. An existing file is never replaced. The only
     /// exception is a file that holds nothing but the block of excluded folders that Note62 maintains: the rules are
     /// written before the block, and the block stays as it is.
