@@ -25,7 +25,7 @@ private struct IndexDiagnosticsPane: View {
     }
 
     var body: some View {
-        Form {
+        SettingsForm {
             Section {
                 intro
                 HStack(spacing: 10) {
@@ -50,7 +50,6 @@ private struct IndexDiagnosticsPane: View {
             }
             result
         }
-        .formStyle(.grouped)
         .padding(.vertical, 4)
     }
 

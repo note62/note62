@@ -23,7 +23,7 @@ struct AgentSettingsView: View {
     var current: AgentSettings { settings.settings(for: vaultID) }
 
     var body: some View {
-        Form {
+        SettingsForm {
             if vault != nil {
                 AgentListSection(vaultID: vaultID, searchPath: searchPath, detecting: detecting)
                 RemoteAgentsSection(vaultID: vaultID)
@@ -38,7 +38,6 @@ struct AgentSettingsView: View {
                 McpSettingsSection(vaultID: vaultID)
             }
         }
-        .formStyle(.grouped)
         .padding(.vertical, 4)
         .frame(maxHeight: .infinity)
         .task { await settings.refreshAllKeys() }
