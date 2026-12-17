@@ -103,6 +103,14 @@ enum BridgeMessage {
             point.occurrence = occurrence
             point.offset = offset
         }
+        // the position in the source comes whole or not at all
+        let sourceLine = body["sourceLine"], sourceColumn = body["sourceColumn"]
+        if sourceLine != nil || sourceColumn != nil {
+            guard let sourceLine = integer(sourceLine, in: 0...maxLine),
+                let sourceColumn = integer(sourceColumn, in: 0...maxSourceLength)
+            else { return nil }
+            point.source = PreviewSourcePosition(line: sourceLine, column: sourceColumn)
+        }
         return .editAt(point, stamp: stamp)
     }
 

@@ -12,6 +12,7 @@ import katexPlugin from "@vscode/markdown-it-katex";
 
 import commentsPlugin from "./plugins/comments.js";
 import lineMarksPlugin from "./plugins/linemarks.js";
+import srcPosPlugin from "./plugins/srcpos.js";
 import wikilinksPlugin from "./plugins/wikilinks.js";
 import calloutsPlugin from "./plugins/callouts.js";
 import tasksPlugin from "./plugins/tasks.js";
@@ -113,6 +114,7 @@ function create({ nested }) {
   md.use(blockIdPlugin);
   md.use(linksPlugin);
   md.use(dataLinePlugin);
+  md.use(srcPosPlugin); // the last plugin: it wraps the rules of all the others
 
   alignMathBlock(md);
   alignReference(md);

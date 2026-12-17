@@ -1,7 +1,7 @@
 // ⌥-click: into the editor, at the spot that was clicked (docs/04, "Výběr a vstup do editace").
 
 import { sourceLine } from "./context-menu.js";
-import { isEditClick, lineElement, sourcePoint } from "./selection.js";
+import { isEditClick, lineElement, sourcePoint, sourcePosition } from "./selection.js";
 
 /** The caret position under a point of the page (WebKit: `caretRangeFromPoint`), or null. */
 function caretAt(doc, x, y) {
@@ -17,7 +17,7 @@ function caretAt(doc, x, y) {
  * The gesture belongs to the whole page, so it is taken in the capture phase, before anything below the document sees
  * the click (the zoom of a diagram, a link, a task circle): they are only looked at, not used. The spot is the line
  * and the word under the pointer; without a caret the block. `post` gets `{type: "editAt", line, word, occurrence,
- * offset}`.
+ * offset}`, and `sourceLine`, `sourceColumn` where the page knows the very position in the source (`sourcePosition`).
  */
 export function installEditClick(doc, { post }) {
   const handler = (event) => {
@@ -33,7 +33,8 @@ export function installEditClick(doc, { post }) {
       const line = block ? sourceLine(block) : null;
       point = line === null ? null : { line, word: null, occurrence: 0, offset: 0 };
     }
-    if (point) post({ type: "editAt", ...point });
+    const position = caret && target.contains(caret.node) ? sourcePosition(caret.node, caret.offset) : null;
+    if (point) post({ type: "editAt", ...point, ...(position ? { sourceLine: position.line, sourceColumn: position.column } : {}) });
   };
   doc.addEventListener("click", handler, true);
   return () => doc.removeEventListener("click", handler, true);

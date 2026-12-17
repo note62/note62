@@ -79,6 +79,25 @@ import Testing
         #expect(point(["word": "a", "occurrence": -1, "offset": 0]) == nil)
     }
 
+    @Test func anEditSpotCarriesThePositionInTheSourceWholeOrNotAtAll() {
+        func point(_ extra: [String: Any]) -> PreviewEditPoint?? {
+            var body: [String: Any] = ["type": "editAt", "line": 3, "rev": 1, "note": "a.md"]
+            body.merge(extra) { _, new in new }
+            guard case .editAt(let point, _)? = parse(body) else { return .none }
+            return .some(point)
+        }
+        #expect(
+            point(["sourceLine": 3, "sourceColumn": 7])
+                == .some(PreviewEditPoint(line: 3, source: PreviewSourcePosition(line: 3, column: 7))))
+        #expect(point([:]) == .some(PreviewEditPoint(line: 3)))
+        #expect(point(["sourceLine": 3]) == .none)
+        #expect(point(["sourceColumn": 3]) == .none)
+        #expect(point(["sourceLine": -1, "sourceColumn": 0]) == .none)
+        #expect(point(["sourceLine": 1, "sourceColumn": -1]) == .none)
+        #expect(point(["sourceLine": 1, "sourceColumn": BridgeMessage.maxSourceLength + 1]) == .none)
+        #expect(point(["sourceLine": "1", "sourceColumn": 0]) == .none)
+    }
+
     @Test func aSelectionIsARangeOfLinesOrNone() {
         func lines(_ start: Any?, _ end: Any?) -> ClosedRange<Int>?? {
             var body: [String: Any] = ["type": "selection", "rev": 2, "note": "a.md"]

@@ -35,6 +35,15 @@ function textOf(root, needle, exact = false) {
   throw new Error(`no text ${needle}`);
 }
 
+/** The first and the last text node inside an element (the runs of text are in spans of their own). */
+const firstText = (el) => document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+function lastText(el) {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let last = null;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) last = n;
+  return last;
+}
+
 function select(startNode, startOffset, endNode, endOffset) {
   const selection = window.getSelection();
   const range = document.createRange();
@@ -326,7 +335,7 @@ describe("selectionLines", () => {
 
   it("counts a word after a code span over lines as the second of its line, and never a mark twice", () => {
     const root = page("before `one\ntwo` two\n");
-    const last = [...root.querySelectorAll("p")[0].childNodes].filter((n) => n.nodeType === 3).pop();
+    const last = lastText(root.querySelectorAll("p")[0]);
     expect(last.data).toBe(" two");
     expect(sourcePoint(last, 2)).toEqual({ line: 1, word: "two", occurrence: 1, offset: 1 });
     // a mark for the line is in the code span only: none follows it
@@ -335,7 +344,7 @@ describe("selectionLines", () => {
 
   it("does not count what the page makes up: the number of a footnote, its way back, a callout title nobody wrote", () => {
     const root = page("1 [^a] 1\n\n[^a]: note 1\n");
-    const second = [...root.querySelector("p").childNodes].filter((n) => n.nodeType === 3).pop();
+    const second = lastText(root.querySelector("p"));
     expect(sourcePoint(second, 1)).toEqual({ line: 0, word: "1", occurrence: 1, offset: 0 });
     const note = textOf(root, "note");
     expect(sourcePoint(note, 6)).toMatchObject({ word: "1", occurrence: 0 });
@@ -347,11 +356,11 @@ describe("selectionLines", () => {
   it("counts the occurrence of a word over all the elements that show its line, as the cells of a table row", () => {
     const root = page("| hello | hello |\n| --- | --- |\n| hello | x |\n");
     const cells = [...root.querySelectorAll("tr")[0].querySelectorAll("th")];
-    expect(sourcePoint(cells[0].firstChild, 2)).toMatchObject({ line: 0, word: "hello", occurrence: 0 });
-    expect(sourcePoint(cells[1].firstChild, 2)).toMatchObject({ line: 0, word: "hello", occurrence: 1 });
+    expect(sourcePoint(firstText(cells[0]), 2)).toMatchObject({ line: 0, word: "hello", occurrence: 0 });
+    expect(sourcePoint(firstText(cells[1]), 2)).toMatchObject({ line: 0, word: "hello", occurrence: 1 });
     // another row has its own line
     const other = [...root.querySelectorAll("tbody tr")[0].querySelectorAll("td")];
-    expect(sourcePoint(other[0].firstChild, 1)).toMatchObject({ line: 2, word: "hello", occurrence: 0 });
-    expect(sourcePoint(other[1].firstChild, 0)).toMatchObject({ line: 2, word: "x", occurrence: 0 });
+    expect(sourcePoint(firstText(other[0]), 1)).toMatchObject({ line: 2, word: "hello", occurrence: 0 });
+    expect(sourcePoint(firstText(other[1]), 0)).toMatchObject({ line: 2, word: "x", occurrence: 0 });
   });
 });

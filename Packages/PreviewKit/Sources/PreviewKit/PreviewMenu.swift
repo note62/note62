@@ -61,20 +61,37 @@ public struct PreviewTaskDetails: Equatable, Sendable {
     }
 }
 
+/// A place in the source as the page knows it from the parser: the 0-based line and the column in it (UTF-16 units, the
+/// prefixes of containers such as `> ` and `- ` counted).
+public struct PreviewSourcePosition: Equatable, Sendable {
+    public var line: Int
+    public var column: Int
+
+    public init(line: Int, column: Int) {
+        self.line = line
+        self.column = column
+    }
+}
+
 /// The spot of a ⌥-click in the source: the line, and the word under the pointer with which of the equal words of the
 /// line it is and how far into it the pointer is, so that the editor puts its cursor to the same place (the line only
-/// when the pointer is between words).
+/// when the pointer is between words). `source` is the very position the parser gave the text that was clicked, where the
+/// page has one.
 public struct PreviewEditPoint: Equatable, Sendable {
     public var line: Int
     public var word: String?
     public var occurrence: Int
     public var offset: Int
+    public var source: PreviewSourcePosition?
 
-    public init(line: Int, word: String? = nil, occurrence: Int = 0, offset: Int = 0) {
+    public init(
+        line: Int, word: String? = nil, occurrence: Int = 0, offset: Int = 0, source: PreviewSourcePosition? = nil
+    ) {
         self.line = line
         self.word = word
         self.occurrence = occurrence
         self.offset = offset
+        self.source = source
     }
 }
 

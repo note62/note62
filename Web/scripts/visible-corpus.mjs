@@ -347,6 +347,31 @@ export function wordsOf(doc, render, visibleWords, dom) {
   return lines.map((_, line) => shown.get(line) || []);
 }
 
+/**
+ * The invariant of the positions the page carries (`plugins/srcpos.js`): every run of text with a position is what the source has
+ * there, character for character; an atomic one (`data-sl`) is something of that length in the source (an escape, an entity, an address). The runs it does not
+ * hold are listed as `{ doc, line, column, shown, source }`; the runs that were checked are counted in `checked`.
+ */
+export function sourcePositionProblems(doc, render, dom) {
+  dom.body.innerHTML = `<main id="content">${render(doc, ENV)}</main>`;
+  const lines = doc.split("\n");
+  const problems = [];
+  let checked = 0;
+  for (const run of dom.querySelectorAll("#content [data-sp]")) {
+    if (run.tagName !== "SPAN" || run.hasAttribute("class") || run.childElementCount > 0) continue;
+    const block = run.closest("[data-line]");
+    const [rel, column] = run.getAttribute("data-sp").split(":").map(Number);
+    const line = Number(block.getAttribute("data-line")) + rel;
+    const shown = run.textContent;
+    const atomic = run.hasAttribute("data-sl");
+    const source = (lines[line] || "").slice(column, column + (atomic ? Number(run.getAttribute("data-sl")) : shown.length));
+    checked++;
+    const same = atomic ? source.length === Number(run.getAttribute("data-sl")) && source !== "" : source === shown;
+    if (!same) problems.push({ doc, line, column, shown, source });
+  }
+  return { problems, checked };
+}
+
 /** The corpus: `count` documents from `seed`, with the words of each of their lines. */
 export function generateCorpus(render, visibleWords, dom, seed = SEED, count = COUNT) {
   const r = generator(seed);

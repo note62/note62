@@ -177,6 +177,38 @@ function locate(node, offset) {
   return out;
 }
 
+/**
+ * Where a caret is in the source, as the parser put it on the page (`plugins/srcpos.js`): `{ line, column }`, the 0-based line and the
+ * UTF-16 column in it. A run of text that is the source character for character gives the column of the caret in it, an atomic one
+ * (an escape, an entity) its start or its end, and what the page makes up the start of its token. Null where the page has no position.
+ */
+export function sourcePosition(node, offset) {
+  if (!node) return null;
+  let holder;
+  let inside = -1; // the caret in the text of a run of source text, or -1
+  if (node.nodeType === 3) {
+    holder = node.parentElement ? node.parentElement.closest("[data-sp]") : null;
+    inside = offset;
+  } else {
+    const child = node.childNodes[offset] || null;
+    holder = child && child.nodeType === 1 ? (child.matches("[data-sp]") ? child : child.querySelector("[data-sp]")) : null;
+    if (!holder && child && child.nodeType === 3 && node.closest) holder = node.closest("[data-sp]");
+    inside = 0;
+  }
+  const block = holder ? holder.closest("[data-line]") : null;
+  if (!holder || !block || lineElement(holder) !== block) return null;
+  const [rel, column] = holder.getAttribute("data-sp").split(":").map(Number);
+  if (!Number.isInteger(rel) || !Number.isInteger(column)) return null;
+  const line = sourceLine(block);
+  if (line === null) return null;
+  // a run of text of the source and nothing else in it: the caret is where it is in the text
+  const run = holder.tagName === "SPAN" && !holder.hasAttribute("class") && holder.childElementCount === 0;
+  let extra = 0;
+  if (run && holder.hasAttribute("data-sl")) extra = inside > 0 ? Number(holder.getAttribute("data-sl")) : 0;
+  else if (run) extra = Math.max(0, Math.min(inside, holder.textContent.length));
+  return { line: line + rel, column: column + extra };
+}
+
 export function sourcePoint(node, offset) {
   const found = locate(node, offset);
   if (!found) return null;
