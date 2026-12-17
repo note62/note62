@@ -33,6 +33,7 @@ struct Note62App: App {
                 .environment(activeSync)
                 .environment(taskNotifications)
                 .environment(agentSettings)
+                .task { DockIconController.shared.start(model: appearance) }
         }
         .defaultSize(width: 1100, height: 700)
         .commands {
@@ -47,7 +48,7 @@ struct Note62App: App {
         }
         .defaultSize(width: 1020, height: 640)
         Window("About Note62", id: WindowID.about) {
-            AboutWindowView(updater: updater).environment(appearance)
+            AboutWindowView().environment(appearance)
         }
         .windowStyle(.hiddenTitleBar)
         .windowBackgroundDragBehavior(.enabled)

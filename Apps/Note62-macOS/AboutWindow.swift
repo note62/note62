@@ -3,14 +3,12 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-/// The "About Note62" window (docs/09): logo, version, copyright, links and, in the direct version, the update check.
+/// The "About Note62" window (docs/09): logo, version and copyright, centered, without buttons (Licenses and Website
+/// are items of the app menu).
 /// A single fixed-size window without a title bar, always in the dark look on the glow background of the website.
 struct AboutWindowView: View {
-    let updater: AppUpdater
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.openWindow) private var openWindow
-    @State private var copied = false
 
     private let info = AboutInfo(infoDictionary: Bundle.main.infoDictionary)
     /// The window is always dark (the background is the dark one of the website), whatever the system look is.
@@ -28,44 +26,18 @@ struct AboutWindowView: View {
                 .foregroundStyle(chrome.text)
                 .textSelection(.enabled)
             Text(info.copyright).font(chrome.font(11, .regular)).foregroundStyle(chrome.muted)
-            // Two rows: with the update check of the direct build, four localized labels do not fit the width of the
-            // window in one row (the labels are one line and the window cannot be widened).
-            VStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    Button("Website") { NSWorkspace.shared.open(AboutInfo.websiteURL) }
-                    Button("Source Code") { NSWorkspace.shared.open(AboutInfo.repositoryURL) }
-                    Button(copied ? "Copied" : "Copy Version") { copyVersion() }
-                }
-                Button("Licenses") { openWindow(id: WindowID.licenses) }
-                if updater.isOffered {
-                    Button("Check for Updates…") { updater.checkForUpdates() }
-                        .disabled(!updater.canCheckForUpdates)
-                }
-            }
-            .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
         }
         .padding(.horizontal, 28)
-        .padding(.top, 40)
-        .padding(.bottom, 24)
-        .frame(width: 400)
-        .fixedSize()
-        .background(AboutBackground())
+        // The fixed size of the window (the height it had with the buttons); the content is centered in it.
+        .frame(width: 400, height: 260)
+        // The background ignores the safe area itself: the window is taller than the content by the hidden title bar,
+        // and a background kept inside the safe area leaves a strip of the window (white) under the content.
+        .background(AboutBackground().ignoresSafeArea())
         .background(AboutWindowConfigurator())
         .windowMinimizeBehavior(.disabled)
         .environment(\.chrome, chrome)
         .environment(\.colorScheme, .dark)
         .tint(appearance.activeDark(contrast).tint)
-        .ignoresSafeArea()
-    }
-
-    private func copyVersion() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(info.reportText, forType: .string)
-        copied = true
-        Task {
-            try? await Task.sleep(for: .seconds(2))
-            copied = false
-        }
     }
 }
 
@@ -100,25 +72,58 @@ private struct AboutWindowConfigurator: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 
     private final class ConfiguratorView: NSView {
+        private var keyMonitor: Any?
+        private var resignObserver: NSObjectProtocol?
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            removeObservers()
             guard let window else { return }
             window.appearance = NSAppearance(named: .darkAqua)
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
             window.standardWindowButton(.miniaturizeButton)?.isHidden = true
             window.standardWindowButton(.zoomButton)?.isHidden = true
+            // The base color of the background, so that no light window background shows under the content.
+            window.isOpaque = true
+            window.backgroundColor = NSColor(srgbRed: 0x0B / 255, green: 0x0B / 255, blue: 0x0D / 255, alpha: 1)
+            // Escape closes the window (⌘W is the Close item of the File menu, which closes the key window).
+            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak window] event in
+                guard let window, event.window === window, AboutDismissal.closes(onKeyCode: event.keyCode) else {
+                    return event
+                }
+                window.performClose(nil)
+                return nil
+            }
+            // Losing the key state (a click outside the window, into another window or application) closes it.
+            resignObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didResignKeyNotification, object: window, queue: .main
+            ) { [weak window] _ in
+                guard let window, AboutDismissal.closesOnResignKey(isVisible: window.isVisible) else { return }
+                window.close()
+            }
+        }
+
+        private func removeObservers() {
+            if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+            if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+            keyMonitor = nil
+            resignObserver = nil
         }
     }
 }
 
-/// Replaces the system "About Note62" panel with the window above (one window: a second call only shows it).
+/// Replaces the system "About Note62" panel with the window above (one window: a second call only shows it) and adds
+/// the Licenses and Website items below it ("Check for Updates…" of the direct build follows, `UpdateCommands`).
 struct AboutCommands: Commands {
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openURL) private var openURL
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About Note62") { openWindow(id: WindowID.about) }
+            Button("Licenses") { openWindow(id: WindowID.licenses) }
+            Button("Website") { openURL(AboutInfo.websiteURL) }
         }
     }
 }

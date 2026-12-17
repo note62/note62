@@ -51,17 +51,35 @@ extension AgentPanelModel {
         acpOptions.first { $0.category == ACPConfigOption.effortCategory }
     }
 
-    /// Whether the user can change the model or the effort of the running ACP agent.
-    public var offersACPModelChoice: Bool {
-        guard case .acp = backend else { return false }
-        return acpModelOption?.isChoosable == true || acpEffortOption?.isChoosable == true
+    /// The other options of the model the agent announced as a `select` (a tier of a model such as the level of Copilot
+    /// Fusion, a variant that depends on the chosen model, a custom option), in the order of the agent. Not the mode and
+    /// not the permissions: the application decides those (`restrictMode`), a menu of the model must not widen them.
+    /// A model can add, change or drop options, so this is the list of the running session.
+    public var acpExtraOptions: [ACPConfigOption] {
+        guard case .acp = backend else { return [] }
+        let known: Set<String> = [
+            ACPConfigOption.modelCategory, ACPConfigOption.effortCategory, ACPConfigOption.modeCategory,
+            ACPConfigOption.permissionsCategory,
+        ]
+        return acpOptions.filter { !known.contains($0.category ?? "") && $0.isChoosable }
     }
 
-    /// What the line under the composer says for an ACP agent: the model and the effort, or the name of the agent
-    /// while it announces none (or has not started yet).
+    /// The options the popover offers: the model, the effort, then the other options.
+    public var acpChoiceOptions: [ACPConfigOption] {
+        ([acpModelOption, acpEffortOption].compactMap { $0 }.filter(\.isChoosable)) + acpExtraOptions
+    }
+
+    /// Whether the user can change the model, the effort or another option of the running ACP agent.
+    public var offersACPModelChoice: Bool {
+        guard case .acp = backend else { return false }
+        return !acpChoiceOptions.isEmpty
+    }
+
+    /// What the line under the composer says for an ACP agent: the model, the effort and the other options
+    /// ("Copilot Fusion · High"), or the name of the agent while it announces none (or has not started yet).
     public var acpModelTitle: String? {
         guard case .acp = backend else { return nil }
-        let parts = [acpModelOption, acpEffortOption].compactMap { $0 }.map(\.currentName)
+        let parts = ([acpModelOption, acpEffortOption].compactMap { $0 } + acpExtraOptions).map(\.currentName)
         return parts.isEmpty ? acpAgentName : parts.joined(separator: " · ")
     }
 

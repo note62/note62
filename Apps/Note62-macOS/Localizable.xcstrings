@@ -3253,22 +3253,6 @@
         }
       }
     },
-    "Copy Version": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kopírovat verzi"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copy Version"
-          }
-        }
-      }
-    },
     "Delete all %lld items permanently?": {
       "localizations": {
         "cs": {
@@ -4165,22 +4149,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Save the Conversation as a Note"
-          }
-        }
-      }
-    },
-    "Source Code": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zdrojový kód"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Source Code"
           }
         }
       }
