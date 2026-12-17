@@ -91,7 +91,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         NSApp.activate(ignoringOtherApps: true)
         // The previous target goes at once: the vault may take a moment to open, and Return must not write to the old one.
         deskModel.close()
-        Task { await deskModel.load(from: await deskSession()) }
+        Task { await deskModel.load(from: await deskSession(), target: CaptureDesk.storedTarget()) }
     }
 
     /// The global shortcut opens the desk, or closes it when it is already open.
@@ -105,11 +105,15 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         retireStandalone(ifOpenInWindow: standalone?.session?.vault.id)
     }
 
+    /// Notes of the desk that are not written; the app asks before it quits with them.
+    func notesAtRiskOnQuit() -> [String] { deskModel.notesAtRiskOnQuit() }
+
     private func openCaptureInApp() {
         let session = deskSessionNow()
+        let target = CaptureDesk.storedTarget()
         popover?.close()
         guard let session else { return }
-        openInDeskVault(session.captureDeskPath, in: session)
+        Task { openInDeskVault(await session.deskNotePath(for: target), in: session) }
     }
 
     /// Shows `path` of the desk's vault in a window: the one that has the vault open, else the link opener opens the

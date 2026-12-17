@@ -1,0 +1,126 @@
+import EditorKit
+import Foundation
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+/// A text view stand-in with a selection.
+@MainActor
+private final class SelectionBuffer: EditorBuffer {
+    var text = ""
+    var selection: NSRange?
+
+    func replace(_ range: NSRange, with replacement: String) {
+        text = (text as NSString).replacingCharacters(in: range, with: replacement)
+    }
+
+    func load(_ text: String) { self.text = text }
+
+    func currentSelection() -> NSRange? { selection }
+}
+
+/// 2026-12-11 12:00 in the time zone of the test machine.
+private let today: Date = {
+    let parts = DateComponents(year: 2026, month: 12, day: 11, hour: 12, minute: 0)
+    return NoteDates.calendar.date(from: parts) ?? Date()
+}()
+
+private func disk(_ folder: TempFolder, _ path: String) throws -> String {
+    try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8)
+}
+
+@MainActor @Suite struct CaptureDeskTargetTests {
+    @Test func theTargetIsCaptureUntilTheUserChoosesTodaysNote() throws {
+        let defaults = try #require(UserDefaults(suiteName: "CaptureDeskTargetTests"))
+        defaults.removePersistentDomain(forName: "CaptureDeskTargetTests")
+        #expect(CaptureDesk.storedTarget(defaults) == .capture)
+        defaults.set("dailyNote", forKey: CaptureDesk.targetKey)
+        #expect(CaptureDesk.storedTarget(defaults) == .dailyNote)
+        defaults.set("nonsense", forKey: CaptureDesk.targetKey)
+        #expect(CaptureDesk.storedTarget(defaults) == .capture)
+        defaults.removePersistentDomain(forName: "CaptureDeskTargetTests")
+    }
+
+    @Test func theTitleOfAMovedNoteIsItsFirstLine() {
+        #expect(CaptureDesk.newNoteTitle(from: "\n## Plan: trip\nmore", fallback: "Untitled") == "Plan trip")
+        #expect(CaptureDesk.newNoteTitle(from: "  \n", fallback: "Untitled") == "Untitled")
+    }
+
+    @Test func whiteSpaceIsNotShared() {
+        #expect(!CaptureDesk.canShare(" \n\t"))
+        #expect(CaptureDesk.canShare("a"))
+    }
+
+    @Test func todaysNoteIsTheTargetWhenChosen() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        session.now = { today }
+        defer { session.stop() }
+        #expect(await session.deskNotePath(for: .capture) == "Inbox/Capture.md")
+        #expect(await session.deskNotePath(for: .dailyNote) == "Journal/2026-12-11.md")
+        let model = CaptureDeskModel()
+        await model.load(from: session, target: .dailyNote)
+        guard case .ready(let note) = model.state else { throw CancellationError() }
+        #expect(note.path == "Journal/2026-12-11.md")
+    }
+
+    @Test func withoutDailyNotesTheTargetFallsBackToCapture() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        try session.vault.setFolderRole(.journal, unused: true)
+        session.folderRolesDidChange()
+        #expect(await session.deskNotePath(for: .dailyNote) == "Inbox/Capture.md")
+        #expect(!folder.exists("Journal"))
+    }
+
+    @Test func theSelectionMovesToANewNoteInTheInbox() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox/Capture.md", "keep\nIdea one\nsecond line\nafter")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        await model.load(from: session)
+        guard case .ready(let note) = model.state else { throw CancellationError() }
+        let buffer = SelectionBuffer()
+        note.editor.attach(buffer)
+        buffer.load(note.text)
+        let selected = "Idea one\nsecond line\n"
+        buffer.selection = (note.text as NSString).range(of: selected)
+        let path = await model.moveSelectionToNewNote(fallbackTitle: "Untitled")
+        #expect(path == "Inbox/Idea one.md")
+        #expect(try disk(folder, "Inbox/Idea one.md").hasPrefix("Idea one\nsecond line"))
+        #expect(buffer.text == "keep\nafter")
+    }
+
+    @Test func nothingMovesWithoutASelectionOrWhenTheTextChangedMeanwhile() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox/Capture.md", "abc")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        await model.load(from: session)
+        guard case .ready(let note) = model.state else { throw CancellationError() }
+        let buffer = SelectionBuffer()
+        note.editor.attach(buffer)
+        buffer.load("abc")
+        #expect(await model.moveSelectionToNewNote(fallbackTitle: "Untitled") == nil)
+        buffer.selection = NSRange(location: 0, length: 3)
+        let range = try #require(note.editor.selectedText()).range
+        // The text under the range changed before the removal: it is kept, not cut blindly.
+        buffer.load("xyz")
+        #expect(!note.editor.removeText(in: range, expecting: "abc"))
+        #expect(buffer.text == "xyz")
+    }
+
+    @Test func aNoteThatIsNotWrittenIsAtRiskOnQuit() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        #expect(model.notesAtRiskOnQuit().isEmpty)
+        await model.load(from: session)
+        #expect(model.notesAtRiskOnQuit().isEmpty)
+    }
+}

@@ -37,12 +37,12 @@ public final class CaptureDeskModel {
 
     public init() {}
 
-    private static func key(_ session: VaultSession) -> String {
-        session.vault.id.uuidString + "|" + VaultPath.normalized(session.captureDeskPath)
+    private static func key(_ session: VaultSession, path: String) -> String {
+        session.vault.id.uuidString + "|" + VaultPath.normalized(path)
     }
 
     /// Opens the note of `session`. A repeated call replaces the editor (after the vault was changed).
-    public func load(from session: VaultSession?) async {
+    public func load(from session: VaultSession?, target: CaptureDesk.Target = .capture) async {
         close()
         let mine = generation
         guard let session else {
@@ -54,7 +54,8 @@ public final class CaptureDeskModel {
         self.session = session
         state = .loading
         do {
-            let key = Self.key(session)
+            let path = await session.deskNotePath(for: target)
+            let key = Self.key(session, path: path)
             let note: OpenNote
             // A text that could not be written when the desk closed is kept and shown again, never dropped.
             if let kept = unsaved[key] {
@@ -65,10 +66,10 @@ public final class CaptureDeskModel {
                 if kept.isDirty {
                     note = kept
                 } else {
-                    note = try await session.openCaptureDeskNote()
+                    note = try await session.openCaptureDeskNote(at: path)
                 }
             } else {
-                note = try await session.openCaptureDeskNote()
+                note = try await session.openCaptureDeskNote(at: path)
             }
             // A newer load or a close came meanwhile: this note was never shown, nothing typed is lost.
             guard generation == mine else { return }
@@ -95,7 +96,7 @@ public final class CaptureDeskModel {
         watchTask?.cancel()
         watchTask = nil
         if case .ready(let note) = state, !note.close(), let session {
-            unsaved[Self.key(session)] = note
+            unsaved[Self.key(session, path: note.path)] = note
         }
         state = .loading
         // No target until a load has resolved one: a task must not go to the vault used before.
@@ -116,7 +117,7 @@ public final class CaptureDeskModel {
         watchTask?.cancel()
         let changes = session.changes()
         let vault = session.vault
-        let path = session.captureDeskPath
+        let path = note.path
         watchTask = Task { [weak self] in
             for await batch in changes {
                 guard CaptureDesk.affects(batch, note: path) else { continue }
@@ -128,6 +129,37 @@ public final class CaptureDeskModel {
                 note.diskDidChange(text, readStartedAt: started)
             }
         }
+    }
+
+    /// Titles of the notes whose text is not written (the desk is open and a write failed, or it failed when the
+    /// desk closed): quitting now would lose them. What is typed is written first.
+    public func notesAtRiskOnQuit() -> [String] {
+        var notes = Array(unsaved.values)
+        if case .ready(let note) = state { notes.append(note) }
+        var names: [String] = []
+        for note in notes {
+            note.flushNow()
+            guard note.isDirty else { continue }
+            let name = (VaultPath.name(of: note.path) as NSString).deletingPathExtension
+            if !names.contains(name) { names.append(name) }
+        }
+        return names
+    }
+
+    /// Moves the selected text into a new note in the Inbox (named after its first line) and removes it from the
+    /// desk. The note is written first and the text leaves the desk only after that, so nothing is lost.
+    /// - Returns: the path of the new note; `nil` when nothing is selected or the note could not be written (the
+    ///   text then stays where it is).
+    public func moveSelectionToNewNote(fallbackTitle: String) async -> String? {
+        guard case .ready(let note) = state, mode == .note, let session,
+            let (range, text) = note.editor.selectedText()
+        else { return nil }
+        let title = CaptureDesk.newNoteTitle(from: text, fallback: fallbackTitle)
+        guard let path = await session.createNote(named: title, in: session.captureFolder, text: text, opening: false)
+        else { return nil }
+        // The desk may have been closed or reloaded meanwhile: then there is nothing to remove from.
+        if case .ready(let shown) = state, shown === note { note.editor.removeText(in: range, expecting: text) }
+        return path
     }
 
     /// Adds a task to today's note; `nil` when it was written, else why not (`.empty` is not an error to show).

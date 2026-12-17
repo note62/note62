@@ -33,6 +33,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.addButton(withTitle: String(localized: "Quit and Discard"))
             if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel }
         }
+        // The text of the menu bar window that could not be written (the disk is full, the file is not writable).
+        let deskNotes = MenuBarController.shared.notesAtRiskOnQuit()
+        if !deskNotes.isEmpty {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = String(localized: "Unsaved text in the menu bar window")
+            let list = ListFormatter.localizedString(byJoining: deskNotes)
+            alert.informativeText = String(
+                localized: """
+                    The text of these notes could not be saved: \(list). Keep Note62 open and copy the text, or \
+                    quit and keep only the copy Note62 saves beside the note.
+                    """)
+            alert.addButton(withTitle: String(localized: "Don't Quit"))
+            alert.addButton(withTitle: String(localized: "Quit Anyway"))
+            if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel }
+        }
         return endConversionsThenTerminate()
     }
 

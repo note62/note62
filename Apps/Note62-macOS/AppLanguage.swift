@@ -70,6 +70,7 @@ struct GeneralSettingsView: View {
     @AppStorage(DefaultViewMode.storageKey) private var defaultMode = DefaultViewMode.lastUsed
     @AppStorage(StartupBehavior.storageKey) private var startup = StartupBehavior.restore
     @AppStorage(CaptureDesk.iconEnabledKey) private var menuBarIcon = CaptureDesk.iconEnabledByDefault
+    @AppStorage(CaptureDesk.targetKey) private var captureTarget = CaptureDesk.Target.capture.rawValue
     /// The language the running app started with, to tell whether the choice differs from it.
     @State private var running = Bundle.main.preferredLocalizations.first ?? "en"
 
@@ -117,6 +118,16 @@ struct GeneralSettingsView: View {
             Section {
                 Toggle("Show Icon in the Menu Bar", isOn: $menuBarIcon)
                 if menuBarIcon { ShortcutRecorder() }
+                // Daily notes can be off (the folder role "Journal" is unused): then the desk keeps Capture.md.
+                if menuBarIcon, NoteLinkOpener.shared.activeModel?.session?.dailyNotesEnabled ?? true {
+                    LabeledContent("Menu Bar Window Writes To") {
+                        AppPopup(
+                            options: [
+                                (CaptureDesk.Target.capture.rawValue, Text("Capture.md in the Inbox")),
+                                (CaptureDesk.Target.dailyNote.rawValue, Text("Today’s Note")),
+                            ], selection: $captureTarget)
+                    }
+                }
             } footer: {
                 Text(
                     """
