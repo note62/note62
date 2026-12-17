@@ -26,11 +26,12 @@ import VaultKit
         #expect(await base.ask(setup, "Copy the notes", wait: false))
         #expect(await eventually { setup.agent.messages.contains { $0["method"]?.stringValue == "session/prompt" } })
 
-        let started = Date()
+        // "Within seconds" is the limit of both waits (`eventually` counts only the time in which the main actor
+        // ran, so a loaded machine does not eat it up); the grace of the client is 200 ms. A wall clock around them
+        // measured the load of the machine, not the agent.
         setup.panel.cancel()
         #expect(await eventually(timeout: 5) { !setup.panel.isRunning })
         #expect(await eventually(timeout: 5) { setup.agent.terminationCount == 1 })
-        #expect(Date().timeIntervalSince(started) < 5)
         #expect(setup.panel.acp.run == nil)
         #expect(notices(setup.panel).contains(.cancelled))
         // The person is told why the agent is gone.
