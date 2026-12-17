@@ -171,6 +171,24 @@ extension ThemePalette {
         return all.max { drawn($0) < drawn($1) } ?? RGBA.black
     }
 
+    /// The one function that chooses a state background of a part (the pointer, the selection, anything with a tile of
+    /// its own) together with the foreground drawn on it: the first of `options` whose foreground holds `minimum` on
+    /// the part and on the tile over it. When none does, the tile is dropped (transparent) and the foreground is the
+    /// verified one of the part: an unchecked pair is never used.
+    static func resolveState(
+        options: [(tile: RGBA, foreground: RGBA)], minimum: Double, on background: RGBA, fallback: RGBA
+    ) -> (tile: RGBA, foreground: RGBA) {
+        func holds(_ color: RGBA, _ base: RGBA) -> Bool {
+            Contrast.ratio(color.composited(over: base), base) >= minimum
+        }
+        for option in options {
+            let tile = option.tile.composited(over: background)
+            if holds(option.foreground, background) && holds(option.foreground, tile) { return option }
+        }
+        let foreground = resolveForeground(on: background, candidates: [fallback], minimum: minimum)
+        return (RGBA(red: 0, green: 0, blue: 0, alpha: 0), foreground)
+    }
+
     /// The foregrounds that hold their contrast on the background of `part`, the colors the palette already has
     /// kept when they hold.
     private func derive(_ part: AreaSpec) -> Foregrounds {
@@ -183,27 +201,27 @@ extension ThemePalette {
             Contrast.ratio(foreground: color, background: base, over: base)
         }
         func faded(_ amount: Double) -> RGBA { foreground.withAlpha(amount).composited(over: background) }
-        // The tile of the part itself: 10 % of the foreground, less when that would take the text below its contrast
-        // (a mid-gray background, where the text has only a little to spare).
-        let ownTiles = [0.10, 0.06, 0.03].map { foreground.withAlpha($0) }
-        let ownHover =
-            ownTiles.first { ratio(foreground, over: $0.composited(over: background)) >= Contrast.aaNormalText }
-            ?? ownTiles[2]
-        let hover = defined.contains(.hoverBG) && !part.alwaysOwnHover ? resolved[.hoverBG] : ownHover
-        let underPointer = hover.composited(over: background)
-        let text =
-            [part.text, foreground].first {
-                ratio($0) >= Contrast.aaNormalText && ratio($0, over: underPointer) >= Contrast.aaNormalText
-            } ?? foreground
+        // The tile of the part itself: the foreground at 10 %, 6 %, 3 %, so that a mid-gray background keeps its text.
+        func ownTiles(_ amounts: [Double]) -> [RGBA] { amounts.map { foreground.withAlpha($0) } }
+        // The state backgrounds (pointer, selection) and the foreground drawn on each are chosen together, by one
+        // function: the token of the theme when some foreground holds on it, else a tile derived for the part.
+        let themeHover = defined.contains(.hoverBG) && !part.alwaysOwnHover ? [resolved[.hoverBG]] : []
+        let hoverState = Self.resolveState(
+            options: (themeHover + ownTiles([0.10, 0.06, 0.03])).flatMap { tile in
+                [part.text, foreground].map { (tile: tile, foreground: $0) }
+            }, minimum: Contrast.aaNormalText, on: background, fallback: foreground)
+        let hover = hoverState.tile
+        let text = hoverState.foreground
         // The muted color must read on the bar (3 : 1); the tile under the pointer is only a faint tint.
         let muted =
             [part.muted, faded(0.7), faded(0.85)].first {
                 ratio($0) >= part.mutedMinimum
             } ?? foreground
         let accent = resolved[.accent]
-        let tile = part.selectedTile.composited(over: background)
-        let selectionHolds = ratio(part.selectedText, over: tile) >= part.selectedMinimum
-        let ownSelection = part.alwaysOwnHover || !selectionHolds
+        let themeSelection = part.alwaysOwnHover ? [] : [(tile: part.selectedTile, foreground: part.selectedText)]
+        let selectionState = Self.resolveState(
+            options: themeSelection + ownTiles([0.12, 0.06, 0.03]).map { (tile: $0, foreground: foreground) },
+            minimum: part.selectedMinimum, on: background, fallback: foreground)
         let fill = [accent, foreground].first { ratio($0) >= Contrast.aaLargeText } ?? foreground
         let fillBase = fill.composited(over: background)
         let labels = [RGBA.white, RGBA.black]
@@ -224,8 +242,7 @@ extension ThemePalette {
             faint: ratio(resolved[.syntaxMarker]) >= Contrast.aaLargeText ? resolved[.syntaxMarker] : muted,
             border: visible(resolved[.border]), hairline: visible(hairlineOriginal),
             accent: ratio(accent) >= Contrast.aaLargeText ? accent : foreground, accentFill: fill, onAccentFill: onFill,
-            accentText: ownSelection ? foreground : part.selectedText,
-            selection: ownSelection ? foreground.withAlpha(0.12) : part.selectedTile, danger: danger,
+            accentText: selectionState.foreground, selection: selectionState.tile, danger: danger,
             dangerText: dangerText, success: status.success, warning: status.warning)
     }
 

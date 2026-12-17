@@ -604,6 +604,51 @@ import ThemeKit
         }
     }
 
+    /// The state backgrounds (the pointer, the selection) of every part, with the foreground drawn on them, against
+    /// hostile global tokens: one that blends with the foreground of a part and contrasts with the background of
+    /// another. When no foreground holds on the tile of the theme, a tile derived for the part is used.
+    @Test(arguments: [
+        (Appearance.light, "#000000", "#FFFFFF", "#FFFFFF"), (Appearance.light, "#FFFFFF", "#000000", "#FFFFFF"),
+        (Appearance.dark, "#FFFFFF", "#000000", "#000000"), (Appearance.dark, "#000000", "#FFFFFF", "#000000"),
+        (Appearance.light, "#808080", "#FFFFFF", "#808080"), (Appearance.light, "#808080", "#000000", "#808080"),
+    ])
+    func everyStateBackgroundOfEveryPartKeepsItsForegroundReadable(
+        appearance: Appearance, background: String, foreground: String, state: String
+    ) throws {
+        for (area, tokens) in Self.coloredAreas {
+            let hostile =
+                tokens + ", \"hover\": {\"bg\": \"\(state)\"}"
+                + ", \"tree\": {\"selection\": {\"bg\": \"\(state)\", \"fg\": \"\(state)\"}}"
+            let theme = try coloredTheme(hostile, background: background, foreground: foreground, appearance)
+            let base = palette(theme, appearance)
+            let found = try #require(base.foregrounds(for: area), "\(area)")
+            let name = "\(appearance) \(area) bg \(background) fg \(foreground) state \(state)"
+            expectReadable(found, name)
+            // The foreground of the pointer and of the selection holds on its tile, as it is drawn on the part.
+            let pointer = found.hover.composited(over: found.background)
+            #expect(Self.drawnRatio(found.text, pointer) >= 4.5, "text on the pointer tile \(name)")
+            let selected = found.selection.composited(over: found.background)
+            #expect(Self.drawnRatio(found.accentText, selected) >= 3, "selected \(name)")
+            // The palette gives the views the same state colors.
+            let scoped = base.scoped(to: area)
+            #expect(scoped.hover == found.hover.color && scoped.accentSoft == found.selection.color, "\(name)")
+        }
+    }
+
+    /// One function chooses every state background with its foreground: no option holds, no tile is used.
+    @Test func aStateBackgroundNoForegroundHoldsOnIsDropped() {
+        let black = RGBA(red: 0, green: 0, blue: 0)
+        let white = RGBA(red: 1, green: 1, blue: 1)
+        let chosen = ThemePalette.resolveState(
+            options: [(tile: white, foreground: white)], minimum: 4.5, on: black, fallback: white)
+        #expect(chosen.tile.alpha == 0)
+        #expect(chosen.foreground == white)
+        let kept = ThemePalette.resolveState(
+            options: [(tile: white, foreground: white), (tile: white.withAlpha(0.1), foreground: white)], minimum: 4.5,
+            on: black, fallback: white)
+        #expect(kept.tile.alpha == 0.1)
+    }
+
     /// What the card of the external changes drew before: the text of the panel (white) on "removed" at 50 % over the
     /// panel. On the hostile theme it did not read: the test of the kinds above would fail for it.
     @Test func theHandMadeMixOfTheCardDidNotRead() throws {
