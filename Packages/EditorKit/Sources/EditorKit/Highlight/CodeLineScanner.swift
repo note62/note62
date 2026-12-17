@@ -222,7 +222,8 @@ struct CodeLineRun {
     private mutating func scanString(opening: Int, quote: UInt16, triple: Bool, from start: Int) {
         var j = start
         var piece = opening
-        let escapes = !rules.noEscapeQuotes.contains(quote)
+        // Kotlin raw strings (`"""`) take no escapes.
+        let escapes = !rules.noEscapeQuotes.contains(quote) && !(triple && language == .kotlin)
         let splitsVariables = language == .shell && quote == 0x22
         while j < hi {
             let ch = units[j]
@@ -420,7 +421,8 @@ struct CodeLineRun {
         // BigInt `n` suffix.
         if language == .javascript, at(j) == 0x6E { j += 1 }
         if rules.numberSuffix {
-            while isIdent(at(j)) || at(j) == 0x25 { j += 1 }
+            while isIdent(at(j)) { j += 1 }
+            if language == .css, at(j) == 0x25 { j += 1 }
         }
         if isIdent(at(j)) {
             // A word like `2fa` or `3d`: not a number, skip it whole.

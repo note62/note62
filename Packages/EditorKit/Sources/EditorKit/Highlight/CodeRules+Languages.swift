@@ -79,7 +79,7 @@ extension CodeRules {
         caseInsensitive: true, dashComment: true)
 
     static let html = CodeRules(
-        keywords: [], quotes: units("\"'"), multilineQuotes: [], tripleQuotes: false,
+        keywords: [], quotes: units("\"'"), multilineQuotes: units("\"'"), tripleQuotes: false,
         noEscapeQuotes: units("\"'"), slashComment: false, blockComment: false, hashComment: false,
         operators: [], hyphenIdent: true)
 

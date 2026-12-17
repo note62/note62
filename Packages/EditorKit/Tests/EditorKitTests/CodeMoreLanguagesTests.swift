@@ -186,4 +186,20 @@ import Testing
         #expect(result.tokens == ["operator:=", "string:\"open"])
         #expect(result.state == .none)
     }
+
+    @Test func aKotlinRawStringTakesNoEscapesAndAPercentIsNotPartOfANumber() {
+        let raw = scan("val p = \"\"\"C:\\\"\"\" + 1\n", .kotlin)
+        #expect(raw.tokens == ["keyword:val", "operator:=", "string:\"\"\"C:\\\"\"\"", "operator:+", "number:1"])
+        #expect(raw.state == .none)
+        #expect(described("return 5%count;", .clang) == ["keyword:return", "number:5", "operator:%"])
+    }
+
+    @Test func anHtmlAttributeValueGoesOverLines() {
+        let result = scan("<div title=\"first\n<b>second\">text</div>\n", .html)
+        #expect(
+            result.tokens == [
+                "keyword:div", "operator:title", "string:\"first", "string:<b>second\"", "keyword:div",
+            ])
+        #expect(result.state == .none)
+    }
 }
