@@ -379,8 +379,7 @@ extension MainWindowView {
             PaletteCommand(id: "newNote", title: String(localized: "New Note"), shortcut: "⌘N") {
                 newItem = session.newItemModel(.note)
             },
-            insertBadgeCommand,
-            alignTableCommand,
+            insertBadgeCommand, alignTableCommand,
             newDiagramCommand(.mermaid),
             newDiagramCommand(.plantuml),
             PaletteCommand(id: "newWindow", title: String(localized: "New Window"), shortcut: "⇧⌘N") {
