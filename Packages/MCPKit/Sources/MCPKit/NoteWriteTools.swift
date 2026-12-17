@@ -31,6 +31,10 @@ public func noteWriteTools(_ configuration: NoteWriteConfiguration, actor: Write
         moveNoteTool(writer),
         deleteNoteTool(writer),
         deleteFileTool(writer),
+        archiveNoteTool(writer),
+        listTrashTool(writer),
+        restoreFromTrashTool(writer),
+        emptyTrashTool(writer),
     ]
 }
 
@@ -435,7 +439,9 @@ extension NoteWriter {
         return result
     }
 
-    func move(from: String, to: String, updateLinks: Bool) async throws -> WriteDone {
+    func move(
+        from: String, to: String, updateLinks: Bool, tool: String = "move_note"
+    ) async throws -> WriteDone {
         try policy.existing(from)
         try policy.allowed(to)
         if from == to { throw ToolError("'from' and 'to' are the same.") }
@@ -464,7 +470,7 @@ extension NoteWriter {
         }
         if actor.proposalsOnly {
             return try await propose(
-                tool: "move_note", path: from, destination: to, old: "", new: "", summary: summary, showsDiff: false)
+                tool: tool, path: from, destination: to, old: "", new: "", summary: summary, showsDiff: false)
         }
         // The notes that are rewritten go to the history first (their old text), then everything happens in one step.
         var versions: [String] = []

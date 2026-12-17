@@ -8,6 +8,16 @@ import VaultKit
 /// Nothing in here is shared with another vault (docs/13, "Více vaultů"): a request of one vault can neither see
 /// nor change what belongs to another, and a vault that fails to index leaves the others running.
 final class VaultService: Sendable {
+    /// What the MCP server tells an agent when it connects (the write tools for a token that may write).
+    static let serverInstructions = """
+        Access to a Note62 vault of Markdown notes. Use search_notes to find notes, read_note to read one \
+        (long notes come in parts), list_notes to browse folders, get_backlinks for links between notes and \
+        list_tasks for the tasks. Locked notes cannot be read. A token with the write permission can also \
+        create_note, append_to_note, edit_note, add_task, update_task, move_note, archive_note, delete_note and \
+        delete_file (to the trash, not for good), list_trash, restore_from_trash and empty_trash (for good, only \
+        when the owner asks); to get rid of a note prefer archive_note to deleting it. Every change is kept in the \
+        version history and logged.
+        """
     let name: String
     let vault: Vault
     let index: VaultIndex
@@ -112,13 +122,7 @@ final class VaultService: Sendable {
                     actor: WriteActor(name: token.name, proposalsOnly: token.writeMode == .proposals))
             },
             info: MCPServerInfo(name: "note62d", title: "Note62", version: NoteServer.version),
-            instructions: """
-                Access to a Note62 vault of Markdown notes. Use search_notes to find notes, read_note to read one \
-                (long notes come in parts), list_notes to browse folders, get_backlinks for links between notes and \
-                list_tasks for the tasks. Locked notes cannot be read. A token with the write permission can also \
-                create_note, append_to_note, edit_note, add_task, update_task, move_note, delete_note and delete_file \
-                (to the trash, not for good); every change is kept in the version history and logged.
-                """,
+            instructions: Self.serverInstructions,
             log: log)
         calendar = CalendarEndpoint(
             feeds: server.feeds.filter { $0.vault == name || ($0.vault == nil && server.vaults.count == 1) },
