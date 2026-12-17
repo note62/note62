@@ -232,6 +232,17 @@ private func dashLengths(_ text: String) -> [Int] {
         #expect(align("<pre> %%hidden%%\na | bb\n-- | --\nccc | d‸\n</pre>") == nil)
     }
 
+    @Test func aLazyContinuationOfAQuoteOrListIsNoTable() {
+        #expect(align("> quote\na | bb\n-- | --\nccc | d‸") == nil)
+        #expect(align("- list\na | bb\n-- | --\nccc | d‸") == nil)
+        // the header under a blank line is still found
+        #expect(align("> quote\n\n| `a|b` | c |\n| --- | --- |\n| xxx | d‸ |") != nil)
+    }
+
+    @Test func aFenceInsideAnHTMLBlockDoesNotHideALaterOne() {
+        #expect(align("<pre>\n```\n</pre>\n\n<pre>\n```\na | bb\n-- | --\nccc | d‸\n</pre>") == nil)
+    }
+
     @Test func aLongRunOfBackslashesIsScannedInOnePass() {
         let run = String(repeating: "\\", count: 20_000)
         #expect(align("| a | b |\n| - | - |\n| \(run) x | y‸ |") != nil)
