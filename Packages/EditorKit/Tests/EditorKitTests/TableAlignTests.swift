@@ -75,7 +75,7 @@ private func dashLengths(_ text: String) -> [Int] {
     }
 
     @Test func rowsWithoutOuterPipesGetThem() {
-        #expect(align("a | bb‸\n- | -\nccc | d") == "| a   | bb‸ |\n| -   | -  |\n| ccc | d  |")
+        #expect(align("a | bb‸\n--|--\nccc | d") == "| a   | bb‸ |\n| --  | -- |\n| ccc | d  |")
     }
 
     @Test func keepsTheIndentOfTheTable() {
@@ -151,6 +151,39 @@ private func dashLengths(_ text: String) -> [Int] {
     ])
     func noTable(marked: String) {
         #expect(align(marked) == nil)
+    }
+
+    @Test func aPipeInACodeSpanIsNoBoundary() {
+        #expect(
+            align("| a | b |\n| - | - |\n| `x|y` | z‸ |")
+                == "| a     | b |\n| -     | - |\n| `x|y` | z‸ |")
+        #expect(align("| a | b |\n| - | - |\n| ``x`|y`` | z‸ |")?.contains("| ``x`|y`` | z") == true)
+        // a backtick without its pair is a plain character
+        #expect(align("| a | b |\n| - | - |\n| `x | y‸ |")?.contains("| `x | y‸ |") == true)
+    }
+
+    @Test func aTableEndsAtAHeadingOrAListItem() {
+        #expect(
+            align("| a | bb |\n| - | - |\n| c | d‸ |\n# Section | Other")
+                == "| a | bb |\n| - | -  |\n| c | d‸  |\n# Section | Other")
+        #expect(align("| a | bb |\n| - | - |\n| c | d‸ |\n- x | y")?.hasSuffix("\n- x | y") == true)
+        #expect(align("# Section | Other‸\n| a | b |\n| - | - |") == nil)
+    }
+
+    @Test func frontmatterIsNotATable() {
+        #expect(align("---\nsample: |\n  a | b\n  - | -‸\n  cc | d\n---\nbody") == nil)
+        #expect(align("---\ntitle: x\n---\n| a | bb |\n| - | - |\n| c | d‸ |")?.hasSuffix("| c | d‸  |") == true)
+        // a line of dashes later in the note is no frontmatter
+        #expect(align("text\n---\n| a | bb |\n| - | - |\n| c | d‸ |")?.hasSuffix("| c | d‸  |") == true)
+    }
+
+    @Test func aMultilineRowIsLeftAlone() {
+        #expect(align("| a | b |\n| - | - |\n| first | x |\\\n| second | y‸ |") == nil)
+    }
+
+    @Test func theEmptyLineAfterTheTableIsNoTable() {
+        #expect(align("| a | bb |\n| - | - |\n‸") == nil)
+        #expect(align("| a | bb |\n| - | - |‸\n") != nil)
     }
 
     @Test func aTableAfterAFenceIsStillOne() {

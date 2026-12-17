@@ -38,6 +38,7 @@ public enum TableAlign {
         var end: Int
         var inFence = false
         var isCandidate = false
+        var continuesRow = false
     }
 
     private static let space: unichar = 0x20
@@ -49,6 +50,7 @@ public enum TableAlign {
         var lines: [Line] = []
         var start = 0
         var fence: (marker: unichar, count: Int)?
+        var inFrontmatter = false
         let length = text.length
         while start <= length {
             var end = start
@@ -60,7 +62,11 @@ public enum TableAlign {
             }
             var line = Line(start: start, contentEnd: end, end: next)
             let range = NSRange(location: start, length: end - start)
-            if let open = fence {
+            if inFrontmatter || (start == 0 && isFrontmatterBoundary(text, range, closing: false)) {
+                // The metadata of the note (YAML) is no Markdown; an unclosed one lasts to the end, as in the parser.
+                line.inFence = true
+                inFrontmatter = start == 0 || !isFrontmatterBoundary(text, range, closing: true)
+            } else if let open = fence {
                 line.inFence = true
                 if closesFence(text, range, open) { fence = nil }
             } else if let opened = opensFence(text, range) {
@@ -68,11 +74,28 @@ public enum TableAlign {
                 fence = opened
             }
             line.isCandidate = !line.inFence && isCandidateLine(text, range)
+            line.continuesRow = line.isCandidate && continuesRow(text, range)
             lines.append(line)
-            if next >= length { break }
+            if next >= length {
+                // A text that ends with a line break has an empty line behind it, where the caret can be.
+                if next > end { lines.append(Line(start: length, contentEnd: length, end: length)) }
+                break
+            }
             start = next
         }
         return lines
+    }
+
+    /// `---` (opening), or `---` / `...` (closing), with only spaces after it; a BOM before the first one is allowed.
+    private static func isFrontmatterBoundary(_ text: NSString, _ range: NSRange, closing: Bool) -> Bool {
+        var at = range.location
+        let end = range.location + range.length
+        if !closing, at < end, text.character(at: at) == 0xFEFF { at += 1 }
+        guard at + 3 <= end else { return false }
+        let head = text.character(at: at)
+        guard head == 0x2D || (closing && head == 0x2E) else { return false }
+        guard text.character(at: at + 1) == head, text.character(at: at + 2) == head else { return false }
+        return (at + 3..<end).allSatisfy { text.character(at: $0) == space }
     }
 
     private static func indent(_ text: NSString, _ range: NSRange) -> Int {
@@ -112,24 +135,70 @@ public enum TableAlign {
         return true
     }
 
-    /// A line that can be a row of a table: indented by at most three spaces, not a quote, with a pipe.
+    /// A line that can be a row of a table: indented by at most three spaces, with a pipe, and not the start of
+    /// another block (a quote, a heading, a list item), which would end the table.
     private static func isCandidateLine(_ text: NSString, _ range: NSRange) -> Bool {
         let lead = indent(text, range)
         guard lead < range.length else { return false }
         let first = text.character(at: range.location + lead)
         guard lead <= 3, first != 0x3E, first != tab else { return false }
+        guard !startsBlock(text, range, at: range.location + lead) else { return false }
         return !pipes(in: text, range, from: range.location + lead).isEmpty
     }
 
-    /// Offsets of the `|` that are no part of `\|`.
+    /// A heading (`#` to `######` and a space) or a list item (`-`, `*`, `+` or `1.` and a space).
+    private static func startsBlock(_ text: NSString, _ range: NSRange, at start: Int) -> Bool {
+        let end = range.location + range.length
+        func unit(_ index: Int) -> unichar? { index < end ? text.character(at: index) : nil }
+        func isGap(_ value: unichar?) -> Bool { value == nil || value == space || value == tab }
+        var i = start
+        while unit(i) == 0x23 { i += 1 }
+        if i > start { return i - start <= 6 && isGap(unit(i)) }
+        if let head = unit(start), head == 0x2D || head == 0x2A || head == 0x2B { return isGap(unit(start + 1)) }
+        while let digit = unit(i), (0x30...0x39).contains(digit) { i += 1 }
+        if i > start, i - start <= 9, let mark = unit(i), mark == 0x2E || mark == 0x29 { return isGap(unit(i + 1)) }
+        return false
+    }
+
+    /// Whether the row goes on in the next line: the last character is a backslash (a multiline table row).
+    private static func continuesRow(_ text: NSString, _ range: NSRange) -> Bool {
+        var end = range.location + range.length
+        while end > range.location, isBlank(text.character(at: end - 1)) { end -= 1 }
+        return end > range.location && text.character(at: end - 1) == backslash
+    }
+
+    /// Offsets of the `|` that separate cells: not `\|` and not inside a code span (a run of backticks up to
+    /// the next run of the same length), as the preview reads a row.
     private static func pipes(in text: NSString, _ range: NSRange, from: Int) -> [Int] {
         var result: [Int] = []
         var i = from
         let end = range.location + range.length
+        func run(at index: Int) -> Int {
+            var count = 0
+            while index + count < end, text.character(at: index + count) == 0x60 { count += 1 }
+            return count
+        }
         while i < end {
             let unit = text.character(at: i)
             if unit == backslash {
                 i += 2
+            } else if unit == 0x60 {
+                let opening = run(at: i)
+                var scan = i + opening
+                var closing: Int?
+                while scan < end {
+                    if text.character(at: scan) == 0x60 {
+                        let length = run(at: scan)
+                        if length == opening {
+                            closing = scan + length
+                            break
+                        }
+                        scan += length
+                    } else {
+                        scan += 1
+                    }
+                }
+                i = closing ?? i + opening
             } else {
                 if unit == pipe { result.append(i) }
                 i += 1
@@ -229,8 +298,11 @@ public enum TableAlign {
             guard let sides = alignments(of: marks), cells(of: lines[delimiter - 1], in: text).count == marks.count
             else { continue }
             // The first delimiter row makes the header; the caret has to be in the table, not above its header.
-            return caret >= delimiter - 1
-                ? Table(first: delimiter - 1, last: bottom, delimiter: delimiter, sides: sides) : nil
+            // A multiline row (a backslash at the end of a line joins it with the next one) is left alone.
+            guard caret >= delimiter - 1, !lines[(delimiter - 1)...bottom].contains(where: \.continuesRow) else {
+                return nil
+            }
+            return Table(first: delimiter - 1, last: bottom, delimiter: delimiter, sides: sides)
         }
         return nil
     }

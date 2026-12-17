@@ -170,10 +170,10 @@ MultiMarkdown rozšíření nad GFM tabulkou:
   - Doplňuje jen mezery. Pomlčky a dvojtečky v buňkách oddělovacího řádku zůstanou, jak jsou, takže se **nezmění poměr jejich délek** (doporučené šířky, viz výše) a stejně dlouhé buňky zůstanou stejně dlouhé. Oddělovač se proto doplní mezerami za pomlčky (u `---:` před ně, u `:---:` na obě strany), ne dalšími pomlčkami.
   - Text buňky se zarovná podle dvojteček oddělovače (vlevo, vpravo, na střed; bez dvojteček vlevo), včetně záhlaví. Řádky bez okrajových `|` je dostanou.
   - Šířka znaků se počítá ve sloupcích neproporcionálního písma: běžné znaky i s diakritikou (i rozloženou na základní znak a kombinující) jedna, široké znaky (CJK, hangul) a emoji (včetně vlajek, rodin a emoji s `U+FE0F`) dvě, kombinující a neviditelné znaky nula. V proporcionálním písmu jde o přiblížení.
-  - `\|` buňku nedělí. Svislítko v kódu bez zpětného lomítka ji dělí (stejně jako v parseru), v kódu ho tedy zapiš jako `\|`.
+  - `\|` buňku nedělí a svislítko uvnitř kódu (`` `a|b` ``, úsek mezi stejně dlouhými řadami zpětných apostrofů) taky ne, jako v náhledu; kód uvnitř buňky se tedy nikdy nerozdělí ani nedoplní mezerami. Zpětný apostrof bez dvojice je obyčejný znak.
   - Colspan (`||`) zůstane bez mezer a buňka před ním se doplní na šířku všech sloupců, které spojuje; je-li text delší, poslední z nich se rozšíří.
   - Řádek s chybějícími buňkami je nedoplňuje (prázdná buňka na konci by se stala colspanem), řádek s přebývajícími buňkami je zachová všechny.
-  - Tabulka v ohrazeném bloku kódu, v citaci nebo odsazená o čtyři a víc mezer se nezarovnává; stejně tak už zarovnaná tabulka (příkaz nic nezmění).
+  - Tabulka v ohrazeném bloku kódu, ve frontmatteru, v citaci nebo odsazená o čtyři a víc mezer se nezarovnává; stejně tak už zarovnaná tabulka (příkaz nic nezmění). Tabulku ukončí nadpis nebo položka seznamu hned za posledním řádkem a zůstanou, jak jsou. Tabulka s víceřádkovým řádkem (řádek končící zpětným lomítkem) se nezarovnává vůbec.
 
 ## Další prvky
 
