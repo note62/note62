@@ -152,6 +152,44 @@ import VaultKit
         #expect(second.provider.requests.isEmpty)
     }
 
+    @Test func aConversationOfAnAgentThatCannotBeUsedAnymoreIsNotRestored() async throws {
+        let first = try await base.setup([[.text("Answer.")]])
+        defer { base.finish(first) }
+        #expect(await base.ask(first, "Question"))
+        first.panel.shutdown()
+
+        let second = try await base.setup([[.text("y")]], history: first.history, folder: first.folder)
+        defer {
+            second.panel.shutdown()
+            second.session.stop()
+        }
+        // Its provider has no key here, another one is set up.
+        await second.settings.removeKey()
+        #expect(await second.settings.saveKey("sk-other", for: .openAI))
+        #expect(await second.panel.restoreLastUsed())
+        #expect(second.panel.entries.isEmpty)
+        #expect(second.panel.provider == .openAI)
+        #expect(second.panel.availability == .ready)
+    }
+
+    @Test func deletingTheHistoryKeepsTheLastAgent() async throws {
+        let first = try await base.setup([[.text("x")]])
+        defer { base.finish(first) }
+        #expect(await first.settings.saveKey("sk-other", for: .openAI))
+        first.panel.selectProvider(.openAI)
+        first.panel.deleteAllConversations()
+        first.panel.shutdown()
+
+        let second = try await base.setup([[.text("y")]], history: first.history, folder: first.folder)
+        defer {
+            second.panel.shutdown()
+            second.session.stop()
+        }
+        #expect(await second.settings.saveKey("sk-other", for: .openAI))
+        #expect(await second.panel.restoreLastUsed())
+        #expect(second.panel.provider == .openAI)
+    }
+
     @Test func theNoteOfLastUsedHoldsNoText() async throws {
         let setup = try await base.setup([[.text("Secret answer.")]])
         defer { base.finish(setup) }

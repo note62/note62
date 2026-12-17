@@ -42,9 +42,9 @@ extension AgentPanelModel {
         chooseAgent(last?.agent)
         guard let id = last?.conversation else { return true }
         switch openConversation(id) {
-        case .opened where recipientGone || viewingOnly:
-            // The agent of that conversation is gone or the folders changed since: the panel starts empty with an agent
-            // that can be used, and the conversation stays in the history.
+        case .opened where recipientGone || viewingOnly || !isUsable(backend, provider: provider):
+            // The agent of that conversation is gone, switched off or without a key, or the folders changed since: the
+            // panel starts empty with an agent that can be used, and the conversation stays in the history.
             resetConversation(notice: nil)
             chooseAgent(last?.agent)
         case .opened:
