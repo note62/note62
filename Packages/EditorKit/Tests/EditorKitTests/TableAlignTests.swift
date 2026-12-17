@@ -185,7 +185,7 @@ private func dashLengths(_ text: String) -> [Int] {
             align("[Left | Right][id]\n| a | bb |\n| - | - |\n| c | d‸ |")?.hasPrefix("[Left | Right][id]\n| a | bb |")
                 == true)
         // a header that only starts with a bracket is a row
-        #expect(align("[a] | [b]\n- | -\n1 | 2‸") == nil)
+        #expect(align("[a] | [bbb]\n- | -\n1 | 2‸")?.hasPrefix("| [a] | [bbb] |") == true)
         #expect(align("[a] | [bbb]\n--|--\n1 | 2‸")?.hasPrefix("| [a] | [bbb] |") == true)
     }
 
@@ -195,6 +195,23 @@ private func dashLengths(_ text: String) -> [Int] {
         #expect(align("$$ x $$\n| a | bb |\n| - | - |\n| c | d‸ |")?.hasSuffix("| c | d‸  |") == true)
         // a `$$` that is never closed hides nothing
         #expect(align("$$ stray\n| a | bb |\n| - | - |\n| c | d‸ |")?.hasSuffix("| c | d‸  |") == true)
+    }
+
+    @Test func aSingleDashDelimiterWithoutOuterPipesIsATable() {
+        #expect(align("a | bb‸\n- | -\nccc | d") == "| a   | bb‸ |\n| -   | -  |\n| ccc | d  |")
+    }
+
+    @Test func rawHTMLBlocksAreNoTable() {
+        #expect(align("<pre>\na | bb\n-- | --\nccc | d‸\n</pre>") == nil)
+        #expect(align("<div>\na | bb\n-- | --\nccc | d‸\n</div>") == nil)
+        #expect(align("<!--\na | bb\n-- | --\nccc | d‸\n-->") == nil)
+        // after the block the table is a table again
+        #expect(align("<pre>x</pre>\n| a | bb |\n| - | - |\n| c | d‸ |")?.hasSuffix("| c | d‸  |") == true)
+        #expect(align("<div>x</div>\n\n| a | bb |\n| - | - |\n| c | d‸ |")?.hasSuffix("| c | d‸  |") == true)
+    }
+
+    @Test func anUnmatchedMathOpenerKeepsTheFences() {
+        #expect(align("$$ stray\n\n```\n| a | bb |\n| - | - |\n| ccc | d‸ |\n```") == nil)
     }
 
     @Test func aMultilineRowIsLeftAlone() {
