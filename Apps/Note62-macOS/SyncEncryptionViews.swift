@@ -14,21 +14,32 @@ struct SyncEncryptionSection: View {
     @State private var sheet: PasswordSheet.Mode?
     @State private var confirmsRenewal = false
     @State private var confirmsRemoval = false
+    /// Kept here, not made in the sheet's content: the parent is drawn again whenever the service changes, and a model
+    /// made then would lose the recovery key, the progress and the final notes.
+    @State private var conversionModel: SyncConversionModel?
     @Environment(\.chrome) private var chrome
 
     var body: some View {
         Section {
+            if let notice = service.interruptedConversion { interruptedNotice(notice) }
             if service.isEncrypted {
                 encrypted
             } else {
                 Toggle("Encrypt the data on the server", isOn: $model.encryptServer)
                     .disabled(service.isEnabled)
                 if service.isEnabled {
-                    Text("To encrypt, turn the synchronization off first and use an empty server.")
+                    Text("To encrypt a new setup, turn the synchronization off first and use an empty server.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
                 if model.encryptServer && !service.isEnabled { newPasswordFields }
+                if service.isEnabled {
+                    Button("Encrypt the Existing Vault…") {
+                        conversionModel = SyncConversionModel(service: service, direction: .encrypt)
+                    }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                    .disabled(service.isConverting)
+                }
             }
             if model.encryptionStep == .needsNewVault { newVaultPrompt }
             if service.failure?.kind == .serverNotEncrypted { serverNotEncryptedNotice }
@@ -37,6 +48,14 @@ struct SyncEncryptionSection: View {
             Text("Encryption")
         } footer: {
             footer
+        }
+        .sheet(isPresented: Binding(get: { conversionModel != nil }, set: { if !$0 { conversionModel = nil } })) {
+            if let conversionModel {
+                SyncConversionSheet(model: conversionModel) {
+                    self.conversionModel = nil
+                    Task { await model.load() }
+                }
+            }
         }
         .sheet(item: $sheet) { mode in
             PasswordSheet(model: model, mode: mode) {
@@ -93,6 +112,24 @@ struct SyncEncryptionSection: View {
             set: { _ in })
     }
 
+    /// The app ended while a conversion was writing to its new place: the account was not switched, but something may be
+    /// left at the new place, and it is not known what (it is not removed without knowing).
+    @ViewBuilder private func interruptedNotice(_ notice: InterruptedConversion) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(
+                    // swiftlint:disable:next line_length
+                    "A conversion to a new place was interrupted when the app ended. This Mac still uses the old place, which was not changed. Something may be left at the new place: delete it there before you try again."
+                )
+                Text(verbatim: notice.address).font(.caption.monospaced()).textSelection(.enabled)
+                Button("Dismiss") { service.dismissInterruptedConversion() }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+            }
+        } icon: {
+            AppIconView(.alert).foregroundStyle(.orange)
+        }
+    }
+
     @ViewBuilder private var encrypted: some View {
         Label("The data on the server are encrypted.", icon: .lock)
         if service.account.recoveryKeyPending {
@@ -121,6 +158,11 @@ struct SyncEncryptionSection: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
+        Button("Turn Off Encryption…") {
+            conversionModel = SyncConversionModel(service: service, direction: .decrypt)
+        }
+        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+        .disabled(service.isConverting)
         SyncKeySharingRow(model: model)
     }
 
@@ -209,13 +251,13 @@ struct SyncEncryptionSection: View {
                 )
                 Text(
                     // swiftlint:disable:next line_length
-                    "Encryption cannot be turned off for this account. To stop, remove the credentials and set the synchronization up again."
+                    "Encryption is turned off by converting the vault to a new empty place. The old encrypted data stay where they are, unchanged."
                 )
             }
         } else {
             Text(
                 // swiftlint:disable:next line_length
-                "Names and contents are encrypted on this Mac before they are sent, so the server cannot read them. It works only on an empty server and cannot be turned off later. Update Note62 on all your devices first, and set it up from one device only. Use at least 12 characters, for example a sentence of several words."
+                "Names and contents are encrypted on this Mac before they are sent, so the server cannot read them. A new vault is set up on an empty server. A vault that is already on a server is converted to a new empty place (Encrypt the Existing Vault…); the old data stay where they are, unchanged. Update Note62 on all your devices first, and set it up from one device only. Use at least 12 characters, for example a sentence of several words."
             )
         }
     }
@@ -290,19 +332,7 @@ private struct RecoveryKeySheet: View {
             Text("Your recovery key").font(.headline)
             Text("Write these 24 words down in this order and keep them safe. They are not shown again.")
                 .fixedSize(horizontal: false, vertical: true)
-            if case .recoveryKey(let key) = model.encryptionStep {
-                LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 6
-                ) {
-                    ForEach(Array(key.words.enumerated()), id: \.offset) { index, word in
-                        Text(verbatim: "\(index + 1). \(word)").font(.body.monospaced()).textSelection(.enabled)
-                    }
-                }
-                .padding(10)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                Button("Copy") { Self.copy(key.phrase) }
-                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-            }
+            if case .recoveryKey(let key) = model.encryptionStep { RecoveryKeyWordsView(key: key) }
             Text("Without the password and this key, the encrypted data on the server are lost.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -319,6 +349,28 @@ private struct RecoveryKeySheet: View {
         .padding(20)
         .frame(width: 460)
         .interactiveDismissDisabled()
+    }
+}
+
+/// The 24 words of a recovery key with a button that copies them (the clipboard is emptied after two minutes).
+struct RecoveryKeyWordsView: View {
+    let key: RecoveryKey
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 6
+            ) {
+                ForEach(Array(key.words.enumerated()), id: \.offset) { index, word in
+                    Text(verbatim: "\(index + 1). \(word)").font(.body.monospaced()).textSelection(.enabled)
+                }
+            }
+            .padding(10)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+            Button("Copy") { Self.copy(key.phrase) }
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+        }
     }
 
     /// The pasteboard is emptied after two minutes (when nothing else was copied meanwhile).

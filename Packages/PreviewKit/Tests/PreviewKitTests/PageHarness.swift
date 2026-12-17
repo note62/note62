@@ -12,6 +12,10 @@ import UIKit
 
 /// A preview controller with a throw-away vault and a recording delegate, for tests that run the real page in
 /// a `WKWebView` (macOS and iOS Simulator).
+///
+/// Limitation (macOS): the window is transparent and outside every display, which WebKit treats as a hidden page
+/// (`document.visibilityState == 'hidden'`), so `requestAnimationFrame` does not fire. Layout, scrolling and timers
+/// work. Tests must not wait for animation frames.
 @MainActor
 final class PageHarness: PreviewControllerDelegate {
     let controller: PreviewController
@@ -27,6 +31,8 @@ final class PageHarness: PreviewControllerDelegate {
     }
     var toggledInNotes: [ViewToggle] = []
     var edited: [Int] = []
+    var editedAt: [PreviewEditPoint] = []
+    var editedLines: [ClosedRange<Int>] = []
     var openedViewBlocks: [String] = []
     var opened: [(path: String?, target: String)] = []
     var openedAtLine: [(path: String, line: Int)] = []
@@ -56,11 +62,8 @@ final class PageHarness: PreviewControllerDelegate {
         controller.delegate = self
         // layout and scrolling need a view with a size, in a window
         #if os(macOS)
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered,
-            defer: false)
-        window.contentView = controller.webView
-        window.orderFrontRegardless()
+        // outside every display: a test never shows a window to the person who runs it
+        let window = OffscreenWindow.make(containing: controller.webView, size: CGSize(width: 900, height: 700))
         self.window = window
         #else
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 420, height: 800))
@@ -75,10 +78,17 @@ final class PageHarness: PreviewControllerDelegate {
     static func make() async throws -> PageHarness {
         let harness = try PageHarness()
         await harness.controller.waitUntilReady()
+        #if os(macOS)
+        #expect(OffscreenWindow.visibleWindows().isEmpty, "a test window can be seen on a display (issue #659)")
+        #endif
         return harness
     }
 
     func cleanup() {
+        #if os(macOS)
+        // catches a window shown during the test
+        #expect(OffscreenWindow.visibleWindows().isEmpty, "a test window can be seen on a display (issue #659)")
+        #endif
         try? FileManager.default.removeItem(at: container)
     }
 
@@ -97,6 +107,8 @@ final class PageHarness: PreviewControllerDelegate {
     func preview(_ preview: PreviewController, openViewBlock key: String) { openedViewBlocks.append(key) }
     func preview(_ preview: PreviewController, openURL url: URL) { urls.append(url) }
     func preview(_ preview: PreviewController, editLine line: Int) { edited.append(line) }
+    func preview(_ preview: PreviewController, editAt point: PreviewEditPoint) { editedAt.append(point) }
+    func preview(_ preview: PreviewController, editLines lines: ClosedRange<Int>) { editedLines.append(lines) }
     func preview(_ preview: PreviewController, didScrollToLine line: Double) { scrolls.append(line) }
 
     // MARK: helpers

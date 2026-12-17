@@ -8,11 +8,11 @@ import ThemeKit
 struct NewTaskButton: View {
     let session: VaultSession
     @State private var isOpen = false
+    /// The draft stays when the popover is closed without sending it.
     @State private var text = ""
-    @State private var failure: String?
+    /// A write that is still running: the popover can be closed and opened again meanwhile, so the state lives here,
+    /// not in the form, or a second Return would add the same task again.
     @State private var isSaving = false
-    @FocusState private var focused: Bool
-    @Environment(\.chrome) private var chrome
 
     var body: some View {
         Button {
@@ -23,10 +23,23 @@ struct NewTaskButton: View {
         .buttonStyle(.plain)
         .help("New Task")
         .accessibilityLabel(Text("New Task"))
-        .popover(isPresented: $isOpen, arrowEdge: .bottom) { form }
+        // The form reads its colors in its own body, so the popover sets the palette around the whole view.
+        .popover(isPresented: $isOpen, arrowEdge: .bottom) {
+            NewTaskForm(session: session, isOpen: $isOpen, text: $text, isSaving: $isSaving).solidPopover()
+        }
     }
+}
 
-    private var form: some View {
+private struct NewTaskForm: View {
+    let session: VaultSession
+    @Binding var isOpen: Bool
+    @Binding var text: String
+    @Binding var isSaving: Bool
+    @State private var failure: String?
+    @FocusState private var focused: Bool
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("Task", text: $text)
                 .textFieldStyle(.roundedBorder)

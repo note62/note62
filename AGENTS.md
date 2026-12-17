@@ -58,6 +58,7 @@ Před PR musí projít build dotčených targetů, testy dotčených balíčků 
 ## Větve a PR
 
 - Nikdy necommituj přímo do `main`. Pracuj v izolovaném git worktree na větvi z aktuálního `origin/main`.
+- Před prvním review a před každým kolem Codexu domerguj `origin/main` (merge, ne rebase) a znovu ověř build a testy. Po schválení Codexem jen při konfliktu (viz `docs/20-plan-vyvoje.md`).
 - Název větve: `feat/<číslo-issue>-<popis>`, `infra/<číslo-issue>-<popis>`, `proto/<číslo-issue>-<popis>`.
 - Malé commity s českou zprávou v oznamovacím způsobu.
 - PR: název podle issue, popis podle šablony (`.github/pull_request_template.md`): co a proč, jak ověřeno, mimo rozsah, `Closes #N`.
@@ -80,7 +81,7 @@ Vývoj řídí plugin [`agentic-dev`](https://github.com/jvaclavovic/agentic-dev
 | Časový limit lokálně | build 20 min, testy jednoho balíčku 15 min, lint 5 min |
 | CI workflow | `CI` (`.github/workflows/ci.yml`) |
 | Souběžní vývojáři | nejvýš 4 |
-| Souběžné CI běhy s macOS | nejvýš 2 (GitHub pouští nejvýš 5 souběžných macOS jobů na účet) |
+| Souběžné CI běhy s macOS | nejvýš 4 – jeden běh má jeden macOS job, GitHub Free pouští nejvýš 5 souběžných macOS jobů a jeden zůstává pro CI na `main`. PR CI se spouští samo při pushi, limit hlídá jen ruční běhy |
 | Strop velikosti PR | ~800 přidaných řádků, větší issue se rozdělí |
 | První review | nejvýš 2 kola oprav |
 | Codex | potvrzení do 5 min, výsledek do 20 min, nejvýš 3 kola s nálezy |

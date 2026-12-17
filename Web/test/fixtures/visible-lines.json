@@ -1,0 +1,198 @@
+{
+  "about": "The words of every source line that the preview shows (docs/04). Web/test/visible-lines.test.js reads them from the rendered page, Packages/EditorKit/Tests/EditorKitTests/VisibleLinesFixtureTests.swift from VisibleLine: the page and the editor have to agree on what a line shows, or a click in the page lands on the wrong word. A word is a run of letters, numbers and _. A line not listed shows no word.",
+  "documents": [
+    {
+      "name": "plain text",
+      "doc": "Hello world\nsecond line\n",
+      "words": { "0": ["Hello", "world"], "1": ["second", "line"] }
+    },
+    {
+      "name": "emphasis, strong, strikethrough, highlight",
+      "doc": "a **bold** and _em_ and ~~del~~ and ==mark== end\n",
+      "words": { "0": ["a", "bold", "and", "em", "and", "del", "and", "mark", "end"] }
+    },
+    {
+      "name": "underscores in a word and around one",
+      "doc": "snake_case _hello_ __bold__ a__b hello_x\n",
+      "words": { "0": ["snake_case", "hello", "bold", "a__b", "hello_x"] }
+    },
+    {
+      "name": "inline code, over lines too",
+      "doc": "x `_hello_` y `a\nb` z\n",
+      "words": { "0": ["x", "_hello_", "y", "a"], "1": ["b", "z"] }
+    },
+    {
+      "name": "inline code with the marks of a line after it",
+      "doc": "before `one\ntwo` two\n",
+      "words": { "0": ["before", "one"], "1": ["two", "two"] }
+    },
+    {
+      "name": "links of every kind",
+      "doc": "[text one](t.md) [ref link][r] [r] ![img alt](p.png) <http://a.example/x> end\n\n[r]: http://hello.example \"title\"\n",
+      "words": { "0": ["text", "one", "ref", "link", "r", "http", "a", "example", "x", "end"], "2": [] }
+    },
+    {
+      "name": "collapsed reference and picture reference",
+      "doc": "[hello][] ![hello][ref] hello\n\n[hello]: x\n[ref]: y\n",
+      "words": { "0": ["hello", "hello"] }
+    },
+    {
+      "name": "a link over lines",
+      "doc": "see [a link\nover lines](target.md) after\nlast\n",
+      "words": { "0": ["see", "a", "link"], "1": ["over", "lines", "after"], "2": ["last"] },
+      "editorWords": { "1": ["over", "lines", "target", "md", "after"] },
+      "editorNote": "MarkdownKit finds the elements of one line only, so a link over lines is plain text to the editor and its address is a word on the second line"
+    },
+    {
+      "name": "wikilinks and embeds",
+      "doc": "[[Page One]] [[Page Two|shown alias]] ![[pic.png]] end\n\n![[Note Embed]]\n",
+      "env": { "links": { "Page One": "Page One.md", "Page Two": "Page Two.md", "pic.png": "pic.png", "Note Embed": "Note Embed.md" }, "notes": { "Note Embed.md": "inner text\n" } },
+      "words": { "0": ["Page", "One", "shown", "alias", "end"], "2": [] }
+    },
+    {
+      "name": "footnotes",
+      "doc": "1 [^a] 1\n\n[^a]: note text 1\n",
+      "words": { "0": ["1", "1"], "2": ["note", "text", "1"] }
+    },
+    {
+      "name": "comments in a line and over lines",
+      "doc": "prefix %% hello %% hello\n%% block\ncomment %%\nafter\n",
+      "words": { "0": ["prefix", "hello"], "1": [], "2": [], "3": ["after"] }
+    },
+    {
+      "name": "a comment in the middle of a paragraph",
+      "doc": "before %% hidden\nhidden %% after\nlast\n",
+      "words": { "0": ["before"], "1": ["after"], "2": ["last"] }
+    },
+    {
+      "name": "several comments in a row",
+      "doc": "alpha %% a\nb %% beta %% c\nd\ne %% gamma\ndelta\n",
+      "words": { "0": ["alpha"], "1": ["beta"], "2": [], "3": ["gamma"], "4": ["delta"] }
+    },
+    {
+      "name": "inline and display math",
+      "doc": "inline $x+y$ text and\n\n$$\na^2\n$$\n\nend\n",
+      "words": { "0": ["inline", "text", "and"], "6": ["end"] }
+    },
+    {
+      "name": "raw HTML",
+      "doc": "text <span class=\"c\">inner</span> tail <b>bold</b>\n",
+      "words": { "0": ["text", "inner", "tail", "bold"] }
+    },
+    {
+      "name": "callouts with and without a written title",
+      "doc": "> [!note] Title here\n> body line\n\n> [!tip]\n> only body\n",
+      "words": { "0": ["Title", "here"], "1": ["body", "line"], "3": [], "4": ["only", "body"] }
+    },
+    {
+      "name": "a callout with a comment in front of its body",
+      "doc": "> [!note] Title\n> %% hidden\n> hidden %% hello\n> last\n",
+      "words": { "0": ["Title"], "2": ["hello"], "3": ["last"] }
+    },
+    {
+      "name": "tasks and block ids",
+      "doc": "- [ ] open task\n- [x] done task ^id\n",
+      "words": { "0": ["open", "task"], "1": ["done", "task"] }
+    },
+    {
+      "name": "headings",
+      "doc": "# Head one\n\nSetext two\n=====\n",
+      "words": { "0": ["Head", "one"], "2": ["Setext", "two"], "3": [] }
+    },
+    {
+      "name": "lists, ordered and nested",
+      "doc": "1. first\n2. second\n   - nested one\n- bullet\n",
+      "words": { "0": ["first"], "1": ["second"], "2": ["nested", "one"], "3": ["bullet"] }
+    },
+    {
+      "name": "a tight list item that starts with a comment",
+      "doc": "- %% hidden\n  hidden %% hello\n  last\n- next\n",
+      "words": { "0": [], "1": ["hello"], "2": ["last"], "3": ["next"] }
+    },
+    {
+      "name": "quotes",
+      "doc": "> quoted words\n> more here\n",
+      "words": { "0": ["quoted", "words"], "1": ["more", "here"] }
+    },
+    {
+      "name": "tables",
+      "doc": "| a | b |\n| --- | --- |\n| c | d |\n",
+      "words": { "0": ["a", "b"], "1": [], "2": ["c", "d"] }
+    },
+    {
+      "name": "tags and dates",
+      "doc": "tag #topic date @2026-12-11 end\n",
+      "words": { "0": ["tag", "topic", "date", "2026", "12", "11", "end"] }
+    },
+    {
+      "name": "a badge",
+      "doc": "see [shown text]{.badge .green} end\n",
+      "words": { "0": ["see", "shown", "text", "end"] }
+    },
+    {
+      "name": "fenced code",
+      "doc": "```js\nconst a = 1;\n```\n",
+      "words": { "0": [], "1": ["const", "a", "1"], "2": [] }
+    },
+    {
+      "name": "indented code",
+      "doc": "    code one\n    code two\n",
+      "words": { "0": ["code", "one"], "1": ["code", "two"] }
+    },
+    {
+      "name": "a table with the same word in its cells",
+      "doc": "| hello | hello |\n| --- | --- |\n| hello | x |\n",
+      "words": { "0": ["hello", "hello"], "1": [], "2": ["hello", "x"] }
+    },
+    {
+      "name": "an HTML comment in a line",
+      "doc": "before <!-- hello --> hello\n",
+      "words": { "0": ["before", "hello"] }
+    },
+    {
+      "name": "an HTML comment over lines, and one on a line of its own",
+      "doc": "a <!-- x\nhello y\n--> b\n\n<!-- hello -->\n\nafter\n",
+      "words": { "0": ["a"], "1": [], "2": ["b"], "4": [], "6": ["after"] }
+    },
+    {
+      "name": "an HTML comment in code stays as written",
+      "doc": "`<!-- hello -->` hello\n\n```html\n<!-- hello -->\n```\n",
+      "words": { "0": ["hello", "hello"], "3": ["hello"] }
+    },
+    {
+      "name": "an escaped HTML comment and an escaped comment mark",
+      "doc": "\\<!-- hello --> x\n\\\\<!-- hidden --> y\n\\%hello\\% z\n",
+      "words": { "0": ["hello", "x"], "1": ["y"], "2": ["hello", "z"] }
+    },
+    {
+      "name": "a comment that is closed by an escaped mark or by one in code is not closed there",
+      "doc": "%% a \\%% b `%%` c %% d\n\ntext\n",
+      "words": { "0": ["d"], "2": ["text"] }
+    },
+    {
+      "name": "brackets in a note and in a link",
+      "doc": "a ^[b [c] d] e [f [g] h](x.md) i ^[j \\] k] l\n",
+      "words": { "0": ["a", "e", "f", "g", "h", "i", "l"] }
+    },
+    {
+      "name": "the chips of a task are not words",
+      "doc": "- [ ] open @2026-12-11 !! every week done:2026-12-10 end\n- [ ] a @2026-12-11 b @2026-12-12 c\n- [ ] `@2026-12-11` [x @2026-12-11](y.md)\n- plain @2026-12-11 !! every week\n",
+      "words": { "0": ["open", "end"], "1": ["a", "b", "2026", "12", "12", "c"], "2": ["2026", "12", "11", "x"], "3": ["plain", "2026", "12", "11", "every", "week"] }
+    },
+    {
+      "name": "a comment closes at a `%%` after a backtick that has no pair of its own length",
+      "doc": "before %% ` secret %% `` after\n",
+      "words": { "0": ["before", "after"] }
+    },
+    {
+      "name": "a code span that starts with a line break",
+      "doc": "before `\nhello ` after\nlast\n",
+      "words": { "0": ["before"], "1": ["hello", "after"], "2": ["last"] }
+    },
+    {
+      "name": "frontmatter",
+      "doc": "---\ntitle: x\n---\n\nbody\n",
+      "words": { "0": [], "1": [], "2": [], "4": ["body"] }
+    }
+  ]
+}

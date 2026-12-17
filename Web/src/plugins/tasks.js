@@ -62,7 +62,8 @@ export default function tasksPlugin(md) {
       const inl = t[j + 1];
       if (!inl || inl.type !== "inline" || !inl.children || !inl.children.length) continue;
       const first = inl.children[0];
-      const m = first.type === "text" ? TASK_STATE.exec(first.content) : null;
+      // the marker is written as such: `\[x\]` is text that shows its brackets, not a task
+      const m = first.type === "text" && TASK_STATE.exec(inl.content) ? TASK_STATE.exec(first.content) : null;
       if (!m) continue;
       const state_ = STATES[m[1]];
       t[i].attrJoin("class", `task task-${state_}`);

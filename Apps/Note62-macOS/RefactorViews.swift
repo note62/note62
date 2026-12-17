@@ -27,6 +27,7 @@ private struct RefactorSheetHost: ViewModifier {
     func body(content: Content) -> some View {
         content.sheet(item: $model, onDismiss: unlockIfAsked) { item in
             RefactorSheet(session: session, model: item, onUnlock: { unlocksAfter = true }, onClose: { model = nil })
+                .solidPopover()
         }
     }
 

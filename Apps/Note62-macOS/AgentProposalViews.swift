@@ -10,7 +10,10 @@ struct ProposalCard: View {
     let isBusy: Bool
     let model: AgentPanelModel
     let session: VaultSession
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    /// The card draws its own background: it has the general palette, not the one of the part it lies in.
+    private var chrome: ChromePalette { frameChrome.scoped(to: .page) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,7 +22,7 @@ struct ProposalCard: View {
             DiffView(diff: proposal.diff)
             footer
         }
-        .background(chrome.background)
+        .pageSurface(in: Rectangle())
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(chrome.border))
         .accessibilityElement(children: .contain)
@@ -70,7 +73,7 @@ struct ProposalCard: View {
             case .applied:
                 HStack {
                     Label("Written to the note", icon: .checkCircle)
-                        .chromeFont(11.5, .medium).foregroundStyle(chrome.addedText)
+                        .chromeFont(11.5, .medium).foregroundStyle(chrome.success)
                     Spacer()
                     Button("Open Note") { session.open(proposal.path) }.controlSize(.small)
                 }

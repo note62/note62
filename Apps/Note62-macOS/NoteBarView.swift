@@ -37,7 +37,7 @@ struct NoteBarView: View {
         .padding(.horizontal, 12)
         .frame(height: Self.height)
         .background { WindowDragArea() }
-        .background(chrome.background)
+        .background(chrome.areaBackground)
         .environment(\.chrome, chrome)
         .accessibilityElement(children: .contain)
     }

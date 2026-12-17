@@ -35,7 +35,7 @@ func builtInThemeCSSMatchesSnapshot(id: String, appearance: Appearance) throws {
 @Test func cssHasAVariableForEveryTokenInOrder() throws {
     let css = try #require(ThemeCSS.render(Theme.note62, appearance: .light))
     var lastIndex = css.startIndex
-    for token in ColorToken.allCases {
+    for token in ColorToken.previewTokens {
         let range = try #require(css.range(of: "  \(token.cssName): "), "\(token)")
         #expect(range.lowerBound > lastIndex || token == .accent)
         lastIndex = range.lowerBound

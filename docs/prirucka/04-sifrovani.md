@@ -170,9 +170,21 @@ Po rozbalení se klíč ještě ověří proti `keyCheck`.
 - `create` jen na prázdném úložišti; hlavička se zapíše `createOnly`.
 - `changePassword` a `resetPassword` (klíčem pro obnovení) zapíší novou sůl a nonce a přebalí **týž** klíč, podmíněně podle verze hlavičky. Změna hesla tedy neodvolá staré hlavičky (kdo má starou hlavičku a staré heslo, klíč dál otevře).
 - `setRecoveryKey` nahradí klíč pro obnovení, `removeRecoveryKey` ho zruší bez náhrady (z hlavičky zmizí `recoveryWrap`, data se nemění).
-- Vypnout šifrování nejde; konec = odebrat přihlašovací údaje a nastavit účet znovu.
+- Zapnutí a vypnutí u existujícího vaultu je převod na nové prázdné místo (`VaultConversion` v `SyncKit`, `SyncService.prepareConversion` a `runConversion` v SharedUI, #631), viz níže; na místě se nikdy nepřešifrovává.
 - **Síla hesla** (aplikace): aspoň 12 znaků a 5 různých po NFC (`SyncEncryptionPassword`, `SyncEncryption.swift`).
 - **Keychain:** služba `com.note62.sync.key`, účet = UUID vaultu malými písmeny, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, bez biometrie, nesynchronizuje se. Nové zařízení vždy chce heslo nebo klíč pro obnovení.
+
+### Převod na nové místo (zapnutí a vypnutí šifrování)
+
+Kód: `Packages/SyncKit/Sources/SyncKit/Conversion/`, `Packages/SharedUI/Sources/SharedUI/Sync/SyncConversion.swift`, `SyncConversionModel.swift`, Mac `Apps/Note62-macOS/SyncConversionViews.swift`.
+
+- **Princip:** vault se nikdy nepřešifrovává na místě. Místní vault (úplná kopie, synchronizace musela doběhnout bez chyb a konfliktů) se nahraje na **nové prázdné místo** a účet se na ně přepne až po ověření. Původní místo se nikdy nemění ani nemaže, takže převod je vratný.
+- **Zapnutí:** nové heslo a klíč pro obnovení se vytvoří bez zápisu na server a klíč se ukáže a potvrdí před prvním zápisem. Pak se zapíše hlavička (`createOnly`) a nahraje se vše zašifrovaně se stavem od nuly.
+- **Vypnutí:** vyžaduje heslo vaultu a výslovné potvrzení (data se zveřejní). Po přepnutí se smaže klíč z Keychainu, sdílená kopie z iCloud Keychain a příznak šifrování.
+- **Ověření:** výpis nového místa musí odpovídat tomu, co engine nahrál (jména, velikosti), a vzorek 25 souborů se stáhne, rozšifruje a porovná.
+- **Chyba nebo zrušení:** účet zůstane na starém místě a uklidí se jen objekty, které převod sám zapsal (`ConversionPlace`, s verzí zápisu); cizí data na novém místě zůstanou, co se nesmaže, se ohlásí. Pád uprostřed se při dalším startu oznámí (záznam bez tajemství vedle stavu synchronizace).
+- **Tajemství:** uložené přihlašovací údaje a vlastní hlavičky starého místa se předají jen na týž host; jinak se zadávají znovu.
+- **Po převodu:** původní data na starém místě smaže uživatel sám; ostatní zařízení je třeba přepnout na novou adresu (s heslem), do té doby nesmějí synchronizovat se starým místem.
 
 ### Co server vidí
 

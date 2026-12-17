@@ -25,7 +25,7 @@ struct BreadcrumbView: View {
                         session.revealFolder(crumb.path)
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(chrome.muted)
+                    .foregroundStyle(chrome.parts.noteBarText)
                 }
             }
         }

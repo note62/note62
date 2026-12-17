@@ -13,6 +13,8 @@ import { LineIndex } from "./lineindex.js";
 import { markOverdue, markOverdueIn } from "./hydrate.js";
 import { applyPatch, validTheme } from "./bridge.js";
 import { describeContext, sourceLine, viewTaskRef } from "./context-menu.js";
+import { installEditClick } from "./edit-click.js";
+import { selectionLines } from "./selection.js";
 import { close as closeDiagramZoom, initDiagramZoom } from "./diagram-zoom.js";
 import "./preview.css";
 
@@ -181,7 +183,7 @@ async function update(payload) {
   const theme = payload.theme || document.documentElement.dataset.theme || systemTheme();
   setDiagramTheme(theme, labels);
 
-  if (envChanged) current.renderEnv = { notePath: note, ...current.env, labels };
+  if (envChanged) current.renderEnv = { notePath: note, ...current.env, labels, lineMarks: true };
   const t1 = performance.now();
   const result = doc.update(text, current.renderEnv, {
     envChanged,
@@ -216,6 +218,8 @@ async function update(payload) {
     if (my === seq) post({ type: "diagramsDone", ms: round(performance.now() - t0), stats: { ...diagramStats } });
   });
   post({ type: "rendered", timings });
+  // the lines of the selection may have moved with the text (the revision of the message says which text they are of)
+  if (postedSelection !== "") postSelection(true);
   return timings;
 }
 
@@ -250,6 +254,8 @@ window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change",
 });
 
 // ---- interaction -------------------------------------------------------------------------
+
+installEditClick(document, { post: (message) => post(forDocument(message)) });
 
 document.addEventListener("click", (event) => {
   const target = event.target instanceof Element ? event.target : null;
@@ -349,10 +355,21 @@ document.addEventListener("contextmenu", (event) => {
   post(forDocument({ type: "contextMenu", ...describeContext(target, current.env, String(window.getSelection() || "")) }));
 });
 
-document.addEventListener("dblclick", (event) => {
-  const el = event.target instanceof Element ? event.target.closest("[data-line]") : null;
-  const line = el ? sourceLine(el) : null;
-  if (line !== null) post(forDocument({ type: "editLine", line }));
+// What is selected, as source lines: the host takes the editor to it (⌘E) and copies its Markdown. Double and triple
+// click, dragging, ⇧-click and ⌘A are the selection of the web view itself.
+let selectionTimer = null;
+let postedSelection = "";
+function postSelection(force) {
+  clearTimeout(selectionTimer);
+  const lines = selectionLines(window.getSelection(), content);
+  const key = lines ? `${lines.start}-${lines.end}` : "";
+  if (!force && key === postedSelection) return;
+  postedSelection = key;
+  post(forDocument({ type: "selection", start: lines ? lines.start : null, end: lines ? lines.end : null }));
+}
+document.addEventListener("selectionchange", () => {
+  clearTimeout(selectionTimer);
+  selectionTimer = setTimeout(() => postSelection(false), 60);
 });
 
 let scrollTimer = null;

@@ -6,6 +6,7 @@
 // Why an overlay in the page and not a native window: it needs no message to the app, works the same on
 // macOS and iOS, takes the theme variables and the sanitised SVG already in the page, and leaves the CSP as is.
 
+import { isEditClick } from "./selection.js";
 import { own } from "./util.js";
 
 const TOLERANCE = 1.5; // px: sub-pixel layout must not count as shrunk
@@ -239,7 +240,7 @@ export function initDiagramZoom(content, getLabels = () => ({})) {
   content.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;
     const diagram = target ? target.closest(".diagram.zoomable") : null;
-    if (!diagram || event.defaultPrevented) return;
+    if (!diagram || event.defaultPrevented || isEditClick(event)) return;
     // links inside the diagram and a text selection keep their own behaviour
     if (target.closest("a")) return;
     if (String(window.getSelection() || "") !== "") return;

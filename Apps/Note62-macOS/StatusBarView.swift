@@ -77,7 +77,6 @@ struct WindowStatusBar: View {
         .monospacedDigit()
         .padding(.horizontal, 8)
         .frame(height: Self.height)
-        .background(chrome.chrome)
         .overlay(alignment: .top) { chrome.hairline.frame(height: 1) }
         .task(id: note?.text) {
             guard let text = note?.text else { return }
@@ -190,7 +189,7 @@ struct StatusItemButton<Label: View>: View {
     var body: some View {
         Button(action: action) {
             label()
-                .foregroundStyle(hovering && isEnabled ? chrome.text : chrome.muted)
+                .foregroundStyle(hovering && isEnabled ? chrome.text : chrome.parts.statusBarIcon)
                 .opacity(isEnabled ? 1 : 0.5)
                 .padding(.horizontal, 5)
                 .frame(height: 20)

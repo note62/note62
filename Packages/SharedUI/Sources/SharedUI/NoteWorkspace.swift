@@ -86,7 +86,11 @@ public struct NoteWorkspace: View {
             connectFind(preview: mode == .preview)
             refreshPreview()
         }
-        .onChange(of: mode) {
+        .onChange(of: mode) { old, new in
+            #if os(macOS)
+            // ⌘E and the switch: the other side lands where this one was (the editor at the selection of the preview)
+            host.land(from: old, to: new, editor: note.editor)
+            #endif
             #if canImport(UIKit)
             // The keyboard belongs to the editor.
             if mode == .preview {

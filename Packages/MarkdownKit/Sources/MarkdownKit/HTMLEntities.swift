@@ -1,9 +1,9 @@
 // The named character references of HTML5 (`&amp;`, `&auml;`, ...), the table markdown-it uses to decode the
 // destination of a link. `name:scalar,scalar` in hex, separated by spaces; no semicolon in the name.
 
-enum HTMLEntities {
+public enum HTMLEntities {
     /// The characters of `&name;`, or `nil` when the name is not a reference.
-    static func decode(_ name: String) -> String? { table[name] }
+    public static func decode(_ name: String) -> String? { table[name] }
 
     private static let table: [String: String] = {
         var result: [String: String] = [:]

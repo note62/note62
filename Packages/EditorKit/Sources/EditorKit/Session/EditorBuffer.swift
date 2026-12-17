@@ -23,6 +23,9 @@ public protocol EditorBuffer: AnyObject {
     func applyCommand(_ edit: TextEdit)
     /// Selects `range`, scrolls it into view and points it out. The default does nothing.
     func reveal(_ range: NSRange)
+    /// Puts the cursor at `location` (no selection), scrolls it into view and gives the keyboard to the text. The
+    /// default selects an empty range with `reveal(_:)`.
+    func placeCaret(at location: Int)
     /// The (fractional) 0-based source line at the top of the view; 0 by default.
     func topLine() -> Double
     /// Scrolls so that this (fractional) source line is at the top, without moving the caret. It is not reported
@@ -45,6 +48,10 @@ public protocol EditorBuffer: AnyObject {
 
 extension EditorBuffer {
     public func reveal(_ range: NSRange) {}
+
+    public func placeCaret(at location: Int) {
+        reveal(NSRange(location: location, length: 0))
+    }
 
     public func topLine() -> Double { 0 }
 

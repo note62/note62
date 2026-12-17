@@ -264,9 +264,9 @@ private struct AgentListSection: View {
             }
         } else {
             HStack(spacing: 6) {
-                Text("Not found").chromeFont(11, .semibold).foregroundStyle(chrome.dangerText)
+                Text("Not found").chromeFont(11, .semibold).foregroundStyle(chrome.onTint(.danger).dangerText)
                     .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(Capsule().fill(chrome.danger.opacity(0.14)))
+                    .tintedSurface(in: Capsule(), .danger)
                 Text(verbatim: executable).chromeFont(11.5).foregroundStyle(chrome.muted)
             }
         }

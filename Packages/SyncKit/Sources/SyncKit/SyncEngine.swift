@@ -23,6 +23,9 @@ public actor SyncEngine {
     let options: SyncOptions
     let lock: SyncLockSupport?
     let clock: @Sendable () -> Double
+    /// Told after every path of a run how many paths were handled and how many there are (a long first upload shows
+    /// it). Called on the engine's executor: it must not block.
+    let progress: (@Sendable (_ handled: Int, _ total: Int) -> Void)?
 
     // Run state (valid while `isRunning`).
     var state = SyncState()
@@ -67,8 +70,10 @@ public actor SyncEngine {
     public init(
         local: any SyncLocalStore, adapter: any SyncAdapter, storage: any SyncStateStorage,
         history: any SyncHistory = NoSyncHistory(), options: SyncOptions, lock: SyncLockSupport? = nil,
-        clock: @escaping @Sendable () -> Double = { Date().timeIntervalSince1970 }
+        clock: @escaping @Sendable () -> Double = { Date().timeIntervalSince1970 },
+        progress: (@Sendable (_ handled: Int, _ total: Int) -> Void)? = nil
     ) {
+        self.progress = progress
         self.lock = lock
         self.local = local
         self.adapter = adapter
@@ -163,7 +168,10 @@ public actor SyncEngine {
             let path = order[index]
             index += 1
             guard !handled.contains(path) else { continue }
+            // A run that is cancelled stops between two paths even when the adapter does not notice.
+            try Task.checkCancellation()
             try await processGuarded(path)
+            progress?(index, order.count)
         }
 
         // A completed remote lock that is deferred (no key yet, no encrypted backup) keeps the token: an incremental

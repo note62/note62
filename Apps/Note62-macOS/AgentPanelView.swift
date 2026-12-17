@@ -266,12 +266,12 @@ private struct UserMessage: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Text(text)
                     .chromeFont(12.5)
-                    .foregroundStyle(chrome.background)
+                    .foregroundStyle(chrome.parts.agentUserText)
                     .textSelection(.enabled)
                     .padding(.horizontal, 13)
                     .padding(.vertical, 10)
                     .background(
-                        chrome.text,
+                        chrome.parts.agentUserBackground,
                         in: UnevenRoundedRectangle(
                             topLeadingRadius: 14, bottomLeadingRadius: 14, bottomTrailingRadius: 4,
                             topTrailingRadius: 14)
@@ -398,7 +398,10 @@ private struct FailureView: View {
     let openSettings: () -> Void
     /// Sends the last message again; `nil` when the failure does not offer it.
     let retry: (() -> Void)?
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    /// The card draws its own background: it has the general palette, not the one of the part it lies in.
+    private var chrome: ChromePalette { frameChrome.onSurface(.diffRemovedBG) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -421,7 +424,8 @@ private struct FailureView: View {
             }
         }
         .padding(10)
-        .background(chrome.removedBackground, in: RoundedRectangle(cornerRadius: 10))
+        // The surface draws its color itself (over the page), so that the text is worked out for what is drawn.
+        .pageSurface(in: RoundedRectangle(cornerRadius: 10), surface: .diffRemovedBG)
         .accessibilityElement(children: .combine)
     }
 
@@ -452,7 +456,10 @@ private struct FailureView: View {
 
 private struct AgentComposer: View {
     @Bindable var model: AgentPanelModel
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    /// The field draws its own background (`agent.composerBg`): the general palette, not the one of the panel.
+    private var chrome: ChromePalette { frameChrome.onSurface(.agentComposerBG) }
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -522,8 +529,8 @@ private struct AgentComposer: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(chrome.background, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(chrome.border))
+        .pageSurface(in: RoundedRectangle(cornerRadius: 14), surface: .agentComposerBG)
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(chrome.parts.agentComposerBorder))
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .padding(.bottom, 16)

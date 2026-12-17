@@ -61,6 +61,8 @@
 "menu.copyImage" = "Kopírovat obrázek";
 "menu.copy" = "Kopírovat";
 "menu.editNote" = "Upravit poznámku";
+"menu.editSelection" = "Upravit výběr";
+"menu.copyMarkdown" = "Kopírovat jako Markdown";
 "include.remote" = "Vzdálené !include není podporované: %@. Knihovna C4-PlantUML je přibalená (!include <C4/C4_Container>), nic se nestahuje.";
 "include.library" = "Tato část standardní knihovny není přibalená: %@. Přibalená je jen C4-PlantUML.";
 "include.notFound" = "Vložený soubor ve vaultu neexistuje: %@";

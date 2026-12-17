@@ -37,14 +37,16 @@ private struct AgentMarkdownBlocksView: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         case .code(_, let text, _):
+            // The block is the "border" tint over the panel: its text has the color worked out for that.
+            let tinted = chrome.onTint(.border)
             ScrollView(.horizontal, showsIndicators: false) {
                 Text(text)
                     .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(chrome.text)
+                    .foregroundStyle(tinted.text)
                     .textSelection(.enabled)
                     .padding(8)
             }
-            .background(chrome.border.opacity(0.35))
+            .tintedSurface(in: Rectangle(), .border)
             .clipShape(RoundedRectangle(cornerRadius: 6))
         case .list(let list):
             // A nested list is the same view: the type is erased to keep the opaque type from depending on itself.
@@ -128,9 +130,11 @@ private struct AgentMarkdownTableView: View {
         let alignment = column < table.alignments.count ? table.alignments[column] : .leading
         let frame: Alignment = alignment == .trailing ? .trailing : alignment == .center ? .center : .leading
         let rendered = AgentMarkdown.inline(text)
+        // The header cell is the "border" tint over the panel: its text has the color worked out for that.
+        let palette = isHeader ? chrome.onTint(.border) : chrome
         return Text(rendered)
             .chromeFont(12.5, isHeader ? .semibold : .regular)
-            .foregroundStyle(chrome.text)
+            .foregroundStyle(palette.text)
             .textSelection(.enabled)
             .multilineTextAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -140,7 +144,7 @@ private struct AgentMarkdownTableView: View {
             .frame(width: rendered.characters.count > 40 ? 280 : nil, alignment: frame)
             // Every cell fills the height of its row, so the lines and the header background reach the whole row.
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: frame)
-            .background(isHeader ? chrome.border.opacity(0.35) : Color.clear)
+            .background { if isHeader { Color.clear.tintedSurface(in: Rectangle(), .border) } }
             // Only the lines below and right of a cell: the neighbours draw the rest, so no line is doubled.
             .overlay(alignment: .bottom) { Rectangle().fill(chrome.border.opacity(0.7)).frame(height: 0.5) }
             .overlay(alignment: .trailing) { Rectangle().fill(chrome.border.opacity(0.7)).frame(width: 0.5) }

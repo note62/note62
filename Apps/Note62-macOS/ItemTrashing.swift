@@ -197,6 +197,7 @@ struct ItemManagement: ViewModifier {
                         model.fail(BulkText.notMoved(failures), unlock: failures.contains(where: \.needsUnlock))
                     }
                 }
+                .solidPopover()
             }
             .alert(
                 "There is no folder for the archive",

@@ -79,8 +79,9 @@ struct SavedViewRow: View {
     @State private var confirmingDelete = false
     @State private var deleteFailure: String?
 
+    private var isOpen: Bool { session.openView?.name == item.name }
+
     var body: some View {
-        let isOpen = session.openView?.name == item.name
         HStack(spacing: 8) {
             AppIconView(item.isReadable ? symbol : .alert, size: 13)
                 .foregroundStyle(item.isReadable ? chrome.muted : chrome.dangerText)

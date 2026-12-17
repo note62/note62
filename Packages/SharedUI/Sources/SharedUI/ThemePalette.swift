@@ -22,6 +22,10 @@ public struct ThemePalette: Equatable, Sendable {
     /// Markers and chevrons.
     public var faint: Color
     public var accent: Color
+    /// The fill of a primary button, and the color of its label on it. Not the accent as a foreground: on a surface
+    /// of the accent's own color the fill has to stay visible and the label readable.
+    public var accentFill: Color
+    public var onAccentFill: Color
     /// Background of the selected row and of chips.
     public var accentSoft: Color
     /// Text on ``accentSoft``.
@@ -34,24 +38,119 @@ public struct ThemePalette: Equatable, Sendable {
     /// Overdue tasks.
     public var danger: Color
     public var dangerText: Color
+    /// The state colors of text and icons ("done", "attention"), worked out against the background they lie on:
+    /// the page, a part, a surface or a tint. Use these, never a color of the diff, for such a mark.
+    public var success: Color
+    public var warning: Color
     /// The diff of a proposal of the agent (docs/09): added and removed lines.
     public var addedBackground: Color
     public var addedText: Color
     public var removedBackground: Color
     public var removedText: Color
+    /// A hairline between the parts of the window (`divider`).
+    public var hairline: Color
+    /// Hover background of buttons and rows (`hover.bg`).
+    public var hover: Color
+    /// The colors of the parts of the window that the general fields above do not cover (docs/14).
+    public var parts: Parts
+
+    /// The tokens of the parts of the window (docs/14, "Tokeny částí okna"), resolved with their fallbacks.
+    public struct Parts: Equatable, Sendable {
+        public var railBackground: Color
+        public var sidebarBackground: Color
+        public var treeFolder: Color
+        public var treeFile: Color
+        /// The color of a dimmed folder, only when the theme sets `tree.dimFolder` itself; without it a dimmed row is
+        /// the usual row at 55 % opacity.
+        public var treeDimFolder: Color?
+        public var treeIcon: Color
+        public var tabActiveIndicator: Color
+        /// The path in the bar of the note (its icons are the `muted` color of the bar).
+        public var noteBarText: Color
+        /// Translucent in the default (the chrome at half strength): paint it over ``ThemePalette/background``.
+        public var inspectorBackground: Color
+        public var inspectorTabIcon: Color
+        public var inspectorTabIconActive: Color
+        public var agentUserBackground: Color
+        public var agentUserText: Color
+        public var agentComposerBackground: Color
+        public var agentComposerBorder: Color
+        public var statusBarIcon: Color
+    }
+
+    /// The parts of the window that have their own tokens (docs/14).
+    public enum Area: Sendable, CaseIterable {
+        /// The vertical bar of icons on the left.
+        case rail
+        /// The sidebar with its header, tree and footer.
+        case sidebar
+        /// The bar of the tabs.
+        case tabBar
+        /// The active tab.
+        case activeTab
+        /// The bar of the note with the path and the buttons.
+        case noteBar
+        /// The panel on the right.
+        case inspector
+        /// The status bar.
+        case statusBar
+        /// A surface that draws its own background (a card, a popover, a diff): the colors of the page, the
+        /// general palette, whatever part of the window it lies in.
+        case page
+    }
+
+    /// The palette a part was derived from, so that ``Area/page`` is always the original palette of the theme and
+    /// never a palette put together from the fields of a part. Never compared: a part equals its parent in what it
+    /// draws.
+    /// The color a palette lies on. Not compared: a part equals its parent in what it draws.
+    struct Base: Equatable, Sendable {
+        var color: RGBA
+
+        static func == (lhs: Base, rhs: Base) -> Bool { true }
+    }
+
+    var base: RGBA {
+        get { baseColor.color }
+        set { baseColor.color = newValue }
+    }
+
+    /// The opaque color the content of this palette is painted on: the composed background of the part, the surface
+    /// or the tint the palette was worked out for. A part draws exactly this, never its translucent token, so the
+    /// foregrounds read wherever the view ends up (a floating panel, an overlay, a popover).
+    public var areaBackground: Color { base.color }
+
+    indirect enum Origin: Equatable, Sendable {
+        case itself
+        case palette(ThemePalette)
+
+        static func == (lhs: Origin, rhs: Origin) -> Bool { true }
+    }
 
     public init(_ active: ActiveTheme) {
-        let tokens =
-            active.theme.resolved(active.appearance, accent: active.accent)
-            ?? Theme.note62.resolved(.light, accent: active.accent) ?? Self.fallbackTokens
+        let accentColor = active.accent
+        var tokens =
+            active.theme.resolved(active.appearance, accent: accentColor)
+            ?? Theme.note62.resolved(.light, accent: accentColor) ?? Self.fallbackTokens
+        // Option `tintedChrome` (with `chromeAmount`): the accent mixed into the bars and the sidebar. The bars whose
+        // own token the theme does not set follow it.
+        let chromeRGBA = Self.chromeColor(tokens, options: active.options)
+        if chromeRGBA != tokens[.chrome] {
+            tokens =
+                active.theme.resolved(active.appearance, accent: accentColor, fallbackChrome: chromeRGBA) ?? tokens
+        }
         background = tokens[.background].color
-        // Option `tintedChrome` (with `chromeAmount`): the accent mixed into the bars and the sidebar.
-        chrome = Self.chromeColor(tokens, options: active.options).color
+        chrome = chromeRGBA.color
         border = tokens[.border].color
         text = tokens[.text].color
         muted = tokens[.textMuted].color
         faint = tokens[.syntaxMarker].color
         accent = tokens[.accent].color
+        accentFill = tokens[.accent].color
+        // The label is chosen against the fill as it is really drawn: the accent composed over the background.
+        onAccentFill =
+            Self.resolveForeground(
+                on: tokens[.accent].composited(over: tokens[.background].withAlpha(1)), candidates: [.white]
+            ).color
         accentSoft = tokens[.dateBG].color
         accentText = tokens[.dateFG].color
         uiFont = active.theme.fonts.ui
@@ -60,11 +159,164 @@ public struct ThemePalette: Equatable, Sendable {
         let dark = active.appearance == .dark
         danger = dark ? Color(red8: 0xF0, 0x6A, 0x5C) : Color(red8: 0xD9, 0x4A, 0x38)
         dangerText = dark ? Color(red8: 0xFF, 0x8A, 0x7A) : Color(red8: 0xB2, 0x38, 0x2A)
-        addedBackground = dark ? Color(red8: 0x1B, 0x3A, 0x28) : Color(red8: 0xE9, 0xF7, 0xEE)
-        addedText = dark ? Color(red8: 0x7D, 0xD9, 0x9E) : Color(red8: 0x1E, 0x6B, 0x3A)
-        removedBackground = dark ? Color(red8: 0x45, 0x23, 0x23) : Color(red8: 0xFD, 0xEC, 0xEC)
-        removedText = dark ? Color(red8: 0xFF, 0xA1, 0xA1) : Color(red8: 0x9B, 0x1C, 0x1C)
+        let statusColors = Self.statusColors(
+            dark: dark, tokens: tokens, over: tokens[.background].withAlpha(1), fallback: tokens[.text])
+        success = statusColors.success.color
+        warning = statusColors.warning.color
+        statusRGBA = ["success": statusColors.success, "warning": statusColors.warning]
+        members = Self.members(of: tokens, dark: dark)
+        // The soft accent text is a pair with the chip it is drawn on (`date.bg`): the theme's color when it reads
+        // there, otherwise the one that does.
+        let chip = tokens[.dateBG].composited(over: tokens[.background].withAlpha(1))
+        members.accentText = Self.resolveForeground(on: chip, candidates: [tokens[.dateFG]])
+        accentText = members.accentText.color
+        addedBackground = tokens[.diffAddedBG].color
+        addedText = tokens[.diffAddedFG].color
+        removedBackground = tokens[.diffRemovedBG].color
+        removedText = tokens[.diffRemovedFG].color
+        hairline = tokens[.divider].color
+        hover = tokens[.hoverBG].color
+        parts = Parts(
+            railBackground: tokens[.railBG].color, sidebarBackground: tokens[.sidebarBG].color,
+            treeFolder: tokens[.treeFolder].color, treeFile: tokens[.treeFile].color,
+            treeDimFolder: active.theme.defines(.treeDimFolder, in: active.appearance)
+                ? tokens[.treeDimFolder].color : nil,
+            treeIcon: tokens[.treeIcon].color, tabActiveIndicator: tokens[.tabActiveIndicator].color,
+            noteBarText: tokens[.noteBarFG].color, inspectorBackground: tokens[.inspectorBG].color,
+            inspectorTabIcon: tokens[.inspectorTabIcon].color,
+            inspectorTabIconActive: tokens[.inspectorTabIconActive].color,
+            agentUserBackground: tokens[.agentUserBG].color, agentUserText: tokens[.agentUserFG].color,
+            agentComposerBackground: tokens[.agentComposerBG].color,
+            agentComposerBorder: tokens[.agentComposerBorder].color, statusBarIcon: tokens[.statusBarIcon].color)
+        areas = Areas(tokens)
+        baseColor = Base(color: tokens[.background].withAlpha(1))
+        origin = .itself
+        resolved = tokens
+        defined = Set(ColorToken.allCases.filter { active.theme.defines($0, in: active.appearance) })
+        isDark = dark
+        self = resolvingTiles(for: nil)
     }
+
+    /// The palette of a part of the window: the general colors replaced by the tokens of the part (docs/14). A theme
+    /// that sets none of them gets the same palette back.
+    ///
+    /// - Parameter frame: the palette of the frame of the window, when this palette is not it (the page of a note
+    ///   surface with its own look): what a part is physically drawn over (see ``Area/parent``) is composed from
+    ///   its colors.
+    public func scoped(to area: Area, over frame: ThemePalette? = nil) -> ThemePalette {
+        let frame = frame ?? self
+        var palette = self
+        let colors = areas
+        if area == .page {
+            if case .palette(let original) = origin { return original }
+            return self
+        }
+        if case .itself = origin { palette.origin = .palette(self) }
+        if let part = spec(for: area) {
+            palette.base = part.background.composited(over: frame.parentBackground(of: area))
+        }
+        switch area {
+        case .rail:
+            palette.chrome = colors.railBackground
+            palette.muted = colors.railIcon
+            palette.accentText = colors.railIconActive
+            palette.accentSoft = colors.railActive
+        case .sidebar:
+            palette.chrome = colors.sidebarBackground
+            palette.text = colors.sidebarText
+            palette.muted = colors.sidebarMuted
+            palette.accentSoft = colors.selectionBackground
+            palette.accentText = colors.selectionText
+        case .tabBar:
+            palette.chrome = colors.tabBarBackground
+            palette.muted = colors.tabBarText
+        case .activeTab:
+            palette.background = colors.tabActiveBackground
+            palette.text = colors.tabActiveText
+        case .noteBar:
+            palette.background = colors.noteBarBackground
+            palette.muted = colors.noteBarIcon
+        case .inspector:
+            palette.text = colors.inspectorText
+            palette.accentSoft = colors.selectionBackground
+            palette.accentText = colors.selectionText
+        case .statusBar:
+            palette.chrome = colors.statusBarBackground
+            palette.muted = colors.statusBarText
+            palette.hairline = colors.statusBarBorder
+        case .page:
+            break
+        }
+        palette.paintAreaBackground(of: area)
+        // The selection of a part that the theme does not color: its own pair (`tree.selection.bg` and `.fg`).
+        if let part = spec(for: area) {
+            palette.members.selectionTile = part.selectedTile
+            palette.members.accentText = part.selectedText
+        }
+        if let foregrounds = foregrounds(for: area, frame: frame) {
+            palette.apply(foregrounds)
+            palette.applyParts(adjustedParts(for: area, foregrounds))
+        }
+        return palette.resolvingTiles(
+            for: area, selectionMinimum: spec(for: area)?.selectedMinimum ?? Contrast.aaNormalText)
+    }
+
+    /// The colors the areas replace (see ``scoped(to:)``), kept apart from the public fields.
+    struct Areas: Equatable, Sendable {
+        var railBackground: Color
+        var railIcon: Color
+        var railIconActive: Color
+        var railActive: Color
+        var sidebarBackground: Color
+        var sidebarText: Color
+        var sidebarMuted: Color
+        var selectionBackground: Color
+        var selectionText: Color
+        var tabBarBackground: Color
+        var tabBarText: Color
+        var tabActiveBackground: Color
+        var tabActiveText: Color
+        var noteBarBackground: Color
+        var noteBarIcon: Color
+        var inspectorText: Color
+        var statusBarBackground: Color
+        var statusBarText: Color
+        var statusBarBorder: Color
+
+        init(_ tokens: ResolvedTokens) {
+            railBackground = tokens[.railBG].color
+            railIcon = tokens[.railIcon].color
+            railIconActive = tokens[.railIconActive].color
+            railActive = tokens[.railActiveBG].color
+            sidebarBackground = tokens[.sidebarBG].color
+            sidebarText = tokens[.sidebarFG].color
+            sidebarMuted = tokens[.sidebarMuted].color
+            selectionBackground = tokens[.treeSelectionBG].color
+            selectionText = tokens[.treeSelectionFG].color
+            tabBarBackground = tokens[.tabBarBG].color
+            tabBarText = tokens[.tabBarFG].color
+            tabActiveBackground = tokens[.tabActiveBG].color
+            tabActiveText = tokens[.tabActiveFG].color
+            noteBarBackground = tokens[.noteBarBG].color
+            noteBarIcon = tokens[.noteBarIcon].color
+            inspectorText = tokens[.inspectorFG].color
+            statusBarBackground = tokens[.statusBarBG].color
+            statusBarText = tokens[.statusBarFG].color
+            statusBarBorder = tokens[.statusBarBorder].color
+        }
+    }
+    var areas: Areas
+    var origin: Origin
+    /// The opaque color the content of this palette lies on: the background of the page, of the part, of the surface.
+    /// A tint (``onTint(_:)``) is composed over it.
+    var baseColor: Base
+    var resolved: ResolvedTokens
+    var defined: Set<ColorToken>
+    var isDark: Bool
+    /// The state colors as numbers (for the tests); the colors above are the same.
+    var statusRGBA: [String: RGBA]
+    /// The foregrounds as numbers, with the tiles of the states, and the palettes of the states computed from them.
+    var members: Members
 
     /// The color of the bars and the sidebar: the token, with the accent mixed in when the option is on.
     private static func chromeColor(_ tokens: ResolvedTokens, options: [String: OptionValue]) -> RGBA {
@@ -101,10 +353,6 @@ public struct ThemePalette: Equatable, Sendable {
         #endif
     }
 
-    /// A hairline between the parts of the window.
-    public var hairline: Color { border }
-    /// Hover background of buttons and rows.
-    public var hover: Color { text.opacity(0.06) }
     /// Field and segmented control backgrounds.
     public var control: Color { text.opacity(0.08) }
 }

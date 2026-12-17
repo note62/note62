@@ -13,6 +13,10 @@ final class EditorTextView: NSTextView {
     var linkClickHandler: ((Int, Bool) -> Bool)?
     /// A plain click that left the caret at an index (a click on a date chip opens the date popover).
     var plainClickHandler: ((Int) -> Void)?
+    /// True while AppKit tracks a click inside `mouseDown`: the layout under the pointer must stay as it is.
+    var isTrackingMouse = false
+    /// Told when the tracking of a click ended (the controller draws the lines it kept back).
+    var endMouseTracking: (() -> Void)?
     var horizontalInsetProvider: ((CGFloat) -> CGFloat)?
     /// Takes files or an image that were pasted or dropped (at the range); returns `true` when it was used.
     var attachmentHandler: ((EditorAttachment, NSRange) -> Bool)?
@@ -55,7 +59,10 @@ final class EditorTextView: NSTextView {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let index = characterIndexForInsertion(at: point)
         if flags.contains(.command), linkClickHandler?(index, flags.contains(.option)) == true { return }
+        isTrackingMouse = true
         super.mouseDown(with: event)
+        isTrackingMouse = false
+        endMouseTracking?()
         let plain = flags.isDisjoint(with: [.command, .shift, .option, .control])
         if plain, event.clickCount == 1, isEditable, selectedRange().length == 0 {
             plainClickHandler?(selectedRange().location)
@@ -192,6 +199,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     var decorationTask: Task<Void, Never>?
     /// Some link has the orange color of an ambiguous one (a rendering attribute of the layout).
     var hasAmbiguousColors = false
+    var invalidatedLines = Set<NSRange>()
     /// Redraws the date chips every minute (a time that has come turns the chip overdue).
     private var chipClock: MinuteTicker?
     /// The gutter with the line numbers; it is created when they are first shown.
@@ -243,6 +251,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
             return true
         }
         textView.setAccessibilityLabel(String(localized: "editor.accessibility.label", bundle: .module))
+        textView.endMouseTracking = { [weak self] in self?.flushInvalidatedLines() }
         textView.shortcutHandler = { [weak self] chord in self?.handle(chord) ?? false }
         textView.horizontalInsetProvider = { [weak self] width in
             guard let core = self?.core else { return 24 }
@@ -390,13 +399,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         lineNumbers?.selectionDidChange()
         core.session.find.selectionDidChange()
         core.selectionDidChange(to: textView.selectedRange()) { [weak self] line in
-            guard let self, let manager = self.textView.textLayoutManager,
-                let content = manager.textContentManager,
-                let start = content.location(content.documentRange.location, offsetBy: line.location),
-                let end = content.location(start, offsetBy: line.length),
-                let range = NSTextRange(location: start, end: end)
-            else { return }
-            manager.invalidateLayout(for: range)
+            self?.invalidateLine(line)
         }
     }
 
