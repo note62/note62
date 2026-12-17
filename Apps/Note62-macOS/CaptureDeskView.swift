@@ -28,6 +28,8 @@ final class CaptureDeskModel {
     private var session: VaultSession?
     /// The note whose last write failed when the desk closed.
     private var unsaved: OpenNote?
+    /// The vault `unsaved` belongs to: the same path in another vault is another note.
+    private var unsavedVault: UUID?
 
     /// Opens the note of `session`. A repeated call replaces the editor (after the vault was changed).
     func load(from session: VaultSession?) async {
@@ -41,7 +43,7 @@ final class CaptureDeskModel {
         do {
             let note: OpenNote
             // A text that could not be written when the desk closed is kept and shown again, never dropped.
-            if let kept = unsaved, kept.path == session.captureDeskPath {
+            if let kept = unsaved, unsavedVault == session.vault.id, kept.path == session.captureDeskPath {
                 kept.flushNow()
                 if kept.isDirty {
                     note = kept
@@ -72,8 +74,17 @@ final class CaptureDeskModel {
     /// Writes what is typed and lets the editor go (the popover closes, the vault changes).
     func close() {
         // `close()` is `false` when the text could not be written: the model keeps the note for the next opening.
-        if case .ready(let note) = state, !note.close() { unsaved = note }
+        if case .ready(let note) = state, !note.close() {
+            unsaved = note
+            unsavedVault = session?.vault.id
+        }
         state = .loading
+    }
+
+    /// The app quits: what is typed is written now, on this thread (the popover does not close first).
+    func flushForQuit() {
+        if case .ready(let note) = state { note.flushNow() }
+        unsaved?.flushNow()
     }
 
     /// Adds a task to today's note; returns the message of a failure, `nil` when it was written.
@@ -155,6 +166,16 @@ struct CaptureDeskView: View {
                 )
                 .onChange(of: note.status) { _, status in
                     if status == .saved { model.savedAt = Date() }
+                }
+                // Same choice as in the main editor: saving is paused until the user settles the conflict.
+                .alert(
+                    "The note changed on disk",
+                    isPresented: Binding(get: { note.conflict != nil }, set: { _ in })
+                ) {
+                    Button("Keep My Version", role: .cancel) { note.resolveConflict(.keepLocal) }
+                    Button("Load from Disk", role: .destructive) { note.resolveConflict(.useDisk) }
+                } message: {
+                    Text("The file was changed by another app while you had unsaved changes here.")
                 }
             case .noVault:
                 message(String(localized: "Open a vault in Note62 first."))
