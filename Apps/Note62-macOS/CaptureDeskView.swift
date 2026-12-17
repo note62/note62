@@ -26,6 +26,8 @@ final class CaptureDeskModel {
     /// When the note was last written by the desk (shown relatively in the status line).
     var savedAt: Date?
     private var session: VaultSession?
+    /// The note whose last write failed when the desk closed.
+    private var unsaved: OpenNote?
 
     /// Opens the note of `session`. A repeated call replaces the editor (after the vault was changed).
     func load(from session: VaultSession?) async {
@@ -37,14 +39,27 @@ final class CaptureDeskModel {
         self.session = session
         state = .loading
         do {
-            let note = try await session.openCaptureDeskNote()
+            let note: OpenNote
+            // A text that could not be written when the desk closed is kept and shown again, never dropped.
+            if let kept = unsaved, kept.path == session.captureDeskPath {
+                kept.flushNow()
+                if kept.isDirty {
+                    note = kept
+                } else {
+                    unsaved = nil
+                    note = try await session.openCaptureDeskNote()
+                }
+            } else {
+                unsaved = nil
+                note = try await session.openCaptureDeskNote()
+            }
             state = .ready(note)
-            // The cursor goes to the end of the text, and the editor gets the keyboard.
+            // The cursor goes to the end of the text (after a final line break: on the empty line), and the editor
+            // gets the keyboard.
             let lines = note.text.split(separator: "\n", omittingEmptySubsequences: false)
-            let last = max(lines.count - (note.text.hasSuffix("\n") ? 2 : 1), 0)
+            let last = max(lines.count - 1, 0)
             note.editor.place(
-                line: last, word: nil,
-                source: (line: last, column: (lines.indices.contains(last) ? lines[last].utf16.count : 0)))
+                line: last, word: nil, source: (line: last, column: lines.last?.utf16.count ?? 0))
         } catch QuickCaptureError.locked {
             state = .locked
         } catch QuickCaptureError.failed(let message) where !message.isEmpty {
@@ -56,7 +71,8 @@ final class CaptureDeskModel {
 
     /// Writes what is typed and lets the editor go (the popover closes, the vault changes).
     func close() {
-        if case .ready(let note) = state { _ = note.close() }
+        // `close()` is `false` when the text could not be written: the model keeps the note for the next opening.
+        if case .ready(let note) = state, !note.close() { unsaved = note }
         state = .loading
     }
 
@@ -232,7 +248,15 @@ private struct TaskField: View {
         guard !isSaving else { return }
         isSaving = true
         defer { isSaving = false }
-        let result = await model.addTask(text)
-        if result == nil { close() } else if let result, !result.isEmpty { failure = result }
+        let sent = text
+        let result = await model.addTask(sent)
+        if result == nil {
+            // Typing continues while the note is written: only what was sent leaves the field.
+            let left = QuickCapture.draft(after: sent, current: text)
+            text = left.text
+            if left.close { close() }
+        } else if let result, !result.isEmpty {
+            failure = result
+        }
     }
 }

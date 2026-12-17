@@ -85,10 +85,24 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func openCaptureInApp() {
-        let path = (deskSessionNow()?.captureDeskPath)
+        let session = deskSessionNow()
         popover?.close()
-        guard let path else { return }
-        withWindowSession { $0.open(path) }
+        guard let session else { return }
+        openInDeskVault(session.captureDeskPath, in: session)
+    }
+
+    /// Shows `path` of the desk's vault in a window: the one that has the vault open, else the link opener opens the
+    /// vault (as a `note62://` link does).
+    private func openInDeskVault(_ path: String, in session: VaultSession) {
+        showApp()
+        if NoteLinkOpener.shared.openModels.contains(where: { $0.session === session }) {
+            session.open(path)
+            return
+        }
+        guard let link = NoteLink(vault: session.vault.name, path: path), let url = URL(string: link.urlString) else {
+            return
+        }
+        NoteLinkOpener.shared.handle([url])
     }
 
     // MARK: Vault
@@ -137,8 +151,11 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         popover?.close()
         guard let item else { return }
         let session = deskSessionNow()
-        let model = NoteLinkOpener.shared.activeModel ?? standalone
-        let recents = (model?.recents ?? []).sorted { $0.lastOpened > $1.lastOpened }
+        // Without a window the remembered vaults are read from the store, so the Vault submenu is there too.
+        let model = NoteLinkOpener.shared.activeModel ?? standalone ?? makeStandalone()
+        if standalone == nil, NoteLinkOpener.shared.activeModel == nil { standalone = model }
+        model.refreshRecents()
+        let recents = model.recents.sorted { $0.lastOpened > $1.lastOpened }
         let current = session?.vault.id ?? chosenVaultID
         let vaults = recents.map { CaptureDesk.VaultChoice(id: $0.id, name: $0.name, isCurrent: $0.id == current) }
         let notes = (session?.recentPaths ?? []).map {
@@ -190,15 +207,26 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private func perform(_ action: CaptureDesk.MenuAction) {
         switch action {
         case .newNote:
-            withWindowSession { session in
-                Task { await session.createNote(named: String(localized: "Untitled"), in: session.captureFolder) }
+            Task {
+                guard let session = await deskSession(),
+                    let path = await session.createNote(
+                        named: String(localized: "Untitled"), in: session.captureFolder, opening: false)
+                else { return }
+                openInDeskVault(path, in: session)
             }
         case .addTask:
             togglePopover(mode: .task)
         case .openToday:
-            withWindowSession { session in Task { await session.openDailyNote() } }
+            Task {
+                guard let session = await deskSession(), let path = await session.openDailyNote(reveal: false)
+                else { return }
+                openInDeskVault(path, in: session)
+            }
         case .openRecent(let path):
-            withWindowSession { $0.open(path) }
+            Task {
+                guard let session = await deskSession() else { return }
+                openInDeskVault(path, in: session)
+            }
         case .search:
             withWindowSession { _ in NotificationCenter.default.post(name: .menuBarSearch, object: nil) }
         case .chooseVault(let id):
