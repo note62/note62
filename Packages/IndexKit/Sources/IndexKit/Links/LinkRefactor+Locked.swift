@@ -40,17 +40,20 @@ extension LinkRefactor {
         return !Self.hasUnreadable(tree)
     }
 
-    func readLocked(_ path: String) throws -> (text: String, hasBOM: Bool) {
+    /// The text of a locked note, read once in a plan (``LockedOverlay/reads``).
+    func readLocked(_ path: String, overlay: LockedOverlay) throws -> (text: String, hasBOM: Bool) {
         guard let locked else { throw LinkRefactorError.notFound(path) }
-        do { return try locked.read(path) } catch {
-            throw LinkRefactorError.failed(
-                path: path, message: "The locked note cannot be read: \(Self.describe(error))", rolledBack: true)
+        return try overlay.reads.text(of: path) {
+            do { return try locked.read(path) } catch {
+                throw LinkRefactorError.failed(
+                    path: path, message: "The locked note cannot be read: \(Self.describe(error))", rolledBack: true)
+            }
         }
     }
 
     /// The text of a note for the plan: a locked one is decrypted by the host, in memory.
     func readText(_ path: String, overlay: LockedOverlay?) throws -> (text: String, hasBOM: Bool) {
-        if overlay?.isLockedNote(path) == true { return try readLocked(path) }
+        if let overlay, overlay.isLockedNote(path) { return try readLocked(path, overlay: overlay) }
         return (try vault.readNote(at: path), try vault.startsWithBOM(path))
     }
 
@@ -129,7 +132,7 @@ extension LinkRefactor {
             let text: String
             if overlay.isStoredLocked(path) {
                 // A locked note or a protected diagram file: read in memory by the host.
-                guard let read = try? readLocked(path).text else { return nil }
+                guard let read = try? readLocked(path, overlay: overlay).text else { return nil }
                 text = read
             } else {
                 // Readable or not by nature, this one counts the same: when it cannot be read now, what it uses is

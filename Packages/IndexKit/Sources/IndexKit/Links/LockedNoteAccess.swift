@@ -32,6 +32,23 @@ struct LockedOverlay: Sendable {
     let files: [String]
     /// The scan that found them could read the whole vault.
     let isComplete: Bool
+    /// Every locked note is read once in a plan: the text that the plan goes through and the hash it checks at the
+    /// apply are of the same read, and so is what other decisions of the plan take from the note.
+    let reads = Reads()
+
+    final class Reads: @unchecked Sendable {
+        private let lock = NSLock()
+        private var texts: [String: (text: String, hasBOM: Bool)] = [:]
+
+        func text(of path: String, read: () throws -> (text: String, hasBOM: Bool)) throws -> (
+            text: String, hasBOM: Bool
+        ) {
+            if let known = lock.withLock({ texts[Keys.path(path)] }) { return known }
+            let fresh = try read()
+            lock.withLock { texts[Keys.path(path)] = fresh }
+            return fresh
+        }
+    }
     private let noteKeys: Set<String>
     private let fileKeys: Set<String>
 

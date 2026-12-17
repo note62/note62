@@ -68,15 +68,33 @@ extension LinkRefactor {
         if (links.hostCounts[key] ?? 0) > (links.rewritableCounts[key] ?? 0) {
             return "A link to the file cannot be rewritten (it spans lines); the attachment stays where it is."
         }
-        if DiagramFile.isDiagram(VaultPath.name(of: path)) {
-            let text =
-                overlay?.isStoredLocked(path) == true ? try? readLocked(path).text : try? vault.readNote(at: path)
-            if text?.contains("!include") != false {
-                return "The file includes other files or cannot be read; it stays where it is."
-            }
+        if attachmentHoldsIncludes(path, overlay: overlay) {
+            return "The file includes other files or cannot be read; it stays where it is."
         }
         return nil
     }
+
+    /// Whether the attachment is a text with an `!include` (the resolver reads any file with a text content, not only
+    /// diagram files), or cannot be read to tell: moving it would break what it includes. A file that is no text
+    /// (an image) includes nothing.
+    private func attachmentHoldsIncludes(_ path: String, overlay: LockedOverlay?) -> Bool {
+        let text: String
+        if let overlay, overlay.isStoredLocked(path), let locked {
+            do { text = try locked.read(path).text } catch VaultError.notUTF8 { return false } catch { return true }
+        } else {
+            do {
+                text = try vault.readNote(at: path, maxBytes: Self.includeFileLimit)
+            } catch VaultError.notUTF8 {
+                return false
+            } catch VaultError.fileTooLarge {
+                return false
+            } catch { return true }
+        }
+        return text.contains("!include")
+    }
+
+    /// The largest file an `!include` reads (``PlantUMLIncludeResolver/maxFileBytes`` in the preview).
+    private static let includeFileLimit = 256 * 1024
 
     func exclusiveAttachments(
         of note: String, to destination: String, in snapshot: LinkSnapshot, keepingInPlace: Set<String>,

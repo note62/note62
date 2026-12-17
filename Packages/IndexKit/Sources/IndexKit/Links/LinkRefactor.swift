@@ -206,7 +206,10 @@ public struct LinkRefactor: Sendable {
         let unedited = movedNotes.filter { !rewritten.contains(Keys.path($0)) }
         let lockedUnedited = unedited.filter { overlay?.isLockedNote($0) == true }
         var hashes = try await index.noteHashes(of: unedited.filter { overlay?.isLockedNote($0) != true })
-        for path in lockedUnedited { hashes[path] = noteContentHash(try readLocked(path).text) }
+        // The hash is of the very read the plan went through (one read of each locked note per plan).
+        if let overlay {
+            for path in lockedUnedited { hashes[path] = noteContentHash(try readLocked(path, overlay: overlay).text) }
+        }
         var plan = LinkChangePlan(
             moves: moves.map { stored($0, overlay: overlay) }, edits: edits, warnings: warnings,
             movedNoteHashes: hashes)

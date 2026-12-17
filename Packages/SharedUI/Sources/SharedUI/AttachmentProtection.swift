@@ -358,7 +358,10 @@ enum AttachmentProtection {
         var shared = Set<String>()
         for other in notes(in: tree, where: { !$0.isLocked && !own.contains(VaultPath.normalized($0.id)) }) {
             guard let text = plainText(vault, other.id) else { return wanted }
-            shared.formUnion(filesUsed(by: text, of: other.id, in: used).filter(wanted.contains))
+            // What a diagram of the note includes may be unknown: then it may use any of them.
+            let usage = usage(by: text, of: other.id, in: used)
+            guard usage.isComplete else { return wanted }
+            shared.formUnion(usage.files.filter(wanted.contains))
         }
         return shared
     }
@@ -374,7 +377,9 @@ enum AttachmentProtection {
         var linked = Set<String>()
         for other in notes(in: tree, where: { $0.isLocked && !own.contains(VaultPath.normalized($0.id)) }) {
             guard let text = lockedText(vault, other.id, session: session) else { return nil }
-            linked.formUnion(filesUsed(by: text, of: other.id, in: used))
+            let usage = usage(by: text, of: other.id, in: used)
+            guard usage.isComplete else { return nil }
+            linked.formUnion(usage.files)
         }
         return linked
     }
@@ -402,9 +407,9 @@ enum AttachmentProtection {
                 let plainPath =
                     LockedAttachment.isProtected(item.name)
                     ? String(item.id.dropLast(Vault.lockedSuffix.count)) : item.id
-                found.formUnion(
-                    includes(ofFileAt: plainPath, text: text, tree: tree, vault: vault, session: session)
-                        .filter(wanted.contains))
+                let includes = includes(ofFileAt: plainPath, text: text, tree: tree, vault: vault, session: session)
+                guard includes.isComplete else { return false }
+                found.formUnion(includes.files.filter(wanted.contains))
             }
             return true
         }

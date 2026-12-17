@@ -72,7 +72,14 @@ struct LockedNotesDisk: LockedNoteAccess {
         guard let tree = inventory.tree(of: vault) else {
             throw VaultError.io(path: note, message: "The vault cannot be read as a whole.")
         }
-        return AttachmentProtection.includes(ofFileAt: note, text: text, tree: tree, vault: vault, session: session)
+        let usage = AttachmentProtection.includes(
+            ofFileAt: note, text: text, tree: tree, vault: vault, session: session)
+        // What an include would have pulled in may be unknown (a file that cannot be read, nested too deep): then
+        // nothing may be decided on the list.
+        guard usage.isComplete else {
+            throw VaultError.io(path: note, message: "The includes of the file cannot be read as a whole.")
+        }
+        return usage.files
     }
 
     func replace(_ path: String, with text: String, bom: Bool, ifUnchangedFrom expected: String) throws {
@@ -159,7 +166,9 @@ extension VaultSession {
             var wanted = Set<String>()
             for note in lockedLeaving {
                 guard let text = AttachmentProtection.lockedText(vault, note.id, session: unlocked) else { return [] }
-                wanted.formUnion(AttachmentProtection.filesUsed(by: text, of: note.id, in: used))
+                let usage = AttachmentProtection.usage(by: text, of: note.id, in: used)
+                guard usage.isComplete else { return [] }
+                wanted.formUnion(usage.files)
             }
             wanted = wanted.filter {
                 !VaultPath.isDescendant($0, of: path) && tree.item(at: $0)?.isProtectedAttachment == true

@@ -19,6 +19,15 @@ enum PlantUMLIncludeFailure: Error, Equatable {
     /// `!includesub` and `file!selector`.
     case unsupported(String)
 
+    /// What the include would have pulled in is not known (as opposed to a file that is not there, or a name that
+    /// leads nowhere).
+    var leavesFilesUnknown: Bool {
+        switch self {
+        case .tooDeep, .tooLarge, .locked, .unreadable, .unsupported: true
+        case .remote, .libraryMissing, .notFound, .outsideVault, .cycle: false
+        }
+    }
+
     var message: String {
         switch self {
         case .remote(let value): Self.format("include.remote", value)
