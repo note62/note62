@@ -1,0 +1,152 @@
+import AppKit
+import GitKit
+import SharedUI
+import SwiftUI
+
+extension EnvironmentValues {
+    /// The Git state of the window's vault (`nil` in a view that has none, e.g. a preview).
+    @Entry var gitState: GitStateModel?
+}
+
+extension GitFileState {
+    /// The color of the mark in the tree.
+    var markColor: Color {
+        switch self {
+        case .modified: .orange
+        case .added: .green
+        case .deleted: .gray
+        case .conflicted: .red
+        }
+    }
+
+    var markDescription: Text {
+        switch self {
+        case .modified: Text("Modified in Git")
+        case .added: Text("New in Git")
+        case .deleted: Text("Deleted in Git")
+        case .conflicted: Text("Conflict in Git")
+        }
+    }
+}
+
+/// What makes the Git state worth reading again: the tree or the index changed (a save, a pull, a checkout).
+struct GitRefreshKey: Hashable {
+    let links: Int
+    let index: Int
+}
+
+/// Gives the window's views the Git state of its vault and keeps it fresh: passive, read off the main thread.
+struct GitStateFollowing: ViewModifier {
+    let session: VaultSession
+    @State private var model = GitStateModel(access: GitAccessBookmarks())
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.gitState, model)
+            .task(id: session.vault.rootURL) {
+                model.attach(vault: session.vault.rootURL)
+                await model.refresh()
+                // A commit or a checkout elsewhere touches only `.git`, which the watcher of the vault skips.
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(10))
+                    await model.refresh()
+                }
+                model.detach()
+            }
+            .task(id: GitRefreshKey(links: session.linkRevision, index: session.indexRevision)) {
+                // Files changed (a save, a pull): one read after a short pause, so a burst of changes is one read.
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled else { return }
+                await model.refresh()
+            }
+    }
+}
+
+/// The small dot after a name in the tree: a changed, new or conflicting file, or a folder with such files in it.
+struct GitMarkView: View {
+    let state: GitFileState
+    var isFolder = false
+
+    var body: some View {
+        AppIconView(.circleFilled, size: 7)
+            .foregroundStyle(state.markColor)
+            .opacity(isFolder ? 0.6 : 1)
+            .help(state.markDescription)
+            .accessibilityLabel(state.markDescription)
+    }
+}
+
+/// The branch and the summary of the repository in the status bar (docs/09), or the one-time request for access to
+/// the folder above the vault that holds `.git`. Shown only for a vault in a repository.
+struct GitStatusItem: View {
+    let model: GitStateModel
+
+    var body: some View {
+        switch model.availability {
+        case .available:
+            if let snapshot = model.snapshot { summary(snapshot) }
+        case .needsAccess(let folder):
+            StatusItemButton(
+                help: "Note62 needs your permission to read the Git repository above this vault.",
+                action: { Self.askForAccess(folder: folder, model: model) },
+                label: {
+                    HStack(spacing: 3) {
+                        AppIconView(.gitBranch, size: 11.5)
+                        Text("Allow Git Access…")
+                    }
+                })
+        case .unknown, .noRepository:
+            EmptyView()
+        }
+    }
+
+    private func summary(_ snapshot: GitStatusSnapshot) -> some View {
+        let counts = snapshot.counts
+        return HStack(spacing: 4) {
+            AppIconView(.gitBranch, size: 11.5)
+            Text(verbatim: snapshot.head.displayName).lineLimit(1)
+            if counts.conflicted > 0 {
+                Text("\(counts.conflicted) conflicts").foregroundStyle(GitFileState.conflicted.markColor)
+            }
+            let changed = counts.total - counts.conflicted
+            if changed > 0 { Text("\(changed) changes") }
+        }
+        .help(Self.help(for: snapshot))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The tooltip: the whole story of HEAD and the counts.
+    static func help(for snapshot: GitStatusSnapshot) -> Text {
+        let head =
+            snapshot.head.isDetached
+            ? String(localized: "Detached HEAD at \(snapshot.head.displayName)")
+            : String(localized: "Branch \(snapshot.head.displayName)")
+        let counts = snapshot.counts
+        guard !counts.isClean else { return Text(verbatim: head + "\n" + String(localized: "No changes in Git")) }
+        let detail = String(
+            localized:
+                "Modified: \(counts.modified), new: \(counts.added), deleted: \(counts.deleted), conflicts: \(counts.conflicted)"
+        )
+        return Text(verbatim: head + "\n" + detail)
+    }
+
+    /// Asks once for the folder of the repository (`NSOpenPanel` starts in the folder that holds `.git`). Refusing
+    /// switches Git off for the vault, and nobody asks again.
+    @MainActor private static func askForAccess(folder: URL, model: GitStateModel) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = folder
+        panel.message = String(
+            localized:
+                "Choose the folder of the Git repository that holds this vault. Note62 only reads it and never changes it."
+        )
+        panel.prompt = String(localized: "Allow")
+        guard panel.runModal() == .OK, let chosen = panel.url else {
+            model.declineAccess()
+            return
+        }
+        Task { await model.grantAccess(folder: chosen) }
+    }
+}

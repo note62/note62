@@ -17,6 +17,7 @@ public enum AppIcon: String, CaseIterable, Sendable {
     case circle = "circle"
     case circleFilled = "circle-filled"
     case inProgress = "circle-dot"
+    case gitBranch = "git-branch"
     case tip = "lightbulb"
     case help = "circle-help"
     case bug = "bug"
