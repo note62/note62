@@ -10,12 +10,17 @@ let package = Package(
         .library(name: "PreviewKit", targets: ["PreviewKit"])
     ],
     dependencies: [
-        .package(path: "../IconKit")
+        .package(path: "../IconKit"),
+        // The ZIP of the Word export (the same dependency as the themes, docs/11-distribuce.md).
+        .package(url: "https://github.com/weichsel/ZIPFoundation.git", .upToNextMinor(from: "0.9.21")),
     ],
     targets: [
         .target(
             name: "PreviewKit",
-            dependencies: [.product(name: "IconKitUI", package: "IconKit")],
+            dependencies: [
+                .product(name: "IconKitUI", package: "IconKit"),
+                .product(name: "ZIPFoundation", package: "ZIPFoundation"),
+            ],
             resources: [
                 // The JS bundle built from Web/ (`npm run bundle` there; its manifest is checked by a test).
                 .copy("Resources/web"),
