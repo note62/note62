@@ -52,7 +52,15 @@ private final class SyncProbe {
                 calls.count += 1
                 let isLead = calls.count <= lead.count
                 if !isLead && bringsChanges {
+                    let before = panel.acp.remote.freshness.generation
                     feed.publish(SyncPull(paths: ["Garden.md"]))
+                    // The panel takes the report from the stream on the main actor, a moment after it is published.
+                    // The connection that begins with this synchronization counts it as part of its own copy only
+                    // while the synchronization is still going on, so the test lets the panel take it first (the way
+                    // a real run is over only after the panel has seen what it reported). Without it, a loaded
+                    // machine took the report later, the panel took the vault for changed again and connected a
+                    // second time, to a server the test had not prepared.
+                    #expect(await eventually { panel.acp.remote.freshness.generation > before })
                 }
                 return isLead ? lead[calls.count - 1] : ending
             })
