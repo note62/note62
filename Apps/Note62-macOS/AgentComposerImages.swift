@@ -6,35 +6,25 @@ import SwiftUI
 import ThemeKit
 import UniformTypeIdentifiers
 
-/// ⌘V with an image on the clipboard (the data of a screenshot) or with files copied in the Finder attaches them
-/// to the message. Anything else is pasted as text, as before. A clipboard that also holds text (a table
-/// copied from a spreadsheet carries a picture of it) pastes the text.
+/// ⌘V in the field of the message. Files on the clipboard (copied in the Finder or by a screenshot tool, which also
+/// leaves their path as text) and image data are attached; anything else is pasted as text, as before. What to take
+/// from the clipboard is decided by `ClipboardPasteDecision` (SharedUI).
 @MainActor func pasteFromClipboard(into model: AgentPanelModel) {
     let board = NSPasteboard.general
-    let text = board.string(forType: .string)
     let urls =
         (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
-    // Files copied in the Finder are attachments, not a path pasted as text: images go the way of the images, the
-    // rest (a protected file, a folder, one over the limit) is attached or refused with a message.
-    if !urls.isEmpty {
-        Task { await model.attachFiles(urls) }
-        return
+    let hasImageType = (board.types ?? []).contains { UTType($0.rawValue)?.conforms(to: .image) == true }
+    let contents = ClipboardContents(
+        fileURLs: urls, text: board.string(forType: .string), imageData: imageData(on: board),
+        hasImageType: hasImageType)
+    switch ClipboardPasteDecision.decide(contents) {
+    case .attachFiles(let files): Task { await model.attachFiles(files) }
+    case .attachImageData(let data):
+        Task { await model.attachImages([.data(data, name: String(localized: "Pasted image"))]) }
+    case .pasteText(let text): insertAsText(text, into: model)
+    case .reportUnreadableImage: model.reportUnreadableImage()
+    case .nothing: break
     }
-    var sources: [AgentImageSource] = []
-    if text?.isEmpty ?? true {
-        if let pictureData = imageData(on: board) {
-            sources = [.data(pictureData, name: String(localized: "Pasted image"))]
-        } else {
-            // An image the system hands out in no form that can be read: said, not swallowed.
-            model.reportUnreadableImage()
-            return
-        }
-    }
-    guard !sources.isEmpty else {
-        insertAsText(text ?? "", into: model)
-        return
-    }
-    Task { await model.attachImages(sources) }
 }
 
 /// The bytes of an image on the clipboard in any form: PNG and TIFF first (what screenshots carry), then JPEG, HEIC,

@@ -285,6 +285,84 @@ import VaultKit
         #expect(try anchors.text(Self.plan).contains("secondary: *shared"))
     }
 
+    @Test func starsAndAmpersandsThatAreNotYAMLNodesPass() async throws {
+        let harmless = [
+            "title: \"Notes *draft*\"",
+            "title: 'a *b* & ''*c'''",
+            "title: \"say \\\"*x*\\\" &y\"",
+            "key: \"value\" # *note &a",
+            "# *comment",
+            "formula: a*b",
+            "text: |\n  *not alias\n  &not anchor\nafter: 1",
+            "text: >-\n  *folded\n\n  &more",
+            "list:\n  - a*b\n  - text: \"x *y\" # &z",
+            "m:\n  - text: |\n      *lit\n    other: x",
+        ]
+        for body in harmless {
+            #expect(!frontmatterUsesAnchors(body.split(separator: "\n", omittingEmptySubsequences: false)), "\(body)")
+            let env = try await self.env("---\n\(body)\n---\nText\n")
+            let result = await env.call("set_properties", ["path": .string(Self.plan), "set": ["other": 1]])
+            #expect(!result.isError, "\(body): \(result.text)")
+        }
+    }
+
+    @Test func realAnchorsAndAliasesAreStillRefused() async throws {
+        let real = [
+            "key: *anchor",
+            "key: &a value",
+            "list:\n  - *a",
+            "list:\n  - &a x",
+            "flow: [*a]",
+            "flow: [x, *a]",
+            "flow: {k: *a}",
+            "key: !!str &a value",
+            "text: |\n  plain\nalias: *a",
+            "title: \"ok\" \nkey: *a",
+            "source: {\"k\":&a value}",
+            "title: hello\n  \"world\nsource: &a value\ncopy: *a",
+            "flow: [\n  x,\n  *a\n]",
+            "source: {? &a key : value}",
+            "source: [!!str,&a value]",
+            "list:\n  - text: |\n      literal\n    anchor: &a value",
+            "source: {[key]:&a value}",
+            "source: !<tag:a,b> &a value",
+            "source:\n  - - text: |\n      lit\n    anchor: &a value",
+            "title: Notes *draft*",
+            "source: [\"hello\n  k: \", &a value, \"\n  end\"]",
+            "source:\n  nested:\n    text: \"hello\n  fake: |\n      end\"\n    anchor: &a value",
+            "key: value # *note",
+            "list:\n  - \"*a\"",
+            "list:\n  - |\n    *literal\n  - b",
+            "source: [hello \"x\",\n  k: \"foo, &a\"]",
+            "source: [hello\n\"foo, &a value, bar\"]",
+            "source:\n  \"foo: '\": &a value # '",
+            "source: [hello - \"foo, &a value, bar\"]",
+            "source: [hello:\"foo, &a value, bar\"]",
+            "source: [hello\n  \"foo, &a value, bar\"]",
+            "source:\n  - - |\n        literal\n    - &a value",
+            "mix: x &y z",
+            "title: hello\n  *continued &text",
+        ]
+        for body in real {
+            #expect(frontmatterUsesAnchors(body.split(separator: "\n", omittingEmptySubsequences: false)), "\(body)")
+            let env = try await self.env("---\n\(body)\n---\nText\n")
+            let result = await env.call("set_properties", ["path": .string(Self.plan), "set": ["other": 1]])
+            #expect(result.isError, "\(body)")
+        }
+    }
+
+    @Test func aValueWithAStarRoundTrips() async throws {
+        let env = try await self.env("---\na: 1\n---\nText\n")
+        for value in ["Notes *draft*", "a &b", "*x", "&y"] {
+            let title: [String: JSONValue] = ["path": .string(Self.plan), "set": ["title": .string(value)]]
+            let written = await env.call("set_properties", title)
+            #expect(!written.isError, "\(value): \(written.text)")
+            let changed = await env.call("set_properties", ["path": .string(Self.plan), "set": ["a": 2]])
+            #expect(!changed.isError, "\(value): \(changed.text)")
+            #expect(try env.text(Self.plan).contains("a: 2"))
+        }
+    }
+
     @Test func aKeyWithAColonInsideIsAKeyOfItsOwn() async throws {
         let env = try await self.env("---\nstatus: draft\nsource:url: keep\n---\nText\n")
         let removed = await env.call("set_properties", ["path": .string(Self.plan), "remove": ["status"]])

@@ -29,24 +29,35 @@ extension AgentPanelModel {
         for url in urls {
             if AgentImageIntake.isImageFile(url) {
                 await attachImages([.file(url)])
-                notice = imageNotice ?? notice
-                continue
+                // An image the system cannot read after all (a damaged file) is a file like any other; the other
+                // refusals (limits, protected file, agent) stand.
+                if imageNotice != AgentImageRejection.notAnImage.message {
+                    notice = imageNotice ?? notice
+                    continue
+                }
+                imageNotice = nil
             }
-            do {
-                let file = try await Task.detached(priority: .userInitiated) {
-                    try AgentFileIntake.file(from: url, access: access)
-                }.value
-                if let problem = refusal(of: file) { throw AgentFileRejection.problem(problem) }
-                let all = AgentContext(images: imageAttachments, files: fileAttachments + [file])
-                if let problem = all.attachmentProblem { throw AgentFileRejection.problem(problem) }
-                fileAttachments.append(file)
-            } catch let rejection as AgentFileRejection {
-                notice = rejection.message
-            } catch {
-                notice = AgentFileRejection.unreadable(name: url.lastPathComponent).message
-            }
+            notice = await attachAsFile(url, access: access) ?? notice
         }
         imageNotice = notice
+    }
+
+    /// Attaches one file as a file; the sentence for what stopped it, `nil` when it is attached.
+    private func attachAsFile(_ url: URL, access: AgentNoteAccess) async -> String? {
+        do {
+            let file = try await Task.detached(priority: .userInitiated) {
+                try AgentFileIntake.file(from: url, access: access)
+            }.value
+            if let problem = refusal(of: file) { throw AgentFileRejection.problem(problem) }
+            let all = AgentContext(images: imageAttachments, files: fileAttachments + [file])
+            if let problem = all.attachmentProblem { throw AgentFileRejection.problem(problem) }
+            fileAttachments.append(file)
+            return nil
+        } catch let rejection as AgentFileRejection {
+            return rejection.message
+        } catch {
+            return AgentFileRejection.unreadable(name: url.lastPathComponent).message
+        }
     }
 
     /// Takes an attached file off the message.
