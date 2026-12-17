@@ -9,8 +9,8 @@ import UIKit
 #endif
 
 /// The highlighting of diagram sources (docs/03): the text of a diagram file, and the fenced code blocks of a note
-/// whose language is `mermaid`, `plantuml` or `dot` / `graphviz`. Colors only; the layout stays that of the
-/// base style or of the code block.
+/// whose language is `mermaid`, `plantuml`, `dot` / `graphviz` or `markmap`, and the formulas of the note. Colors
+/// only; the layout stays that of the base style or of the code block.
 extension HighlightController {
     func makeFileModel() -> DiagramSyntaxModel? {
         guard isPlainText, let diagramLanguage else { return nil }
@@ -33,51 +33,110 @@ extension HighlightController {
         storage.addAttributes(attributes, range: NSRange(location: lower, length: upper - lower))
     }
 
+    /// Colors the commands, braces, numbers and comments of the formulas among the tokens of the lines of `range`,
+    /// on top of the color of math. The formulas stay math: Markdown has no say in them. `runs` are the styles of
+    /// the tokens (ordered): what a formula has around it (the size of a heading, an emphasis) is kept.
+    func paintMath(tokens: [Token], runs: [StyleRun], range: Range<Int>) {
+        let string = storage.string as NSString
+        for token in tokens where token.kind == .math || token.kind == .mathBlock {
+            let lower = max(token.range.lowerBound, range.lowerBound)
+            let upper = min(token.range.upperBound, range.upperBound)
+            guard lower < upper else { continue }
+            let units = Array(string.substring(with: NSRange(location: lower, length: upper - lower)).utf16)
+            for scanned in MathLineScanner.scan(units, base: lower) {
+                let own = TextStyle.style(for: scanned.kind)
+                var index = firstRun(runs, endingAfter: scanned.range.lowerBound)
+                while index < runs.count, runs[index].range.lowerBound < scanned.range.upperBound {
+                    let from = max(runs[index].range.lowerBound, scanned.range.lowerBound)
+                    let to = min(runs[index].range.upperBound, scanned.range.upperBound)
+                    if from < to {
+                        storage.addAttributes(
+                            style.attributes(for: runs[index].style.merged(with: own)),
+                            range: NSRange(location: from, length: to - from))
+                    }
+                    index += 1
+                }
+            }
+        }
+    }
+
+    private func firstRun(_ runs: [StyleRun], endingAfter offset: Int) -> Int {
+        var low = 0
+        var high = runs.count
+        while low < high {
+            let mid = (low + high) / 2
+            if runs[mid].range.upperBound > offset { high = mid } else { low = mid + 1 }
+        }
+        return low
+    }
+
     /// Colors the diagram code blocks among the lines of `range`, on top of the styles of the code block.
     func paintDiagramBlocks(tokens: [Token], range: Range<Int>) {
         var handledUntil = range.lowerBound
         for token in tokens where token.kind == .codeBlock && token.range.lowerBound >= handledUntil {
             guard let extent = syntax.codeBlockExtent(containingLineAt: token.range.lowerBound) else { continue }
             handledUntil = extent.lines.upperBound
-            guard let language = diagramLanguage(of: extent) else { continue }
-            for diagramToken in blockTokens(of: extent, language: language).tokens(in: range) {
-                apply(diagramToken, within: range)
+            guard let language = blockLanguage(of: extent) else { continue }
+            for run in blockTokens(of: extent, language: language).runs(in: range) {
+                let lower = max(run.range.lowerBound, range.lowerBound)
+                let upper = min(run.range.upperBound, range.upperBound)
+                guard lower < upper else { continue }
+                storage.addAttributes(
+                    style.attributes(for: run.style), range: NSRange(location: lower, length: upper - lower))
             }
         }
     }
 
-    private func diagramLanguage(of extent: CodeBlockExtent) -> DiagramLanguage? {
+    private func blockLanguage(of extent: CodeBlockExtent) -> BlockLanguage? {
         guard let range = extent.language else { return nil }
-        return DiagramLanguage(info: (storage.string as NSString).substring(with: NSRange(range)))
+        return BlockLanguage(info: (storage.string as NSString).substring(with: NSRange(range)))
     }
 
     /// The tokens of a block, scanned once per version of the text: the batches that style a long block share them.
-    private func blockTokens(of extent: CodeBlockExtent, language: DiagramLanguage) -> DiagramBlockTokens {
+    private func blockTokens(of extent: CodeBlockExtent, language: BlockLanguage) -> DiagramBlockTokens {
         let cached = diagramBlockCache[extent.lines.lowerBound]
         if let cached, cached.lines == extent.lines, cached.language == language { return cached }
         countDiagramBlockScan()
         let scanned = scan(extent, language: language)
-        let entry = DiagramBlockTokens(lines: extent.lines, language: language, tokens: scanned)
+        let entry = DiagramBlockTokens(lines: extent.lines, language: language, runs: scanned)
         diagramBlockCache[extent.lines.lowerBound] = entry
         return entry
     }
 
-    /// The tokens of the content lines of a code block: the lines that are not fences, after the markers of the
+    /// The styles of the content lines of a code block: the lines that are not fences, after the markers of the
     /// quotes and list items around the block.
-    private func scan(_ extent: CodeBlockExtent, language: DiagramLanguage) -> [DiagramToken] {
+    private func scan(_ extent: CodeBlockExtent, language: BlockLanguage) -> [StyleRun] {
         let blockTokens = syntax.tokens(in: extent.lines)
         let fences = blockTokens.filter { $0.kind == .codeFence }.map(\.range.lowerBound)
+        let content = blockTokens.filter { line in
+            line.kind == .codeBlock && !fences.contains(where: { line.range.contains($0) })
+        }
+        switch language {
+        case .diagram(let diagram):
+            return scanDiagram(content, extent: extent, language: diagram)
+        case .markmap:
+            let string = storage.string as NSString
+            let lines = content.map {
+                MarkmapHighlighter.Line(range: $0.range, text: string.substring(with: $0.nsRange))
+            }
+            return MarkmapHighlighter.runs(for: lines, in: extent.lines)
+        }
+    }
+
+    private func scanDiagram(_ content: [Token], extent: CodeBlockExtent, language: DiagramLanguage) -> [StyleRun] {
         let base = extent.lines.lowerBound
         let units = Array((storage.string as NSString).substring(with: NSRange(extent.lines)).utf16)
         let scanner = DiagramLineScanner(language: language)
-        var result: [DiagramToken] = []
+        var result: [StyleRun] = []
         var inComment = false
-        for line in blockTokens where line.kind == .codeBlock {
-            if fences.contains(where: { line.range.contains($0) }) { continue }
+        for line in content {
             let scanned = scanner.scan(
                 units, from: line.range.lowerBound - base, to: line.range.upperBound - base, inComment: inComment,
                 base: base)
-            result.append(contentsOf: scanned.tokens)
+            result.append(
+                contentsOf: scanned.tokens.map {
+                    StyleRun(range: $0.range, style: TextStyle.style(for: $0.kind))
+                })
             inComment = scanned.continues
         }
         return result
@@ -95,7 +154,8 @@ extension HighlightController {
     /// An edit in a diagram block can change the lines after it (a block comment that opens or closes), and one in
     /// the opening fence (the language word changed or deleted) the whole block, not only the lines the tokenizer
     /// rescanned: the update grows to the end of the block (and to its start for the fence). A block too long
-    /// for that is not styled at once: `dirtyFrom` says where the slices have to start again.
+    /// for that is not styled at once: `dirtyFrom` says where the slices have to start again. A `markmap` block is
+    /// always styled again from its start: Markdown depends on the lines after an edit too.
     func widenedForDiagramBlocks(_ update: MarkdownTokenizer.Update) -> WidenedUpdate {
         var range = update.range
         var dirtyFrom: Int?
@@ -106,13 +166,17 @@ extension HighlightController {
             let touchesFence = update.tokens.contains {
                 ($0.kind == .codeFence || $0.kind == .codeLanguage) && extent.lines.contains($0.range.lowerBound)
             }
-            guard touchesFence || diagramLanguage(of: extent) != nil else { continue }
-            let lower = touchesFence ? extent.lines.lowerBound : range.lowerBound
+            let language = blockLanguage(of: extent)
+            guard touchesFence || language != nil else { continue }
+            // Markdown depends on the lines after an edit too (a frontmatter that closes, a setext underline): the
+            // whole block of a markmap is styled again, not only what follows the edit.
+            let fromStart = touchesFence || language == .markmap
+            let lower = fromStart ? extent.lines.lowerBound : range.lowerBound
             let upper = max(range.upperBound, extent.lines.upperBound)
             if extent.lines.count <= Self.widenLimit {
                 range = min(range.lowerBound, lower)..<upper
             } else {
-                dirtyFrom = min(dirtyFrom ?? Int.max, touchesFence ? extent.lines.lowerBound : update.range.upperBound)
+                dirtyFrom = min(dirtyFrom ?? Int.max, fromStart ? extent.lines.lowerBound : update.range.upperBound)
             }
         }
         let tokens = range == update.range ? update.tokens : syntax.tokens(in: range)
@@ -123,24 +187,24 @@ extension HighlightController {
     static var widenLimit: Int { 100_000 }
 }
 
-/// The tokens of one diagram code block, by offsets of the note (see `HighlightController`).
+/// The styles of one highlighted code block, by offsets of the note (see `HighlightController`).
 struct DiagramBlockTokens {
     var lines: Range<Int>
-    var language: DiagramLanguage
-    /// Ordered, none crosses a line.
-    var tokens: [DiagramToken]
+    var language: BlockLanguage
+    /// Ordered, none overlaps another.
+    var runs: [StyleRun]
 
-    /// The tokens that intersect `range`.
-    func tokens(in range: Range<Int>) -> ArraySlice<DiagramToken> {
+    /// The runs that intersect `range`.
+    func runs(in range: Range<Int>) -> ArraySlice<StyleRun> {
         var low = 0
-        var high = tokens.count
+        var high = runs.count
         while low < high {
             let mid = (low + high) / 2
-            if tokens[mid].range.upperBound > range.lowerBound { high = mid } else { low = mid + 1 }
+            if runs[mid].range.upperBound > range.lowerBound { high = mid } else { low = mid + 1 }
         }
         var end = low
-        while end < tokens.count, tokens[end].range.lowerBound < range.upperBound { end += 1 }
-        return tokens[low..<end]
+        while end < runs.count, runs[end].range.lowerBound < range.upperBound { end += 1 }
+        return runs[low..<end]
     }
 }
 #endif

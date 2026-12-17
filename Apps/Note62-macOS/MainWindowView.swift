@@ -223,7 +223,7 @@ struct MainWindowView: View {
             historyDirectory: AgentPanelModel.historyDirectory(for: session.vault))
         #endif
         agent = panel
-        Task { await agentSettings.refreshAllKeys() }
+        Task { await openOnLastUsed(panel, settings: agentSettings) }
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "N62AgentDemoHistory") { panel.seedDemoHistory(czech: AgentDemo.czech) }
         Task { await AgentDemo.ask(panel, vault: session.vault) }
@@ -499,7 +499,7 @@ extension MainWindowView {
             PaletteCommand(id: "closeVault", title: String(localized: "Close Vault")) {
                 model.closeVault()
             },
-        ] + PaletteCommand.dailyNotes(session)
+        ] + PaletteCommand.dailyNotes(session) + [PaletteCommand.gitIgnore(session)]
     }
 }
 

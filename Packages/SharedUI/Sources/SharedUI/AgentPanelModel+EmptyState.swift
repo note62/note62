@@ -53,6 +53,9 @@ extension AgentPanelModel {
             if case .unavailable(let reason) = onDevice.availability { return .onDeviceUnavailable(reason) }
             return indexProvider() == nil ? .needsIndex : .ready
         }
+        // A provider without a key is a request for the key only when something else is set up; with nothing set up the
+        // panel asks to set an agent up (a key or an external agent), not for the key of a provider nobody chose.
+        if !hasConfiguredAgent { return .noAgent }
         if let kind = provider.kind, kind.requiresAPIKey {
             switch settings.keyState(for: kind) {
             case .missing, .unavailable: return .needsAPIKey

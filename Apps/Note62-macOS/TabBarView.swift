@@ -90,15 +90,10 @@ struct TabBarView: View {
     private var tabList: some View {
         Menu {
             ForEach(session.tabs) { tab in
-                Button {
-                    session.activateTab(tab.id)
-                } label: {
-                    if tab.id == session.activeTabID {
-                        Label(TabItemView.title(of: tab, session: session, limit: 40), icon: .check)
-                    } else {
-                        Text(TabItemView.title(of: tab, session: session, limit: 40))
-                    }
-                }
+                Toggle(
+                    TabItemView.title(of: tab, session: session, limit: 40),
+                    isOn: Binding(
+                        get: { tab.id == session.activeTabID }, set: { _ in session.activateTab(tab.id) }))
             }
         } label: {
             HeaderIcon(symbol: .chevronDown)

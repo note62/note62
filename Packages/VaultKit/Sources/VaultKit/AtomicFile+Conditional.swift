@@ -85,6 +85,9 @@ extension AtomicFile {
         let first = try readRegular(inDirectory: directory, name: name, path: path)
         guard matches(first) else { throw VaultError.conflict(path) }
         let data = replacement(first)
+        // Nothing to change: the file already is what it should become. It is not rewritten, so its modification
+        // time and inode stay and a checkout of a Git repository does not see a touched file (docs/02).
+        if data == first { return }
         let temporaryName = try stageReplacement(data, inDirectory: directory, name: name, path: path)
         do {
             try publishIfUnchanged(

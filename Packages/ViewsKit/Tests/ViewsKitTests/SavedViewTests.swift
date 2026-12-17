@@ -24,6 +24,20 @@ import Testing
         #expect(listing.allSatisfy { if case .success = $0.view { true } else { false } })
     }
 
+    @Test func savingTheSameViewAgainDoesNotRewriteTheFile() throws {
+        let env = try TestVault(copyingFixture: false)
+        let store = SavedViewStore(vault: env.vault)
+        try store.save(SavedView(name: "Projekty", definition: definition))
+        let path = ".note62/views/Projekty.json"
+        let bytes = try env.readData(path)
+        let old = Date(timeIntervalSince1970: 1_000_000_000)
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: env.url(path).path)
+        try store.save(SavedView(name: "Projekty", definition: definition))
+        #expect(try env.readData(path) == bytes)
+        let attributes = try FileManager.default.attributesOfItem(atPath: env.url(path).path)
+        #expect(attributes[.modificationDate] as? Date == old)
+    }
+
     @Test func theFileLivesInTheMetadataFolderAsReadableJSON() throws {
         let env = try TestVault(copyingFixture: false)
         try SavedViewStore(vault: env.vault).save(SavedView(name: "Projekty", definition: definition))

@@ -38,74 +38,69 @@ struct AgentModelChipLabel: View {
     }
 }
 
-/// The button of an ACP agent: its popover lists the values of the model and of the effort as the agent announced them.
+/// The button of an ACP agent: its native menu lists the values of the model and of the effort as the agent
+/// announced them, each option as a group with a check at the current value, drawn by the system.
 struct AgentACPModelButton: View {
     let model: AgentPanelModel
     let title: String
-    @State private var open = false
-
-    var body: some View {
-        Button {
-            open.toggle()
-        } label: {
-            AgentModelChipLabel(title: title)
-        }
-        .buttonStyle(.plain)
-        .disabled(model.isRunning)
-        .help("Choose the model and the effort")
-        .accessibilityLabel(Text("Model and effort \(title)"))
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            AgentACPModelPopover(model: model).solidPopover()
-        }
-    }
-}
-
-private struct AgentACPModelPopover: View {
-    let model: AgentPanelModel
-    @Environment(\.chrome) private var chrome
 
     var body: some View {
         let sections = model.acpChoiceOptions
-        VStack(alignment: .leading, spacing: 0) {
+        Menu {
             ForEach(Array(sections.enumerated()), id: \.element.id) { index, option in
-                if index > 0 { chrome.hairline.frame(height: 1).padding(.vertical, 6) }
-                section(option)
+                if index > 0 { Divider() }
+                Picker(
+                    option.name,
+                    selection: Binding(
+                        get: { option.currentValue },
+                        set: { model.selectACPChoice(option: option.id, value: $0) })
+                ) {
+                    // A group the agent made is a heading of its own; values without one stay as they are.
+                    ForEach(Self.runs(of: option.choices), id: \.first) { run in
+                        if let group = run.group {
+                            Section(group) { choices(run.choices) }
+                        } else {
+                            choices(run.choices)
+                        }
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
             }
+        } label: {
+            AgentModelChipLabel(title: title)
         }
-        .padding(.vertical, 6)
-        .frame(width: 240)
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .fixedSize(horizontal: false, vertical: true)
+        .disabled(model.isRunning)
+        .help("Choose the model and the effort")
+        .accessibilityLabel(Text("Model and effort \(title)"))
     }
 
-    private func section(_ option: ACPConfigOption) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: option.name).chromeFont(11).foregroundStyle(chrome.muted)
-                .padding(.horizontal, 10).padding(.bottom, 4)
-            ForEach(Array(option.choices.enumerated()), id: \.element.id) { index, choice in
-                // A group the agent made is a small heading of its own.
-                if let group = choice.group, index == 0 || option.choices[index - 1].group != group {
-                    Text(verbatim: group).chromeFont(10).foregroundStyle(chrome.faint)
-                        .padding(.horizontal, 10).padding(.top, 4)
-                }
-                Button {
-                    model.selectACPChoice(option: option.id, value: choice.value)
-                } label: {
-                    HStack(spacing: 8) {
-                        AppIconView(.check, size: 11)
-                            .foregroundStyle(chrome.accent)
-                            .opacity(choice.value == option.currentValue ? 1 : 0)
-                            .frame(width: 14)
-                            .accessibilityHidden(true)
-                        Text(verbatim: choice.name).chromeFont(12).foregroundStyle(chrome.text).lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(choice.detail ?? "")
-                .accessibilityAddTraits(choice.value == option.currentValue ? .isSelected : [])
+    private struct Run {
+        var group: String?
+        var choices: [ACPConfigChoice]
+        var first: String { choices.first?.value ?? "" }
+    }
+
+    /// The choices in the order of the agent, split where the group changes.
+    private static func runs(of choices: [ACPConfigChoice]) -> [Run] {
+        var runs: [Run] = []
+        for choice in choices {
+            if let last = runs.last, last.group == choice.group {
+                runs[runs.count - 1].choices.append(choice)
+            } else {
+                runs.append(Run(group: choice.group, choices: [choice]))
             }
+        }
+        return runs
+    }
+
+    private func choices(_ choices: [ACPConfigChoice]) -> some View {
+        ForEach(choices) { choice in
+            Text(verbatim: choice.name).tag(choice.value)
         }
     }
 }
