@@ -87,7 +87,11 @@ private final class LocalEnv: @unchecked Sendable {
 
         let list = try await local.post(local.rpc("tools/list"))
         let names = list.json?["result"]?["tools"]?.arrayValue?.compactMap { $0["name"]?.stringValue }
-        #expect(names == ["search_notes", "read_note", "list_notes", "get_backlinks", "list_tasks", "list_tags"])
+        #expect(
+            names == [
+                "search_notes", "read_note", "list_notes", "get_backlinks", "list_tasks", "list_tags",
+                "get_vault_instructions",
+            ])
 
         let found = try await local.call("search_notes", ["query": "zlutoucky KUN"])
         #expect(!found.isError)
@@ -117,7 +121,7 @@ private final class LocalEnv: @unchecked Sendable {
         let first = try await local.post(initialize(id: 1))
         #expect(first.status == 200)
         #expect(first.json?["result"]?["protocolVersion"] == "2025-11-25")
-        #expect(first.json?["result"]?["instructions"]?.stringValue?.contains("Read-only") == true)
+        #expect(first.json?["result"]?["instructions"]?.stringValue?.contains("only reads") == true)
         let sessionA = try #require(first.headers["mcp-session-id"])
 
         // A second client does its own handshake: it must not be told that the server is initialized already.
@@ -133,7 +137,7 @@ private final class LocalEnv: @unchecked Sendable {
 
         let list = try await local.post(
             ["jsonrpc": "2.0", "id": 2, "method": "tools/list"], session: sessionA)
-        #expect(list.json?["result"]?["tools"]?.arrayValue?.count == 6)
+        #expect(list.json?["result"]?["tools"]?.arrayValue?.count == 7)
         let call = try await local.post(
             [
                 "jsonrpc": "2.0", "id": 3, "method": "tools/call",
