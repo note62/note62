@@ -90,7 +90,7 @@ extension LockedItemsRefactorTests {
     }
 
     @Test(.timeLimit(.minutes(1)))
-    func textThatCannotBeSavedInAnotherWindowKeepsEveryAttachmentWhereItIs() async throws {
+    func textThatCannotBeSavedInAnotherWindowRefusesThePlan() async throws {
         let (folder, session) = try await fixture()
         let (other, buffer) = try await windowWithUnsavedLink(folder)
         defer {
@@ -102,9 +102,11 @@ extension LockedItemsRefactorTests {
         // The file changed elsewhere: the typed text cannot be written (a conflict), so nothing may be assumed.
         try folder.write("Friend.md", "# Changed elsewhere, and longer than before\n")
         await session.reload()
-        let preview = try await session.planRefactor(.move(path: "Inbox/Secret.md.n62lock", folder: "Archive"))
-        #expect(preview.plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
-        #expect(preview.plan.warnings.contains { $0.kind == .attachmentNotMoved })
+        // What is typed there cannot be written: nothing is planned on the files as they are.
+        await #expect(throws: RefactorError.unsavedConflict) {
+            _ = try await session.planRefactor(.move(path: "Inbox/Secret.md.n62lock", folder: "Archive"))
+        }
+        #expect(folder.exists("Inbox/Secret.md.n62lock"))
     }
     @Test(.timeLimit(.minutes(1)))
     func aPlanIsStaleWhenAnotherNoteChangedSinceItDecidedOnTheAttachments() async throws {
@@ -119,5 +121,43 @@ extension LockedItemsRefactorTests {
         try folder.write("Brought.md", "![b](Inbox/attachments/pic.png)\n")
         await #expect(throws: RefactorError.refactor(.planChanged(""))) { try await session.applyRefactor(preview) }
         #expect(folder.exists("Inbox/Secret.md.n62lock") && folder.exists("Inbox/attachments/pic.png.n62lock"))
+    }
+    @Test(.timeLimit(.minutes(1)))
+    func anUnsavedLinkTypedInAnotherWindowAfterThePreviewMakesThePlanStale() async throws {
+        let (folder, session) = try await fixture()
+        // The note exists when the plan is made: only its text changes (no new file to give the change away).
+        try folder.write("Friend.md", "# Friend\n")
+        await session.reload()
+        let preview = try await session.planRefactor(.move(path: "Inbox/Secret.md.n62lock", folder: "Archive"))
+        #expect(preview.plan.moves.contains { $0.reason == .exclusiveAttachment })
+        // After the preview another window gets a link to the attachment typed, not saved.
+        let (other, buffer) = try await windowWithUnsavedLink(folder)
+        defer {
+            withExtendedLifetime(buffer) {}
+            other.stop()
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        // The apply writes it first, and the check of what the plan stood on sees the new link.
+        await #expect(throws: RefactorError.refactor(.planChanged("Friend.md"))) {
+            try await session.applyRefactor(preview)
+        }
+        #expect(folder.exists("Inbox/attachments/pic.png.n62lock") && folder.exists("Inbox/Secret.md.n62lock"))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func textThatCannotBeSavedAfterThePreviewRefusesTheApply() async throws {
+        let (folder, session) = try await fixture()
+        let preview = try await session.planRefactor(.move(path: "Inbox/Secret.md.n62lock", folder: "Archive"))
+        let (other, buffer) = try await windowWithUnsavedLink(folder)
+        defer {
+            withExtendedLifetime(buffer) {}
+            other.stop()
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        try folder.write("Friend.md", "# Changed elsewhere, and longer than before\n")
+        await #expect(throws: RefactorError.unsavedConflict) { try await session.applyRefactor(preview) }
+        #expect(folder.exists("Inbox/Secret.md.n62lock") && !folder.exists("Archive/Secret.md.n62lock"))
     }
 }

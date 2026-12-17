@@ -117,10 +117,7 @@ extension VaultSession {
         if let busy = busyError(for: request.path) {
             throw busy == .beingMoved ? RefactorError.beingTrashed : RefactorError.noteBeingLocked
         }
-        try flushForRefactor()
-        // What is typed in the other windows is written too: an unsaved link there would use an attachment that the
-        // files do not show. When that fails, no attachment goes along.
-        let saved = ([self] + siblingSessions()).allSatisfy { $0.hasNothingUnsaved() }
+        try prepareVaultForPlan()
         // The key is taken after the waiting for the index, and the locking waits until the plan is made.
         let tools = try await refactorTools(needsLocked: touchesLocked)
         let (refactor, held) = (tools.refactor, tools.held)
@@ -138,8 +135,7 @@ extension VaultSession {
             case .move(_, let folder):
                 let target = VaultPath.join(folder, VaultPath.name(of: source))
                 try refuseLockedSibling(target, of: source)
-                plan = try await refactor.planMove(
-                    from: source, to: target, keepingInPlace: keepingInPlace, attachmentsMayMove: saved)
+                plan = try await refactor.planMove(from: source, to: target, keepingInPlace: keepingInPlace)
             }
         } catch let error as RefactorError {
             throw error
@@ -229,13 +225,11 @@ extension VaultSession {
         }
     }
 
-    private func flushForRefactor() throws {
-        if let open = openNote {
-            if open.conflict != nil { throw RefactorError.unsavedConflict }
-            open.flushNow()
-            // The save found the file changed by somebody else: the editor asks the user first.
-            if open.conflict != nil { throw RefactorError.unsavedConflict }
-        }
+    /// Before every plan, every apply and every undo of a rename or a move: what is typed is written in every window
+    /// of the vault, because the plan, and the check of what it stood on, read the files. When something cannot be
+    /// written (a conflict with the file, a failed write) nothing is done: the editor asks the user first.
+    private func prepareVaultForPlan() throws {
+        guard allWindowsAreSaved() else { throw RefactorError.unsavedConflict }
     }
 
     /// What ``refactorTools(needsLocked:)`` gives.
@@ -270,7 +264,7 @@ extension VaultSession {
     /// Does the plan, tells the index (in the order of docs/01) and updates the tree, the tabs and the open note.
     @discardableResult
     public func applyRefactor(_ preview: RefactorPreview) async throws -> RefactorOutcome {
-        try flushForRefactor()
+        try prepareVaultForPlan()
         let plan = preview.plan
         // A plan that read locked notes is done only while the session is unlocked: the key is needed to write them.
         if plan.usesLockedNotes {
@@ -327,7 +321,7 @@ extension VaultSession {
     }
 
     private func undoOne(_ outcome: RefactorOutcome) async throws {
-        try flushForRefactor()
+        try prepareVaultForPlan()
         let receipt = outcome.receipt
         if receipt.usesLockedNotes, locks.currentSession == nil { throw RefactorError.lockedNote }
         let tools = try await refactorTools(needsLocked: receipt.usesLockedNotes)

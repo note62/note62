@@ -274,12 +274,18 @@ extension VaultSession {
     /// what is typed in any window is written first, and when that fails the attachments stay where they are (an
     /// unsaved link may point to them).
     private func attachmentsGoingWith(_ path: String, windows: [VaultSession]) async throws -> [String] {
-        guard windows.allSatisfy({ $0.hasNothingUnsaved() }) else { return [] }
+        guard allWindowsAreSaved() else { return [] }
         // A lock that came since the check refuses the trash instead of leaving the attachments without an owner.
         guard let found = await exclusiveProtectedAttachments(under: path, session: lockedNotesAccess()?.session) else {
             throw ItemError.lockedNote
         }
         return found
+    }
+
+    /// Writes what is typed in every window of the vault; `false` when something could not be written. The one
+    /// preparation of the vault for what reads the files and decides (a plan, its apply, the trash).
+    func allWindowsAreSaved() -> Bool {
+        ([self] + siblingSessions()).allSatisfy { $0.hasNothingUnsaved() }
     }
 
     /// Writes what is typed in this window (the open note and the notes closed with a failed write); `false` when
