@@ -285,6 +285,60 @@ import VaultKit
         #expect(try anchors.text(Self.plan).contains("secondary: *shared"))
     }
 
+    @Test func starsAndAmpersandsThatAreNotYAMLNodesPass() async throws {
+        let harmless = [
+            "title: \"Notes *draft*\"",
+            "title: 'a *b* & ''*c'''",
+            "title: \"say \\\"*x*\\\" &y\"",
+            "key: value # *note &a",
+            "# *comment",
+            "formula: a*b",
+            "mix: x &y z",
+            "text: |\n  *not alias\n  &not anchor\nafter: 1",
+            "text: >-\n  *folded\n\n  &more",
+            "list:\n  - \"*a\"\n  - 'b &c'\n  - a*b",
+        ]
+        for body in harmless {
+            #expect(!frontmatterUsesAnchors(body.split(separator: "\n", omittingEmptySubsequences: false)), "\(body)")
+            let env = try await self.env("---\n\(body)\n---\nText\n")
+            let result = await env.call("set_properties", ["path": .string(Self.plan), "set": ["other": 1]])
+            #expect(!result.isError, "\(body): \(result.text)")
+        }
+    }
+
+    @Test func realAnchorsAndAliasesAreStillRefused() async throws {
+        let real = [
+            "key: *anchor",
+            "key: &a value",
+            "list:\n  - *a",
+            "list:\n  - &a x",
+            "flow: [*a]",
+            "flow: [x, *a]",
+            "flow: {k: *a}",
+            "key: !!str &a value",
+            "text: |\n  plain\nalias: *a",
+            "title: \"ok\" \nkey: *a",
+        ]
+        for body in real {
+            #expect(frontmatterUsesAnchors(body.split(separator: "\n", omittingEmptySubsequences: false)), "\(body)")
+            let env = try await self.env("---\n\(body)\n---\nText\n")
+            let result = await env.call("set_properties", ["path": .string(Self.plan), "set": ["other": 1]])
+            #expect(result.isError, "\(body)")
+        }
+    }
+
+    @Test func aValueWithAStarRoundTrips() async throws {
+        let env = try await self.env("---\na: 1\n---\nText\n")
+        for value in ["Notes *draft*", "a &b", "*x", "&y"] {
+            let title: [String: JSONValue] = ["path": .string(Self.plan), "set": ["title": .string(value)]]
+            let written = await env.call("set_properties", title)
+            #expect(!written.isError, "\(value): \(written.text)")
+            let changed = await env.call("set_properties", ["path": .string(Self.plan), "set": ["a": 2]])
+            #expect(!changed.isError, "\(value): \(changed.text)")
+            #expect(try env.text(Self.plan).contains("a: 2"))
+        }
+    }
+
     @Test func aKeyWithAColonInsideIsAKeyOfItsOwn() async throws {
         let env = try await self.env("---\nstatus: draft\nsource:url: keep\n---\nText\n")
         let removed = await env.call("set_properties", ["path": .string(Self.plan), "remove": ["status"]])

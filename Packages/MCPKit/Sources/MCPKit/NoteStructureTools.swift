@@ -375,17 +375,92 @@ private func quotedKey(_ line: Substring, quote: Character) -> (key: String, res
     return nil
 }
 
+/// Whether a YAML anchor (`&a`) or alias (`*a`) starts a node anywhere in the frontmatter lines. It follows the YAML
+/// tokens instead of searching the text: a `*` or `&` inside a quoted string, a comment, a block scalar or a plain
+/// word (`a*b`) is not one. A node starts at the beginning of a value, after a sequence dash or a mapping key, and
+/// after `[`, `{`, `,` or `:` in a flow collection.
+// swiftlint:disable:next cyclomatic_complexity
+func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {
+    func isNameStart(_ character: Character?) -> Bool {
+        guard let character else { return false }
+        return character.isLetter || character.isNumber || character == "_" || character == "-"
+    }
+    var flowDepth = 0
+    var quote: Character?  // the quote of a string that continues from the previous line
+    var blockParentIndent: Int?  // the indent of the line that opened a block scalar
+    for line in lines {
+        let chars = Array(line)
+        let indent = chars.prefix(while: { $0 == " " || $0 == "\t" }).count
+        if let parent = blockParentIndent {
+            if indent == chars.count || indent > parent { continue }
+            blockParentIndent = nil
+        }
+        var expectNode = quote == nil
+        var index = 0
+        while index < chars.count {
+            let character = chars[index]
+            let next: Character? = index + 1 < chars.count ? chars[index + 1] : nil
+            let previousIsSpace = index == 0 || chars[index - 1] == " " || chars[index - 1] == "\t"
+            index += 1
+            if let open = quote {
+                if open == "\"", character == "\\" {
+                    index += 1
+                } else if character == open {
+                    if open == "'", next == "'" { index += 1 } else { quote = nil }
+                }
+                continue
+            }
+            if character == " " || character == "\t" { continue }
+            if character == "#", previousIsSpace { break }
+            let endsIndicator = next == nil || next == " " || next == "\t"
+            if expectNode {
+                switch character {
+                case "&", "*":
+                    if isNameStart(next) { return true }
+                    expectNode = false
+                case "\"", "'":
+                    quote = character
+                    expectNode = false
+                case "|", ">":
+                    if flowDepth == 0 { blockParentIndent = indent; index = chars.count } else { expectNode = false }
+                case "[", "{": flowDepth += 1
+                case "!":
+                    while index < chars.count, chars[index] != " ", chars[index] != "\t" { index += 1 }
+                case "-", "?":
+                    if !(endsIndicator && flowDepth == 0) { expectNode = false }
+                case ",": break
+                case "]", "}":
+                    flowDepth = max(0, flowDepth - 1)
+                    expectNode = false
+                case ":":
+                    if !endsIndicator { expectNode = false }
+                default: expectNode = false
+                }
+            } else if flowDepth > 0 {
+                switch character {
+                case ",": expectNode = true
+                case "]", "}": flowDepth = max(0, flowDepth - 1)
+                case ":": if endsIndicator || next == "," || next == "]" || next == "}" { expectNode = true }
+                default: break
+                }
+            } else if character == ":", endsIndicator {
+                expectNode = true
+            }
+        }
+    }
+    return false
+}
+
 /// A frontmatter this tool does not edit line by line: an indented mapping, or anchors and aliases (`&a`, `*a`), which
 /// a replaced line could leave dangling.
 private func refuseUnsupportedFrontmatter(_ lines: [Substring], closing: Int) throws {
-    let anchor = #/(^|[\s:\[,{-])[&*][\p{L}\p{N}_-]+/#
     var hasTopLevelKey = false
     var hasIndentedContent = false
+    if frontmatterUsesAnchors(Array(lines[1..<closing])) {
+        throw ToolError("The frontmatter uses YAML anchors or aliases; edit it with edit_note instead.")
+    }
     for number in 1..<closing {
         let line = lines[number]
-        if line.contains(anchor) {
-            throw ToolError("The frontmatter uses YAML anchors or aliases; edit it with edit_note instead.")
-        }
         if let first = line.first, first == "{" || first == "[" {
             throw ToolError("The frontmatter is a flow mapping; edit it with edit_note instead.")
         }
