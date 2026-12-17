@@ -29,6 +29,9 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     /// The note has a line that looks like a conflict marker, also one in a code block (then an edit of the block
     /// around it can bring it out).
     var hasMarkerLines = false
+    /// An edit left the tokenizer's work to the slices, so the conflicts are looked for when it is done (the scan
+    /// reads the tokens of the blocks).
+    var conflictScanPending = false
     /// Called when the lines of the conflicts changed: the strip above the note shows how many there are.
     var onConflictsChange: (([MergeConflict]) -> Void)?
     /// The text is not Markdown (a diagram source): it has the base style only and no tokens. Set before the text
@@ -83,7 +86,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
 
     var isFullyStyled: Bool {
         if isPlainText { return fileModel == nil || styledEnd >= storage.length }
-        return styledEnd >= storage.length && !syntax.needsRecompute
+        return styledEnd >= storage.length && !syntax.needsRecompute && !conflictScanPending
     }
 
     // MARK: Loading
@@ -108,6 +111,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     func styleAllNow() {
         if isPlainText && fileModel == nil { return }
         finishRecompute()
+        runPendingConflictScan()
         styleNext(maxUnits: Int.max)
     }
 
@@ -188,6 +192,8 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
             if syntax.needsRecompute {
                 guard let update = syntax.continueRecompute(maxLines: 1000) else { break }
                 apply(update)
+            } else if conflictScanPending {
+                runPendingConflictScan()
             } else if styledEnd < storage.length {
                 styleNext(maxUnits: 8_000)
             } else {

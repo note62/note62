@@ -28,9 +28,16 @@ extension HighlightController {
 
     /// Scans the text with the tokens the editor has: only the lines that look like a marker are looked up.
     private func scanConflicts() -> ConflictMarkers.Scan {
-        finishRecompute()
-        return ConflictMarkers.analyze(storage.string) { offset in
+        ConflictMarkers.analyze(storage.string) { offset in
             syntax.tokens(in: offset..<(offset + 1)).contains { ConflictMarkers.excludesMarkers($0.kind) }
+        }
+    }
+
+    /// The scan an edit had to put off, now that the tokens are complete.
+    func runPendingConflictScan() {
+        guard conflictScanPending, !syntax.needsRecompute else { return }
+        if let region = refreshConflicts(afterEdit: NSRange(location: 0, length: 0), oldLength: 0, force: true) {
+            repaintConflicts(in: region)
         }
     }
 
@@ -54,13 +61,19 @@ extension HighlightController {
     /// marker (an edit of a fence or of `$$` can bring it out of a code block or into one), or the edit touches a
     /// line with a marker. Returns the range (in the text after the edit) whose conflict styling changed, so that it
     /// is painted again; `nil` when nothing changed but the positions.
-    func refreshConflicts(afterEdit edited: NSRange, oldLength: Int) -> Range<Int>? {
+    func refreshConflicts(afterEdit edited: NSRange, oldLength: Int, force: Bool = false) -> Range<Int>? {
         guard !isPlainText else { return nil }
         let string = storage.string as NSString
-        if conflicts.isEmpty, !hasMarkerLines {
+        if conflicts.isEmpty, !hasMarkerLines, !force {
             let touched = string.substring(with: string.lineRange(for: edited))
             guard Self.markerStarts.contains(where: { touched.contains($0) }) else { return nil }
         }
+        // The block structure is not settled yet: the slices finish it and the scan follows (`isFullyStyled`).
+        guard !syntax.needsRecompute else {
+            conflictScanPending = true
+            return nil
+        }
+        conflictScanPending = false
         let old = conflicts
         let found = scanConflicts()
         hasMarkerLines = found.hasMarkerLines

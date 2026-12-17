@@ -11,7 +11,8 @@ struct MergeConflictStrip: View {
     @State private var conflicts: [MergeConflict] = []
 
     var body: some View {
-        Group {
+        // A stack and not a group: the handlers below stay on a view that is there while there is no conflict.
+        VStack(spacing: 0) {
             if let first = conflicts.first {
                 NoticeStrip(
                     tone: .warning, message: "The note contains an unresolved conflict from Git",
