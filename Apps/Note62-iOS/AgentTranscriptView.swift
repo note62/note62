@@ -196,6 +196,7 @@ enum AgentTexts {
             String(localized: "This agent is not available on this device.")
         case .remoteLink(let issue): RemoteAgentText.issue(issue)
         case .noteNotAvailable: String(localized: "This note is locked or excluded from the agent.")
+        case .attachment(let reason): reason
         case .other(let detail): detail
         }
     }

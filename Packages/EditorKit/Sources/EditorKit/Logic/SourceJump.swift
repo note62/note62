@@ -39,7 +39,24 @@ enum SourceJump {
         return count
     }
 
-    /// Where the cursor goes for a click in the preview: on `line`, in the `occurrence`-th (0-based) word `word` of what
+    /// The offset of the 0-based `column` (UTF-16 units, the prefixes of containers such as `> ` and `- ` counted) of
+    /// the 0-based `line`, as the parser of the preview gave it; nil where the text has no such place (the note
+    /// changed since, or the page was wrong), so that the caller goes the way of the word. The end of the line is a
+    /// place; its line break is not.
+    static func offset(line: Int, column: Int, in text: NSString) -> Int? {
+        guard line >= 0, column >= 0 else { return nil }
+        var start = 0
+        for _ in 0..<line {
+            let next = text.range(of: "\n", range: NSRange(location: start, length: text.length - start))
+            guard next.location != NSNotFound else { return nil }
+            start = next.location + 1
+        }
+        let rest = text.range(of: "\n", range: NSRange(location: start, length: text.length - start))
+        let end = rest.location == NSNotFound ? text.length : rest.location
+        return column <= end - start ? start + column : nil
+    }
+
+    /// Where the cursor goes for a click in the preview without a position from the parser: on `line`, in the `occurrence`-th (0-based) word `word` of what
     /// the preview shows of that line (``VisibleLine``), `offset` characters into it. A word that is not there (it came
     /// from an entity, a table) leaves the cursor at the start of the line.
     static func caret(line: Int, word: String?, occurrence: Int, offset: Int, in text: NSString) -> Int {

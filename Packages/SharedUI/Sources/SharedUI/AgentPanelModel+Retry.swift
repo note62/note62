@@ -99,6 +99,7 @@ extension AgentPanelModel {
         } else {
             draft = ""
             imageAttachments = []
+            fileAttachments = []
             imageNotice = nil
             append(
                 .user(

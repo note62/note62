@@ -27,6 +27,9 @@ public enum AgentFailure: Equatable, Sendable {
     case onDevice(OnDeviceError)
     /// The note is locked, excluded from the agent or cannot be read.
     case noteNotAvailable
+    /// An attachment cannot go to the agent (a limit, a protected file, a type it does not take); the text is the reason
+    /// in the language of the app.
+    case attachment(String)
     case other(String)
 
     /// Whether sending the same message again can help: not for what only a change of the settings or of the
@@ -35,7 +38,8 @@ public enum AgentFailure: Equatable, Sendable {
         switch self {
         case .missingAPIKey, .network, .api, .acpLaunch, .acpDisconnected, .onDevice, .other: true
         case .remoteLink(let issue): issue.allowsRetry
-        case .contextTooLarge, .toolRoundLimit, .acpSandboxed, .acpAgentMissing, .quickAction, .noteNotAvailable:
+        case .contextTooLarge, .toolRoundLimit, .acpSandboxed, .acpAgentMissing, .quickAction, .noteNotAvailable,
+            .attachment:
             false
         }
     }
@@ -59,6 +63,7 @@ public enum AgentFailure: Equatable, Sendable {
         case .api(let status, _, let message, _)?: self = .api(status: status, message: message)
         case .contextTooLarge?: self = .contextTooLarge
         case .toolRoundLimit(let rounds)?: self = .toolRoundLimit(rounds)
+        case .attachment(let problem)?: self = .attachment(AgentAttachmentText.message(problem))
         case let known?: self = .other(known.description)
         case nil: self = .other((error as NSError).localizedDescription)
         }
