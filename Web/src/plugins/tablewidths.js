@@ -51,22 +51,16 @@ export function lineWidth(line) {
   return null;
 }
 
-/** Directive lines (one per column) of the `<!-- table` comment ending at the line before `start`, or null. */
-function directiveLines(state, start) {
-  const text = (n) => state.src.slice(state.bMarks[n] + state.tShift[n], state.eMarks[n]).trim();
-  if (start < 1 || text(start - 1) !== "-->") return null;
-  for (let n = start - 2; n >= 0; n--) {
-    const line = text(n);
-    if (/^<!--\s+table(\s|$)/i.test(line)) return line.includes("-->") ? null : lines(state, n + 1, start - 1, text);
-    if (line.includes("-->") || line.includes("<!--")) return null;
-  }
-  return null;
-}
-
-function lines(state, from, to, text) {
-  const out = [];
-  for (let n = from; n < to; n++) out.push(text(n));
-  return out;
+/**
+ * Directive lines (one per column) of the table comment that is the HTML block token right before the table,
+ * or null. Going through the tokens (not the raw source) keeps code blocks and fences with a look-alike comment out.
+ */
+function directiveLines(state, before, start) {
+  const prev = state.tokens[before - 1];
+  if (!prev || prev.type !== "html_block" || !prev.map || prev.map[1] !== start) return null;
+  const lines = prev.content.trim().split("\n").map((l) => l.trim());
+  if (lines.length < 3 || !/^<!--\s+table(\s|$)/i.test(lines[0]) || lines[lines.length - 1] !== "-->") return null;
+  return lines.slice(1, -1);
 }
 
 /** Percentages for `count` columns from the directive lines, or null when no column has a `width`. */
@@ -94,7 +88,7 @@ export default function tableWidthsPlugin(md) {
       const open = state.tokens[before];
       const sep = open && open.type === "table_open" && open.meta && open.meta.sep;
       if (!sep || !sep.map) return true;
-      const directive = directiveLines(state, start);
+      const directive = directiveLines(state, before, start);
       if (!directive) return true;
       const line = state.src.slice(state.bMarks[sep.map[0]] + state.tShift[sep.map[0]], state.eMarks[sep.map[0]]);
       const widths = columnWidths(directive, separatorCells(line).length);

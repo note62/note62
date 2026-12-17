@@ -56,6 +56,11 @@ describe("table column widths from width(n) (docs/22)", () => {
     expect(render(`<!-- table\nwidth(1)\nwidth(2)\n-->\ntext\n\n${table}`)).not.toContain("colgroup");
   });
 
+  it("ignores a look-alike comment in a code block", () => {
+    expect(render(`    <!-- table\n    width(1)\n    width(3)\n    -->\n${table}`)).not.toContain("colgroup");
+    expect(render("```\n<!-- table\nwidth(1)\nwidth(3)\n-->\n```\n" + table)).not.toContain("colgroup");
+  });
+
   it("works with a colspan row", () => {
     const body = "| Fáze | Obsah ||\n| ---- | ---- | ---------- |\n| 1 | MVP | Mac |\n| ^^ | Sync | CloudKit |\n";
     const html = render(withWidths(["width(2)", "width(2)", "width(5)"], body));

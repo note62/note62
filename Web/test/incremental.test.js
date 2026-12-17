@@ -191,6 +191,21 @@ describe("incremental update = full render", () => {
     expect(shown(doc)).toBe(legacy(text, env));
   });
 
+  it("a width(n) edit in the table comment re-renders the table (docs/22)", () => {
+    const env = { notePath: "N.md" };
+    const doc = makeDoc();
+    const filler = Array.from({ length: 30 }, (_, i) => `odstavec ${i}\n`).join("\n");
+    const note = (w, cell) => `${filler}\n<!-- table\nwidth(${w})\nwidth(1)\n-->\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | ${cell} |\n\n${filler}`;
+    doc.update(note(1, "x"), env, { envChanged: true });
+    for (const text of [note(3, "x"), note(5, "x"), note(5, "y"), note(2, "z")]) {
+      doc.update(text, env);
+      // the sanitiser drops whitespace right after a leading comment: only blank text between blocks may differ
+      const tight = (html) => html.replace(/>\s+</g, "><");
+      expect(tight(shown(doc))).toBe(tight(legacy(text, env)));
+    }
+    expect(doc.root.querySelector("col").getAttribute("style")).toContain("66.7%");
+  });
+
   it("adding and removing lines shifts data-line of the blocks below", () => {
     const env = { notePath: "N.md" };
     const doc = makeDoc();
