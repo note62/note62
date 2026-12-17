@@ -51,6 +51,8 @@ enum CodeScanState: Hashable {
     case markupComment
     /// Inside a tag of HTML (`<a` up to `>`), where a quote after `=` opens an attribute value.
     case markupTag
+    /// Inside a tag of HTML, right after an `=`: the value of the attribute starts on a later line.
+    case markupTagValue
     /// Inside a string that goes on over the line break: a template literal, a Python triple-quoted string, a
     /// shell string, a quoted YAML scalar, or a string whose line ends with a backslash.
     case string(quote: UInt16, triple: Bool)

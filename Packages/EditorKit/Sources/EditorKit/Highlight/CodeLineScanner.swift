@@ -41,6 +41,8 @@ struct CodeLineRun {
     var keepKeyStart = false
     /// HTML: inside a tag, from its name up to the `>`.
     var inTag = false
+    /// HTML: the line starts right after an `=`, so a quote at its start opens the value.
+    var pendingValue = false
     /// Where a shell `${` found no `}` up to the end of the line.
     var noBraceFrom = Int.max
 
@@ -63,13 +65,25 @@ struct CodeLineRun {
         case .blockComment: closeBlockComment(opening: lo, from: lo)
         case .markupComment: closeMarkupComment(opening: lo, from: lo)
         case .markupTag: inTag = true
+        case .markupTagValue:
+            inTag = true
+            pendingValue = true
         case .string(let quote, let triple):
             scanString(opening: lo, quote: quote, triple: triple, from: lo)
             // An attribute value that went over lines: the tag goes on after it.
             inTag = language == .html
         }
         while i < hi { step() }
-        if inTag, state == .none { state = .markupTag }
+        if inTag, state == .none { state = tagState(continuing: start) }
+    }
+
+    /// The state of a line that ends inside a tag: waiting for a value when its last unit is `=` (or the line is
+    /// blank and the state was waiting already).
+    private func tagState(continuing start: CodeScanState) -> CodeScanState {
+        var j = hi
+        while j > lo, units[j - 1] == 0x20 || units[j - 1] == 0x09 { j -= 1 }
+        if j == lo { return start == .markupTagValue ? .markupTagValue : .markupTag }
+        return units[j - 1] == 0x3D ? .markupTagValue : .markupTag
     }
 
     private mutating func step() {
@@ -213,7 +227,7 @@ struct CodeLineRun {
         if language == .html, !inTag { return false }
         var j = index - 1
         while j >= lo, units[j] == 0x20 || units[j] == 0x09 { j -= 1 }
-        guard j >= lo else { return language == .yaml }
+        guard j >= lo else { return language == .yaml || pendingValue }
         // In HTML only the value of an attribute is a string, not an apostrophe in the text.
         if language == .html { return units[j] == 0x3D }
         return [0x3A, 0x2D, 0x2C, 0x5B, 0x7B, 0x3F].contains(units[j])
@@ -370,49 +384,6 @@ struct CodeLineRun {
         return true
     }
 
-    // MARK: Markup and attributes
-
-    /// HTML: the name of a tag (`<div`, `</div`, `<!DOCTYPE`) is a keyword, the name of an attribute (a word
-    /// followed by `=`) an operator. The text between tags stays unstyled.
-    private mutating func scanMarkup() -> Bool {
-        let ch = units[i]
-        if ch == 0x3C {
-            if at(i + 1) == 0x21, at(i + 2) == 0x2D, at(i + 3) == 0x2D {
-                closeMarkupComment(opening: i, from: i + 4)
-                return true
-            }
-            var start = i + 1
-            if at(start) == 0x2F || at(start) == 0x21 { start += 1 }
-            guard Self.isIdentStart(at(start)) else { return false }
-            var end = start + 1
-            while isIdent(at(end)) { end += 1 }
-            add(.keyword, start, end)
-            i = end
-            inTag = true
-            return true
-        }
-        if ch == 0x3E {
-            inTag = false
-            return false
-        }
-        guard isIdent(ch) else { return false }
-        var end = i + 1
-        while isIdent(at(end)) { end += 1 }
-        if inTag, Self.isIdentStart(ch), at(end) == 0x3D { add(.operator, i, end) }
-        i = end
-        return true
-    }
-
-    /// `@Override`, `#include`, `@media`, `#fff`: a mark and the word after it are a keyword.
-    private mutating func scanAttribute() -> Bool {
-        guard rules.attributeMarks.contains(units[i]), isIdent(at(i + 1)) else { return false }
-        var end = i + 2
-        while isIdent(at(end)) { end += 1 }
-        add(.keyword, i, end)
-        i = end
-        return true
-    }
-
     // MARK: Numbers, words, operators
 
     private mutating func scanNumber() -> Bool {
@@ -496,6 +467,51 @@ struct CodeLineRun {
         guard rules.operators.contains(units[i]) else { return false }
         add(.operator, i, i + 1)
         i += 1
+        return true
+    }
+}
+
+extension CodeLineRun {
+    // MARK: Markup and attributes
+
+    /// HTML: the name of a tag (`<div`, `</div`, `<!DOCTYPE`) is a keyword, the name of an attribute (a word
+    /// followed by `=`) an operator. The text between tags stays unstyled.
+    private mutating func scanMarkup() -> Bool {
+        let ch = units[i]
+        if ch == 0x3C {
+            if at(i + 1) == 0x21, at(i + 2) == 0x2D, at(i + 3) == 0x2D {
+                closeMarkupComment(opening: i, from: i + 4)
+                return true
+            }
+            var start = i + 1
+            if at(start) == 0x2F || at(start) == 0x21 { start += 1 }
+            guard Self.isIdentStart(at(start)) else { return false }
+            var end = start + 1
+            while isIdent(at(end)) { end += 1 }
+            add(.keyword, start, end)
+            i = end
+            inTag = true
+            return true
+        }
+        if ch == 0x3E {
+            inTag = false
+            return false
+        }
+        guard isIdent(ch) else { return false }
+        var end = i + 1
+        while isIdent(at(end)) { end += 1 }
+        if inTag, Self.isIdentStart(ch), at(end) == 0x3D { add(.operator, i, end) }
+        i = end
+        return true
+    }
+
+    /// `@Override`, `#include`, `@media`, `#fff`: a mark and the word after it are a keyword.
+    private mutating func scanAttribute() -> Bool {
+        guard rules.attributeMarks.contains(units[i]), isIdent(at(i + 1)) else { return false }
+        var end = i + 2
+        while isIdent(at(end)) { end += 1 }
+        add(.keyword, i, end)
+        i = end
         return true
     }
 }

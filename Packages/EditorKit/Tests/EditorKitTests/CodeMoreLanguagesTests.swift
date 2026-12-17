@@ -219,6 +219,18 @@ import Testing
             ])
     }
 
+    @Test func anHtmlAttributeValueMayStartOnTheNextLine() {
+        let result = scan("<div title=\n\n\"first <b>second\">text</div>\n", .html)
+        #expect(
+            result.tokens == [
+                "keyword:div", "operator:title", "string:\"first <b>second\"", "keyword:div",
+            ])
+        #expect(result.state == .none)
+        #expect(scan("<a href=\n", .html).state == .markupTagValue)
+        #expect(scan("<a href=\n\n", .html).state == .markupTagValue)
+        #expect(scan("<a href=\nb", .html).state == .markupTag)
+    }
+
     @Test func anHtmlAttributeValueGoesOverLines() {
         let result = scan("<div title=\"first\n<b>second\">text</div>\n", .html)
         #expect(
