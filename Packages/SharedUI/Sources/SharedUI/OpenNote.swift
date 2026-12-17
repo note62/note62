@@ -141,10 +141,6 @@ public final class OpenNote {
     /// The language of the file when it is a diagram source (docs/03): plain text that is drawn as one diagram.
     public var diagram: DiagramFile? { DiagramFile(fileName: path) }
 
-    /// What the preview shows: the text of a note, and for a diagram source the same text as the block of code
-    /// that draws it in a note, so the same renderer is used.
-    public var previewSource: String { diagram?.previewMarkdown(for: text) ?? text }
-
     /// The 0-based line the caret is on.
     public var caretLine: Int {
         let end = min(editor.selection.location, (editor.text as NSString).length)

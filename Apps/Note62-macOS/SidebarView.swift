@@ -366,7 +366,7 @@ private struct FilesSidebar: View {
             Divider()
         case .attachment:
             Button("Open") { AttachmentOpener.open(row.id, in: session) }
-            if row.item.isDiagram { Button("Open in New Tab") { session.open(row.id, inNewTab: true) } }
+            if row.item.opensInEditor { Button("Open in New Tab") { session.open(row.id, inNewTab: true) } }
             Button("Open in Default App") { AttachmentOpener.openInSystem(row.id, in: session) }
             Button("Show in Finder") { AttachmentOpener.showInFinder(row.id, in: session) }
             Divider()
@@ -476,7 +476,7 @@ struct SidebarRow: View {
             switch item.attachmentKind {
             case .image: .photo
             case .pdf: .file
-            case .other: item.isDiagram ? .diagram : .file
+            case .other: item.isDiagram ? .diagram : item.isCSV ? .table : .file
             }
         }
     }

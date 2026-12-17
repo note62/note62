@@ -86,7 +86,7 @@ enum NoteExport {
 
     static func actions(session: VaultSession, host: PreviewHost, themes: NoteThemes) -> NoteActions? {
         // A locked note is exported only after it was unlocked for good (docs/16: no copy of plain text by accident).
-        guard let open = session.openNote, open.diagram == nil, !LockedNoteName.isLocked(VaultPath.name(of: open.path))
+        guard let open = session.openNote, !open.isPlainText, !LockedNoteName.isLocked(VaultPath.name(of: open.path))
         else { return nil }
         return NoteActions(
             exportHTML: { Task { await export(.html, session: session, host: host, theme: themes.surface) } },
