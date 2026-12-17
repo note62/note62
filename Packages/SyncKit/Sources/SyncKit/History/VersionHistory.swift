@@ -3,7 +3,7 @@ import Foundation
 /// One saved version of a file in the history (`docs/06-sync.md`, "Historie verzí").
 public struct HistoryVersion: Codable, Sendable, Equatable, Identifiable {
     public var id: String
-    /// Vault-relative path the content had. Versions of a deleted or renamed file stay under the old path.
+    /// Vault-relative path the content had. Versions of a deleted file stay under its path; a moved or renamed note takes them along (`movePaths`).
     public var path: String
     /// SHA-256 of the content; the content itself is stored once per hash.
     public var hash: String
@@ -190,6 +190,16 @@ public actor StoredVersionHistory: VersionHistory {
         return data
     }
 
+    /// The synchronization moved a file or a folder (``SyncHistory/moved(from:to:)``): the versions of it and of
+    /// everything below follow. A failure is not an error of the synchronization: the versions stay where they were.
+    public func moved(from source: String, to destination: String) async {
+        let below = source + "/"
+        _ = try? await movePaths { path in
+            if path == source { return destination }
+            return path.hasPrefix(below) ? destination + "/" + path.dropFirst(below.count) : nil
+        }
+    }
+
     @discardableResult
     public func prune() async throws -> Int {
         try await exclusively { try await pruneNow() }
@@ -227,6 +237,28 @@ public actor StoredVersionHistory: VersionHistory {
             index = current
             try await deleteUnusedBlobs(of: current)
             return before - current.versions.count
+        }
+    }
+
+    /// Gives the versions the paths their notes have after a move or a rename: `newPath` returns the new path of a
+    /// version's path, or `nil` when it stays. Only the index changes, the content is not touched. Versions the
+    /// target path has already stay (a note that was moved over the path of a deleted one shares the list with it;
+    /// nothing is lost, and every version keeps its own id). Returns how many versions got a new path.
+    @discardableResult
+    public func movePaths(_ newPath: @Sendable (String) -> String?) async throws -> Int {
+        try await exclusively {
+            var current = try await loadedIndex()
+            var changed = 0
+            for position in current.versions.indices {
+                guard let moved = newPath(current.versions[position].path), moved != current.versions[position].path
+                else { continue }
+                current.versions[position].path = moved
+                changed += 1
+            }
+            guard changed > 0 else { return 0 }
+            try await storage.saveIndex(current)
+            index = current
+            return changed
         }
     }
 
