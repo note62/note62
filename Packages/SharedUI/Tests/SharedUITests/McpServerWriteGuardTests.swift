@@ -246,9 +246,16 @@ private typealias JSONValue = MCPKit.JSONValue
         let files = FileManager.default
         try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory.path)
         defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path) }
+        var seen: [HistoryProtectionStep] = []
+        _ = session.observeGuardedProtection { _, step in
+            seen.append(step)
+            return 0
+        }
         var refused = false
         do { try await session.protectHistory(of: ["A.md"]) } catch NoteLockFailure.failed { refused = true }
         #expect(refused, "the lock goes on although the plain text is still in the history")
+        // What the conversations registered for the lock is taken back, the lock does not happen.
+        #expect(seen.last == .retract, "\(seen)")
         #expect(try await history.versions(of: "A.md").count == 1)
 
         // Once the folder can be written again, the lock goes through and nothing readable is left.

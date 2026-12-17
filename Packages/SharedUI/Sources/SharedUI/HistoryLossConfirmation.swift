@@ -49,6 +49,8 @@ extension VaultSession {
         // What the app keeps for the agent outside the vault: when it cannot be removed, the notes are not locked.
         for step in observers.steps.values {
             do { try await step(paths) } catch {
+                // The locking does not happen: the protection of the conversations registered above is taken back.
+                for observer in observers.guarded.values { _ = observer(paths, .retract) }
                 throw NoteLockFailure.failed("the version history of the agent cannot be cleaned")
             }
         }
