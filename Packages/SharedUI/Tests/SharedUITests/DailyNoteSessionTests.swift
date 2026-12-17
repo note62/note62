@@ -1,3 +1,4 @@
+import EditorKit
 import Foundation
 import Testing
 import VaultKit
@@ -19,6 +20,17 @@ private func dailySession(_ folder: TempFolder) async throws -> VaultSession {
 
 private func content(_ folder: TempFolder, _ path: String) throws -> String {
     try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8)
+}
+
+/// A text view stand-in that remembers where the caret was put.
+@MainActor
+private final class CaretBuffer: EditorBuffer {
+    var text = ""
+    var caret: Int?
+
+    func replace(_ range: NSRange, with replacement: String) {}
+    func load(_ text: String) { self.text = text }
+    func placeCaret(at location: Int) { caret = location }
 }
 
 @Suite @MainActor struct DailyNoteSessionTests {
@@ -162,9 +174,75 @@ private func content(_ folder: TempFolder, _ path: String) throws -> String {
         let session = try await dailySession(folder)
         let path = await session.openDailyNote()
         #expect(path == "Journal/2026-12-11.md")
-        #expect(try content(folder, "Journal/2026-12-11.md") == "# 2026-12-11\n")
+        #expect(try content(folder, "Journal/2026-12-11.md") == "# 2026-12-11\n\n")
         #expect(await eventually { session.openNotePath == "Journal/2026-12-11.md" })
         session.stop()
+    }
+
+    @Test func newDailyNoteAsksForTheEditorAndTheCaretOnTheThirdLine() async throws {
+        let folder = try TempFolder()
+        let session = try await dailySession(folder)
+        #expect(session.editorRequestCount == 0)
+        _ = await session.openDailyNote()
+        #expect(session.editorRequestCount == 1)
+        #expect(await eventually { session.openNote != nil && session.pendingCaret == nil })
+        let note = try #require(session.openNote)
+        let buffer = CaretBuffer()
+        note.editor.attach(buffer)
+        #expect(buffer.text == "# 2026-12-11\n\n")
+        #expect(buffer.caret == 14)  // the third, empty line
+        session.stop()
+    }
+
+    @Test func existingDailyNoteIsOpenedAsBefore() async throws {
+        let folder = try TempFolder()
+        try folder.write("Journal/2026-12-11.md", "# 2026-12-11\nWritten\n")
+        let session = try await dailySession(folder)
+        _ = await session.openDailyNote()
+        #expect(session.editorRequestCount == 0)
+        #expect(session.pendingCaret == nil)
+        #expect(await eventually { session.openNote != nil })
+        let buffer = CaretBuffer()
+        try #require(session.openNote).editor.attach(buffer)
+        #expect(buffer.caret == nil)
+        session.stop()
+    }
+
+    @Test func newDailyNoteFromATemplateHasTheCaretWhereTheTemplateSaysAndTheEditorIsAskedFor() async throws {
+        let folder = try TempFolder()
+        try folder.write(".note62/settings.json", #"{"dailyTemplate": "Daily"}"#)
+        try folder.write("Templates/Daily.md", "# {{title}}\n\n## Plan\n{{cursor}}\n\n## Done\n")
+        let session = try await dailySession(folder)
+        _ = await session.openDailyNote()
+        #expect(session.editorRequestCount == 1)
+        #expect(await eventually { session.openNote != nil && session.pendingCaret == nil })
+        let buffer = CaretBuffer()
+        try #require(session.openNote).editor.attach(buffer)
+        #expect(buffer.caret == ("# 2026-12-11\n\n## Plan\n" as NSString).length)
+        session.stop()
+    }
+
+    @Test func newDailyNoteCreatedByACaptureIsNotOpenedAndKeepsTheShortText() async throws {
+        let folder = try TempFolder()
+        let session = try await dailySession(folder)
+        _ = await session.openDailyNote(reveal: false)
+        #expect(session.editorRequestCount == 0)
+        #expect(session.pendingCaret == nil)
+        #expect(try content(folder, "Journal/2026-12-11.md") == "# 2026-12-11\n")
+        session.stop()
+    }
+
+    @Test func startOfADailyNote() {
+        let plain = DailyNoteStart.make(title: "T", template: nil, forWriting: true)
+        #expect(plain.text == "# T\n\n")
+        #expect(plain.caret == .end)
+        #expect(DailyNoteStart.make(title: "T", template: nil, forWriting: false).text == "# T\n")
+        let marked = NoteTemplate.render("# T\n{{cursor}}\n", title: "T", date: today, now: today)
+        #expect(DailyNoteStart.make(title: "T", template: marked, forWriting: true).caret == .line(1))
+        let unmarked = NoteTemplate.render("# T\nText", title: "T", date: today, now: today)
+        let start = DailyNoteStart.make(title: "T", template: unmarked, forWriting: true)
+        #expect(start.text == "# T\nText\n")
+        #expect(start.caret == .end)
     }
 
     @Test func existingDailyNoteIsOpenedNotOverwritten() async throws {
@@ -247,7 +325,7 @@ private func content(_ folder: TempFolder, _ path: String) throws -> String {
         try folder.write(".note62/settings.json", #"{"dailyTemplate": "Nowhere"}"#)
         let session = try await dailySession(folder)
         #expect(await session.openDailyNote() == "Journal/2026-12-11.md")
-        #expect(try content(folder, "Journal/2026-12-11.md") == "# 2026-12-11\n")
+        #expect(try content(folder, "Journal/2026-12-11.md") == "# 2026-12-11\n\n")
         session.stop()
     }
 

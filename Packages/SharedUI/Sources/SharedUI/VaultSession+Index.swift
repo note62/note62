@@ -339,6 +339,9 @@ extension VaultSession {
     /// note that a tab shows already is never opened twice, that tab is activated.
     public func open(_ path: String, line: Int? = nil, inNewTab: Bool = false) {
         guard root.item(at: path)?.opensInEditor == true else { return }
+        if let caret = pendingCaret, VaultPath.normalized(caret.path) != VaultPath.normalized(path) {
+            pendingCaret = nil
+        }
         // A job of a tab of the phone that is not on screen any more: the tab keeps the note for its return.
         if let owner = OpenOwner.current, !owner.isActive() {
             owner.park(path, line)
@@ -357,6 +360,14 @@ extension VaultSession {
     }
 
     func applyPendingReveal(_ path: String) {
+        let key = VaultPath.normalized(path)
+        let isOpen = openNote.map { VaultPath.normalized($0.path) == key } ?? false
+        if isOpen, let caret = pendingCaret, VaultPath.normalized(caret.path) == key {
+            pendingCaret = nil
+            pendingReveal = nil
+            openNote?.editor.placeCaret(caret.target)
+            return
+        }
         guard let pending = pendingReveal, VaultPath.normalized(pending.path) == VaultPath.normalized(path),
             let current = openNote, VaultPath.normalized(current.path) == VaultPath.normalized(path)
         else { return }
