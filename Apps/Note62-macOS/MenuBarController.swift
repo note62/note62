@@ -105,8 +105,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         retireStandalone(ifOpenInWindow: standalone?.session?.vault.id)
     }
 
-    /// Notes of the desk that are not written; the app asks before it quits with them.
-    func notesAtRiskOnQuit() -> [String] { deskModel.notesAtRiskOnQuit() }
+    /// Writes the desk before the app quits; the names of the notes whose text could be kept nowhere.
+    func flushDeskForQuit() -> [String] { deskModel.flushForQuit() }
 
     private func openCaptureInApp() {
         let session = deskSessionNow()

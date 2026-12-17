@@ -33,20 +33,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.addButton(withTitle: String(localized: "Quit and Discard"))
             if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel }
         }
-        // The text of the menu bar window that could not be written (the disk is full, the file is not writable).
-        let deskNotes = MenuBarController.shared.notesAtRiskOnQuit()
+        // The menu bar window is written now (a text that cannot be written goes to a copy beside the note). Only
+        // text that could be kept nowhere (the disk is full, the folder is not writable) is asked about.
+        let deskNotes = MenuBarController.shared.flushDeskForQuit()
         if !deskNotes.isEmpty {
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = String(localized: "Unsaved text in the menu bar window")
+            alert.messageText = String(localized: "Text in the menu bar window would be lost")
             let list = ListFormatter.localizedString(byJoining: deskNotes)
             alert.informativeText = String(
                 localized: """
-                    The text of these notes could not be saved: \(list). Keep Note62 open and copy the text, or \
-                    quit and keep only the copy Note62 saves beside the note.
+                    The text of these notes could not be saved, not even as a copy beside the note: \(list). \
+                    If you quit now, the text is discarded. Keep Note62 open and copy the text first.
                     """)
             alert.addButton(withTitle: String(localized: "Don't Quit"))
-            alert.addButton(withTitle: String(localized: "Quit Anyway"))
+            alert.addButton(withTitle: String(localized: "Quit and Discard"))
             if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel }
         }
         return endConversionsThenTerminate()

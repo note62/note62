@@ -29369,50 +29369,34 @@
         }
       }
     },
-    "Unsaved text in the menu bar window": {
+    "Text in the menu bar window would be lost": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neuložený text v okně z lišty menu"
+            "value": "Text v okně z lišty menu by se ztratil"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unsaved text in the menu bar window"
+            "value": "Text in the menu bar window would be lost"
           }
         }
       }
     },
-    "The text of these notes could not be saved: %@. Keep Note62 open and copy the text, or quit and keep only the copy Note62 saves beside the note.": {
+    "The text of these notes could not be saved, not even as a copy beside the note: %@. If you quit now, the text is discarded. Keep Note62 open and copy the text first.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Text těchto poznámek se nepodařilo uložit: %@. Nechte Note62 otevřené a text zkopírujte, nebo aplikaci ukončete a ponechte jen kopii, kterou Note62 uloží vedle poznámky."
+            "value": "Text těchto poznámek se nepodařilo uložit, ani jako kopii vedle poznámky: %@. Když teď skončíte, text propadne. Nechte Note62 otevřené a text nejdřív zkopírujte."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The text of these notes could not be saved: %@. Keep Note62 open and copy the text, or quit and keep only the copy Note62 saves beside the note."
-          }
-        }
-      }
-    },
-    "Quit Anyway": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Přesto ukončit"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quit Anyway"
+            "value": "The text of these notes could not be saved, not even as a copy beside the note: %@. If you quit now, the text is discarded. Keep Note62 open and copy the text first."
           }
         }
       }

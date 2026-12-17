@@ -47,6 +47,12 @@ public enum CaptureDesk {
         LinkRefactor.rebasingRelativeLinks(in: text, from: source, to: destination)
     }
 
+    /// The selection `range` of `source` as text for another note: a reference link in it (`[x][p]`, `[x][]`, `[x]`)
+    /// whose definition is not in the selection becomes an inline link, so it still has a destination there.
+    public static func inliningReferences(in selection: String, range: NSRange, of source: String) -> String {
+        LinkRefactor.inliningReferences(in: selection, range: range, of: source)
+    }
+
     /// What the status line of the desk counts.
     public struct Stats: Equatable, Sendable {
         public var lines: Int

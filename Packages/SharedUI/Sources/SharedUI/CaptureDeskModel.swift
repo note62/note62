@@ -109,11 +109,26 @@ public final class CaptureDeskModel {
         session = nil
     }
 
-    /// The app quits: what is typed is written now, on this thread (the popover does not close first).
-    public func flushForQuit() {
-        // `finally`: text that disagrees with the file (an unsettled conflict) goes to a local copy, not nowhere.
-        if case .ready(let note) = state { _ = note.close(finally: true) }
-        for note in unsaved.values { _ = note.close(finally: true) }
+    /// The app quits: what is typed is written now, on this thread (the popover does not close first). Text that
+    /// cannot be written goes to a copy beside the note (`finally`: also text that disagrees with the file).
+    /// - Returns: the names of the notes whose text could be kept nowhere (not in the file, not in a copy): quitting
+    ///   discards it. They stay open, so the text is still there when the user decides not to quit.
+    @discardableResult
+    public func flushForQuit() -> [String] {
+        var lost: [String] = []
+        func name(_ note: OpenNote) -> String { (VaultPath.name(of: note.path) as NSString).deletingPathExtension }
+        for (key, note) in unsaved {
+            if note.close(finally: true) { unsaved[key] = nil } else if !lost.contains(name(note)) { lost.append(name(note)) }
+        }
+        if case .ready(let note) = state {
+            if note.close(finally: true) {
+                // Kept in the file or in a copy: the desk is closed, a later opening reads the note again.
+                close()
+            } else if !lost.contains(name(note)) {
+                lost.append(name(note))
+            }
+        }
+        return lost
     }
 
     /// Shows a change of `Capture.md` from outside (synchronization, the main window, another app) in the open
@@ -137,21 +152,6 @@ public final class CaptureDeskModel {
         }
     }
 
-    /// Titles of the notes whose text is not written (the desk is open and a write failed, or it failed when the
-    /// desk closed): quitting now would lose them. What is typed is written first.
-    public func notesAtRiskOnQuit() -> [String] {
-        var notes = Array(unsaved.values)
-        if case .ready(let note) = state { notes.append(note) }
-        var names: [String] = []
-        for note in notes {
-            note.flushNow()
-            guard note.isDirty else { continue }
-            let name = (VaultPath.name(of: note.path) as NSString).deletingPathExtension
-            if !names.contains(name) { names.append(name) }
-        }
-        return names
-    }
-
     /// Moves the selected text into a new note in the Inbox (named after its first line) and removes it from the
     /// desk. The note is written first and the text leaves the desk only after that, so nothing is lost.
     /// - Returns: the path of the new note; `nil` when nothing is selected or the note could not be written (the
@@ -165,8 +165,9 @@ public final class CaptureDeskModel {
         let title = CaptureDesk.newNoteTitle(from: text, fallback: fallbackTitle)
         let folder = session.captureFolder
         // The links of the text are relative to the note it is moved out of.
+        let inlined = CaptureDesk.inliningReferences(in: text, range: range, of: note.text)
         let moved = CaptureDesk.rebasingRelativeLinks(
-            in: text, from: note.path, to: VaultPath.join(folder, "x.md"))
+            in: inlined, from: note.path, to: VaultPath.join(folder, "x.md"))
         guard let path = await session.createNote(named: title, in: folder, text: moved, opening: false)
         else { return nil }
         // The desk may have been closed or reloaded meanwhile: then there is nothing to remove from.

@@ -179,13 +179,63 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
         #expect(buffer.text == "xyz")
     }
 
-    @Test func aNoteThatIsNotWrittenIsAtRiskOnQuit() async throws {
+    @Test func textThatIsWrittenIsNotLostOnQuit() async throws {
         let folder = try TempFolder()
+        try folder.write("Inbox/Capture.md", "a")
         let session = try await makeSession(folder)
         defer { session.stop() }
         let model = CaptureDeskModel()
-        #expect(model.notesAtRiskOnQuit().isEmpty)
         await model.load(from: session)
-        #expect(model.notesAtRiskOnQuit().isEmpty)
+        guard case .ready(let note) = model.state else { throw CancellationError() }
+        #expect(note.editor.applyTextChange(to: "a\ntyped"))
+        #expect(model.flushForQuit().isEmpty)
+        #expect(try disk(folder, "Inbox/Capture.md") == "a\ntyped")
+    }
+
+    @Test func textThatCanBeKeptNowhereIsReportedOnQuit() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox/Capture.md", "a")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        await model.load(from: session)
+        guard case .ready(let note) = model.state else { throw CancellationError() }
+        // The folder cannot be written to: neither the note nor a copy beside it.
+        let inbox = folder.url.appendingPathComponent("Inbox").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: inbox)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: inbox) }
+        #expect(note.editor.applyTextChange(to: "a\ntyped"))
+        #expect(model.flushForQuit() == ["Capture"])
+        // Nothing was closed: the text is still in the editor when the user decides not to quit.
+        #expect(note.isDirty)
+        guard case .ready = model.state else { throw CancellationError() }
+    }
+
+    @Test func referencesWithADefinitionOutsideTheSelectionBecomeInlineLinks() {
+        let source =
+            "A [see][p] and [q] and [r][] and ![i][img]\n\n[p]: Plan.md \"T\"\n[q]: <My Q.md>\n[r]: R.md\n[IMG]: a.png\n"
+        let selection = "[see][p] and [q] and [r][] and ![i][img]"
+        let range = (source as NSString).range(of: selection)
+        let inlined = CaptureDesk.inliningReferences(in: selection, range: range, of: source)
+        #expect(inlined == "[see](Plan.md \"T\") and [q](<My Q.md>) and [r](R.md) and ![i](a.png)")
+        let moved = CaptureDesk.rebasingRelativeLinks(in: inlined, from: "Journal/X.md", to: "Inbox/Y.md")
+        #expect(
+            moved
+                == "[see](../Journal/Plan.md \"T\") and [q](<../Journal/My Q.md>) and [r](../Journal/R.md) and ![i](../Journal/a.png)"
+        )
+    }
+
+    @Test func definitionsInsideTheSelectionAndCodeStayAsTheyAre() {
+        let source = "[x][p]\n\n[p]: Plan.md\n`[y][p]` [z][none]\n"
+        // The definition is in the selection: the reference keeps it.
+        let whole = NSRange(location: 0, length: (source as NSString).length)
+        #expect(CaptureDesk.inliningReferences(in: source, range: whole, of: source) == source)
+        // The definition is outside; code and an unknown label are not touched.
+        let selection = "[x][p] `[y][p]` [z][none]"
+        let text = source + "[x][p] `[y][p]` [z][none]"
+        let range = (text as NSString).range(of: selection, options: .backwards)
+        #expect(
+            CaptureDesk.inliningReferences(in: selection, range: range, of: text)
+                == "[x](Plan.md) `[y][p]` [z][none]")
     }
 }
