@@ -150,6 +150,15 @@ public enum TableAlign {
         }
         for (rowNumber, row) in parsed.enumerated() {
             rowStarts.append(length)
+            if startsWithSpan(row) {
+                // `|| x |`: the preview puts `x` in the first column, which padding could not keep; the row stays.
+                let line = lines[table.first + rowNumber]
+                let kept = rowNumber + 1 < parsed.count ? line.end : line.contentEnd
+                append(text.substring(with: NSRange(location: line.start, length: kept - line.start)))
+                rowEnds.append(length - (kept - line.contentEnd))
+                contentStarts.append([Int](repeating: 0, count: row.count))
+                continue
+            }
             append(indentText + "|")
             var starts = [Int](repeating: 0, count: row.count)
             for group in groups(of: row) {
@@ -187,6 +196,11 @@ public enum TableAlign {
             if position > blockEnd { return position + delta }
             let rowNumber = (0..<parsed.count).last { lines[table.first + $0].start <= position } ?? 0
             let row = parsed[rowNumber]
+            if startsWithSpan(row) {
+                let line = lines[table.first + rowNumber]
+                let offset = min(max(position - line.start, 0), line.contentEnd - line.start)
+                return blockStart + rowStarts[rowNumber] + offset
+            }
             let lineEnd = lines[table.first + rowNumber].contentEnd
             if position > lineEnd || row.isEmpty { return blockStart + rowEnds[rowNumber] }
             if position < row[0].rawStart { return blockStart + rowStarts[rowNumber] + indentLength }
@@ -204,9 +218,12 @@ public enum TableAlign {
             selection: NSRange(location: start, length: max(0, end - start)))
     }
 
+    /// A row that starts with a colspan (`|| x |`) has no cell to join it to; it is kept as it is.
+    private static func startsWithSpan(_ row: [Cell]) -> Bool { row.first?.isSpan == true }
+
     private static func columnWidths(_ parsed: [[Cell]], delimiterRow: Int) -> [Int] {
         var widths = [Int](repeating: 0, count: parsed.map(\.count).max() ?? 0)
-        for (rowNumber, row) in parsed.enumerated() {
+        for (rowNumber, row) in parsed.enumerated() where !startsWithSpan(row) {
             if rowNumber == delimiterRow {
                 for (j, cell) in row.enumerated() { widths[j] = max(widths[j], displayWidth(cell.text)) }
             } else {
@@ -216,7 +233,7 @@ public enum TableAlign {
             }
         }
         // A cell with a colspan has to fit in the columns it covers; the last of them grows when it does not.
-        for (rowNumber, row) in parsed.enumerated() where rowNumber != delimiterRow {
+        for (rowNumber, row) in parsed.enumerated() where rowNumber != delimiterRow && !startsWithSpan(row) {
             for group in groups(of: row) where group.span > 0 {
                 let covered = group.head...(group.head + group.span)
                 let available = covered.reduce(0) { $0 + widths[$1] } + 2 * group.span
