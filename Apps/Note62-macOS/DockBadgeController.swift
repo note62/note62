@@ -81,6 +81,10 @@ struct DockBadgeModifier: ViewModifier {
             .onChange(of: activeSync.session?.taskCounts, initial: true) {
                 DockBadgeController.update(session: activeSync.session)
             }
+            // The user may have turned the badge on in System Settings meanwhile: read the permission again.
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                DockBadgeController.update(session: activeSync.session)
+            }
             .onChange(of: activeSync.session.map(ObjectIdentifier.init)) {
                 DockBadgeController.update(session: activeSync.session)
             }
