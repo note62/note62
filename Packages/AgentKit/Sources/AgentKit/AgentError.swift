@@ -22,9 +22,12 @@ public enum AgentError: Error, Equatable, Sendable, CustomStringConvertible {
     case insecureEndpoint
     /// The secret store failed.
     case secretStore(String)
+    /// An attachment cannot go to this agent (a limit, a protected file, a type the provider does not take).
+    case attachment(AgentAttachmentProblem)
 
     public var description: String {
         switch self {
+        case .attachment(let problem): problem.description
         case .missingAPIKey: "No API key is configured."
         case .api(let status, let type, let message, _): "API error \(status) (\(type)): \(message)"
         case .network(let message): "Network error: \(message)"

@@ -56,6 +56,7 @@ struct RootView: View {
                 appearance.setVaultThemes(model.session.map { AppearanceSetup.vaultThemesFolder($0.vault.rootURL) })
             }
             .modifier(McpAttachment(model: model))
+            .modifier(DockBadgeModifier(activeSync: activeSync, session: model.session))
             .taskNotifications(for: model)
             .noteLinks(for: model)
             // The setting of the search by meaning takes effect in the open vault at once (Settings › Search).

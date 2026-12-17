@@ -119,6 +119,9 @@ enum StoredEntry: Codable, Equatable, Sendable {
     case plan([StoredPlanItem])
     case toolCall(StoredToolCall)
     case externalChanges(paths: [String], rescan: Bool)
+    /// What the message before it had attached: the name, type and size, never the content (docs/08, "Přílohy ve
+    /// zprávě"). It follows its `user` entry and is restored onto it, not shown as an entry of its own.
+    case userAttachments([AgentAttachmentInfo])
 }
 
 struct StoredPlanItem: Codable, Equatable, Sendable {
@@ -230,6 +233,16 @@ extension StoredEntry {
         }
     }
 
+    /// The saved form of the transcript: every saved entry, and after a message that had attachments an entry with
+    /// what they were.
+    static func stored(_ entries: [AgentChatEntry]) -> [Lossy<StoredEntry>] {
+        entries.flatMap { entry -> [Lossy<StoredEntry>] in
+            guard let stored = StoredEntry(entry) else { return [] }
+            guard case .user = entry.kind, !entry.attachments.isEmpty else { return [Lossy(stored)] }
+            return [Lossy(stored), Lossy(.userAttachments(entry.attachments))]
+        }
+    }
+
     /// A step that touches what the agent may not see has no name and no detail.
     private static func sanitized(_ step: AgentStep) -> AgentStep {
         guard step.isProtected else { return step }
@@ -315,6 +328,8 @@ struct RestoredEntry {
     var step: AgentStep?
     var input: String?
     var interrupted = false
+    /// Set for the saved attachments of the message before: they belong to that entry, `kind` is a placeholder.
+    var attachments: [AgentAttachmentInfo]?
 }
 
 extension AgentChatEntry.Kind {
@@ -352,6 +367,8 @@ extension AgentChatEntry.Kind {
             return RestoredEntry(kind: .toolCall(card))
         case .externalChanges(let paths, let rescan):
             return RestoredEntry(kind: .externalChanges(paths: paths, rescan: rescan))
+        case .userAttachments(let infos):
+            return RestoredEntry(kind: .skipped(path: ""), attachments: infos)
         }
     }
 }

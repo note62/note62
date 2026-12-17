@@ -278,6 +278,7 @@ private struct UserMessage: View {
                     )
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.leading, 40)
+                SentAttachmentsLine(attachments: entry.attachments, isAvailable: entry.isAttachmentAvailable)
                 if let note {
                     Text(Self.context(note: note, selection: selection))
                         .chromeFont(10.5).foregroundStyle(chrome.muted).lineLimit(1)
@@ -447,6 +448,7 @@ private struct FailureView: View {
         case .quickAction(let error): QuickActionText.failure(error)
         case .onDevice(let error): QuickActionText.failure(error)
         case .noteNotAvailable: String(localized: "This note is locked or excluded from the agent.")
+        case .attachment(let reason): reason
         case .other(let detail): detail
         }
     }
@@ -493,6 +495,15 @@ private struct AgentComposer: View {
                     }
                 }
             }
+            if !model.fileAttachments.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(model.fileAttachments) { file in
+                            FileAttachmentChip(file: file) { model.removeFile(file.id) }
+                        }
+                    }
+                }
+            }
             if let notice = model.imageNotice {
                 Text(notice).chromeFont(10.5).foregroundStyle(chrome.danger)
                     .fixedSize(horizontal: false, vertical: true)
@@ -504,9 +515,20 @@ private struct AgentComposer: View {
                 .focused($focused)
                 .onSubmit { model.send() }
                 .onPasteCommand(of: [.image, .fileURL]) { _ in pasteFromClipboard(into: model) }
+                .dropDestination(for: URL.self) { urls, _ in dropFiles(urls, into: model) }
                 .accessibilityLabel(Text("Message to the agent"))
             // The row under the field: what the conversation costs on the left, the model and Send on the right.
             HStack(spacing: 8) {
+                Button {
+                    chooseFilesToAttach(for: model)
+                } label: {
+                    AppIconView(.attachment, size: 13)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(chrome.muted)
+                .disabled(model.isRunning)
+                .help(Text("Attach a file…"))
+                .accessibilityLabel(Text("Attach a file…"))
                 if model.usage.totalTokens > 0 {
                     Text("\(model.usage.totalTokens) tokens in this conversation")
                         .chromeFont(10.5).foregroundStyle(chrome.muted).lineLimit(1)

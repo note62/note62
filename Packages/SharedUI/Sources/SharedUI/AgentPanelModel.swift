@@ -32,6 +32,8 @@ public final class AgentPanelModel {
     public var draft = ""
     /// Images pasted into the composer, sent with the next message (see `AgentPanelModel+Images`).
     public internal(set) var imageAttachments: [AgentImage] = []
+    /// Files of other types attached to the composer (see `AgentPanelModel+Files`), sent with the next message.
+    public internal(set) var fileAttachments: [AgentFile] = []
     /// Why the last paste of an image did not attach it, or why the message did not go; shown under the field.
     public internal(set) var imageNotice: String?
     /// What each agent announced about images (`promptCapabilities.image`), learned when it was started.
@@ -296,6 +298,11 @@ public final class AgentPanelModel {
             imageNotice = AgentImageRejection.unsupportedByAgent.message
             return
         }
+        // A file the agent that is chosen now cannot take: the message stays as it is, the person is told.
+        if let problem = firstRefusedFile {
+            imageNotice = AgentAttachmentText.message(problem)
+            return
+        }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         applySettings()
         leaveConversationThatCannotGoOn()
@@ -529,6 +536,9 @@ struct LiveProvider: AgentProvider {
     let make: AgentPanelModel.ProviderBuilder
 
     var id: String { box.value.choice.rawValue }
+
+    /// What the provider chosen now takes (an image or a PDF goes only to one that says so).
+    var acceptsBinaryAttachments: Bool { make(box.value, secrets)?.acceptsBinaryAttachments ?? false }
 
     func respond(to request: ProviderRequest) -> AsyncThrowingStream<ProviderEvent, any Error> {
         guard let provider = make(box.value, secrets) else {

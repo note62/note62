@@ -349,7 +349,8 @@ public final class VaultSession {
         sync?.attach()
         if let stream {
             watchTask = Task { [weak self] in
-                for await batch in stream {
+                // A burst from outside (`git pull`, `checkout`, `rebase`) arrives as one batch, not as hundreds.
+                for await batch in stream.settled() {
                     guard let self else { return }
                     await self.handle(batch)
                 }
