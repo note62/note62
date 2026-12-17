@@ -390,6 +390,13 @@ func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {
         \h* (?:\#.*)?$
         /#
     let blockHeader = #/^(?<lead>\h*(?:-\h+)?)[\p{L}\p{N}_.-]+:\h+[|>][+\-0-9]*\h*(?:\#.*)?$/#
+    // A quote that is not part of a plain `key: "string"` line may open a multi-line string, which could hold a line that
+    // only looks like a block scalar header; block scalars are then not trusted at all.
+    let trustsBlocks = !lines.contains { line in
+        let trimmed = line.drop(while: { $0 == " " || $0 == "\t" })
+        return (line.contains("\"") || line.contains("'")) && !trimmed.hasPrefix("#")
+            && line.wholeMatch(of: quotedValue) == nil
+    }
     var blockParent: Int?  // the indent a line must exceed to belong to the open block scalar
     for line in lines {
         let indent = line.prefix(while: { $0 == " " || $0 == "\t" }).count
@@ -397,7 +404,7 @@ func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {
             if indent == line.count || indent > parent { continue }
             blockParent = nil
         }
-        if let header = line.wholeMatch(of: blockHeader) {
+        if trustsBlocks, let header = line.wholeMatch(of: blockHeader) {
             blockParent = header.output.lead.count
             continue
         }

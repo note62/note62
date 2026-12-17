@@ -328,6 +328,8 @@ import VaultKit
             "source: !<tag:a,b> &a value",
             "source:\n  - - text: |\n      lit\n    anchor: &a value",
             "title: Notes *draft*",
+            "source:\n  nested:\n    text: \"hello\n  fake: |\n      end\"\n    anchor: &a value",
+            "copy:\n  nested:\n    text: \"hello\n  fake: |\n      end\"\n    alias: *a",
             "key: value # *note",
             "list:\n  - \"*a\"",
             "list:\n  - |\n    *literal\n  - b",
