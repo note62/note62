@@ -56,6 +56,28 @@ import Testing
     }
 
     @Test(.timeLimit(.minutes(1)))
+    func smallCallbacksOfARunningBurstAreMergedWhileTheConsumerIsBusy() async {
+        let (source, continuation) = AsyncStream<[VaultChange]>.makeStream()
+        let settled = source.settled(fast)
+        // `git checkout` as the watcher really delivers it: callbacks of three paths, a millisecond apart.
+        let writer = Task {
+            for group in 0..<100 {
+                continuation.yield((0..<3).map { .changed("n\(group * 3 + $0).md") })
+                try? await Task.sleep(for: .milliseconds(1))
+            }
+            continuation.finish()
+        }
+        var batches: [[VaultChange]] = []
+        for await batch in settled {
+            batches.append(batch)
+            try? await Task.sleep(for: .milliseconds(10))  // the session handling a batch
+        }
+        writer.cancel()
+        #expect(batches.count <= 6, "got \(batches.count) batches for 300 changes")
+        #expect(batches.flatMap { $0 }.contains(.rescan) || Set(batches.flatMap { $0 }).count == 300)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
     func aBurstThatKeepsGoingIsDeliveredAfterTheMaximumWait() async {
         let policy = ChangeSettlingPolicy(
             burstThreshold: 5, quiet: .milliseconds(200), maxWait: .milliseconds(400), rescanThreshold: 400)

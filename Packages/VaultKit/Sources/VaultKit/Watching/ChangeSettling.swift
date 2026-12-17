@@ -86,41 +86,52 @@ private actor SettlingBuffer {
     }
 }
 
+/// What the consumer of ``AsyncStream/settled(_:)`` pulls one batch at a time (calls never overlap).
+private final class Settler: @unchecked Sendable {
+    let buffer = SettlingBuffer()
+    let policy: ChangeSettlingPolicy
+    private let clock = ContinuousClock()
+    private var lastDelivery: ContinuousClock.Instant?
+
+    init(policy: ChangeSettlingPolicy) { self.policy = policy }
+
+    /// The next batch; `nil` when the source ended and nothing is left.
+    func next() async -> [VaultChange]? {
+        guard await buffer.waitForAny() else { return nil }
+        let started = clock.now
+        var seen = await buffer.state
+        // A burst is a long list, or a callback that follows the previous delivery within the quiet time (a bulk
+        // operation reaches us as many small callbacks, each smaller than the threshold).
+        func holding() -> Bool {
+            let following = lastDelivery.map { started - $0 < policy.quiet } ?? false
+            return (seen.count >= policy.burstThreshold || following) && !seen.finished && !Task.isCancelled
+                && clock.now - started < policy.maxWait
+        }
+        while holding() {
+            try? await Task.sleep(for: policy.quiet)
+            let now = await buffer.state
+            if now.arrivals == seen.arrivals { break }
+            seen = now
+        }
+        lastDelivery = clock.now
+        return await buffer.take().coalesced(rescanThreshold: policy.rescanThreshold)
+    }
+}
+
 extension AsyncStream where Element == [VaultChange] {
     /// The same changes in fewer, bigger batches (see ``ChangeSettlingPolicy``). The order of the first
-    /// occurrences is kept; nothing is dropped except duplicates. Ending the result ends the work on the source.
+    /// occurrences is kept; nothing is dropped except duplicates. The batches are pulled by the consumer: what
+    /// arrives while it is busy is merged into the next one, so a slow consumer never builds a queue of batches.
+    /// Ending the result ends the work on the source.
     public func settled(_ policy: ChangeSettlingPolicy = .standard) -> AsyncStream<[VaultChange]> {
-        let (result, continuation) = AsyncStream<[VaultChange]>.makeStream(bufferingPolicy: .unbounded)
-        let buffer = SettlingBuffer()
+        let settler = Settler(policy: policy)
         let source = self
         let reader = Task {
-            for await batch in source { await buffer.add(batch) }
-            await buffer.finish()
+            for await batch in source { await settler.buffer.add(batch) }
+            await settler.buffer.finish()
         }
-        let emitter = Task {
-            let clock = ContinuousClock()
-            while await buffer.waitForAny() {
-                let started = clock.now
-                var seen = await buffer.state
-                func holding() -> Bool {
-                    seen.count >= policy.burstThreshold && !seen.finished && !Task.isCancelled
-                        && clock.now - started < policy.maxWait
-                }
-                while holding() {
-                    try? await Task.sleep(for: policy.quiet)
-                    let now = await buffer.state
-                    if now.arrivals == seen.arrivals { break }
-                    seen = now
-                }
-                let batch = await buffer.take().coalesced(rescanThreshold: policy.rescanThreshold)
-                if !batch.isEmpty { continuation.yield(batch) }
-            }
-            continuation.finish()
-        }
-        continuation.onTermination = { _ in
-            reader.cancel()
-            emitter.cancel()
-        }
-        return result
+        return AsyncStream<[VaultChange]>(
+            unfolding: { await settler.next() },
+            onCancel: { reader.cancel() })
     }
 }
