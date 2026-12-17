@@ -51,7 +51,7 @@ function wikilinkRule(state, silent) {
   return true;
 }
 
-function displayText(m) {
+export function displayText(m) {
   if (m.alias) return m.alias;
   let t = m.target;
   if (m.fragment) t += (t ? " > " : "") + m.fragment.replace(/^\^/, "");

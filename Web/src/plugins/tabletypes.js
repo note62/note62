@@ -9,6 +9,7 @@
 // data attributes, the text is written by the page with the labels.
 
 import { items } from "./tablewidths.js";
+import { displayText } from "./wikilinks.js";
 import { lineSort, lineSummary, sortOrder, summarize, summaryUsable } from "./tablecalc.js";
 
 export const LIMIT_ROWS = 1000;
@@ -129,9 +130,25 @@ function plainTextOrAny(inline) {
 function visibleText(inline) {
   let text = "";
   for (const child of inline.children || []) {
-    if (child.type === "text" || child.type === "code_inline") text += child.content;
-    else if (child.type === "softbreak" || child.type === "hardbreak") text += " ";
-    else if (child.type === "image") text += child.content;
+    switch (child.type) {
+      case "text":
+      case "code_inline":
+      case "math_inline":
+      case "image": // its content is the alt text
+        text += child.content;
+        break;
+      case "softbreak":
+      case "hardbreak":
+        text += " ";
+        break;
+      case "note62_wikilink": // the alias, else the name, as the link shows it
+        text += displayText(child.meta);
+        break;
+      case "note62_tag":
+        text += `#${child.content}`;
+        break;
+      default: // markup (emphasis, link brackets), HTML, embeds and footnote marks show no text of their own
+    }
   }
   return text.trim();
 }

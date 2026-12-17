@@ -77,6 +77,15 @@ describe("řazení", () => {
     expect(column(root, 0)).toEqual(["Apple", "Mango", "Zebra"]);
   });
 
+  it("řadí podle zobrazeného názvu wikilinku, aliasu, kódu, tagu a zvýraznění", () => {
+    const wiki = hydrated(withTypes(["sort 1"], rows(["Apple", "[[Zebra]]"])));
+    expect(column(wiki, 0)).toEqual(["Apple", "Zebra"]);
+    const alias = hydrated(withTypes(["sort 1"], rows(["[[Zebra\\|Banana]]", "Cherry", "[[Apple\\|Zed]]"])));
+    expect(column(alias, 0)).toEqual(["Banana", "Cherry", "Zed"]);
+    const mixed = hydrated(withTypes(["sort 1"], rows(["z *Zeta*", "`b` code", "#tag", "_Alpha_ x", "[odkaz](https://example.com) a"])));
+    expect(column(mixed, 0)).toEqual(["#tag", "Alpha x", "b code", "odkaz a", "z Zeta"]);
+  });
+
   it("prázdný bool jde na konec", () => {
     const root = hydrated(withTypes(["bool, sort 1"], "| t | k |\n|---|---|\n| | e |\n| y | y |\n| n | n |\n"));
     expect(column(root, 1)).toEqual(["n", "y", "e"]);
