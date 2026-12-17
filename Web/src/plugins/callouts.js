@@ -142,6 +142,8 @@ export default function calloutsPlugin(md) {
       titleInline.children = [];
       titleInline.block = true;
       titleInline.map = p.map;
+      // a title that the note does not write is not in the source
+      titleInline.note62NoPosition = !written;
       const titleClose = new state.Token("note62_callout_title_close", foldable ? "summary" : "div", -1);
       titleClose.block = true;
 
@@ -155,6 +157,7 @@ export default function calloutsPlugin(md) {
         inl.content = rest;
         // the header line is the title now: what remains of the paragraph starts on the line after it
         if (p.map) p.map = [p.map[0] + 1, p.map[1]];
+        if (p.map) inl.map = [...p.map];
         t.splice(i + 1, 0, titleOpen, titleInline, titleClose, body);
         // after the splice the close token moved by 4
         t.splice(close + 4, 0, bodyClose);

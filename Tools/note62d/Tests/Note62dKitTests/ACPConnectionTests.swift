@@ -283,20 +283,30 @@ struct ACPProtocolTests {
                 try await first.begin(permission: "read")
                 try await connectAgent(port: port) { second in
                     try await second.begin(permission: "read")
-                    let refused = try await connectAgent(port: port) { link in
-                        try await drain(link)
-                    }
+                    let refused = try await connectRefused(port: port)
                     #expect(refused == 4429)
                 }
             }
             _ = third
             // The places are given back: a new connection works again.
+            // Every attempt is bounded: a connection that is accepted but whose first frame the client library lost
+            // would otherwise wait for it until the time limit of the whole test.
             try await eventually(seconds: 20, "the places were not given back") {
-                let hello = LineBox()
-                try await connectAgent(port: port) { link in
-                    if let text = try await link.next() { hello.add(text) }
+                try await withThrowingTaskGroup(of: Bool.self) { group in
+                    group.addTask {
+                        let hello = LineBox()
+                        try await connectAgent(port: port) { link in
+                            if let text = try await link.next() { hello.add(text) }
+                        }
+                        return hello.lines.count == 1
+                    }
+                    group.addTask {
+                        try await Task.sleep(for: .seconds(5))
+                        return false
+                    }
+                    defer { group.cancelAll() }
+                    return try await group.next() ?? false
                 }
-                return hello.lines.count == 1
             }
         }
     }
@@ -306,9 +316,7 @@ struct ACPProtocolTests {
         try await env.live { port in
             try await connectAgent(port: port) { first in
                 try await first.begin(permission: "read")
-                let refused = try await connectAgent(port: port, token: acpReadSecret) { link in
-                    try await drain(link)
-                }
+                let refused = try await connectRefused(port: port, token: acpReadSecret)
                 #expect(refused == 4429)
             }
         }

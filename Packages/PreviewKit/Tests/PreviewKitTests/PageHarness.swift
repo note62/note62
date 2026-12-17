@@ -131,6 +131,13 @@ final class PageHarness: PreviewControllerDelegate {
 
     func sleep(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1e9)) }
 
+    /// Waits until `condition` holds (or the timeout passes): for what the page reports after a debounce, whose delay
+    /// on a loaded runner is not a fixed number of seconds.
+    func wait(timeout: Double = 15, until condition: () -> Bool) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition(), Date() < deadline { await sleep(0.05) }
+    }
+
     /// Waits until no diagram is rendering (at most `timeout` seconds).
     func diagramsIdle(timeout: Double = 20) async {
         _ = try? await controller.callJS(

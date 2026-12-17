@@ -4,6 +4,7 @@
 // JS never searches the vault. Transclusion needs the text of the target note in env.notes
 // and its own link map in env.noteLinks[path] (resolution depends on the source note); depth is limited to 3 and cycles stop.
 
+import { spAttr } from "./srcpos.js";
 import { extensionOf, isImagePath, own, parseWikilink, slugify, vaultURL } from "../util.js";
 
 export const MAX_TRANSCLUSION_DEPTH = 3;
@@ -65,21 +66,22 @@ export default function wikilinksPlugin(md, options = {}) {
 
   md.renderer.rules.note62_wikilink = (tokens, idx, _opts, env) => {
     const m = tokens[idx].meta;
+    const sp = spAttr(tokens[idx]);
     const text = esc(displayText(m));
     if (!m.target) {
       // [[#Heading]] / [[#^block]] in the same note, or alias-only link without target
       if (!m.fragment) {
-        return `<a class="wikilink unresolved" data-target="">${text}</a>`;
+        return `<a class="wikilink unresolved"${sp} data-target="">${text}</a>`;
       }
       const id = ((env && env.anchorPrefix) || "") + (m.fragment.startsWith("^") ? "block-" + m.fragment.slice(1) : slugify(m.fragment));
-      return `<a class="wikilink self" href="#${esc(id)}" data-fragment="${esc(m.fragment)}">${text}</a>`;
+      return `<a class="wikilink self"${sp} href="#${esc(id)}" data-fragment="${esc(m.fragment)}">${text}</a>`;
     }
     const hit = lookupLink(env, m.target);
     if (!hit) {
-      return `<a class="wikilink unresolved" data-target="${esc(m.target)}" data-fragment="${esc(m.fragment)}">${text}</a>`;
+      return `<a class="wikilink unresolved"${sp} data-target="${esc(m.target)}" data-fragment="${esc(m.fragment)}">${text}</a>`;
     }
     const cls = "wikilink" + (hit.ambiguous ? " ambiguous" : "");
-    return `<a class="${cls}" href="${esc(vaultURL(hit.path))}" data-target="${esc(m.target)}" data-path="${esc(hit.path)}" data-fragment="${esc(m.fragment)}">${text}</a>`;
+    return `<a class="${cls}"${sp} href="${esc(vaultURL(hit.path))}" data-target="${esc(m.target)}" data-path="${esc(hit.path)}" data-fragment="${esc(m.fragment)}">${text}</a>`;
   };
 
   md.renderer.rules.note62_embed = (tokens, idx, _opts, env) => {
