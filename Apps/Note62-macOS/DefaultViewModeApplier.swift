@@ -10,10 +10,17 @@ struct DefaultViewModeApplier: ViewModifier {
     @Binding var viewMode: ViewMode
     @AppStorage(DefaultViewMode.storageKey) private var choice = DefaultViewMode.lastUsed
     @State private var seenEditorRequests = 0
+    @State private var seenSession: ObjectIdentifier?
 
     func body(content: Content) -> some View {
         content.onChange(of: session?.noteOpenCount) {
             let requests = session?.editorRequestCount ?? 0
+            let identity = session.map(ObjectIdentifier.init)
+            // Another session (a vault closed or opened) counts from zero: a lower number is no request.
+            if identity != seenSession {
+                seenSession = identity
+                seenEditorRequests = 0
+            }
             if requests != seenEditorRequests {
                 seenEditorRequests = requests
                 viewMode = .editor
