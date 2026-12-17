@@ -29,9 +29,9 @@ describe("callouts", () => {
     expect(html).toMatch(/<details class="callout callout-warning" data-callout="warning" data-callout-color="orange" open/);
   });
   it("derives a title from the type, unknown type renders as note with its name", () => {
-    expect(html).toMatch(/callout-note" data-callout="note"[^>]*>\s*<summary class="callout-title">(?:<svg[^>]*>.*?<\/svg>)?Note</); // [!note]- without title
+    expect(html).toMatch(/callout-note" data-callout="note"[^>]*>\s*<summary class="callout-title" data-generated="">(?:<svg[^>]*>.*?<\/svg>)?Note</); // [!note]- without title
     expect(html).toMatch(/callout-note" data-callout="neznamy"[^>]*>\s*<div class="callout-title">Neznámý typ/);
-    expect(render("> [!foo]\n> x")).toMatch(/callout-note" data-callout="foo"[\s\S]*callout-title">foo</);
+    expect(render("> [!foo]\n> x")).toMatch(/callout-note" data-callout="foo"[\s\S]*callout-title" data-generated="">foo</);
   });
   it("has the types you and agent for a conversation with the agent", () => {
     expect(render("> [!you]\n> a")).toMatch(/callout-you" data-callout="you" data-callout-color="blue"[\s\S]*callout-icon[\s\S]*You</);
@@ -309,7 +309,7 @@ describe("data-line", () => {
   });
   it("fences, tables, quotes and math carry it", () => {
     const h = render("a\n\n```js\nx\n```\n\n| a |\n|---|\n| b |\n\n> q\n\n$$\nx\n$$\n");
-    expect(h).toMatch(/<pre data-line="2" data-line-end="5">/);
+    expect(h).toMatch(/<pre data-line="2" data-line-end="5" data-fence>/);
     expect(h).toMatch(/<table data-line="6"/);
     expect(h).toMatch(/<blockquote data-line="10"/);
     expect(h).toMatch(/class="katex-block"/);

@@ -91,18 +91,19 @@ import Testing
         let image = URL(string: "note62://vault/a.png")!
         #expect(PreviewMenu.items(for: PreviewMenuContext(image: image)) == [.copyImage, .separator, .editNote])
         #expect(
-            PreviewMenu.items(for: PreviewMenuContext(hasSelection: true)) == [.copySelection, .separator, .editNote])
+            PreviewMenu.items(for: PreviewMenuContext(hasSelection: true))
+                == [.copySelection, .copyMarkdown, .separator, .editSelection])
         #expect(
             PreviewMenu.items(for: PreviewMenuContext(image: image, hasSelection: true))
-                == [.copyImage, .copySelection, .separator, .editNote])
+                == [.copyImage, .copySelection, .copyMarkdown, .separator, .editSelection])
     }
 
     @Test func everythingTogetherIsSeparatedIntoGroupsWithoutDoubleSeparators() {
         let context = PreviewMenuContext(
             task: task, link: web, image: URL(string: "https://e.com/i.png"), hasSelection: true)
         let items = PreviewMenu.items(for: context)
-        #expect(items.count == 13)  // 5 states, 2 for the link, 2 copies, "Edit Note" and 3 separators
-        #expect(items.first != .separator && items.last == .editNote)
+        #expect(items.count == 14)  // 5 states, 2 for the link, 3 copies, "Edit Selection" and 3 separators
+        #expect(items.first != .separator && items.last == .editSelection)
         for (before, after) in zip(items, items.dropFirst()) { #expect(!(before == .separator && after == .separator)) }
         #expect(items.filter { $0 == .separator }.count == 3)
     }

@@ -11,6 +11,7 @@ import mark from "markdown-it-mark";
 import katexPlugin from "@vscode/markdown-it-katex";
 
 import commentsPlugin from "./plugins/comments.js";
+import lineMarksPlugin from "./plugins/linemarks.js";
 import wikilinksPlugin from "./plugins/wikilinks.js";
 import calloutsPlugin from "./plugins/callouts.js";
 import tasksPlugin from "./plugins/tasks.js";
@@ -57,6 +58,7 @@ function create({ nested }) {
   md.utils.assign ||= Object.assign;
 
   md.use(commentsPlugin);
+  md.use(lineMarksPlugin);
   md.use(interop(footnote));
   md.use(interop(mark));
   md.use(interop(multimdTable), { multiline: true, rowspan: true, headerless: true, multibody: false });

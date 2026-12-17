@@ -241,6 +241,12 @@ import AppKit
         #expect(xml.contains(">a</w:t>") && xml.contains(">c</w:t>"))
     }
 
+    @Test func theCaptionOfATableIsKept() async throws {
+        let package = try await export("<table><caption>Popisek</caption><tr><td>a</td></tr></table>\n")
+        let xml = package.text(of: "word/document.xml") ?? ""
+        #expect(xml.contains("Popisek"))
+    }
+
     @Test func aRowspanKeepsTheValuesUnderTheirHeaders() async throws {
         let html =
             "<table><tr><th>A</th><th>B</th></tr><tr><td rowspan=\"2\">x</td><td>y</td></tr><tr><td>z</td></tr></table>\n"

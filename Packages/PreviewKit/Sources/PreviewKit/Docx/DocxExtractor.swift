@@ -304,6 +304,12 @@ enum DocxExtractor {
           } else if (tag === 'UL' || tag === 'OL') {
             target.blocks.push(listOf(node, style));
           } else if (tag === 'TABLE') {
+            // the caption of a table stands above it, as a paragraph of its own
+            const caption = node.querySelector(':scope > caption');
+            if (caption) {
+              const runs = inlineRuns(caption, style);
+              if (runs.length) target.blocks.push({ t: 'p', align: 'center', i: runs });
+            }
             target.blocks.push(tableOf(node, style));
           } else if (tag === 'HR') {
             target.blocks.push({ t: 'hr' });

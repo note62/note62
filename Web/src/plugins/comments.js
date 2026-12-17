@@ -1,12 +1,34 @@
+import { backtickRun, codeSpanEnd } from "../code-spans.js";
+
 // `%% hidden %%` comments (docs/02). Block form can span several lines and blank lines;
 // inline form lives inside one paragraph. An unclosed `%%` stays plain text.
+
+/**
+ * Where a comment that starts before `from` ends: the next `%%` that is not escaped (`\%%`) and not in a code span, before
+ * `limit`; -1 when there is none. A closer in code or behind a backslash is text, as the editor reads it.
+ */
+function findClose(src, from, limit) {
+  for (let i = from; i < limit; i++) {
+    const c = src.charCodeAt(i);
+    if (c === 0x5c) {
+      i++; // the backslash takes the next character
+    } else if (c === 0x60) {
+      // a code span ends at a run of exactly as many backticks; without one the backticks are text
+      const end = codeSpanEnd(src, i, limit);
+      i = end === -1 ? i + backtickRun(src, i) - 1 : end - 1;
+    } else if (c === 0x25 && src.charCodeAt(i + 1) === 0x25) {
+      return i;
+    }
+  }
+  return -1;
+}
 
 function commentBlock(state, startLine, endLine, silent) {
   if (state.sCount[startLine] - state.blkIndent >= 4) return false;
   const pos = state.bMarks[startLine] + state.tShift[startLine];
   if (state.src.charCodeAt(pos) !== 0x25 || state.src.charCodeAt(pos + 1) !== 0x25) return false;
-  const close = state.src.indexOf("%%", pos + 2);
-  if (close < 0 || close >= state.eMarks[endLine - 1]) return false;
+  const close = findClose(state.src, pos + 2, state.eMarks[endLine - 1]);
+  if (close < 0) return false;
   let last = startLine;
   while (last < endLine - 1 && state.eMarks[last] < close + 2) last++;
   // only a comment when nothing but whitespace follows the closing marker on its line
@@ -19,11 +41,9 @@ function commentBlock(state, startLine, endLine, silent) {
 function commentInline(state, silent) {
   const start = state.pos;
   if (state.src.charCodeAt(start) !== 0x25 || state.src.charCodeAt(start + 1) !== 0x25) return false;
-  const close = state.src.indexOf("%%", start + 2);
-  if (close < 0 || close >= state.posMax) return false;
-  if (!silent) {
-    // nothing to emit: the comment is invisible
-  }
+  const close = findClose(state.src, start + 2, state.posMax);
+  if (close < 0) return false;
+  // nothing is shown, and the lines it spans are counted by `linemarks.js` from the position in the source
   state.pos = close + 2;
   return true;
 }

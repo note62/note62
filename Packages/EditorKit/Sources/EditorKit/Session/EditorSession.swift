@@ -114,6 +114,7 @@ public final class EditorSession {
     /// The selection of the text view, for the outline, the status bar and the like.
     public internal(set) var selection = NSRange(location: 0, length: 0)
     private var pendingRevealLine: Int?
+    var pendingJump: (@MainActor (any EditorBuffer) -> Void)?
 
     weak var buffer: (any EditorBuffer)?
     /// The text of the buffer that was taken away (`detach()`), for the next one.
@@ -185,6 +186,10 @@ public final class EditorSession {
             pendingRevealLine = nil
             reveal(line: line)
         }
+        if let action = pendingJump {
+            pendingJump = nil
+            action(buffer)
+        }
     }
 
     /// The source line at the top after the user scrolled the editor (side by side with the preview, docs/09).
@@ -197,16 +202,7 @@ public final class EditorSession {
             pendingRevealLine = line
             return
         }
-        let text = buffer.text as NSString
-        var start = 0
-        var current = 0
-        while current < max(0, line) {
-            let next = text.range(of: "\n", range: NSRange(location: start, length: text.length - start))
-            guard next.location != NSNotFound, next.location + 1 < text.length else { break }
-            start = next.location + 1
-            current += 1
-        }
-        buffer.reveal(text.lineRange(for: NSRange(location: start, length: 0)))
+        buffer.reveal(SourceJump.range(ofLines: line...line, in: buffer.text as NSString))
     }
 
     /// The text of the note now: the buffer's, or the retained one while no view is attached.
@@ -317,6 +313,7 @@ public final class EditorSession {
 
     /// The text view goes away: the session keeps its text for the next one.
     public func detach() {
+        pendingJump = nil
         guard let buffer else { return }
         detachedText = buffer.text
         self.buffer = nil
@@ -332,6 +329,7 @@ public final class EditorSession {
 
     /// Opens other content in the same editor (the file was replaced, or another note is shown).
     public func open(text: String) {
+        pendingJump = nil
         cancelTimers()
         generation += 1
         initialText = text

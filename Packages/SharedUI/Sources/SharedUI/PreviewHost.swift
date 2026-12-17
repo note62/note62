@@ -1,3 +1,4 @@
+import EditorKit
 import Foundation
 import LockKit
 import MarkdownKit
@@ -308,8 +309,97 @@ public final class PreviewHost: PreviewControllerDelegate {
     }
 
     public func preview(_ preview: PreviewController, editLine line: Int) {
+        // The mode change that follows must not land by the rule of ⌘E over this jump.
+        jumpToEditor { $0.place(line: line, word: nil) }
+    }
+
+    public func preview(_ preview: PreviewController, editAt point: PreviewEditPoint) {
+        jumpToEditor { editor in
+            editor.place(line: point.line, word: point.word, occurrence: point.occurrence, offset: point.offset)
+        }
+    }
+
+    public func preview(_ preview: PreviewController, editLines lines: ClosedRange<Int>) {
+        jumpToEditor { $0.reveal(lines: lines) }
+    }
+
+    /// How long the editor needs to come on screen after the mode changed: it takes the keyboard only then.
+    static let landingDelay: Duration = .milliseconds(60)
+
+    /// An explicit jump (⌥-click, "Edit Selection") is under way: the change of mode it causes must not land by the
+    /// rule of ⌘E (``NoteWorkspace`` asks with ``takeExplicitJump()``).
+    private var explicitJumpUntil = Date.distantPast
+
+    /// True once after an explicit jump started: the mode change that follows it is not to be handled again.
+    func takeExplicitJump() -> Bool {
+        defer { explicitJumpUntil = .distantPast }
+        return Date() < explicitJumpUntil
+    }
+
+    /// Shows the editor and, when it is on screen, runs `action` on the editor of the open note.
+    private func jumpToEditor(_ action: @escaping @MainActor (EditorSession) -> Void) {
+        explicitJumpUntil = Date().addingTimeInterval(1)
         showEditor()
-        session?.openNote?.editor.reveal(line: line)
+        guard let editor = session?.openNote?.editor else { return }
+        Task { [weak editor] in
+            try? await Task.sleep(for: Self.landingDelay)
+            if let editor { action(editor) }
+        }
+    }
+
+    /// The source lines (0-based, inclusive) selected in the preview now, or nil.
+    var selectedLines: ClosedRange<Int>? { isControllerCreated ? controller.selectedLines : nil }
+
+    /// "Copy as Markdown" (⇧⌘C): the source of the selection of the preview goes to the pasteboard. Returns false
+    /// when the preview has no selection (the caller then copies what the editor has selected).
+    @discardableResult
+    public func copySelectionAsMarkdown() -> Bool {
+        #if canImport(AppKit)
+        guard isControllerCreated, Self.previewHasKeyboard(in: controller.webView) else { return false }
+        return controller.copySelectionAsMarkdown()
+        #else
+        return isControllerCreated && controller.copySelectionAsMarkdown()
+        #endif
+    }
+
+    #if canImport(AppKit)
+    /// The selection of the preview is what ⇧⌘C copies only while the preview is on screen and has the keyboard
+    /// (a selection left in a hidden preview, or one next to an editor that is being typed in, is not meant).
+    static func previewHasKeyboard(in webView: NSView) -> Bool {
+        guard webView.window != nil, !webView.isHiddenOrHasHiddenAncestor else { return false }
+        return isInside(webView.window?.firstResponder, webView)
+    }
+
+    /// Is `responder` the view `container` or inside it?
+    static func isInside(_ responder: NSResponder?, _ container: NSView) -> Bool {
+        guard let view = responder as? NSView else { return false }
+        return view === container || view.isDescendant(of: container)
+    }
+    #endif
+
+    /// The editor lands where the preview was (⌘E and the mode switch): see ``ViewTransition``.
+    func land(from old: ViewMode, to new: ViewMode, editor: EditorSession) {
+        guard !takeExplicitJump() else { return }
+        let landing = ViewTransition.landing(
+            from: old, to: new, previewSelection: selectedLines, caretLine: editor.caretLine)
+        switch landing {
+        case .none:
+            break
+        case .selectLines(let lines):
+            Task { [weak editor] in
+                try? await Task.sleep(for: Self.landingDelay)
+                editor?.reveal(lines: lines)
+            }
+        case .topOfPreview:
+            guard isControllerCreated else { return }
+            Task { [weak self, weak editor] in
+                guard let line = await self?.controller.firstVisibleLine() else { return }
+                try? await Task.sleep(for: Self.landingDelay)
+                editor?.place(atTopLine: line)
+            }
+        case .scrollPreview(let line):
+            controller.scrollWithNextRender(toLine: line)
+        }
     }
 
     public func preview(_ preview: PreviewController, setTask state: PreviewTaskState, of task: PreviewTaskTarget) {

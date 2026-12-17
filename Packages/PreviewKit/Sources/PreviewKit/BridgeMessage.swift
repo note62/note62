@@ -22,7 +22,10 @@ enum BridgeMessage {
     /// The button of a ```` ```view ```` block: open its view in the window. `key` names the block in
     /// `PreviewEnvironment.viewBlocks`; the host looks the definition up itself.
     case openViewBlock(key: String, stamp: DocumentStamp)
-    case editLine(line: Int, stamp: DocumentStamp)
+    /// ⌥-click: the reader wants the editor at the spot that was clicked.
+    case editAt(PreviewEditPoint, stamp: DocumentStamp)
+    /// What the reader has selected, as source lines (`nil` for no selection).
+    case selection(lines: ClosedRange<Int>?, stamp: DocumentStamp)
     case openNote(path: String?, target: String, fragment: String)
     /// The source link of a task in a ```` ```tasks ```` block: the note `path`, opened with `line` (0-based) shown.
     case openNoteAtLine(path: String, line: Int)
@@ -34,6 +37,8 @@ enum BridgeMessage {
     static let maxLine = 100_000_000
     static let maxPathLength = 4096
     static let maxTextLength = 2048
+    /// The word under a ⌥-click; a longer run of letters is not a word to look for in a line.
+    static let maxWordLength = 200
     /// A task line is one line of a note; longer ones are not a task a view could have shown.
     static let maxSourceLength = 16384
     static let maxURLLength = 8192
@@ -49,9 +54,11 @@ enum BridgeMessage {
             return .ready
         case "result", "console", "rendered", "diagramsDone":
             return parseDiagnostics(type, body)
-        case "toggleTask", "editLine":
+        case "toggleTask":
             guard let line = integer(body["line"], in: 0...maxLine), let stamp = stamp(body) else { return nil }
-            return type == "editLine" ? .editLine(line: line, stamp: stamp) : .toggleTask(line: line, stamp: stamp)
+            return .toggleTask(line: line, stamp: stamp)
+        case "editAt", "selection":
+            return parsePosition(type, body)
         case "toggleViewTask", "openViewBlock", "contextMenu":
             return parseViewMessage(type, body)
         case "openNote":
@@ -71,6 +78,32 @@ enum BridgeMessage {
         default:
             return nil
         }
+    }
+
+    /// The spot of a ⌥-click and the selection: source lines, so they carry the stamp of their document.
+    private static func parsePosition(_ type: String, _ body: [String: Any]) -> BridgeMessage? {
+        guard let stamp = stamp(body) else { return nil }
+        if type == "selection" {
+            if body["start"] is NSNull || body["start"] == nil {
+                return body["end"] is NSNull || body["end"] == nil ? .selection(lines: nil, stamp: stamp) : nil
+            }
+            guard let start = integer(body["start"], in: 0...maxLine),
+                let end = integer(body["end"], in: start...maxLine)
+            else { return nil }
+            return .selection(lines: start...end, stamp: stamp)
+        }
+        guard let line = integer(body["line"], in: 0...maxLine) else { return nil }
+        var point = PreviewEditPoint(line: line)
+        if let word = body["word"], !(word is NSNull) {
+            guard let word = text(word, maxLength: maxWordLength), !word.isEmpty,
+                let occurrence = integer(body["occurrence"], in: 0...maxLine),
+                let offset = integer(body["offset"], in: 0...word.utf16.count)
+            else { return nil }
+            point.word = word
+            point.occurrence = occurrence
+            point.offset = offset
+        }
+        return .editAt(point, stamp: stamp)
     }
 
     /// The messages of the ```` ```tasks ```` and ```` ```view ```` blocks, and the one of the context menu.

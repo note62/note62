@@ -8,9 +8,9 @@ import WebKit
 /// limits, the CSP, the bridge, rendering, scrolling and diagrams. The page is the bundled one.
 @MainActor
 @Suite(.serialized, .timeLimit(.minutes(3))) struct PagePreviewTests {
-    /// JavaScript that double-clicks the element an expression yields.
-    static func doubleClick(_ element: String) -> String {
-        "\(element).dispatchEvent(new MouseEvent('dblclick', {bubbles: true}));"
+    /// JavaScript that ⌥-clicks the element an expression yields (into the editor, docs/04).
+    static func optionClick(_ element: String) -> String {
+        "\(element).dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, altKey: true}));"
     }
 
     /// A heading and a paragraph long enough to wrap, for notes that need some height.
@@ -107,11 +107,12 @@ import WebKit
         harness.controller.setDocument(text: "- [ ] x\n- [ ] a\n- [ ] b\n", notePath: "S.md")
         _ = await harness.js(
             "document.querySelectorAll('button.task-circle')[1].click(); "
-                + Self.doubleClick("document.querySelector('li.task')") + " return 1"
+                + Self.optionClick("document.querySelector('li.task')") + " return 1"
         )
         await harness.sleep(0.15)
         #expect(
-            harness.toggled.isEmpty && harness.edited.isEmpty, "stale preview: \(harness.toggled) \(harness.edited)")
+            harness.toggled.isEmpty && harness.editedAt.isEmpty,
+            "stale preview: \(harness.toggled) \(harness.editedAt)")
         await harness.sleep(0.7)  // the debounced update arrives, the preview is current again
         _ = await harness.js("document.querySelectorAll('button.task-circle')[1].click(); return 1")
         await harness.sleep(0.15)
@@ -131,10 +132,12 @@ import WebKit
             "<p data-line=\"-1\" id=\"f1\">x</p>\n\n<p data-line=\"abc\" id=\"f2\">y</p>\n\n<p data-line=\"3\" id=\"f3\">z</p>\n",
             note: "F.md")
         _ = await harness.js(
-            "for (const id of ['f1', 'f2', 'f3']) " + Self.doubleClick("document.getElementById(id)") + " return 1"
+            "for (const id of ['f1', 'f2', 'f3']) " + Self.optionClick("document.getElementById(id)") + " return 1"
         )
         await harness.sleep(0.2)
-        #expect(harness.edited == [3], "only a valid non-negative data-line is forwarded: \(harness.edited)")
+        #expect(
+            harness.editedAt.map(\.line) == [3],
+            "only a valid non-negative data-line is forwarded: \(harness.editedAt)")
 
         // anything the page posts is validated in Swift, even a message a script would never send
         _ = await harness.js(

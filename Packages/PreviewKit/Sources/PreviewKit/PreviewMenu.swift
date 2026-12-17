@@ -61,6 +61,23 @@ public struct PreviewTaskDetails: Equatable, Sendable {
     }
 }
 
+/// The spot of a ⌥-click in the source: the line, and the word under the pointer with which of the equal words of the
+/// line it is and how far into it the pointer is, so that the editor puts its cursor to the same place (the line only
+/// when the pointer is between words).
+public struct PreviewEditPoint: Equatable, Sendable {
+    public var line: Int
+    public var word: String?
+    public var occurrence: Int
+    public var offset: Int
+
+    public init(line: Int, word: String? = nil, occurrence: Int = 0, offset: Int = 0) {
+        self.line = line
+        self.word = word
+        self.occurrence = occurrence
+        self.offset = offset
+    }
+}
+
 /// A link under the pointer.
 public enum PreviewMenuLink: Equatable, Sendable {
     /// A web or mail link.
@@ -142,7 +159,11 @@ public enum PreviewMenuItem: Equatable, Sendable {
     case copyLink
     case copyImage
     case copySelection
+    /// The source lines of the selection (Markdown), not its text.
+    case copyMarkdown
     case editNote
+    /// The editor with the source of the selection selected.
+    case editSelection
     case separator
 }
 
@@ -159,9 +180,9 @@ public enum PreviewMenu {
         if context.link != nil { groups.append([.openLink, .copyLink]) }
         var copies: [PreviewMenuItem] = []
         if context.image != nil { copies.append(.copyImage) }
-        if context.hasSelection { copies.append(.copySelection) }
+        if context.hasSelection { copies += [.copySelection, .copyMarkdown] }
         if !copies.isEmpty { groups.append(copies) }
-        groups.append([.editNote])
+        groups.append([context.hasSelection ? .editSelection : .editNote])
         var items: [PreviewMenuItem] = []
         for group in groups {
             if !items.isEmpty { items.append(.separator) }

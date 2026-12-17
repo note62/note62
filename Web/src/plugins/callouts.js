@@ -135,6 +135,8 @@ export default function calloutsPlugin(md) {
       titleOpen.block = true;
       titleOpen.attrSet("class", "callout-title");
       if (icon) titleOpen.meta = { icon };
+      // a title that the note does not write is the name of the type, which the page makes up (`data-generated`)
+      if (!written) titleOpen.attrSet("data-generated", "");
       const titleInline = new state.Token("inline", "", 0);
       titleInline.content = title;
       titleInline.children = [];
@@ -151,6 +153,8 @@ export default function calloutsPlugin(md) {
 
       if (rest.trim() !== "") {
         inl.content = rest;
+        // the header line is the title now: what remains of the paragraph starts on the line after it
+        if (p.map) p.map = [p.map[0] + 1, p.map[1]];
         t.splice(i + 1, 0, titleOpen, titleInline, titleClose, body);
         // after the splice the close token moved by 4
         t.splice(close + 4, 0, bodyClose);

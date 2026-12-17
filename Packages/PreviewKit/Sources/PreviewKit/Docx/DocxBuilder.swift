@@ -380,8 +380,12 @@ final class DocxBuilder {
         xml += "<w:tblLook w:val=\"0420\" w:firstRow=\"1\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" "
         xml += "w:noHBand=\"0\" w:noVBand=\"1\"/></w:tblPr><w:tblGrid>"
         xml += grid.map { "<w:gridCol w:w=\"\($0)\"/>" }.joined() + "</w:tblGrid>"
+        // the markup of the table counts toward the size of the body too (the text of the cells counts as it is written)
+        written += xml.utf8.count
         for (index, row) in rows.enumerated() {
             if index > 0, isFull { break }
+            let rowStart = xml.utf8.count
+            var contentBytes = 0
             xml +=
                 "<w:tr>"
                 + (row.isHeader ? "<w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>" : "<w:trPr><w:cantSplit/></w:trPr>")
@@ -401,6 +405,7 @@ final class DocxBuilder {
                 inner.bold = header
                 inner.alignment = cell.alignment
                 var written = sequence(cell.blocks, inner)
+                contentBytes += written.utf8.count
                 // a cell ends with a paragraph, whatever its content wrote (nothing, or a table in a list or a quote)
                 if written.isEmpty || written.hasSuffix("</w:tbl>") { written += "<w:p/>" }
                 xml += written
@@ -414,6 +419,7 @@ final class DocxBuilder {
                     + "<w:gridSpan w:val=\"\(columns - column)\"/></w:tcPr><w:p/></w:tc>"
             }
             xml += "</w:tr>"
+            self.written += xml.utf8.count - rowStart - contentBytes
         }
         return xml + "</w:tbl>"
     }

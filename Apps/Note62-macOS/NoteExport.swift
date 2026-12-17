@@ -19,6 +19,8 @@ struct NoteActions: Sendable {
     var exportPDF: @MainActor @Sendable () -> Void
     var exportDOCX: @MainActor @Sendable () -> Void
     var printNote: @MainActor @Sendable () -> Void
+    /// ⇧⌘C: the source of the selection of the preview goes to the pasteboard; false when the preview has none.
+    var copyAsMarkdown: @MainActor @Sendable () -> Bool
 }
 
 extension FocusedValues {
@@ -90,7 +92,8 @@ enum NoteExport {
             exportHTML: { Task { await export(.html, session: session, host: host, theme: themes.surface) } },
             exportPDF: { Task { await export(.pdf, session: session, host: host, theme: themes.surface) } },
             exportDOCX: { Task { await export(.docx, session: session, host: host, theme: themes.printing) } },
-            printNote: { Task { await printNote(session: session, host: host, theme: themes.printing) } })
+            printNote: { Task { await printNote(session: session, host: host, theme: themes.printing) } },
+            copyAsMarkdown: { host.copySelectionAsMarkdown() })
     }
 
     /// Asks where to save and writes the file. The text is the one in the editor, with unsaved changes too.

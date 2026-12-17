@@ -214,6 +214,21 @@ import AppKit
         #expect(!wholeXml.contains("CUT-NOTICE") && wholeXml.contains("PICTURE-NOTICE"))
     }
 
+    @Test func theMarkupOfATableCountsTowardTheBodyLimit() {
+        var limits = DocxLimits()
+        limits.maxBodyBytes = 5_000
+        limits.truncationNotice = "CUT-NOTICE"
+        let empty = DocxTableCell(blocks: [])
+        let rows = (0..<100).map { _ in DocxTableRow(cells: [empty, empty, empty]) }
+        let package = DocxWriter.package(
+            for: DocxDocument(title: "t", blocks: [.table(DocxTable(rows: rows))]), limits: limits)
+        let xml = package.text(of: "word/document.xml") ?? ""
+        #expect(xml.contains("CUT-NOTICE"))
+        #expect(xml.components(separatedBy: "<w:tr>").count - 1 < 100)
+        #expect(xml.utf8.count < 3 * limits.maxBodyBytes)
+        #expect(DocxInvariants.violations(in: xml).isEmpty)
+    }
+
     @Test func twoTablesInAListItemStaySeparate() {
         let small = DocxTable(rows: [DocxTableRow(cells: [DocxTableCell(blocks: [.text("x")])])])
         let item = DocxListItem(blocks: [.text("a"), .table(small), .table(small)])
