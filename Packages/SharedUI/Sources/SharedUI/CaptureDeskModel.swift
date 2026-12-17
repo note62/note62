@@ -118,7 +118,11 @@ public final class CaptureDeskModel {
         var lost: [String] = []
         func name(_ note: OpenNote) -> String { (VaultPath.name(of: note.path) as NSString).deletingPathExtension }
         for (key, note) in unsaved {
-            if note.close(finally: true) { unsaved[key] = nil } else if !lost.contains(name(note)) { lost.append(name(note)) }
+            if note.close(finally: true) {
+                unsaved[key] = nil
+            } else if !lost.contains(name(note)) {
+                lost.append(name(note))
+            }
         }
         if case .ready(let note) = state {
             if note.close(finally: true) {
