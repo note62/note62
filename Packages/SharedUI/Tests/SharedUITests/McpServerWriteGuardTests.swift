@@ -95,6 +95,33 @@ private typealias JSONValue = MCPKit.JSONValue
         #expect(try await history.versions(of: "B.md").isEmpty)
     }
 
+    @Test func lockingANoteMakesTheServerForgetWhatItsWritesKept() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n\nText\n")
+        let support = try TempFolder()
+        let session = try await makeIndexedSession(folder)
+        let model = try makeModel(support: support)
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        model.attach(session: session, owner: NSObject())
+        let edited = try await call(model, "edit_note", ["path": "A.md", "old_text": "Text", "new_text": "Změna"])
+        #expect(edited?["isError"] != true, "\(String(describing: edited))")
+        let history = SharedVersionHistories.history(
+            directory: VaultSupportFolders.history(applicationSupport: support.url, vaultID: session.vault.id),
+            deviceName: "test")
+        #expect(try await history.versions(of: "A.md").count == 1)
+
+        // What `lockNotes` does before the first file is encrypted: it tells the observers of the protection.
+        for observer in session.observers.protection.values { observer(["A.md"]) }
+        var gone = false
+        for _ in 0..<100 where !gone {
+            gone = (try? await history.versions(of: "A.md").isEmpty) ?? false
+            if !gone { try await Task.sleep(for: .milliseconds(50)) }
+        }
+        #expect(gone)
+        session.stop()
+    }
+
     @Test func whatIsTypedInANoteIsSavedBeforeAToolMovesIt() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "l1\nl2\n")
