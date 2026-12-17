@@ -42,7 +42,8 @@ import Testing
             let start = SourceJump.lineStart(Int(line) ?? 0, in: text)
             let shown = VisibleLine(lineAt: start, in: text).words
             #expect(
-                shown == (document.editorWords?[line] ?? expected), "line \(line) of \(document.doc.debugDescription)")
+                shown == (document.editorWords?[line] ?? expected),
+                "line \(line) of \(document.doc.debugDescription): editor finds \(shown)")
         }
     }
 }

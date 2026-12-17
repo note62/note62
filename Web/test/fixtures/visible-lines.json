@@ -160,6 +160,26 @@
       "words": { "0": ["hello", "hello"], "3": ["hello"] }
     },
     {
+      "name": "an escaped HTML comment and an escaped comment mark",
+      "doc": "\\<!-- hello --> x\n\\\\<!-- hidden --> y\n\\%hello\\% z\n",
+      "words": { "0": ["hello", "x"], "1": ["y"], "2": ["hello", "z"] }
+    },
+    {
+      "name": "a comment that is closed by an escaped mark or by one in code is not closed there",
+      "doc": "%% a \\%% b `%%` c %% d\n\ntext\n",
+      "words": { "0": ["d"], "2": ["text"] }
+    },
+    {
+      "name": "brackets in a note and in a link",
+      "doc": "a ^[b [c] d] e [f [g] h](x.md) i ^[j \\] k] l\n",
+      "words": { "0": ["a", "e", "f", "g", "h", "i", "l"] }
+    },
+    {
+      "name": "the chips of a task are not words",
+      "doc": "- [ ] open @2026-12-11 !! every week done:2026-12-10 end\n- [ ] a @2026-12-11 b @2026-12-12 c\n- [ ] `@2026-12-11` [x @2026-12-11](y.md)\n- plain @2026-12-11 !! every week\n",
+      "words": { "0": ["open", "end"], "1": ["a", "b", "2026", "12", "12", "c"], "2": ["2026", "12", "11", "x"], "3": ["plain", "2026", "12", "11", "every", "week"] }
+    },
+    {
       "name": "frontmatter",
       "doc": "---\ntitle: x\n---\n\nbody\n",
       "words": { "0": [], "1": [], "2": [], "4": ["body"] }

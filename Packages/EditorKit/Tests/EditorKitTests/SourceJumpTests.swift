@@ -273,6 +273,26 @@ import Testing
         #expect(SourceJump.caret(line: 0, word: "a_b", occurrence: 0, offset: 0, in: literal) == 14)
     }
 
+    @Test func anEscapedOpenerIsTextAndANoteHoldsBalancedBrackets() {
+        // the comment is not one: its words are on the page
+        let escaped = "prefix \\<!-- hello --> hello\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 0, offset: 0, in: escaped) == 13)
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 1, offset: 0, in: escaped) == 23)
+        // the note is drawn with the footnotes, with the `]` inside it
+        let note = "n ^[a [x] hello] hello\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 0, offset: 0, in: note) == 17)
+        let escapedBracket = "n ^[a \\] hello] hello\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 0, offset: 0, in: escapedBracket) == 16)
+    }
+
+    @Test func theChipsOfATaskAreNotWordsButTheDatesOfOtherLinesAre() {
+        let task = "- [ ] x @2026-12-11 !! hello\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 0, offset: 0, in: task) == 23)
+        #expect(SourceJump.caret(line: 0, word: "2026", occurrence: 0, offset: 0, in: task) == 0)
+        let plain = "- x @2026-12-11 hello\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "2026", occurrence: 0, offset: 0, in: plain) == 5)
+    }
+
     @Test func aWordWithAccentsIsFoundWhole() {
         let line = "žluťoučký kůň úpěl\n" as NSString
         #expect(SourceJump.caret(line: 0, word: "kůň", occurrence: 0, offset: 1, in: line) == 11)

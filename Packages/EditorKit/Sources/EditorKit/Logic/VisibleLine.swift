@@ -25,6 +25,10 @@ struct VisibleLine {
     struct Plan {
         var hidden: [Range<Int>] = []
         var replacements: [Replacement] = []
+        /// The line is the first line of a task: the page draws its date, priority and repeat as chips.
+        var isTask = false
+        /// What is code, an address or a formula: written as it is, chips are not looked for in it.
+        var literal: [Range<Int>] = []
     }
 
     struct Replacement {
@@ -85,15 +89,38 @@ struct VisibleLine {
         var end = NSMaxRange(source.lineRange(for: NSRange(location: start, length: 0)))
         while end > start, [10, 13].contains(source.character(at: end - 1)) { end -= 1 }
         let line = start..<end
-        let plan = Self.plan(in: line, of: source)
+        var plan = Self.plan(in: line, of: source)
+        var built = Self.build(plan, line: line, of: source)
+        if plan.isTask {
+            // the chips of a task are looked for in the text that is shown, as the page looks in its text
+            // (what is code or an address is no text of the page: no chip is made of it, and the first date is the
+            // first one that is)
+            let chips = Self.chipRanges(in: built.text as String) { shown in
+                !plan.literal.contains { $0.contains(Self.offset(in: built.pieces, ofShown: shown.lowerBound)) }
+            }.map { shown in
+                Self.offset(
+                    in: built.pieces, ofShown: shown.lowerBound)..<Self.offset(
+                        in: built.pieces, ofShown: shown.upperBound - 1, after: true)
+            }
+            if !chips.isEmpty {
+                plan.hidden = Self.merged(plan.hidden + chips)
+                built = Self.build(plan, line: line, of: source)
+            }
+        }
+        pieces = built.pieces
+        text = built.text as NSString
+    }
+
+    /// The pieces of the source and the text they make, for what is cut out of the line.
+    private static func build(_ plan: Plan, line: Range<Int>, of source: NSString) -> (pieces: [Piece], text: String) {
         var pieces: [Piece] = []
         var shown = ""
-        var at = start
+        var at = line.lowerBound
         // what is cut out of the source (nothing, or the character an entity is for), in order
         let cuts =
             (plan.hidden.map { ($0, String?.none) } + plan.replacements.map { ($0.range, String?.some($0.text)) })
             .sorted { $0.0.lowerBound < $1.0.lowerBound }
-        for (range, replacement) in cuts + [(end..<end, nil)] {
+        for (range, replacement) in cuts + [(line.upperBound..<line.upperBound, nil)] {
             if range.lowerBound > at {
                 pieces.append(Piece(source: at, length: range.lowerBound - at, shown: nil))
                 shown += source.substring(with: NSRange(location: at, length: range.lowerBound - at))
@@ -104,8 +131,7 @@ struct VisibleLine {
             }
             at = max(at, range.upperBound)
         }
-        self.pieces = pieces
-        text = shown as NSString
+        return (pieces, shown)
     }
 
     /// The ranges of the line that are not shown, ordered and not overlapping.
@@ -151,16 +177,20 @@ struct VisibleLine {
                 hide(isFootnote && isUsed ? token.range : token.range.lowerBound..<line.upperBound)
             }
         }
-        hidden += commentRanges(in: line, source, tokenizer)
+        hidden += commentRanges(in: line, source, tokenizer).filter { !isEscaped($0.lowerBound, in: source) }
         // what the text itself writes differently from what it shows: an escape and an entity, not in code
         let literal: Set<TokenKind> = [.inlineCode, .codeBlock, .indentedCode, .url, .math, .mathBlock]
         let kept = merged(hidden + tokens.filter { literal.contains($0.kind) }.map(\.range))
         let written = escapesAndEntities(in: line, of: source, outside: kept)
         // a tag whose `<` is escaped is the text of a tag, not a tag
-        hidden += htmlTags(in: line, of: source, tokens: tokens).filter { !written.escaped.contains($0.lowerBound) }
+        hidden += htmlTags(in: line, of: source, tokens: tokens).filter { !isEscaped($0.lowerBound, in: source) }
         // the text of a note in a line (`^[text]`) is drawn with the footnotes, not in the line
         let notes = inlineNotes(in: line, of: source, outside: kept)
-        return Plan(hidden: merged(hidden + written.escapes + notes), replacements: written.entities)
+        // what a task shows as chips (its date, priority, repeat, done date) the page makes up, so it is not text
+        let isTask = tokens.contains { if case .taskCheckbox = $0.kind { true } else { false } }
+        return Plan(
+            hidden: merged(hidden + written.escapes + notes), replacements: written.entities, isTask: isTask,
+            literal: kept)
     }
 
     /// The range of the first token of `kind` that lies inside `outer`.
@@ -259,19 +289,97 @@ struct VisibleLine {
     /// The characters a backslash escapes (CommonMark).
     private static let asciiPunctuation = Set("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 
-    /// The `^[text]` notes of the line, not in code or a formula, and not escaped.
-    private static func inlineNotes(in line: Range<Int>, of source: NSString, outside: [Range<Int>]) -> [Range<Int>] {
-        let found =
-            notePattern?.matches(in: source as String, range: NSRange(location: line.lowerBound, length: line.count))
-            ?? []
-        return found.compactMap { match in
-            let range = match.range.location..<NSMaxRange(match.range)
-            let isEscaped = range.lowerBound > line.lowerBound && source.character(at: range.lowerBound - 1) == 0x5C
-            return isEscaped || outside.contains { $0.contains(range.lowerBound) } ? nil : range
+    /// Is the character at `index` escaped: an odd number of backslashes right before it?
+    private static func isEscaped(_ index: Int, in source: NSString) -> Bool {
+        var count = 0
+        var at = index - 1
+        while at >= 0, source.character(at: at) == 0x5C {
+            count += 1
+            at -= 1
         }
+        return count % 2 == 1
     }
 
-    private static let notePattern = try? NSRegularExpression(pattern: "\\^\\[[^\\]]*\\]")
+    /// The `^[text]` notes of the line, not in code or a formula, and not escaped. The brackets in the text are balanced
+    /// the way the renderer reads a label: a backslash takes the next character, a code span is skipped, `[` opens one.
+    private static func inlineNotes(in line: Range<Int>, of source: NSString, outside: [Range<Int>]) -> [Range<Int>] {
+        var notes: [Range<Int>] = []
+        var index = line.lowerBound
+        while index + 1 < line.upperBound {
+            defer { index += 1 }
+            guard source.character(at: index) == 0x5E, source.character(at: index + 1) == 0x5B else { continue }
+            if isEscaped(index, in: source) || outside.contains(where: { $0.contains(index) }) { continue }
+            if let end = labelEnd(from: index + 2, upTo: line.upperBound, in: source) {
+                notes.append(index..<(end + 1))
+                index = end
+            }
+        }
+        return notes
+    }
+
+    /// The index of the `]` that closes a label whose text starts at `start`, nil when the line ends first.
+    private static func labelEnd(from start: Int, upTo end: Int, in source: NSString) -> Int? {
+        var depth = 1
+        var index = start
+        while index < end {
+            switch source.character(at: index) {
+            case 0x5C:
+                index += 1
+            case 0x60:
+                // a code span: from its backticks to the same number of them; without a closing one it is text
+                var ticks = 0
+                while index + ticks < end, source.character(at: index + ticks) == 0x60 { ticks += 1 }
+                let close = source.range(
+                    of: String(repeating: "`", count: ticks),
+                    range: NSRange(location: index + ticks, length: end - index - ticks))
+                index = close.location == NSNotFound ? index + ticks - 1 : NSMaxRange(close) - 1
+            case 0x5B:
+                depth += 1
+            case 0x5D:
+                depth -= 1
+                if depth == 0 { return index }
+            default:
+                break
+            }
+            index += 1
+        }
+        return nil
+    }
+
+    /// The date (the first one), the priority, the repeat and the done date of a task in its shown text, as ranges of it:
+    /// the page draws them as chips (and words them its own way).
+    private static func chipRanges(in shown: String, accepts: (Range<Int>) -> Bool) -> [Range<Int>] {
+        let whole = NSRange(location: 0, length: (shown as NSString).length)
+        var chips: [Range<Int>] = []
+        for (pattern, once) in chipPatterns {
+            guard let expression = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+                continue
+            }
+            for match in expression.matches(in: shown, range: whole) {
+                let range = match.range.location..<NSMaxRange(match.range)
+                guard accepts(range) else { continue }
+                chips.append(range)
+                if once { break }
+            }
+        }
+        return chips
+    }
+
+    /// The patterns of the chips of a task (`Web/src/task-grammar.json`) and whether only the first match is a chip.
+    private static let chipPatterns: [(String, Bool)] = [
+        (
+            "(?<![\\w@])@(\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01]))"
+                + "(?: ((?:[01]?\\d|2[0-3]):[0-5]\\d))?(?=$|[\\s,;.)])",
+            true
+        ),
+        ("(?<=^|\\s)(!{1,3})(?=\\s|$)", false),
+        (
+            "(?<=^|\\s)every (?:\\d+ )?(?:day|week|month|year)s?(?=$|[\\s,;.)])|"
+                + "(?<=^|\\s)every (?:mon|tue|wed|thu|fri|sat|sun)(?:,(?:mon|tue|wed|thu|fri|sat|sun))*(?=$|[\\s,;.)])",
+            false
+        ),
+        ("(?<=^|\\s)done:(\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01]))(?=$|[\\s,;.)])", false),
+    ]
 
     private static let entityPattern = try? NSRegularExpression(
         pattern: "&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});")
@@ -303,6 +411,10 @@ struct VisibleLine {
     /// The offset in the source of the shown character `index`; with `after`, of the place behind it (the end of a word
     /// is behind its last character, not where the next shown character starts, after the markup that may be between).
     func sourceOffset(ofShown index: Int, after: Bool = false) -> Int {
+        Self.offset(in: pieces, ofShown: index, after: after)
+    }
+
+    private static func offset(in pieces: [Piece], ofShown index: Int, after: Bool = false) -> Int {
         var remaining = max(index, 0)
         for piece in pieces {
             let shownLength = piece.shown?.utf16.count ?? piece.length

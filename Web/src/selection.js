@@ -12,9 +12,9 @@ const WORD = /[\p{L}\p{N}_]+/gu;
 
 /**
  * What the page makes up and the source does not have: the number of a footnote and its way back, the name of a callout
- * type shown as its title (`data-generated`), the table of contents, a formula. Its text is not counted as words of a line.
+ * type shown as its title (`data-generated`), the chips of a task (its date, priority, repeat), the table of contents, a formula. Its text is not counted as words of a line.
  */
-const GENERATED = "[data-generated], .footnote-ref, .footnote-backref, .table-of-contents, .katex";
+const GENERATED = "[data-generated], .footnote-ref, .footnote-backref, .table-of-contents, .katex, .chip";
 
 /** A longer word is not sent: the host refuses it (`BridgeMessage.maxWordLength`, UTF-16 units), the click then goes to the line only. */
 export const MAX_WORD = 200;
