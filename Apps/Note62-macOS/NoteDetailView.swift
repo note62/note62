@@ -30,6 +30,7 @@ struct NoteDetailView: View {
                 session: session, sidebarVisible: sidebarVisible, agentPanelVisible: $agentPanelVisible,
                 isFullScreen: isFullScreen
             )
+            .chromeArea(.tabBar)
             .background { if let activity { Color.clear.marksTabBar(for: activity) } }
             // The tasks and the views have neither a path nor modes: no empty bar above them.
             if showsNoteBar { NoteBarView(session: session, mode: $mode) }

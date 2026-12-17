@@ -11,7 +11,7 @@ private struct CardBackground: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(chrome.background)
+            .pageSurface(in: Rectangle())
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(chrome.border))
     }
@@ -21,7 +21,10 @@ private struct CardBackground: ViewModifier {
 
 struct AgentPlanCard: View {
     let items: [AgentPlanItem]
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    /// The card draws its own background: it has the general palette, not the one of the part it lies in.
+    private var chrome: ChromePalette { frameChrome.scoped(to: .page) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -29,7 +32,7 @@ struct AgentPlanCard: View {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     AppIconView(symbol(item.status), size: 12)
-                        .foregroundStyle(item.status == .completed ? chrome.addedText : chrome.accent)
+                        .foregroundStyle(item.status == .completed ? chrome.success : chrome.accent)
                         .accessibilityHidden(true)
                     Text(item.content).chromeFont(11.5)
                         .foregroundStyle(item.status == .completed ? chrome.muted : chrome.text)
@@ -144,7 +147,7 @@ struct AgentStepRowView: View {
                 .accessibilityHidden(true)
         case .done:
             AppIconView(.check, size: 9.5)
-                .foregroundStyle(chrome.addedText).accessibilityHidden(true)
+                .foregroundStyle(chrome.success).accessibilityHidden(true)
         case .failed:
             AppIconView(.alert, size: 10.5)
                 .foregroundStyle(chrome.danger).accessibilityHidden(true)
@@ -214,7 +217,10 @@ struct AgentExternalChangesCard: View {
     let paths: [String]
     let rescan: Bool
     let session: VaultSession
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    /// A card tinted with the "removed" color over the panel: the colors are worked out for that composed color.
+    private var chrome: ChromePalette { frameChrome.onTint(.removed) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -243,7 +249,7 @@ struct AgentExternalChangesCard: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(chrome.removedBackground.opacity(0.5))
+        .tintedSurface(in: Rectangle(), .removed)
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(chrome.border))
         .accessibilityElement(children: .contain)
@@ -259,7 +265,10 @@ struct AgentExternalChangesCard: View {
 struct AgentRemoteConflictsCard: View {
     let conflicts: [AgentRemoteConflict]
     let session: VaultSession
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    /// A card tinted with the "removed" color over the panel: the colors are worked out for that composed color.
+    private var chrome: ChromePalette { frameChrome.onTint(.removed) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -297,7 +306,7 @@ struct AgentRemoteConflictsCard: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(chrome.removedBackground.opacity(0.5))
+        .tintedSurface(in: Rectangle(), .removed)
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(chrome.border))
         .accessibilityElement(children: .contain)

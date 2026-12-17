@@ -77,14 +77,15 @@ struct MainWindowView: View {
                 RibbonView(
                     session: session, shownSection: sidebarLayout.shownSection,
                     tapSection: { section in changeSidebar { $0.tapSection(section) } }, overlay: $overlay,
-                    lockFlow: $lockFlow)
+                    lockFlow: $lockFlow
+                ).chromeArea(.rail)
                 if sidebarVisible {
                     SidebarView(
                         session: session, model: model, section: sidebarSection, width: clampedSidebarWidth,
                         lockFlow: $lockFlow, refactor: $refactor, unpin: { changeSidebar { $0.unpin() } },
                         openTag: showTag
                     )
-                    .marksPanel(for: activity)
+                    .chromeArea(.sidebar).marksPanel(for: activity)
                     PanelDivider(
                         width: $sidebarWidth, side: .leading, range: PanelWidth.sidebarRange,
                         defaultWidth: PanelWidth.sidebarDefault, label: "Resize Sidebar")
@@ -105,7 +106,7 @@ struct MainWindowView: View {
                         session: session, agent: agent, tab: $inspectorTab, mode: viewMode, host: host,
                         hide: { agentPanelVisible = false }
                     )
-                    .frame(width: clampedAgentWidth)
+                    .chromeArea(.inspector).frame(width: clampedAgentWidth)
                 }
             }
             WindowStatusBar(
@@ -114,6 +115,7 @@ struct MainWindowView: View {
                 inspectorTab = card
                 agentPanelVisible = true
             }
+            .chromeArea(.statusBar)
         }
         .background { WindowChrome(isFullScreen: $isFullScreen).allowsHitTesting(false) }
         .background(chrome.background)
@@ -174,7 +176,7 @@ struct MainWindowView: View {
         .environment(\.lockFlowBinding, $lockFlow)
         .refactorSheet(session: session, model: $refactor, lockFlow: $lockFlow)
         .sheet(item: $newItem) { item in
-            NewItemSheet(model: item) { newItem = nil }
+            NewItemSheet(model: item) { newItem = nil }.solidPopover()
         }
         .focusedSceneValue(\.newItem, $newItem)
         .environment(\.newItemBinding, $newItem)

@@ -44,7 +44,6 @@ struct SidebarView: View {
         }
         .frame(width: width)
         .frame(maxHeight: .infinity)
-        .background(chrome.chrome)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Vault"))
     }
@@ -450,6 +449,14 @@ struct SidebarRow: View {
     @Environment(\.chrome) private var chrome
     @State private var hovering = false
 
+    /// The color of the dimmed row when the theme sets one (`tree.dimFolder`).
+    private var dimColor: Color? { dimmed ? chrome.parts.treeDimFolder : nil }
+
+    /// The chevron and the marks of a dimmed row fade when the row itself is colored by the theme (no row opacity).
+    private var fadeOfMarks: Double { dimmed && chrome.parts.treeDimFolder != nil ? 0.55 : 1 }
+
+    private var nameColor: Color { row.item.isFolder ? chrome.parts.treeFolder : chrome.parts.treeFile }
+
     static func symbol(for item: TreeItem) -> AppIcon {
         switch item.kind {
         case .folder: .folder
@@ -474,14 +481,14 @@ struct SidebarRow: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(chrome.faint)
-                .opacity(row.isExpandable ? 1 : 0.3)
+                .opacity((row.isExpandable ? 1 : 0.3) * fadeOfMarks)
                 .disabled(!row.isExpandable)
                 .accessibilityLabel(row.isExpanded ? Text("Collapse") : Text("Expand"))
             } else {
                 Color.clear.frame(width: 14, height: 20)
             }
             AppIconView(Self.symbol(for: row.item), size: 13)
-                .foregroundStyle(isSelected ? chrome.accentText : chrome.muted)
+                .foregroundStyle(isSelected ? chrome.accentText : (dimColor ?? chrome.parts.treeIcon))
                 .frame(width: 15)
             Text(row.item.displayName)
                 .lineLimit(1)
@@ -489,17 +496,20 @@ struct SidebarRow: View {
             if row.item.isFolder && isLockedFolder {
                 AppIconView(.lock, size: 10)
                     .foregroundStyle(chrome.faint)
+                    .opacity(fadeOfMarks)
                     .accessibilityLabel(Text("Locked folder"))
             }
             if row.item.isFolder && hasLocalTasks {
                 AppIconView(.tasksOff, size: 10)
                     .foregroundStyle(chrome.faint)
+                    .opacity(fadeOfMarks)
                     .accessibilityLabel(Text("Tasks only in notes"))
             }
         }
         .chromeFont(12.5, isSelected || boldFolder ? .semibold : .regular)
-        .foregroundStyle(isSelected ? chrome.accentText : chrome.text)
-        .opacity(dimmed ? 0.55 : 1)
+        .foregroundStyle(isSelected ? chrome.accentText : (dimColor ?? nameColor))
+        // A theme that colors the dimmed folders itself (`tree.dimFolder`) gives the color; otherwise the row fades.
+        .opacity(dimmed && chrome.parts.treeDimFolder == nil ? 0.55 : 1)
         .padding(.leading, 2 + CGFloat(row.depth) * 13)
         .padding(.trailing, 6)
         .frame(maxWidth: .infinity, minHeight: 24, maxHeight: 24, alignment: .leading)

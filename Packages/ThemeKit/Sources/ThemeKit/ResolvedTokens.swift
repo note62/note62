@@ -34,28 +34,111 @@ public struct ResolvedTokens: Sendable, Equatable {
         colors[token] ?? .black
     }
 
-    /// Every token with its color, in the stable order of `ColorToken.allCases`.
+    /// Every token of the preview and the editor with its color, in the stable order of `ColorToken.allCases`
+    /// (the tokens of the parts of the window are not included, see `windowParts`).
     public var all: [(token: ColorToken, color: RGBA)] {
-        ColorToken.allCases.map { ($0, self[$0]) }
+        ColorToken.previewTokens.map { ($0, self[$0]) }
+    }
+
+    /// The tokens of the parts of the window with their colors (`ColorToken.isWindowPart`), in the stable order.
+    public var windowParts: [(token: ColorToken, color: RGBA)] {
+        ColorToken.allCases.filter(\.isWindowPart).map { ($0, self[$0]) }
     }
 }
 
-/// A pair of tokens whose contrast is checked: text (`foreground`) on `background`.
+/// The parts of the window that have a background of their own, and what each is physically drawn over. The one
+/// place where that hierarchy is declared: the contrast report and the palette of the app both read it.
+public enum WindowArea: Sendable, CaseIterable {
+    case rail, sidebar, tabBar, activeTab, noteBar, inspector, statusBar
+
+    /// What the part is drawn over: `nil` is the window (the frame), the active tab lies in the bar of the tabs.
+    public var parent: WindowArea? {
+        switch self {
+        case .activeTab: .tabBar
+        case .rail, .sidebar, .tabBar, .noteBar, .inspector, .statusBar: nil
+        }
+    }
+
+    /// The token of the background of the part.
+    public var backgroundToken: ColorToken {
+        switch self {
+        case .rail: .railBG
+        case .sidebar: .sidebarBG
+        case .tabBar: .tabBarBG
+        case .activeTab: .tabActiveBG
+        case .noteBar: .noteBarBG
+        case .inspector: .inspectorBG
+        case .statusBar: .statusBarBG
+        }
+    }
+}
+
+extension ResolvedTokens {
+    /// What `area` is drawn over, opaque: the background of the window, or the composed background of its parent.
+    /// `frame` is the tokens of the frame of the window when these are not they (a note surface with its own look).
+    public func parentBackground(of area: WindowArea, frame: ResolvedTokens? = nil) -> RGBA {
+        let frame = frame ?? self
+        if let parent = area.parent { return frame.composedBackground(of: parent) }
+        return frame[.background].withAlpha(1)
+    }
+
+    /// The background of `area` as it is really drawn: its token composed over its parent, recursively.
+    public func composedBackground(of area: WindowArea, frame: ResolvedTokens? = nil) -> RGBA {
+        self[area.backgroundToken].composited(over: parentBackground(of: area, frame: frame))
+    }
+}
+
+/// A pair of tokens whose contrast is checked: text (`foreground`) on `background`. The background lies on the
+/// window background (`area` nil) or on the part of the window it belongs to.
 public struct ContrastPair: Sendable, Hashable {
     public var foreground: ColorToken
     public var background: ColorToken
     /// The minimum ratio: 4.5 for text, 3 for large text and interface elements.
     public var minimum: Double
+    /// The part of the window the pair is drawn in, or `nil` for the page. Its composed background is what a
+    /// translucent `background` is painted over (a selected row lies on the sidebar, not on the page), or the
+    /// background itself when `background` is the token of the part.
+    public var area: WindowArea?
 
-    public init(_ foreground: ColorToken, on background: ColorToken, minimum: Double = Contrast.aaNormalText) {
+    public init(
+        _ foreground: ColorToken, on background: ColorToken, in area: WindowArea? = nil,
+        minimum: Double = Contrast.aaNormalText
+    ) {
         self.foreground = foreground
         self.background = background
+        self.area = area
         self.minimum = minimum
     }
 
     /// The pairs that a theme should keep readable: text on the window, sidebar and selection, the chips, code
-    /// and every color of the syntax highlighting on the window background.
-    public static let standard: [ContrastPair] =
+    /// and every color of the syntax highlighting on the window background, and the text of the parts of the
+    /// window (`windowParts`).
+    public static let standard: [ContrastPair] = base + windowParts
+
+    /// The text and the icons of the parts of the window on their backgrounds (icons at 3 : 1, interface elements). The ones that are quiet by design
+    /// (the dimmed folders, the icons of the tree) are not here.
+    public static let windowParts: [ContrastPair] = [
+        ContrastPair(.sidebarFG, on: .sidebarBG, in: .sidebar),
+        ContrastPair(.sidebarMuted, on: .sidebarBG, in: .sidebar),
+        ContrastPair(.treeFolder, on: .sidebarBG, in: .sidebar), ContrastPair(.treeFile, on: .sidebarBG, in: .sidebar),
+        ContrastPair(.treeSelectionFG, on: .treeSelectionBG, in: .sidebar),
+        ContrastPair(.railIcon, on: .railBG, in: .rail, minimum: Contrast.aaLargeText),
+        ContrastPair(.railIconActive, on: .railActiveBG, in: .rail, minimum: Contrast.aaLargeText),
+        ContrastPair(.tabBarFG, on: .tabBarBG, in: .tabBar),
+        ContrastPair(.tabActiveFG, on: .tabActiveBG, in: .activeTab),
+        ContrastPair(.noteBarFG, on: .noteBarBG, in: .noteBar),
+        ContrastPair(.noteBarIcon, on: .noteBarBG, in: .noteBar, minimum: Contrast.aaLargeText),
+        ContrastPair(.inspectorFG, on: .inspectorBG, in: .inspector),
+        ContrastPair(.inspectorTabIcon, on: .inspectorBG, in: .inspector, minimum: Contrast.aaLargeText),
+        ContrastPair(.inspectorTabIconActive, on: .treeSelectionBG, in: .inspector, minimum: Contrast.aaLargeText),
+        // The bubble of the user lies in the panel on the right, not on the page.
+        ContrastPair(.agentUserFG, on: .agentUserBG, in: .inspector),
+        ContrastPair(.statusBarFG, on: .statusBarBG, in: .statusBar),
+        ContrastPair(.statusBarIcon, on: .statusBarBG, in: .statusBar, minimum: Contrast.aaLargeText),
+        ContrastPair(.diffAddedFG, on: .diffAddedBG), ContrastPair(.diffRemovedFG, on: .diffRemovedBG),
+    ]
+
+    private static let base: [ContrastPair] =
         [
             ContrastPair(.text, on: .background), ContrastPair(.text, on: .chrome),
             ContrastPair(.text, on: .selection), ContrastPair(.textMuted, on: .background),
@@ -90,11 +173,20 @@ public struct ContrastResult: Sendable, Equatable {
 }
 
 extension ResolvedTokens {
-    /// The contrast of a pair. A translucent background (a chip, a selection) is painted over the `background`
-    /// token first, then the foreground over that.
+    /// The background of a pair as it is drawn, opaque: the token composed over the composed background of the part
+    /// it lies in (the token of the part itself when that is the background), over the page for a page pair.
+    public func effectiveBackground(of pair: ContrastPair) -> RGBA {
+        guard let area = pair.area else {
+            return self[pair.background].composited(over: self[.background].withAlpha(1))
+        }
+        if pair.background == area.backgroundToken { return composedBackground(of: area) }
+        return self[pair.background].composited(over: composedBackground(of: area))
+    }
+
+    /// The contrast of a pair on its effective background (see ``effectiveBackground(of:)``).
     public func contrast(of pair: ContrastPair) -> ContrastResult {
-        let ratio = Contrast.ratio(
-            foreground: self[pair.foreground], background: self[pair.background], over: self[.background])
+        let background = effectiveBackground(of: pair)
+        let ratio = Contrast.ratio(foreground: self[pair.foreground], background: background, over: background)
         return ContrastResult(pair: pair, ratio: ratio)
     }
 

@@ -105,7 +105,9 @@ private struct IndexWorkBadge: View {
 /// The failure of the index, in the colour of danger.
 private struct IndexFailureBadge: View {
     let message: String
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    private var chrome: ChromePalette { frameChrome.onTint(.danger, alpha: 0.18) }
 
     var body: some View {
         HStack(spacing: 5) {
@@ -115,7 +117,7 @@ private struct IndexFailureBadge: View {
         .foregroundStyle(chrome.dangerText)
         .padding(.horizontal, 8)
         .frame(height: 20)
-        .background(Capsule().fill(chrome.danger.opacity(0.18)))
+        .tintedSurface(in: Capsule(), .danger, alpha: 0.18)
         .help(Text("The index of the vault has a problem: \(message)"))
         .accessibilityElement(children: .combine)
     }
@@ -159,6 +161,8 @@ private struct IndexProblemsButton: View {
             }
             .padding(12)
             .frame(width: 380)
+            // A window of its own: the palette of the page, not the colors of the status bar it opens from.
+            .solidPopover()
         }
     }
 
