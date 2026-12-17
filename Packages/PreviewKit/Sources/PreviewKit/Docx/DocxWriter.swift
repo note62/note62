@@ -76,7 +76,8 @@ public enum DocxWriter {
         date: Date = Date()
     ) -> DocxPackage {
         let builder = DocxBuilder(images: images, limits: limits)
-        let body = builder.body(document.blocks)
+        let body = builder.body(
+            document.blocks, truncated: document.truncated, imagesOmitted: document.imagesOmitted)
         let language = document.language.filter { $0.isLetter || $0 == "-" }
         var files: [(name: String, data: Data)] = []
         func add(_ name: String, _ text: String) { files.append((name, Data(text.utf8))) }

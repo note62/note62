@@ -9,11 +9,19 @@ public struct DocxDocument: Sendable, Equatable {
     /// BCP 47 tag of the language of the text (spell checking in Word), empty when unknown.
     public var language: String
     public var blocks: [DocxBlock]
+    /// The text was cut short before it was read into `blocks`; the notice stands at the end.
+    public var truncated: Bool
+    /// A picture was left out; its notice stands at the very end, after the one of the cut text.
+    public var imagesOmitted: Bool
 
-    public init(title: String, language: String = "", blocks: [DocxBlock]) {
+    public init(
+        title: String, language: String = "", blocks: [DocxBlock], truncated: Bool = false, imagesOmitted: Bool = false
+    ) {
         self.title = title
         self.language = language
         self.blocks = blocks
+        self.truncated = truncated
+        self.imagesOmitted = imagesOmitted
     }
 }
 

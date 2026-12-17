@@ -25,8 +25,8 @@ public struct DocxLimits: Sendable, Equatable {
     /// What stands in the place of what was left out at the end of the document.
     public var truncationNotice = "(The rest of the note is not in this document: it is too large to export.)"
 
-    /// What stands at the end of the document when a picture was left out (too large, or not readable).
-    public var imageNotice = "(Some pictures are not in this document: they are too large to export.)"
+    /// What stands at the end of the document when a picture was left out (too large, not readable, or not taken).
+    public var imageNotice = "(Some pictures are not in this document: they could not be exported.)"
 
     public init() {}
 }

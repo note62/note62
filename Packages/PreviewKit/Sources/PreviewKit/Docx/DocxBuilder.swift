@@ -61,15 +61,21 @@ final class DocxBuilder {
 
     // MARK: blocks
 
-    func body(_ blocks: [DocxBlock]) -> String {
+    /// `truncated` and `imagesOmitted` come from reading the page. Each notice is written once, at the end, even when
+    /// the body is full (the notice of the pictures does not depend on the room left).
+    func body(_ blocks: [DocxBlock], truncated cut: Bool = false, imagesOmitted: Bool = false) -> String {
         var xml = sequence(blocks, DocxContext())
-        if truncated {
-            if xml.hasSuffix("</w:tbl>") { xml += "<w:p/>" }
-            xml += "<w:p><w:r><w:rPr><w:i/><w:iCs/></w:rPr>\(Self.text(limits.truncationNotice))</w:r></w:p>"
-        }
+        if truncated || cut { xml += notice(limits.truncationNotice, after: xml) }
+        if imagesOmitted { xml += notice(limits.imageNotice, after: xml) }
         // Word wants a paragraph after a table at the end.
         if xml.hasSuffix("</w:tbl>") { xml += "<w:p/>" }
         return xml
+    }
+
+    /// An italic paragraph with a notice (a table before it needs a paragraph between).
+    private func notice(_ text: String, after xml: String) -> String {
+        let separator = xml.hasSuffix("</w:tbl>") ? "<w:p/>" : ""
+        return separator + "<w:p><w:r><w:rPr><w:i/><w:iCs/></w:rPr>\(Self.text(text))</w:r></w:p>"
     }
 
     private func sequence(_ blocks: [DocxBlock], _ context: DocxContext) -> String {

@@ -191,6 +191,29 @@ import AppKit
         }
     }
 
+    @Test func theNoticeOfACutBodyIsWrittenOnceAndTheOneOfThePicturesStaysWhenTheBodyIsFull() {
+        var limits = DocxLimits()
+        limits.maxBodyBytes = 1_500
+        limits.truncationNotice = "CUT-NOTICE"
+        limits.imageNotice = "PICTURE-NOTICE"
+        let blocks = (0..<100).map { DocxBlock.text("odstavec \($0)") }
+        // cut by the limit of the body and by the reading of the page: one notice, then the one of the pictures
+        let package = DocxWriter.package(
+            for: DocxDocument(title: "t", blocks: blocks, truncated: true, imagesOmitted: true), limits: limits)
+        let xml = package.text(of: "word/document.xml") ?? ""
+        #expect(xml.components(separatedBy: "CUT-NOTICE").count == 2)
+        #expect(xml.components(separatedBy: "PICTURE-NOTICE").count == 2)
+        let cut = xml.range(of: "CUT-NOTICE")?.lowerBound
+        let pictures = xml.range(of: "PICTURE-NOTICE")?.lowerBound
+        #expect(cut != nil && pictures != nil && cut! < pictures!)
+        #expect(DocxInvariants.violations(in: xml).isEmpty)
+        // nothing cut: no notice of the cut text
+        let whole = DocxWriter.package(
+            for: DocxDocument(title: "t", blocks: [.text("a")], imagesOmitted: true), limits: limits)
+        let wholeXml = whole.text(of: "word/document.xml") ?? ""
+        #expect(!wholeXml.contains("CUT-NOTICE") && wholeXml.contains("PICTURE-NOTICE"))
+    }
+
     @Test func aTableAfterTheBodyLimitIsNotWrittenWithoutARow() {
         var limits = DocxLimits()
         limits.maxBodyBytes = 1_500

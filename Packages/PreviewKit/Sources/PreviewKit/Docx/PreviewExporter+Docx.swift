@@ -36,10 +36,10 @@ extension PreviewExporter {
         let extraction: DocxExtraction
         do { extraction = try DocxExtraction(json: json) } catch { throw PreviewExportError.noContent }
         let (images, omitted) = await docxImages(extraction.images, limits)
-        var blocks = extraction.blocks
-        if extraction.truncated { blocks.append(.text(limits.truncationNotice)) }
-        if omitted { blocks.append(.text(limits.imageNotice)) }
-        let document = DocxDocument(title: title, language: extraction.language, blocks: blocks)
+        // the notices are written by the builder, once and at the end, even when the body is full
+        let document = DocxDocument(
+            title: title, language: extraction.language, blocks: extraction.blocks,
+            truncated: extraction.truncated, imagesOmitted: omitted)
         // the zip is made off the main thread (the document and the images are plain values)
         do {
             return try await Task.detached { try DocxWriter.data(for: document, images: images, limits: limits) }.value
@@ -77,6 +77,7 @@ extension PreviewExporter {
         var total = 0
         var omitted = false
         var snapshotPixels = 0
+        var snapshotTimedOut = false
         // what the host decrypts (protected attachments), by address
         let addresses = requests.filter { $0.kind == .file }.map { " src=\"" + Self.escape($0.source) + "\"" }
         let protectedFiles = await protectedImages(in: addresses.joined(), budget: imageBudget)
@@ -101,8 +102,10 @@ extension PreviewExporter {
                 }.value
             case .snapshot:
                 var taken: (data: Data, pixels: Int)?
-                if let frame = request.frame {
-                    taken = await snapshotPNG(of: frame, limits, usedPixels: snapshotPixels)
+                // after a snapshot that got no answer the page is not trusted again: the rest are skipped
+                if let frame = request.frame, !snapshotTimedOut {
+                    taken = await snapshotPNG(
+                        of: frame, limits, usedPixels: snapshotPixels, timedOut: &snapshotTimedOut)
                 }
                 if let png = taken?.data {
                     snapshotPixels += taken?.pixels ?? 0
@@ -121,14 +124,16 @@ extension PreviewExporter {
 
     /// The snapshot of the view, or `nil` when the page gives none in 15 seconds (a page that does not answer must not
     /// hold the export for ever).
-    private static func takeSnapshot(_ view: WKWebView, _ configuration: WKSnapshotConfiguration) async -> NSImage? {
+    private static func takeSnapshot(
+        _ view: WKWebView, _ configuration: WKSnapshotConfiguration
+    ) async -> (image: NSImage?, timedOut: Bool) {
         let answer = SnapshotAnswer()
         return await withCheckedContinuation { continuation in
             answer.continuation = continuation
-            view.takeSnapshot(with: configuration) { image, _ in answer.finish(image) }
+            view.takeSnapshot(with: configuration) { image, _ in answer.finish(image, timedOut: false) }
             Task {
                 try? await Task.sleep(for: .seconds(15))
-                answer.finish(nil)
+                answer.finish(nil, timedOut: true)
             }
         }
     }
@@ -152,7 +157,7 @@ extension PreviewExporter {
     /// when it is beyond the height of the view. `nil` when the picture is not taken: the document then has the
     /// description of it, it does not lose it silently.
     private func snapshotPNG(
-        of frame: CGRect, _ limits: DocxLimits, usedPixels: Int
+        of frame: CGRect, _ limits: DocxLimits, usedPixels: Int, timedOut: inout Bool
     ) async -> (data: Data, pixels: Int)? {
         let view = controller.webView
         var rect = frame.integral
@@ -172,7 +177,8 @@ extension PreviewExporter {
         let display = view.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 1
         configuration.snapshotWidth = NSNumber(value: Double(rect.width * scale / display))
         configuration.afterScreenUpdates = true
-        let image = await Self.takeSnapshot(view, configuration)
+        let (image, late) = await Self.takeSnapshot(view, configuration)
+        if late { timedOut = true }
         // the bitmap and its PNG are freed here, not when the whole export is done
         return autoreleasepool {
             guard let image, let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
@@ -187,14 +193,14 @@ extension PreviewExporter {
 /// Hands the answer of a snapshot to the one who waits for it, once (the answer or the timeout, whichever is first).
 private final class SnapshotAnswer: @unchecked Sendable {
     private let lock = NSLock()
-    var continuation: CheckedContinuation<NSImage?, Never>?
+    var continuation: CheckedContinuation<(image: NSImage?, timedOut: Bool), Never>?
 
-    func finish(_ image: NSImage?) {
+    func finish(_ image: NSImage?, timedOut: Bool) {
         lock.lock()
         let waiting = continuation
         continuation = nil
         lock.unlock()
-        waiting?.resume(returning: image)
+        waiting?.resume(returning: (image, timedOut))
     }
 }
 #endif
