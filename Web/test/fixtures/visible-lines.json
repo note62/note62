@@ -140,6 +140,26 @@
       "words": { "0": ["code", "one"], "1": ["code", "two"] }
     },
     {
+      "name": "a table with the same word in its cells",
+      "doc": "| hello | hello |\n| --- | --- |\n| hello | x |\n",
+      "words": { "0": ["hello", "hello"], "1": [], "2": ["hello", "x"] }
+    },
+    {
+      "name": "an HTML comment in a line",
+      "doc": "before <!-- hello --> hello\n",
+      "words": { "0": ["before", "hello"] }
+    },
+    {
+      "name": "an HTML comment over lines, and one on a line of its own",
+      "doc": "a <!-- x\nhello y\n--> b\n\n<!-- hello -->\n\nafter\n",
+      "words": { "0": ["a"], "1": [], "2": ["b"], "4": [], "6": ["after"] }
+    },
+    {
+      "name": "an HTML comment in code stays as written",
+      "doc": "`<!-- hello -->` hello\n\n```html\n<!-- hello -->\n```\n",
+      "words": { "0": ["hello", "hello"], "3": ["hello"] }
+    },
+    {
       "name": "frontmatter",
       "doc": "---\ntitle: x\n---\n\nbody\n",
       "words": { "0": [], "1": [], "2": [], "4": ["body"] }

@@ -116,6 +116,7 @@ struct VisibleLine {
             }
         }
         hidden += htmlTags(in: line, of: source, tokens: tokens)
+        hidden += commentRanges(in: line, source, tokenizer)
         return merged(hidden)
     }
 
@@ -137,6 +138,21 @@ struct VisibleLine {
             let range = match.range.location..<NSMaxRange(match.range)
             let inLiteral = tokens.contains { literal.contains($0.kind) && $0.range.overlaps(range) }
             return inLiteral ? nil : range
+        }
+    }
+
+    /// The parts of the line that are in an HTML comment (`<!-- … -->`, which may start on an earlier line and go on
+    /// over later ones): the page does not draw them. A comment in code is text as written.
+    private static func commentRanges(in line: Range<Int>, _ s: NSString, _ md: MarkdownTokenizer) -> [Range<Int>] {
+        guard let comment = try? NSRegularExpression(pattern: "<!--[\\s\\S]*?-->") else { return [] }
+        let code: Set<TokenKind> = [.inlineCode, .codeBlock, .indentedCode]
+        return comment.matches(in: s as String, range: NSRange(location: 0, length: s.length)).compactMap {
+            let range = $0.range.location..<NSMaxRange($0.range)
+            guard range.overlaps(line) else { return nil }
+            let inCode = md.tokens(in: range.lowerBound..<(range.lowerBound + 1)).contains {
+                code.contains($0.kind)
+            }
+            return inCode ? nil : range
         }
     }
 

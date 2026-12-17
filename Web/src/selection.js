@@ -105,6 +105,42 @@ function flatten(el, node, offset) {
 }
 
 /**
+ * The text of each source line an element shows text on, as `[{ line, text }]` in order. The one place where the text of
+ * a line is put together from what the page has: `locate` and `visibleWords` both use it.
+ */
+function lineTexts(el, flat = flatten(el, null, 0)) {
+  const first = sourceLine(el);
+  const base = isFenced(el) ? first + 1 : first;
+  const out = [];
+  let from = 0;
+  let rel = 0;
+  for (const b of flat.breaks) {
+    out.push({ line: base + rel, text: flat.text.slice(from, b.at - 1) });
+    from = b.at;
+    rel = b.rel;
+  }
+  out.push({ line: base + rel, text: flat.text.slice(from) });
+  return out;
+}
+
+/**
+ * The words of the source line `line` that come before the element `el` in the page. A line can be shown by several
+ * elements that all start on it (the cells of a table row each have the line of the row): the text of the line is all
+ * of them in the order of the page, so the words of the ones before `el` count in the occurrence of a word of `el`.
+ */
+function wordsBefore(el, line) {
+  const root = el.getRootNode();
+  if (!root.querySelectorAll) return [];
+  const words = [];
+  for (const other of root.querySelectorAll(`[data-line="${sourceLine(el)}"]`)) {
+    if (other === el) break;
+    if (lineElement(other) !== other) continue;
+    for (const piece of lineTexts(other)) if (piece.line === line) words.push(...(piece.text.match(WORD) || []));
+  }
+  return words;
+}
+
+/**
  * The spot of a caret in the source: `{ line, word, occurrence, offset }`. `line` is the 0-based source line;
  * `word` is the word the caret touches, `occurrence` how many times the same word comes before it on that line and
  * `offset` how far into the word the caret is, so that the host can put the cursor of the editor to the same
@@ -135,7 +171,8 @@ function locate(node, offset) {
   if (hit && hit[0].length <= MAX_WORD) {
     out.word = hit[0];
     out.offset = at - hit.index;
-    out.occurrence = words.filter((m) => m.index < hit.index && m[0] === hit[0]).length;
+    const earlier = [...wordsBefore(el, rawLine), ...words.filter((m) => m.index < hit.index).map((m) => m[0])];
+    out.occurrence = earlier.filter((w) => w === hit[0]).length;
   }
   return out;
 }
@@ -254,20 +291,9 @@ export function visibleWords(root) {
   const lines = new Map();
   for (const el of root.querySelectorAll("[data-line]")) {
     if (lineElement(el) !== el) continue;
-    const { text, breaks } = flatten(el, null, 0);
-    const first = sourceLine(el);
-    const base = isFenced(el) ? first + 1 : first;
-    const add = (line, piece) => {
-      lines.set(line, [...(lines.get(line) || []), ...(piece.match(WORD) || [])]);
-    };
-    let from = 0;
-    let rel = 0;
-    for (const b of breaks) {
-      add(base + rel, text.slice(from, b.at - 1));
-      from = b.at;
-      rel = b.rel;
+    for (const { line, text } of lineTexts(el)) {
+      lines.set(line, [...(lines.get(line) || []), ...(text.match(WORD) || [])]);
     }
-    add(base + rel, text.slice(from));
   }
   return lines;
 }

@@ -246,6 +246,18 @@ import Testing
         #expect(SourceJump.caret(line: 1, word: "two", occurrence: 1, offset: 0, in: line) == 17)
     }
 
+    @Test func anHTMLCommentIsNotShownButOneInCodeIs() {
+        let line = "before <!-- hello --> hello\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 0, offset: 2, in: line) == 24)
+        let code = "`<!-- hello -->` hello\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 1, offset: 0, in: code) == 17)
+    }
+
+    @Test func aWordInACellOfATableIsTheNthOfTheRow() {
+        let row = "| hello | hello |\n| --- | --- |\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 1, offset: 0, in: row) == 10)
+    }
+
     @Test func aWordWithAccentsIsFoundWhole() {
         let line = "žluťoučký kůň úpěl\n" as NSString
         #expect(SourceJump.caret(line: 0, word: "kůň", occurrence: 0, offset: 1, in: line) == 11)

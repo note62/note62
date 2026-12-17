@@ -342,4 +342,15 @@ describe("selectionLines", () => {
     expect(callout.querySelector(".callout-title").hasAttribute("data-generated")).toBe(true);
     expect(sourcePoint(textOf(callout, "only body"), 2)).toMatchObject({ line: 1, word: "only", occurrence: 0 });
   });
+
+  it("counts the occurrence of a word over all the elements that show its line, as the cells of a table row", () => {
+    const root = page("| hello | hello |\n| --- | --- |\n| hello | x |\n");
+    const cells = [...root.querySelectorAll("tr")[0].querySelectorAll("th")];
+    expect(sourcePoint(cells[0].firstChild, 2)).toMatchObject({ line: 0, word: "hello", occurrence: 0 });
+    expect(sourcePoint(cells[1].firstChild, 2)).toMatchObject({ line: 0, word: "hello", occurrence: 1 });
+    // another row has its own line
+    const other = [...root.querySelectorAll("tbody tr")[0].querySelectorAll("td")];
+    expect(sourcePoint(other[0].firstChild, 1)).toMatchObject({ line: 2, word: "hello", occurrence: 0 });
+    expect(sourcePoint(other[1].firstChild, 0)).toMatchObject({ line: 2, word: "x", occurrence: 0 });
+  });
 });
