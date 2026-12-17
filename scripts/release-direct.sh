@@ -181,6 +181,7 @@ SPARKLE_BIN=$DERIVED/SourcePackages/artifacts/sparkle/Sparkle/bin
 if ! ((DRY)); then
   [[ -d $APP ]] || problem "the build did not produce $APP"
   [[ -d $APP/Contents/Frameworks/Sparkle.framework ]] || problem "Sparkle.framework is missing in the built app"
+  scripts/check-app-icon.sh "$APP" || problem "the built app has no appearance-aware icon (light and dark variant)"
 fi
 
 # ---- sign ---------------------------------------------------------------------------------------------------------
