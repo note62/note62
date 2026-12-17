@@ -167,6 +167,11 @@ public struct AgentChatEntry: Identifiable, Equatable, Sendable {
     public var stepInput: String?
     /// The turn ended before the call finished.
     public var isInterrupted = false
+    /// What a `user` entry had attached (name, type and size only). The content is not kept: an entry restored from the
+    /// history shows these as unavailable attachments (`isAttachmentAvailable`).
+    public var attachments: [AgentAttachmentInfo] = []
+    /// The attachments are the ones of the message as sent now, not restored from the history (their content is gone).
+    public var isAttachmentAvailable = false
 }
 
 /// What the composer attaches: the open note and what is selected in it.

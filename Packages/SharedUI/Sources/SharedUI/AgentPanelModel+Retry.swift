@@ -103,6 +103,11 @@ extension AgentPanelModel {
             append(
                 .user(
                     text: text, note: attached.currentNote, selectionCharacters: attached.selection?.text.count))
+            // Only the name, type and size of the attachments stay with the message (and in the history).
+            if let last = entries.indices.last, !attached.attachmentInfo.isEmpty {
+                entries[last].attachments = attached.attachmentInfo
+                entries[last].isAttachmentAvailable = true
+            }
             recordContext(attached)
             userEntryID = entries.last?.id ?? nextID
         }
