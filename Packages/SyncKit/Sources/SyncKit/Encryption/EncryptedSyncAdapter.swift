@@ -202,6 +202,10 @@ public struct EncryptedSyncAdapter: SyncAdapter {
 
     private func encrypt(_ path: String) throws -> String { try VaultCrypto.encryptPath(path, key: key) }
 
+    /// Whether `path` can be stored under this vault at all (a name over the limit cannot): the error is the one a
+    /// write would answer with, so a long upload can be refused before it starts.
+    func validate(path: String) throws { _ = try encrypt(path) }
+
     private func plain(_ info: RemoteFileInfo, path: String, size: Int64) -> RemoteFileInfo {
         RemoteFileInfo(path: path, version: info.version, size: size, contentHash: nil, isRacy: info.isRacy)
     }

@@ -130,7 +130,7 @@ extension SyncService {
 
     /// Puts the secrets back after a failed save; when the Keychain refuses that too, nothing runs until the next
     /// save, because the account and the secrets would not match.
-    private func restore(_ previous: SyncSecret?) async {
+    func restore(_ previous: SyncSecret?) async {
         do {
             if let previous {
                 try await credentials.setSecret(previous, for: vault.id)
@@ -143,7 +143,7 @@ extension SyncService {
         }
     }
 
-    private func restoreHeaders(_ previous: [String: String]) async {
+    func restoreHeaders(_ previous: [String: String]) async {
         do {
             try await credentials.setHeaderValues(previous, for: vault.id)
         } catch {

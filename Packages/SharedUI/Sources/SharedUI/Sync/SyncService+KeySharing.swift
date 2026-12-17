@@ -6,7 +6,7 @@ import SyncKit
 /// copy, turning it off removes it (and so removes it from the other devices' iCloud Keychain; a device that already
 /// copied the key keeps working).
 extension SyncService {
-    private var sharingStore: (any SharedVaultKeyStore)? { keys as? any SharedVaultKeyStore }
+    var sharingStore: (any SharedVaultKeyStore)? { keys as? any SharedVaultKeyStore }
 
     /// The sharing can be offered: the account is encrypted and the key store can share.
     public var canShareKey: Bool { account.isEncrypted && sharingStore != nil }

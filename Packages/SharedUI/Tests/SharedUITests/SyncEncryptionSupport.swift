@@ -28,14 +28,17 @@ struct EncryptionClient {
     let model: SyncSettingsModel
 
     init(
-        server: InMemoryRemoteServer, files: [String: String] = [:], keys: any VaultKeyStore = InMemoryVaultKeyStore()
+        server: InMemoryRemoteServer, files: [String: String] = [:], keys: any VaultKeyStore = InMemoryVaultKeyStore(),
+        maximumFileSize: Int64? = nil
     ) throws {
         self.keys = keys
         folder = try TempFolder()
         support = try TempFolder()
         for (path, text) in files { try folder.write(path, text) }
         vault = try Vault.open(at: folder.url)
-        backend = MemorySyncBackend(server: server, deviceName: "Mac \(UUID().uuidString.prefix(4))")
+        var memory = MemorySyncBackend(server: server, deviceName: "Mac \(UUID().uuidString.prefix(4))")
+        if let maximumFileSize { memory.maximumFileSize = maximumFileSize }
+        backend = memory
         service = SyncService(
             vault: vault,
             services: SyncServices(

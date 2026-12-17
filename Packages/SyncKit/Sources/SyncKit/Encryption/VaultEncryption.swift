@@ -79,12 +79,20 @@ public enum VaultEncryption {
         configuration: VaultEncryptionConfiguration = .standard
     ) async throws -> Unlocked {
         guard !password.isEmpty else { throw VaultEncryptionError.emptyPassword }
-        switch try await inspect(adapter) {
-        case .encrypted: throw VaultEncryptionError.alreadyEncrypted
-        case .plain(let isEmpty): guard isEmpty else { throw VaultEncryptionError.remoteNotEmpty }
-        }
+        // Checked before the key is made, so that a store that is not empty costs nothing.
+        try await requireEmptyPlain(adapter)
         let vault = try makeVault(
             password: password, withRecoveryKey: withRecoveryKey, configuration: configuration)
+        return try await create(on: adapter, vault: vault, configuration: configuration)
+    }
+
+    /// Writes the header of a vault made with ``makeVault(password:withRecoveryKey:configuration:)`` to the (empty)
+    /// remote store, so that the user can be shown the recovery key and confirm it before anything is written (the
+    /// conversion of an existing vault, ADR 0007).
+    public static func create(
+        on adapter: any SyncAdapter, vault: NewVault, configuration: VaultEncryptionConfiguration = .standard
+    ) async throws -> Unlocked {
+        try await requireEmptyPlain(adapter)
         do {
             _ = try await adapter.write(VaultHeader.fileName, data: try vault.header.encoded(), condition: .createOnly)
         } catch SyncAdapterError.preconditionFailed {
@@ -93,6 +101,13 @@ public enum VaultEncryption {
         let opened = try EncryptedSyncAdapter(
             inner: adapter, key: vault.key, header: vault.header, random: configuration.random)
         return Unlocked(adapter: opened, key: vault.key, recoveryKey: vault.recoveryKey)
+    }
+
+    private static func requireEmptyPlain(_ adapter: any SyncAdapter) async throws {
+        switch try await inspect(adapter) {
+        case .encrypted: throw VaultEncryptionError.alreadyEncrypted
+        case .plain(let isEmpty): guard isEmpty else { throw VaultEncryptionError.remoteNotEmpty }
+        }
     }
 
     public static func unlock(

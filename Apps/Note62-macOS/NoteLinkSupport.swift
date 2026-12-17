@@ -14,19 +14,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// readable file may be written) is lost when the app quits: the user is asked first (docs/16).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let names = NoteLinkOpener.shared.openModels.flatMap { $0.notesAtRiskOnQuit() }
-        guard !names.isEmpty else { return .terminateNow }
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = String(localized: "Unsaved text would be lost")
-        let list = ListFormatter.localizedString(byJoining: names)
-        alert.informativeText = String(
-            localized: """
-                These notes were locked on another device and cannot be saved without the key of the vault: \(list). \
-                Keep Note62 open, copy the text or unlock the vault first.
-                """)
-        alert.addButton(withTitle: String(localized: "Don't Quit"))
-        alert.addButton(withTitle: String(localized: "Quit and Discard"))
-        return alert.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
+        if !names.isEmpty {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = String(localized: "Unsaved text would be lost")
+            let list = ListFormatter.localizedString(byJoining: names)
+            alert.informativeText = String(
+                localized: """
+                    These notes were locked on another device and cannot be saved without the key of the vault: \(list). \
+                    Keep Note62 open, copy the text or unlock the vault first.
+                    """)
+            alert.addButton(withTitle: String(localized: "Don't Quit"))
+            alert.addButton(withTitle: String(localized: "Quit and Discard"))
+            if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel }
+        }
+        return endConversionsThenTerminate()
+    }
+
+    /// A vault that is being converted to a new place is not left half way: the user is asked, the conversion is
+    /// cancelled (it removes what it wrote to the new place) and the app ends only after that. A conversion that is
+    /// switching the account cannot be cancelled and ends in a moment, so the app waits for it without asking.
+    private func endConversionsThenTerminate() -> NSApplication.TerminateReply {
+        guard SyncService.isAnyConversionRunning else { return .terminateNow }
+        if SyncService.isAnyConversionCancellable {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = String(localized: "A conversion is running")
+            alert.informativeText = String(
+                localized: """
+                    The vault is being converted to a new place. If you quit now, the conversion is cancelled and \
+                    the app tries to remove what it wrote to the new place before it quits; something may remain, and \
+                    the next start tells you. The old place and this Mac stay as they are, and you have to start the \
+                    conversion again.
+                    """)
+            alert.addButton(withTitle: String(localized: "Don't Quit"))
+            alert.addButton(withTitle: String(localized: "Quit and Cancel the Conversion"))
+            if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel }
+        }
+        // Always: it also stops a new conversion from starting while the app waits.
+        SyncService.cancelAllConversions()
+        Task { @MainActor in
+            await SyncService.waitForConversionsToEnd(seconds: 30)
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

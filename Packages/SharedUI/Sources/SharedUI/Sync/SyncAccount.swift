@@ -101,6 +101,109 @@ public struct SyncAccount: Codable, Equatable, Sendable {
             && s3PathStyle == other.s3PathStyle && customHeaderNames == other.customHeaderNames
     }
 
+    /// What of an account takes part in ``sameIdentity(as:)``, and what does not and why. Every stored property of the
+    /// account is in one of the two lists (a test keeps it so: a field added later must be placed in one of them).
+    static let identityFields: Set<String> = [
+        "kind", "isEnabled", "webDAVURL", "s3Endpoint", "s3Region", "s3Bucket", "s3Prefix", "s3PathStyle",
+        "customHeaderNames", "isEncrypted",
+    ]
+    static let nonIdentityFields: [String: String] = [
+        "webDAVProfile": "the result of the probe, measured again by itself (reprobe) without a change of the place",
+        "s3Profile": "the result of the probe, as above",
+        "protection": "the result of the probe, as above",
+        "testedAt": "the time of the probe",
+        "recoveryKeyPending": "a decision about a key, not a part of the connection",
+    ]
+
+    /// Everything that decides where the files go, as whom and in which mode is the same: the connection, the switch of
+    /// the synchronization and the encryption. The values of the credentials and of the extra headers are not in the
+    /// account (they live in the Keychain), see ``AccountSnapshot``.
+    func sameIdentity(as other: SyncAccount) -> Bool {
+        sameConnection(as: other) && isEnabled == other.isEnabled && isEncrypted == other.isEncrypted
+    }
+
+    /// Where the files go, as one text: the folder URL (WebDAV) or the endpoint, bucket and prefix (S3). Two accounts
+    /// with the same address are the same place.
+    public var address: String {
+        switch kind {
+        case .webDAV: webDAVURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        case .s3:
+            [s3Endpoint, s3Bucket, s3Prefix].map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "|")
+        }
+    }
+
+    /// The server of the account (host and port), `nil` for an address that is not valid. Credentials and extra headers
+    /// of this account are sent only to the same server.
+    var hostKey: String? {
+        switch kind {
+        case .webDAV: webDAVBaseURL.flatMap(Self.hostKey)
+        case .s3: Self.httpURL(s3Endpoint).flatMap(Self.hostKey)
+        }
+    }
+
+    private static func hostKey(_ url: URL) -> String? {
+        guard let host = url.host?.lowercased(), let scheme = url.scheme?.lowercased() else { return nil }
+        // The scheme is part of it: what was meant for https must not go over http.
+        return "\(scheme)://\(host):\(url.port ?? (scheme == "https" ? 443 : 80))"
+    }
+
+    /// Whether the two accounts are, or contain one another, the same place: the same folder, or one inside the other
+    /// (the same bucket with a prefix inside the other prefix). A conversion never goes there: a place inside the old one
+    /// would show up in the old one's listing, and an old one inside the new would not be empty.
+    func sharesPlace(with other: SyncAccount) -> Bool {
+        guard kind == other.kind else { return false }
+        switch kind {
+        case .webDAV:
+            guard let a = webDAVBaseURL, let b = other.webDAVBaseURL else { return address == other.address }
+            return Self.sameHost(a, b) && Self.nested(Self.webDAVFolders(of: a), Self.webDAVFolders(of: b))
+        case .s3:
+            guard let a = httpHost(s3Endpoint), let b = httpHost(other.s3Endpoint) else {
+                return address == other.address
+            }
+            return a == b
+                && s3Bucket.trimmingCharacters(in: .whitespaces).lowercased()
+                    == other.s3Bucket.trimmingCharacters(in: .whitespaces).lowercased()
+                && Self.nested(Self.s3Folders(s3Prefix), Self.s3Folders(other.s3Prefix))
+        }
+    }
+
+    private func httpHost(_ text: String) -> String? {
+        guard let url = Self.httpURL(text), let host = url.host?.lowercased() else { return nil }
+        return "\(host):\(url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80))"
+    }
+
+    private static func sameHost(_ a: URL, _ b: URL) -> Bool {
+        func key(_ url: URL) -> String {
+            "\(url.host?.lowercased() ?? ""):\(url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80))"
+        }
+        return key(a) == key(b)
+    }
+
+    /// The folders of a WebDAV place, the one way to read them for every comparison: they are taken from the path as it is
+    /// written in the URL (percent-encoded), split at its slashes, and each folder is decoded exactly once (so `%2F`
+    /// stays a part of one name, and `%2520` is the name `%20`, not a space), then put in the same Unicode form. They are
+    /// compared with their case: `Notes` and `notes` are two places on the WebDAV servers that matter (a Linux file
+    /// system, `note62d`); a server that does not tell them apart (macOS, Windows) is caught by the marker the conversion
+    /// writes to the new place. The trailing slash, the host, the port and the scheme are not part of it.
+    static func webDAVFolders(of url: URL) -> [String] {
+        let encoded = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? url.path
+        return encoded.split(separator: "/").map { folder in
+            (folder.removingPercentEncoding ?? String(folder)).precomposedStringWithCanonicalMapping
+        }
+    }
+
+    /// The folders of an S3 key prefix: the keys are bytes and the prefix is not percent-encoded, so it is compared as it
+    /// is written, with its case.
+    private static func s3Folders(_ prefix: String) -> [String] {
+        prefix.split(separator: "/").map(String.init)
+    }
+
+    /// One is the beginning of the other (also when they are equal; an empty path is the beginning of every path).
+    private static func nested(_ a: [String], _ b: [String]) -> Bool {
+        let count = min(a.count, b.count)
+        return Array(a.prefix(count)) == Array(b.prefix(count))
+    }
+
     /// Drops the probe result.
     mutating func forgetProbe() {
         webDAVProfile = nil
