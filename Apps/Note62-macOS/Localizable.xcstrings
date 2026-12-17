@@ -8777,6 +8777,38 @@
         }
       }
     },
+    "Export as Word": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export do Wordu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export as Word"
+          }
+        }
+      }
+    },
+    "Export as Word…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportovat do Wordu…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export as Word…"
+          }
+        }
+      }
+    },
     "Failed": {
       "localizations": {
         "cs": {

@@ -153,6 +153,8 @@ struct Note62Commands: Commands {
                 .disabled(noteActions == nil)
             Button("Export as PDF…") { noteActions?.exportPDF() }
                 .disabled(noteActions == nil)
+            Button("Export as Word…") { noteActions?.exportDOCX() }
+                .disabled(noteActions == nil)
         }
         CommandGroup(after: .saveItem) {
             Divider()

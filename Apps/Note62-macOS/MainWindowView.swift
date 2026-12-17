@@ -262,7 +262,7 @@ struct MainWindowView: View {
     }
 
     #if DEBUG
-    /// `-N62Export <file.html|file.pdf>` writes the open note to that file once it is open and quits the app
+    /// `-N62Export <file.html|file.pdf|file.docx>` writes the open note to that file once it is open and quits the app
     /// (an error goes to `<file>.error`; Debug builds, automation).
     private func debugExport() async {
         guard let target = UserDefaults.standard.string(forKey: "N62Export") else { return }
@@ -277,7 +277,7 @@ struct MainWindowView: View {
             else {
                 throw PreviewExportError.noContent
             }
-            try await NoteExport.write(url.pathExtension == "html" ? .html : .pdf, of: note, to: url, using: exporter)
+            try await NoteExport.write(.init(fileExtension: url.pathExtension), of: note, to: url, using: exporter)
         } catch {
             try? "\(error)".write(toFile: target + ".error", atomically: true, encoding: .utf8)
         }
@@ -455,6 +455,7 @@ extension MainWindowView {
             PaletteCommand(id: "exportPDF", title: String(localized: "Export as PDF…"), isEnabled: note != nil) {
                 note?.exportPDF()
             },
+            NoteExport.wordCommand(note),
             PaletteCommand(id: "print", title: String(localized: "Print…"), shortcut: "⌘P", isEnabled: note != nil) {
                 note?.printNote()
             },

@@ -1,4 +1,5 @@
 import AppKit
+import MarkdownKit
 import PreviewKit
 import SharedUI
 import SwiftUI
@@ -16,6 +17,7 @@ struct NoteThemes: Sendable {
 struct NoteActions: Sendable {
     var exportHTML: @MainActor @Sendable () -> Void
     var exportPDF: @MainActor @Sendable () -> Void
+    var exportDOCX: @MainActor @Sendable () -> Void
     var printNote: @MainActor @Sendable () -> Void
 }
 
@@ -28,18 +30,52 @@ extension EnvironmentValues {
     @Entry var windowNoteActions: NoteActions?
 }
 
-/// Export of the open note to HTML and PDF and printing. All three render the note in a page of their own
+/// Export of the open note to HTML, PDF and Word (DOCX) and printing. All render the note in a page of their own
 /// (`PreviewExporter`), with the theme of the preview and the images of the vault, so they do not depend on
-/// what the window shows.
+/// what the window shows. A Word document is white paper, so it takes the light theme of printing.
 @MainActor
 enum NoteExport {
     enum Format {
         case html
         case pdf
+        case docx
 
-        var contentType: UTType { self == .html ? .html : .pdf }
+        /// The format of a file name extension (`pdf` for any that is not `html` or `docx`).
+        init(fileExtension: String) {
+            switch fileExtension.lowercased() {
+            case "html": self = .html
+            case "docx": self = .docx
+            default: self = .pdf
+            }
+        }
+
+        var contentType: UTType {
+            switch self {
+            case .html: .html
+            case .pdf: .pdf
+            case .docx: UTType(filenameExtension: "docx") ?? .data
+            }
+        }
+        var fileExtension: String {
+            switch self {
+            case .html: "html"
+            case .pdf: "pdf"
+            case .docx: "docx"
+            }
+        }
         var title: String {
-            self == .html ? String(localized: "Export as HTML") : String(localized: "Export as PDF")
+            switch self {
+            case .html: String(localized: "Export as HTML")
+            case .pdf: String(localized: "Export as PDF")
+            case .docx: String(localized: "Export as Word")
+            }
+        }
+    }
+
+    /// The command of the palette that exports to Word (the one of the menus, here for the palette).
+    static func wordCommand(_ note: NoteActions?) -> PaletteCommand {
+        PaletteCommand(id: "exportDOCX", title: String(localized: "Export as Word…"), isEnabled: note != nil) {
+            note?.exportDOCX()
         }
     }
 
@@ -53,6 +89,7 @@ enum NoteExport {
         return NoteActions(
             exportHTML: { Task { await export(.html, session: session, host: host, theme: themes.surface) } },
             exportPDF: { Task { await export(.pdf, session: session, host: host, theme: themes.surface) } },
+            exportDOCX: { Task { await export(.docx, session: session, host: host, theme: themes.printing) } },
             printNote: { Task { await printNote(session: session, host: host, theme: themes.printing) } })
     }
 
@@ -63,7 +100,7 @@ enum NoteExport {
         panel.title = format.title
         panel.prompt = String(localized: "Export")
         panel.allowedContentTypes = [format.contentType]
-        panel.nameFieldStringValue = fileName(for: note.path, extension: format == .html ? "html" : "pdf")
+        panel.nameFieldStringValue = fileName(for: note.path, extension: format.fileExtension)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         guard let exporter = host.makeExporter(session: session, note: note.path, text: note.text, theme: theme)
         else { return }
@@ -84,6 +121,10 @@ enum NoteExport {
             try Data(html.utf8).write(to: url, options: .atomic)
         case .pdf:
             try await exporter.writePDF(to: url, title: title)
+        case .docx:
+            // the title of the document is the `title` of the frontmatter, else the name of the note
+            let documentTitle = MarkdownDocument(note.text).frontmatter?.title ?? title
+            try await exporter.docx(title: documentTitle).write(to: url, options: .atomic)
         }
     }
 

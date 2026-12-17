@@ -38,6 +38,8 @@ struct NoteActionList {
     /// Exports the open note to a PDF (asks where to save it): only the menu "…" of the note bar passes it, and it
     /// is nil for a note that may not be exported (a locked one).
     var exportPDF: (@MainActor @Sendable () -> Void)?
+    /// The same for a Word document (DOCX), next to the PDF.
+    var exportDOCX: (@MainActor @Sendable () -> Void)?
 
     /// Archive: a move into the folder with the role Archive. Without such a folder the action stays and explains how
     /// to get one; for a locked note, or one that is busy, it is disabled; for what is in the archive already it is
@@ -155,6 +157,12 @@ struct NoteActionList {
             list.append(
                 NoteAction(id: "exportPDF", group: .export, title: "Export as PDF…", places: [.noteMenu]) {
                     exportPDF()
+                })
+        }
+        if item.kind == .note, path == session.openNotePath, let exportDOCX {
+            list.append(
+                NoteAction(id: "exportDOCX", group: .export, title: "Export as Word…", places: [.noteMenu]) {
+                    exportDOCX()
                 })
         }
         if item.kind != .attachment {
