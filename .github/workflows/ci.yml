@@ -12,6 +12,17 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      full:
+        description: "Run everything (all packages, all builds), not only what the branch changed against main"
+        type: boolean
+        default: false
+
+env:
+  # Switch for the iOS build (issue #673). Only the Mac app is developed now, and the iOS simulator build costs
+  # about 4.5 minutes of a scarce macOS runner. Set to "true" to bring it back; nothing else has to change (the step
+  # "Build iOS (simulator)" below stays, the plan just never asks for it). Documented in docs/11-distribuce.md.
+  BUILD_IOS: "false"
 
 # The macOS runners are few, so no run that decides nothing any more may hold one. A new push to a pull request
 # cancels the run of the previous one, and a new manual run (the full CI before a merge) cancels the older one of the
@@ -48,25 +59,34 @@ jobs:
 
       # A pull request is compared with its base branch (full history, so the merge base is found); a push to
       # main runs everything, unless it changed only light files (documentation, logo and brand images, image
-      # assets of the apps: nothing then). A force push, a first commit or a diff that cannot be made runs
-      # everything. The output goes through a file so that a failing script fails the step.
+      # assets of the apps: nothing then). A manual run (workflow_dispatch) on a branch is compared with origin/main
+      # like a pull request, so it tests only the changed packages and those that depend on them; the input `full`
+      # (or a manual run on main itself) runs everything. A force push, a first commit or a diff that cannot be made
+      # runs everything. The output goes through a file so that a failing script fails the step.
       - name: Plan
         id: plan
         env:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
           BEFORE: ${{ github.event.before }}
+          REF: ${{ github.ref }}
+          FULL: ${{ inputs.full }}
         run: |
           set -eu
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-packages-changed.py
+          ios=""
+          [ "$BUILD_IOS" = true ] || ios="--skip-ios"
           if [ "$EVENT" = pull_request ]; then
             git diff --name-only --no-renames "origin/$BASE_REF...HEAD" | sed 's/^/changed: /' || true
-            python3 scripts/packages.py plan --base "origin/$BASE_REF" > plan.txt
+            python3 scripts/packages.py plan --base "origin/$BASE_REF" $ios > plan.txt
+          elif [ "$EVENT" = workflow_dispatch ] && [ "$FULL" != true ] && [ "$REF" != refs/heads/main ]; then
+            git diff --name-only --no-renames "origin/main...HEAD" | sed 's/^/changed: /' || true
+            python3 scripts/packages.py plan --base origin/main $ios > plan.txt
           elif [ "$EVENT" = push ] && git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then
             git diff --name-only --no-renames "$BEFORE" HEAD | sed 's/^/changed: /' || true
-            python3 scripts/packages.py plan --base "$BEFORE" --all-unless-light > plan.txt
+            python3 scripts/packages.py plan --base "$BEFORE" --all-unless-light $ios > plan.txt
           else
-            python3 scripts/packages.py plan --all > plan.txt
+            python3 scripts/packages.py plan --all $ios > plan.txt
           fi
           cat plan.txt
           grep -q '^run_macos=' plan.txt
@@ -76,7 +96,8 @@ jobs:
     name: macOS (build, test, lint)
     needs: changes
     # Pull requests run only the Linux job (the macOS runners are scarce); the full macOS build, tests and lint run
-    # on main after the merge and on demand (workflow_dispatch). A break on main is fixed right away.
+    # on main after the merge and on demand (workflow_dispatch: the changed packages and their dependants, with
+    # `full` everything). A break on main is fixed right away.
     if: ${{ !cancelled() && github.event_name != 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.run_macos == 'true') }}
     runs-on: macos-latest
     timeout-minutes: 60
@@ -167,6 +188,7 @@ jobs:
         if: needs.changes.outputs.build_macos_direct == 'true'
         run: make build-macos-direct
 
+      # Switched off by BUILD_IOS at the top of this file (the plan then reports build_ios=false).
       - name: Build iOS (simulator)
         if: needs.changes.outputs.build_ios == 'true'
         run: make build-ios

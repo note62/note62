@@ -47,8 +47,9 @@ class ChangedFilesTests(unittest.TestCase):
 
 
 class LightTests(unittest.TestCase):
-    def plan(self, files, unless_light=True):
-        args = argparse.Namespace(all=False, all_unless_light=unless_light, files="-", base="origin/main")
+    def plan(self, files, unless_light=True, skip_ios=False):
+        args = argparse.Namespace(all=False, all_unless_light=unless_light, files="-", base="origin/main",
+                                  skip_ios=skip_ios)
         saved = sys.stdin, sys.stdout
         sys.stdin = __import__("io").StringIO("".join(f + "\n" for f in files))
         sys.stdout = out = __import__("io").StringIO()
@@ -75,6 +76,31 @@ class LightTests(unittest.TestCase):
 
     def test_a_readme_is_light(self):
         self.assertEqual(self.plan(["README.md", "Packages/VaultKit/README.md"])["run_macos"], "false")
+
+    def test_skip_ios_never_builds_ios(self):
+        result = self.plan(["project.yml"], skip_ios=True)
+        self.assertEqual(result["build_ios"], "false")
+        self.assertEqual(result["build_macos"], "true")
+        self.assertEqual(self.plan(["project.yml"])["build_ios"], "true")
+
+    def test_skip_ios_alone_does_not_run_macos(self):
+        result = self.plan(["Apps/Note62-iOS/App.swift"], unless_light=False, skip_ios=True)
+        self.assertEqual(result["build_ios"], "false")
+        self.assertEqual(result["build_macos"], "false")
+
+    def test_a_leaf_package_runs_only_itself_and_dependants(self):
+        result = self.plan(["Packages/SharedUI/Sources/SharedUI/A.swift"], unless_light=False)
+        self.assertEqual(result["macos_packages"], "Packages/SharedUI")
+
+    def test_a_base_package_runs_its_dependants(self):
+        result = self.plan(["Packages/VaultKit/Sources/VaultKit/A.swift"], unless_light=False)
+        self.assertIn("Packages/VaultKit", result["macos_packages"])
+        self.assertGreater(len(result["macos_packages"].split()), 3)
+
+    def test_ci_scripts_and_makefile_run_everything(self):
+        every = len(self.plan([])["macos_packages"].split())
+        for path in [".github/workflows/ci.yml", "scripts/packages.py", "Makefile"]:
+            self.assertEqual(len(self.plan([path], unless_light=False)["macos_packages"].split()), every, path)
 
     def test_no_files_run_everything(self):
         self.assertEqual(self.plan([])["build_macos"], "true")
