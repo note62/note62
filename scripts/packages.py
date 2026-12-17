@@ -8,7 +8,7 @@ fails loudly on Linux instead of a package silently never being tested there.
 
   scripts/packages.py list [--platform macos|linux]   package paths, dependencies first
   scripts/packages.py deps                            direct local dependencies of every package
-  scripts/packages.py plan [--base REF | --files F | --all]
+  scripts/packages.py plan [--base REF | --files F | --all] [--skip-ios]
                                                       what CI should run, as key=value lines (for $GITHUB_OUTPUT)
 
 `plan` takes the changed files from `git diff --name-only --no-renames REF...HEAD` (default origin/main), from a file
@@ -269,7 +269,9 @@ def plan(args):
 
     build_macos = app_changed("Note62-macOS")
     build_macos_direct = app_changed("Note62-macOS-Direct")
-    build_ios = app_changed("Note62-iOS")
+    # The iOS build can be switched off (`--skip-ios`, see BUILD_IOS in ci.yml): then it never runs and by itself
+    # does not make the macOS job run.
+    build_ios = app_changed("Note62-iOS") and not args.skip_ios
     web = everything or any(f.startswith(("Web/", "Packages/PreviewKit/")) for f in files)
     swift_files = any(f.endswith(".swift") and f.startswith(("Apps/", "Packages/", "Tools/")) for f in files)
     lint = everything or swift_files
@@ -304,6 +306,7 @@ def main():
     pl.add_argument("--base", default="origin/main")
     pl.add_argument("--files")
     pl.add_argument("--all", action="store_true")
+    pl.add_argument("--skip-ios", action="store_true", help="never build the iOS app (BUILD_IOS=false in ci.yml)")
     pl.add_argument("--all-unless-light", action="store_true",
                     help="nothing when only light files changed against --base, else everything (push to main)")
     args = ap.parse_args()
