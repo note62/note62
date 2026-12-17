@@ -130,14 +130,14 @@ Aplikace pozná `note62d` sama a používá jeho oznámení změn, takže se zm�
 
 ### Agenti přes MCP
 
-Adresa `https://<server>/mcp` (u víc vaultů `/v/<název>/mcp`), hlavička `Authorization: Bearer <token>` s rozsahem `mcp`. Token `read` dostane jen nástroje pro čtení; zápisové nástroje (`create_note`, `append_to_note`, `edit_note`, `add_task`, `update_task`, `move_note`, `delete_note`, `delete_file`) potřebují `write` nebo `propose`. Každý zápis se zapíše do `audit.log` (bez textu poznámek) a předchozí verze do historie. Vrácení zápisu agenta:
+Adresa `https://<server>/mcp` (u víc vaultů `/v/<název>/mcp`), hlavička `Authorization: Bearer <token>` s rozsahem `mcp`. Token `read` dostane jen nástroje pro čtení; zápisové nástroje (`create_note`, `append_to_note`, `edit_note`, `add_task`, `update_task`, `move_note`, `archive_note`, `delete_note`, `delete_file`, `list_trash`, `restore_from_trash`, `empty_trash`) potřebují `write` nebo `propose`. Každý zápis se zapíše do `audit.log` (bez textu poznámek) a předchozí verze do historie. Vrácení zápisu agenta:
 
 ```sh
 docker compose exec note62d note62d history <cesta>
 docker compose exec note62d note62d restore <cesta> [--version <id>]
 ```
 
-Smazání (`delete_note`, `delete_file`) nemaže natrvalo: položka jde do `.trash/` vaultu na serveru (text poznámky je navíc v historii) a zpět ji vrátíš přesunem souboru z `.trash/` na původní místo. `note62d` koš na serveru sám nevysypává. Ve vaultu se zamčenými poznámkami agent nesmaže přílohu, protože neví, jestli ji zamčená poznámka nepoužívá.
+Smazání (`delete_note`, `delete_file`) nemaže natrvalo: položka jde do `.trash/` vaultu na serveru (text poznámky je navíc v historii) a zpět ji vrátíš přesunem souboru z `.trash/` na původní místo. `note62d` koš na serveru sám nevysypává, vysypat ho může jen agent nástrojem `empty_trash` (nevratně, s `confirm: true`); agentovi se doporučuje archivace (`archive_note`) před mazáním. Ve vaultu se zamčenými poznámkami agent nesmaže přílohu, protože neví, jestli ji zamčená poznámka nepoužívá.
 
 Složky v `[vault] exclude` agenti, kalendáře ani WebDAV nevidí.
 

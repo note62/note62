@@ -63,7 +63,7 @@ private final class WritableLocal: @unchecked Sendable {
 @Suite(.serialized, .timeLimit(.minutes(1))) struct LocalServerWriteTests {
     private static let writeTools = [
         "create_note", "append_to_note", "edit_note", "add_task", "update_task", "move_note", "delete_note",
-        "delete_file",
+        "delete_file", "archive_note", "list_trash", "restore_from_trash", "empty_trash",
     ]
 
     @Test func withoutWritesTheServerOnlyReads() async throws {
