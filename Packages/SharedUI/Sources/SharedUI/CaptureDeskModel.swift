@@ -93,8 +93,9 @@ public final class CaptureDeskModel {
 
     /// The app quits: what is typed is written now, on this thread (the popover does not close first).
     public func flushForQuit() {
-        if case .ready(let note) = state { note.flushNow() }
-        for note in unsaved.values { note.flushNow() }
+        // `finally`: text that disagrees with the file (an unsettled conflict) goes to a local copy, not nowhere.
+        if case .ready(let note) = state { _ = note.close(finally: true) }
+        for note in unsaved.values { _ = note.close(finally: true) }
     }
 
     /// Adds a task to today's note; `nil` when it was written, else why not (`.empty` is not an error to show).

@@ -40,6 +40,21 @@ import VaultKit
                 == "old\ntyped\n")
     }
 
+    @Test func quittingWritesTheTypedText() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox/Capture.md", "old\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        await model.load(from: session)
+        let note = try #require(readyNote(model))
+        #expect(note.editor.applyTextChange(to: "old\nquit\n"))
+        model.flushForQuit()
+        #expect(
+            try String(contentsOf: folder.url.appendingPathComponent("Inbox/Capture.md"), encoding: .utf8)
+                == "old\nquit\n")
+    }
+
     @Test func aNoteThatCouldNotBeWrittenIsKeptPerVault() async throws {
         let folderA = try TempFolder()
         try folderA.write("Inbox/Capture.md", "a\n")
