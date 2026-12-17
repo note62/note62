@@ -40,6 +40,47 @@ import VaultKit
                 == "old\ntyped\n")
     }
 
+    @Test func aClosedDeskHasNoTargetForATaskUntilALoadResolvesOne() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        await model.load(from: session)
+        model.close()
+        // The next vault is still being opened: Return must not write into the previous one.
+        #expect(await model.addTask("Pay rent") == .failed(message: ""))
+        #expect(!folder.exists("Inbox/Tasks.md"))
+        #expect(!folder.exists("Journal"))
+    }
+
+    @Test func aRetainedNoteIsNotShownAgainAfterItWasClosedForGood() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox/Capture.md", "a\n")
+        let other = try TempFolder()
+        let session = try await makeSession(folder)
+        let elsewhere = try await makeSession(other)
+        defer {
+            session.stop()
+            elsewhere.stop()
+        }
+        let model = CaptureDeskModel()
+        await model.load(from: session)
+        let note = try #require(readyNote(model))
+        #expect(note.editor.applyTextChange(to: "a\nunsaved\n"))
+        let inbox = folder.url.appendingPathComponent("Inbox").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: inbox)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: inbox) }
+        await model.load(from: elsewhere)  // the failed close retains `note`
+        await model.load(from: session)  // it is the active editor again
+        #expect(readyNote(model) === note)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: inbox)
+        model.close()  // written now: it must not stay retained
+        await model.load(from: session)
+        let reopened = try #require(readyNote(model))
+        #expect(reopened !== note)
+        #expect(reopened.text == "a\nunsaved\n")
+    }
+
     @Test func withoutAVaultNothingIsWrittenToTheVaultUsedBefore() async throws {
         let folder = try TempFolder()
         let session = try await makeSession(folder)

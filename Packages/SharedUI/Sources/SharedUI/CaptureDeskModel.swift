@@ -57,10 +57,12 @@ public final class CaptureDeskModel {
             // A text that could not be written when the desk closed is kept and shown again, never dropped.
             if let kept = unsaved[key] {
                 kept.flushNow()
+                // The note is the active editor's again (a failed close keeps it anew): it is not retained twice,
+                // and a closed one is never shown again.
+                unsaved[key] = nil
                 if kept.isDirty {
                     note = kept
                 } else {
-                    unsaved[key] = nil
                     note = try await session.openCaptureDeskNote()
                 }
             } else {
@@ -91,6 +93,8 @@ public final class CaptureDeskModel {
             unsaved[Self.key(session)] = note
         }
         state = .loading
+        // No target until a load has resolved one: a task must not go to the vault used before.
+        session = nil
     }
 
     /// The app quits: what is typed is written now, on this thread (the popover does not close first).

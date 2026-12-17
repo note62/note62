@@ -85,6 +85,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         self.popover = popover
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         NSApp.activate(ignoringOtherApps: true)
+        // The previous target goes at once: the vault may take a moment to open, and Return must not write to the old one.
+        deskModel.close()
         Task { await deskModel.load(from: await deskSession()) }
     }
 
