@@ -104,7 +104,8 @@ extension LockedNoteRefactorTests {
         return hidden
     }
 
-    @Test func nothingGoesAlongWhenAFolderCannotBeRead() async throws {
+    @Test(.enabled(if: getuid() != 0, "root ignores permissions"))
+    func nothingGoesAlongWhenAFolderCannotBeRead() async throws {
         let (fx, _, refactor) = try fixture(
             locked: ["Inbox/Secret.md": "![a](attachments/mine.png)\n"],
             protected: ["Inbox/attachments/mine.png": "PNG"])
@@ -116,7 +117,8 @@ extension LockedNoteRefactorTests {
         #expect(plan.warnings.contains { $0.kind == .attachmentNotMoved })
     }
 
-    @Test func nothingGoesAlongWithAReadableNoteWhenAFolderCannotBeRead() async throws {
+    @Test(.enabled(if: getuid() != 0, "root ignores permissions"))
+    func nothingGoesAlongWithAReadableNoteWhenAFolderCannotBeRead() async throws {
         let fx = try LinkFixture(
             files: ["Inbox/Plain.md": "![a](attachments/mine.png)\n"], binary: ["Inbox/attachments/mine.png"])
         try await fx.sync()
@@ -126,7 +128,8 @@ extension LockedNoteRefactorTests {
         #expect(plan.moves.map(\.to) == ["Archive/Plain.md"])
         #expect(plan.warnings.contains { $0.kind == .attachmentNotMoved })
     }
-    @Test func anUnreadableReadableDiagramFileKeepsEveryAttachmentWhereItIs() async throws {
+    @Test(.enabled(if: getuid() != 0, "root ignores permissions"))
+    func anUnreadableReadableDiagramFileKeepsEveryAttachmentWhereItIs() async throws {
         let (fx, _, refactor) = try fixture(
             files: ["Inbox/attachments/wrapper.puml": "@startuml\n!include common.puml\n@enduml\n"],
             locked: ["Inbox/Secret.md": "![c](attachments/common.puml)\n"],

@@ -265,7 +265,7 @@ final class LockRequests {
         #expect(!session.isHeldByMove("Inbox/Secret.md.n62lock"))
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.timeLimit(.minutes(1)), .enabled(if: getuid() != 0, "root ignores permissions"))
     func anAttachmentIsNotTrashedWhenTheVaultCannotBeReadAsAWhole() async throws {
         let (folder, session) = try await fixture()
         defer {
@@ -381,7 +381,7 @@ final class LockRequests {
         #expect(folder.exists("Tmp2/pic.png.n62lock"))
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.timeLimit(.minutes(1)), .enabled(if: getuid() != 0, "root ignores permissions"))
     func theAttachmentStaysWhenAFolderCannotBeReadAndTheNoteMoves() async throws {
         let (folder, session) = try await fixture()
         defer {
