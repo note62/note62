@@ -77,6 +77,12 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     private(set) var editMicroseconds: [Double] = []
     var recordsTimings = false
 
+    /// The CPU time of this thread. The timings measure the work of an edit, not how long the machine made it wait:
+    /// on a loaded machine the thread is paused in the middle of an edit, and a wall clock counts that too.
+    private static func threadCPUMicroseconds() -> Double {
+        Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1_000
+    }
+
     init(storage: NSTextStorage, style: EditorStyle) {
         self.storage = storage
         self.style = style
@@ -240,7 +246,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     }
 
     private func didEdit(range edited: NSRange, changeInLength delta: Int) {
-        let started = ContinuousClock.now
+        let started = Self.threadCPUMicroseconds()
         let oldLength = edited.length - delta
         let replacement = (storage.string as NSString).substring(with: edited)
         let update = syntax.replace(
@@ -270,9 +276,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
             styledEnd = min(styledEnd, update.range.lowerBound)
         }
         if recordsTimings {
-            let elapsed = ContinuousClock.now - started
-            lastEditMicroseconds =
-                Double(elapsed.components.seconds) * 1e6 + Double(elapsed.components.attoseconds) / 1e12
+            lastEditMicroseconds = Self.threadCPUMicroseconds() - started
             editMicroseconds.append(lastEditMicroseconds)
         }
         if !isFullyStyled { scheduleSlice() }
@@ -280,7 +284,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
 
     /// An edit of a diagram file: the model scans the lines around it, and those are styled again.
     private func didEditDiagramFile(range edited: NSRange, changeInLength delta: Int) {
-        let started = ContinuousClock.now
+        let started = Self.threadCPUMicroseconds()
         let oldLength = edited.length - delta
         let replacement = (storage.string as NSString).substring(with: edited)
         guard let dirty = fileModel?.replace(edited.location..<(edited.location + oldLength), with: replacement)
@@ -307,9 +311,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
             styledEnd = min(styledEnd, dirty.lowerBound)
         }
         if recordsTimings {
-            let elapsed = ContinuousClock.now - started
-            lastEditMicroseconds =
-                Double(elapsed.components.seconds) * 1e6 + Double(elapsed.components.attoseconds) / 1e12
+            lastEditMicroseconds = Self.threadCPUMicroseconds() - started
             editMicroseconds.append(lastEditMicroseconds)
         }
         if !isFullyStyled { scheduleSlice() }
