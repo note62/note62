@@ -241,15 +241,11 @@ struct VaultPicker: View {
     var body: some View {
         Menu {
             ForEach(model.recents) { recent in
-                Button {
-                    Task { await model.open(recent: recent) }
-                } label: {
-                    if recent.id == session.vault.id {
-                        Label(recent.name, icon: .check)
-                    } else {
-                        Text(recent.name)
-                    }
-                }
+                Toggle(
+                    recent.name,
+                    isOn: Binding(
+                        get: { recent.id == session.vault.id },
+                        set: { _ in Task { await model.open(recent: recent) } }))
             }
             if !model.recents.isEmpty { Divider() }
             Button("Open Vault…") { VaultActions.openExistingFolder(in: model) }

@@ -56,19 +56,11 @@ struct AppPopup<Value: Hashable>: View {
         Menu {
             ForEach(options.indices, id: \.self) { index in
                 let option = options[index]
-                Button {
-                    selection = option.value
-                } label: {
-                    if option.value == selection {
-                        Label {
-                            option.title
-                        } icon: {
-                            // A native menu draws only a plain image in the icon of a label.
-                            AppIcon.check.labelImage
-                        }
-                    } else {
-                        option.title
-                    }
+                // A toggle gets the check of the system, in the column all the items share.
+                Toggle(
+                    isOn: Binding(get: { option.value == selection }, set: { _ in selection = option.value })
+                ) {
+                    option.title
                 }
             }
         } label: {
