@@ -30,7 +30,7 @@ public enum GitIgnoreRecommendation {
     public static let header = "# Note62: local state, temporary files and keys (not versioned)"
 
     /// The lines of `existing` that are not in the recommendation yet. A line counts as present when it is the same
-    /// pattern after trimming spaces; a trailing `/` is not distinguished (`.trash` is `.trash/`), a leading `/`
+    /// pattern after trimming trailing spaces (leading ones count); a trailing `/` is not distinguished (`.trash` is `.trash/`), a leading `/`
     /// anchors the pattern and makes it another one.
     public static func missingLines(in existing: String) -> [String] {
         let present = Set(existing.split(whereSeparator: \.isNewline).map { canonical(String($0)) })
@@ -55,7 +55,8 @@ public enum GitIgnoreRecommendation {
     }
 
     private static func canonical(_ line: String) -> String {
-        var text = line.trimmingCharacters(in: .whitespaces)
+        // Git strips trailing spaces only; leading ones belong to the pattern (`  .trash/` is another pattern).
+        var text = String(line.reversed().drop { $0 == " " }.reversed())
         // A leading `/` anchors the pattern to this folder, so `/.n62tmp-*` is not `.n62tmp-*` and stays different.
         if text.hasSuffix("/") { text.removeLast() }
         return text

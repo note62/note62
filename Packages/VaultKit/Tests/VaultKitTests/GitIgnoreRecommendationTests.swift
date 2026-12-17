@@ -17,7 +17,7 @@ import Testing
 
     @Test func anExistingFileKeepsEverythingAndOnlyGetsTheMissingLines() throws {
         try withVault { vault, folder in
-            let mine = "# mine\nbuild/\n.trash\n  .DS_Store  \n/.n62tmp-*\n*.log"
+            let mine = "# mine\nbuild/\n.trash\n.DS_Store  \n  .note62/lock-keys/\n/.n62tmp-*\n*.log"
             try folder.write(".gitignore", mine)
             guard case .incomplete(let missing) = vault.gitIgnoreState() else {
                 Issue.record("expected an incomplete file")
@@ -26,6 +26,7 @@ import Testing
             #expect(!missing.contains(".trash/"))
             #expect(!missing.contains(".DS_Store"))
             #expect(missing.contains(".n62tmp-*"))
+            #expect(missing.contains(".note62/lock-keys/"))  // indented: another pattern for Git
             try vault.applyRecommendedGitIgnore()
             let text = String(data: try folder.read(".gitignore"), encoding: .utf8) ?? ""
             #expect(text.hasPrefix(mine + "\n\n" + GitIgnoreRecommendation.header + "\n"))
