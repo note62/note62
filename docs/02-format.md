@@ -102,7 +102,31 @@ Zápis je `[!název]{…}`, pak volitelné `+` / `-` a volitelný nadpis, v tomt
 | `you` | `blue` | `user` | Ty |
 | `agent` | `purple` | `bot` | Agent |
 
-`you` a `agent` slouží k uložení konverzace s agentem do poznámky: střídající se callouty, co napsal uživatel a co odpověděl agent. Ukládání z panelu agenta je samostatná funkce, tady jsou jen typy. Aliasy (viz „Hraniční případy“) mají barvu a ikonu svého typu.
+`you` a `agent` slouží k uložení konverzace s agentem do poznámky: střídající se callouty, co napsal uživatel a co odpověděl agent. Ukládání z panelu agenta (#590) je popsané v [08](08-agent.md), formát je níže. Aliasy (viz „Hraniční případy“) mají barvu a ikonu svého typu.
+
+### Konverzace s agentem
+
+Uložená konverzace je poznámka s frontmatterem, nadpisem a calloutem pro každou zprávu. Frontmatter (`type`, `agent`, `created` jako časové razítko ISO 8601 s posunem) umožní konverzace hledat a filtrovat v pohledech; hodnota `agent` je v uvozovkách, takže ji žádný název agenta nerozbije.
+
+```markdown
+---
+type: agent-conversation
+agent: "Claude Code"
+created: 2026-12-13T22:45:00+01:00
+---
+
+# Konverzace s Claude Code
+
+> [!you] Vy
+> Shrň mi poznámku Projekt X.
+
+> [!agent] Claude Code
+> Poznámka popisuje…
+>
+> - Přečetl poznámku „Projekt X“
+```
+
+Obsah zprávy se do calloutu vkládá tak, aby nic z něj nevytvořilo další callout, neukončilo callout ani nerozbilo poznámku: každý řádek začíná `> ` (prázdný je `>`), `[!` na začátku řádku se escapuje (`\[!note]`), neuzavřený blok kódu se uzavře, nepárové `%%` se escapuje. Podrobnosti a testy viz [08](08-agent.md).
 
 ### Ikony calloutů
 
