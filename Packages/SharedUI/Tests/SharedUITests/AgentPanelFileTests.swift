@@ -72,6 +72,17 @@ import VaultKit
         #expect(setup.panel.imageNotice == AgentAttachmentText.message(.tooMany))
     }
 
+    @Test func anImageIsCheckedAgainstTheFilesAlreadyAttached() async throws {
+        let setup = try await setup()
+        defer { finish(setup) }
+        // Three PDF files of 3.5 MiB are 10.5 MiB, over the limit of all the attachments together.
+        let big = Data("%PDF-".utf8) + Data(count: 3_670_016)
+        setup.panel.fileAttachments = (0..<3).map { AgentFile(name: "f\($0).pdf", data: big) }
+        await setup.panel.attachImages([.data(makeTestImage(width: 32, height: 24), name: "Pasted image")])
+        #expect(setup.panel.imageAttachments.isEmpty)
+        #expect(setup.panel.imageNotice == AgentAttachmentText.message(.totalTooLarge))
+    }
+
     @Test func theDirectAPITakesTextAndPDFFromClaudeAndRefusesTheRest() async throws {
         let setup = try await setup()
         defer { finish(setup) }
