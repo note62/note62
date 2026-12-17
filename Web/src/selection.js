@@ -196,6 +196,22 @@ function touchedSpan(range, root) {
   return hi > lo ? { lo, hi } : null;
 }
 
+/**
+ * The lines `{ lo, hi }` (`hi` exclusive) of the blocks that lie wholly inside the range, in whatever order the page has
+ * them: the blocks between the two ends, which no end says anything about.
+ */
+function innerSpan(range, root) {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const el of root.querySelectorAll("[data-line]")) {
+    if (lineElement(el) !== el) continue;
+    if (range.comparePoint(el, 0) !== 0 || range.comparePoint(el, el.childNodes.length) !== 0) continue;
+    lo = Math.min(lo, sourceLine(el));
+    hi = Math.max(hi, lastLine(el) + 1);
+  }
+  return hi > lo ? { lo, hi } : null;
+}
+
 /** The block before `el` in the document, the one a selection that ends at the very start of `el` really ends in. */
 function previousBlock(el) {
   let p = el;
@@ -277,6 +293,8 @@ export function selectionLines(selection, root) {
   let covers = [coverOfPoint(range, "start", from), coverOfPoint(range, "end", to)];
   // an end that is in no block (the select-all of the page): the blocks the range touches
   if (covers.includes(null)) covers = [...covers.filter(Boolean), touchedSpan(range, root)].filter(Boolean);
+  // and the blocks between the ends, which can be in any place of the source (the footnotes are drawn last)
+  covers = [...covers, innerSpan(range, root)].filter(Boolean);
   if (covers.length === 0) return null;
   const start = Math.min(...covers.map((c) => c.lo));
   const end = Math.max(...covers.map((c) => c.hi)) - 1;

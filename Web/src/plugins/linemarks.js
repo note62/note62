@@ -80,8 +80,9 @@ function codeSpanRule(original) {
     for (let i = inner.indexOf("\n"); i !== -1; i = inner.indexOf("\n", i + 1)) {
       const at = i + 1 - trimmed;
       const rel = linesBefore(breaks, start + ticks + i + 1);
-      // a break at an end of the text is not inside it: the rule at the next token marks that line
-      if (at > 0 && at < token.content.length && newLine(state, rel)) token.meta.breaks.push({ at, rel });
+      // a break before the first character is inside the span (its first space is dropped): the mark goes before that
+      // character. A break at the end of the text is not inside it: the rule at the next token marks that line
+      if (at >= 0 && at < token.content.length && newLine(state, rel)) token.meta.breaks.push({ at, rel });
     }
     return done;
   };

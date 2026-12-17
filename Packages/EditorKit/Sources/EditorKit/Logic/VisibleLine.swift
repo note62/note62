@@ -326,13 +326,10 @@ struct VisibleLine {
             case 0x5C:
                 index += 1
             case 0x60:
-                // a code span: from its backticks to the same number of them; without a closing one it is text
-                var ticks = 0
-                while index + ticks < end, source.character(at: index + ticks) == 0x60 { ticks += 1 }
-                let close = source.range(
-                    of: String(repeating: "`", count: ticks),
-                    range: NSRange(location: index + ticks, length: end - index - ticks))
-                index = close.location == NSNotFound ? index + ticks - 1 : NSMaxRange(close) - 1
+                // a code span: from its backticks to the next run of exactly as many; without one it is text
+                let ticks = backtickRun(at: index, upTo: end, in: source)
+                index =
+                    codeSpanEnd(from: index, ticks: ticks, upTo: end, in: source).map { $0 - 1 } ?? index + ticks - 1
             case 0x5B:
                 depth += 1
             case 0x5D:
@@ -342,6 +339,29 @@ struct VisibleLine {
                 break
             }
             index += 1
+        }
+        return nil
+    }
+
+    /// The number of backticks in the run that starts at `index`.
+    private static func backtickRun(at index: Int, upTo end: Int, in source: NSString) -> Int {
+        var count = 0
+        while index + count < end, source.character(at: index + count) == 0x60 { count += 1 }
+        return count
+    }
+
+    /// The end (exclusive) of the code span opened by the `ticks` backticks at `index`: the next run of exactly as many (a
+    /// longer or a shorter run is not its end, as `CodeSpans` of MarkdownKit and `Web/src/code-spans.js` have it).
+    private static func codeSpanEnd(from index: Int, ticks: Int, upTo end: Int, in source: NSString) -> Int? {
+        var at = index + ticks
+        while at < end {
+            if source.character(at: at) == 0x60 {
+                let run = backtickRun(at: at, upTo: end, in: source)
+                if run == ticks { return at + run }
+                at += run
+            } else {
+                at += 1
+            }
         }
         return nil
     }

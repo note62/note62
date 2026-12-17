@@ -180,6 +180,16 @@
       "words": { "0": ["open", "end"], "1": ["a", "b", "2026", "12", "12", "c"], "2": ["2026", "12", "11", "x"], "3": ["plain", "2026", "12", "11", "every", "week"] }
     },
     {
+      "name": "a comment closes at a `%%` after a backtick that has no pair of its own length",
+      "doc": "before %% ` secret %% `` after\n",
+      "words": { "0": ["before", "after"] }
+    },
+    {
+      "name": "a code span that starts with a line break",
+      "doc": "before `\nhello ` after\nlast\n",
+      "words": { "0": ["before"], "1": ["hello", "after"], "2": ["last"] }
+    },
+    {
       "name": "frontmatter",
       "doc": "---\ntitle: x\n---\n\nbody\n",
       "words": { "0": [], "1": [], "2": [], "4": ["body"] }

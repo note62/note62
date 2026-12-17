@@ -1,3 +1,5 @@
+import { backtickRun, codeSpanEnd } from "../code-spans.js";
+
 // `%% hidden %%` comments (docs/02). Block form can span several lines and blank lines;
 // inline form lives inside one paragraph. An unclosed `%%` stays plain text.
 
@@ -11,12 +13,9 @@ function findClose(src, from, limit) {
     if (c === 0x5c) {
       i++; // the backslash takes the next character
     } else if (c === 0x60) {
-      let ticks = 1;
-      while (src.charCodeAt(i + ticks) === 0x60) ticks++;
-      const run = "`".repeat(ticks);
-      // a code span ends at a run of the same length; without one the backticks are text
-      const end = src.indexOf(run, i + ticks);
-      i = end === -1 || end >= limit ? i + ticks - 1 : end + ticks - 1;
+      // a code span ends at a run of exactly as many backticks; without one the backticks are text
+      const end = codeSpanEnd(src, i, limit);
+      i = end === -1 ? i + backtickRun(src, i) - 1 : end - 1;
     } else if (c === 0x25 && src.charCodeAt(i + 1) === 0x25) {
       return i;
     }

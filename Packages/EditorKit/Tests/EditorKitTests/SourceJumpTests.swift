@@ -285,6 +285,12 @@ import Testing
         #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 0, offset: 0, in: escapedBracket) == 16)
     }
 
+    @Test func aCodeSpanInANoteEndsAtARunOfExactlyItsLength() {
+        // the run of three is not the end of the span opened by two: the `]` before it closes the note
+        let note = "n ^[a ``x ]``` y] hello\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "y", occurrence: 0, offset: 0, in: note) == 15)
+    }
+
     @Test func theChipsOfATaskAreNotWordsButTheDatesOfOtherLinesAre() {
         let task = "- [ ] x @2026-12-11 !! hello\n" as NSString
         #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 0, offset: 0, in: task) == 23)

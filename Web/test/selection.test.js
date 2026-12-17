@@ -307,7 +307,8 @@ describe("selectionLines", () => {
     expect(order.indexOf(2)).toBeGreaterThan(order.indexOf(4));
     const intro = textOf(root, "intro");
     const note = textOf(root, "footnote words");
-    expect(selectionLines(select(intro, 0, note, 4), root)).toEqual({ start: 0, end: 2 });
+    // the paragraph on line 4 is drawn between the two: it is selected as well
+    expect(selectionLines(select(intro, 0, note, 4), root)).toEqual({ start: 0, end: 4 });
     const last = textOf(root, "last paragraph");
     expect(selectionLines(select(last, 0, note, 4), root)).toEqual({ start: 2, end: 4 });
   });

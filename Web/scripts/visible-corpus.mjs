@@ -136,6 +136,8 @@ function inlinePieces(r, defs) {
       () => `\\[${word()}](${word()}.md)`,
       () => `\\![${word()}](${word()}.png)`,
       () => `\\[[Page]]`,
+      // a comment and backticks of other lengths: a run that does not match opens no code span
+      () => `\`\`${word()} \`${word()}\` ${word()}\`\``,
       // `\\%% x %%` leaves a `%%` that opens nothing for the page and a comment that goes on for the editor (known)
       () => `\\%${word()}\\%`,
       () => `\\$${word()}\\$`,
@@ -271,8 +273,13 @@ function block(r, defs) {
     // a paragraph with a comment or code over lines, and a link over lines
     () => [`${word()} %% ${word()}`, `${word()} %% ${line()}`, word()],
     () => [`${word()} \`${word()}`, `${word()}\` ${word()}`, word()],
+    () => [`${word()} \``, `${word()} \` ${word()}`, word()],
+    () => [`${word()} \`${word()} `, `${word()}\` ${word()}`, word()],
     () => [`%% ${word()}`, `${word()} %% ${line()}`, word()],
     () => [`${word()} <!-- ${word()}`, `${word()} --> ${line()}`, word()],
+    // a comment and backticks of other lengths: a run that has no pair of its own length opens no code span. It stands in a
+    // paragraph of one line: a lone backtick pairs with one on a later line for the page and not for the editor
+    () => [`${word()} %% \` ${word()} %% \`\` ${word()}`],
     // headings
     () => [`${"#".repeat(r.int(1, 4))} ${line()}`],
     () => [text(), r.pick(["===", "---"])],
