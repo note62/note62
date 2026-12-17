@@ -574,6 +574,36 @@ import ThemeKit
         #expect(alone.base != RGBA(red: 0, green: 0, blue: 0))
     }
 
+    /// The report of ThemeKit and the palette of the app read one hierarchy of backgrounds: for every pair of the
+    /// report that lies in a part of the window, its background is the composed background the palette paints, in
+    /// every built-in theme and in themes with transparent backgrounds over a contrasting parent.
+    @Test(arguments: Appearance.allCases)
+    func theBackgroundOfEveryPairOfTheReportIsTheOneThePalettePaints(appearance: Appearance) throws {
+        let name = appearance.rawValue
+        let hostile = try Theme(
+            json: Data(
+                """
+                {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["\(name)"],
+                 "tokens": {"\(name)": {"background": "#FFFFFF",
+                   "tabBar": {"bg": "#000000"}, "tab": {"active": {"bg": "#00000000", "fg": "#FFFFFF"}},
+                   "sidebar": {"bg": "#00000080"}, "inspector": {"bg": "#00000040"},
+                   "tree": {"selection": {"bg": "#FFFFFF30"}}}}}
+                """.utf8))
+        for theme in Theme.builtIn + [hostile] where theme.supports(appearance) {
+            let tokens = try #require(theme.resolved(appearance))
+            let base = palette(theme, appearance)
+            for pair in ContrastPair.windowParts {
+                guard let windowArea = pair.area else { continue }
+                let painted = base.scoped(to: ThemePalette.Area(windowArea)).base
+                let expected =
+                    pair.background == windowArea.backgroundToken
+                    ? painted : tokens[pair.background].composited(over: painted)
+                #expect(
+                    tokens.effectiveBackground(of: pair) == expected, "\(theme.id) \(appearance) \(pair.foreground)")
+            }
+        }
+    }
+
     /// What the card of the external changes drew before: the text of the panel (white) on "removed" at 50 % over the
     /// panel. On the hostile theme it did not read: the test of the kinds above would fail for it.
     @Test func theHandMadeMixOfTheCardDidNotRead() throws {

@@ -7,9 +7,33 @@ extension ThemePalette.Area {
     /// What the part is physically drawn over: `nil` is the window (the frame), the active tab lies in the bar of the
     /// tabs. The background of a part is composed over its parent, recursively, never straight over the page.
     public var parent: ThemePalette.Area? {
+        guard let windowArea, let parent = windowArea.parent else { return nil }
+        return ThemePalette.Area(parent)
+    }
+
+    /// The part of the hierarchy of the window (ThemeKit, the one source of it), `nil` for a page.
+    public var windowArea: WindowArea? {
         switch self {
-        case .activeTab: .tabBar
-        case .rail, .sidebar, .tabBar, .noteBar, .inspector, .statusBar, .page: nil
+        case .rail: .rail
+        case .sidebar: .sidebar
+        case .tabBar: .tabBar
+        case .activeTab: .activeTab
+        case .noteBar: .noteBar
+        case .inspector: .inspector
+        case .statusBar: .statusBar
+        case .page: nil
+        }
+    }
+
+    init(_ area: WindowArea) {
+        switch area {
+        case .rail: self = .rail
+        case .sidebar: self = .sidebar
+        case .tabBar: self = .tabBar
+        case .activeTab: self = .activeTab
+        case .noteBar: self = .noteBar
+        case .inspector: self = .inspector
+        case .statusBar: self = .statusBar
         }
     }
 }
@@ -122,10 +146,8 @@ extension ThemePalette {
     /// another (the active tab in the bar of the tabs), the composed background of that one. Called on the palette
     /// of the frame.
     func parentBackground(of area: Area) -> RGBA {
-        if let parent = area.parent, let spec = spec(for: parent) {
-            return spec.background.composited(over: parentBackground(of: parent))
-        }
-        return resolved[.background].withAlpha(1)
+        guard let windowArea = area.windowArea else { return resolved[.background].withAlpha(1) }
+        return resolved.parentBackground(of: windowArea)
     }
 
     /// The foregrounds of a part, or `nil` when the theme sets neither its background nor its foreground. `frame` is

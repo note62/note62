@@ -191,15 +191,41 @@ func aThemeWithoutWindowTokensKeepsTheLookOfTheWindowBeforeThem(id: String, appe
             "tree": {"selection": {"bg": {"alpha": ["#FFFFFF", 0.3]}, "fg": "#FFFFFF"}}
             """##)
     let colors = try #require(result.resolved(.light))
-    let onSidebar = ContrastPair(.treeSelectionFG, on: .treeSelectionBG, over: .sidebarBG)
+    let onSidebar = ContrastPair(.treeSelectionFG, on: .treeSelectionBG, in: .sidebar)
     let onPage = ContrastPair(.treeSelectionFG, on: .treeSelectionBG)
     #expect(colors.contrast(of: onSidebar).ratio > 4.5)
     #expect(colors.contrast(of: onPage).ratio < 1.5)
-    #expect(ContrastPair.windowParts.contains { $0.foreground == .treeSelectionFG && $0.base == .sidebarBG })
-    // A translucent base (the panel on the right) lies on the background itself.
-    #expect(
-        ContrastPair.windowParts.contains { $0.foreground == .inspectorTabIconActive && $0.base == .inspectorBG })
-    #expect(ContrastPair.windowParts.contains { $0.foreground == .railIconActive && $0.base == .railBG })
+    func area(of foreground: ColorToken) -> WindowArea? {
+        ContrastPair.windowParts.first { $0.foreground == foreground }?.area
+    }
+    #expect(area(of: .treeSelectionFG) == .sidebar)
+    #expect(area(of: .inspectorTabIconActive) == .inspector)
+    #expect(area(of: .railIconActive) == .rail)
+}
+
+/// The active tab is drawn in the bar of the tabs, not on the page: a transparent tab with black text on a black bar
+/// is 1 : 1 (over the white page it would have been reported as 21 : 1).
+@Test func theActiveTabIsMeasuredOverTheBarOfTheTabs() throws {
+    let result = try theme(
+        light:
+            ##""background": "#FFFFFF", "tabBar": {"bg": "#000000"}, "tab": {"active": {"bg": "#00000000", "fg": "#000000"}}"##
+    )
+    let colors = try #require(result.resolved(.light))
+    let pair = try #require(ContrastPair.windowParts.first { $0.foreground == .tabActiveFG })
+    #expect(colors.effectiveBackground(of: pair) == RGBA(red: 0, green: 0, blue: 0))
+    #expect(colors.contrast(of: pair).ratio < 1.5)
+    #expect(!colors.contrastReport().filter { $0.pair.foreground == .tabActiveFG }.allSatisfy { $0.passes })
+}
+
+/// Every part declares its parent once: the active tab lies in the bar of the tabs, the rest on the window.
+@Test func theHierarchyOfThePartsIsDeclaredOnce() {
+    #expect(WindowArea.activeTab.parent == .tabBar)
+    for area in WindowArea.allCases where area != .activeTab { #expect(area.parent == nil, "\(area)") }
+    // Every pair of a part of the window names its part: nothing is measured over the page by default.
+    let pagePairs: Set<ColorToken> = [.agentUserFG, .diffAddedFG, .diffRemovedFG]
+    for pair in ContrastPair.windowParts where pair.area == nil {
+        #expect(pagePairs.contains(pair.foreground), "\(pair.foreground) has no part")
+    }
 }
 
 @Test func aLowContrastWindowPairIsReported() throws {
