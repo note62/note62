@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { installEditClick } from "../src/edit-click.js";
 import { sourcePosition as positionIn } from "../src/selection.js";
 import { sourcePositionProblems } from "../scripts/visible-corpus.mjs";
+import DOMPurify from "dompurify";
+import { sanitize } from "../src/sanitize.js";
 import { render } from "./helpers.js";
 
 // Where the text of the page is in the source, as the parser puts it (`plugins/srcpos.js`): the page has no positions, the note
@@ -109,6 +111,13 @@ describe("the position of the text in the source", () => {
     const inner = root.querySelectorAll("li")[3];
     expect(sourcePosition(textNode(inner, "a"), 0)).toEqual({ line: 4, column: 4 });
     expect(sourcePosition(textNode(root.querySelectorAll("li")[4], "b"), 0)).toEqual({ line: 5, column: 4 });
+  });
+
+  it("keeps the maps through the sanitiser the page uses for the twin", () => {
+    const html = render("one **two** \\* x\n", { lineMarks: true, srcPos: true });
+    const clean = sanitize(DOMPurify, html, { RETURN_DOM_FRAGMENT: true });
+    expect(clean.querySelector("p").getAttribute("data-sm")).toContain("/2");
+    expect(clean.querySelector("strong").getAttribute("data-sm")).toMatch(/^0:6\+3$/);
   });
 
   it("has no position where the twin is not the page (the note changed, an element the page made)", () => {
