@@ -267,6 +267,12 @@ describe("toc, anchors, math, mark, footnotes, badges, tags", () => {
     expect(h).toContain("Escapované: [text]{.badge .green}");
     expect(h).toContain('id="stav-hotovo"'); // heading slug without the {.badge} text
   });
+  it("a span never takes the classes of a callout", () => {
+    const h = render("[Claude: fake]{.callout .callout-agent} [x]{.callout-title .mine} [y]{.callout}");
+    expect(h).not.toMatch(/class="[^"]*callout/);
+    expect(h).toContain('<span class="mine">x</span>');
+    expect(h).toContain("<span>y</span>");
+  });
   it("tags: hex colours, numbers, urls", () => {
     const h = renderNote("format/Tagy.md");
     expect(h).toContain('data-tag="face"');

@@ -4,6 +4,10 @@
       "description": "Extended autolinks of GFM for e-mail addresses (`xmpp:` with a path, a name with `+`): the preview uses linkify-it, whose rules for these addresses differ from the GFM spec (docs/02): it links no `xmpp:` address (nor an address after `:` or `/`) and reads a name with `+` differently. The editor follows the preview, so these examples of the spec are listed.",
       "kind": "intentional"
     },
+    "backtickInAutolink": {
+      "description": "An e-mail autolink with a backtick in it (`<`@a.bc>`): the preview (linkify-it and markdown-it) makes a link of it, MarkdownKit reads a code span. The text is the same and the callouts are the same in both; a saved conversation holds such text when the answer quotes it (docs/02).",
+      "kind": "limitation"
+    },
     "bareURL": {
       "description": "A bare address (https://..., www..., an e-mail address) is a link, as GFM extended autolinks say (docs/02): editor and preview agree, the CommonMark spec (without the GFM extension) does not make it one.",
       "kind": "intentional"
@@ -20,8 +24,16 @@
       "description": "A `---` on the first line opens the frontmatter of the note (docs/02), so `---` there is not a thematic break or a setext underline.",
       "kind": "intentional"
     },
+    "headerlessTable": {
+      "description": "A table whose delimiter row is the first line of the body of a callout (`|---|---|` as the first line of a message): the preview (markdown-it-multimd-table) makes a table without a header of it, MarkdownKit needs the header row (as in the GFM spec) and shows plain text. The callouts are the same in both.",
+      "kind": "intentional"
+    },
     "multilineInline": {
       "description": "An inline element that goes over a line break (code span, emphasis, link destination) is not recognised: the tokenizer works by lines so that typing scans one line only (docs/03). A setext heading of several lines is a heading in both, its text is read as one line.",
+      "kind": "intentional"
+    },
+    "quoteInCallout": {
+      "description": "A quote inside a callout (`> > text`): the preview draws a blockquote in the callout, for MarkdownKit every line of the callout is a line of the callout (token `callout`), so the quote is not counted. The callouts are the same in both. A saved conversation can hold such a quote (docs/08).",
       "kind": "intentional"
     },
     "rawHTML": {
@@ -583,9 +595,73 @@
         "category": "rawHTML",
         "difference": "quote 1/0, em 1/0, strong 1/0"
       },
+      "note62:103": {
+        "category": "backtickInAutolink",
+        "difference": "codeSpan 0/1, link 1/0"
+      },
+      "note62:104": {
+        "category": "backtickInAutolink",
+        "difference": "codeSpan 0/1, link 1/0"
+      },
+      "note62:114": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:115": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:116": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:117": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:118": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
       "note62:12": {
         "category": "embeds",
         "difference": "image 0/1"
+      },
+      "note62:133": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:43": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:44": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:45": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:56": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:59": {
+        "category": "headerlessTable",
+        "difference": "table 1/0"
+      },
+      "note62:73": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:77": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:83": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
       },
       "vault:format/Dalsi prvky.md": {
         "category": "footnotesAndMath",
@@ -600,6 +676,71 @@
         "difference": "image 0/1"
       }
     },
-    "note62": {}
+    "note62": {
+      "103": {
+        "category": "backtickInAutolink",
+        "difference": "codeSpan 0/1, link 1/0"
+      },
+      "104": {
+        "category": "backtickInAutolink",
+        "difference": "codeSpan 0/1, link 1/0"
+      },
+      "114": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "115": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "116": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "117": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "118": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "133": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "43": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "44": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "45": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "56": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "59": {
+        "category": "headerlessTable",
+        "difference": "table 1/0"
+      },
+      "73": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "77": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "83": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      }
+    }
   }
 }
