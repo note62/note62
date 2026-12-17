@@ -29,9 +29,10 @@ public enum GitIgnoreRecommendation {
     /// The comment that opens the block the app adds.
     public static let header = "# Note62: local state, temporary files and keys (not versioned)"
 
-    /// The lines of `existing` that are not in the recommendation yet. A line counts as present when it is the same
-    /// pattern after trimming trailing spaces (leading ones count); a trailing `/` is not distinguished (`.trash` is `.trash/`), a leading `/`
-    /// anchors the pattern and makes it another one.
+    /// The lines of `existing` that are not in the recommendation yet. A line counts as present only when it is the
+    /// very same text (trailing spaces aside). Patterns are not interpreted: another spelling of the same rule
+    /// (`/x`, `x/`, an indented line) is another line, and the recommended one is added. The worst case is a
+    /// redundant line, never a missing rule.
     public static func missingLines(in existing: String) -> [String] {
         let present = Set(existing.split(whereSeparator: \.isNewline).map { canonical(String($0)) })
         return lines.filter { !present.contains(canonical($0)) }
@@ -54,12 +55,9 @@ public enum GitIgnoreRecommendation {
         return result + block.joined(separator: ending) + ending
     }
 
+    /// Git ignores trailing spaces only, so only those are cut (the line break is gone after the split).
     private static func canonical(_ line: String) -> String {
-        // Git strips trailing spaces only; leading ones belong to the pattern (`  .trash/` is another pattern).
-        var text = String(line.reversed().drop { $0 == " " }.reversed())
-        // A leading `/` anchors the pattern to this folder, so `/.n62tmp-*` is not `.n62tmp-*` and stays different.
-        if text.hasSuffix("/") { text.removeLast() }
-        return text
+        String(line.reversed().drop { $0 == " " }.reversed())
     }
 }
 

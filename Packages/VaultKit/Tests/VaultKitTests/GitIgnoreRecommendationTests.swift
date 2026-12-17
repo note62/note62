@@ -17,13 +17,14 @@ import Testing
 
     @Test func anExistingFileKeepsEverythingAndOnlyGetsTheMissingLines() throws {
         try withVault { vault, folder in
-            let mine = "# mine\nbuild/\n.trash\n.DS_Store  \n  .note62/lock-keys/\n/.n62tmp-*\n*.log"
+            let mine = "# mine\nbuild/\n.trash\n.n62tmp-*/\n.DS_Store  \n  .note62/lock-keys/\n/.n62tmp-*\n*.log"
             try folder.write(".gitignore", mine)
             guard case .incomplete(let missing) = vault.gitIgnoreState() else {
                 Issue.record("expected an incomplete file")
                 return
             }
-            #expect(!missing.contains(".trash/"))
+            // Another spelling is another line: nothing is interpreted, so the recommended line is added.
+            #expect(missing.contains(".trash/"))
             #expect(!missing.contains(".DS_Store"))
             #expect(missing.contains(".n62tmp-*"))
             #expect(missing.contains(".note62/lock-keys/"))  // indented: another pattern for Git
