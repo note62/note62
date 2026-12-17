@@ -69,6 +69,7 @@ struct GeneralSettingsView: View {
     @State private var language = AppLanguage.stored
     @AppStorage(DefaultViewMode.storageKey) private var defaultMode = DefaultViewMode.lastUsed
     @AppStorage(StartupBehavior.storageKey) private var startup = StartupBehavior.restore
+    @AppStorage(CaptureDesk.iconEnabledKey) private var menuBarIcon = CaptureDesk.iconEnabledByDefault
     /// The language the running app started with, to tell whether the choice differs from it.
     @State private var running = Bundle.main.preferredLocalizations.first ?? "en"
 
@@ -112,6 +113,17 @@ struct GeneralSettingsView: View {
             } footer: {
                 Text("Reopening brings back the vault you used last with its tabs. An empty window shows your vaults.")
                     .foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Show Icon in the Menu Bar", isOn: $menuBarIcon)
+            } footer: {
+                Text(
+                    """
+                    The icon opens a small window for quick notes (Capture.md in the Inbox). While it is on, Note62 \
+                    keeps running after the last window is closed.
+                    """
+                )
+                .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

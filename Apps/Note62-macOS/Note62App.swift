@@ -33,7 +33,10 @@ struct Note62App: App {
                 .environment(activeSync)
                 .environment(taskNotifications)
                 .environment(agentSettings)
-                .task { DockIconController.shared.start(model: appearance) }
+                .task {
+                    DockIconController.shared.start(model: appearance)
+                    MenuBarController.shared.start(appearance: appearance)
+                }
         }
         .defaultSize(width: 1100, height: 700)
         .commands {
