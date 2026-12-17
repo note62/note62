@@ -1,0 +1,69 @@
+import Foundation
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+@MainActor @Suite struct CaptureDeskModelTests {
+    private func readyNote(_ model: CaptureDeskModel) -> OpenNote? {
+        if case .ready(let note) = model.state { return note }
+        return nil
+    }
+
+    @Test func loadShowsTheNoteWithoutWritingAnything() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        await model.load(from: session)
+        #expect(readyNote(model)?.path == "Inbox/Capture.md")
+        #expect(!folder.exists("Inbox"))
+    }
+
+    @Test func aLoadThatFinishesAfterANewerOneIsDropped() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox/Capture.md", "old\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        // Two loads at once (close and reopen while the first read is slow): the second one wins and the first
+        // does not replace its editor.
+        async let first: Void = model.load(from: session)
+        async let second: Void = model.load(from: session)
+        _ = await (first, second)
+        let shown = try #require(readyNote(model))
+        #expect(shown.editor.applyTextChange(to: "old\ntyped\n"))
+        await model.load(from: session)
+        // Reopened: the typed text was written on close, not dropped by a stale load.
+        #expect(
+            try String(contentsOf: folder.url.appendingPathComponent("Inbox/Capture.md"), encoding: .utf8)
+                == "old\ntyped\n")
+    }
+
+    @Test func aNoteThatCouldNotBeWrittenIsKeptPerVault() async throws {
+        let folderA = try TempFolder()
+        try folderA.write("Inbox/Capture.md", "a\n")
+        let folderB = try TempFolder()
+        try folderB.write("Inbox/Capture.md", "b\n")
+        let a = try await makeSession(folderA)
+        let b = try await makeSession(folderB)
+        defer {
+            a.stop()
+            b.stop()
+        }
+        let model = CaptureDeskModel()
+        await model.load(from: a)
+        let note = try #require(readyNote(model))
+        #expect(note.editor.applyTextChange(to: "a\nunsaved\n"))
+        // The folder cannot be written: closing fails and the model keeps the note.
+        let inbox = folderA.url.appendingPathComponent("Inbox").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: inbox)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: inbox) }
+        await model.load(from: b)
+        // Another vault does not show it, and does not throw it away.
+        #expect(readyNote(model)?.text == "b\n")
+        await model.load(from: a)
+        #expect(readyNote(model) === note)
+        #expect(readyNote(model)?.text == "a\nunsaved\n")
+    }
+}

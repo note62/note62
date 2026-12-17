@@ -4,107 +4,6 @@ import SwiftUI
 import ThemeKit
 import VaultKit
 
-/// What the desk under the icon in the menu bar shows (docs/09, "Ikona v menubaru"): the editor of `Capture.md`, or
-/// the field of a task. The rules (target, counts, locked notes) are in `CaptureDesk`; this only holds the state.
-@MainActor @Observable
-final class CaptureDeskModel {
-    enum Mode: Equatable {
-        case note
-        case task
-    }
-
-    enum State {
-        case loading
-        case ready(OpenNote)
-        case noVault
-        case locked
-        case failed(String)
-    }
-
-    private(set) var state = State.loading
-    var mode = Mode.note
-    /// When the note was last written by the desk (shown relatively in the status line).
-    var savedAt: Date?
-    private var session: VaultSession?
-    /// The note whose last write failed when the desk closed.
-    private var unsaved: OpenNote?
-    /// The vault `unsaved` belongs to: the same path in another vault is another note.
-    private var unsavedVault: UUID?
-
-    /// Opens the note of `session`. A repeated call replaces the editor (after the vault was changed).
-    func load(from session: VaultSession?) async {
-        close()
-        guard let session else {
-            state = .noVault
-            return
-        }
-        self.session = session
-        state = .loading
-        do {
-            let note: OpenNote
-            // A text that could not be written when the desk closed is kept and shown again, never dropped.
-            if let kept = unsaved, unsavedVault == session.vault.id, kept.path == session.captureDeskPath {
-                kept.flushNow()
-                if kept.isDirty {
-                    note = kept
-                } else {
-                    unsaved = nil
-                    note = try await session.openCaptureDeskNote()
-                }
-            } else {
-                unsaved = nil
-                note = try await session.openCaptureDeskNote()
-            }
-            state = .ready(note)
-            // The cursor goes to the end of the text (after a final line break: on the empty line), and the editor
-            // gets the keyboard.
-            let lines = note.text.split(separator: "\n", omittingEmptySubsequences: false)
-            let last = max(lines.count - 1, 0)
-            note.editor.place(
-                line: last, word: nil, source: (line: last, column: lines.last?.utf16.count ?? 0))
-        } catch QuickCaptureError.locked {
-            state = .locked
-        } catch QuickCaptureError.failed(let message) where !message.isEmpty {
-            state = .failed(message)
-        } catch {
-            state = .failed(String(localized: "The note could not be read."))
-        }
-    }
-
-    /// Writes what is typed and lets the editor go (the popover closes, the vault changes).
-    func close() {
-        // `close()` is `false` when the text could not be written: the model keeps the note for the next opening.
-        if case .ready(let note) = state, !note.close() {
-            unsaved = note
-            unsavedVault = session?.vault.id
-        }
-        state = .loading
-    }
-
-    /// The app quits: what is typed is written now, on this thread (the popover does not close first).
-    func flushForQuit() {
-        if case .ready(let note) = state { note.flushNow() }
-        unsaved?.flushNow()
-    }
-
-    /// Adds a task to today's note; returns the message of a failure, `nil` when it was written.
-    func addTask(_ text: String) async -> String? {
-        guard let session else { return String(localized: "The task could not be written to the vault.") }
-        do {
-            try await session.captureTaskToToday(text)
-            return nil
-        } catch QuickCaptureError.empty {
-            return ""
-        } catch QuickCaptureError.locked {
-            return String(localized: "The note is protected, so nothing is written to it from here.")
-        } catch QuickCaptureError.failed(let message) where !message.isEmpty {
-            return message
-        } catch {
-            return String(localized: "The task could not be written to the vault.")
-        }
-    }
-}
-
 /// The window under the icon: the status line has the counts and the time of the last save; the colors, the text and
 /// the highlighting come from the theme like in the main editor.
 struct CaptureDeskView: View {
@@ -182,7 +81,7 @@ struct CaptureDeskView: View {
             case .locked:
                 message(String(localized: "The note is protected, so nothing is written to it from here."))
             case .failed(let text):
-                message(text)
+                message(text.isEmpty ? String(localized: "The note could not be read.") : text)
             }
         }
     }
@@ -276,8 +175,13 @@ private struct TaskField: View {
             let left = QuickCapture.draft(after: sent, current: text)
             text = left.text
             if left.close { close() }
-        } else if let result, !result.isEmpty {
-            failure = result
+        } else if let result {
+            switch result {
+            case .empty: break  // Nothing typed: nothing written, the field stays.
+            case .locked: failure = String(localized: "The note is protected, so nothing is written to it from here.")
+            case .failed(let message) where !message.isEmpty: failure = message
+            case .failed: failure = String(localized: "The task could not be written to the vault.")
+            }
         }
     }
 }
