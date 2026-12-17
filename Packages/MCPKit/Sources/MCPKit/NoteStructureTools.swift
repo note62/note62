@@ -379,8 +379,7 @@ private func quotedKey(_ line: Substring, quote: Character) -> (key: String, res
 /// tokens instead of searching the text: a `*` or `&` inside a quoted string, a comment, a block scalar or a plain
 /// word (`a*b`) is not one. A node starts at the beginning of a value, after a sequence dash or a mapping key, and
 /// after `[`, `{`, `,` or `:` in a flow collection.
-// swiftlint:disable:next cyclomatic_complexity
-func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {
+func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {  // swiftlint:disable:this cyclomatic_complexity
     func isNameStart(_ character: Character?) -> Bool {
         guard let character else { return false }
         return character.isLetter || character.isNumber || character == "_" || character == "-"
