@@ -710,8 +710,7 @@ import ThemeKit
     }
 
     /// A view that draws the tile of a state (`chrome.hover`, `chrome.accentSoft` as a selection) takes the foregrounds
-    /// from the palette of the state (`inState`), not from the base palette: the tile and its foregrounds are chosen
-    /// together. Windows with their own palette and the fields of the page are not rows of a part.
+    /// from the palette of the state (`inState`) and puts it in the environment (`stateChrome`), not a local copy. Windows with their own palette and the fields of the page are not rows of a part.
     @Test func everyViewThatDrawsAStateTileUsesThePaletteOfTheState() throws {
         let exempt: Set<String> = [
             "ConflictsWindow.swift", "PropertiesPanel.swift", "SettingsView.swift", "AgentSettingsView.swift",
@@ -724,7 +723,14 @@ import ThemeKit
         for file in files where !exempt.contains(file) {
             let text = try appSource(file)
             let drawsTile = text.contains("? chrome.hover") || text.contains("chrome.hover : .clear")
-            if drawsTile { #expect(text.contains(".inState("), "\(file) draws a state tile with the base foregrounds") }
+            if drawsTile {
+                #expect(text.contains(".inState("), "\(file) draws a state tile with the base foregrounds")
+                // The palette of the state goes to the whole subtree through the modifier of the environment.
+                #expect(
+                    text.contains(".stateChrome("), "\(file) does not put the palette of the state in the environment")
+            }
+            // No view shadows `chrome` locally: the helper properties and the child views would read another palette.
+            #expect(!text.contains("let chrome = chrome."), "\(file) shadows the palette of the environment")
         }
     }
 

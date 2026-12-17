@@ -42,14 +42,18 @@ struct SyncPill: View {
     @State private var hovering = false
     @Environment(\.openWindow) private var openWindow
     @Environment(ActiveSync.self) private var active
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var baseChrome
+
+    /// The palette of the state of the row (docs/14): every foreground it draws holds on the tile of the state.
+    private var chrome: ChromePalette { baseChrome.inState(hovering: hovering) }
     @Environment(\.colorScheme) private var colorScheme
 
     private var service: SyncService? { session.sync }
     private var indicator: SyncIndicator { service?.indicator ?? .off }
 
-    var body: some View {
-        let chrome = chrome.inState(hovering: hovering)
+    var body: some View { content.stateChrome(chrome) }
+
+    private var content: some View {
         Button {
             showsPopover.toggle()
         } label: {

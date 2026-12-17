@@ -8,7 +8,10 @@ import TasksKit
 struct TaskRowView: View {
     let row: TaskViewRow
     let model: TaskViewModel
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var baseChrome
+
+    /// The palette of the state of the row (docs/14): every foreground it draws holds on the tile of the state.
+    private var chrome: ChromePalette { baseChrome.inState(hovering: hovering) }
     @State private var hovering = false
     @State private var editing = false
     @State private var draft = ""
@@ -20,8 +23,9 @@ struct TaskRowView: View {
     /// Muted like a closed task, but not struck through: the task is not finished, it is only put aside.
     private var isMuted: Bool { isClosed || task.state == .postponed }
 
-    var body: some View {
-        let chrome = chrome.inState(hovering: hovering)
+    var body: some View { content.stateChrome(chrome) }
+
+    private var content: some View {
         // One line per task: the marker, the text (it gives way first), the date, tags and repeat, and the note at
         // the right end. The note link is never hidden: when the row is narrow the text gives way, then the folder
         // of the link; the name of the note stays.

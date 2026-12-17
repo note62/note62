@@ -171,7 +171,10 @@ struct StatusItemButton<Label: View>: View {
     let help: Text
     let action: () -> Void
     @ViewBuilder let label: () -> Label
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var baseChrome
+
+    /// The palette of the state of the row (docs/14): every foreground it draws holds on the tile of the state.
+    private var chrome: ChromePalette { baseChrome.inState(hovering: hovering && isEnabled) }
     @Environment(\.isEnabled) private var isEnabled
     @State private var hovering = false
 
@@ -186,8 +189,9 @@ struct StatusItemButton<Label: View>: View {
         self.label = label
     }
 
-    var body: some View {
-        let chrome = chrome.inState(hovering: hovering && isEnabled)
+    var body: some View { content.stateChrome(chrome) }
+
+    private var content: some View {
         Button(action: action) {
             label()
                 .foregroundStyle(hovering && isEnabled ? chrome.text : chrome.parts.statusBarIcon)

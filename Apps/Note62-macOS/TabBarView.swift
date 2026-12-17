@@ -131,7 +131,8 @@ private struct TabItemView: View {
     /// The active tab is one sheet with the content under it, so it has the colors of the page (the note surface);
     /// the other tabs stay in the colors of the frame.
     private var chrome: ChromePalette {
-        isActive ? palettes.palette(for: .activeTab(session.columnContent)) : frame
+        let part = isActive ? palettes.palette(for: .activeTab(session.columnContent)) : frame
+        return part.inState(hovering: hovering && !isActive)
     }
 
     /// The title and the icon of a tab that shows a view: a view of tasks has its localized name, a saved view its own.
@@ -167,8 +168,9 @@ private struct TabItemView: View {
     /// Every tab is as wide as the others; a long title is cut at the end.
     static let width: CGFloat = 148
 
-    var body: some View {
-        let chrome = chrome.inState(hovering: hovering && !isActive)
+    var body: some View { content.stateChrome(chrome) }
+
+    private var content: some View {
         HStack(spacing: 6) {
             if let viewSymbol {
                 AppIconView(viewSymbol, size: 12).accessibilityHidden(true)

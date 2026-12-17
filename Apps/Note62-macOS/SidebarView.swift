@@ -446,7 +446,10 @@ struct SidebarRow: View {
     var hasLocalTasks = false
     let choose: () -> Void
     let toggle: () -> Void
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var baseChrome
+
+    /// The palette of the state of the row (docs/14): every foreground it draws holds on the tile of the state.
+    private var chrome: ChromePalette { baseChrome.inState(selected: isSelected, hovering: hovering) }
     @State private var hovering = false
 
     /// The color of the dimmed row when the theme sets one (`tree.dimFolder`).
@@ -470,8 +473,9 @@ struct SidebarRow: View {
         }
     }
 
-    var body: some View {
-        let chrome = chrome.inState(selected: isSelected, hovering: hovering)
+    var body: some View { content.stateChrome(chrome) }
+
+    private var content: some View {
         HStack(spacing: 4) {
             if row.item.isFolder {
                 Button(action: toggle) {

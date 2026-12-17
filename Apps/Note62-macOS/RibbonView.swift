@@ -136,11 +136,15 @@ private struct RibbonButton: View {
     let help: LocalizedStringKey
     var isSelected = false
     let action: () -> Void
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var baseChrome
+
+    /// The palette of the state of the row (docs/14): every foreground it draws holds on the tile of the state.
+    private var chrome: ChromePalette { baseChrome.inState(selected: isSelected, hovering: hovering) }
     @State private var hovering = false
 
-    var body: some View {
-        let chrome = chrome.inState(selected: isSelected, hovering: hovering)
+    var body: some View { content.stateChrome(chrome) }
+
+    private var content: some View {
         Button(action: action) {
             AppIconView(symbol, size: 16.5)
                 .foregroundStyle(isSelected ? chrome.accentText : (hovering ? chrome.text : chrome.muted))
@@ -179,12 +183,16 @@ struct HeaderIconButton: View {
 /// plus (`AppIcon.add`), so it stands out from the other icons without a frame of its own.
 struct HeaderIcon: View {
     let symbol: AppIcon
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var baseChrome
+
+    /// The palette of the state of the row (docs/14): every foreground it draws holds on the tile of the state.
+    private var chrome: ChromePalette { baseChrome.inState(hovering: hovering && isEnabled) }
     @Environment(\.isEnabled) private var isEnabled
     @State private var hovering = false
 
-    var body: some View {
-        let chrome = chrome.inState(hovering: hovering && isEnabled)
+    var body: some View { content.stateChrome(chrome) }
+
+    private var content: some View {
         AppIconView(symbol, size: 15)
             .foregroundStyle(chrome.muted.opacity(isEnabled ? 1 : 0.4))
             .frame(width: 20, height: 20)
