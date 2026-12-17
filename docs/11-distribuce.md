@@ -149,7 +149,7 @@ Rozhodnuto (F7-7b): přímá verze se pro interní zkušební provoz distribuuje
 1. Merge změn do `main`, `git checkout main && git pull`.
 2. Označ commit tagem `vMAJOR.MINOR.PATCH`, např. `git tag v0.1.0` (zatím nepushuj). **Verze** (`CFBundleShortVersionString`) je z tagu, **číslo buildu** (`CFBundleVersion`) je počet commitů (`git rev-list --count HEAD`), takže roste s každým commitem a Sparkle podle něj pozná novější vydání. Skript odmítne vydání z commitu za tagem, ze stromu s jakoukoli změnou (včetně nesledovaných souborů) a z mělkého klonu (číslo buildu by bylo chybné).
 3. `make release-direct`. Skript postupně:
-   1. vygeneruje projekt (`xcodegen`) a sestaví Release přímé verze bez podpisu Xcode (`.build/release/derived`),
+   1. vygeneruje projekt (`xcodegen`) a sestaví Release přímé verze bez podpisu Xcode (`.build/release/derived`) a ověří, že aplikace má ikonu se světlou i tmavou variantou (`scripts/check-app-icon.sh`, viz [09](09-gui.md)),
    2. podepíše Developer ID s Hardened Runtime **zevnitř ven** podle dokumentace Sparkle: XPC služby (pokud existují), `Autoupdate`, `Updater.app`, `Sparkle.framework`, nakonec aplikaci s entitlements (bez `--deep`) a ověří `codesign --verify --deep --strict`,
    3. notarizuje a „staplne“ aplikaci (`notarytool submit --wait`, `stapler staple`),
    4. vyrobí `Note62-<verze>.dmg` (s odkazem na `/Applications`), podepíše ho, notarizuje a „staplne“,
