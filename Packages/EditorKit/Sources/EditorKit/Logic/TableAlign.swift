@@ -23,13 +23,6 @@ public enum TableAlign {
         return align(table, lines: lines, text: text, selection: selection)
     }
 
-    /// The width of `string` in the columns of a monospaced font: wide characters (CJK, emoji) take two, marks
-    /// that combine with the previous character take none, everything else one. A character is a whole grapheme
-    /// cluster, so `é` written with a combining accent is one column and a family emoji is two.
-    public static func displayWidth(_ string: String) -> Int {
-        string.reduce(0) { $0 + width(of: $1) }
-    }
-
     // MARK: Lines
 
     private struct Line {
@@ -39,6 +32,13 @@ public enum TableAlign {
         var inFence = false
         var isCandidate = false
         var continuesRow = false
+
+        /// The line is not Markdown of a table (a block of math found out after the line was scanned).
+        mutating func exclude() {
+            inFence = true
+            isCandidate = false
+            continuesRow = false
+        }
     }
 
     private static let space: unichar = 0x20
@@ -51,6 +51,8 @@ public enum TableAlign {
         var start = 0
         var fence: (marker: unichar, count: Int)?
         var inFrontmatter = false
+        var mathStart: Int?
+        var mathBlocks: [ClosedRange<Int>] = []
         let length = text.length
         while start <= length {
             var end = start
@@ -69,9 +71,21 @@ public enum TableAlign {
             } else if let open = fence {
                 line.inFence = true
                 if closesFence(text, range, open) { fence = nil }
+            } else if let opening = mathStart {
+                if hasDisplayMath(text, range, from: range.location) {
+                    mathBlocks.append(opening...lines.count)
+                    mathStart = nil
+                }
             } else if let opened = opensFence(text, range) {
                 line.inFence = true
                 fence = opened
+            } else if let at = displayMathStart(text, range) {
+                // A `$$` block counts only when it is closed, so a stray `$$` does not hide the rest of the note.
+                if hasDisplayMath(text, range, from: at + 2) {
+                    mathBlocks.append(lines.count...lines.count)
+                } else {
+                    mathStart = lines.count
+                }
             }
             line.isCandidate = !line.inFence && isCandidateLine(text, range)
             line.continuesRow = line.isCandidate && continuesRow(text, range)
@@ -83,7 +97,27 @@ public enum TableAlign {
             }
             start = next
         }
+        for block in mathBlocks {
+            for index in block { lines[index].exclude() }
+        }
         return lines
+    }
+
+    /// The offset of the `$$` that opens a display math block (at most three spaces before it).
+    private static func displayMathStart(_ text: NSString, _ range: NSRange) -> Int? {
+        let lead = indent(text, range)
+        let at = range.location + lead
+        guard lead <= 3, at + 2 <= range.location + range.length, text.character(at: at) == 0x24,
+            text.character(at: at + 1) == 0x24
+        else { return nil }
+        return at
+    }
+
+    /// Whether `$$` is in the line at or after `from`.
+    private static func hasDisplayMath(_ text: NSString, _ range: NSRange, from: Int) -> Bool {
+        let end = range.location + range.length
+        guard from + 2 <= end else { return false }
+        return text.range(of: "$$", range: NSRange(location: from, length: end - from)).location != NSNotFound
     }
 
     /// `---` (opening), or `---` / `...` (closing), with only spaces after it; a BOM before the first one is allowed.
@@ -142,7 +176,8 @@ public enum TableAlign {
         guard lead < range.length else { return false }
         let first = text.character(at: range.location + lead)
         guard lead <= 3, first != 0x3E, first != tab else { return false }
-        guard !startsBlock(text, range, at: range.location + lead) else { return false }
+        guard !startsBlock(text, range, at: range.location + lead), !isCaption(text, range, at: range.location + lead)
+        else { return false }
         return !pipes(in: text, range, from: range.location + lead).isEmpty
     }
 
@@ -158,6 +193,24 @@ public enum TableAlign {
         while let digit = unit(i), (0x30...0x39).contains(digit) { i += 1 }
         if i > start, i - start <= 9, let mark = unit(i), mark == 0x2E || mark == 0x29 { return isGap(unit(i + 1)) }
         return false
+    }
+
+    /// The caption of a MultiMarkdown table: the whole line is `[text]`, optionally followed by `[id]`.
+    private static func isCaption(_ text: NSString, _ range: NSRange, at start: Int) -> Bool {
+        var end = range.location + range.length
+        while end > start, isBlank(text.character(at: end - 1)) { end -= 1 }
+        guard end - start >= 2, text.character(at: start) == 0x5B, text.character(at: end - 1) == 0x5D else {
+            return false
+        }
+        var i = start + 1
+        while i < end, text.character(at: i) != 0x5D {
+            i += text.character(at: i) == backslash ? 2 : 1
+        }
+        guard i < end else { return false }
+        if i == end - 1 { return true }
+        // `[text][id]`: what follows the first `]` is one more bracket pair with no `]` inside
+        guard text.character(at: i + 1) == 0x5B else { return false }
+        return !(i + 2..<end - 1).contains { text.character(at: $0) == 0x5D }
     }
 
     /// Whether the row goes on in the next line: the last character is a backslash (a multiline table row).
@@ -424,30 +477,4 @@ public enum TableAlign {
         return widths
     }
 
-    // MARK: Width
-
-    private static func width(of character: Character) -> Int {
-        let scalars = character.unicodeScalars
-        guard let first = scalars.first else { return 0 }
-        if scalars.contains(where: { $0.value == 0xFE0F }) || first.properties.isEmojiPresentation { return 2 }
-        let value = first.value
-        if value == 0x09 { return 1 }
-        if value < 0x20 || (0x7F...0x9F).contains(value) { return 0 }
-        switch first.properties.generalCategory {
-        case .nonspacingMark, .enclosingMark, .format: return 0
-        default: break
-        }
-        return isWide(value) ? 2 : 1
-    }
-
-    private static func isWide(_ value: UInt32) -> Bool {
-        switch value {
-        case 0x1100...0x115F, 0x2E80...0x303E, 0x3041...0x33FF, 0x3400...0x4DBF, 0x4E00...0x9FFF,
-            0xA000...0xA4CF, 0xAC00...0xD7A3, 0xF900...0xFAFF, 0xFE30...0xFE6F, 0xFF00...0xFF60,
-            0xFFE0...0xFFE6, 0x1F300...0x1F64F, 0x1F900...0x1F9FF, 0x20000...0x3FFFD:
-            return true
-        default:
-            return false
-        }
-    }
 }

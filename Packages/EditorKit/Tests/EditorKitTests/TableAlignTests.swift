@@ -177,6 +177,26 @@ private func dashLengths(_ text: String) -> [Int] {
         #expect(align("text\n---\n| a | bb |\n| - | - |\n| c | d‸ |")?.hasSuffix("| c | d‸  |") == true)
     }
 
+    @Test func aCaptionIsNoRow() {
+        #expect(
+            align("| a | bb |\n| - | - |\n| c | d‸ |\n[Left | Right]")
+                == "| a | bb |\n| - | -  |\n| c | d‸  |\n[Left | Right]")
+        #expect(
+            align("[Left | Right][id]\n| a | bb |\n| - | - |\n| c | d‸ |")?.hasPrefix("[Left | Right][id]\n| a | bb |")
+                == true)
+        // a header that only starts with a bracket is a row
+        #expect(align("[a] | [b]\n- | -\n1 | 2‸") == nil)
+        #expect(align("[a] | [bbb]\n--|--\n1 | 2‸")?.hasPrefix("| [a] | [bbb] |") == true)
+    }
+
+    @Test func displayMathIsNoTable() {
+        #expect(align("$$\na | b\n--- | ---\nx | y‸\n$$") == nil)
+        #expect(align("$$\na | b\n--- | ---\nx | y‸\n$$\n| a | bb |\n| - | - |\n| c | d |") == nil)
+        #expect(align("$$ x $$\n| a | bb |\n| - | - |\n| c | d‸ |")?.hasSuffix("| c | d‸  |") == true)
+        // a `$$` that is never closed hides nothing
+        #expect(align("$$ stray\n| a | bb |\n| - | - |\n| c | d‸ |")?.hasSuffix("| c | d‸  |") == true)
+    }
+
     @Test func aMultilineRowIsLeftAlone() {
         #expect(align("| a | b |\n| - | - |\n| first | x |\\\n| second | y‸ |") == nil)
     }

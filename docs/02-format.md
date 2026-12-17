@@ -173,7 +173,7 @@ MultiMarkdown rozšíření nad GFM tabulkou:
   - `\|` buňku nedělí a svislítko uvnitř kódu (`` `a|b` ``, úsek mezi stejně dlouhými řadami zpětných apostrofů) taky ne, jako v náhledu; kód uvnitř buňky se tedy nikdy nerozdělí ani nedoplní mezerami. Zpětný apostrof bez dvojice je obyčejný znak.
   - Colspan (`||`) zůstane bez mezer a buňka před ním se doplní na šířku všech sloupců, které spojuje; je-li text delší, poslední z nich se rozšíří.
   - Řádek s chybějícími buňkami je nedoplňuje (prázdná buňka na konci by se stala colspanem), řádek s přebývajícími buňkami je zachová všechny.
-  - Tabulka v ohrazeném bloku kódu, ve frontmatteru, v citaci nebo odsazená o čtyři a víc mezer se nezarovnává; stejně tak už zarovnaná tabulka (příkaz nic nezmění). Tabulku ukončí nadpis nebo položka seznamu hned za posledním řádkem a zůstanou, jak jsou. Tabulka s víceřádkovým řádkem (řádek končící zpětným lomítkem) se nezarovnává vůbec.
+  - Tabulka v ohrazeném bloku kódu, ve frontmatteru, v citaci nebo odsazená o čtyři a víc mezer se nezarovnává; stejně tak už zarovnaná tabulka (příkaz nic nezmění). Tabulku ukončí nadpis nebo položka seznamu hned za posledním řádkem a zůstanou, jak jsou. Totéž platí pro titulek tabulky (`[Titulek]`, `[Titulek][id]`). Tabulka s víceřádkovým řádkem (řádek končící zpětným lomítkem) se nezarovnává vůbec. Řádky uvnitř uzavřeného bloku `$$` jsou matematika, ne tabulka.
 
 ## Další prvky
 
