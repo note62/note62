@@ -88,7 +88,10 @@ export function repeatText(token, labels) {
  * time (`data-time`, HH:MM) from that minute on, when `time` (the minute now, HH:MM) is known.
  */
 export function markOverdue(root, today, time = "", labels = null) {
-  if (labels) localizeChips(root, labels);
+  if (labels) {
+    localizeChips(root, labels);
+    localizeTables(root, labels);
+  }
   for (const el of root.querySelectorAll(".chip-date")) {
     // A chip without a date of its own (it is only text) is left as it is.
     if (!el.dataset.date) continue;
@@ -108,6 +111,90 @@ function localizeChips(root, labels) {
   for (const el of root.querySelectorAll(".chip-repeat[data-repeat]")) {
     const words = repeatText(el.dataset.repeat, labels);
     if (words !== null) el.textContent = words;
+  }
+}
+
+/** The number of decimals the text of a decimal number has (`1234.50` is 2). */
+function decimalsOf(text) {
+  const dot = String(text).indexOf(".");
+  return dot < 0 ? 0 : String(text).length - dot - 1;
+}
+
+/** The decimal text `-12.5` with the point moved by `by` places (`-2`: `-0.125`), without a trip through a double. */
+function shiftDecimal(text, by) {
+  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text);
+  if (!m) return text;
+  const digits = m[2] + (m[3] || "");
+  const point = m[2].length + by;
+  const padded = point < 1 ? "0".repeat(1 - point) + digits : digits;
+  const at = point < 1 ? 1 : point;
+  const whole = padded.slice(0, at) + (padded.length > at ? "." + padded.slice(at) : "");
+  return m[1] + whole;
+}
+
+function numberFormat(labels, options) {
+  try {
+    return new Intl.NumberFormat((labels && labels.locale) || undefined, options);
+  } catch {
+    return new Intl.NumberFormat(undefined, options);
+  }
+}
+
+/**
+ * A value of a typed table column (docs/22 "Typy a formáty") as the locale writes it. `value` is the machine form
+ * (`1234.5`, `15`, `2026-12-01`), `digits` the decimals asked for (`raw`: as written, undefined: as many as the file has),
+ * `currency` an ISO 4217 code.
+ */
+export function formatTableValue(type, value, { digits, currency, time } = {}, labels = null) {
+  if (type === "date") return time ? `${formatDay(value, labels)} ${formatTime(time, labels)}` : formatDay(value, labels);
+  const number = Number(value);
+  if (!Number.isFinite(number) || digits === "raw") return String(value);
+  const places = digits === undefined ? decimalsOf(value) : Number(digits);
+  const fixed = { minimumFractionDigits: places, maximumFractionDigits: places };
+  try {
+    // the value goes to Intl as the decimal text, not as a double: digits beyond 2^53 are written as they are (the page
+    // that does not know a string there rounds as before)
+    if (type === "number") return numberFormat(labels, fixed).format(value);
+    if (type === "percent") return numberFormat(labels, { style: "percent", ...fixed }).format(shiftDecimal(value, -2));
+    if (type === "money") {
+      // without digits the currency decides the decimals (ISO 4217)
+      const options = digits === undefined ? { style: "currency", currency } : { style: "currency", currency, ...fixed };
+      try {
+        return numberFormat(labels, options).format(value);
+      } catch {
+        return `${numberFormat(labels, fixed).format(value)} ${currency}`;
+      }
+    }
+  } catch {
+    // more decimals than Intl takes (it stops at 100): the text as it is written
+  }
+  return String(value);
+}
+
+function fillTemplate(template, values) {
+  return template.replace(/\{(\w+)\}/g, (all, key) => (own(values, key) !== undefined ? String(values[key]) : all));
+}
+
+/** Typed cells, the marks of unreadable values and the notices of the tables in the locale of the app. */
+function localizeTables(root, labels) {
+  // an incremental update hands over the top-level nodes: a notice can be one of them
+  const all = (selector) => (root.matches && root.matches(selector) ? [root] : []).concat([...root.querySelectorAll(selector)]);
+  for (const el of all("[data-n62-type]")) {
+    const d = el.dataset;
+    el.textContent = formatTableValue(d.n62Type, d.n62Value, { digits: d.n62Digits, currency: d.n62Currency, time: d.n62Time }, labels);
+  }
+  for (const el of all(".n62-unreadable[data-n62-bad]")) {
+    const text = own(labels, `table.unreadable.${el.dataset.n62Bad}`);
+    if (text !== undefined) el.title = text;
+  }
+  for (const el of all(".n62-table-notice[data-n62-notice]")) {
+    const d = el.dataset;
+    if (d.n62Notice === "extra") {
+      el.textContent = own(labels, "table.noticeExtra") ?? "The table has fewer columns than the lines of its directives.";
+    } else if (d.n62Notice === "limit") {
+      const template = own(labels, "table.noticeLimit") ?? "Only part of the table is shown. Rows: {rows}, columns: {cols}.";
+      el.textContent = fillTemplate(template, { rows: formatNumber(d.n62Rows, labels), cols: formatNumber(d.n62Cols, labels) });
+    }
   }
 }
 

@@ -218,6 +218,13 @@ public enum PreviewLabels {
         labels["tasksPlaceholder"] = string("tasks.placeholder")
         labels["tasksEmpty"] = string("tasks.empty")
         labels["tasksError"] = string("tasks.error")
+        // The values of typed table columns are written by the page; these are the marks and notices around them.
+        for name in [
+            "unreadable.number", "unreadable.money", "unreadable.percent", "unreadable.date", "noticeExtra",
+            "noticeLimit",
+        ] {
+            labels["table.\(name)"] = string("table.\(name)")
+        }
         // The number of rows left out is written in the page, so every plural form goes there (CLDR categories).
         let viewNames = ["placeholder", "empty", "error", "open", "undated"]
         for name in viewNames + ["more.one", "more.few", "more.many", "more.other"] {

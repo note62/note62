@@ -1,0 +1,277 @@
+// Types and formats of table columns (docs/22 "Typy a formáty", "Limit velikosti"): the lines of the `<!-- table`
+// comment right above the table say, per column, what the cells are (`number`, `money(CZK)`, `percent`, `date`,
+// `bool`). Nothing is inferred from the cells: a column without a type is text.
+//
+// This is the part that needs no locale. The cell keeps the text as it is written and gets `data-n62-*` attributes with
+// the value in machine form; `hydrate.js` writes it as the locale does (`1 234,50 Kč`). A value that cannot be read gets
+// the class `n62-unreadable` (the text stays as written). `bool` is drawn here (no text, no locale). The table shows at most
+// LIMIT_ROWS rows and LIMIT_COLS columns; the notices (too many lines of directives, rows left out) are empty paragraphs with
+// data attributes, the text is written by the page with the labels.
+
+import { items } from "./tablewidths.js";
+
+export const LIMIT_ROWS = 1000;
+export const LIMIT_COLS = 100;
+
+const DECIMAL = /^-?\d+(?:\.\d+)?$/;
+const TRUE_WORDS = new Set(["1", "t", "y", "yes", "true"]);
+
+/** The first valid type of a directive line as `{ type, digits, currency }`, or null. An invalid item is skipped. */
+export function lineType(line) {
+  for (const item of items(line)) {
+    const m = /^([a-z]+)(?:\(([^()]*)\))?$/i.exec(item);
+    if (!m) continue;
+    const name = m[1].toLowerCase();
+    const args = m[2] === undefined ? null : m[2].split(",").map((a) => a.trim());
+    const digits = (a) => (/^\d{1,2}$/.test(a) ? Number(a) : undefined);
+    if (name === "date" || name === "bool") {
+      if (!args) return { type: name };
+    } else if (name === "number") {
+      if (!args) return { type: "number" };
+      if (args.length === 1 && args[0].toLowerCase() === "raw") return { type: "number", raw: true };
+      if (args.length === 1 && digits(args[0]) !== undefined) return { type: "number", digits: digits(args[0]) };
+    } else if (name === "percent") {
+      if (!args) return { type: "percent" };
+      if (args.length === 1 && digits(args[0]) !== undefined) return { type: "percent", digits: digits(args[0]) };
+    } else if (name === "money" && args && args.length >= 1 && args.length <= 2 && /^[a-z]{3}$/i.test(args[0])) {
+      const currency = args[0].toUpperCase();
+      if (args.length === 1) return { type: "money", currency };
+      if (digits(args[1]) !== undefined) return { type: "money", currency, digits: digits(args[1]) };
+    }
+  }
+  return null;
+}
+
+/** A calendar date and an optional time `YYYY-MM-DD[ T]HH:MM`; a zone after the time is ignored. Null when it is not one. */
+function readDate(text) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?:Z|[+-]\d{2}(?::?\d{2})?)?)?$/.exec(text);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const day = new Date(Date.UTC(y, mo - 1, d));
+  if (mo < 1 || mo > 12 || day.getUTCFullYear() !== y || day.getUTCMonth() !== mo - 1 || day.getUTCDate() !== d) return null;
+  if (m[4] !== undefined && (Number(m[4]) > 23 || Number(m[5]) > 59)) return null;
+  return { date: `${m[1]}-${m[2]}-${m[3]}`, time: m[4] === undefined ? "" : `${m[4]}:${m[5]}` };
+}
+
+/**
+ * The machine form of a cell of a typed column: `{ value, time? }`, `{ empty: true }` (an empty cell is not an error)
+ * or `{ bad: true }`. `text` is the text of the cell, trimmed.
+ */
+export function readValue(spec, text) {
+  if (text === "") return { empty: true };
+  switch (spec.type) {
+    case "number":
+    case "money":
+      return DECIMAL.test(text) ? { value: text } : { bad: true };
+    case "percent": {
+      const m = /^(-?\d+(?:\.\d+)?)\s?%?$/.exec(text);
+      return m ? { value: m[1] } : { bad: true };
+    }
+    case "date": {
+      const d = readDate(text);
+      return d ? { value: d.date, time: d.time } : { bad: true };
+    }
+    default:
+      return { bad: true };
+  }
+}
+
+/** `bool`: yes for `1 t y yes true` (any case), everything else is no. */
+export function readBool(text) {
+  return TRUE_WORDS.has(text.trim().toLowerCase());
+}
+
+/** The text of an inline token if the cell holds nothing but text, else null (a link, emphasis or code is more than a value). */
+function plainText(inline) {
+  const children = inline.children || [];
+  let text = "";
+  for (const child of children) {
+    if (child.type !== "text") return null;
+    text += child.content;
+  }
+  return text.trim();
+}
+
+function applyCell(open, inline, spec) {
+  if (spec.type === "bool") {
+    // a glyph, not a drawn box: it is text, so the export to Word and copying keep it
+    const checked = readBool(plainTextOrAny(inline));
+    const html = `<span class="n62-bool" role="checkbox" aria-checked="${checked}">${checked ? "\u2611" : "\u2610"}</span>`;
+    const token = new inline.constructor("html_inline", "", 0);
+    token.content = html;
+    inline.children = [token];
+    open.attrJoin("class", "n62-bool-cell");
+    return;
+  }
+  const text = plainText(inline);
+  const read = text === null ? { bad: true } : readValue(spec, text);
+  if (read.empty) return;
+  if (read.bad) {
+    open.attrJoin("class", "n62-unreadable");
+    open.attrSet("data-n62-bad", spec.type);
+    return;
+  }
+  open.attrSet("data-n62-type", spec.type);
+  open.attrSet("data-n62-value", read.value);
+  if (read.time) open.attrSet("data-n62-time", read.time);
+  if (spec.raw) open.attrSet("data-n62-digits", "raw");
+  else if (spec.digits !== undefined) open.attrSet("data-n62-digits", String(spec.digits));
+  if (spec.currency) open.attrSet("data-n62-currency", spec.currency);
+}
+
+/** For `bool` a cell with more than a value is "no": the text of the cell as written. */
+function plainTextOrAny(inline) {
+  return (inline.children || []).map((c) => (c.type === "text" ? c.content : "\u0000")).join("");
+}
+
+/** The directive lines of the comment that is the HTML block token right before the table at `index`, or null. */
+function directiveBefore(tokens, index) {
+  const open = tokens[index];
+  const prev = tokens[index - 1];
+  if (!prev || prev.type !== "html_block" || !prev.map || !open.map || prev.map[1] !== open.map[0]) return null;
+  const lines = prev.content.trim().split("\n").map((l) => l.trim());
+  if (lines.length < 3 || !/^<!--\s+table(\s|$)/i.test(lines[0]) || lines[lines.length - 1] !== "-->") return null;
+  return lines.slice(1, -1);
+}
+
+function tableEnd(tokens, index) {
+  let depth = 0;
+  for (let i = index; i < tokens.length; i++) {
+    depth += tokens[i].nesting;
+    if (depth === 0) return i;
+  }
+  return tokens.length - 1;
+}
+
+/** Cuts the table to the limits; returns `{ rows, cols }` totals when something was left out, else null. */
+function limitTable(tokens, open, close) {
+  let rows = 0;
+  let cols = 0;
+  let inBody = false;
+  let col = 0;
+  const drop = new Set();
+  let skipRow = false;
+  const clip = [];
+  const busy = []; // per column: rows still to go of a cell above that spans down
+  for (let i = open; i <= close; i++) {
+    const t = tokens[i];
+    if (t.type === "tbody_open") inBody = true;
+    else if (t.type === "tbody_close") inBody = false;
+    else if (t.type === "tr_open") {
+      col = 0;
+      skipRow = false;
+      if (inBody) {
+        rows++;
+        if (rows > LIMIT_ROWS) {
+          skipRow = true;
+          drop.add(i);
+        }
+      }
+    } else if (t.type === "tr_close") {
+      cols = Math.max(cols, col);
+      if (skipRow) drop.add(i);
+      skipRow = false;
+      for (let c = 0; c < busy.length; c++) if (busy[c] > 0) busy[c]--; // a cell that spans down covers the column one row less
+    } else if (t.type === "th_open" || t.type === "td_open") {
+      while (busy[col] > 0) col++;
+      const span = Number(t.attrGet("colspan")) || 1;
+      const rowspan = Number(t.attrGet("rowspan")) || 1;
+      const hidden = skipRow || col >= LIMIT_COLS;
+      if (rowspan > 1) for (let c = col; c < col + span; c++) busy[c] = rowspan;
+      if (!hidden && col + span > LIMIT_COLS) clip.push([t, LIMIT_COLS - col]); // a merged cell that crosses the limit
+      col += span;
+      if (hidden) {
+        drop.add(i);
+        for (let j = i + 1; j <= close; j++) {
+          drop.add(j);
+          if (tokens[j].type === "th_close" || tokens[j].type === "td_close") break;
+        }
+      }
+    } else if (skipRow) drop.add(i);
+  }
+  if (rows <= LIMIT_ROWS && cols <= LIMIT_COLS) return null;
+  for (const [cell, span] of clip) {
+    if (span > 1) cell.attrSet("colspan", String(span));
+    else cell.attrs = (cell.attrs || []).filter(([name]) => name !== "colspan");
+  }
+  for (let i = close; i >= open; i--) if (drop.has(i)) tokens.splice(i, 1);
+  return { rows, cols };
+}
+
+/** Number of columns: the cells (with colspan) of the first row. */
+function firstRowColumns(tokens, from, to) {
+  let n = 0;
+  let started = false;
+  for (let i = from; i <= to; i++) {
+    const t = tokens[i];
+    if (t.type === "tr_open") {
+      if (started) break;
+      started = true;
+    } else if (t.type === "th_open" || t.type === "td_open") n += Number(t.attrGet("colspan")) || 1;
+  }
+  return n;
+}
+
+function typeTables(state) {
+  const tokens = state.tokens;
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type !== "table_open") continue;
+    const open = tokens[i];
+    const close = tableEnd(tokens, i);
+    const directive = directiveBefore(tokens, i);
+    const hasRowspan = tokens.slice(i, close).some((t) => t.type === "td_open" && t.attrGet("rowspan") !== null);
+    const columns = firstRowColumns(tokens, i, close);
+    if (directive) {
+      const specs = directive.map((line) => lineType(line));
+      if (columns && directive.length > columns) {
+        const comment = tokens[i - 1];
+        comment.meta = { ...(comment.meta || {}), n62Notice: "extra" };
+      }
+      if (!hasRowspan && specs.some((s) => s)) {
+        let inBody = false;
+        let col = 0;
+        for (let j = i; j < close; j++) {
+          const t = tokens[j];
+          if (t.type === "tbody_open") inBody = true;
+          else if (t.type === "tr_open") col = 0;
+          else if (t.type === "th_open" || t.type === "td_open") {
+            const spec = specs[col];
+            if (spec && columns && col < columns) {
+              if (t.type === "td_open" && inBody && tokens[j + 1] && tokens[j + 1].type === "inline") applyCell(t, tokens[j + 1], spec);
+              else if (spec.type === "number" || spec.type === "money" || spec.type === "percent") t.attrJoin("class", "n62-num");
+              if (t.type === "td_open" && (spec.type === "number" || spec.type === "money" || spec.type === "percent")) t.attrJoin("class", "n62-num");
+            }
+            col += Number(t.attrGet("colspan")) || 1;
+          }
+        }
+      }
+    }
+    const cut = limitTable(tokens, i, close);
+    if (cut) {
+      const end = tableEnd(tokens, i);
+      tokens[end].meta = { ...(tokens[end].meta || {}), n62Limit: cut };
+      const group = tokens.slice(i).find((t) => t.type === "table_colgroup");
+      if (group && group.meta.widths.length > LIMIT_COLS) {
+        const kept = group.meta.widths.slice(0, LIMIT_COLS);
+        const total = kept.reduce((a, b) => a + b, 0);
+        group.meta.widths = kept.map((w) => Math.round((w / total) * 1000) / 10);
+      }
+    }
+  }
+}
+
+export default function tableTypesPlugin(md) {
+  md.core.ruler.after("inline", "note62_table_types", typeTables);
+  const htmlBlock = md.renderer.rules.html_block || ((tokens, i) => tokens[i].content);
+  md.renderer.rules.html_block = (tokens, i, options, env, self) => {
+    const html = htmlBlock(tokens, i, options, env, self);
+    const notice = tokens[i].meta && tokens[i].meta.n62Notice;
+    return notice ? `${html}<p class="n62-table-notice" data-n62-notice="${notice}"></p>\n` : html;
+  };
+  const tableClose = md.renderer.rules.table_close || ((tokens, i, options, env, self) => self.renderToken(tokens, i, options));
+  md.renderer.rules.table_close = (tokens, i, options, env, self) => {
+    const html = tableClose(tokens, i, options, env, self);
+    const cut = tokens[i].meta && tokens[i].meta.n62Limit;
+    return cut ? `${html}<p class="n62-table-notice" data-n62-notice="limit" data-n62-rows="${cut.rows}" data-n62-cols="${cut.cols}"></p>\n` : html;
+  };
+}

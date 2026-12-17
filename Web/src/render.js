@@ -18,6 +18,7 @@ import calloutsPlugin from "./plugins/callouts.js";
 import tasksPlugin from "./plugins/tasks.js";
 import viewsPlugin from "./plugins/views.js";
 import tableWidthsPlugin from "./plugins/tablewidths.js";
+import tableTypesPlugin from "./plugins/tabletypes.js";
 import { badgePlugin, blockIdPlugin, dataLinePlugin, fencesPlugin, linksPlugin, tagsPlugin } from "./plugins/blocks.js";
 import { frontmatterSpan, own, slugify } from "./util.js";
 
@@ -64,6 +65,7 @@ function create({ nested, srcPos = false }) {
   md.use(interop(mark));
   md.use(interop(multimdTable), { multiline: true, rowspan: true, headerless: true, multibody: false });
   md.use(tableWidthsPlugin);
+  md.use(tableTypesPlugin);
   md.use(interop(bracketedSpans));
   md.use(interop(katexPlugin), { throwOnError: false, strict: "ignore" });
   // `$ a 7 $`: an opening dollar followed by whitespace is a price, not a formula (docs/02)
