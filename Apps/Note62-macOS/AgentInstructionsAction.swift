@@ -18,7 +18,7 @@ enum AgentInstructionsAction {
     /// The command of the palette: the action, then `AGENTS.md` opens in the window.
     static func paletteCommand(_ session: VaultSession) -> PaletteCommand {
         PaletteCommand(id: "createAgentInstructions", title: String(localized: "Create Agent Instructions")) {
-            run(vault: session.vault) { session.open($0) }
+            run(vault: session.vault) { path in Task { await session.openWritten(path) } }
         }
     }
 
@@ -29,7 +29,7 @@ enum AgentInstructionsAction {
         case .open(let path):
             session?.open(path)
         case .create:
-            run(vault: vault, open: session.map { session in { session.open($0) } })
+            run(vault: vault, open: session.map { session in { path in Task { await session.openWritten(path) } } })
         }
         NSApp.activate(ignoringOtherApps: true)
     }

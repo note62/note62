@@ -9,4 +9,11 @@ extension VaultSession {
     public var hasAgentInstructions: Bool {
         root.item(at: Self.agentInstructionsPath)?.isAgentInstructions == true
     }
+
+    /// Opens a file the app has just written (`AGENTS.md` from the settings): the tree takes the change first, so the
+    /// open does not wait for the file watcher (#752).
+    public func openWritten(_ path: String) async {
+        await handle([.changed(path)])
+        open(path)
+    }
 }
