@@ -226,9 +226,10 @@ public struct LibGit2Repository: GitStateReading {
         }
         let joined = parts.joined(separator: "/")
         let full = vaultPrefix.isEmpty ? joined : vaultPrefix + "/" + joined
+        // Compared by bytes: `==` on String is canonical equivalence and would drop the other spelling.
         var spellings = [full]
         for form in [full.precomposedStringWithCanonicalMapping, full.decomposedStringWithCanonicalMapping]
-        where !spellings.contains(form) { spellings.append(form) }
+        where !spellings.contains(where: { $0.utf8.elementsEqual(form.utf8) }) { spellings.append(form) }
         return spellings
     }
 

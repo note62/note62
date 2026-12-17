@@ -159,6 +159,23 @@ struct GitKitTests {
         #expect(status.first?.path.precomposedStringWithCanonicalMapping == "čeština.md")
     }
 
+    @Test func pathsInAnotherUnicodeFormStillFindTheFile() async throws {
+        let repo = try TestRepository()
+        let stored = "Poznámky/čeština.md".precomposedStringWithCanonicalMapping
+        let typed = "Poznámky/čeština.md".decomposedStringWithCanonicalMapping
+        #expect(stored.utf8.count != typed.utf8.count)  // really two byte spellings of one name
+        let first = try repo.commit([stored: "a\n"], message: "první")
+        try repo.commit([stored: "b\n"], message: "druhá")
+        let reader = try await open(repo.root)
+
+        #expect(try await reader.contents(of: typed, at: .head) == Data("b\n".utf8))
+        #expect(try await reader.contents(of: typed, at: .commit(first)) == Data("a\n".utf8))
+        #expect(try await reader.history(of: typed, limit: 5).count == 2)
+        // The vault folder in the decomposed form, the stored tree precomposed.
+        let vault = try await open(repo.root.appendingPathComponent("Poznámky".decomposedStringWithCanonicalMapping))
+        #expect(try await vault.history(of: "čeština.md".decomposedStringWithCanonicalMapping, limit: 5).count == 2)
+    }
+
     @Test func statusDoesNotWriteToTheRepository() async throws {
         let repo = try TestRepository()
         try repo.commit(["a.md": "a\n"], message: "first")
