@@ -101,9 +101,9 @@ private struct ChromeArea: ViewModifier {
         let scoped = chrome.scoped(to: area)
         // A part the theme leaves alone keeps the colors of the system as before; one it colors gets its own.
         if chrome.isColored(area) {
-            content.environment(\.chrome, scoped).systemControlColors(of: scoped)
+            content.environment(\.chrome, scoped).systemControlColors(of: scoped).background(scoped.areaBackground)
         } else {
-            content.environment(\.chrome, scoped)
+            content.environment(\.chrome, scoped).background(scoped.areaBackground)
         }
     }
 }

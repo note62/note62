@@ -77,7 +77,6 @@ struct WindowStatusBar: View {
         .monospacedDigit()
         .padding(.horizontal, 8)
         .frame(height: Self.height)
-        .background(chrome.chrome)
         .overlay(alignment: .top) { chrome.hairline.frame(height: 1) }
         .task(id: note?.text) {
             guard let text = note?.text else { return }

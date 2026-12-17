@@ -68,7 +68,6 @@ struct InspectorPanel: View {
             content
         }
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(chrome.parts.inspectorBackground.background(chrome.background))
     }
 
     private var bar: some View {

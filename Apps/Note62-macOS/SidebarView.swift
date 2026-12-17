@@ -44,7 +44,6 @@ struct SidebarView: View {
         }
         .frame(width: width)
         .frame(maxHeight: .infinity)
-        .background(chrome.chrome)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Vault"))
     }

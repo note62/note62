@@ -86,7 +86,6 @@ struct RibbonView: View {
         }
         .frame(width: Self.width)
         .frame(maxHeight: .infinity)
-        .background(chrome.chrome)
         // The line to the sidebar starts under the traffic lights, which hang over it.
         .overlay(alignment: .trailing) {
             chrome.hairline.frame(width: 1).padding(.top, WindowChrome.barHeight)

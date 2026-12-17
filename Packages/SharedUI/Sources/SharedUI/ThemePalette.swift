@@ -114,6 +114,11 @@ public struct ThemePalette: Equatable, Sendable {
         set { baseColor.color = newValue }
     }
 
+    /// The opaque color the content of this palette is painted on: the composed background of the part, the surface
+    /// or the tint the palette was worked out for. A part draws exactly this, never its translucent token, so the
+    /// foregrounds read wherever the view ends up (a floating panel, an overlay, a popover).
+    public var areaBackground: Color { base.color }
+
     indirect enum Origin: Equatable, Sendable {
         case itself
         case palette(ThemePalette)
@@ -231,6 +236,7 @@ public struct ThemePalette: Equatable, Sendable {
         case .page:
             break
         }
+        palette.paintAreaBackground(of: area)
         if let foregrounds = foregrounds(for: area, frame: frame) {
             palette.apply(foregrounds)
             palette.applyParts(adjustedParts(for: area, foregrounds))

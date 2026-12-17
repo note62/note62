@@ -429,6 +429,15 @@ extension ThemePalette {
         }
     }
 
+    /// The palette of a part names the color the part paints: the composed one, not the translucent token.
+    mutating func paintAreaBackground(of area: Area) {
+        switch area {
+        case .rail, .sidebar, .tabBar, .statusBar: chrome = areaBackground
+        case .activeTab, .noteBar: background = areaBackground
+        case .inspector, .page: break
+        }
+    }
+
     mutating func apply(_ foregrounds: Foregrounds) {
         text = foregrounds.text.color
         muted = foregrounds.muted.color

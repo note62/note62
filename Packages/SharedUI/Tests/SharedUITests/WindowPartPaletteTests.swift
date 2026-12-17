@@ -487,7 +487,7 @@ import ThemeKit
         #expect(try appSource("NoteDetailView.swift").contains(".chromeArea(.tabBar)"))
         // The active tab is a tab of the bar: drawn in `TabBarView`, with the palette of the page over the frame.
         let tabs = try appSource("TabBarView.swift")
-        #expect(tabs.contains("palettes.palette(for: .activeTab(") && tabs.contains(".background(chrome.chrome)"))
+        #expect(tabs.contains("palettes.palette(for: .activeTab(") && tabs.contains("fill(chrome.areaBackground)"))
         #expect(try appSource("../../Packages/SharedUI/Sources/SharedUI/WindowPalettes.swift").contains("over: frame"))
     }
 
@@ -509,6 +509,42 @@ import ThemeKit
             #expect(found.background == RGBA(red: 0, green: 0, blue: 0), "\(area) is drawn over black")
             expectReadable(found, "transparent \(area)")
             #expect(base.scoped(to: area).base == found.background, "\(area)")
+            // The part paints exactly that color, opaque, and so does every member a view may paint with.
+            let painted = base.scoped(to: area)
+            #expect(painted.areaBackground == found.background.color, "painted \(area)")
+            switch area {
+            case .rail, .sidebar, .tabBar, .statusBar: #expect(painted.chrome == painted.areaBackground, "\(area)")
+            case .activeTab, .noteBar: #expect(painted.background == painted.areaBackground, "\(area)")
+            case .inspector, .page: break
+            }
+        }
+    }
+
+    /// The background of a part is painted by one modifier (`chromeArea`) with the composed color the foregrounds
+    /// were worked out for: no view of a part paints its own, translucent or not.
+    @Test func nobodyPaintsTheBackgroundOfAPartButTheModifier() throws {
+        for file in ["RibbonView", "SidebarView", "TabBarView", "StatusBarView", "InspectorPanel"] {
+            let text = try appSource(file + ".swift")
+            #expect(!text.contains(".background(chrome.chrome"), "\(file) paints the chrome of its part")
+            #expect(!text.contains("inspectorBackground"), "\(file) paints the panel on the right")
+        }
+        #expect(try appSource("ChromePalette.swift").contains(".background(scoped.areaBackground)"))
+        // The tab and the bar of the note are parts of the palettes of the window: they paint `areaBackground`.
+        #expect(try appSource("TabBarView.swift").contains("fill(chrome.areaBackground)"))
+        #expect(try appSource("NoteBarView.swift").contains(".background(chrome.areaBackground)"))
+        // The other places that paint `chrome.chrome` are windows, sheets, popovers and the page, not parts.
+        let allowed: Set<String> = [
+            "ConflictsWindow", "EmptyWindowView", "DuePopover", "HomePageSettings", "NewItemSheet", "PalettePanel",
+            "NewVaultSheet", "SettingsView", "TaskViewPanel", "UndoToast", "ViewTableView", "ViewQueryEditorView",
+            "ViewNameSheets", "ViewKanbanView", "ViewCalendarView",
+        ]
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let folder = root.appendingPathComponent("Apps/Note62-macOS")
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".swift") }
+        for file in files where !allowed.contains(String(file.dropLast(6))) {
+            let text = try appSource(file)
+            #expect(!text.contains(".background(chrome.chrome"), "\(file) paints the chrome by hand")
         }
     }
 
