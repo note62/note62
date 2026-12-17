@@ -29,7 +29,7 @@ Blok se v náhledu poznámky (04) vyhodnotí nad indexem stejným kódem jako po
 - **Znovu se vyhodnotí** po každé změně indexu, textu poznámky a při změně dne, jen když se výsledek liší, překreslí se náhled.
 - **Zamčené poznámky** v indexu nejsou (jen jako název přílohy, 16), takže se v žádném pohledu neobjeví, ani jejich úkoly.
 - **Velikost:** nejvýš 500 řádků nebo karet na blok, zbytek se jen spočítá („N dalších se nezobrazuje“).
-- **Export** HTML a PDF kreslí blok, jak ho ukazuje náhled, bez tlačítka a odkazů; blok, který se v náhledu ještě nevyhodnotil, je v exportu zástupný text s prvním řádkem definice (jako `tasks`). Bez indexu je blok zástupný text i v náhledu.
+- **Export** HTML, PDF a Word kreslí blok, jak ho ukazuje náhled, bez tlačítka a odkazů; blok, který se v náhledu ještě nevyhodnotil, je v exportu zástupný text s prvním řádkem definice (jako `tasks`). Bez indexu je blok zástupný text i v náhledu.
 
 ![Tabulka v bloku view](screenshots/f3-2b-blok-view-tabulka.jpg)
 ![Kanban a chyba definice v bloku view](screenshots/f3-2b-blok-view-kanban-chyba.jpg)

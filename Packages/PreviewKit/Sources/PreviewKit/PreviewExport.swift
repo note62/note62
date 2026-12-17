@@ -6,11 +6,19 @@ import AppKit
 #endif
 
 /// Why a note could not be exported.
-public enum PreviewExportError: Error, Equatable {
+public enum PreviewExportError: Error, Equatable, LocalizedError {
     /// The page did not give its content.
     case noContent
     /// The print operation did not produce a file (the user cancelled or the folder is not writable).
     case printFailed
+    /// The document would be larger than the export may write (`DocxLimits.maxPackageBytes`).
+    case tooLarge
+
+    public var errorDescription: String? {
+        self == .tooLarge
+            ? NSLocalizedString("docx.tooLarge", bundle: .module, comment: "The note is too large for the Word export")
+            : nil
+    }
 }
 
 /// Exports a note the way the preview shows it (docs/04): HTML in one file, PDF and printing. It owns a web view of
@@ -24,8 +32,10 @@ public final class PreviewExporter {
     public let controller: PreviewController
     /// How many bytes of images go into an exported HTML file (decrypted ones count while they are collected).
     var imageBudget = 25_000_000
+    /// The hard limits of the Word export (`docx(title:)`).
+    var docxLimits = DocxLimits()
     #if os(macOS)
-    private var window: NSWindow?
+    var window: NSWindow?
     #endif
 
     /// - Parameters:
@@ -244,9 +254,15 @@ public final class PreviewExporter {
     }
 
     /// The file `note62://vault/…` points to, when the preview itself would serve it.
-    private nonisolated static func vaultFile(_ address: String, root: URL) -> (bytes: Data, mime: String)? {
+    nonisolated static let maxFileBytes = 100_000_000
+
+    nonisolated static func vaultFile(_ address: String, root: URL) -> (bytes: Data, mime: String)? {
         guard let url = URL(string: address),
             case .file(let file) = PreviewSchemeHandler.resolve(url: url, appRoot: root, vaultRoot: root),
+            // a file larger than anything the export may hold is not read at all
+            let values = try? file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+            values.isRegularFile == true,  // a named pipe or a device would block the read
+            (values.fileSize ?? 0) <= maxFileBytes,
             let bytes = try? Data(contentsOf: file)
         else { return nil }
         return (bytes, PreviewSchemeHandler.mimeType(for: file))
