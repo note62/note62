@@ -1,7 +1,8 @@
-// Recommended column widths of a table (docs/02 "Tabulky"): the ratio of the cells of the separator row, counted in
-// characters (dashes and alignment colons), as in Pandoc pipe tables. `|---|------|` is 1 : 2. Equal cells keep the
-// automatic layout. The widths are percentages on <col> in a <colgroup>, so the browser still treats them as a hint:
-// a narrow window shrinks the columns in the same ratio and the cells wrap.
+// Recommended column widths of a table (docs/02 "Tabulky", docs/22 "Šířka sloupců"): the `width(n)` item in the
+// `<!-- table` comment right above the table. `width(1)` and `width(2)` are 1 : 2; columns without `width` get 1 when at
+// least one column has it. The separator row does not decide the widths; without `width` the layout is automatic.
+// The widths are percentages on <col> in a <colgroup>, so the browser still treats them as a hint: a narrow window
+// shrinks the columns in the same ratio and the cells wrap.
 
 /** Cells of the separator line (a leading and a trailing `|` are optional, `\|` is no boundary). */
 export function separatorCells(line) {
@@ -24,13 +25,52 @@ export function separatorCells(line) {
   return trimmed;
 }
 
-/** Percentages for the columns, or null when the cells of the separator row are equally long. */
-export function columnWidths(line) {
-  // a trailing `+` (multimd: the cell wraps) is not a part of the width
-  const lengths = separatorCells(line).map((c) => c.replace(/\+$/, "").length);
-  if (lengths.length < 2 || lengths.every((n) => n === lengths[0])) return null;
-  const total = lengths.reduce((a, b) => a + b, 0);
-  return lengths.map((n) => Math.round((n / total) * 1000) / 10);
+/** Items of one directive line, split at commas outside parentheses. */
+function items(line) {
+  const out = [];
+  let depth = 0;
+  let item = "";
+  for (const ch of line) {
+    if (ch === "(") depth++;
+    else if (ch === ")" && depth > 0) depth--;
+    if (ch === "," && depth === 0) {
+      out.push(item.trim());
+      item = "";
+    } else item += ch;
+  }
+  out.push(item.trim());
+  return out;
+}
+
+/** The first valid `width(n)` of a directive line (n > 0), or null. An invalid one is skipped. */
+export function lineWidth(line) {
+  for (const item of items(line)) {
+    const m = /^width\(\s*(\d+(?:\.\d+)?)\s*\)$/i.exec(item);
+    if (m && Number(m[1]) > 0) return Number(m[1]);
+  }
+  return null;
+}
+
+/**
+ * Directive lines (one per column) of the table comment that is the HTML block token right before the table,
+ * or null. Going through the tokens (not the raw source) keeps code blocks and fences with a look-alike comment out.
+ */
+function directiveLines(state, before, start) {
+  const prev = state.tokens[before - 1];
+  if (!prev || prev.type !== "html_block" || !prev.map || prev.map[1] !== start) return null;
+  const lines = prev.content.trim().split("\n").map((l) => l.trim());
+  if (lines.length < 3 || !/^<!--\s+table(\s|$)/i.test(lines[0]) || lines[lines.length - 1] !== "-->") return null;
+  return lines.slice(1, -1);
+}
+
+/** Percentages for `count` columns from the directive lines, or null when no column has a `width`. */
+export function columnWidths(directive, count) {
+  const parts = [];
+  for (let i = 0; i < count; i++) parts.push(directive[i] === undefined ? null : lineWidth(directive[i]));
+  if (count < 1 || parts.every((w) => w === null)) return null;
+  const shares = parts.map((w) => w ?? 1);
+  const total = shares.reduce((a, b) => a + b, 0);
+  return shares.map((n) => Math.round((n / total) * 1000) / 10);
 }
 
 export default function tableWidthsPlugin(md) {
@@ -48,8 +88,10 @@ export default function tableWidthsPlugin(md) {
       const open = state.tokens[before];
       const sep = open && open.type === "table_open" && open.meta && open.meta.sep;
       if (!sep || !sep.map) return true;
+      const directive = directiveLines(state, before, start);
+      if (!directive) return true;
       const line = state.src.slice(state.bMarks[sep.map[0]] + state.tShift[sep.map[0]], state.eMarks[sep.map[0]]);
-      const widths = columnWidths(line);
+      const widths = columnWidths(directive, separatorCells(line).length);
       if (!widths) return true;
       const token = new state.Token("table_colgroup", "colgroup", 0);
       token.meta = { widths };

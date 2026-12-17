@@ -62,7 +62,7 @@ Obsah buňky se nejdřív vykreslí jako Markdown (odkazy, zvýraznění zůstan
 
 ## Šířka sloupců
 
-**Oddělovací řádek přestane určovat šířku sloupců.** Dnes náhled bere poměr z počtu pomlček (`|---|------|` = 1 : 2, #556, `Web/src/plugins/tablewidths.js`, [02](02-format.md#tabulky)). Kdo pomlčky v editoru používá jen k vizuálnímu zarovnání zdroje (příkaz „Zarovnat tabulku“ je dělá tak dlouhé jako obsah), dostane jako vedlejší efekt nechtěné šířky v náhledu a exportu. Rozhodnutí vlastníka (16. 12. 2026): pomlčky šířku neovlivňují, tabulka má automatické rozložení podle obsahu.
+**Oddělovací řádek přestane určovat šířku sloupců.** Dosud (do #731) náhled bral poměr z počtu pomlček (`|---|------|` = 1 : 2, #556, `Web/src/plugins/tablewidths.js`, [02](02-format.md#tabulky)). Kdo pomlčky v editoru používá jen k vizuálnímu zarovnání zdroje (příkaz „Zarovnat tabulku“ je dělá tak dlouhé jako obsah), dostane jako vedlejší efekt nechtěné šířky v náhledu a exportu. Rozhodnutí vlastníka (16. 12. 2026): pomlčky šířku neovlivňují, tabulka má automatické rozložení podle obsahu.
 
 Šířka se nově zadává **položkou v pokynech** sloupce:
 - `width(n)`: doporučený **podíl** sloupce, `width(1)` a `width(2)` = 1 : 2 (stejně jako dosud z pomlček). Sloupce bez `width` dostanou podíl 1, pokud má `width` aspoň jeden sloupec; když ho nemá žádný, rozložení je automatické.

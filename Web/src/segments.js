@@ -78,7 +78,16 @@ export function groupBlocks(tokens) {
       if (depth <= 0) break;
     }
     g.to = Math.min(j + 1, n);
-    groups.push(g);
+    // the pokyn comment above a table (docs/22) belongs to the table: a change of either re-renders both
+    const prev = groups[groups.length - 1];
+    if (
+      prev && prev.type === "html_block" && g.type === "table_open" && prev.mapped && g.mapped && prev.end === g.start &&
+      /^<!--\s+table(\s|$)/i.test(prev.raw[0] || "")
+    ) {
+      prev.to = g.to;
+      prev.end = g.end;
+      prev.raw.push(...g.raw);
+    } else groups.push(g);
     i = g.to;
   }
   return groups;
