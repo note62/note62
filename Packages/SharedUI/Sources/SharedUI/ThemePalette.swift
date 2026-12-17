@@ -146,7 +146,7 @@ public struct ThemePalette: Equatable, Sendable {
         faint = tokens[.syntaxMarker].color
         accent = tokens[.accent].color
         accentFill = tokens[.accent].color
-        onAccentFill = .white
+        onAccentFill = Self.resolveForeground(on: tokens[.accent].withAlpha(1), candidates: [.white]).color
         accentSoft = tokens[.dateBG].color
         accentText = tokens[.dateFG].color
         uiFont = active.theme.fonts.ui
@@ -166,7 +166,6 @@ public struct ThemePalette: Equatable, Sendable {
         let chip = tokens[.dateBG].composited(over: tokens[.background].withAlpha(1))
         members.accentText = Self.resolveForeground(on: chip, candidates: [tokens[.dateFG]])
         accentText = members.accentText.color
-        states = .none
         addedBackground = tokens[.diffAddedBG].color
         addedText = tokens[.diffAddedFG].color
         removedBackground = tokens[.diffRemovedBG].color
@@ -191,7 +190,7 @@ public struct ThemePalette: Equatable, Sendable {
         resolved = tokens
         defined = Set(ColorToken.allCases.filter { active.theme.defines($0, in: active.appearance) })
         isDark = dark
-        self = withStates()
+        self = resolvingTiles(for: nil)
     }
 
     /// The palette of a part of the window: the general colors replaced by the tokens of the part (docs/14). A theme
@@ -245,12 +244,17 @@ public struct ThemePalette: Equatable, Sendable {
             break
         }
         palette.paintAreaBackground(of: area)
-        if let part = spec(for: area) { palette.members.selectionTile = part.selectedTile }
+        // The selection of a part that the theme does not color: its own pair (`tree.selection.bg` and `.fg`).
+        if let part = spec(for: area) {
+            palette.members.selectionTile = part.selectedTile
+            palette.members.accentText = part.selectedText
+        }
         if let foregrounds = foregrounds(for: area, frame: frame) {
             palette.apply(foregrounds)
             palette.applyParts(adjustedParts(for: area, foregrounds))
         }
-        return palette.withStates()
+        return palette.resolvingTiles(
+            for: area, selectionMinimum: spec(for: area)?.selectedMinimum ?? Contrast.aaNormalText)
     }
 
     /// The colors the areas replace (see ``scoped(to:)``), kept apart from the public fields.
@@ -309,7 +313,6 @@ public struct ThemePalette: Equatable, Sendable {
     var statusRGBA: [String: RGBA]
     /// The foregrounds as numbers, with the tiles of the states, and the palettes of the states computed from them.
     var members: Members
-    var states: States
 
     /// The color of the bars and the sidebar: the token, with the accent mixed in when the option is on.
     private static func chromeColor(_ tokens: ResolvedTokens, options: [String: OptionValue]) -> RGBA {

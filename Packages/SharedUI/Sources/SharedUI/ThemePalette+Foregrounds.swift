@@ -263,7 +263,7 @@ extension ThemePalette {
         palette.background = found.background.color
         palette.base = found.background
         palette.origin = .palette(page)
-        palette = palette.withStates()
+        palette = palette.resolvingTiles(for: .page)
         // A surface is derived from the page like a part is: the page palette inside it is the original one.
         palette.origin = .palette(page)
         return palette
@@ -344,7 +344,7 @@ extension ThemePalette {
         palette.background = found.background.color
         palette.base = found.background
         palette.origin = .palette(page)
-        return palette.withStates()
+        return palette.resolvingTiles(for: .page)
     }
 
     /// The foregrounds on a tint composed over the background of this palette. `background` is the color the

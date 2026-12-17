@@ -124,18 +124,13 @@ private struct FavoriteRow: View {
     let isSelected: Bool
     let reveal: () -> Void
     let choose: (_ inNewTab: Bool) -> Void
-    @Environment(\.chrome) private var baseChrome
-
-    /// The palette of the state of the row (docs/14): every foreground it draws holds on the tile of the state.
-    private var chrome: ChromePalette { baseChrome.inState(selected: isSelected, hovering: hovering) }
+    @Environment(\.chrome) private var chrome
     @State private var hovering = false
 
     private var item: TreeItem? { session.root.item(at: path) }
     private var folder: String { VaultPath.parent(of: path) }
 
-    var body: some View { content.stateChrome(chrome) }
-
-    private var content: some View {
+    var body: some View {
         HStack(spacing: 6) {
             // As tall as the two lines of text (name and folder), centered against them.
             AppIconView(item.map(SidebarRow.symbol(for:)) ?? .note, size: 20)

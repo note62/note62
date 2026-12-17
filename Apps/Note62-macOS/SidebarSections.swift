@@ -121,15 +121,10 @@ private struct TagListRowView: View {
     let row: TagListRow
     let search: () -> Void
     let showTasks: () -> Void
-    @Environment(\.chrome) private var baseChrome
-
-    /// The palette of the state of the row (docs/14): every foreground it draws holds on the tile of the state.
-    private var chrome: ChromePalette { baseChrome.inState(hovering: hovering) }
+    @Environment(\.chrome) private var chrome
     @State private var hovering = false
 
-    var body: some View { content.stateChrome(chrome) }
-
-    private var content: some View {
+    var body: some View {
         HStack(spacing: 6) {
             Button(action: search) {
                 HStack(spacing: 6) {
@@ -200,15 +195,10 @@ private struct TaskViewListRow: View {
     let alert: Bool
     let isSelected: Bool
     let choose: () -> Void
-    @Environment(\.chrome) private var baseChrome
-
-    /// The palette of the state of the row (docs/14): every foreground it draws holds on the tile of the state.
-    private var chrome: ChromePalette { baseChrome.inState(selected: isSelected, hovering: hovering) }
+    @Environment(\.chrome) private var chrome
     @State private var hovering = false
 
-    var body: some View { content.stateChrome(chrome) }
-
-    private var content: some View {
+    var body: some View {
         HStack(spacing: 8) {
             if let symbol {
                 AppIconView(symbol, size: 13)
@@ -299,14 +289,9 @@ struct SidebarFooterRow<Title: View, Trailing: View>: View {
     let hovering: Bool
     @ViewBuilder let title: Title
     @ViewBuilder let trailing: Trailing
-    @Environment(\.chrome) private var baseChrome
+    @Environment(\.chrome) private var chrome
 
-    /// The palette of the state of the row (docs/14): every foreground it draws holds on the tile of the state.
-    private var chrome: ChromePalette { baseChrome.inState(hovering: hovering) }
-
-    var body: some View { content.stateChrome(chrome) }
-
-    private var content: some View {
+    var body: some View {
         HStack(spacing: 6) {
             AppIconView(icon, size: 13)
                 .foregroundStyle(chrome.muted)

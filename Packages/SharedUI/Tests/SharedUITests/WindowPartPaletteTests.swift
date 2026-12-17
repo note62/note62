@@ -175,7 +175,9 @@ import ThemeKit
             #expect(scoped.border == found.border.color, "palette border \(name)")
             #expect(scoped.hairline == found.hairline.color, "palette hairline \(name)")
             #expect(scoped.danger == found.danger.color && scoped.dangerText == found.dangerText.color)
-            #expect(scoped.accent == found.accent.color && scoped.accentText == found.accentText.color)
+            #expect(scoped.accent == found.accent.color)
+            // The text of the selected row is the pair chosen with the painted tile (see `resolvingTiles`).
+            #expect(scoped.accentText == scoped.members.accentText.color)
         }
     }
 
@@ -258,7 +260,7 @@ import ThemeKit
         // The tokens the views read directly: `adjustedParts`, checked below.
         "parts",
         // The inner state of the palette.
-        "areas", "resolved", "defined", "isDark", "origin", "baseColor", "statusRGBA", "members", "states",
+        "areas", "resolved", "defined", "isDark", "origin", "baseColor", "statusRGBA", "members",
     ]
 
     /// Fails when somebody adds a member to `ThemePalette` and puts it in neither list: it would be drawn in the
@@ -604,37 +606,6 @@ import ThemeKit
         }
     }
 
-    /// The state backgrounds (the pointer, the selection) of every part, with the foreground drawn on them, against
-    /// hostile global tokens: one that blends with the foreground of a part and contrasts with the background of
-    /// another. When no foreground holds on the tile of the theme, a tile derived for the part is used.
-    @Test(arguments: [
-        (Appearance.light, "#000000", "#FFFFFF", "#FFFFFF"), (Appearance.light, "#FFFFFF", "#000000", "#FFFFFF"),
-        (Appearance.dark, "#FFFFFF", "#000000", "#000000"), (Appearance.dark, "#000000", "#FFFFFF", "#000000"),
-        (Appearance.light, "#808080", "#FFFFFF", "#808080"), (Appearance.light, "#808080", "#000000", "#808080"),
-    ])
-    func everyStateBackgroundOfEveryPartKeepsItsForegroundReadable(
-        appearance: Appearance, background: String, foreground: String, state: String
-    ) throws {
-        for (area, tokens) in Self.coloredAreas {
-            let hostile =
-                tokens + ", \"hover\": {\"bg\": \"\(state)\"}"
-                + ", \"tree\": {\"selection\": {\"bg\": \"\(state)\", \"fg\": \"\(state)\"}}"
-            let theme = try coloredTheme(hostile, background: background, foreground: foreground, appearance)
-            let base = palette(theme, appearance)
-            let found = try #require(base.foregrounds(for: area), "\(area)")
-            let name = "\(appearance) \(area) bg \(background) fg \(foreground) state \(state)"
-            expectReadable(found, name)
-            // The foreground of the pointer and of the selection holds on its tile, as it is drawn on the part.
-            let pointer = found.hover.composited(over: found.background)
-            #expect(Self.drawnRatio(found.text, pointer) >= 4.5, "text on the pointer tile \(name)")
-            let selected = found.selection.composited(over: found.background)
-            #expect(Self.drawnRatio(found.accentText, selected) >= 3, "selected \(name)")
-            // The palette gives the views the same state colors.
-            let scoped = base.scoped(to: area)
-            #expect(scoped.hover == found.hover.color && scoped.accentSoft == found.selection.color, "\(name)")
-        }
-    }
-
     /// One function chooses every state background with its foreground: no option holds, no tile is used.
     @Test func aStateBackgroundNoForegroundHoldsOnIsDropped() {
         let black = RGBA(red: 0, green: 0, blue: 0)
@@ -647,91 +618,6 @@ import ThemeKit
             options: [(tile: white, foreground: white), (tile: white.withAlpha(0.1), foreground: white)], minimum: 4.5,
             on: black, fallback: white)
         #expect(kept.tile.alpha == 0.1)
-    }
-
-    // MARK: - The foregrounds drawn in a state
-
-    private static var generalMembers: [WritableKeyPath<ThemePalette.Members, RGBA>] {
-        [
-            \.text, \.muted, \.faint, \.accent, \.danger, \.dangerText, \.success, \.warning,
-        ]
-    }
-
-    /// Every foreground a row draws in a state is one that holds on the tile of the state and on the part itself.
-    private func expectStateReadable(_ palette: ThemePalette, _ name: String) {
-        for (state, tile) in [
-            ("hover", palette.members.hoverTile), ("selected", palette.members.selectionTile),
-        ] {
-            let row = palette.inState(selected: state == "selected", hovering: state == "hover")
-            let bar = palette.base
-            let onTile = tile.composited(over: bar)
-            for entry in ThemePalette.Members.minimums where state == "selected" || entry.path != \.accentText {
-                let color = row.members[keyPath: entry.path]
-                #expect(Self.drawnRatio(color, onTile) >= entry.minimum, "\(entry.path) on \(state) tile \(name)")
-                // Under the pointer the row stays on the part: its foregrounds hold there too (not the ones of another part).
-                if state == "hover" && Self.generalMembers.contains(entry.path) {
-                    #expect(Self.drawnRatio(color, bar) >= entry.minimum, "\(entry.path) on the part \(state) \(name)")
-                }
-            }
-        }
-    }
-
-    /// The table of the foregrounds of a state covers every foreground the palette keeps as a number: a new member
-    /// of `Members` that is not in the table fails here, and so does the palette of a state that does not use it.
-    @Test func theStateTableCoversEveryForegroundOfTheMembers() {
-        let labels = Set(Mirror(reflecting: palette(.note62, .light).members).children.compactMap(\.label))
-        let tiles: Set<String> = ["hoverTile", "selectionTile"]
-        #expect(ThemePalette.Members.minimums.count == labels.subtracting(tiles).count)
-        // And the colors of a state palette are those members.
-        let row = palette(.note62, .light).inState(selected: true)
-        #expect(row.text == row.members.text.color && row.parts.treeFile == row.members.treeFile.color)
-    }
-
-    /// The scenario of the review: a black sidebar with white text, and the name of a file, the muted text and the
-    /// pointer tile all the same gray: the white text holds on the tile, the name and the icons do not.
-    @Test func theNameOfAFileAndTheIconsOfAHeaderReadOnThePointerTile() throws {
-        let json = """
-            {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
-             "tokens": {"light": {"sidebar": {"bg": "#000000", "fg": "#FFFFFF", "muted": "#757575"},
-               "tree": {"file": "#757575"}, "hover": {"bg": "#757575"}}}}
-            """
-        let base = palette(try Theme(json: Data(json.utf8)), .light).scoped(to: .sidebar)
-        let row = base.inState(hovering: true)
-        let tile = base.members.hoverTile.composited(over: base.base)
-        #expect(Self.drawnRatio(row.members.treeFile, tile) >= 4.5)
-        #expect(Self.drawnRatio(row.members.muted, tile) >= 3)
-        #expect(Self.drawnRatio(row.members.text, tile) >= 4.5)
-        // The tile of the theme (the same gray as the name) would have hidden the name: the base name on it is 1 : 1,
-        // so the part gets a tile derived for it.
-        let themeTile = try #require(RGBA(hex: "#757575"))
-        #expect(Self.drawnRatio(base.members.treeFile, themeTile) < 1.5)
-        #expect(base.members.hoverTile != themeTile)
-        #expect(row.parts.treeFile != base.parts.treeFile)
-    }
-
-    /// A view that draws the tile of a state (`chrome.hover`, `chrome.accentSoft` as a selection) takes the foregrounds
-    /// from the palette of the state (`inState`) and puts it in the environment (`stateChrome`), not a local copy. Windows with their own palette and the fields of the page are not rows of a part.
-    @Test func everyViewThatDrawsAStateTileUsesThePaletteOfTheState() throws {
-        let exempt: Set<String> = [
-            "ConflictsWindow.swift", "PropertiesPanel.swift", "SettingsView.swift", "AgentSettingsView.swift",
-            "AgentPanelView.swift", "AgentComposerImages.swift", "IndexingStatus.swift", "ViewTableView.swift",
-        ]
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let folder = root.appendingPathComponent("Apps/Note62-macOS")
-        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".swift") }
-        for file in files where !exempt.contains(file) {
-            let text = try appSource(file)
-            let drawsTile = text.contains("? chrome.hover") || text.contains("chrome.hover : .clear")
-            if drawsTile {
-                #expect(text.contains(".inState("), "\(file) draws a state tile with the base foregrounds")
-                // The palette of the state goes to the whole subtree through the modifier of the environment.
-                #expect(
-                    text.contains(".stateChrome("), "\(file) does not put the palette of the state in the environment")
-            }
-            // No view shadows `chrome` locally: the helper properties and the child views would read another palette.
-            #expect(!text.contains("let chrome = chrome."), "\(file) shadows the palette of the environment")
-        }
     }
 
     // MARK: - Every color of the palette has a category
@@ -779,74 +665,117 @@ import ThemeKit
         for (_, background) in Self.pairs { #expect(Self.backgroundsAndEdges.contains(background), "\(background)") }
     }
 
-    /// The soft accent text is a pair with its chip: in every state it holds on the chip, not on the tile of the row
-    /// (the date chip draws it on `accentSoft`), whatever the tokens of the date, the tag, the priority and the tile.
+    // MARK: - The tiles of the states
+
+    /// What a row draws on the tile of a state does not change with the state: every foreground of the set of the part
+    /// holds on the tile really painted (the one of the theme, a derived one, or none), and, under the pointer, on the
+    /// part itself. The selected row has its pair (tile and text), and an explicit text of the theme survives.
+    private func expectTilesHold(_ palette: ThemePalette, area: ThemePalette.Area?, _ name: String) {
+        let bar = palette.base
+        let set = ThemePalette.tileSet(for: area)
+        let pointer = palette.members.hoverTile.composited(over: bar)
+        for entry in set {
+            let color = palette.members[keyPath: entry.path]
+            // A foreground that does not even hold on the part is a bad token of the theme: no tile can help it.
+            let onPart = Self.drawnRatio(color, bar)
+            guard onPart >= entry.minimum else { continue }
+            let needed = min(entry.minimum, onPart * ThemePalette.tileKeeps)
+            #expect(Self.drawnRatio(color, pointer) >= needed, "\(entry.path) on the pointer tile \(name)")
+        }
+        #expect(palette.hover == palette.members.hoverTile.color, "painted pointer tile \(name)")
+        if let area, area != .page {
+            let selected = palette.members.selectionTile.composited(over: bar)
+            #expect(Self.drawnRatio(palette.members.accentText, selected) >= 3, "selected text \(name)")
+            for entry in ThemePalette.selectionSet {
+                let color = palette.members[keyPath: entry.path]
+                let onPart = Self.drawnRatio(color, bar)
+                guard onPart >= entry.minimum else { continue }
+                let needed = min(entry.minimum, onPart * ThemePalette.tileKeeps)
+                #expect(Self.drawnRatio(color, selected) >= needed, "\(entry.path) on the selection \(name)")
+            }
+            #expect(palette.accentSoft == palette.members.selectionTile.color, "painted selection \(name)")
+            #expect(palette.accentText == palette.members.accentText.color, "painted selected text \(name)")
+        }
+    }
+
+    /// Every part x the tokens of the tiles and of the foregrounds that views draw on them, hostile: the pointer, the
+    /// selection (`tree.selection.*`), the accent and the tree, black, white and gray, against bars of the parts.
+    @Test(arguments: [
+        (Appearance.light, "#000000", "#FFFFFF", "#000000"), (Appearance.light, "#000000", "#FFFFFF", "#FFFFFF"),
+        (Appearance.light, "#FFFFFF", "#000000", "#757575"), (Appearance.dark, "#FFFFFF", "#000000", "#FFFFFF"),
+        (Appearance.dark, "#000000", "#FFFFFF", "#000000"), (Appearance.light, "#808080", "#FFFFFF", "#808080"),
+        (Appearance.light, "#808080", "#000000", "#808080"),
+    ])
+    func everyForegroundHoldsOnTheTileReallyPaintedInEveryPart(
+        appearance: Appearance, background: String, foreground: String, token: String
+    ) throws {
+        for (area, tokens) in Self.coloredAreas {
+            let hostile =
+                tokens + ", \"hover\": {\"bg\": \"\(token)\"}, \"accent\": \"\(token)\""
+                + ", \"tree\": {\"file\": \"\(token)\", \"folder\": \"\(token)\", \"icon\": \"\(token)\","
+                + " \"selection\": {\"bg\": \"\(token)\", \"fg\": \"\(token)\"}}"
+            let theme = try coloredTheme(hostile, background: background, foreground: foreground, appearance)
+            let name = "\(appearance) \(area) \(background)/\(foreground)/\(token)"
+            expectTilesHold(palette(theme, appearance).scoped(to: area), area: area, name)
+        }
+    }
+
+    /// The page, with a task row: the tile of the pointer, against hostile tokens of the pointer, of the date, of the
+    /// tag, of the priority and of the accent. Every foreground a row draws holds on the tile as it is.
     @Test(arguments: ["#000000", "#FFFFFF", "#808080"])
-    func theChipTagAndPriorityHoldWhateverTheirTokensAre(ink: String) throws {
-        for state in ["#000000", "#FFFFFF", "#808080"] {
+    func everyForegroundOfATaskRowHoldsOnTheTileOfThePointer(ink: String) throws {
+        for tile in ["#000000", "#FFFFFF", "#808080"] {
             let json = """
                 {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
-                 "tokens": {"light": {"background": "#FFFFFF", "hover": {"bg": "\(state)"},
+                 "tokens": {"light": {"background": "#FFFFFF", "hover": {"bg": "\(tile)"},
                    "date": {"bg": "\(ink == "#000000" ? "#FFFFFF" : "#000000")", "fg": "\(ink)"},
                    "tag": {"fg": "\(ink)"}, "syntax": {"priority": "\(ink)"}}}}
                 """
             let base = palette(try Theme(json: Data(json.utf8)), .light)
-            let name = "ink \(ink) tile \(state)"
-            let bar = base.base
-            for (label, row) in [("base", base), ("hover", base.inState(hovering: true))] {
-                // The pair on its own chip, in every state.
-                let chip = row.members.selectionTile.composited(over: bar)
-                #expect(Self.drawnRatio(row.members.accentText, chip) >= 4.5, "chip text \(label) \(name)")
-            }
-            // The tag and the priority are drawn on the row: they hold on the tile.
-            let hover = base.inState(hovering: true)
-            let tile = hover.members.hoverTile.composited(over: bar)
-            #expect(Self.drawnRatio(hover.members.tag, tile) >= 4.5, "tag \(name)")
-            #expect(Self.drawnRatio(hover.members.priority, tile) >= 4.5, "priority \(name)")
+            expectTilesHold(base, area: nil, "ink \(ink) tile \(tile)")
+            expectTilesHold(base.scoped(to: .page), area: .page, "page ink \(ink) tile \(tile)")
         }
     }
 
-    /// The two scenarios of the review: a black tile with a white chip and black date text (the date was made white by
-    /// the black tile: white on the white chip), and a black tile with a black tag and a black priority.
-    @Test func theScenariosOfTheReviewOfTheChipAndOfTheTag() throws {
-        let chipJSON = """
+    /// The four scenarios of the review. The links of a task row draw `accentText` on the row, the circle of a done
+    /// task is the fill of the accent with its own mark, the rows of the panel read the palette (not another one),
+    /// and an explicit text of the selection survives to the painted palette.
+    @Test func theScenariosOfTheReviewOfTheTiles() throws {
+        // 1. A black pointer tile, the links of the row in the soft accent text: the tile is dropped or derived.
+        let black = """
             {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
-             "tokens": {"light": {"hover": {"bg": "#000000"}, "date": {"bg": "#FFFFFF", "fg": "#000000"}}}}
+             "tokens": {"light": {"hover": {"bg": "#000000"}}}}
             """
-        let chipRow = palette(try Theme(json: Data(chipJSON.utf8)), .light).inState(hovering: true)
-        let chip = chipRow.members.selectionTile.composited(over: chipRow.base)
-        #expect(Self.drawnRatio(chipRow.members.accentText, chip) >= 4.5)
-        let tagJSON = """
-            {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
-             "tokens": {"light": {"hover": {"bg": "#000000"}, "tag": {"fg": "#000000"},
-               "syntax": {"priority": "#000000"}}}}
-            """
-        let tagRow = palette(try Theme(json: Data(tagJSON.utf8)), .light).inState(hovering: true)
-        let tile = tagRow.members.hoverTile.composited(over: tagRow.base)
-        #expect(Self.drawnRatio(tagRow.members.tag, tile) >= 4.5)
-        #expect(Self.drawnRatio(tagRow.members.priority, tile) >= 4.5)
-        #expect(tagRow.tag != palette(try Theme(json: Data(tagJSON.utf8)), .light).tag)
-    }
-
-    /// Every part x both states x hostile global state tokens.
-    @Test(arguments: [
-        (Appearance.light, "#000000", "#FFFFFF", "#757575"), (Appearance.light, "#FFFFFF", "#000000", "#757575"),
-        (Appearance.dark, "#FFFFFF", "#000000", "#FFFFFF"), (Appearance.dark, "#000000", "#FFFFFF", "#000000"),
-        (Appearance.light, "#808080", "#FFFFFF", "#808080"),
-    ])
-    func everyForegroundInEveryStateOfEveryPartHolds(
-        appearance: Appearance, background: String, foreground: String, state: String
-    ) throws {
-        for (area, tokens) in Self.coloredAreas {
-            let hostile =
-                tokens + ", \"hover\": {\"bg\": \"\(state)\"}"
-                + ", \"tree\": {\"file\": \"\(state)\", \"folder\": \"\(state)\", \"icon\": \"\(state)\","
-                + " \"selection\": {\"bg\": \"\(state)\", \"fg\": \"\(state)\"}}"
-            let theme = try coloredTheme(hostile, background: background, foreground: foreground, appearance)
-            expectStateReadable(
-                palette(theme, appearance).scoped(to: area),
-                "\(appearance) \(area) \(background)/\(foreground)/\(state)")
+        let page = palette(try Theme(json: Data(black.utf8)), .light)
+        let tile = page.members.hoverTile.composited(over: page.base)
+        #expect(Self.drawnRatio(page.members.accentText, tile) >= 4.5)
+        #expect(Self.drawnRatio(page.members.tag, tile) >= 4.5)
+        #expect(page.accentText == page.scoped(to: .page).accentText)
+        // 2. The circle of a done task: the fill and the mark are a pair, whatever the accent is.
+        for (accent, mark) in [("#FFFFFF", RGBA.black), ("#000000", RGBA.white), ("#1F6FEB", RGBA.white)] {
+            let json = """
+                {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
+                 "tokens": {"light": {"accent": "\(accent)"}}}
+                """
+            #expect(palette(try Theme(json: Data(json.utf8)), .light).onAccentFill == mark.color, "accent \(accent)")
         }
+        // 3. Nothing is repainted by a state: there is no palette of a state in the app.
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let folder = root.appendingPathComponent("Apps/Note62-macOS")
+        for file in try FileManager.default.contentsOfDirectory(atPath: folder.path) where file.hasSuffix(".swift") {
+            let text = try appSource(file)
+            #expect(!text.contains("inState(") && !text.contains("stateChrome("), "\(file) repaints a state")
+        }
+        // 4. Only the text of the selection set by the theme: it survives, not the blue of the default.
+        let red = """
+            {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
+             "tokens": {"light": {"tree": {"selection": {"fg": "#990000"}}}}}
+            """
+        let sidebar = palette(try Theme(json: Data(red.utf8)), .light).scoped(to: .sidebar)
+        let expected = try #require(RGBA(hex: "#990000"))
+        #expect(sidebar.members.accentText == expected)
+        #expect(sidebar.accentText == expected.color)
     }
 
     /// What the card of the external changes drew before: the text of the panel (white) on "removed" at 50 % over the

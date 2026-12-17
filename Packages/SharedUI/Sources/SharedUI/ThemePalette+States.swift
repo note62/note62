@@ -1,12 +1,13 @@
 import SwiftUI
 import ThemeKit
 
-// The palette of a row in a state (under the pointer, selected): one source of truth for the foregrounds drawn on the
-// tile of a state (docs/14).
+// The tiles of the states of a row (under the pointer, selected): a tile is used only when every foreground the row
+// draws holds on it as it is; otherwise a tile derived for the part, otherwise none (docs/14). The foregrounds are
+// never changed by a state.
 
 extension ThemePalette {
-    /// The foreground colors the views draw on the tile of a state, as numbers, with the tiles of the two states.
-    /// Kept next to the colors of the palette; the palette of a state is computed from them.
+    /// The foreground colors the views draw, as numbers, with the tiles of the two states. Kept next to the colors of
+    /// the palette; the tiles are chosen against them.
     struct Members: Equatable, Sendable {
         var text: RGBA
         var muted: RGBA
@@ -30,94 +31,89 @@ extension ThemePalette {
         /// The tiles of the two states (translucent).
         var hoverTile: RGBA
         var selectionTile: RGBA
+    }
 
-        /// Every foreground with the contrast it must hold on the tile of a state (text 4.5 : 1, icons 3 : 1).
-        static var minimums: [(path: WritableKeyPath<Members, RGBA>, minimum: Double)] {
-            [
-                (\.text, Contrast.aaNormalText), (\.muted, Contrast.aaLargeText), (\.faint, Contrast.aaLargeText),
-                (\.accent, Contrast.aaLargeText), (\.danger, Contrast.aaLargeText),
-                (\.dangerText, Contrast.aaNormalText), (\.success, Contrast.aaNormalText),
-                (\.warning, Contrast.aaNormalText), (\.tag, Contrast.aaNormalText),
-                (\.priority, Contrast.aaNormalText), (\.accentText, Contrast.aaLargeText),
-                (\.treeFolder, Contrast.aaNormalText), (\.treeFile, Contrast.aaNormalText),
-                (\.treeIcon, Contrast.aaLargeText), (\.noteBarText, Contrast.aaNormalText),
-                (\.inspectorTabIcon, Contrast.aaLargeText), (\.inspectorTabIconActive, Contrast.aaLargeText),
-                (\.statusBarIcon, Contrast.aaLargeText),
+    /// The foregrounds of a palette that a row draws on the tile of a state, with the contrast each must hold: what is
+    /// drawn in a part (the sidebar adds the tree, the bar of the note its path, ...) or on the page (where the tag,
+    /// the priority, the links and the state colors of a task row are).
+    static func tileSet(for area: Area?) -> [(path: WritableKeyPath<Members, RGBA>, minimum: Double)] {
+        var set: [(path: WritableKeyPath<Members, RGBA>, minimum: Double)] = [
+            (\.text, Contrast.aaNormalText), (\.muted, Contrast.aaLargeText), (\.faint, Contrast.aaLargeText),
+            (\.danger, Contrast.aaLargeText), (\.dangerText, Contrast.aaNormalText),
+        ]
+        switch area {
+        case nil, .page?:
+            set += [
+                (\.accent, Contrast.aaLargeText), (\.success, Contrast.aaNormalText),
+                (\.warning, Contrast.aaNormalText),
+                (\.tag, Contrast.aaNormalText), (\.priority, Contrast.aaNormalText),
+                (\.accentText, Contrast.aaNormalText),
             ]
+        case .sidebar?:
+            set += [
+                (\.treeFolder, Contrast.aaNormalText), (\.treeFile, Contrast.aaNormalText),
+                (\.treeIcon, Contrast.aaLargeText),
+            ]
+        case .noteBar?: set += [(\.noteBarText, Contrast.aaNormalText)]
+        case .inspector?: set += [(\.inspectorTabIcon, Contrast.aaLargeText)]
+        case .statusBar?: set += [(\.statusBarIcon, Contrast.aaLargeText)]
+        case .rail?, .tabBar?, .activeTab?: break
         }
+        return set
     }
 
-    /// The palettes of the states of this palette (computed with it, never compared).
-    indirect enum States: Equatable, Sendable {
-        case none
-        case palettes(hover: ThemePalette, selected: ThemePalette)
+    /// The palette with the tiles of its two states chosen, against the foregrounds it really has. The pointer: the
+    /// tile of the theme when every foreground of `tileSet` holds on it as it is, else the foreground of the part at
+    /// 10, 6 or 3 % when they hold on that, else no tile. The selection of a part: the pair of the part (the tile
+    /// and the text of the selected row, `accentText`; an explicit `tree.selection.fg` is that text) with the same
+    /// rule for the other foregrounds; a part that has no pair that holds gets the foreground at 12, 6 or 3 %. On the
+    /// page the soft accent is a chip, a pair of its own that is not a tile of a row.
+    /// The share of its contrast on the part that a foreground keeps on a tile.
+    static let tileKeeps = 0.7
 
-        static func == (lhs: States, rhs: States) -> Bool { true }
+    /// What a selected row keeps drawing besides its pair: the muted text and the marks, and the red of a failure.
+    static var selectionSet: [(path: WritableKeyPath<Members, RGBA>, minimum: Double)] {
+        [
+            (\.muted, Contrast.aaLargeText), (\.faint, Contrast.aaLargeText), (\.danger, Contrast.aaLargeText),
+            (\.dangerText, Contrast.aaNormalText),
+        ]
     }
 
-    /// The palette for a row under the pointer or selected: every foreground the row draws is one that holds its
-    /// contrast on the tile of that state (the others are replaced by the verified foreground of the part). A view
-    /// that draws a state takes its colors from here, not from the base palette: `let chrome = chrome.inState(...)`.
-    public func inState(selected: Bool = false, hovering: Bool = false) -> ThemePalette {
-        guard case .palettes(let hover, let selectedPalette) = states else { return self }
-        if selected { return selectedPalette }
-        return hovering ? hover : self
-    }
-
-    /// The palette with the palettes of its two states computed. The bar is `base`.
-    func withStates() -> ThemePalette {
+    func resolvingTiles(for area: Area?, selectionMinimum: Double = Contrast.aaNormalText) -> ThemePalette {
         var palette = self
-        palette.states = .none
         let bar = base
-        let fallback = Self.resolveForeground(on: bar, candidates: [members.text])
-        // Under the pointer the soft accent text stays what it is: it is drawn on the chip (`accentSoft`), a pair of its
-        // own, not on the tile of the row. On a selected row it is the text of the row, on the selection tile.
-        let hover = statePalette(tile: members.hoverTile, bar: bar, fallback: fallback, adjustAccentText: false)
-        let selected = statePalette(tile: members.selectionTile, bar: bar, fallback: fallback, adjustAccentText: true)
-        palette.states = .palettes(hover: hover, selected: selected)
-        return palette
-    }
-
-    /// This palette with every foreground checked on `tile` over `bar`: a foreground that does not hold is replaced.
-    private func statePalette(tile: RGBA, bar: RGBA, fallback: RGBA, adjustAccentText: Bool) -> ThemePalette {
-        let onTile = tile.composited(over: bar)
-        var adjusted = members
-        for entry in Members.minimums where adjustAccentText || entry.path != \Members.accentText {
-            let color = adjusted[keyPath: entry.path]
-            let holds = Contrast.ratio(color.composited(over: onTile), onTile) >= entry.minimum
-            if !holds {
-                adjusted[keyPath: entry.path] = Self.resolveForeground(
-                    on: onTile, candidates: [fallback], minimum: entry.minimum)
+        let ink = Self.resolveForeground(on: bar, candidates: [members.text])
+        // What a tile must keep of a foreground: the contrast it needs, but a tile may not take away more than 30 % of
+        // what the foreground has on the part (a quiet mark that has little keeps a little). What does not hold on the
+        // part itself is a bad token of the theme: no tile can help it, it is not asked of one.
+        func kept(_ entries: [(path: WritableKeyPath<Members, RGBA>, minimum: Double)]) -> [(
+            color: RGBA, minimum: Double
+        )] {
+            entries.compactMap { entry in
+                let color = members[keyPath: entry.path]
+                let ratio = Contrast.ratio(color.composited(over: bar), bar)
+                return ratio >= entry.minimum ? (color, min(entry.minimum, ratio * Self.tileKeeps)) : nil
             }
         }
-        var palette = self
-        palette.states = .none
-        palette.members = adjusted
-        palette.applyMembers()
+        let set = kept(Self.tileSet(for: area))
+        func tiles(_ amounts: [Double]) -> [RGBA] { amounts.map { ink.withAlpha($0) } }
+        let pointer = Self.resolveState(
+            options: ([members.hoverTile] + tiles([0.10, 0.06, 0.03])).map { (tile: $0, foreground: members.text) },
+            minimum: Contrast.aaNormalText, on: bar, fallback: ink, alsoOnTile: set)
+        palette.members.hoverTile = pointer.tile
+        palette.hover = pointer.tile.color
+        if let area, area != .page {
+            let selected = Self.resolveState(
+                options: [(tile: members.selectionTile, foreground: members.accentText)]
+                    + tiles([0.12, 0.06, 0.03]).map { (tile: $0, foreground: ink) },
+                minimum: selectionMinimum, on: bar, fallback: ink,
+                alsoOnTile: kept(Self.selectionSet))
+            palette.members.selectionTile = selected.tile
+            palette.members.accentText = selected.foreground
+            palette.accentSoft = selected.tile.color
+            palette.accentText = selected.foreground.color
+        }
         return palette
-    }
-
-    /// Sets the colors of the palette from `members`.
-    mutating func applyMembers() {
-        text = members.text.color
-        muted = members.muted.color
-        faint = members.faint.color
-        accent = members.accent.color
-        danger = members.danger.color
-        dangerText = members.dangerText.color
-        success = members.success.color
-        warning = members.warning.color
-        tag = members.tag.color
-        priority = members.priority.color
-        accentText = members.accentText.color
-        parts.treeFolder = members.treeFolder.color
-        parts.treeFile = members.treeFile.color
-        parts.treeIcon = members.treeIcon.color
-        parts.noteBarText = members.noteBarText.color
-        parts.inspectorTabIcon = members.inspectorTabIcon.color
-        parts.inspectorTabIconActive = members.inspectorTabIconActive.color
-        parts.statusBarIcon = members.statusBarIcon.color
-        statusRGBA = ["success": members.success, "warning": members.warning]
     }
 
     /// The members of the palette of a theme (the page, before any part is derived from it).
@@ -128,9 +124,8 @@ extension ThemePalette {
             text: tokens[.text], muted: tokens[.textMuted], faint: tokens[.syntaxMarker], accent: tokens[.accent],
             danger: dangerRGBA(dark: dark, text: false), dangerText: dangerRGBA(dark: dark, text: true),
             success: status.success, warning: status.warning, tag: tokens[.tagFG], priority: tokens[.syntaxPriority],
-            accentText: tokens[.dateFG],
-            treeFolder: tokens[.treeFolder], treeFile: tokens[.treeFile], treeIcon: tokens[.treeIcon],
-            noteBarText: tokens[.noteBarFG], inspectorTabIcon: tokens[.inspectorTabIcon],
+            accentText: tokens[.dateFG], treeFolder: tokens[.treeFolder], treeFile: tokens[.treeFile],
+            treeIcon: tokens[.treeIcon], noteBarText: tokens[.noteBarFG], inspectorTabIcon: tokens[.inspectorTabIcon],
             inspectorTabIconActive: tokens[.inspectorTabIconActive], statusBarIcon: tokens[.statusBarIcon],
             hoverTile: tokens[.hoverBG], selectionTile: tokens[.dateBG])
     }

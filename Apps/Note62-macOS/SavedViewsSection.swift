@@ -74,19 +74,14 @@ struct SavedViewRow: View {
     let item: SavedViewItem
     let symbol: AppIcon
     @Binding var renaming: String?
-    @Environment(\.chrome) private var baseChrome
-
-    /// The palette of the state of the row (docs/14): every foreground it draws holds on the tile of the state.
-    private var chrome: ChromePalette { baseChrome.inState(selected: isOpen, hovering: hovering) }
+    @Environment(\.chrome) private var chrome
     @State private var hovering = false
     @State private var confirmingDelete = false
     @State private var deleteFailure: String?
 
     private var isOpen: Bool { session.openView?.name == item.name }
 
-    var body: some View { content.stateChrome(chrome) }
-
-    private var content: some View {
+    var body: some View {
         HStack(spacing: 8) {
             AppIconView(item.isReadable ? symbol : .alert, size: 13)
                 .foregroundStyle(item.isReadable ? chrome.muted : chrome.dangerText)

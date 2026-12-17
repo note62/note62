@@ -113,15 +113,10 @@ private struct InspectorTabButton: View {
     let item: InspectorTab
     let isSelected: Bool
     let action: () -> Void
-    @Environment(\.chrome) private var baseChrome
-
-    /// The palette of the state of the row (docs/14): every foreground it draws holds on the tile of the state.
-    private var chrome: ChromePalette { baseChrome.inState(selected: isSelected, hovering: hovering) }
+    @Environment(\.chrome) private var chrome
     @State private var hovering = false
 
-    var body: some View { content.stateChrome(chrome) }
-
-    private var content: some View {
+    var body: some View {
         Button(action: action) {
             AppIconView(item.symbol, size: 14.5)
                 .foregroundStyle(
@@ -312,7 +307,6 @@ struct PanelRowStyle: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .stateChrome(chrome.inState(selected: isSelected, hovering: hovering))
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(

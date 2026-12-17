@@ -55,16 +55,6 @@ extension View {
 }
 
 extension View {
-    /// The palette of the state of a row (`ThemePalette.inState`) for the whole subtree: the content of the row, its
-    /// helper properties and its child views read it from the environment, all with the foregrounds that hold on the
-    /// tile of the state. A view that draws a state tile keeps `chrome` as the palette of its state and ends its body
-    /// with this modifier; nothing shadows `chrome` locally.
-    func stateChrome(_ palette: ChromePalette) -> some View {
-        environment(\.chrome, palette)
-    }
-}
-
-extension View {
     /// A tinted surface (a card, a badge, a banner): the tint is composed over the background it lies in, drawn once
     /// here, and the content gets the palette worked out for that color. No view mixes such a color by hand.
     func tintedSurface<S: Shape>(in shape: S, _ tint: ChromePalette.Tint, alpha: Double? = nil) -> some View {
