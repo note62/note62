@@ -88,5 +88,6 @@ import Testing
         }
         #expect(lines.contains(".trash/"))
         #expect(lines.contains(".note62/lock-keys/"))
+        #expect(lines.contains(".note62/lock-erased/"))
     }
 }

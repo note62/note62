@@ -214,8 +214,8 @@ Vault může být repozitář Gitu nebo ležet v jeho podsložce. Note62 sám ni
   .note62/lock-keys/
   .note62/lock-pending/
   .note62/lock-journal/
-  .note62/locked.json
   .note62/lock-erased/
+  .note62/locked.json
   .note62/locked-folders/
   .note62/encryption-required
   ```
