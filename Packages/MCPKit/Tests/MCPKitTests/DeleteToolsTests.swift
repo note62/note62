@@ -395,7 +395,7 @@ struct DeleteToolsTests {
         let configuration = NoteWriteConfiguration(
             notes: env.env.configuration, history: env.history, audit: env.audit)
         let tools = noteWriteTools(configuration, actor: WriteActor(name: "t"))
-        #expect(tools.map(\.name).suffix(2) == ["delete_note", "delete_file"])
+        #expect(tools.map(\.name).contains("delete_note") && tools.map(\.name).contains("delete_file"))
         #expect(tools.allSatisfy { !$0.readOnly })
     }
 }

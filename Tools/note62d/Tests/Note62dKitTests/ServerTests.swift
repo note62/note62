@@ -138,7 +138,7 @@ struct MCPPermissionTests {
                 write
                     == read + [
                         "create_note", "append_to_note", "edit_note", "add_task", "update_task", "move_note",
-                        "delete_note", "delete_file",
+                        "delete_note", "delete_file", "archive_note", "list_trash", "restore_from_trash", "empty_trash",
                     ])
         }
     }
@@ -149,7 +149,7 @@ struct MCPPermissionTests {
             let arguments: JSONValue = ["path": "Nová poznámka.md", "content": "Text"]
             for tool in [
                 "create_note", "append_to_note", "edit_note", "add_task", "update_task", "move_note", "delete_note",
-                "delete_file",
+                "delete_file", "archive_note", "list_trash", "restore_from_trash", "empty_trash",
             ] {
                 let call = rpc("tools/call", ["name": .string(tool), "arguments": arguments])
                 let refused = try await post(client, call, secret: readSecret)

@@ -45,7 +45,9 @@ public enum VaultInstructions {
         if writable {
             text +=
                 "You can also change the vault: create_note, append_to_note, edit_note, add_task, update_task, "
-                + "move_note, delete_note and delete_file (to the trash, not for good). Every change keeps the "
+                + "move_note, archive_note, delete_note and delete_file (to the trash, not for good), and list_trash, "
+                + "restore_from_trash and empty_trash. To get rid of a note, archive it (archive_note) rather than "
+                + "deleting it; empty_trash deletes for good and only when the owner asks. Every change keeps the "
                 + "earlier text in the version history, so prefer these tools to editing files on the disk."
         } else {
             text += "This server only reads: it offers no tool that changes notes."

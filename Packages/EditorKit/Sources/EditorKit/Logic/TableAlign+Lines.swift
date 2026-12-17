@@ -47,28 +47,34 @@ extension TableAlign {
         let tokenizer = MarkdownTokenizer(text as String)
         var isTableLine = [Bool](repeating: false, count: lines.count)
         var isOtherBlock = [Bool](repeating: false, count: lines.count)
+        var isCode = [Bool](repeating: false, count: lines.count)
         for token in tokenizer.tokens {
             switch token.kind {
             case .tableHeader, .tableDelimiter, .tableRow:
                 if let index = lineIndex(of: token.range.lowerBound, in: lines) { isTableLine[index] = true }
             case .frontmatter, .codeBlock, .codeFence, .indentedCode, .mathBlock, .comment:
-                guard let first = lineIndex(of: token.range.lowerBound, in: lines),
-                    let last = lineIndex(of: max(token.range.lowerBound, token.range.upperBound - 1), in: lines)
-                else { break }
-                for index in first...last { isOtherBlock[index] = true }
+                for index in lineRange(of: token.range, in: lines) {
+                    isOtherBlock[index] = true
+                    if token.kind != .comment { isCode[index] = true }
+                }
             default:
                 break
             }
         }
         markSingleDashTables(&isTableLine, isOtherBlock, lines, text)
         var html: HTMLBlock?
+        var codeUntil = -1
         for index in lines.indices {
             let range = NSRange(location: lines[index].start, length: lines[index].contentEnd - lines[index].start)
             if let open = html {
                 if open.closes(text, range) { html = nil }
                 continue
             }
-            if let opened = HTMLBlock.opening(text, range) {
+            // Code, frontmatter and math are no HTML: a tag in them opens no block. The tokenizer does not know HTML
+            // blocks, so only a token that starts outside of one counts (a fence inside `<pre>` pairs with a later
+            // one). A comment is no reason to skip a line (`<pre> %%x%%` still opens a block).
+            if index > codeUntil { codeUntil = codeRunEnd(isCode, startingAt: index) ?? codeUntil }
+            if index > codeUntil, let opened = HTMLBlock.opening(text, range) {
                 if !opened.closes(text, range, isOpeningLine: true) { html = opened }
                 continue
             }
@@ -78,9 +84,31 @@ extension TableAlign {
         }
     }
 
-    /// A delimiter row that starts with a single dash and a space (`- | -`) is a list item for the tokenizer, but
-    /// the preview reads it as the delimiter of a table, so the table is found here: the header is the line before
-    /// it, the rows go on up to a blank line or the start of another block.
+    private static func lineRange(of range: Range<Int>, in lines: [Line]) -> Range<Int> {
+        guard let first = lineIndex(of: range.lowerBound, in: lines),
+            let last = lineIndex(of: max(range.lowerBound, range.upperBound - 1), in: lines)
+        else { return 0..<0 }
+        return first..<(last + 1)
+    }
+
+    /// The last line of the run of code lines that starts at `index`, `nil` when none starts there. A run is
+    /// looked at only where it starts, so one that started inside an HTML block is no code.
+    private static func codeRunEnd(_ isCode: [Bool], startingAt index: Int) -> Int? {
+        guard isCode[index], index == 0 || !isCode[index - 1] else { return nil }
+        var end = index
+        while end + 1 < isCode.count, isCode[end + 1] { end += 1 }
+        return end
+    }
+
+    private static func isSingleDashDelimiter(_ text: NSString, _ line: Line) -> Bool {
+        let at = line.start + indent(text, NSRange(location: line.start, length: line.contentEnd - line.start))
+        return at + 1 < line.contentEnd && text.character(at: at) == 0x2D && isBlank(text.character(at: at + 1))
+    }
+
+    /// A delimiter row the tokenizer does not take for one is found here when the preview reads it as the delimiter
+    /// of a table: one that starts with a single dash and a space (`- | -`, a list item for the tokenizer), or one
+    /// under a header with a pipe in a code span (`` `a|b` ``, which the tokenizer counts as a boundary). The header
+    /// is the line before it, the rows go on up to a blank line or the start of another block.
     private static func markSingleDashTables(
         _ isTableLine: inout [Bool], _ isOtherBlock: [Bool], _ lines: [Line], _ text: NSString
     ) {
@@ -89,15 +117,18 @@ extension TableAlign {
         where !isTableLine[index] && !isTableLine[index - 1] && !isOtherBlock[index] && !isOtherBlock[index - 1] {
             let line = lines[index]
             let range = NSRange(location: line.start, length: line.contentEnd - line.start)
-            let at = line.start + indent(text, range)
-            guard indent(text, range) <= 3, at + 1 < line.contentEnd, text.character(at: at) == 0x2D,
-                isBlank(text.character(at: at + 1))
+            let header = lines[index - 1]
+            let headerRange = NSRange(location: header.start, length: header.contentEnd - header.start)
+            guard indent(text, range) <= 3, isCandidateLine(text, range), isCandidateLine(text, headerRange),
+                !startsBlock(text, headerRange)
             else { continue }
             let marks = cells(of: line, in: text)
-            let header = lines[index - 1]
-            guard alignments(of: marks) != nil, cells(of: header, in: text).count == marks.count,
-                !startsBlock(text, NSRange(location: header.start, length: header.contentEnd - header.start))
-            else { continue }
+            guard alignments(of: marks) != nil, cells(of: header, in: text).count == marks.count else { continue }
+            // Under another line the header may be a lazy continuation of a quote or list paragraph, which the
+            // tokenizer rejects on purpose; only the single-dash form was recognized here before.
+            if !isSingleDashDelimiter(text, line), index >= 2, lines[index - 2].contentEnd > lines[index - 2].start {
+                continue
+            }
             isTableLine[index - 1] = true
             isTableLine[index] = true
             var row = index + 1
@@ -183,7 +214,15 @@ extension TableAlign {
         while i < end {
             let unit = text.character(at: i)
             if unit == backslash {
-                i += 2
+                // The preview takes a pipe after any number of backslashes as escaped (`\\|` too).
+                var next = i + 1
+                while next < end, text.character(at: next) == backslash { next += 1 }
+                if next < end, text.character(at: next) == pipe {
+                    i = next + 1
+                } else {
+                    // Pairs of backslashes escape each other, a lone one the character after it (one pass).
+                    i += (next - i + 1) / 2 * 2
+                }
             } else if unit == 0x60 {
                 let opening = run(at: i)
                 var scan = i + opening
