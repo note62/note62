@@ -58,6 +58,7 @@ Před PR musí projít build dotčených targetů, testy dotčených balíčků 
 ## Větve a PR
 
 - Nikdy necommituj přímo do `main`. Pracuj v izolovaném git worktree na větvi z aktuálního `origin/main`.
+- Před prvním review a před každým kolem Codexu domerguj `origin/main` (merge, ne rebase) a znovu ověř build a testy. Po schválení Codexem jen při konfliktu (viz `docs/20-plan-vyvoje.md`).
 - Název větve: `feat/<číslo-issue>-<popis>`, `infra/<číslo-issue>-<popis>`, `proto/<číslo-issue>-<popis>`.
 - Malé commity s českou zprávou v oznamovacím způsobu.
 - PR: název podle issue, popis podle šablony (`.github/pull_request_template.md`): co a proč, jak ověřeno, mimo rozsah, `Closes #N`.
