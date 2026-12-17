@@ -168,15 +168,20 @@ enum AttachmentProtection {
     /// The attachments `text` (the text of `note`) links to, as stored (a protected one has `.n62lock`), once each.
     static func attachments(in text: String, of note: String, index: NoteLinkIndex, tree: TreeItem) -> [String] {
         var seen = Set<String>()
-        var result: [String] = []
-        for link in fileLinks(in: text) {
+        return attachmentOccurrences(in: text, of: note, index: index, tree: tree).filter { seen.insert($0).inserted }
+    }
+
+    /// The same, one entry for every link (a file linked twice is listed twice): how many links a move has to rewrite.
+    static func attachmentOccurrences(
+        in text: String, of note: String, index: NoteLinkIndex, tree: TreeItem
+    ) -> [String] {
+        fileLinks(in: text).compactMap { link in
             guard
                 let target = index.resolveAttachment(linkTarget: link.target, isWikilink: link.isWikilink, from: note),
-                tree.item(at: target.path)?.kind == .attachment, seen.insert(target.path).inserted
-            else { continue }
-            result.append(target.path)
+                tree.item(at: target.path)?.kind == .attachment
+            else { return nil }
+            return target.path
         }
-        return result
     }
 
     /// The text of a plain note, or `nil` when it cannot be read.

@@ -498,5 +498,44 @@ struct LockedNoteRefactorTests {
         #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
         #expect(plan.warnings.contains { $0.kind == .attachmentNotMoved })
     }
+    @Test func anAttachmentWithALinkThePlanCannotRewriteStaysAndTheNoteIsWarned() async throws {
+        let (fx, _, refactor) = try fixture(
+            locked: ["Inbox/Secret.md": "![photo](\nassets/photo.png)\n"],
+            protected: ["Inbox/assets/photo.png": "PNG"])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        // The link over two lines is not rewritten, so the file must not move out from under it.
+        #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
+        #expect(plan.warnings.contains { $0.kind == .attachmentNotMoved && $0.path == "Inbox/assets/photo.png" })
+        #expect(plan.warnings.contains { $0.kind == .cannotKeepLink && $0.path == "Inbox/Secret.md" })
+    }
+
+    @Test(arguments: [false, true])
+    func aDiagramFileThatIncludesAnotherStaysWhereItIs(protectedWrapper: Bool) async throws {
+        let wrapper = "@startuml\n!include common.puml\n@enduml\n"
+        let (fx, _, refactor) = try fixture(
+            files: protectedWrapper ? [:] : ["Inbox/attachments/wrapper.puml": wrapper],
+            locked: ["Inbox/Secret.md": "![d](attachments/wrapper.puml)\n"],
+            protected: protectedWrapper
+                ? ["Inbox/attachments/wrapper.puml": wrapper, "Inbox/attachments/common.puml": "@startuml"]
+                : ["Inbox/attachments/common.puml": "@startuml"])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        // Its include is relative and not rewritten: neither the wrapper nor what it includes goes anywhere.
+        #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
+        #expect(
+            plan.warnings.contains { $0.kind == .attachmentNotMoved && $0.path == "Inbox/attachments/wrapper.puml" })
+    }
+
+    @Test func nothingGoesAlongWhenSomethingTypedIsNotSaved() async throws {
+        let (fx, _, refactor) = try fixture(
+            locked: ["Inbox/Secret.md": "![a](attachments/mine.png)\n"],
+            protected: ["Inbox/attachments/mine.png": "PNG"])
+        try await fx.sync()
+        let plan = try await refactor.planMove(
+            from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock", attachmentsMayMove: false)
+        #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
+        #expect(plan.warnings.contains { $0.kind == .attachmentNotMoved })
+    }
 }
 // swiftlint:enable large_tuple

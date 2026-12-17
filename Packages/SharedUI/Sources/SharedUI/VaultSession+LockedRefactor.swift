@@ -62,7 +62,8 @@ struct LockedNotesDisk: LockedNoteAccess {
         guard let tree = inventory.tree(of: vault) else {
             throw VaultError.io(path: note, message: "The vault cannot be read as a whole.")
         }
-        return AttachmentProtection.attachments(in: text, of: note, index: NoteLinkIndex(root: tree), tree: tree)
+        return AttachmentProtection.attachmentOccurrences(
+            in: text, of: note, index: NoteLinkIndex(root: tree), tree: tree)
     }
 
     /// The files the diagrams of a note include: the same rules as the preview and as "who uses a file" of the trash

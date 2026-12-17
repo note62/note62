@@ -294,10 +294,9 @@ final class LockRequests {
         session.open("Friend.md")
         #expect(await eventually { session.openNote?.path == "Friend.md" })
         let note = try #require(session.openNote)
-        let buffer = RecordingBuffer()
+        let buffer = FakeBuffer()
         note.editor.attach(buffer)
-        buffer.text += "![pic](Inbox/attachments/pic.png)\n"
-        note.editor.userDidEdit()
+        buffer.type("![pic](Inbox/attachments/pic.png)\n", in: note)
         #expect(note.isDirty)
         let trashed = try await session.moveToTrash("Inbox/Secret.md.n62lock")
         // The link was written first, so the attachment has a user and stays.

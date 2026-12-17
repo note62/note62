@@ -54,4 +54,56 @@ extension LockedItemsRefactorTests {
         #expect(trashed.others.isEmpty, "\(link)")
         #expect(folder.exists("Inbox/attachments/pic.png.n62lock"))
     }
+    /// A second window of the vault with `Friend.md` open and a link to the attachment typed in it, not saved.
+    private func windowWithUnsavedLink(_ folder: TempFolder) async throws -> (VaultSession, FakeBuffer) {
+        try folder.write("Friend.md", "# Friend\n")
+        let other = try await makeLockSession(
+            folder, services: lockServices(), pollInterval: 3600, autosave: .seconds(3600))
+        other.open("Friend.md")
+        #expect(await eventually { other.openNote?.path == "Friend.md" })
+        let note = try #require(other.openNote)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("![p](Inbox/attachments/pic.png)\n", in: note)
+        #expect(note.isDirty)
+        // The editor keeps its buffer weakly: the caller holds it as long as the window is typed in.
+        return (other, buffer)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func anUnsavedLinkInAnotherWindowKeepsTheAttachmentWhenTheNoteMoves() async throws {
+        let (folder, session) = try await fixture()
+        let (other, buffer) = try await windowWithUnsavedLink(folder)
+        defer {
+            withExtendedLifetime(buffer) {}
+            other.stop()
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        await session.reload()
+        #expect(session.siblingSessions().count == 1)
+        let preview = try await session.planRefactor(.move(path: "Inbox/Secret.md.n62lock", folder: "Archive"))
+        // What was typed there is written first, so the attachment has a user.
+        #expect(preview.plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
+        #expect(
+            try String(contentsOf: folder.url.appendingPathComponent("Friend.md"), encoding: .utf8).contains("pic.png"))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func textThatCannotBeSavedInAnotherWindowKeepsEveryAttachmentWhereItIs() async throws {
+        let (folder, session) = try await fixture()
+        let (other, buffer) = try await windowWithUnsavedLink(folder)
+        defer {
+            withExtendedLifetime(buffer) {}
+            other.stop()
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        // The file changed elsewhere: the typed text cannot be written (a conflict), so nothing may be assumed.
+        try folder.write("Friend.md", "# Changed elsewhere, and longer than before\n")
+        await session.reload()
+        let preview = try await session.planRefactor(.move(path: "Inbox/Secret.md.n62lock", folder: "Archive"))
+        #expect(preview.plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
+        #expect(preview.plan.warnings.contains { $0.kind == .attachmentNotMoved })
+    }
 }

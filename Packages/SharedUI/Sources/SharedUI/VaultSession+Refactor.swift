@@ -118,6 +118,9 @@ extension VaultSession {
             throw busy == .beingMoved ? RefactorError.beingTrashed : RefactorError.noteBeingLocked
         }
         try flushForRefactor()
+        // What is typed in the other windows is written too: an unsaved link there would use an attachment that the
+        // files do not show. When that fails, no attachment goes along.
+        let saved = ([self] + siblingSessions()).allSatisfy { $0.hasNothingUnsaved() }
         // The key is taken after the waiting for the index, and the locking waits until the plan is made.
         let tools = try await refactorTools(needsLocked: touchesLocked)
         let (refactor, held) = (tools.refactor, tools.held)
@@ -135,7 +138,8 @@ extension VaultSession {
             case .move(_, let folder):
                 let target = VaultPath.join(folder, VaultPath.name(of: source))
                 try refuseLockedSibling(target, of: source)
-                plan = try await refactor.planMove(from: source, to: target, keepingInPlace: keepingInPlace)
+                plan = try await refactor.planMove(
+                    from: source, to: target, keepingInPlace: keepingInPlace, attachmentsMayMove: saved)
             }
         } catch let error as RefactorError {
             throw error

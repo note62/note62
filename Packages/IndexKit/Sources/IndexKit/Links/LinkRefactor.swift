@@ -142,7 +142,8 @@ public struct LinkRefactor: Sendable {
     /// `keepingInPlace` are items (and folders) that are moved on their own as well, in the same step: a moved note
     /// does not take along the attachments that are, or lie in, one of them.
     public func planMove(
-        from source: String, to destination: String, keepingInPlace: Set<String> = []
+        from source: String, to destination: String, keepingInPlace: Set<String> = [],
+        attachmentsMayMove: Bool = true
     ) async throws -> LinkChangePlan {
         var from = VaultPath.components(source).joined(separator: "/")
         var to = VaultPath.components(destination).joined(separator: "/")
@@ -179,7 +180,8 @@ public struct LinkRefactor: Sendable {
         // An attachment that only the moved note uses goes with it into `attachments/` of the new folder.
         if kind == .note, Keys.path(VaultPath.parent(of: from)) != Keys.path(VaultPath.parent(of: to)) {
             let relocation = try await exclusiveAttachments(
-                of: from, to: to, in: before, keepingInPlace: keepingInPlace, overlay: overlay)
+                of: from, to: to, in: before, keepingInPlace: keepingInPlace, overlay: overlay,
+                attachmentsMayMove: attachmentsMayMove)
             moves += relocation.moves
             warnings += relocation.warnings
         }
