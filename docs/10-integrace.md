@@ -16,15 +16,16 @@ Z libovolné aplikace přes Sdílet → Note62.
 - Extension zapisuje rovnou do vaultu přes App Group kontejner nebo bookmark sdílený s aplikací a `NSFileCoordinator`. Synchronizace proběhne po otevření aplikace nebo na pozadí.
 - Limit paměti rozšíření (~120 MB na iOS, neověřeno pro aktuální verzi) – žádný index ani náhled v rozšíření, jen zápis souboru.
 
-## Rozšíření Safari (Mac)
+## Rozšíření Safari (iOS a Mac)
 
-Tlačítko Note62 v liště Safari uloží stránku, na kterou se uživatel dívá, jako poznámku (#722). Doplňuje sdílení výše: jedno kliknutí místo nabídky Sdílet. Zatím jen Mac.
+Rozšíření Safari (Safari Web Extension) uloží stránku, na kterou se uživatel dívá, jako poznámku (#722, zatím odloženo). Doplňuje sdílení výše: na Macu tlačítko v liště Safari, na iPhonu a iPadu položka v nabídce stránky (ikona „aA“ nebo dílek skládačky). Jedno rozšíření pro obě platformy, hlavní je iOS.
 
-- **Cíl:** `WebClips` ve složce s rolí Zdroje (bez role `Resources/WebClips`), chybějící složka se založí. Zamčená nebo chráněná složka se nikdy nezapíše prostým textem.
+- **Cíl:** `WebClips` ve složce s rolí Zdroje (bez role `Resources/WebClips`), chybějící složka se založí. Do zamčené nebo heslem chráněné složky rozšíření nezapíše (klíč nemá), řekne to a uložit nejde.
 - **Název souboru je titulek stránky** (v okně jde upravit), zkrácený nejvýš na 80 znaků na hranici slova, bez znaků, které název souboru nesnese; prázdný titulek dá název podle domény. Existující soubor se nepřepíše, nový dostane pořadové číslo (`Fancy stránka 2.md`).
 - **Okno:** název, tagy, volba Celý článek (výchozí), Jen výběr, Jen odkaz; po uložení potvrzení s odkazem do Note62 (`note62://open`).
-- **Obsah:** frontmatter `source_url`, `captured`, `type: source` (a `tags`), pod ním článek jako Markdown. Hlavní obsah stránky vytáhne Readability a na Markdown ho převede Turndown, obojí v rozšíření nad DOM stránky v Safari (funguje i za přihlášením). Obrázky zůstávají odkazy.
-- **Zápis jde přes aplikaci** (místní MCP server s vlastním tokenem klienta, #719, nebo jiná cesta uvnitř balíčku aplikace), takže platí stejná pravidla jako jinde: historie verzí, zamčené složky, výlučné vytvoření. Když Note62 neběží, rozšíření to řekne a nabídne ji spustit.
+- **Obsah:** frontmatter `source_url`, `captured`, `type: source` (a `tags`), pod ním článek jako Markdown. Hlavní obsah stránky vytáhne Readability a na Markdown ho převede Turndown, obojí v rozšíření nad DOM stránky v Safari (funguje i za přihlášením). Obrázky zůstávají odkazy. Nové závislosti se zapíšou do [11](11-distribuce.md).
+- **Zápis:** rozšíření zapíše soubor do vaultu samo, přes přístup k vaultu sdílený s aplikací (App Group a bookmark, `NSFileCoordinator`), stejně jako sdílení výše; výlučné vytvoření, žádný index ani náhled v rozšíření (limit paměti). Index a synchronizaci dořeší aplikace po otevření nebo na pozadí. Na iOS aplikace na pozadí neběží, proto zápis nejde přes ni; stejná cesta platí i na Macu, aby byl kód jeden a nezávisel na MCP serveru.
+- **Rozdělení:** část A společný základ a iOS (okno, Jen odkaz a Jen výběr, název souboru, zápis), část B Celý článek, část C totéž rozšíření na Macu.
 
 ## Widgety (WidgetKit)
 
