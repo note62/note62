@@ -34,6 +34,7 @@ struct NoteDetailView: View {
             .background { if let activity { Color.clear.marksTabBar(for: activity) } }
             // The tasks and the views have neither a path nor modes: no empty bar above them.
             if showsNoteBar { NoteBarView(session: session, mode: $mode) }
+            GitSyncNoticeStrip(session: session, palette: ThemePalette(appearance.surface(colorScheme, contrast)))
             content
         }
         // The preview keeps the text of the last note: it must not outlive the editor of a locked note (⌘L, a

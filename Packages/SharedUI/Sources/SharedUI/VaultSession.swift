@@ -205,6 +205,8 @@ public final class VaultSession {
     @ObservationIgnored var versionHistoryMove: Task<Void, Never>?
     /// When the trash was emptied last; without it the trash is never emptied by the session (tests, tools).
     let trashSweepStore: (any TrashSweepStore)?
+    /// The notice about Git and synchronization (docs/06); it never appears without a store.
+    public let gitSyncNotice: GitSyncNotice
     @ObservationIgnored private var watcher: (any VaultWatcher)?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
     @ObservationIgnored let savedViewsWatch = SavedViewsWatch()
@@ -279,7 +281,8 @@ public final class VaultSession {
         vault: Vault, scope: SecurityScope? = nil, watcherBackend: VaultWatchBackend = .automatic,
         autosaveDelay: Duration = .seconds(1), indexLocation: IndexLocation = .none,
         recentsStore: (any NoteRecentsStore)? = nil, workspaceStore: (any WorkspaceStore)? = nil,
-        trashSweepStore: (any TrashSweepStore)? = nil, lockServices: LockServices = LockServices(),
+        trashSweepStore: (any TrashSweepStore)? = nil, gitSyncNoticeStore: (any GitSyncNoticeStore)? = nil,
+        lockServices: LockServices = LockServices(),
         sync: SyncServices? = nil, versionHistoryDirectory: URL? = nil,
         dayNotifications: NotificationCenter = .default
     ) {
@@ -295,6 +298,7 @@ public final class VaultSession {
         self.recentsStore = recentsStore
         self.versionHistoryDirectory = versionHistoryDirectory
         self.trashSweepStore = trashSweepStore
+        self.gitSyncNotice = GitSyncNotice(vault: vault.id, root: vault.rootURL, store: gitSyncNoticeStore)
         self.recentPaths = recentsStore?.load(vault: vault.id) ?? []
         self.root = .emptyRoot(name: vault.name)
         locks.willLock = { [weak self] in self?.mayLockNotes() ?? true }

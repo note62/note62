@@ -33,6 +33,58 @@
         }
       }
     },
+    "%lld changes": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld změna"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld změny"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld změny"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld změn"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld change"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld changes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld files over the size limit were left out. They are only at the old place: do not delete the old data before you have saved them.": {
       "localizations": {
         "cs": {
@@ -469,6 +521,22 @@
         }
       }
     },
+    "Align Table": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zarovnat tabulku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Align Table"
+          }
+        }
+      }
+    },
     "Add to Favorites": {
       "localizations": {
         "cs": {
@@ -497,6 +565,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Addresses (https, mailto and others) that this note links to."
+          }
+        }
+      }
+    },
+    "Allow": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Povolit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow"
+          }
+        }
+      }
+    },
+    "Allow Git Access…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Povolit přístup ke Gitu…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Git Access…"
           }
         }
       }
@@ -565,6 +665,22 @@
         }
       }
     },
+    "Branch %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Větev %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch %@"
+          }
+        }
+      }
+    },
     "Bringing the synchronization up to date and checking the new place…": {
       "localizations": {
         "cs": {
@@ -613,6 +729,38 @@
         }
       }
     },
+    "Choose the folder of the Git repository that holds this vault. Note62 only reads it and never changes it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyberte složku Git repozitáře, ve kterém je tento vault. Note62 ji jen čte a nikdy nemění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the folder of the Git repository that holds this vault. Note62 only reads it and never changes it."
+          }
+        }
+      }
+    },
+    "Compared with the last commit": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porovnáno s posledním commitem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compared with the last commit"
+          }
+        }
+      }
+    },
     "Confirm that you understand the data become readable on the new place.": {
       "localizations": {
         "cs": {
@@ -629,6 +777,22 @@
         }
       }
     },
+    "Conflict in Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konflikt v Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflict in Git"
+          }
+        }
+      }
+    },
     "Copy Link": {
       "localizations": {
         "cs": {
@@ -641,6 +805,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copy Link"
+          }
+        }
+      }
+    },
+    "Copy Version Text": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopírovat text verze"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Version Text"
           }
         }
       }
@@ -689,6 +869,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Custom order"
+          }
+        }
+      }
+    },
+    "Deleted in Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazáno v Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted in Git"
+          }
+        }
+      }
+    },
+    "Detached HEAD at %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odpojený HEAD na %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detached HEAD at %@"
           }
         }
       }
@@ -901,6 +1113,22 @@
         }
       }
     },
+    "Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git"
+          }
+        }
+      }
+    },
     "Go to Diagram in Note": {
       "localizations": {
         "cs": {
@@ -913,6 +1141,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Go to Diagram in Note"
+          }
+        }
+      }
+    },
+    "Go to First": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přejít na první"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to First"
           }
         }
       }
@@ -1109,6 +1353,38 @@
         }
       }
     },
+    "Modified in Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změněno v Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modified in Git"
+          }
+        }
+      }
+    },
+    "Modified: %lld, new: %lld, deleted: %lld, conflicts: %lld": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změněno: %lld, nových: %lld, smazaných: %lld, konfliktů: %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modified: %lld, new: %lld, deleted: %lld, conflicts: %lld"
+          }
+        }
+      }
+    },
     "Move %lld items": {
       "localizations": {
         "cs": {
@@ -1281,6 +1557,22 @@
         }
       }
     },
+    "New in Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nové v Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New in Git"
+          }
+        }
+      }
+    },
     "No attachments": {
       "localizations": {
         "cs": {
@@ -1293,6 +1585,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "No attachments"
+          }
+        }
+      }
+    },
+    "No changes in Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné změny v Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No changes in Git"
           }
         }
       }
@@ -1357,6 +1665,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not moved:"
+          }
+        }
+      }
+    },
+    "Note History": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historie poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note History"
+          }
+        }
+      }
+    },
+    "Note62 needs your permission to read the Git repository above this vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 potřebuje vaše svolení číst Git repozitář nad tímto vaultem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 needs your permission to read the Git repository above this vault."
           }
         }
       }
@@ -1649,6 +1989,38 @@
         }
       }
     },
+    "Saved Versions": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložené verze"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved Versions"
+          }
+        }
+      }
+    },
+    "Select a version to compare it with the note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyberte verzi a porovná se s poznámkou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a version to compare it with the note."
+          }
+        }
+      }
+    },
     "Set Up .gitignore for Git": {
       "localizations": {
         "cs": {
@@ -1809,6 +2181,22 @@
         }
       }
     },
+    "Source": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zdroj"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source"
+          }
+        }
+      }
+    },
     "Switch your other devices to the new address and the password. Until then they must not synchronize with the old place: their changes would not reach the new one.": {
       "localizations": {
         "cs": {
@@ -1853,6 +2241,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Switching to the new place…"
+          }
+        }
+      }
+    },
+    "Synchronization in Note62 and Git can change the same files, so check what changed before you commit or pull. The .git folder is not synchronized.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace v Note62 i Git mohou měnit stejné soubory, takže před commitem nebo pullem zkontrolujte, co se změnilo. Složka .git se nesynchronizuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronization in Note62 and Git can change the same files, so check what changed before you commit or pull. The .git folder is not synchronized."
           }
         }
       }
@@ -2433,6 +2837,22 @@
         }
       }
     },
+    "The note contains an unresolved conflict from Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka obsahuje nevyřešený konflikt z Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note contains an unresolved conflict from Git"
+          }
+        }
+      }
+    },
     "The note does not exist yet. ⌥-click goes to the link in the note.": {
       "localizations": {
         "cs": {
@@ -2445,6 +2865,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The note does not exist yet. ⌥-click goes to the link in the note."
+          }
+        }
+      }
+    },
+    "The note has no line break at the end.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka nekončí koncem řádku."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note has no line break at the end."
+          }
+        }
+      }
+    },
+    "The note is the same as this version.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka je stejná jako tato verze."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is the same as this version."
           }
         }
       }
@@ -2705,6 +3157,22 @@
         }
       }
     },
+    "The version has no line break at the end.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verze nekončí koncem řádku."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The version has no line break at the end."
+          }
+        }
+      }
+    },
     "There are conflicts that wait for you. Resolve them first.": {
       "localizations": {
         "cs": {
@@ -2717,6 +3185,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "There are conflicts that wait for you. Resolve them first."
+          }
+        }
+      }
+    },
+    "There are no earlier versions of this note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka nemá žádné dřívější verze."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no earlier versions of this note."
           }
         }
       }
@@ -10853,6 +11337,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Last Synchronized Version"
+          }
+        }
+      }
+    },
+    "Lets agents such as Claude Desktop and Claude Code read your notes through MCP. The server runs only on this Mac (127.0.0.1) and every request needs the token. It only reads: locked notes and folders excluded from agents are never returned.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenti jako Claude Desktop a Claude Code si přes MCP přečtou vaše poznámky. Server běží jen na tomto Macu (127.0.0.1) a každý požadavek potřebuje token. Jen čte: zamčené poznámky a složky vyloučené z agentů nikdy nevrací."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lets agents such as Claude Desktop and Claude Code read your notes through MCP. The server runs only on this Mac (127.0.0.1) and every request needs the token. It only reads: locked notes and folders excluded from agents are never returned."
           }
         }
       }
@@ -20605,6 +21105,22 @@
         }
       }
     },
+    "This vault is in a Git repository": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault leží v repozitáři Gitu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault is in a Git repository"
+          }
+        }
+      }
+    },
     "This vault was created by a newer version of Note62. Update the app to open it.": {
       "localizations": {
         "cs": {
@@ -20617,6 +21133,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "This vault was created by a newer version of Note62. Update the app to open it."
+          }
+        }
+      }
+    },
+    "This version could not be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tuto verzi se nepodařilo přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This version could not be read."
+          }
+        }
+      }
+    },
+    "This version is not a text.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato verze není text."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This version is not a text."
+          }
+        }
+      }
+    },
+    "This version is too large to compare.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato verze je příliš velká na porovnání."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This version is too large to compare."
           }
         }
       }
@@ -21017,6 +21581,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Type to search the text of all notes.\nOperators: tag:name  path:folder  \"exact phrase\""
+          }
+        }
+      }
+    },
+    "Uncommitted changes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Necommitnuté změny"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uncommitted changes"
           }
         }
       }
@@ -27909,38 +28489,6 @@
         }
       }
     },
-    "Lets agents such as Claude Desktop and Claude Code work with your notes through MCP. The server runs only on this Mac (127.0.0.1) and every request needs the token. With \"Agent may write through MCP\" on, agents can also create, change, move and delete notes (deleted items go to the trash, every change keeps the earlier text in the version history); off, they only read. Locked notes and folders excluded from agents are never returned or changed.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agenti jako Claude Desktop a Claude Code s vašimi poznámkami přes MCP pracují. Server běží jen na tomto Macu (127.0.0.1) a každý požadavek potřebuje token. Když je zapnuto „Agent smí zapisovat přes MCP“, agenti poznámky také vytvářejí, upravují, přesouvají a mažou (smazané položky jdou do koše, každá změna zachová dřívější text v historii verzí); vypnuto, jen čtou. Zamčené poznámky a složky vyloučené z agentů se nikdy nevracejí ani nemění."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lets agents such as Claude Desktop and Claude Code work with your notes through MCP. The server runs only on this Mac (127.0.0.1) and every request needs the token. With \"Agent may write through MCP\" on, agents can also create, change, move and delete notes (deleted items go to the trash, every change keeps the earlier text in the version history); off, they only read. Locked notes and folders excluded from agents are never returned or changed."
-          }
-        }
-      }
-    },
-    "Agent may write through MCP": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent smí zapisovat přes MCP"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent may write through MCP"
-          }
-        }
-      }
-    },
     "%@ is a folder. Only files can be attached.": {
       "localizations": {
         "cs": {
@@ -28145,6 +28693,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ · %@"
+          }
+        }
+      }
+    },
+    "Note62 tools": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nástroje Note62"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 tools"
+          }
+        }
+      }
+    },
+    "No Note62 tools": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez nástrojů Note62"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Note62 tools"
+          }
+        }
+      }
+    },
+    "The agent can use the Note62 tools (search, read notes, tasks).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent může používat nástroje Note62 (hledání, čtení poznámek, úkoly)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent can use the Note62 tools (search, read notes, tasks)."
+          }
+        }
+      }
+    },
+    "No Note62 tools here. Turn on the MCP server in Settings › Agent; it applies from the next new conversation.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nástroje Note62 tu nejsou. Zapněte server MCP v Nastavení › Agent; projeví se od další nové konverzace."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Note62 tools here. Turn on the MCP server in Settings › Agent; it applies from the next new conversation."
+          }
+        }
+      }
+    },
+    "Lets agents such as Claude Desktop and Claude Code work with your notes through MCP. The server runs only on this Mac (127.0.0.1) and every request needs the token. With \"Agent may write through MCP\" on, agents can also create, change, move and delete notes (deleted items go to the trash, every change keeps the earlier text in the version history); off, they only read. Locked notes and folders excluded from agents are never returned or changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenti jako Claude Desktop a Claude Code s vašimi poznámkami přes MCP pracují. Server běží jen na tomto Macu (127.0.0.1) a každý požadavek potřebuje token. Když je zapnuto „Agent smí zapisovat přes MCP“, agenti poznámky také vytvářejí, upravují, přesouvají a mažou (smazané položky jdou do koše, každá změna zachová dřívější text v historii verzí); vypnuto, jen čtou. Zamčené poznámky a složky vyloučené z agentů se nikdy nevracejí ani nemění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lets agents such as Claude Desktop and Claude Code work with your notes through MCP. The server runs only on this Mac (127.0.0.1) and every request needs the token. With \"Agent may write through MCP\" on, agents can also create, change, move and delete notes (deleted items go to the trash, every change keeps the earlier text in the version history); off, they only read. Locked notes and folders excluded from agents are never returned or changed."
+          }
+        }
+      }
+    },
+    "Agent may write through MCP": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent smí zapisovat přes MCP"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent may write through MCP"
           }
         }
       }

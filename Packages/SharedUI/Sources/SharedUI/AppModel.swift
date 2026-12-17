@@ -32,6 +32,7 @@ public final class AppModel {
     @ObservationIgnored private let recentsStore: (any NoteRecentsStore)?
     @ObservationIgnored private let workspaceStore: (any WorkspaceStore)?
     @ObservationIgnored private let trashSweepStore: (any TrashSweepStore)?
+    @ObservationIgnored private let gitSyncNoticeStore: (any GitSyncNoticeStore)?
     @ObservationIgnored private let lockServices: LockServices
     @ObservationIgnored private let syncServices: SyncServices?
     /// `Application Support`, where the version history of each vault is; without it moved notes keep their versions
@@ -54,6 +55,7 @@ public final class AppModel {
         recentsStore: (any NoteRecentsStore)? = nil,
         workspaceStore: (any WorkspaceStore)? = nil,
         trashSweepStore: (any TrashSweepStore)? = nil,
+        gitSyncNoticeStore: (any GitSyncNoticeStore)? = nil,
         lockServices: LockServices = LockServices(),
         syncServices: SyncServices? = nil,
         applicationSupport: URL? = nil,
@@ -68,6 +70,7 @@ public final class AppModel {
         self.recentsStore = recentsStore
         self.workspaceStore = workspaceStore
         self.trashSweepStore = trashSweepStore
+        self.gitSyncNoticeStore = gitSyncNoticeStore
         self.lockServices = lockServices
         self.syncServices = syncServices
         self.applicationSupport = applicationSupport
@@ -177,7 +180,7 @@ public final class AppModel {
             let session = VaultSession(
                 vault: vault, scope: scope, watcherBackend: watcherBackend, indexLocation: indexLocation,
                 recentsStore: recentsStore, workspaceStore: workspaceStore, trashSweepStore: trashSweepStore,
-                lockServices: lockServices, sync: syncServices,
+                gitSyncNoticeStore: gitSyncNoticeStore, lockServices: lockServices, sync: syncServices,
                 versionHistoryDirectory: applicationSupport.map {
                     VaultSupportFolders.history(applicationSupport: $0, vaultID: vault.id)
                 })

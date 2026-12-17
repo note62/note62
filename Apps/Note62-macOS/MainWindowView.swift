@@ -133,6 +133,7 @@ struct MainWindowView: View {
                 panelUsed: { follow.panelUsed(at: Date()) }, contentClicked: { followContent(afterClick: true) })
         }
         .onDisappear { activity.stop() }
+        .modifier(GitStateFollowing(session: session))
         .onChange(of: ObjectIdentifier(session), initial: true) { makeAgent() }
         .onDisappear { mcp.revokeScope(for: session) }
         .modifier(ShutdownOnQuit(agent: agent))
@@ -378,7 +379,7 @@ extension MainWindowView {
             PaletteCommand(id: "newNote", title: String(localized: "New Note"), shortcut: "⌘N") {
                 newItem = session.newItemModel(.note)
             },
-            insertBadgeCommand,
+            insertBadgeCommand, alignTableCommand,
             newDiagramCommand(.mermaid),
             newDiagramCommand(.plantuml),
             PaletteCommand(id: "newWindow", title: String(localized: "New Window"), shortcut: "⇧⌘N") {

@@ -93,6 +93,21 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_APP_SANDBOX: YES
         ENABLE_HARDENED_RUNTIME: YES
+  # The bridge of the MCP server of the app for agents that start MCP servers as commands (docs/08): bundled in the
+  # direct version only, the one that starts agents (ADR 0004).
+  Note62-MCPBridge:
+    type: tool
+    platform: macOS
+    deploymentTarget: "26.0"
+    sources:
+      - Tools/note62-mcp-bridge/Sources/note62-mcp-bridge
+    dependencies:
+      - package: MCPKit
+    settings:
+      base:
+        PRODUCT_NAME: note62-mcp-bridge
+        ENABLE_HARDENED_RUNTIME: YES
+        SKIP_INSTALL: YES
   Note62-macOS-Direct:
     type: application
     platform: macOS
@@ -124,6 +139,11 @@ targets:
       - package: IconKit
         product: IconKitUI
       - package: SharedUI
+      - target: Note62-MCPBridge
+        embed: true
+        codeSign: true
+        copy:
+          destination: executables
       - package: Sparkle
     settings:
       base:

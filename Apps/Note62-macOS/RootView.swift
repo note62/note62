@@ -9,7 +9,7 @@ struct RootView: View {
         store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
         enrichment: SearchSettings.enrichment,
         recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: Self.workspaceStore,
-        trashSweepStore: UserDefaultsTrashSweepStore(),
+        trashSweepStore: UserDefaultsTrashSweepStore(), gitSyncNoticeStore: UserDefaultsGitSyncNoticeStore(),
         lockServices: .app, syncServices: Self.syncServices,
         applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first)
     /// Shown after the installation; what the user chooses afterwards is kept, as with the sidebar.
