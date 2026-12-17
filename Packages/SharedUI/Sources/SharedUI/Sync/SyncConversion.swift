@@ -166,7 +166,7 @@ public struct PreparedConversion: Sendable {
     /// Decrypting: the ID of the vault that is left, for the copy of its key in iCloud Keychain.
     let previousVaultID: String?
     /// The account the conversion was prepared for: a run on another one is refused.
-    let base: SyncAccount
+    let base: AccountSnapshot
 }
 
 extension SyncService {
@@ -227,7 +227,7 @@ extension SyncService {
             let made = try VaultEncryption.makeVault(password: password, configuration: encryption)
             return PreparedConversion(
                 direction: direction, recoveryKey: made.recoveryKey, target: tested, secret: secret, headers: headers,
-                newVault: made, previousVaultID: nil, base: base.account)
+                newVault: made, previousVaultID: nil, base: base)
         case .decrypt:
             // The right password is the proof that the user may publish the data.
             try await requireUnchanged(since: base)
@@ -239,7 +239,7 @@ extension SyncService {
             }
             return PreparedConversion(
                 direction: direction, recoveryKey: nil, target: tested, secret: secret, headers: headers,
-                newVault: nil, previousVaultID: header.vaultID, base: base.account)
+                newVault: nil, previousVaultID: header.vaultID, base: base)
         }
     }
 
@@ -299,9 +299,13 @@ extension SyncService {
     }
 
     private func convertVault(_ prepared: PreparedConversion) async throws -> ConversionResult {
-        // The settings may have been changed (another window) between the preparation and now.
-        guard account.sameConnection(as: prepared.base), account.isEncrypted == prepared.base.isEncrypted else {
-            throw SyncConversionError(problem: .accountChanged, leftovers: 0)
+        // The whole identity of the old place (account, credentials, headers, encryption) is what it was when the
+        // conversion was prepared: another window may have changed any of it meanwhile, and the synchronization that
+        // ran before this point used the new values. Nothing is written otherwise. (This runs under `exclusive`.)
+        do {
+            guard try await readSnapshot().matches(prepared.base) else { throw SyncConversionProblem.accountChanged }
+        } catch {
+            throw SyncConversionError(problem: Self.problem(for: error), leftovers: 0)
         }
         let raw: any SyncAdapter
         let old: any SyncAdapter
@@ -502,21 +506,23 @@ extension SyncService {
 
     /// The account, its credentials and its extra headers, read in one go (no change of the account runs meanwhile).
     private func accountSnapshot() async throws -> AccountSnapshot {
-        try await exclusive {
-            let secret: SyncSecret?
-            do { secret = try await credentials.secret(for: vault.id) } catch { throw Self.keychain(error) }
-            let headers: [String: String]
-            do { headers = try await credentials.headerValues(for: vault.id) } catch { throw Self.keychain(error) }
-            return AccountSnapshot(account: account, secret: secret, headers: headers)
-        }
+        try await exclusive { try await readSnapshot() }
+    }
+
+    /// The same without waiting for the other changes of the account: for the code that already runs under
+    /// ``exclusive(_:)``.
+    private func readSnapshot() async throws -> AccountSnapshot {
+        let secret: SyncSecret?
+        do { secret = try await credentials.secret(for: vault.id) } catch { throw Self.keychain(error) }
+        let headers: [String: String]
+        do { headers = try await credentials.headerValues(for: vault.id) } catch { throw Self.keychain(error) }
+        return AccountSnapshot(account: account, secret: secret, headers: headers)
     }
 
     /// Nothing of the account or its credentials changed since `snapshot` (another window saved another server).
     private func requireUnchanged(since snapshot: AccountSnapshot) async throws {
         let now = try await accountSnapshot()
-        guard now.account.sameConnection(as: snapshot.account), now.account.isEncrypted == snapshot.account.isEncrypted,
-            now.secret == snapshot.secret, now.headers == snapshot.headers
-        else { throw SyncConversionProblem.accountChanged }
+        guard now.matches(snapshot) else { throw SyncConversionProblem.accountChanged }
     }
 
     private func conversionSecret(

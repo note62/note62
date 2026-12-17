@@ -62,9 +62,16 @@ extension SyncService {
     }
 }
 
-/// The account of a vault with what belongs to it, read together.
+/// The identity of the old place, read together: the account, the credentials, the values of the extra headers. It is
+/// compared as a whole by one function, so that nothing that decides where the files go and as whom is left out.
 struct AccountSnapshot {
     let account: SyncAccount
     let secret: SyncSecret?
     let headers: [String: String]
+
+    /// Everything that affects the connection is the same (``SyncAccount/sameIdentity(as:)``, the credentials and the
+    /// header values).
+    func matches(_ other: AccountSnapshot) -> Bool {
+        account.sameIdentity(as: other.account) && secret == other.secret && headers == other.headers
+    }
 }

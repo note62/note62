@@ -101,6 +101,27 @@ public struct SyncAccount: Codable, Equatable, Sendable {
             && s3PathStyle == other.s3PathStyle && customHeaderNames == other.customHeaderNames
     }
 
+    /// What of an account takes part in ``sameIdentity(as:)``, and what does not and why. Every stored property of the
+    /// account is in one of the two lists (a test keeps it so: a field added later must be placed in one of them).
+    static let identityFields: Set<String> = [
+        "kind", "isEnabled", "webDAVURL", "s3Endpoint", "s3Region", "s3Bucket", "s3Prefix", "s3PathStyle",
+        "customHeaderNames", "isEncrypted",
+    ]
+    static let nonIdentityFields: [String: String] = [
+        "webDAVProfile": "the result of the probe, measured again by itself (reprobe) without a change of the place",
+        "s3Profile": "the result of the probe, as above",
+        "protection": "the result of the probe, as above",
+        "testedAt": "the time of the probe",
+        "recoveryKeyPending": "a decision about a key, not a part of the connection",
+    ]
+
+    /// Everything that decides where the files go, as whom and in which mode is the same: the connection, the switch of
+    /// the synchronization and the encryption. The values of the credentials and of the extra headers are not in the
+    /// account (they live in the Keychain), see ``AccountSnapshot``.
+    func sameIdentity(as other: SyncAccount) -> Bool {
+        sameConnection(as: other) && isEnabled == other.isEnabled && isEncrypted == other.isEncrypted
+    }
+
     /// Where the files go, as one text: the folder URL (WebDAV) or the endpoint, bucket and prefix (S3). Two accounts
     /// with the same address are the same place.
     public var address: String {

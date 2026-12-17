@@ -329,6 +329,82 @@ import VaultKit
         #expect(result.fileCount == 1)  // only the small note was carried
     }
 
+    @Test func credentialsChangedByAnotherWindowAfterThePreparationAreRefusedAndNothingIsWritten() async throws {
+        let old = InMemoryRemoteServer()
+        let new = InMemoryRemoteServer()
+        let mac = try await base.plainMac(old, newPlace: new)
+        let prepared = try await mac.service.prepareConversion(
+            .encrypt, to: base.newTarget(), password: testVaultPassword, acknowledged: true)
+        let before = await old.snapshot
+        // Another window saves other credentials, while the recovery key is on the screen.
+        try await mac.stores.setSecret(.webDAV(user: "other", password: "another-horse-battery"), for: mac.vault.id)
+
+        do {
+            _ = try await mac.service.runConversion(prepared)
+            Issue.record("the run should be refused")
+        } catch let error as SyncConversionError {
+            #expect(error.problem == .accountChanged && error.leftovers == 0)
+        }
+        #expect(await new.paths().isEmpty)
+        #expect(await old.snapshot == before)
+        #expect(try await mac.stores.secret(for: mac.vault.id)?.identity == "other")  // not put back by the conversion
+        #expect(!mac.service.account.isEncrypted && mac.backend.interruptedConversion(vault: mac.vault.id) == nil)
+    }
+
+    @Test func headersChangedByAnotherWindowAfterThePreparationAreRefusedAndNothingIsWritten() async throws {
+        let old = InMemoryRemoteServer()
+        let new = InMemoryRemoteServer()
+        let mac = try await base.plainMac(old, newPlace: new)
+        let prepared = try await mac.service.prepareConversion(
+            .encrypt, to: base.newTarget(), password: testVaultPassword, acknowledged: true)
+        try await mac.stores.setHeaderValues(["X-Test": "value"], for: mac.vault.id)
+
+        await #expect(throws: SyncConversionError.self) { _ = try await mac.service.runConversion(prepared) }
+        #expect(await new.paths().isEmpty)
+        #expect(!mac.service.account.isEncrypted)
+    }
+
+    @Test func theSwitchOfTheSynchronizationIsPartOfTheIdentityToo() async throws {
+        let old = InMemoryRemoteServer()
+        let new = InMemoryRemoteServer()
+        let mac = try await base.plainMac(old, newPlace: new)
+        let prepared = try await mac.service.prepareConversion(
+            .encrypt, to: base.newTarget(), password: testVaultPassword, acknowledged: true)
+        await mac.model.setEnabled(false)
+
+        await #expect(throws: SyncConversionError.self) { _ = try await mac.service.runConversion(prepared) }
+        #expect(await new.paths().isEmpty)
+    }
+
+    /// Every stored field of an account either decides the identity of the old place or is left out with a reason, and
+    /// each one does what its list says: a field added to `SyncAccount` fails here until it is placed.
+    @Test func everyFieldOfTheAccountIsInTheIdentityOrLeftOutWithAReason() {
+        let labels = Set(Mirror(reflecting: SyncAccount()).children.compactMap(\.label))
+        let placed = SyncAccount.identityFields.union(SyncAccount.nonIdentityFields.keys)
+        #expect(labels == placed)
+        #expect(SyncAccount.identityFields.isDisjoint(with: SyncAccount.nonIdentityFields.keys))
+        #expect(SyncAccount.nonIdentityFields.values.allSatisfy { !$0.isEmpty })
+
+        let changes: [String: (inout SyncAccount) -> Void] = [
+            "kind": { $0.kind = .s3 }, "isEnabled": { $0.isEnabled.toggle() },
+            "webDAVURL": { $0.webDAVURL += "x" }, "s3Endpoint": { $0.s3Endpoint += "x" },
+            "s3Region": { $0.s3Region += "x" }, "s3Bucket": { $0.s3Bucket += "x" }, "s3Prefix": { $0.s3Prefix += "x" },
+            "s3PathStyle": { $0.s3PathStyle.toggle() }, "customHeaderNames": { $0.customHeaderNames = ["X-A"] },
+            "isEncrypted": { $0.isEncrypted.toggle() },
+            "webDAVProfile": { $0.webDAVProfile = WebDAVServerProfile() },
+            "s3Profile": { $0.s3Profile = S3ServerProfile() }, "protection": { $0.protection = .full },
+            "testedAt": { $0.testedAt = Date() }, "recoveryKeyPending": { $0.recoveryKeyPending.toggle() },
+        ]
+        #expect(Set(changes.keys) == placed)
+        for (field, change) in changes {
+            var changed = SyncAccount()
+            change(&changed)
+            #expect(
+                SyncAccount().sameIdentity(as: changed) == SyncAccount.nonIdentityFields.keys.contains(field),
+                "\(field)")
+        }
+    }
+
     // MARK: A conversion that the app did not survive
 
     @Test func anInterruptedConversionIsToldAtTheNextStartAndTheNoticeGoesWhenItEndsWell() async throws {
