@@ -355,7 +355,8 @@ public enum AgentSteps {
     /// The action of a tool of Note62 before its arguments are known.
     static func directAction(_ name: String) -> AgentStep.Action {
         switch name {
-        case "read_note": .readNote
+        case "read_note", "get_outline": .readNote
+        case "write_note", "insert_into_note", "set_properties": .editNote
         case "search_notes": .searchNotes
         case "list_notes": .listFolder
         case "get_backlinks": .backlinks

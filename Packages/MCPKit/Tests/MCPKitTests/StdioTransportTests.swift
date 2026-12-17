@@ -61,7 +61,7 @@ struct StdioTransportTests {
                 return (id, value)
             })
         #expect(responses[1]?["result"]?["protocolVersion"] == "2025-11-25")
-        #expect(responses[2]?["result"]?["tools"]?.arrayValue?.count == 6)
+        #expect(responses[2]?["result"]?["tools"]?.arrayValue?.count == 7)
         let hits = responses[3]?["result"]?["structuredContent"]?["items"]?.arrayValue ?? []
         #expect(hits.contains { $0["path"] == "Resources/Český název s diakritikou.md" })
         #expect(responses[3]?["result"]?["content"]?.arrayValue?.first?["text"]?.stringValue?.contains("Český") == true)

@@ -15,7 +15,9 @@ final class VaultService: Sendable {
         list_tasks for the tasks. Locked notes cannot be read. A token with the write permission can also \
         create_note, append_to_note, edit_note, add_task, update_task, move_note, archive_note, delete_note and \
         delete_file (to the trash, not for good), list_trash, restore_from_trash and empty_trash (for good, only \
-        when the owner asks); to get rid of a note prefer archive_note to deleting it. Every change is kept in the \
+        when the owner asks); to get rid of a note prefer archive_note to deleting it. For exact edits use \
+        get_outline (headings with line numbers), insert_into_note, set_properties (frontmatter) and write_note \
+        (replaces a whole note; needs the version from read_note and refuses if the note changed). Every change is kept in the \
         version history and logged.
         """
     let name: String

@@ -14,7 +14,8 @@ func readNoteTool(_ config: NoteToolsConfiguration, _ access: NoteAccess) -> MCP
             "The Markdown text of a note (with its frontmatter), whole or a range of lines or one section under a "
             + "heading. Long notes are cut at 'max_characters'; the result then says where to continue "
             + "('nextStartLine', and 'nextStartCharacter' when the cut fell inside a line). Lines and characters "
-            + "are 1-based. A locked note cannot be read.",
+            + "are 1-based. The result has the 'version' of the whole note: pass it to write_note (or insert_into_note, "
+            + "set_properties) so that a change made meanwhile is not overwritten. A locked note cannot be read.",
         inputSchema: objectSchema(
             [
                 "path": ["type": "string", "description": "Vault-relative path of the note, e.g. 'Projects/Plan.md'."],
@@ -41,6 +42,47 @@ func readNoteTool(_ config: NoteToolsConfiguration, _ access: NoteAccess) -> MCP
             ], required: ["path"])
     ) { arguments in
         try await readNote(arguments, config, access)
+    }
+}
+
+// MARK: - get_outline
+
+func outlineNoteTool(_ config: NoteToolsConfiguration, _ access: NoteAccess) -> MCPTool {
+    MCPTool(
+        name: "get_outline", title: "Outline of a note",
+        description:
+            "The headings of a note with their level (1-6) and 1-based line, and the line the section of each one ends "
+            + "on, without reading the text. Use it to find the place for insert_into_note or the heading for "
+            + "read_note. Also gives the 'version' of the note and where the frontmatter ends. Locked notes have no "
+            + "outline.",
+        inputSchema: objectSchema(["path": pathProperty], required: ["path"])
+    ) { arguments in
+        try arguments.requireOnly(["path"])
+        let requested = try access.notePath(try arguments.requiredString("path"))
+        let notFound = ToolError("Note not found: \(requested)")
+        if access.isHidden(requested) { throw notFound }
+        if NoteAccess.isLocked(requested) { throw ToolError(lockedMessage) }
+        guard NoteAccess.isNote(requested) else { throw ToolError("Only Markdown notes (.md) can be read.") }
+        let indexed = try await config.index.note(atPath: requested)
+        let path = indexed?.path ?? requested
+        if access.isHidden(path) { throw notFound }
+        let text = try readText(path, indexed?.size, config, notFound: notFound)
+        let lines = splitLines(NoteText.normalized(text))
+        let headings = headingLines(of: lines)
+        let items = headings.map { heading -> JSONValue in
+            let end = headings.first { $0.line > heading.line && $0.level <= heading.level }?.line ?? lines.count
+            return .object([
+                "level": .int(heading.level), "title": .string(heading.title), "line": .int(heading.line + 1),
+                "endLine": .int(end),
+            ])
+        }
+        var result: [String: JSONValue] = [
+            "path": .string(path), "version": .string(noteVersion(of: text)), "totalLines": .int(lines.count),
+            "headings": .array(items),
+        ]
+        let frontmatter = frontmatterEnd(of: lines)
+        if frontmatter > 0 { result["frontmatterEndLine"] = .int(frontmatter) }
+        return ToolOutput(.object(result))
     }
 }
 
@@ -87,6 +129,7 @@ private func readNote(_ arguments: ToolArguments, _ config: Config, _ access: Ac
     var result: [String: JSONValue] = [
         "path": .string(path),
         "title": .string(indexed?.title ?? String(VaultPath.name(of: path).dropLast(3))),
+        "version": .string(noteVersion(of: text)),
         "totalLines": .int(lines.count),
         "startLine": .int(lines.isEmpty ? 0 : range.first + 1),
         "endLine": .int(lines.isEmpty ? 0 : chunk.lastLine),
@@ -223,17 +266,32 @@ struct Section {
     var title: String
 }
 
+/// A heading of a note: its 0-based line, level (1-6) and text.
+struct HeadingLine {
+    var line: Int
+    var level: Int
+    var title: String
+}
+
 func section(of lines: [Substring], heading: String) -> Section? {
     func key(_ text: String) -> String {
         text.precomposedStringWithCanonicalMapping.lowercased().trimmingCharacters(in: .whitespaces)
     }
-    func matches(_ atx: (level: Int, title: String)) -> Bool {
+    func matches(_ atx: HeadingLine) -> Bool {
         key(atx.title) == key(heading)
             || key("\(String(repeating: "#", count: atx.level)) \(atx.title)") == key(heading)
     }
+    let headings = headingLines(of: lines)
+    guard let open = headings.first(where: matches) else { return nil }
+    let end = headings.first { $0.line > open.line && $0.level <= open.level }?.line ?? lines.count
+    return Section(start: open.line, end: end, title: open.title)
+}
+
+/// The headings of a note in order, without those in fenced code, in `%%` comments and in the frontmatter.
+func headingLines(of lines: [Substring]) -> [HeadingLine] {
     var fence: (marker: Character, length: Int)?
     var inComment = false
-    var found: (section: Section, level: Int)?
+    var found: [HeadingLine] = []
     let frontmatterEnd = frontmatterEnd(of: lines)
     for (number, line) in lines.enumerated() {
         if number < frontmatterEnd { continue }
@@ -261,19 +319,13 @@ func section(of lines: [Substring], heading: String) -> Section? {
         }
         if fence == nil { inComment = opensComment(line) }
         guard fence == nil, line.count - trimmed.count <= 3, let atx = atxHeading(trimmed) else { continue }
-        if let open = found {
-            if atx.level <= open.level {
-                return Section(start: open.section.start, end: number, title: open.section.title)
-            }
-        } else if matches(atx) {
-            found = (Section(start: number, end: lines.count, title: atx.title), atx.level)
-        }
+        found.append(HeadingLine(line: number, level: atx.level, title: atx.title))
     }
-    return found?.section
+    return found
 }
 
 /// The number of lines the frontmatter takes at the start of the note (0 when there is none).
-private func frontmatterEnd(of lines: [Substring]) -> Int {
+func frontmatterEnd(of lines: [Substring]) -> Int {
     func boundary(_ line: Substring, dots: Bool) -> Bool {
         let text = line.drop(while: { $0 == "\u{FEFF}" })
         let marker = text.prefix(3)

@@ -15,6 +15,9 @@ import VaultKit
 /// | `move_note` | moves or renames a note and fixes the links to it |
 /// | `delete_note` | moves a note to the trash of the vault (never deletes for good) |
 /// | `delete_file` | moves an attachment or another file that is not a note to the trash |
+/// | `write_note` | replaces a whole note, only if its version is the one the agent read (`NoteStructureTools.swift`) |
+/// | `insert_into_note` | inserts text at the start, below a heading, at the end of a section or at a line |
+/// | `set_properties` | sets or removes frontmatter properties and keeps the rest of the file as it is |
 ///
 /// Every call is checked against the same rules as the read tools (excluded folders, `.note62/`, locked notes) and
 /// the protected folders of docs/16, keeps the replaced or deleted content in the history, is written atomically and goes to
@@ -35,6 +38,9 @@ public func noteWriteTools(_ configuration: NoteWriteConfiguration, actor: Write
         listTrashTool(writer),
         restoreFromTrashTool(writer),
         emptyTrashTool(writer),
+        writeNoteTool(writer),
+        insertIntoNoteTool(writer),
+        setPropertiesTool(writer),
     ]
 }
 
@@ -43,7 +49,7 @@ let pathProperty: JSONValue = [
 ]
 
 /// A text argument within the size limit; text with Windows line endings is stored with `\n`.
-private func textArgument(
+func textArgument(
     _ arguments: ToolArguments, _ key: String, _ writer: NoteWriter, limit: Int? = nil
 ) throws -> String? {
     guard let text = try arguments.string(key) else { return nil }
@@ -150,7 +156,7 @@ private func appendToNoteTool(_ writer: NoteWriter) -> MCPTool {
 }
 
 /// The lines of a text with their line endings (`\n` or `\r\n`; the last line may have none).
-private func linesWithEndings(_ text: String) -> [(text: Substring, ending: Substring)] {
+func linesWithEndings(_ text: String) -> [(text: Substring, ending: Substring)] {
     var result: [(text: Substring, ending: Substring)] = []
     let scalars = text.unicodeScalars
     var start = scalars.startIndex
@@ -171,7 +177,7 @@ private func linesWithEndings(_ text: String) -> [(text: Substring, ending: Subs
     return result
 }
 
-private func withEnding(_ text: String, _ ending: String) -> String {
+func withEnding(_ text: String, _ ending: String) -> String {
     let flat = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
     return ending == "\n" ? flat : flat.replacingOccurrences(of: "\n", with: ending)
 }
@@ -194,19 +200,7 @@ func appended(_ text: String, to current: String, heading: String?) throws -> No
         while insertAt > found.start + 1, lines[insertAt - 1].text.allSatisfy({ $0 == " " || $0 == "\t" }) {
             insertAt -= 1
         }
-        result = ""
-        for (offset, line) in lines.enumerated() {
-            if offset == insertAt {
-                // The addition ends with a lone CR and an empty line with LF follows: the two would read as one CRLF.
-                if addition.hasSuffix("\r"), line.text.isEmpty, line.ending.hasPrefix("\n") {
-                    addition = String(addition.dropLast()) + "\n"
-                }
-                result += addEnsuringBlankLine(addition, after: result)
-            }
-            result += line.text
-            result += line.ending.isEmpty && offset < insertAt ? Substring(ending) : line.ending
-        }
-        if insertAt >= lines.count { result += addEnsuringBlankLine(addition, after: result) }
+        result = spliced(addition, atLine: insertAt, into: lines, ending: ending)
         summary += " to a section"
     } else {
         result = current
@@ -214,6 +208,27 @@ func appended(_ text: String, to current: String, heading: String?) throws -> No
         result += addEnsuringBlankLine(addition, after: result)
     }
     return NoteChange(text: result, summary: summary)
+}
+
+/// `lines` with `addition` put before the line `insertAt` (after the last one when it is `lines.count`).
+func spliced(
+    _ text: String, atLine insertAt: Int, into lines: [(text: Substring, ending: Substring)], ending: String
+) -> String {
+    var addition = text
+    var result = ""
+    for (offset, line) in lines.enumerated() {
+        if offset == insertAt {
+            // The addition ends with a lone CR and an empty line with LF follows: the two would read as one CRLF.
+            if addition.hasSuffix("\r"), line.text.isEmpty, line.ending.hasPrefix("\n") {
+                addition = String(addition.dropLast()) + "\n"
+            }
+            result += addEnsuringBlankLine(addition, after: result)
+        }
+        result += line.text
+        result += line.ending.isEmpty && offset < insertAt ? Substring(ending) : line.ending
+    }
+    if insertAt >= lines.count { result += addEnsuringBlankLine(addition, after: result) }
+    return result
 }
 
 /// `addition` as it is joined to `before`. A text that ends with a lone CR and an addition that starts with an empty

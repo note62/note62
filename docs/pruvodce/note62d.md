@@ -130,7 +130,7 @@ Aplikace pozná `note62d` sama a používá jeho oznámení změn, takže se zm�
 
 ### Agenti přes MCP
 
-Adresa `https://<server>/mcp` (u víc vaultů `/v/<název>/mcp`), hlavička `Authorization: Bearer <token>` s rozsahem `mcp`. Token `read` dostane jen nástroje pro čtení; zápisové nástroje (`create_note`, `append_to_note`, `edit_note`, `add_task`, `update_task`, `move_note`, `archive_note`, `delete_note`, `delete_file`, `list_trash`, `restore_from_trash`, `empty_trash`) potřebují `write` nebo `propose`. Každý zápis se zapíše do `audit.log` (bez textu poznámek) a předchozí verze do historie. Vrácení zápisu agenta:
+Adresa `https://<server>/mcp` (u víc vaultů `/v/<název>/mcp`), hlavička `Authorization: Bearer <token>` s rozsahem `mcp`. Token `read` dostane jen nástroje pro čtení; zápisové nástroje (`create_note`, `append_to_note`, `edit_note`, `add_task`, `update_task`, `move_note`, `archive_note`, `delete_note`, `delete_file`, `list_trash`, `restore_from_trash`, `empty_trash`, `write_note`, `insert_into_note`, `set_properties`) potřebují `write` nebo `propose`. Každý zápis se zapíše do `audit.log` (bez textu poznámek) a předchozí verze do historie. Vrácení zápisu agenta:
 
 ```sh
 docker compose exec note62d note62d history <cesta>
