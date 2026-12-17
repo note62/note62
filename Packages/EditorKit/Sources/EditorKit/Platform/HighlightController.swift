@@ -137,12 +137,13 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     private func paint(tokens: [Token], range: Range<Int>) {
         let string = storage.string as NSString
         storage.setAttributes(style.baseAttributes, range: NSRange(location: range.lowerBound, length: range.count))
-        for run in StylePlanner.runs(for: tokens, in: range) {
+        let runs = StylePlanner.runs(for: tokens, in: range)
+        for run in runs {
             storage.addAttributes(
                 style.attributes(for: run.style),
                 range: NSRange(location: run.range.lowerBound, length: run.range.count))
         }
-        paintMath(tokens: tokens, range: range)
+        paintMath(tokens: tokens, runs: runs, range: range)
         paintDiagramBlocks(tokens: tokens, range: range)
         let hanging = StylePlanner.hangingIndents(for: tokens) { offset in
             string.lineRange(for: NSRange(location: offset, length: 0)).location

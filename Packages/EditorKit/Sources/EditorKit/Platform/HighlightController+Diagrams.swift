@@ -34,8 +34,9 @@ extension HighlightController {
     }
 
     /// Colors the commands, braces, numbers and comments of the formulas among the tokens of the lines of `range`,
-    /// on top of the color of math. The formulas stay math: Markdown has no say in them.
-    func paintMath(tokens: [Token], range: Range<Int>) {
+    /// on top of the color of math. The formulas stay math: Markdown has no say in them. `runs` are the styles of
+    /// the tokens (ordered): what a formula has around it (the size of a heading, an emphasis) is kept.
+    func paintMath(tokens: [Token], runs: [StyleRun], range: Range<Int>) {
         let string = storage.string as NSString
         for token in tokens where token.kind == .math || token.kind == .mathBlock {
             let lower = max(token.range.lowerBound, range.lowerBound)
@@ -43,11 +44,30 @@ extension HighlightController {
             guard lower < upper else { continue }
             let units = Array(string.substring(with: NSRange(location: lower, length: upper - lower)).utf16)
             for scanned in MathLineScanner.scan(units, base: lower) {
-                storage.addAttributes(
-                    style.attributes(for: TextStyle.style(for: scanned.kind)),
-                    range: NSRange(location: scanned.range.lowerBound, length: scanned.range.count))
+                let own = TextStyle.style(for: scanned.kind)
+                var index = firstRun(runs, endingAfter: scanned.range.lowerBound)
+                while index < runs.count, runs[index].range.lowerBound < scanned.range.upperBound {
+                    let from = max(runs[index].range.lowerBound, scanned.range.lowerBound)
+                    let to = min(runs[index].range.upperBound, scanned.range.upperBound)
+                    if from < to {
+                        storage.addAttributes(
+                            style.attributes(for: runs[index].style.merged(with: own)),
+                            range: NSRange(location: from, length: to - from))
+                    }
+                    index += 1
+                }
             }
         }
+    }
+
+    private func firstRun(_ runs: [StyleRun], endingAfter offset: Int) -> Int {
+        var low = 0
+        var high = runs.count
+        while low < high {
+            let mid = (low + high) / 2
+            if runs[mid].range.upperBound > offset { high = mid } else { low = mid + 1 }
+        }
+        return low
     }
 
     /// Colors the diagram code blocks among the lines of `range`, on top of the styles of the code block.

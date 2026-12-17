@@ -98,6 +98,19 @@ import ThemeKit
         #expect(color(storage, "\\gamma") == expected(.syntaxKeyword))
     }
 
+    @Test func aFormulaInAHeadingOrEmphasisKeepsTheSizeAndTheTraits() {
+        let (storage, _) = makeHighlighted("# Head $x + \\alpha$\n\n*see $\\beta$ here*\n")
+        let string = storage.string as NSString
+        func font(_ needle: String) -> NSFont? {
+            storage.attribute(.font, at: string.range(of: needle).location, effectiveRange: nil) as? NSFont
+        }
+        #expect(font("\\alpha")?.pointSize == font("Head")?.pointSize)
+        #expect(font("\\alpha")?.pointSize != font("here")?.pointSize)
+        let italic = font("\\beta")?.fontDescriptor.symbolicTraits.contains(.italic)
+        #expect(italic == true)
+        #expect(color(storage, "\\alpha") == expected(.syntaxKeyword))
+    }
+
     @Test func theLinesOfAFormulaStayMathForTheCommands() {
         let (_, controller) = makeHighlighted("$$\n- [ ] \\frac{1}{2}\n$$\n")
         let second = (controller.storage.string as NSString).range(of: "- [ ]").location
