@@ -143,6 +143,9 @@ public enum AgentAttachmentProblem: Error, Equatable, Sendable {
     /// The limits that hold for any agent: the number and the sizes. Nothing is checked about what the agent takes.
     public static func check(images: [AgentImage], files: [AgentFile]) -> AgentAttachmentProblem? {
         if images.count > AgentImage.maxCount || files.count > AgentFile.maxCount { return .tooMany }
+        if let large = images.first(where: { $0.data.count > AgentImage.maxBytes }) {
+            return .tooLarge(name: large.name)
+        }
         for file in files {
             let limit = file.kind == .text ? AgentFile.maxTextBytes : AgentFile.maxBytes
             if file.data.count > limit { return .tooLarge(name: file.name) }

@@ -157,6 +157,26 @@ struct AgentFileSessionTests {
         #expect(events.contains(.contentEntered(paths: ["Docs/Notes.txt"])))
     }
 
+    @Test func aFileOverwrittenWithALockedPayloadAfterItWasAttachedIsNotSent() async throws {
+        let env = try await Env(files: vaultFiles)
+        try "\u{FEFF}N62LOCK 1\n{}\nAAAA\n".write(
+            to: env.root.appendingPathComponent("Docs/Notes.txt"), atomically: true, encoding: .utf8)
+        let notes = textFile("Notes.txt", "plain notes", source: env.root.appendingPathComponent("Docs/Notes.txt"))
+        let provider = ScriptedProvider([ScriptedProvider.reply("ok")])
+        await #expect(throws: AgentError.attachment(.locked(name: "Notes.txt"))) {
+            _ = try await collect(
+                await env.session(provider: provider).send("x", context: AgentContext(files: [notes])))
+        }
+        #expect(provider.requests.isEmpty)
+        #expect(!env.configuration.access.canSendImageFile(at: env.root.appendingPathComponent("Docs/Notes.txt")))
+    }
+
+    @Test func anImageThatIsAFileCountsAgainstTheSizeOfAnImage() {
+        let big = AgentFile(name: "big.png", data: png + Data(count: AgentImage.maxBytes))
+        #expect(big.kind == .image)
+        #expect(AgentContext(files: [big]).attachmentProblem == .tooLarge(name: "big.png"))
+    }
+
     @Test func theLimitsRefuseTheMessage() async throws {
         let env = try await Env(files: vaultFiles)
         let session = env.session(provider: ScriptedProvider([ScriptedProvider.reply("ok")]))

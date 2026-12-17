@@ -530,6 +530,9 @@ struct LiveProvider: AgentProvider {
 
     var id: String { box.value.choice.rawValue }
 
+    /// What the provider chosen now takes (an image or a PDF goes only to one that says so).
+    var acceptsBinaryAttachments: Bool { make(box.value, secrets)?.acceptsBinaryAttachments ?? false }
+
     func respond(to request: ProviderRequest) -> AsyncThrowingStream<ProviderEvent, any Error> {
         guard let provider = make(box.value, secrets) else {
             return AsyncThrowingStream {
