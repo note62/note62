@@ -289,8 +289,8 @@ private func yamlScalar(_ text: String, forKey: Bool) -> String {
     let reserved: Set<String> = ["true", "false", "yes", "no", "on", "off", "null", "~", "y", "n"]
     let plain =
         !text.isEmpty && text == text.trimmingCharacters(in: .whitespaces) && !reserved.contains(text.lowercased())
-        && Double(text) == nil
-        && text.range(of: #"^[\p{L}\p{N}_][\p{L}\p{N} _./()@+-]*$"#, options: .regularExpression) != nil
+        && (text.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil
+            || text.range(of: #"^[\p{L}_][\p{L}\p{N} _./()@+-]*$"#, options: .regularExpression) != nil)
         && !text.contains(" #")
     if plain { return text }
     var quoted = "\""
@@ -314,15 +314,76 @@ private func topLevelKey(_ line: Substring) -> String? {
         return nil
     }
     if first == "\"" || first == "'" {
-        let rest = line.dropFirst()
-        guard let close = rest.firstIndex(of: first) else { return nil }
-        let after = rest[rest.index(after: close)...].drop(while: { $0 == " " })
-        return after.first == ":" ? String(rest[..<close]) : nil
+        guard let quoted = quotedKey(line, quote: first) else { return nil }
+        let after = quoted.rest.drop(while: { $0 == " " })
+        return after.first == ":" ? quoted.key : nil
     }
     guard let colon = line.firstIndex(of: ":") else { return nil }
     let after = line[line.index(after: colon)...]
     guard after.isEmpty || after.first == " " || after.first == "\t" else { return nil }
     return line[..<colon].trimmingCharacters(in: .whitespaces)
+}
+
+/// The decoded text of a quoted key at the start of `line` and what follows its closing quote: YAML escapes in a
+/// double-quoted key (`\"`, `\\`, `\t`, `\uXXXX` …), `''` in a single-quoted one.
+private func quotedKey(_ line: Substring, quote: Character) -> (key: String, rest: Substring)? {
+    var key = ""
+    var index = line.index(after: line.startIndex)
+    while index < line.endIndex {
+        let character = line[index]
+        index = line.index(after: index)
+        if character == quote {
+            if quote == "'", index < line.endIndex, line[index] == "'" {
+                key.append("'")
+                index = line.index(after: index)
+                continue
+            }
+            return (key, line[index...])
+        }
+        guard character == "\\", quote == "\"" else {
+            key.append(character)
+            continue
+        }
+        guard index < line.endIndex else { return nil }
+        let escaped = line[index]
+        index = line.index(after: index)
+        switch escaped {
+        case "t": key.append("\t")
+        case "n": key.append("\n")
+        case "r": key.append("\r")
+        case "0": key.append("\0")
+        case "u", "x", "U":
+            let length = escaped == "u" ? 4 : (escaped == "x" ? 2 : 8)
+            guard let end = line.index(index, offsetBy: length, limitedBy: line.endIndex),
+                let value = UInt32(line[index..<end], radix: 16), let scalar = Unicode.Scalar(value)
+            else { return nil }
+            key.unicodeScalars.append(scalar)
+            index = end
+        default: key.append(escaped)
+        }
+    }
+    return nil
+}
+
+/// A frontmatter this tool does not edit line by line: an indented mapping, or anchors and aliases (`&a`, `*a`), which
+/// a replaced line could leave dangling.
+private func refuseUnsupportedFrontmatter(_ lines: [Substring], closing: Int) throws {
+    let anchor = #/(^|[\s:\[,{-])[&*][\p{L}\p{N}_-]+/#
+    var hasTopLevelKey = false
+    var hasIndentedContent = false
+    for number in 1..<closing {
+        let line = lines[number]
+        if line.contains(anchor) {
+            throw ToolError("The frontmatter uses YAML anchors or aliases; edit it with edit_note instead.")
+        }
+        if topLevelKey(line) != nil { hasTopLevelKey = true }
+        let body = line.drop(while: { $0 == " " || $0 == "\t" })
+        if body.count < line.count, !body.isEmpty, !body.hasPrefix("#") { hasIndentedContent = true }
+    }
+    // Indented lines under a key are its value; a mapping that is indented as a whole has no top-level key at all.
+    if hasIndentedContent, !hasTopLevelKey {
+        throw ToolError("The frontmatter is indented; edit it with edit_note instead.")
+    }
 }
 
 func settingProperties(
@@ -341,6 +402,7 @@ func settingProperties(
         let summary = "added a frontmatter with \(set.count) propert\(set.count == 1 ? "y" : "ies")"
         return NoteChange(text: block + current, summary: summary)
     }
+    try refuseUnsupportedFrontmatter(plain, closing: end - 1)
     // The key of each line of the frontmatter between the fences, and where each key's lines end.
     func closingLine() -> Int { frontmatterEnd(of: lines.map(\.text)) - 1 }
     func ranges() -> [PropertyRange] {

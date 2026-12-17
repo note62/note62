@@ -263,6 +263,71 @@ import VaultKit
         #expect(try env.text(Self.plan) == Self.planText)
     }
 
+    @Test func quotedKeysAreDecodedBeforeTheyAreMatched() async throws {
+        let env = try await env("---\nstatus: a\n\"a\\\"b\": 1\n\"t\\tab\": 2\n---\nText\n")
+        let removed = await env.call("set_properties", ["path": .string(Self.plan), "remove": ["status"]])
+        #expect(!removed.isError, "\(removed.text)")
+        #expect(try env.text(Self.plan) == "---\n\"a\\\"b\": 1\n\"t\\tab\": 2\n---\nText\n")
+        let replaced = await env.call(
+            "set_properties", ["path": .string(Self.plan), "set": ["a\"b": 5, "t\tab": 6]])
+        #expect(!replaced.isError, "\(replaced.text)")
+        #expect(try env.text(Self.plan) == "---\n\"a\\\"b\": 5\n\"t\\tab\": 6\n---\nText\n")
+    }
+
+    @Test func setPropertiesRefusesIndentedFrontmatterAndAliases() async throws {
+        let indented = try await env("---\n  title: Old\n---\nText\n")
+        let first = await indented.call("set_properties", ["path": .string(Self.plan), "set": ["title": "New"]])
+        #expect(first.isError)
+        #expect(try indented.text(Self.plan) == "---\n  title: Old\n---\nText\n")
+        let anchors = try await env("---\nprimary: &shared old\nsecondary: *shared\n---\nText\n")
+        let second = await anchors.call("set_properties", ["path": .string(Self.plan), "set": ["primary": "new"]])
+        #expect(second.isError)
+        #expect(try anchors.text(Self.plan).contains("secondary: *shared"))
+    }
+
+    @Test func stringsThatYAMLReadsAsNumbersAreQuoted() async throws {
+        let env = try await env()
+        _ = await env.call(
+            "set_properties",
+            [
+                "path": .string(Self.plan),
+                "set": ["a": "0b10", "b": "1_000", "c": "0x1F", "d": "1e3", "e": "2027-01-05"],
+            ])
+        let text = try env.text(Self.plan)
+        #expect(text.contains("a: \"0b10\"\nb: \"1_000\"\nc: \"0x1F\"\nd: \"1e3\"\ne: 2027-01-05\n---"))
+    }
+
+    // MARK: Old line endings, Setext headings, long outlines
+
+    @Test func aNoteWithLoneCarriageReturnsIsEditedLineByLine() async throws {
+        let env = try await env("---\rtitle: A\r---\r# Nadpis\rText\r")
+        #expect(!(await insert(env, "start", text: "Vložené")).isError)
+        #expect(try env.text(Self.plan) == "---\rtitle: A\r---\rVložené\r# Nadpis\rText\r")
+        #expect(!(await insert(env, "after_heading", heading: "Nadpis", text: "Pod")).isError)
+        #expect(try env.text(Self.plan) == "---\rtitle: A\r---\rVložené\r# Nadpis\rPod\rText\r")
+    }
+
+    @Test func theOutlineHasSetextHeadings() async throws {
+        let env = try await env("Titulek\n=======\n\nText\n\nPodtitul\n--------\n\nVíc\n\n# Další\n")
+        let result = await env.call("get_outline", ["path": .string(Self.plan)])
+        let headings = try #require(result.data?["headings"]?.arrayValue)
+        #expect(headings.compactMap { $0["title"]?.stringValue } == ["Titulek", "Podtitul", "Další"])
+        #expect(headings.compactMap { $0["level"]?.intValue } == [1, 2, 1])
+        #expect(headings.compactMap { $0["line"]?.intValue } == [1, 6, 11])
+        #expect(headings.compactMap { $0["endLine"]?.intValue } == [10, 10, 11])
+    }
+
+    @Test func aLongOutlineComesInPages() async throws {
+        let many = (1...30).map { "# H\($0)\n" }.joined()
+        let env = try await env(many)
+        let first = await env.call("get_outline", ["path": .string(Self.plan), "limit": 10])
+        #expect(first.data?["headings"]?.arrayValue?.count == 10)
+        let cursor = try #require(first.data?["nextCursor"]?.stringValue)
+        let next = await env.call("get_outline", ["path": .string(Self.plan), "limit": 25, "cursor": .string(cursor)])
+        #expect(next.data?["headings"]?.arrayValue?.count == 20)
+        #expect(next.data?["nextCursor"] == nil)
+    }
+
     @Test func setPropertiesKeepsTheNoteWhenNothingChanges() async throws {
         let env = try await env()
         let result = await env.call("set_properties", ["path": .string(Self.plan), "set": ["title": "Plán"]])

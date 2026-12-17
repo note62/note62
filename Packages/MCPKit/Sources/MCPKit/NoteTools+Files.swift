@@ -53,11 +53,14 @@ func outlineNoteTool(_ config: NoteToolsConfiguration, _ access: NoteAccess) -> 
         description:
             "The headings of a note with their level (1-6) and 1-based line, and the line the section of each one ends "
             + "on, without reading the text. Use it to find the place for insert_into_note or the heading for "
-            + "read_note. Also gives the 'version' of the note and where the frontmatter ends. Locked notes have no "
-            + "outline.",
-        inputSchema: objectSchema(["path": pathProperty], required: ["path"])
+            + "read_note. Also gives the 'version' of the note and where the frontmatter ends. Long outlines come in pages "
+            + "(limit, cursor). Locked notes have no outline.",
+        inputSchema: objectSchema(
+            ["path": pathProperty, "limit": Paging.limitProperty(config), "cursor": Paging.cursorProperty],
+            required: ["path"])
     ) { arguments in
-        try arguments.requireOnly(["path"])
+        try arguments.requireOnly(["path", "limit", "cursor"])
+        let paging = try Paging(arguments, configuration: config)
         let requested = try access.notePath(try arguments.requiredString("path"))
         let notFound = ToolError("Note not found: \(requested)")
         if access.isHidden(requested) { throw notFound }
@@ -76,10 +79,12 @@ func outlineNoteTool(_ config: NoteToolsConfiguration, _ access: NoteAccess) -> 
                 "endLine": .int(end),
             ])
         }
+        let page = paging.slice(items)
         var result: [String: JSONValue] = [
             "path": .string(path), "version": .string(noteVersion(of: text)), "totalLines": .int(lines.count),
-            "headings": .array(items),
+            "headings": .array(page.page),
         ]
+        if let next = page.next { result["nextCursor"] = .string(next) }
         let frontmatter = frontmatterEnd(of: lines)
         if frontmatter > 0 { result["frontmatterEndLine"] = .int(frontmatter) }
         return ToolOutput(.object(result))
@@ -318,10 +323,31 @@ func headingLines(of lines: [Substring]) -> [HeadingLine] {
             }
         }
         if fence == nil { inComment = opensComment(line) }
-        guard fence == nil, line.count - trimmed.count <= 3, let atx = atxHeading(trimmed) else { continue }
-        found.append(HeadingLine(line: number, level: atx.level, title: atx.title))
+        guard fence == nil, line.count - trimmed.count <= 3 else { continue }
+        if let atx = atxHeading(trimmed) {
+            found.append(HeadingLine(line: number, level: atx.level, title: atx.title))
+        } else if let setext = setextHeading(trimmed, at: number, in: lines, from: frontmatterEnd) {
+            found.append(HeadingLine(line: number, level: setext.level, title: setext.title))
+        }
     }
     return found
+}
+
+/// A Setext heading: a one-line paragraph underlined with `===` (level 1) or `---` (level 2).
+private func setextHeading(
+    _ trimmed: Substring, at number: Int, in lines: [Substring], from first: Int
+) -> (level: Int, title: String)? {
+    let title = trimmed.trimmingCharacters(in: .whitespaces)
+    guard !title.isEmpty, number + 1 < lines.count, let lead = title.first,
+        !"#>-*+|`~".contains(lead), !(lead.isNumber && (title.contains(". ") || title.contains(") ")))
+    else { return nil }
+    if number > first, !lines[number - 1].allSatisfy({ $0 == " " || $0 == "\t" }) { return nil }
+    let underline = lines[number + 1]
+    let body = underline.drop(while: { $0 == " " })
+    guard underline.count - body.count <= 3, let marker = body.first, marker == "=" || marker == "-" else { return nil }
+    let rest = body.drop(while: { $0 == marker })
+    guard rest.allSatisfy({ $0 == " " || $0 == "\t" }) else { return nil }
+    return (marker == "=" ? 1 : 2, title)
 }
 
 /// The number of lines the frontmatter takes at the start of the note (0 when there is none).

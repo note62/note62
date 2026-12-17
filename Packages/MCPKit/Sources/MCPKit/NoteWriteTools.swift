@@ -155,18 +155,20 @@ private func appendToNoteTool(_ writer: NoteWriter) -> MCPTool {
     }
 }
 
-/// The lines of a text with their line endings (`\n` or `\r\n`; the last line may have none).
+/// The lines of a text with their line endings (`\n`, `\r\n` or a lone `\r`; the last line may have none).
 func linesWithEndings(_ text: String) -> [(text: Substring, ending: Substring)] {
     var result: [(text: Substring, ending: Substring)] = []
     let scalars = text.unicodeScalars
     var start = scalars.startIndex
     var index = start
     while index < scalars.endIndex {
-        if scalars[index] == "\n" {
-            var end = index
-            if end > start, scalars[scalars.index(before: end)] == "\r" { end = scalars.index(before: end) }
-            let next = scalars.index(after: index)
-            result.append((Substring(scalars[start..<end]), Substring(scalars[end..<next])))
+        if scalars[index] == "\n" || scalars[index] == "\r" {
+            // `\r\n` is one ending; a lone `\r` (old Mac files) is one too.
+            var next = scalars.index(after: index)
+            if scalars[index] == "\r", next < scalars.endIndex, scalars[next] == "\n" {
+                next = scalars.index(after: next)
+            }
+            result.append((Substring(scalars[start..<index]), Substring(scalars[index..<next])))
             start = next
             index = next
         } else {
