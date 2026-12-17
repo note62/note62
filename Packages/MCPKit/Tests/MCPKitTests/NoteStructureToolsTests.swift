@@ -335,6 +335,10 @@ import VaultKit
             "copy: !<tag:a,b> *a",
             "source:\n  - - text: |\n      lit\n    anchor: &a value",
             "title: Notes *draft*",
+            "source: [hello\n  \"foo, &a value, bar\"]",
+            "copy: [hello\n  \"foo, *a, bar\"]",
+            "source:\n  - - |\n        literal\n    - &a value",
+            "copy:\n  - - |\n        literal\n    - *a",
             "mix: x &y z",
             "title: hello\n  *continued &text",
         ]

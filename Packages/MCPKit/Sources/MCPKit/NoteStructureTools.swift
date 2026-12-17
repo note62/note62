@@ -403,7 +403,9 @@ func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {
 /// its content must exceed.
 private func blockScalarHeader(_ chars: [Character], indent: Int) -> (prefix: String, parent: Int)? {
     var column = indent
+    var innermostDash = indent
     while column + 1 < chars.count, chars[column] == "-", chars[column + 1] == " " {
+        innermostDash = column
         column += 2
         while column < chars.count, chars[column] == " " { column += 1 }
     }
@@ -411,7 +413,7 @@ private func blockScalarHeader(_ chars: [Character], indent: Int) -> (prefix: St
     let header = #/^(?<key>(?:[^#]*?:\s+)?)[|>][+\-0-9]*(?:\s+#.*)?\s*$/#
     guard let match = rest.wholeMatch(of: header) else { return nil }
     let key = String(match.output.key)
-    return (String(chars[..<min(column, chars.count)]) + key, key.isEmpty ? indent : column)
+    return (String(chars[..<min(column, chars.count)]) + key, key.isEmpty ? innermostDash : column)
 }
 
 /// Whether one line outside a block scalar has a `*` or `&` that is not clearly harmless (see `frontmatterUsesAnchors`).
@@ -422,7 +424,7 @@ private func lineMayHoldAnchor(_ chars: [Character]) -> Bool {
     func startsValue(at index: Int) -> Bool {
         var before = index - 1
         while before >= 0, isSpace(chars[before]) { before -= 1 }
-        guard before >= 0 else { return true }
+        guard before >= 0 else { return index == 0 }  // an indented line may continue a plain scalar
         let spaced = before < index - 1
         switch chars[before] {
         case "-", "?": return spaced && (before == 0 || isSpace(chars[before - 1]))
