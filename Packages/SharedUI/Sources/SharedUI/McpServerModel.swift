@@ -329,6 +329,8 @@ public final class McpServerModel {
         writes.notes = notes
         // What is specific to a window: its index and its editors.
         writes.moved = { [weak session] receipt, from, to in
+            // The versions of the notes follow them, whether or not a window has an index.
+            await history.moved([(from, to)] + receipt.moves.map { ($0.from, $0.to) })
             guard let indexer = await MainActor.run(body: { session?.indexer }) else { return }
             try? await indexer.recordRewrites(receipt)
             _ = try? await indexer.recordMove(from: from, to: to)
@@ -354,11 +356,7 @@ public final class McpServerModel {
         let key = ObjectIdentifier(session)
         guard lockObserved[key]?.value !== session else { return }
         lockObserved[key] = WeakSession(value: session)
-        let vaultToSweep = session.vault
         _ = session.addProtectionStep { paths in try await history.forgetAgentVersionsOrThrow(of: paths) }
-        _ = session.observeProtection { _ in
-            Task { await history.forgetOrphanedAgentVersions(in: vaultToSweep) }
-        }
         let vault = session.vault
         Task { await history.forgetAgentVersionsOfLockedNotes(in: vault) }
     }

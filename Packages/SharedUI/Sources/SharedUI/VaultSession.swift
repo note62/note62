@@ -198,6 +198,9 @@ public final class VaultSession {
     let autosaveDelay: Duration
     let indexLocation: IndexLocation
     let recentsStore: (any NoteRecentsStore)?
+    /// The folder of the version history (``HistoryMoves``); `nil`: moved notes keep their versions where they are.
+    let versionHistoryDirectory: URL?
+    @ObservationIgnored var versionHistoryMove: Task<Void, Never>?  // the last move handed over; the next waits
     /// When the trash was emptied last; without it the trash is never emptied by the session (tests, tools).
     let trashSweepStore: (any TrashSweepStore)?
     /// The notice about Git and synchronization (docs/06); it never appears without a store.
@@ -278,7 +281,7 @@ public final class VaultSession {
         recentsStore: (any NoteRecentsStore)? = nil, workspaceStore: (any WorkspaceStore)? = nil,
         trashSweepStore: (any TrashSweepStore)? = nil, gitSyncNoticeStore: (any GitSyncNoticeStore)? = nil,
         lockServices: LockServices = LockServices(),
-        sync: SyncServices? = nil,
+        sync: SyncServices? = nil, versionHistoryDirectory: URL? = nil,
         dayNotifications: NotificationCenter = .default
     ) {
         self.vault = vault
@@ -291,6 +294,7 @@ public final class VaultSession {
         self.autosaveDelay = autosaveDelay
         self.indexLocation = indexLocation
         self.recentsStore = recentsStore
+        self.versionHistoryDirectory = versionHistoryDirectory
         self.trashSweepStore = trashSweepStore
         self.gitSyncNotice = GitSyncNotice(vault: vault.id, root: vault.rootURL, store: gitSyncNoticeStore)
         self.recentPaths = recentsStore?.load(vault: vault.id) ?? []

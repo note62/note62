@@ -1,3 +1,4 @@
+import Foundation
 import SharedUI
 import SyncKit
 
@@ -10,6 +11,7 @@ enum AppModelFactory {
         AppModel(
             store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
             recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: UserDefaultsWorkspaceStore(),
-            trashSweepStore: UserDefaultsTrashSweepStore(), lockServices: .app, syncServices: .live())
+            trashSweepStore: UserDefaultsTrashSweepStore(), lockServices: .app, syncServices: .live(),
+            applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first)
     }
 }
