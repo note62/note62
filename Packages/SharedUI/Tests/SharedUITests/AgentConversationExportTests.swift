@@ -1,5 +1,6 @@
 import AgentKit
 import Foundation
+import MarkdownKit
 import Testing
 import VaultKit
 
@@ -10,8 +11,8 @@ private let moment = Date(timeIntervalSince1970: 1_797_198_300)
 private let utc = TimeZone(identifier: "UTC") ?? .gmt
 
 private let labels = AgentExportLabels(
-    title: "Conversation with Claude Code", agentName: "Claude Code", agentCaption: "Agent", dateCaption: "Date",
-    userHeading: "You", agentHeading: "Claude Code")
+    title: "Conversation with Claude Code", agentName: "Claude Code", userHeading: "You",
+    agentHeading: "Claude Code")
 
 @Suite struct AgentConversationExportTests {
     @Test func theAgentNameBecomesLowercaseWordsWithHyphens() {
@@ -30,7 +31,7 @@ private let labels = AgentExportLabels(
         #expect(name == "chat-claude-code-2026-12-13-2145")
     }
 
-    @Test func theNoteHasTheHeadingTheAgentTheDateAndTheMessagesInOrder() {
+    @Test func theNoteHasTheFrontmatterTheHeadingAndTheMessagesInCalloutsInOrder() {
         let text = AgentConversationExport.markdown(
             parts: [
                 .user("What is due?\nToday."), .step("Read note “Tasks”"), .step("Searched for “due”"),
@@ -38,33 +39,60 @@ private let labels = AgentExportLabels(
             ],
             labels: labels, date: moment, timeZone: utc)
         let expected = """
+            ---
+            type: agent-conversation
+            agent: "Claude Code"
+            created: 2026-12-13T21:45:00Z
+            ---
+
             # Conversation with Claude Code
 
-            **Agent:** Claude Code
+            > [!you] You
+            > What is due?
+            > Today.
 
-            **Date:** 2026-12-13 21:45
+            > [!agent] Claude Code
+            > Two tasks.
+            >
+            > - a
+            > - b
+            >
+            > - Read note “Tasks”
+            > - Searched for “due”
 
-            ## You
-
-            What is due?
-            Today.
-
-            - Read note “Tasks”
-            - Searched for “due”
-
-            ## Claude Code
-
-            Two tasks.
-
-            - a
-            - b
-
-            ## You
-
-            Thanks
+            > [!you] You
+            > Thanks
 
             """
         #expect(text == expected)
+    }
+
+    @Test func stepsWithoutAnAnswerAreACalloutOfTheirOwn() {
+        let text = AgentConversationExport.markdown(
+            parts: [.user("Q"), .step("Read note “A”"), .user("Q2"), .step("Listed notes")],
+            labels: labels, date: moment, timeZone: utc)
+        #expect(text.contains("> [!you] You\n> Q\n\n> [!agent] Claude Code\n> - Read note “A”\n\n> [!you] You\n> Q2"))
+        #expect(text.hasSuffix("> [!agent] Claude Code\n> - Listed notes\n"))
+    }
+
+    @Test func theCreatedDateHasTheOffsetOfTheTimeZone() {
+        let prague = TimeZone(identifier: "Europe/Prague") ?? .gmt
+        #expect(AgentConversationExport.isoDate(moment, timeZone: prague) == "2026-12-13T22:45:00+01:00")
+        let newYork = TimeZone(identifier: "America/St_Johns") ?? .gmt
+        #expect(AgentConversationExport.isoDate(moment, timeZone: newYork) == "2026-12-13T18:15:00-03:30")
+        #expect(AgentConversationExport.isoDate(moment, timeZone: utc) == "2026-12-13T21:45:00Z")
+    }
+
+    @Test func theNameOfTheAgentCannotBreakTheFrontmatter() {
+        let odd = AgentExportLabels(
+            title: "T", agentName: "A\"b\\c: d\n---\nkey: x", userHeading: "You", agentHeading: "A")
+        let text = AgentConversationExport.markdown(parts: [.user("Hi")], labels: odd, date: moment, timeZone: utc)
+        let document = MarkdownDocument(text)
+        let entries = document.frontmatter?.entries.map(\.key)
+        #expect(entries == ["type", "agent", "created"])
+        #expect(document.frontmatter?.error == nil)
+        let agent = document.frontmatter?.entries.first { $0.key == "agent" }?.value.scalarText
+        #expect(agent == "A\"b\\c: d --- key: x")
     }
 
     @Test func aStepThatTouchedSeveralNotesNamesThem() {
@@ -87,29 +115,29 @@ private let labels = AgentExportLabels(
 }
 
 @MainActor @Suite struct AgentSaveConversationTests {
-    @Test func theNoteGoesToTheInboxAndATakenNameGetsANumber() async throws {
+    @Test func theNoteGoesToInboxAgentAndATakenNameGetsANumber() async throws {
         let folder = try TempFolder()
         try folder.write("Inbox/old.md")
         let session = try await makeSession(folder)
         defer { session.stop() }
         let name = AgentConversationExport.noteName(agent: "Claude Code", date: moment, timeZone: utc)
-        let first = try await session.saveConversationToInbox(name: name, text: "# One\n")
-        let second = try await session.saveConversationToInbox(name: name, text: "# Two\n")
-        #expect(first.path == "Inbox/chat-claude-code-2026-12-13-2145.md")
-        #expect(second.path == "Inbox/chat-claude-code-2026-12-13-2145 2.md")
+        let first = try await session.saveAgentOutput(name: name, text: "# One\n", folder: nil)
+        let second = try await session.saveAgentOutput(name: name, text: "# Two\n", folder: nil)
+        #expect(first.path == "Inbox/Agent/chat-claude-code-2026-12-13-2145.md")
+        #expect(second.path == "Inbox/Agent/chat-claude-code-2026-12-13-2145 2.md")
         let firstText = try String(contentsOf: folder.url.appendingPathComponent(first.path), encoding: .utf8)
         #expect(firstText == "# One\n")
         #expect(session.openNotePath == nil)
     }
 
-    @Test func theNoteGoesToTheFolderWithTheInboxRole() async throws {
+    @Test func theNoteGoesToAgentInTheFolderWithTheInboxRole() async throws {
         let folder = try TempFolder()
         try folder.write("Prijate/a.md")
         let session = try await makeSession(folder)
         defer { session.stop() }
         try session.vault.setFolderRole(.inbox, to: "Prijate")
-        let note = try await session.saveConversationToInbox(name: "chat-x-2026-12-13-2145", text: "text")
-        #expect(note.path == "Prijate/chat-x-2026-12-13-2145.md")
+        let note = try await session.saveAgentOutput(name: "chat-x-2026-12-13-2145", text: "text", folder: nil)
+        #expect(note.path == "Prijate/Agent/chat-x-2026-12-13-2145.md")
     }
 
     @Test func emptyTextIsNotSaved() async throws {
@@ -118,7 +146,7 @@ private let labels = AgentExportLabels(
         defer { session.stop() }
         var failure: QuickCaptureError?
         do {
-            try await session.saveConversationToInbox(name: "chat-x", text: " \n")
+            try await session.saveAgentOutput(name: "chat-x", text: " \n", folder: nil)
         } catch {
             failure = error as? QuickCaptureError
         }

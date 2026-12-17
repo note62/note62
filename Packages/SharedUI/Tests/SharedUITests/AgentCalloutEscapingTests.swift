@@ -1,0 +1,158 @@
+import Foundation
+import MarkdownKit
+import Testing
+
+@testable import SharedUI
+
+private let moment = Date(timeIntervalSince1970: 1_797_198_300)
+private let utc = TimeZone(identifier: "UTC") ?? .gmt
+private let labels = AgentExportLabels(
+    title: "Conversation with Claude Code", agentName: "Claude Code", userHeading: "You",
+    agentHeading: "Claude Code")
+
+/// What a message may hold: the text and the lines of the callout it must become (the body, without the header).
+struct EscapingCase: CustomTestStringConvertible, Sendable {
+    var name: String
+    var text: String
+    var lines: [String]
+    var testDescription: String { name }
+    init(_ name: String, _ text: String, _ lines: [String]) {
+        self.name = name
+        self.text = text
+        self.lines = lines
+    }
+}
+
+let escapingCases: [EscapingCase] = [
+    EscapingCase("plain text", "Hello\nworld", ["> Hello", "> world"]),
+    EscapingCase("blank lines inside stay, at the ends go", "\n\na\n\n\nb\n  \n", ["> a", ">", ">", "> b"]),
+    EscapingCase("a whitespace-only line is a bare quote mark", "a\n \t \nb", ["> a", ">", "> b"]),
+    EscapingCase("callout marker at the start", "[!note] Hi", ["> \\[!note] Hi"]),
+    EscapingCase("callout marker with attributes and fold", "[!tip]{.red}- Title", ["> \\[!tip]{.red}- Title"]),
+    EscapingCase("callout marker in a later line", "a\n\n[!warning] b", ["> a", ">", "> \\[!warning] b"]),
+    EscapingCase("callout marker in a nested quote", "> [!warning] b", ["> > \\[!warning] b"]),
+    EscapingCase("callout marker in a deeper quote", "> > >[!bug] b", ["> > > >\\[!bug] b"]),
+    EscapingCase("callout marker in a list item", "- > [!tip] x", ["> - > \\[!tip] x"]),
+    EscapingCase("callout marker in a numbered item", "1. [!tip] x", ["> 1. \\[!tip] x"]),
+    EscapingCase("callout marker behind spaces", "   [!tip] x", [">    \\[!tip] x"]),
+    EscapingCase(
+        "an exclamation mark that is no marker", "Wow [!note] here\n[ !note]", ["> Wow [!note] here", "> [ !note]"]),
+    EscapingCase(
+        "code fence with a marker inside", "```md\n[!note] x\n> [!note] y\n```",
+        ["> ```md", "> [!note] x", "> > [!note] y", "> ```"]),
+    EscapingCase("code fence that is not closed", "```swift\nlet x = 1", ["> ```swift", "> let x = 1", "> ```"]),
+    EscapingCase("tilde fence that is not closed", "~~~~\n```\n[!x]", ["> ~~~~", "> ```", "> [!x]", "> ~~~~"]),
+    EscapingCase(
+        "long fence closed by a longer one", "````\n```\n`````\nafter\n[!n] x",
+        ["> ````", "> ```", "> `````", "> after", "> \\[!n] x"]),
+    EscapingCase("a fence line that is only inline code", "```a``` and [!x]", ["> ```a``` and [!x]"]),
+    EscapingCase("indented fence is no fence", "    ```\n[!x] y", [">     ```", "> \\[!x] y"]),
+    EscapingCase("table", "| a | b |\n|---|---|\n| 1 | 2 |", [">", "> | a | b |", "> |---|---|", "> | 1 | 2 |"]),
+    EscapingCase("nested quotes", "> a\n>> b\n> > > c", ["> > a", "> >> b", "> > > > c"]),
+    EscapingCase("frontmatter-like block", "---\ntype: x\n---\nbody", [">", "> ---", "> type: x", "> ---", "> body"]),
+    EscapingCase("a first line that would make a heading of the header", "===\ntext", [">", "> ===", "> text"]),
+    EscapingCase(
+        "a first line that would make a table of the header", "|---|---|\n| a | b |",
+        [">", "> |---|---|", "> | a | b |"]),
+    EscapingCase("a first line of dashes and colons", ":-: | --", [">", "> :-: | --"]),
+    EscapingCase("a heading underline behind a list item", "- a\n---", [">", "> - a", "> ---"]),
+    EscapingCase("a setext heading and a rule", "Title\n---\n***\n===", [">", "> Title", "> ---", "> ***", "> ==="]),
+    EscapingCase(
+        "a heading underline after the first paragraph", "Title\n\nText\n---", ["> Title", ">", "> Text", "> ---"]),
+    EscapingCase("html block", "<div>\n<b>x</b>\n</div>", ["> <div>", "> <b>x</b>", "> </div>"]),
+    EscapingCase("html that is not closed", "<details>\n<summary>x", ["> <details>", "> <summary>x"]),
+    EscapingCase("unclosed html comment", "<!-- a\nb", ["> <!-- a", "> b"]),
+    EscapingCase("unclosed hidden comment", "%% a\nb", ["> \\%% a", "> b"]),
+    EscapingCase(
+        "a hidden comment that is closed", "a %% b %% c\n%%\nd\n%%", ["> a %% b %% c", "> %%", "> d", "> %%"]),
+    EscapingCase("the last of three hidden comment marks", "a %% b %% c %%", ["> a %% b %% c \\%%"]),
+    EscapingCase("hidden comment marks in code and escaped", "`%%` \\%% ``a%%`` %%x", ["> `%%` \\%% ``a%%`` \\%%x"]),
+    EscapingCase("hidden comment marks in a code fence", "```\n%%\n```", ["> ```", "> %%", "> ```"]),
+    EscapingCase("unclosed display math", "$$\nx = 1", ["> $$", "> x = 1"]),
+    EscapingCase("CRLF", "a\r\nb\r\n[!note] c\r\n", ["> a", "> b", "> \\[!note] c"]),
+    EscapingCase(
+        "lone CR and unicode separators", "a\rb\u{2028}[!note] c\u{85}d\u{2029}e",
+        ["> a", "> b", "> \\[!note] c", "> d", "> e"]),
+    EscapingCase("nothing", "  \n\r\n ", []),
+]
+
+@Suite struct AgentCalloutEscapingTests {
+    @Test(arguments: escapingCases)
+    func aMessageBecomesTheLinesOfACallout(_ example: EscapingCase) {
+        #expect(AgentConversationExport.calloutLines(of: example.text) == example.lines)
+    }
+
+    /// The note with `text` as the question and a fixed answer after it, in the editor's model: the text must not
+    /// make a callout, end its own, or reach into the answer, the frontmatter or the heading.
+    @Test(arguments: escapingCases.filter { !$0.lines.isEmpty })
+    func theEditorSeesExactlyTheTwoCallouts(_ example: EscapingCase) throws {
+        let note = AgentConversationExport.markdown(
+            parts: [.user(example.text), .agent("Answer")], labels: labels, date: moment, timeZone: utc)
+        let document = MarkdownDocument(note)
+        #expect(document.frontmatter?.error == nil)
+        #expect(document.frontmatter?.entries.map(\.key) == ["type", "agent", "created"])
+        #expect(document.headings.map(\.text) == ["Conversation with Claude Code"] || example.text.contains("\n---"))
+        #expect(document.callouts.map(\.canonicalType) == ["you", "agent"])
+        let (first, second) = (document.callouts[0], document.callouts[1])
+        #expect(first.title == "You" && second.title == "Claude Code")
+        // The question ends before the blank line that separates it from the answer, which is whole and its own.
+        let firstEnd = document.line(at: first.location.range.upperBound)
+        let secondStart = document.line(at: second.location.range.lowerBound)
+        #expect(secondStart > firstEnd, "the callouts overlap")
+        #expect(document.lineText(firstEnd + 1).isEmpty)
+        let answer = (secondStart..<document.lineCount).map { document.lineText($0) }
+        #expect(answer == ["> [!agent] Claude Code", "> Answer"])
+        // Nothing of the text is left open: no comment, no math block and no code block runs past the question.
+        #expect(document.comments.allSatisfy { document.line(at: $0.location.range.upperBound) <= firstEnd })
+        #expect(document.mathBlocks.allSatisfy { document.line(at: $0.location.range.upperBound) <= firstEnd })
+        #expect(document.codeBlocks.allSatisfy { document.line(at: $0.location.range.upperBound) <= firstEnd })
+    }
+
+    @Test func aMessageThatIsAllMarkersStillMakesOneCalloutPerMessage() {
+        let nasty = escapingCases.map(\.text)
+        var parts: [AgentExportPart] = []
+        for text in nasty { parts += [.user(text), .step("Read note “A”"), .agent(text)] }
+        let note = AgentConversationExport.markdown(parts: parts, labels: labels, date: moment, timeZone: utc)
+        let document = MarkdownDocument(note)
+        let types = document.callouts.map(\.canonicalType)
+        #expect(types == Array(repeating: ["you", "agent"], count: nasty.count).flatMap { $0 })
+        // A comment, a math block or a code block that a message closes stays inside its own callout.
+        let spans = document.callouts.map {
+            document.line(at: $0.location.range.lowerBound)...document.line(at: $0.location.range.upperBound)
+        }
+        func inOneCallout(_ range: Range<Int>) -> Bool {
+            let (start, end) = (document.line(at: range.lowerBound), document.line(at: range.upperBound))
+            return spans.contains { $0.contains(start) && $0.contains(end) }
+        }
+        #expect(document.comments.allSatisfy { inOneCallout($0.location.range) })
+        #expect(document.mathBlocks.allSatisfy { inOneCallout($0.location.range) })
+        #expect(document.codeBlocks.allSatisfy { inOneCallout($0.location.range) })
+    }
+
+    /// The parity of editor and preview is checked on notes of `Fixtures/Conformance/note62-extras.json` (MarkdownKit:
+    /// `SpecConformanceTests` and `MarkdownItDifferentialTests`). They are made by the export, so this test keeps
+    /// them what the export writes: when it changes, regenerate them (docs/02, "Konverzace s agentem").
+    @Test func theConformanceFixturesAreWhatTheExportWrites() throws {
+        struct Entry: Decodable {
+            var section: String
+            var markdown: String
+        }
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/Conformance/note62-extras.json")
+        let entries = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: file))
+        let prefix = "Agent conversation: "
+        let stored = Dictionary(
+            uniqueKeysWithValues: entries.filter { $0.section.hasPrefix(prefix) }
+                .map { (String($0.section.dropFirst(prefix.count)), $0.markdown) })
+        let made = escapingCases.filter { !$0.lines.isEmpty }
+        #expect(Set(stored.keys) == Set(made.map(\.name)))
+        for example in made {
+            let note = AgentConversationExport.markdown(
+                parts: [.user(example.text), .step("Read note “A”"), .agent("Answer")], labels: labels, date: moment,
+                timeZone: utc)
+            #expect(stored[example.name] == note, "\(example.name)")
+        }
+    }
+}

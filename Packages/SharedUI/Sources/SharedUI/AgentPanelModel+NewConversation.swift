@@ -116,12 +116,24 @@ extension AgentPanelModel {
         let agent = currentAgentName
         let labels = AgentExportLabels(
             title: String(localized: "Conversation with \(agent)"), agentName: agent,
-            agentCaption: String(localized: "Agent"), dateCaption: String(localized: "Date"),
             userHeading: String(localized: "You"), agentHeading: agent)
         return (
             AgentConversationExport.noteName(agent: agent, date: date, timeZone: timeZone),
             AgentConversationExport.markdown(parts: parts, labels: labels, date: date, timeZone: timeZone)
         )
+    }
+
+    /// Saves the conversation as a new note in the folder of the agent of this vault (Nastavení › Agent; `Inbox/Agent`
+    /// by default), see ``VaultSession/saveAgentOutput(name:text:folder:excludedFolders:)``. `nil` without messages.
+    @discardableResult
+    public func saveConversation(
+        to session: VaultSession, at date: Date, timeZone: TimeZone = .current
+    ) async throws -> CapturedNote? {
+        guard let export = conversationExport(at: date, timeZone: timeZone) else { return nil }
+        let settings = effective
+        return try await session.saveAgentOutput(
+            name: export.name, text: export.text, folder: settings.outputFolder,
+            excludedFolders: settings.excludedFolders)
     }
 
     /// Whether the conversation of the panel is in the history (and so can be deleted from the "…" menu).

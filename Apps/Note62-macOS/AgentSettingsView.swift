@@ -30,6 +30,7 @@ struct AgentSettingsView: View {
                 InstructionsSection(vaultID: vaultID)
                 McpSettingsSection()
                 HistorySection(vaultID: vaultID)
+                if let vault { OutputFolderSection(vault: vault) }
                 PrivacySection(vaultID: vaultID)
             } else {
                 // The settings belong to a vault: without one there is nothing to edit.

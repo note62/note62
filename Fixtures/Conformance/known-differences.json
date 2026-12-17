@@ -20,8 +20,16 @@
       "description": "A `---` on the first line opens the frontmatter of the note (docs/02), so `---` there is not a thematic break or a setext underline.",
       "kind": "intentional"
     },
+    "headerlessTable": {
+      "description": "A table whose delimiter row is the first line after the title line of a callout (`|---|---|` as the first line of a message): the preview (markdown-it-multimd-table) makes a table without a header of it, MarkdownKit needs the header row (as in the GFM spec) and shows plain text. The callouts are the same in both.",
+      "kind": "intentional"
+    },
     "multilineInline": {
       "description": "An inline element that goes over a line break (code span, emphasis, link destination) is not recognised: the tokenizer works by lines so that typing scans one line only (docs/03). A setext heading of several lines is a heading in both, its text is read as one line.",
+      "kind": "intentional"
+    },
+    "quoteInCallout": {
+      "description": "A quote inside a callout (`> > text`): the preview draws a blockquote in the callout, for MarkdownKit every line of the callout is a line of the callout (token `callout`), so the quote is not counted. The callouts are the same in both. A saved conversation can hold such a quote (docs/08).",
       "kind": "intentional"
     },
     "rawHTML": {
@@ -587,6 +595,26 @@
         "category": "embeds",
         "difference": "image 0/1"
       },
+      "note62:43": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:44": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:45": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:56": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:59": {
+        "category": "headerlessTable",
+        "difference": "table 1/0"
+      },
       "vault:format/Dalsi prvky.md": {
         "category": "footnotesAndMath",
         "difference": "link 1/2, math 4/5"
@@ -600,6 +628,27 @@
         "difference": "image 0/1"
       }
     },
-    "note62": {}
+    "note62": {
+      "43": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "44": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "45": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "56": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "59": {
+        "category": "headerlessTable",
+        "difference": "table 1/0"
+      }
+    }
   }
 }

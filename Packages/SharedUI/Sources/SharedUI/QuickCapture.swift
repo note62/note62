@@ -218,9 +218,10 @@ extension VaultSession {
         return CapturedNote(path: path, attachments: stored)
     }
 
-    /// Writes a new note into the Inbox folder (a number is added to a taken name) and shows it in the tree.
-    func writeCapturedNote(title: String, text: String) async throws -> String {
-        let folder = captureFolder
+    /// Writes a new note into `folder` (the Inbox folder by default; a number is added to a taken name) and shows it
+    /// in the tree.
+    func writeCapturedNote(title: String, text: String, folder: String? = nil) async throws -> String {
+        let folder = folder ?? captureFolder
         guard !isHeldByMove(folder) else { throw QuickCaptureError.failed(message: "") }
         // A protected Inbox: the note is encrypted, and never written as plain text when the keys cannot be read.
         guard let key = keyForNewNote(in: folder) else { throw QuickCaptureError.locked }
