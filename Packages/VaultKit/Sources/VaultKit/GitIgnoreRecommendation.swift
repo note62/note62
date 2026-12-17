@@ -30,7 +30,8 @@ public enum GitIgnoreRecommendation {
     public static let header = "# Note62: local state, temporary files and keys (not versioned)"
 
     /// The lines of `existing` that are not in the recommendation yet. A line counts as present when it is the same
-    /// pattern after trimming spaces and a leading `/`; a trailing `/` is not distinguished (`.trash` is `.trash/`).
+    /// pattern after trimming spaces; a trailing `/` is not distinguished (`.trash` is `.trash/`), a leading `/`
+    /// anchors the pattern and makes it another one.
     public static func missingLines(in existing: String) -> [String] {
         let present = Set(existing.split(whereSeparator: \.isNewline).map { canonical(String($0)) })
         return lines.filter { !present.contains(canonical($0)) }
