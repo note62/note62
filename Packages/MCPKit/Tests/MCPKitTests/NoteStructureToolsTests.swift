@@ -297,6 +297,10 @@ import VaultKit
             "text: |\n  *not alias\n  &not anchor\nafter: 1",
             "text: >-\n  *folded\n\n  &more",
             "list:\n  - \"*a\"\n  - 'b &c'\n  - a*b",
+            "title: hello\n  *continued &text",
+            "flow: {\"a\": \"*b\",\n  c: d}",
+            "list:\n  - |\n    *literal\n  - b",
+            "m:\n  - text: |\n      *lit\n    other: x",
         ]
         for body in harmless {
             #expect(!frontmatterUsesAnchors(body.split(separator: "\n", omittingEmptySubsequences: false)), "\(body)")
@@ -322,6 +326,11 @@ import VaultKit
             "copy: {\"k\":*a}",
             "title: hello\n  \"world\nsource: &a value\ncopy: *a",
             "flow: [\n  x,\n  *a\n]",
+            "source: {? &a key : value}",
+            "copy: {? *a : other}",
+            "source: [!!str,&a value]",
+            "copy: [!!str,*a]",
+            "list:\n  - text: |\n      literal\n    anchor: &a value",
         ]
         for body in real {
             #expect(frontmatterUsesAnchors(body.split(separator: "\n", omittingEmptySubsequences: false)), "\(body)")

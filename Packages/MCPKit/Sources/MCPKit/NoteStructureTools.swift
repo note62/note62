@@ -391,6 +391,7 @@ func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {
     var expectNode = true
     var nodeIndent = 0  // the indent of the line where the current block node started
     var afterQuote = false  // the previous token was a quoted string
+    var entryColumn: Int?  // the column where the first node of the line started, after any dashes
     for line in lines {
         let chars = Array(line)
         let indent = chars.prefix(while: { $0 == " " || $0 == "\t" }).count
@@ -398,6 +399,7 @@ func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {
             if indent == chars.count || indent > parent { continue }
             blockParentIndent = nil
         }
+        entryColumn = nil
         if quote == nil, flowDepth == 0 {
             // An indented line after a plain value continues it; its first characters are text, not a node start.
             if expectNode || indent <= nodeIndent {
@@ -430,6 +432,8 @@ func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {
             if character == "#", previousIsSpace { break }
             let endsIndicator = next == nil || next == " " || next == "\t"
             if expectNode {
+                let isIndicator = (character == "-" || character == "?") && endsIndicator
+                if flowDepth == 0, entryColumn == nil, !isIndicator { entryColumn = index - 1 }
                 switch character {
                 case "&", "*":
                     if isNameStart(next) { return true }
@@ -438,12 +442,19 @@ func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {
                     quote = character
                     expectNode = false
                 case "|", ">":
-                    if flowDepth == 0 { blockParentIndent = indent; index = chars.count } else { expectNode = false }
+                    if flowDepth == 0 {
+                        blockParentIndent = entryColumn == index - 1 ? indent : (entryColumn ?? indent)
+                        index = chars.count
+                    } else {
+                        expectNode = false
+                    }
                 case "[", "{": flowDepth += 1
                 case "!":
-                    while index < chars.count, chars[index] != " ", chars[index] != "\t" { index += 1 }
-                case "-", "?":
+                    while index < chars.count, !" \t,[]{}".contains(chars[index]) { index += 1 }
+                case "-":
                     if !(endsIndicator && flowDepth == 0) { expectNode = false }
+                case "?":
+                    if !endsIndicator { expectNode = false }
                 case ",": break
                 case "]", "}":
                     flowDepth = max(0, flowDepth - 1)
