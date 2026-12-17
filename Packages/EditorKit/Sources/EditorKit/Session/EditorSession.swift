@@ -1,4 +1,5 @@
 import Foundation
+import MarkdownKit
 
 /// A request to write the note: the app writes `text` to the file and answers with `didSave(_:)`.
 public struct SaveRequest: Sendable, Equatable {
@@ -113,6 +114,12 @@ public final class EditorSession {
     public private(set) var conflict: ExternalConflict?
     /// The selection of the text view, for the outline, the status bar and the like.
     public internal(set) var selection = NSRange(location: 0, length: 0)
+    /// The conflicts Git left in the text, as far as the editor knows them (empty before a view shows the note, and for a
+    /// diagram source). Kept by the highlighter; `onMergeConflictsChange` hears when their lines change.
+    public internal(set) var mergeConflicts: [MergeConflict] = [] {
+        didSet { onMergeConflictsChange?(mergeConflicts) }
+    }
+    public var onMergeConflictsChange: (([MergeConflict]) -> Void)?
     private var pendingRevealLine: Int?
     var pendingJump: (@MainActor (any EditorBuffer) -> Void)?
 
