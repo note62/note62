@@ -18,6 +18,9 @@ import VaultKit
 /// | `write_note` | replaces a whole note, only if its version is the one the agent read (`NoteStructureTools.swift`) |
 /// | `insert_into_note` | inserts text at the start, below a heading, at the end of a section or at a line |
 /// | `set_properties` | sets or removes frontmatter properties and keeps the rest of the file as it is |
+/// | `add_tag` / `remove_tag` | puts a tag on a note or takes it off (`NoteTagTools.swift`) |
+/// | `rename_tag` | renames a tag in the whole vault and says how many notes changed |
+/// | `create_folder` / `delete_folder` | a new folder, or a whole folder to the trash (`NoteFolderTools.swift`) |
 ///
 /// Every call is checked against the same rules as the read tools (excluded folders, `.note62/`, locked notes) and
 /// the protected folders of docs/16, keeps the replaced or deleted content in the history, is written atomically and goes to
@@ -41,6 +44,11 @@ public func noteWriteTools(_ configuration: NoteWriteConfiguration, actor: Write
         writeNoteTool(writer),
         insertIntoNoteTool(writer),
         setPropertiesTool(writer),
+        addTagTool(writer),
+        removeTagTool(writer),
+        renameTagTool(writer),
+        createFolderTool(writer),
+        deleteFolderTool(writer),
     ]
 }
 
