@@ -198,11 +198,9 @@ public final class VaultSession {
     let autosaveDelay: Duration
     let indexLocation: IndexLocation
     let recentsStore: (any NoteRecentsStore)?
-    /// The folder of the version history of the vault in Application Support; without it the versions of a moved note
-    /// are left where they are (tests, tools). See ``HistoryMoves``.
+    /// The folder of the version history (``HistoryMoves``); `nil`: moved notes keep their versions where they are.
     let versionHistoryDirectory: URL?
-    /// The last move that was handed to the version history; the next one waits for it, so they happen in order.
-    @ObservationIgnored var versionHistoryMove: Task<Void, Never>?
+    @ObservationIgnored var versionHistoryMove: Task<Void, Never>?  // the last move handed over; the next waits
     /// When the trash was emptied last; without it the trash is never emptied by the session (tests, tools).
     let trashSweepStore: (any TrashSweepStore)?
     /// The notice about Git and synchronization (docs/06); it never appears without a store.
