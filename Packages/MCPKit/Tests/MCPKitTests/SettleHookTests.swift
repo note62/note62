@@ -72,6 +72,22 @@ import Testing
         #expect(!env.exists("attachments/Nakres.puml"))
     }
 
+    @Test func aMoveWaitsWhenTheHostCannotSaveWhatIsTyped() async throws {
+        let env = try await WriteEnv(configure: { $0.settleVault = { false } })
+        let result = await env.call("move_note", ["from": .string(Self.servis), "to": "Projects/Kolo/Servis 2027.md"])
+        #expect(result.isError)
+        #expect(result.text.contains("cannot be saved"), "\(result.text)")
+        #expect(env.exists(Self.servis))
+        #expect(!env.exists("Projects/Kolo/Servis 2027.md"))
+    }
+
+    @Test func aMoveGoesOnWhenTheHostSavedEverything() async throws {
+        let env = try await WriteEnv(configure: { $0.settleVault = { true } })
+        let result = await env.call("move_note", ["from": .string(Self.servis), "to": "Projects/Kolo/Servis 2027.md"])
+        #expect(!result.isError, "\(result.text)")
+        #expect(env.exists("Projects/Kolo/Servis 2027.md"))
+    }
+
     @Test func deletingAFileTellsTheHostToo() async throws {
         let told = Told()
         let env = try await WriteEnv(configure: { $0.settle = { told.add($0) } })

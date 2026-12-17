@@ -330,6 +330,11 @@ public final class McpServerModel {
         writes.settle = { [weak session] paths in
             await MainActor.run { session?.settleBeforeAgentWrite(paths) }
         }
+        // The plan of a move reads the files and the notes that use an attachment decide whether it goes along, so what
+        // is typed in every window of the vault is saved first (or the move waits).
+        writes.settleVault = { [weak session] in
+            await MainActor.run { session?.allWindowsAreSaved() ?? true }
+        }
         followLocks(of: session, history: history)
         return writes
     }

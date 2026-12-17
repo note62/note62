@@ -203,6 +203,35 @@ private typealias JSONValue = MCPKit.JSONValue
         #expect(try await history.versions(of: "Gone.md").count == 1)
     }
 
+    @Test func anotherNoteTypedMeanwhileKeepsTheSharedAttachmentInPlace() async throws {
+        let folder = try TempFolder()
+        try folder.write("Stare/A.md", "# A\n\n![](obrazek.png)\n")
+        try folder.write("B.md", "# B\n")
+        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: folder.url.appendingPathComponent("Stare/obrazek.png"))
+        let support = try TempFolder()
+        let session = try await makeIndexedSession(folder)
+        let model = try makeModel(support: support)
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        model.attach(session: session, owner: NSObject())
+        let other = OpenNote(
+            vault: session.vault, path: "B.md", text: try session.vault.readNote(at: "B.md"),
+            autosaveDelay: .seconds(3600))
+        let buffer = FakeBuffer()
+        other.editor.attach(buffer)
+        session.openNote = other
+        // B uses the image too, but the link is typed and not saved yet.
+        buffer.type("![](Stare/obrazek.png)\n", in: other)
+        #expect(other.isDirty)
+
+        let moved = try await call(model, "move_note", ["from": "Stare/A.md", "to": "Nove/A.md"])
+        #expect(moved?["isError"] != true, "\(String(describing: moved))")
+        #expect(!other.isDirty)
+        // The note that still uses the image is saved before the plan is made, so the image does not go away.
+        #expect(FileManager.default.fileExists(atPath: folder.url.appendingPathComponent("Stare/obrazek.png").path))
+        session.stop()
+    }
+
     @Test func whatIsTypedInANoteIsSavedBeforeAToolMovesIt() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "l1\nl2\n")
