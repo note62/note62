@@ -103,12 +103,12 @@ Rozhodnuto (#592, část 2): aplikace na Macu čte stav Git repozitáře vaultu 
 
 #### Sandbox: přístup k nadřazené složce s `.git`
 
-V sandboxu (Mac App Store verze) smí aplikace číst jen to, co uživatel vybral, a drží na to security-scoped bookmark vaultu. Když vault leží jako **podsložka repozitáře**, `.git` je ve **nadřazené složce**, kam bookmark vaultu nesahá: libgit2 pak repozitář nenajde (`LibGit2Locator` vrátí `nil`) nebo ho nepřečte. Postup (UI přijde v další části #592, tady jen návrh):
+V sandboxu (Mac App Store verze) smí aplikace číst jen to, co uživatel vybral, a drží na to security-scoped bookmark vaultu. Když vault leží jako **podsložka repozitáře**, `.git` je ve **nadřazené složce**, kam bookmark vaultu nesahá: libgit2 pak repozitář nenajde (`LibGit2Locator` vrátí `nil`) nebo ho nepřečte. Postup (UI je od části 2b #592 hotové):
 
 1. Hledání `.git` nahoru po stromu je jen kontrola existence složky nebo souboru `.git` (viz část 1), bez čtení obsahu. Sandbox obvykle dovolí metadata cest mimo výběr, ne čtení obsahu; chování se musí ověřit při implementaci UI. Kde kontrola selže na oprávnění, bere se, že repozitář není.
 2. Když se `.git` v nadřazené složce nalezne, ale přečíst ho nejde, aplikace **jednou na vault** požádá uživatele o výběr kořene repozitáře (`NSOpenPanel` s předvybranou nadřazenou složkou a vysvětlením) a uloží druhý security-scoped bookmark vedle bookmarku vaultu.
 3. Při čtení stavu aplikace otevře oba bookmarky (`startAccessingSecurityScopedResource`) po dobu práce s repozitářem a předá `LibGit2Locator` URL vaultu; libgit2 dostane přístup k celé pracovní složce i k `.git` přes tento bookmark.
-4. Odmítnutí výběru Git funkce pro vault vypne bez opakovaného dotazu (nastavení vaultu v `.note62/` ho neukládá, je to věc zařízení).
+4. Odmítnutí výběru Git funkce pro vault vypne bez opakovaného dotazu (nastavení vaultu v `.note62/` ho neukládá, je to věc zařízení). Implementace: `GitStateModel` (GitKit) hledá `.git` nahoru jen kontrolou existence (`GitRepositoryFolder.above`); když libgit2 repozitář nepřečte, ukáže se ve stavovém řádku tlačítko „Povolit přístup ke Gitu…“, které otevře `NSOpenPanel`. Bookmark a odmítnutí drží `GitAccessBookmarks` v `UserDefaults` zařízení, klíč je hash cesty vaultu.
 
 Přímá verze není sandboxovaná a nadřazené složky čte rovnou, bez dotazu.
 

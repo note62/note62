@@ -1,5 +1,6 @@
 import EditorKit
 import Foundation
+import GitKit
 import SharedUI
 import SwiftUI
 import VaultKit
@@ -23,6 +24,7 @@ struct WindowStatusBar: View {
     /// Shows the right panel on this card (it is shown, if hidden).
     let showCard: (InspectorTab) -> Void
     @Environment(\.chrome) private var chrome
+    @Environment(\.gitState) private var git
     @State private var counts = Counts()
     @State private var backlinks = 0
 
@@ -69,6 +71,7 @@ struct WindowStatusBar: View {
             statistics
             IndexingStatus(session: session)
             Spacer(minLength: 0)
+            if let git { GitStatusItem(model: git) }
             if let agent { AgentStatusButton(model: agent) { showCard(.agent) } }
             SyncPill(session: session)
         }
