@@ -75,6 +75,9 @@ td.n62-unreadable { text-decoration: underline dotted var(--n62-text-muted); tex
 /* `bool`: a read-only glyph (text, so the export and copying keep it); a click writes nothing */
 .n62-bool[aria-checked="true"] { color: var(--n62-accent); }
 .n62-bool { font-size: 1.1em; line-height: 1; }
+/* the summary row (docs/22 "Souhrnný řádek"): set apart from the body, a small label of the function before the value */
+tfoot td { border-top: 2px solid var(--n62-border, currentColor); font-weight: 600; }
+.n62-summary-fn { font-size: 0.8em; font-weight: 400; color: var(--n62-text-muted); }
 /* the notices over and under a table: too many lines of directives, rows left out */
 .n62-table-notice { margin: 0.4em 0; font-size: 0.85em; color: var(--n62-text-muted); }
 .n62-table-notice:empty { display: none; }

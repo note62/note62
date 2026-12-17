@@ -183,6 +183,11 @@ function localizeTables(root, labels) {
     const d = el.dataset;
     el.textContent = formatTableValue(d.n62Type, d.n62Value, { digits: d.n62Digits, currency: d.n62Currency, time: d.n62Time }, labels);
   }
+  const functions = { sum: "Sum", avg: "Average", count: "Count", min: "Minimum", max: "Maximum" };
+  for (const el of all(".n62-summary-fn[data-n62-summary]")) {
+    const fn = el.dataset.n62Summary;
+    el.textContent = own(labels, `table.summary.${fn}`) ?? functions[fn] ?? fn;
+  }
   for (const el of all(".n62-unreadable[data-n62-bad]")) {
     const text = own(labels, `table.unreadable.${el.dataset.n62Bad}`);
     if (text !== undefined) el.title = text;
