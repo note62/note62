@@ -289,9 +289,10 @@ extension VaultSession {
     /// - Throws: ``QuickCaptureError/failed(message:)`` when today's note cannot be made (the target is never
     ///   changed silently: the text would land in another note than the user chose).
     public func deskNotePath(for target: CaptureDesk.Target) async throws -> String {
-        guard target == .dailyNote else { return captureDeskPath }
+        // The roles first: a synchronized change of the Inbox counts before the periodic refresh sees it.
         vault.refreshFolderRoles(replayingMoves: false)
         applyFolderRoles(to: loadedSettings)
+        guard target == .dailyNote else { return captureDeskPath }
         guard dailyNotesEnabled else { return captureDeskPath }
         guard let path = await openDailyNote(reveal: false) else { throw QuickCaptureError.failed(message: "") }
         return path

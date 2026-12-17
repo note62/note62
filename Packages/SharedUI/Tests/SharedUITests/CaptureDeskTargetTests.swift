@@ -238,4 +238,24 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
             CaptureDesk.inliningReferences(in: selection, range: range, of: text)
                 == "[x](Plan.md) `[y][p]` [z][none]")
     }
+
+    @Test func indentedCodeFencedCodeAndDestinationsAreNotReferences() {
+        let defs = "[p]: Plan.md\n\n"
+        let selection = "    [p]\n\n```\n[p]\n```\n[site](https://x.org/[p]) [p]"
+        let source = defs + selection
+        let range = (source as NSString).range(of: selection)
+        #expect(
+            CaptureDesk.inliningReferences(in: selection, range: range, of: source)
+                == "    [p]\n\n```\n[p]\n```\n[site](https://x.org/[p]) [p](Plan.md)")
+    }
+
+    @Test func theDefaultTargetFollowsAnInboxRoleChangedBeforeTheWatcherSawIt() async throws {
+        let folder = try TempFolder()
+        try folder.write("Quick/x.md")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        try session.vault.setFolderRole(.inbox, to: "Quick")
+        // No refresh of the roles in between: the desk reads them itself.
+        #expect(try await session.deskNotePath(for: .capture) == "Quick/Capture.md")
+    }
 }
