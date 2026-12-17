@@ -29,6 +29,7 @@ extension LineScanner {
         }
         if let end = scanBulletEnd(s, from: i), end == s.count || isSpace(s[end]) { return false }
         if !overrides.ignoredMath.contains(number), mathOpening(at: i) != nil { return false }
+        if startsHTMLComment(at: i) { return false }
         return LinkReferences.footnoteDefinition(s, from: i) == nil
     }
 
@@ -69,6 +70,57 @@ extension LineScanner {
             j += 1
         }
         state.paragraph = false
+    }
+
+    func isTocLine(from i: Int) -> Bool {
+        // `${toc}`, compared in place: this runs for every text line.
+        guard i + 6 <= s.count, s[i] == "$", s[i + 1] == "{", s[i + 2] == "t", s[i + 3] == "o", s[i + 4] == "c",
+            s[i + 5] == "}"
+        else { return false }
+        return s[(i + 6)...].allSatisfy(isSpace)
+    }
+
+    /// `<!--` at `i`: the start of an HTML block of type 2 (CommonMark), which can interrupt a paragraph.
+    func startsHTMLComment(at i: Int) -> Bool {
+        i + 3 < s.count && s[i] == "<" && s[i + 1] == "!" && s[i + 2] == "-" && s[i + 3] == "-"
+    }
+
+    /// Inside an HTML comment block: the line belongs to it unless its container has ended (then the block ends
+    /// before the line). Returns whether the line was scanned as a line of the block.
+    mutating func continuesHTMLComment(_ cursor: Cursor, matched: Int) -> Bool {
+        guard let depth = state.htmlCommentDepth else { return false }
+        if matched < depth {
+            state.htmlCommentDepth = nil
+            return false
+        }
+        htmlCommentLine(from: cursor.index, startsAt: cursor.index)
+        return true
+    }
+
+    /// Starts an HTML comment block on this line when it begins with `<!--`. Returns whether it did.
+    mutating func opensHTMLComment(_ cursor: Cursor, _ first: Cursor) -> Bool {
+        guard startsHTMLComment(at: first.index) else { return false }
+        state.htmlCommentDepth = state.stack.count
+        htmlCommentLine(from: cursor.index, startsAt: first.index)
+        return true
+    }
+
+    /// A line of an HTML comment block (the first one or a later one): one `.comment` token over the line, no
+    /// Markdown inside. The block ends with the first line that has `-->` at or after `from` (a `<!-->` on the
+    /// start line closes it, as in CommonMark, so the search starts at the `<`).
+    mutating func htmlCommentLine(from start: Int, startsAt from: Int) {
+        out.kind = .htmlComment
+        out.tokens.append(RawToken(kind: .comment, lo: start, hi: toLineEnd))
+        var i = from
+        while i + 2 < s.count {
+            if s[i] == "-", s[i + 1] == "-", s[i + 2] == ">" {
+                state.htmlCommentDepth = nil
+                break
+            }
+            i += 1
+        }
+        state.paragraph = false
+        state.table = false
     }
 
     enum DefinitionKind { case link, footnote }

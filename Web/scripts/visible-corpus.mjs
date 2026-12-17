@@ -42,12 +42,6 @@ export const KNOWN = [
     editor: { "0": ["end"] },
   },
   {
-    name: "a line that starts a block of raw HTML",
-    reason: "an HTML block is drawn but has no source lines in the page, so none of its words can be clicked",
-    doc: "<!-- c --> shown here\n",
-    editor: { "0": ["shown", "here"] },
-  },
-  {
     name: "four tildes at the start of a line",
     reason: "markdown-it opens a fenced block, the tokenizer of the editor reads the tildes as the marks of a strikethrough",
     doc: "~~~~two~~~~ x\n",
