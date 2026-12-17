@@ -17,7 +17,7 @@ import Testing
 
     @Test func anExistingFileKeepsEverythingAndOnlyGetsTheMissingLines() throws {
         try withVault { vault, folder in
-            let mine = "# mine\nbuild/\n/.trash\n  .DS_Store  \n*.log"
+            let mine = "# mine\nbuild/\n.trash\n  .DS_Store  \n/.n62tmp-*\n*.log"
             try folder.write(".gitignore", mine)
             guard case .incomplete(let missing) = vault.gitIgnoreState() else {
                 Issue.record("expected an incomplete file")

@@ -20,6 +20,7 @@ public enum GitIgnoreRecommendation {
         ".note62/lock-keys/",
         ".note62/lock-pending/",
         ".note62/lock-journal/",
+        ".note62/lock-erased/",
         ".note62/locked.json",
         ".note62/locked-folders/",
         ".note62/encryption-required",
@@ -54,7 +55,7 @@ public enum GitIgnoreRecommendation {
 
     private static func canonical(_ line: String) -> String {
         var text = line.trimmingCharacters(in: .whitespaces)
-        if text.hasPrefix("/") { text.removeFirst() }
+        // A leading `/` anchors the pattern to this folder, so `/.n62tmp-*` is not `.n62tmp-*` and stays different.
         if text.hasSuffix("/") { text.removeLast() }
         return text
     }

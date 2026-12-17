@@ -215,12 +215,13 @@ Vault může být repozitář Gitu nebo ležet v jeho podsložce. Note62 sám ni
   .note62/lock-pending/
   .note62/lock-journal/
   .note62/locked.json
+  .note62/lock-erased/
   .note62/locked-folders/
   .note62/encryption-required
   ```
 
-  Klíče a stav zámků zamčených poznámek se do Gitu nedávají: `lock-keys/` nese zabalený soukromý klíč a repozitář bývá sdílený. Stejně se vynechávají `locked.json`, `locked-folders/`, `lock-pending/` a `lock-journal/`: patří ke klíčům (bez nich nemají smysl) a jsou stav zařízení; `lock-journal/` Note62 synchronizuje sám (06), v Gitu by dvě cesty sdílení kolidovaly. Zamčené poznámky (`*.md.n62lock`) se verzují jako každý jiný soubor. Soubor `.gitignore` leží v kořeni vaultu (u vaultu v podsložce repozitáře platí vzory od té složky).
-- **Akce, nikdy automaticky.** Příkaz „Nastavit .gitignore pro Git“ v paletě příkazů (⌘⇧P) vysvětlí, co zapíše, a zeptá se. Chybí-li `.gitignore`, vytvoří ho (`Vault.applyRecommendedGitIgnore`, `createFile`, nikdy nepřepíše cizí soubor). Existující `.gitignore` nepřepíše: na konec doplní jen chybějící řádky (stejné vzory se poznají bez ohledu na úvodní a koncové `/` a mezery) a zachová jeho konce řádků. Soubor, který nejde přečíst jako UTF-8 text (odkaz, složka, přes 1 MB), se nemění a akce jen oznámí, že ho nechává být. Při souběžné změně souboru se doplnění zruší (`VaultError.conflict`).
+  Klíče a stav zámků zamčených poznámek se do Gitu nedávají: `lock-keys/` nese zabalený soukromý klíč a repozitář bývá sdílený. Stejně se vynechávají `locked.json`, `locked-folders/`, `lock-pending/`, `lock-erased/` (místní zálohy šifrovaných kopií po zámku ze synchronizace) a `lock-journal/`: patří ke klíčům (bez nich nemají smysl) a jsou stav zařízení; `lock-journal/` Note62 synchronizuje sám (06), v Gitu by dvě cesty sdílení kolidovaly. Zamčené poznámky (`*.md.n62lock`) se verzují jako každý jiný soubor. Soubor `.gitignore` leží v kořeni vaultu (u vaultu v podsložce repozitáře platí vzory od té složky).
+- **Akce, nikdy automaticky.** Příkaz „Nastavit .gitignore pro Git“ v paletě příkazů (⌘⇧P) vysvětlí, co zapíše, a zeptá se. Chybí-li `.gitignore`, vytvoří ho (`Vault.applyRecommendedGitIgnore`, `createFile`, nikdy nepřepíše cizí soubor). Existující `.gitignore` nepřepíše: na konec doplní jen chybějící řádky (stejné vzory se poznají bez ohledu na koncové `/` a mezery; úvodní `/` vzor ukotví, takže `/.n62tmp-*` je jiný vzor než `.n62tmp-*`) a zachová jeho konce řádků. Soubor, který nejde přečíst jako UTF-8 text (odkaz, složka, přes 1 MB), se nemění a akce jen oznámí, že ho nechává být. Při souběžné změně souboru se doplnění zruší (`VaultError.conflict`).
 
 Další části podpory Gitu (hromadné změny zvenku, konfliktní značky, upozornění při souběhu se synchronizací, čtení stavu) jsou v dalších PR issue 592.
 
