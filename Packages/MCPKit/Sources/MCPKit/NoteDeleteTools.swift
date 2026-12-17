@@ -185,7 +185,7 @@ extension NoteWriter {
     /// The path as the file system spells it (an agent may use another letter case or Unicode form than the vault).
     /// More than one entry under the same name (a volume that tells case apart) is not guessed: the exact spelling
     /// wins, otherwise the caller is asked to use it.
-    private func resolveExisting(_ path: String, notFound: String) throws -> String {
+    func resolveExisting(_ path: String, notFound: String) throws -> String {
         let found = try policy.entries(like: path)
         if found.contains(path) { return path }
         guard let first = found.first else { throw ToolError(notFound) }
