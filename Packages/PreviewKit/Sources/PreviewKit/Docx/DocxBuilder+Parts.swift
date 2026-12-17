@@ -2,6 +2,18 @@ import Foundation
 
 /// The parts of the package that the body only has to be consistent with: numbering, relationships, content types.
 extension DocxBuilder {
+    /// A new numbering (`w:num`) and its id.
+    func numbering(kind: Int, start: Int, level: Int) -> Int {
+        numberings.append(NumberingInstance(kind: kind, start: min(32767, max(0, start)), level: level))
+        return numberings.count
+    }
+
+    /// An italic paragraph with a notice (a table before it needs a paragraph between).
+    func notice(_ text: String, after xml: String) -> String {
+        let separator = xml.hasSuffix("</w:tbl>") ? "<w:p/>" : ""
+        return separator + "<w:p><w:r><w:rPr><w:i/><w:iCs/></w:rPr>\(Self.text(text))</w:r></w:p>"
+    }
+
     func numberingXML() -> String {
         let bulletGlyphs = ["\u{2022}", "\u{25E6}", "\u{25AA}"]
         let numberFormats = ["decimal", "lowerLetter", "lowerRoman"]

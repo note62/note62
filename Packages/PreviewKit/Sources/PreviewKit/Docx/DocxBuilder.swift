@@ -72,12 +72,6 @@ final class DocxBuilder {
         return xml
     }
 
-    /// An italic paragraph with a notice (a table before it needs a paragraph between).
-    private func notice(_ text: String, after xml: String) -> String {
-        let separator = xml.hasSuffix("</w:tbl>") ? "<w:p/>" : ""
-        return separator + "<w:p><w:r><w:rPr><w:i/><w:iCs/></w:rPr>\(Self.text(text))</w:r></w:p>"
-    }
-
     private func sequence(_ blocks: [DocxBlock], _ context: DocxContext) -> String {
         var xml = ""
         var previous: DocxBlock?
@@ -194,7 +188,13 @@ final class DocxBuilder {
     private func paragraph(
         _ inlines: [DocxInline], _ properties: ParagraphProperties, _ context: DocxContext
     ) -> String {
-        let xml = "<w:p>" + properties.xml + inlines.map { inline($0, context) }.joined() + "</w:p>"
+        // the content is bounded as it is written: past the budget of the body the rest of the paragraph is left out
+        var content = ""
+        for item in inlines {
+            if written + content.utf8.count > limits.maxBodyBytes { truncated = true; break }
+            content += inline(item, context)
+        }
+        let xml = "<w:p>" + properties.xml + content + "</w:p>"
         written += xml.utf8.count
         return xml
     }
@@ -210,7 +210,14 @@ final class DocxBuilder {
         }
     }
 
-    private func run(_ run: DocxRun, bold: Bool) -> String {
+    private func run(_ source: DocxRun, bold: Bool) -> String {
+        var run = source
+        // one long text is cut at what the body has room for (a character takes at least a byte)
+        let room = max(0, limits.maxBodyBytes - written)
+        if run.text.utf8.count > room {
+            run.text = String(run.text.prefix(room))
+            truncated = true
+        }
         guard !run.text.isEmpty else { return "" }
         var properties = ""
         if run.link != nil {
@@ -338,12 +345,6 @@ final class DocxBuilder {
             }
         }
         return xml
-    }
-
-    /// A new numbering (`w:num`) and its id.
-    private func numbering(kind: Int, start: Int, level: Int) -> Int {
-        numberings.append(NumberingInstance(kind: kind, start: min(32767, max(0, start)), level: level))
-        return numberings.count
     }
 
     // MARK: tables

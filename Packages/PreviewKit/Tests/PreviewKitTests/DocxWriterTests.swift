@@ -229,6 +229,18 @@ import AppKit
         #expect(DocxInvariants.violations(in: xml).isEmpty)
     }
 
+    @Test func oneHugeParagraphIsCutAtTheBodyLimitWithANotice() {
+        var limits = DocxLimits()
+        limits.maxBodyBytes = 1_000
+        limits.truncationNotice = "CUT-NOTICE"
+        let text = String(repeating: "&", count: 10_000)
+        let package = DocxWriter.package(for: DocxDocument(title: "t", blocks: [.text(text)]), limits: limits)
+        let xml = package.text(of: "word/document.xml") ?? ""
+        #expect(xml.contains("CUT-NOTICE"))
+        #expect(xml.utf8.count < 10 * limits.maxBodyBytes, "\(xml.utf8.count)")
+        #expect(DocxInvariants.violations(in: xml).isEmpty)
+    }
+
     @Test func twoTablesInAListItemStaySeparate() {
         let small = DocxTable(rows: [DocxTableRow(cells: [DocxTableCell(blocks: [.text("x")])])])
         let item = DocxListItem(blocks: [.text("a"), .table(small), .table(small)])
