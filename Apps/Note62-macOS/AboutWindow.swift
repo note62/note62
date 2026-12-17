@@ -49,13 +49,14 @@ struct AboutWindowView: View {
         .padding(.bottom, 24)
         .frame(width: 400)
         .fixedSize()
-        .background(AboutBackground())
+        // The background ignores the safe area itself: the window is taller than the content by the hidden title bar,
+        // and a background kept inside the safe area leaves a strip of the window (white) under the content.
+        .background(AboutBackground().ignoresSafeArea())
         .background(AboutWindowConfigurator())
         .windowMinimizeBehavior(.disabled)
         .environment(\.chrome, chrome)
         .environment(\.colorScheme, .dark)
         .tint(appearance.activeDark(contrast).tint)
-        .ignoresSafeArea()
     }
 
     private func copyVersion() {
@@ -100,14 +101,43 @@ private struct AboutWindowConfigurator: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 
     private final class ConfiguratorView: NSView {
+        private var keyMonitor: Any?
+        private var resignObserver: NSObjectProtocol?
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            removeObservers()
             guard let window else { return }
             window.appearance = NSAppearance(named: .darkAqua)
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
             window.standardWindowButton(.miniaturizeButton)?.isHidden = true
             window.standardWindowButton(.zoomButton)?.isHidden = true
+            // The base color of the background, so that no light window background shows under the content.
+            window.isOpaque = true
+            window.backgroundColor = NSColor(srgbRed: 0x0B / 255, green: 0x0B / 255, blue: 0x0D / 255, alpha: 1)
+            // Escape closes the window (⌘W is the Close item of the File menu, which closes the key window).
+            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak window] event in
+                guard let window, event.window === window, AboutDismissal.closes(onKeyCode: event.keyCode) else {
+                    return event
+                }
+                window.performClose(nil)
+                return nil
+            }
+            // Losing the key state (a click outside the window, into another window or application) closes it.
+            resignObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didResignKeyNotification, object: window, queue: .main
+            ) { [weak window] _ in
+                guard let window, AboutDismissal.closesOnResignKey(isVisible: window.isVisible) else { return }
+                window.close()
+            }
+        }
+
+        private func removeObservers() {
+            if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+            if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+            keyMonitor = nil
+            resignObserver = nil
         }
     }
 }
