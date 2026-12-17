@@ -151,6 +151,7 @@ function limitTable(tokens, open, close) {
   let col = 0;
   const drop = new Set();
   let skipRow = false;
+  const clip = [];
   const busy = []; // per column: rows still to go of a cell above that spans down
   for (let i = open; i <= close; i++) {
     const t = tokens[i];
@@ -177,6 +178,7 @@ function limitTable(tokens, open, close) {
       const rowspan = Number(t.attrGet("rowspan")) || 1;
       const hidden = skipRow || col >= LIMIT_COLS;
       if (rowspan > 1) for (let c = col; c < col + span; c++) busy[c] = rowspan;
+      if (!hidden && col + span > LIMIT_COLS) clip.push([t, LIMIT_COLS - col]); // a merged cell that crosses the limit
       col += span;
       if (hidden) {
         drop.add(i);
@@ -188,6 +190,10 @@ function limitTable(tokens, open, close) {
     } else if (skipRow) drop.add(i);
   }
   if (rows <= LIMIT_ROWS && cols <= LIMIT_COLS) return null;
+  for (const [cell, span] of clip) {
+    if (span > 1) cell.attrSet("colspan", String(span));
+    else cell.attrs = (cell.attrs || []).filter(([name]) => name !== "colspan");
+  }
   for (let i = close; i >= open; i--) if (drop.has(i)) tokens.splice(i, 1);
   return { rows, cols };
 }

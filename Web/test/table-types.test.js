@@ -126,6 +126,14 @@ describe("table with types", () => {
     expect(cells(root, 1)[0].textContent).toBe("\u2610");
   });
 
+  it("does not round a number beyond double precision", () => {
+    expect(formatTableValue("number", "9007199254740993", {}, { locale: "en-US" })).toBe("9,007,199,254,740,993");
+    expect(formatTableValue("number", "0.12345678901234567890", {}, { locale: "en-US" })).toBe("0.12345678901234567890");
+    expect(formatTableValue("percent", "12.5", {}, { locale: "en-US" })).toBe("12.5%");
+    expect(formatTableValue("percent", "5", { digits: "0" }, { locale: "en-US" })).toBe("5%");
+    expect(formatTableValue("percent", "-0.5", { digits: "1" }, { locale: "en-US" })).toBe("-0.5%");
+  });
+
   it("keeps the text of a value Intl cannot format", () => {
     const long = "1." + "1".repeat(120);
     const root = hydrated(withTypes(["number"], "| n |\n|---|\n| " + long + " |\n"));
@@ -204,6 +212,18 @@ describe("size limit", () => {
     expect((html.match(/<th[ >]/g) || []).length).toBe(LIMIT_COLS);
     expect((html.match(/<td[ >]/g) || []).length).toBe(LIMIT_COLS * 2);
     expect(html).toContain(`data-n62-cols="${LIMIT_COLS + 3}"`);
+  });
+
+  it("clips a merged cell that crosses the column limit", () => {
+    const cols = LIMIT_COLS + 1;
+    const head = "|" + Array.from({ length: cols }, (_, i) => ` h${i} `).join("|") + "|\n";
+    const sep = "|" + Array.from({ length: cols }, () => "---").join("|") + "|\n";
+    // 99 ordinary cells and one cell over the last two columns (an empty cell after it merges it)
+    const row = "|" + Array.from({ length: LIMIT_COLS - 1 }, (_, i) => ` c${i} `).join("|") + "| wide ||\n";
+    const html = render(head + sep + row);
+    expect(html).toContain('data-n62-notice="limit"');
+    expect(html).not.toMatch(/colspan="2"/);
+    expect((html.match(/<td[ >]/g) || []).length).toBe(LIMIT_COLS);
   });
 
   it("counts the columns a cell above that spans down covers", () => {

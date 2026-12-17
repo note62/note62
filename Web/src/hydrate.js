@@ -120,6 +120,18 @@ function decimalsOf(text) {
   return dot < 0 ? 0 : String(text).length - dot - 1;
 }
 
+/** The decimal text `-12.5` with the point moved by `by` places (`-2`: `-0.125`), without a trip through a double. */
+function shiftDecimal(text, by) {
+  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text);
+  if (!m) return text;
+  const digits = m[2] + (m[3] || "");
+  const point = m[2].length + by;
+  const padded = point < 1 ? "0".repeat(1 - point) + digits : digits;
+  const at = point < 1 ? 1 : point;
+  const whole = padded.slice(0, at) + (padded.length > at ? "." + padded.slice(at) : "");
+  return m[1] + whole;
+}
+
 function numberFormat(labels, options) {
   try {
     return new Intl.NumberFormat((labels && labels.locale) || undefined, options);
@@ -140,15 +152,17 @@ export function formatTableValue(type, value, { digits, currency, time } = {}, l
   const places = digits === undefined ? decimalsOf(value) : Number(digits);
   const fixed = { minimumFractionDigits: places, maximumFractionDigits: places };
   try {
-    if (type === "number") return numberFormat(labels, fixed).format(number);
-    if (type === "percent") return numberFormat(labels, { style: "percent", ...fixed }).format(number / 100);
+    // the value goes to Intl as the decimal text, not as a double: digits beyond 2^53 are written as they are (the page
+    // that does not know a string there rounds as before)
+    if (type === "number") return numberFormat(labels, fixed).format(value);
+    if (type === "percent") return numberFormat(labels, { style: "percent", ...fixed }).format(shiftDecimal(value, -2));
     if (type === "money") {
       // without digits the currency decides the decimals (ISO 4217)
       const options = digits === undefined ? { style: "currency", currency } : { style: "currency", currency, ...fixed };
       try {
-        return numberFormat(labels, options).format(number);
+        return numberFormat(labels, options).format(value);
       } catch {
-        return `${numberFormat(labels, fixed).format(number)} ${currency}`;
+        return `${numberFormat(labels, fixed).format(value)} ${currency}`;
       }
     }
   } catch {
