@@ -72,6 +72,9 @@ final class PageHarness: PreviewControllerDelegate {
     static func make() async throws -> PageHarness {
         let harness = try PageHarness()
         await harness.controller.waitUntilReady()
+        #if os(macOS)
+        #expect(OffscreenWindow.visibleWindows().isEmpty, "a test window can be seen on a display (issue #659)")
+        #endif
         return harness
     }
 

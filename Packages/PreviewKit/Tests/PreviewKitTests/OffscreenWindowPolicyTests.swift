@@ -3,6 +3,9 @@ import Testing
 
 #if os(macOS)
 import AppKit
+import CoreGraphics
+
+@testable import PreviewKit
 #endif
 
 /// Tests must never show a window or take the focus of the person who runs them (issue #659).
@@ -63,9 +66,58 @@ import AppKit
         let text = Self.code(helper)
         #expect(text.contains("NSScreen.screens"))
         #expect(text.contains(".borderless"))
+        #expect(text.contains("window.alphaValue = 0"))
         #expect(text.contains("canBecomeKey: Bool { false }"))
         #expect(!text.contains("NSApp.activate"))
         #expect(!text.contains("makeKeyAndOrderFront"))
+    }
+
+    /// What `CGWindowListCopyWindowInfo` reports, with `bounds` and `alpha` given.
+    private static func info(
+        pid: Int = 7, bounds: CGRect, alpha: Double = 1, onscreen: Bool = true
+    ) -> [String: Any] {
+        [
+            kCGWindowOwnerPID as String: pid, kCGWindowNumber as String: 1, kCGWindowAlpha as String: alpha,
+            kCGWindowIsOnscreen as String: onscreen,
+            kCGWindowBounds as String: bounds.dictionaryRepresentation,
+        ]
+    }
+
+    @MainActor @Test func theRuntimeCheckFindsOnlyWindowsThatCanBeSeen() {
+        let screens = [CGRect(x: 0, y: 0, width: 1000, height: 800)]
+        let inside = CGRect(x: 10, y: 10, width: 100, height: 100)
+        let edge = CGRect(x: 950, y: 750, width: 100, height: 100)
+        let away = CGRect(x: -20_000, y: 20_000, width: 100, height: 100)
+        func found(_ windows: [[String: Any]]) -> Int {
+            OffscreenWindow.visibleWindows(in: windows, pid: 7, screens: screens).count
+        }
+        #expect(found([Self.info(bounds: inside)]) == 1)
+        #expect(found([Self.info(bounds: edge)]) == 1)  // partly on a display
+        #expect(found([Self.info(bounds: away)]) == 0)
+        #expect(found([Self.info(bounds: inside, alpha: 0)]) == 0)
+        #expect(found([Self.info(bounds: inside, onscreen: false)]) == 0)
+        #expect(found([Self.info(pid: 8, bounds: inside)]) == 0)
+    }
+
+    /// The real thing: the harness window is listed by the window server and cannot be seen.
+    @MainActor @Test func theHarnessWindowIsInTheWindowListAndInvisible() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        let pid = Int(ProcessInfo.processInfo.processIdentifier)
+        let all = (CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]]) ?? []
+        let screens = OffscreenWindow.screensForWindowList()
+        let ours = all.filter { ($0[kCGWindowOwnerPID as String] as? Int) == pid }
+        // the check is not vacuous: the window exists and is ordered in, it just overlaps no display or is transparent
+        let ordered = ours.filter { ($0[kCGWindowIsOnscreen as String] as? Bool) ?? false }
+        #expect(!ordered.isEmpty)
+        #expect(OffscreenWindow.visibleWindows().isEmpty)
+        for info in ordered {
+            let alpha = (info[kCGWindowAlpha as String] as? Double) ?? 1
+            let bounds = (info[kCGWindowBounds as String] as? NSDictionary).flatMap {
+                CGRect(dictionaryRepresentation: $0)
+            }
+            #expect(alpha == 0 || !screens.contains { $0.intersects(bounds ?? .null) })
+        }
     }
 
     @MainActor @Test func theFrameTouchesNoScreen() {
