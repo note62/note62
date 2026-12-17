@@ -499,7 +499,7 @@ extension MainWindowView {
             PaletteCommand(id: "closeVault", title: String(localized: "Close Vault")) {
                 model.closeVault()
             },
-        ] + PaletteCommand.dailyNotes(session)
+        ] + PaletteCommand.dailyNotes(session) + [PaletteCommand.gitIgnore(session)]
     }
 }
 

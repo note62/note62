@@ -408,9 +408,11 @@ extension Vault {
         let normalized = NoteText.normalized(text)
         // An existing note keeps its BOM and line endings (``NoteText/stored(_:like:)``).
         let existing = kind == .file ? try? readFileData(components: parts, path: path) : nil
-        try AtomicFile.write(
-            NoteText.stored(text, like: existing), inDirectory: directory, name: parts[parts.count - 1],
-            path: url.path)
+        let stored = NoteText.stored(text, like: existing)
+        // A note that already has exactly these bytes is not rewritten (no new modification time, no event). No own
+        // write is recorded either: nothing is written, so no event comes that it would have to recognize.
+        if let existing, existing == stored { return normalized }
+        try AtomicFile.write(stored, inDirectory: directory, name: parts[parts.count - 1], path: url.path)
         ownWrites.record(normalized, at: path)
         return normalized
     }
@@ -493,8 +495,9 @@ extension Vault {
         let parts = try VaultPath.validatedComponents(path)
         let directory = try openDirectory(Array(parts.dropLast()), create: false, path: path)
         defer { close(directory) }
-        try AtomicFile.write(
-            Data(text.utf8), inDirectory: directory, name: parts[parts.count - 1], path: url.path)
+        let data = Data(text.utf8)
+        if (try? readFileData(components: parts, path: path)) == data { return }  // already exactly this
+        try AtomicFile.write(data, inDirectory: directory, name: parts[parts.count - 1], path: url.path)
         ownWrites.record(text, at: path)
     }
 

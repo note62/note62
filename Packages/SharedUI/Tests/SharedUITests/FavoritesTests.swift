@@ -87,6 +87,18 @@ import VaultKit
         folder.url.appendingPathComponent(".note62/favorites.json")
     }
 
+    @Test func writingTheSameListAgainDoesNotRewriteTheFile() throws {
+        let (store, folder) = try store()
+        try store.write(FavoritesList(paths: ["B.md", "A.md"]))
+        let bytes = try Data(contentsOf: file(folder))
+        let old = Date(timeIntervalSince1970: 1_000_000_000)
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: file(folder).path)
+        try store.write(FavoritesList(paths: ["B.md", "A.md"]))
+        #expect(try Data(contentsOf: file(folder)) == bytes)
+        let attributes = try FileManager.default.attributesOfItem(atPath: file(folder).path)
+        #expect(attributes[.modificationDate] as? Date == old)
+    }
+
     @Test func aVaultWithoutTheFileHasNoFavorites() throws {
         let (store, _) = try store()
         #expect(store.read() == .missing)
