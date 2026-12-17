@@ -10,6 +10,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NoteLinkOpener.shared.didHandle = { NSApp.activate(ignoringOtherApps: true) }
     }
 
+    /// With the icon in the menu bar on, the app keeps running without windows (the icon stays); with it off, it quits.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        CaptureDesk.quitsAfterLastWindowClosed(iconEnabled: CaptureDesk.isIconEnabled())
+    }
+
     /// Typed text that could not be kept anywhere (a note locked on another device while the vault has no key: no
     /// readable file may be written) is lost when the app quits: the user is asked first (docs/16).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

@@ -1,0 +1,119 @@
+import EditorKit
+import Foundation
+import Observation
+import VaultKit
+
+/// What the desk under the icon in the menu bar shows (docs/09, "Ikona v menubaru"): the editor of `Capture.md`, or
+/// the field of a task. The rules are in ``CaptureDesk``; this holds the state and no view, so it is tested without
+/// windows.
+@MainActor @Observable
+public final class CaptureDeskModel {
+    public enum Mode: Equatable, Sendable {
+        case note
+        case task
+    }
+
+    public enum State {
+        case loading
+        case ready(OpenNote)
+        case noVault
+        case locked
+        /// The note could not be read; the message is empty when the system gave none.
+        case failed(String)
+    }
+
+    public private(set) var state = State.loading
+    public var mode = Mode.note
+    /// When the note was last written by the desk (shown relatively in the status line).
+    public var savedAt: Date?
+    @ObservationIgnored private var session: VaultSession?
+    /// Notes whose last write failed when the desk closed, by vault and path: the same path in another vault is
+    /// another note. They stay until they are written.
+    @ObservationIgnored private var unsaved: [String: OpenNote] = [:]
+    /// Counts the loads and closes: a load that finishes after a newer one started is dropped.
+    @ObservationIgnored private var generation = 0
+
+    public init() {}
+
+    private static func key(_ session: VaultSession) -> String {
+        session.vault.id.uuidString + "|" + VaultPath.normalized(session.captureDeskPath)
+    }
+
+    /// Opens the note of `session`. A repeated call replaces the editor (after the vault was changed).
+    public func load(from session: VaultSession?) async {
+        close()
+        let mine = generation
+        guard let session else {
+            // No target: a task must not go to the vault used before.
+            self.session = nil
+            state = .noVault
+            return
+        }
+        self.session = session
+        state = .loading
+        do {
+            let key = Self.key(session)
+            let note: OpenNote
+            // A text that could not be written when the desk closed is kept and shown again, never dropped.
+            if let kept = unsaved[key] {
+                kept.flushNow()
+                // The note is the active editor's again (a failed close keeps it anew): it is not retained twice,
+                // and a closed one is never shown again.
+                unsaved[key] = nil
+                if kept.isDirty {
+                    note = kept
+                } else {
+                    note = try await session.openCaptureDeskNote()
+                }
+            } else {
+                note = try await session.openCaptureDeskNote()
+            }
+            // A newer load or a close came meanwhile: this note was never shown, nothing typed is lost.
+            guard generation == mine else { return }
+            state = .ready(note)
+            // The cursor goes to the end of the text (after a final line break: on the empty line), and the editor
+            // gets the keyboard.
+            let lines = note.text.split(separator: "\n", omittingEmptySubsequences: false)
+            let last = max(lines.count - 1, 0)
+            note.editor.place(line: last, word: nil, source: (line: last, column: lines.last?.utf16.count ?? 0))
+        } catch QuickCaptureError.locked {
+            if generation == mine { state = .locked }
+        } catch QuickCaptureError.failed(let message) {
+            if generation == mine { state = .failed(message) }
+        } catch {
+            if generation == mine { state = .failed("") }
+        }
+    }
+
+    /// Writes what is typed and lets the editor go (the popover closes, the vault changes). A note that cannot be
+    /// written is kept for the next opening of the same vault.
+    public func close() {
+        generation += 1
+        if case .ready(let note) = state, !note.close(), let session {
+            unsaved[Self.key(session)] = note
+        }
+        state = .loading
+        // No target until a load has resolved one: a task must not go to the vault used before.
+        session = nil
+    }
+
+    /// The app quits: what is typed is written now, on this thread (the popover does not close first).
+    public func flushForQuit() {
+        // `finally`: text that disagrees with the file (an unsettled conflict) goes to a local copy, not nowhere.
+        if case .ready(let note) = state { _ = note.close(finally: true) }
+        for note in unsaved.values { _ = note.close(finally: true) }
+    }
+
+    /// Adds a task to today's note; `nil` when it was written, else why not (`.empty` is not an error to show).
+    public func addTask(_ text: String) async -> QuickCaptureError? {
+        guard let session else { return .failed(message: "") }
+        do {
+            try await session.captureTaskToToday(text)
+            return nil
+        } catch let error as QuickCaptureError {
+            return error
+        } catch {
+            return .failed(message: "")
+        }
+    }
+}

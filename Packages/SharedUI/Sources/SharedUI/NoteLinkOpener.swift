@@ -78,6 +78,12 @@ public final class NoteLinkOpener {
     /// The models of the windows that are open now.
     public var openModels: [AppModel] { windows.compactMap(\.model) }
 
+    /// The window the user works in (the one that was key last), else the first window with a vault open.
+    public var activeModel: AppModel? {
+        if let lastActive, lastActive.session != nil { return lastActive }
+        return openModels.first { $0.session != nil }
+    }
+
     public func unregister(_ model: AppModel) {
         windows.removeAll { $0.model === model || $0.model == nil }
         if lastActive === model { lastActive = nil }
