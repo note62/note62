@@ -5,13 +5,14 @@ import VaultKit
 /// pro agenty"). The file is an ordinary note of the vault: the person edits it there.
 struct AgentVaultRulesSection: View {
     let vault: Vault
+    @Environment(ActiveSync.self) private var activeSync
     @State private var exists = false
 
     var body: some View {
         Section {
             LabeledContent("Agent instructions") {
-                Button("Create Agent Instructions") {
-                    AgentInstructionsAction.run(vault: vault)
+                Button("Edit Agent Instructions") {
+                    AgentInstructionsAction.edit(vault: vault, session: activeSync.session)
                     exists = AgentInstructionsAction.hasInstructions(vault)
                 }
             }

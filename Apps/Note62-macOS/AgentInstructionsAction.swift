@@ -8,7 +8,7 @@ import VaultKit
 /// is never replaced (docs/08, "Pravidla vaultu pro agenty").
 @MainActor
 enum AgentInstructionsAction {
-    /// True when the vault has no `AGENTS.md` yet (also not a locked one): the action has something to create.
+    /// True when the vault has an `AGENTS.md` (a locked one too).
     static func hasInstructions(_ vault: Vault) -> Bool {
         [AgentInstructionsFile.agentsName, AgentInstructionsFile.agentsName + ".n62lock"].contains { name in
             (try? vault.url(for: name)).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
@@ -20,6 +20,18 @@ enum AgentInstructionsAction {
         PaletteCommand(id: "createAgentInstructions", title: String(localized: "Create Agent Instructions")) {
             run(vault: session.vault) { session.open($0) }
         }
+    }
+
+    /// "Edit Agent Instructions" (Settings › Agent, #752): opens `AGENTS.md` of the vault in the editor, or creates it
+    /// first when the vault has none. Without a window (`session` is `nil`) it only creates the file.
+    static func edit(vault: Vault, session: VaultSession?) {
+        switch AgentInstructionsFile.editAction(in: vault) {
+        case .open(let path):
+            session?.open(path)
+        case .create:
+            run(vault: vault, open: session.map { session in { session.open($0) } })
+        }
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     /// Runs the action. `open` shows `AGENTS.md` afterwards (the palette opens it in the window).

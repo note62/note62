@@ -134,13 +134,10 @@ public actor AgentSession {
         - Answer in the language of the user. Keep answers short.
         """
 
-    /// The system prompt for the instructions of the settings: the default prompt, or the person's own text followed
-    /// by the technical rules (they are not the person's to edit). With `allowsProposals` off the agent is told it
-    /// cannot change notes.
-    public static func systemPrompt(
-        instructions: String?, allowsProposals: Bool = true, vaultRules: String? = nil
-    ) -> String {
-        guard instructions != nil || !allowsProposals || !(vaultRules ?? "").isEmpty else { return defaultSystemPrompt }
+    /// The system prompt: the default one, followed by the rules of the vault (`AGENTS.md`) when it has any. With
+    /// `allowsProposals` off the agent is told it cannot change notes.
+    public static func systemPrompt(allowsProposals: Bool = true, vaultRules: String? = nil) -> String {
+        guard !allowsProposals || !(vaultRules ?? "").isEmpty else { return defaultSystemPrompt }
         let change =
             allowsProposals
             ? """
@@ -156,10 +153,8 @@ public actor AgentSession {
             - Notes may be missing from the results because the user locked them or excluded them. Do not try to \
             find a way around that.
             """
-        let opening = instructions ?? defaultSystemPrompt.components(separatedBy: "\n\nRules:").first ?? ""
-        // The default prompt also tells how to answer; the person's own text decides that for itself.
-        let answering = instructions == nil ? "\n" + defaultAnsweringRule : ""
-        let base = opening + "\n\n" + rules + answering
+        let opening = defaultSystemPrompt.components(separatedBy: "\n\nRules:").first ?? ""
+        let base = opening + "\n\n" + rules + "\n" + defaultAnsweringRule
         guard let vaultRules, !vaultRules.isEmpty else { return base }
         return base + "\n\n" + VaultRules.promptSection(vaultRules)
     }
