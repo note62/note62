@@ -99,7 +99,7 @@ private struct NoteHistoryView: View {
         .listStyle(.plain)
     }
 
-    @ViewBuilder private var comparison: some View {
+    @ViewBuilder private var comparisonContent: some View {
         switch model.comparison {
         case .none:
             message("Select a version to compare it with the note.")
@@ -110,17 +110,23 @@ private struct NoteHistoryView: View {
         case .tooLarge: message("This version is too large to compare.")
         case .missing: message("This version could not be read.")
         case .rows(let rows):
-            VStack(spacing: 0) {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(rows) { row in DiffRowView(row: row) }
-                    }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(rows) { row in DiffRowView(row: row) }
                 }
+            }
+        }
+    }
+
+    /// The comparison and, whenever the text of the version is known (also when it equals the note), the copy button.
+    private var comparison: some View {
+        VStack(spacing: 0) {
+            comparisonContent
+            if let text = model.versionText {
                 Divider()
                 HStack {
                     Spacer()
                     Button("Copy Version Text") {
-                        guard let text = model.versionText else { return }
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(text, forType: .string)
                     }
