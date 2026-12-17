@@ -16,6 +16,9 @@ extension ThemePalette {
         var dangerText: RGBA
         var success: RGBA
         var warning: RGBA
+        /// The tag and the priority of a task, drawn straight on the row.
+        var tag: RGBA
+        var priority: RGBA
         var accentText: RGBA
         var treeFolder: RGBA
         var treeFile: RGBA
@@ -34,7 +37,8 @@ extension ThemePalette {
                 (\.text, Contrast.aaNormalText), (\.muted, Contrast.aaLargeText), (\.faint, Contrast.aaLargeText),
                 (\.accent, Contrast.aaLargeText), (\.danger, Contrast.aaLargeText),
                 (\.dangerText, Contrast.aaNormalText), (\.success, Contrast.aaNormalText),
-                (\.warning, Contrast.aaNormalText), (\.accentText, Contrast.aaLargeText),
+                (\.warning, Contrast.aaNormalText), (\.tag, Contrast.aaNormalText),
+                (\.priority, Contrast.aaNormalText), (\.accentText, Contrast.aaLargeText),
                 (\.treeFolder, Contrast.aaNormalText), (\.treeFile, Contrast.aaNormalText),
                 (\.treeIcon, Contrast.aaLargeText), (\.noteBarText, Contrast.aaNormalText),
                 (\.inspectorTabIcon, Contrast.aaLargeText), (\.inspectorTabIconActive, Contrast.aaLargeText),
@@ -66,17 +70,19 @@ extension ThemePalette {
         palette.states = .none
         let bar = base
         let fallback = Self.resolveForeground(on: bar, candidates: [members.text])
-        let hover = statePalette(tile: members.hoverTile, bar: bar, fallback: fallback)
-        let selected = statePalette(tile: members.selectionTile, bar: bar, fallback: fallback)
+        // Under the pointer the soft accent text stays what it is: it is drawn on the chip (`accentSoft`), a pair of its
+        // own, not on the tile of the row. On a selected row it is the text of the row, on the selection tile.
+        let hover = statePalette(tile: members.hoverTile, bar: bar, fallback: fallback, adjustAccentText: false)
+        let selected = statePalette(tile: members.selectionTile, bar: bar, fallback: fallback, adjustAccentText: true)
         palette.states = .palettes(hover: hover, selected: selected)
         return palette
     }
 
     /// This palette with every foreground checked on `tile` over `bar`: a foreground that does not hold is replaced.
-    private func statePalette(tile: RGBA, bar: RGBA, fallback: RGBA) -> ThemePalette {
+    private func statePalette(tile: RGBA, bar: RGBA, fallback: RGBA, adjustAccentText: Bool) -> ThemePalette {
         let onTile = tile.composited(over: bar)
         var adjusted = members
-        for entry in Members.minimums {
+        for entry in Members.minimums where adjustAccentText || entry.path != \Members.accentText {
             let color = adjusted[keyPath: entry.path]
             let holds = Contrast.ratio(color.composited(over: onTile), onTile) >= entry.minimum
             if !holds {
@@ -101,6 +107,8 @@ extension ThemePalette {
         dangerText = members.dangerText.color
         success = members.success.color
         warning = members.warning.color
+        tag = members.tag.color
+        priority = members.priority.color
         accentText = members.accentText.color
         parts.treeFolder = members.treeFolder.color
         parts.treeFile = members.treeFile.color
@@ -119,7 +127,8 @@ extension ThemePalette {
         return Members(
             text: tokens[.text], muted: tokens[.textMuted], faint: tokens[.syntaxMarker], accent: tokens[.accent],
             danger: dangerRGBA(dark: dark, text: false), dangerText: dangerRGBA(dark: dark, text: true),
-            success: status.success, warning: status.warning, accentText: tokens[.dateFG],
+            success: status.success, warning: status.warning, tag: tokens[.tagFG], priority: tokens[.syntaxPriority],
+            accentText: tokens[.dateFG],
             treeFolder: tokens[.treeFolder], treeFile: tokens[.treeFile], treeIcon: tokens[.treeIcon],
             noteBarText: tokens[.noteBarFG], inspectorTabIcon: tokens[.inspectorTabIcon],
             inspectorTabIconActive: tokens[.inspectorTabIconActive], statusBarIcon: tokens[.statusBarIcon],

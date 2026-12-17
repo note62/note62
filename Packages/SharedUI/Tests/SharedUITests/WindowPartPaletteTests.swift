@@ -665,7 +665,7 @@ import ThemeKit
             let row = palette.inState(selected: state == "selected", hovering: state == "hover")
             let bar = palette.base
             let onTile = tile.composited(over: bar)
-            for entry in ThemePalette.Members.minimums {
+            for entry in ThemePalette.Members.minimums where state == "selected" || entry.path != \.accentText {
                 let color = row.members[keyPath: entry.path]
                 #expect(Self.drawnRatio(color, onTile) >= entry.minimum, "\(entry.path) on \(state) tile \(name)")
                 // Under the pointer the row stays on the part: its foregrounds hold there too (not the ones of another part).
@@ -732,6 +732,100 @@ import ThemeKit
             // No view shadows `chrome` locally: the helper properties and the child views would read another palette.
             #expect(!text.contains("let chrome = chrome."), "\(file) shadows the palette of the environment")
         }
+    }
+
+    // MARK: - Every color of the palette has a category
+
+    /// Every color member of the palette (the ones of `ThemePalette` and of its `parts`) belongs to exactly one
+    /// category: (a) a foreground drawn straight on a row, corrected against the tile of a state (`Members`),
+    /// (b) a foreground on a background of its own, a pair, (c) a background or an edge, (d) exempt, with the reason.
+    private static let directForegrounds: Set<String> = [
+        "text", "muted", "faint", "accent", "danger", "dangerText", "success", "warning", "tag", "priority",
+        "accentText", "treeFolder", "treeFile", "treeIcon", "noteBarText", "inspectorTabIcon",
+        "inspectorTabIconActive", "statusBarIcon",
+    ]
+    /// The pairs: the foreground and the background it is drawn on (the chip of a date, the fill of a button, the
+    /// lines of a diff, the bubble of the user).
+    private static let pairs: [String: String] = [
+        "accentText": "accentSoft", "onAccentFill": "accentFill", "addedText": "addedBackground",
+        "removedText": "removedBackground", "agentUserText": "agentUserBackground",
+    ]
+    private static let backgroundsAndEdges: Set<String> = [
+        "background", "chrome", "border", "hairline", "hover", "accentSoft", "accentFill", "addedBackground",
+        "removedBackground", "railBackground", "sidebarBackground", "tabActiveIndicator", "inspectorBackground",
+        "agentUserBackground", "agentComposerBackground", "agentComposerBorder",
+    ]
+    private static let exemptColors: [String: String] = [
+        "treeDimFolder": "dimmed on purpose and only when the theme sets it"
+    ]
+
+    /// Fails when a color is added to the palette (or to its `parts`) and put in no category, and when the table of
+    /// the foregrounds of a state is not exactly the direct ones.
+    @Test func everyColorOfThePaletteHasACategory() {
+        let palette = ThemePalette.fallback
+        let top = Mirror(reflecting: palette).children.filter {
+            $0.value is Color || $0.value is Color?
+        }.compactMap(\.label)
+        let parts = Mirror(reflecting: palette.parts).children.compactMap(\.label)
+        let known = Self.directForegrounds.union(Self.pairs.keys).union(Self.backgroundsAndEdges)
+            .union(Self.exemptColors.keys)
+        for name in top + parts { #expect(known.contains(name), "\(name) is in no category") }
+        // The direct foregrounds are exactly the members of the palette of a state.
+        let members = Set(Mirror(reflecting: palette.members).children.compactMap(\.label))
+            .subtracting(["hoverTile", "selectionTile"])
+        #expect(
+            members == Self.directForegrounds, "state table: \(members.symmetricDifference(Self.directForegrounds))")
+        // A pair names a background of the palette.
+        for (_, background) in Self.pairs { #expect(Self.backgroundsAndEdges.contains(background), "\(background)") }
+    }
+
+    /// The soft accent text is a pair with its chip: in every state it holds on the chip, not on the tile of the row
+    /// (the date chip draws it on `accentSoft`), whatever the tokens of the date, the tag, the priority and the tile.
+    @Test(arguments: ["#000000", "#FFFFFF", "#808080"])
+    func theChipTagAndPriorityHoldWhateverTheirTokensAre(ink: String) throws {
+        for state in ["#000000", "#FFFFFF", "#808080"] {
+            let json = """
+                {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
+                 "tokens": {"light": {"background": "#FFFFFF", "hover": {"bg": "\(state)"},
+                   "date": {"bg": "\(ink == "#000000" ? "#FFFFFF" : "#000000")", "fg": "\(ink)"},
+                   "tag": {"fg": "\(ink)"}, "syntax": {"priority": "\(ink)"}}}}
+                """
+            let base = palette(try Theme(json: Data(json.utf8)), .light)
+            let name = "ink \(ink) tile \(state)"
+            let bar = base.base
+            for (label, row) in [("base", base), ("hover", base.inState(hovering: true))] {
+                // The pair on its own chip, in every state.
+                let chip = row.members.selectionTile.composited(over: bar)
+                #expect(Self.drawnRatio(row.members.accentText, chip) >= 4.5, "chip text \(label) \(name)")
+            }
+            // The tag and the priority are drawn on the row: they hold on the tile.
+            let hover = base.inState(hovering: true)
+            let tile = hover.members.hoverTile.composited(over: bar)
+            #expect(Self.drawnRatio(hover.members.tag, tile) >= 4.5, "tag \(name)")
+            #expect(Self.drawnRatio(hover.members.priority, tile) >= 4.5, "priority \(name)")
+        }
+    }
+
+    /// The two scenarios of the review: a black tile with a white chip and black date text (the date was made white by
+    /// the black tile: white on the white chip), and a black tile with a black tag and a black priority.
+    @Test func theScenariosOfTheReviewOfTheChipAndOfTheTag() throws {
+        let chipJSON = """
+            {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
+             "tokens": {"light": {"hover": {"bg": "#000000"}, "date": {"bg": "#FFFFFF", "fg": "#000000"}}}}
+            """
+        let chipRow = palette(try Theme(json: Data(chipJSON.utf8)), .light).inState(hovering: true)
+        let chip = chipRow.members.selectionTile.composited(over: chipRow.base)
+        #expect(Self.drawnRatio(chipRow.members.accentText, chip) >= 4.5)
+        let tagJSON = """
+            {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
+             "tokens": {"light": {"hover": {"bg": "#000000"}, "tag": {"fg": "#000000"},
+               "syntax": {"priority": "#000000"}}}}
+            """
+        let tagRow = palette(try Theme(json: Data(tagJSON.utf8)), .light).inState(hovering: true)
+        let tile = tagRow.members.hoverTile.composited(over: tagRow.base)
+        #expect(Self.drawnRatio(tagRow.members.tag, tile) >= 4.5)
+        #expect(Self.drawnRatio(tagRow.members.priority, tile) >= 4.5)
+        #expect(tagRow.tag != palette(try Theme(json: Data(tagJSON.utf8)), .light).tag)
     }
 
     /// Every part x both states x hostile global state tokens.

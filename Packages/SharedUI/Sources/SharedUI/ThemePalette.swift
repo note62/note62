@@ -161,6 +161,11 @@ public struct ThemePalette: Equatable, Sendable {
         warning = statusColors.warning.color
         statusRGBA = ["success": statusColors.success, "warning": statusColors.warning]
         members = Self.members(of: tokens, dark: dark)
+        // The soft accent text is a pair with the chip it is drawn on (`date.bg`): the theme's color when it reads
+        // there, otherwise the one that does.
+        let chip = tokens[.dateBG].composited(over: tokens[.background].withAlpha(1))
+        members.accentText = Self.resolveForeground(on: chip, candidates: [tokens[.dateFG]])
+        accentText = members.accentText.color
         states = .none
         addedBackground = tokens[.diffAddedBG].color
         addedText = tokens[.diffAddedFG].color
