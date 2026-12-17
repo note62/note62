@@ -21,6 +21,7 @@ struct AgentPanelView: View {
         VStack(spacing: 0) {
             AgentHeader(model: model, session: session) { openAgentSettings() }
             chrome.hairline.frame(height: 1)
+            AgentRulesStrip(session: session)
             if model.entries.isEmpty {
                 AgentEmptyState(model: model) { openAgentSettings() }
             } else {

@@ -24,4 +24,21 @@ extension AgentStepTests {
         #expect(AgentSteps.directAction("delete_note") == .deleteNote)
         #expect(AgentSteps.directAction("delete_file") == .deleteNote)
     }
+
+    @Test func theStructureToolsOfNote62() {
+        func describe(_ name: String, _ input: JSONValue) -> AgentStep {
+            AgentStepDescriber.describe(note62: name, input: input, visibility: Self.visibility())
+        }
+        for tool in ["write_note", "insert_into_note", "set_properties"] {
+            let step = describe(tool, ["path": "Plan.md", "content": "tajný text", "text": "tajný text"])
+            #expect(step == AgentStep(.editNote, [.note("Plan")]), "\(tool)")
+            #expect(AgentStepText.title(step, state: .running) == "Editing note “Plan”")
+            #expect(AgentSteps.directAction(tool) == .editNote)
+            #expect(AgentStepDescriber.note62Tool(["mcp__note62__" + tool]) == tool)
+        }
+        let outline = describe("get_outline", ["path": "Plan.md"])
+        #expect(outline == AgentStep(.readNote, [.note("Plan")]))
+        #expect(AgentSteps.directAction("get_outline") == .readNote)
+        #expect(describe("set_properties", ["path": "Private/Plan.md"]).isProtected)
+    }
 }

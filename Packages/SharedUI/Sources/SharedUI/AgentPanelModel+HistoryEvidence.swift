@@ -29,6 +29,8 @@ extension AgentPanelModel {
         switch kind {
         case .user(_, let note, _):
             if let note { conversation?.evidence.add(note) }
+            // The rules of the vault are in the system prompt of the direct API and the model of the device.
+            if !backend.usesACP, let paths = built?.vaultRulePaths { conversation?.evidence.add(contentsOf: paths) }
         case .proposal(let proposal, _, _):
             recordProposal(proposal)
         default:

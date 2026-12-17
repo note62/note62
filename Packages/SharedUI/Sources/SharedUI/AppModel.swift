@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SyncKit
 import VaultKit
 
 /// State of one app window: no vault yet (welcome screen), opening a vault, or a vault is open.
@@ -34,6 +35,9 @@ public final class AppModel {
     @ObservationIgnored private let gitSyncNoticeStore: (any GitSyncNoticeStore)?
     @ObservationIgnored private let lockServices: LockServices
     @ObservationIgnored private let syncServices: SyncServices?
+    /// `Application Support`, where the version history of each vault is; without it moved notes keep their versions
+    /// where they are (tests).
+    @ObservationIgnored private let applicationSupport: URL?
     /// Identifies the latest request to open a vault; results of older requests are dropped.
     @ObservationIgnored private var openRequest = 0
     @ObservationIgnored private let now: @MainActor () -> Date
@@ -54,6 +58,7 @@ public final class AppModel {
         gitSyncNoticeStore: (any GitSyncNoticeStore)? = nil,
         lockServices: LockServices = LockServices(),
         syncServices: SyncServices? = nil,
+        applicationSupport: URL? = nil,
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.store = store
@@ -68,6 +73,7 @@ public final class AppModel {
         self.gitSyncNoticeStore = gitSyncNoticeStore
         self.lockServices = lockServices
         self.syncServices = syncServices
+        self.applicationSupport = applicationSupport
         self.now = now
         self.recents = store.recents.sorted { $0.lastOpened > $1.lastOpened }
     }
@@ -174,8 +180,10 @@ public final class AppModel {
             let session = VaultSession(
                 vault: vault, scope: scope, watcherBackend: watcherBackend, indexLocation: indexLocation,
                 recentsStore: recentsStore, workspaceStore: workspaceStore, trashSweepStore: trashSweepStore,
-                gitSyncNoticeStore: gitSyncNoticeStore,
-                lockServices: lockServices, sync: syncServices)
+                gitSyncNoticeStore: gitSyncNoticeStore, lockServices: lockServices, sync: syncServices,
+                versionHistoryDirectory: applicationSupport.map {
+                    VaultSupportFolders.history(applicationSupport: $0, vaultID: vault.id)
+                })
             session.setEnrichment(enrichment)
             phase = .vault(session)
             await session.start()

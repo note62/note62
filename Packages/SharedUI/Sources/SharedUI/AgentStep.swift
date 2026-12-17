@@ -153,7 +153,8 @@ enum AgentStepDescriber {
     /// The tools of Note62 (the direct API and the MCP server) by name.
     private static let note62Tools = [
         "read_note", "search_notes", "list_notes", "get_backlinks", "list_tasks", "list_tags", "update_task",
-        "create_note", "propose_edit", "delete_note", "delete_file",
+        "create_note", "propose_edit", "delete_note", "delete_file", "write_note", "insert_into_note", "set_properties",
+        "get_outline",
     ]
 
     /// The name of a Note62 tool in a name like `mcp__note62__read_note` or a title like `note62: read_note`.
@@ -187,6 +188,8 @@ enum AgentStepDescriber {
         case "get_backlinks": step = AgentStep(.backlinks, path())
         case "list_tasks": step = AgentStep(.listTasks)
         case "list_tags": step = AgentStep(.listTags)
+        case "get_outline": step = AgentStep(.readNote, path())
+        case "write_note", "insert_into_note", "set_properties": step = AgentStep(.editNote, path())
         case "propose_edit": step = AgentStep(.proposeEdit, path())
         case "create_note": step = AgentStep(.createNote, path())
         case "delete_note", "delete_file": step = AgentStep(.deleteNote, path())

@@ -44,6 +44,7 @@ extension SyncEngine {
                     localHash == base.hash
                 else { continue }
                 do { try await local.move(from: localName(old), to: new) } catch { return false }
+                await history.moved(from: old, to: new)
                 try await alignFolderCase(of: new)
                 guard let info = try await local.stat(new) else { return false }
                 // The file was hashed before the move: verify what was really moved (as `detectRemoteMoves` does),
@@ -98,6 +99,7 @@ extension SyncEngine {
             let source = parts[0...index].joined(separator: "/")
             let destination = (Array(wantedParts[0..<index]) + [wantedParts[index]]).joined(separator: "/")
             do { try await local.move(from: source, to: destination) } catch { return }
+            await history.moved(from: source, to: destination)
             parts[index] = wantedParts[index]
         }
     }

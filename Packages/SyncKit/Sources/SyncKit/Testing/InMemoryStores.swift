@@ -272,6 +272,10 @@ public struct CompositeSyncHistory: SyncHistory {
         for part in parts { try await part.preserve(path: path, data: data, reason: reason) }
     }
 
+    public func moved(from source: String, to destination: String) async {
+        for part in parts { await part.moved(from: source, to: destination) }
+    }
+
     public func hasLeftovers() async -> Bool {
         for part in parts where await part.hasLeftovers() { return true }
         return false

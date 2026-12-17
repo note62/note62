@@ -206,29 +206,6 @@ private typealias JSONValue = MCPKit.JSONValue
         session.stop()
     }
 
-    @Test func versionsOfARenamedNoteAreForgottenWhenSomethingIsLockedButThoseOfATrashedNoteStay() async throws {
-        let support = try TempFolder()
-        let folder = try TempFolder()
-        try folder.write("B.md", "# renamed from A\n")
-        try folder.write("Stays.md", "# stays\n")
-        try folder.write("Gone.md", "# gone\n")
-        let vault = try Vault.open(at: folder.url)
-        try vault.moveToTrash("Gone.md")
-        let directory = support.url.appendingPathComponent("history")
-        let agent = AgentVaultHistory(directory: directory)
-        let history = SharedVersionHistories.history(directory: directory, deviceName: "test")
-        for path in ["A.md", "Stays.md", "Gone.md"] {
-            _ = try await agent.preserve(path: path, data: Data("old".utf8), tool: "edit_note", protecting: [])
-        }
-        try await history.preserve(path: "A.md", data: Data("sync".utf8), reason: .replacedByRemote)
-
-        await agent.forgetOrphanedAgentVersions(in: vault)
-        // A was renamed (nothing is at its path, nothing in the trash): the agent's version goes, the sync's stays.
-        #expect(try await history.versions(of: "A.md").map(\.reason) == [.replacedByRemote])
-        #expect(try await history.versions(of: "Stays.md").count == 1)
-        #expect(try await history.versions(of: "Gone.md").count == 1)
-    }
-
     @Test func aLockIsRefusedWhenTheAgentVersionsCannotBeForgotten() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "# A\n\nText\n")
@@ -291,6 +268,30 @@ private typealias JSONValue = MCPKit.JSONValue
         #expect(!other.isDirty)
         // The note that still uses the image is saved before the plan is made, so the image does not go away.
         #expect(FileManager.default.fileExists(atPath: folder.url.appendingPathComponent("Stare/obrazek.png").path))
+        session.stop()
+    }
+
+    @Test func theVersionsOfANoteFollowItWhenAToolMovesIt() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n\nText\n")
+        let support = try TempFolder()
+        let session = try await makeIndexedSession(folder)
+        let model = try makeModel(support: support)
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        model.attach(session: session, owner: NSObject())
+        let edited = try await call(model, "edit_note", ["path": "A.md", "old_text": "Text", "new_text": "Změna"])
+        #expect(edited?["isError"] != true, "\(String(describing: edited))")
+        let moved = try await call(model, "move_note", ["from": "A.md", "to": "Nove/B.md"])
+        #expect(moved?["isError"] != true, "\(String(describing: moved))")
+
+        let history = SharedVersionHistories.history(
+            directory: VaultSupportFolders.history(applicationSupport: support.url, vaultID: session.vault.id),
+            deviceName: "test")
+        #expect(try await history.paths() == ["Nove/B.md"])
+        let kept = try await history.versions(of: "Nove/B.md")
+        let text = try await history.data(for: #require(kept.first))
+        #expect(String(data: text, encoding: .utf8)?.contains("Text") == true)
         session.stop()
     }
 

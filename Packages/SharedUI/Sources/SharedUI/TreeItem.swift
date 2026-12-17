@@ -61,6 +61,10 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
     /// A locked note (`Note.md.n62lock`, docs/16): its name is visible, its content is not.
     public var isLocked: Bool { kind == .note && LockedNoteName.isLocked(name) }
 
+    /// `AGENTS.md`, the rules for agents of the vault or of the folder it lies in (#683): the tree gives it an icon of
+    /// its own. A locked one (`AGENTS.md.n62lock`) is a locked note, not the rules.
+    public var isAgentInstructions: Bool { kind == .note && name == AgentInstructionChain.fileName }
+
     /// A folder whose name starts with a dot (`.obsidian`, `.github`): it stays in the tree, so links, the index of
     /// attachments and every lookup still see what is inside, but the sidebar and the choice of a folder do not show
     /// it (#613).

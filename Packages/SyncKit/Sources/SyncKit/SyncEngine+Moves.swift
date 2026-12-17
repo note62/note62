@@ -71,6 +71,7 @@ extension SyncEngine {
             vanished[hash] = candidates
             do {
                 try await local.move(from: localName(source), to: path)
+                await history.moved(from: source, to: path)
             } catch {
                 continue  // not possible here: the normal decision downloads the file
             }

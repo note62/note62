@@ -5,6 +5,7 @@ import VaultKit
 @testable import MCPKit
 
 @Suite(.timeLimit(.minutes(1)))
+// swiftlint:disable:next type_body_length
 struct NoteToolsTests {
     // MARK: Listing
 
@@ -14,7 +15,9 @@ struct NoteToolsTests {
         let tools = try #require(response?["result"]?["tools"]?.arrayValue)
         let names = tools.compactMap { $0["name"]?.stringValue }
         #expect(
-            names == ["search_notes", "read_note", "list_notes", "get_backlinks", "list_tasks", "list_tags"])
+            names == [
+                "search_notes", "read_note", "list_notes", "get_backlinks", "list_tasks", "list_tags", "get_outline",
+            ])
         for tool in tools {
             #expect(tool["inputSchema"]?["type"] == "object")
             #expect(tool["inputSchema"]?["additionalProperties"] == false)

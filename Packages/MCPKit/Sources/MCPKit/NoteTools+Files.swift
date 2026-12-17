@@ -14,7 +14,8 @@ func readNoteTool(_ config: NoteToolsConfiguration, _ access: NoteAccess) -> MCP
             "The Markdown text of a note (with its frontmatter), whole or a range of lines or one section under a "
             + "heading. Long notes are cut at 'max_characters'; the result then says where to continue "
             + "('nextStartLine', and 'nextStartCharacter' when the cut fell inside a line). Lines and characters "
-            + "are 1-based. A locked note cannot be read.",
+            + "are 1-based. The result has the 'version' of the whole note: pass it to write_note (or insert_into_note, "
+            + "set_properties) so that a change made meanwhile is not overwritten. A locked note cannot be read.",
         inputSchema: objectSchema(
             [
                 "path": ["type": "string", "description": "Vault-relative path of the note, e.g. 'Projects/Plan.md'."],
@@ -41,6 +42,54 @@ func readNoteTool(_ config: NoteToolsConfiguration, _ access: NoteAccess) -> MCP
             ], required: ["path"])
     ) { arguments in
         try await readNote(arguments, config, access)
+    }
+}
+
+// MARK: - get_outline
+
+func outlineNoteTool(_ config: NoteToolsConfiguration, _ access: NoteAccess) -> MCPTool {
+    MCPTool(
+        name: "get_outline", title: "Outline of a note",
+        description:
+            "The headings of a note with their level (1-6) and 1-based line, and the line the section of each one ends "
+            + "on, without reading the text. Use it to find the place for insert_into_note or the heading for "
+            + "read_note. Also gives the 'version' of the note and where the frontmatter ends. Long outlines come in pages "
+            + "(limit, cursor). Locked notes have no outline.",
+        inputSchema: objectSchema(
+            ["path": pathProperty, "limit": Paging.limitProperty(config), "cursor": Paging.cursorProperty],
+            required: ["path"])
+    ) { arguments in
+        try arguments.requireOnly(["path", "limit", "cursor"])
+        let paging = try Paging(arguments, configuration: config)
+        let requested = try access.notePath(try arguments.requiredString("path"))
+        let notFound = ToolError("Note not found: \(requested)")
+        if access.isHidden(requested) { throw notFound }
+        if NoteAccess.isLocked(requested) { throw ToolError(lockedMessage) }
+        guard NoteAccess.isNote(requested) else { throw ToolError("Only Markdown notes (.md) can be read.") }
+        let indexed = try await config.index.note(atPath: requested)
+        let path = indexed?.path ?? requested
+        if access.isHidden(path) { throw notFound }
+        let text = try readText(path, indexed?.size, config, notFound: notFound)
+        let lines = splitLines(NoteText.normalized(text))
+        let headings = headingLines(of: lines)
+        let ends = sectionEnds(of: headings, total: lines.count)
+        let items = headings.indices.map { index -> JSONValue in
+            let heading = headings[index]
+            let end = ends[index]
+            return .object([
+                "level": .int(heading.level), "title": .string(heading.title), "line": .int(heading.line + 1),
+                "endLine": .int(end),
+            ])
+        }
+        let page = paging.slice(items)
+        var result: [String: JSONValue] = [
+            "path": .string(path), "version": .string(noteVersion(of: text)), "totalLines": .int(lines.count),
+            "headings": .array(page.page),
+        ]
+        if let next = page.next { result["nextCursor"] = .string(next) }
+        let frontmatter = frontmatterEnd(of: lines)
+        if frontmatter > 0 { result["frontmatterEndLine"] = .int(frontmatter) }
+        return ToolOutput(.object(result))
     }
 }
 
@@ -87,6 +136,7 @@ private func readNote(_ arguments: ToolArguments, _ config: Config, _ access: Ac
     var result: [String: JSONValue] = [
         "path": .string(path),
         "title": .string(indexed?.title ?? String(VaultPath.name(of: path).dropLast(3))),
+        "version": .string(noteVersion(of: text)),
         "totalLines": .int(lines.count),
         "startLine": .int(lines.isEmpty ? 0 : range.first + 1),
         "endLine": .int(lines.isEmpty ? 0 : chunk.lastLine),
@@ -221,19 +271,51 @@ struct Section {
     var start: Int
     var end: Int
     var title: String
+    /// The first line below the heading (after the underline of a Setext heading).
+    var bodyStart: Int
+}
+
+/// A heading of a note: its 0-based line, level (1-6), text and the number of lines it takes (2 for Setext).
+struct HeadingLine {
+    var line: Int
+    var level: Int
+    var title: String
+    var span = 1
+}
+
+/// The line (0-based, exclusive) where the section of each heading ends: before the next heading of the same or a
+/// higher level, or at `total`. One pass, so a note with many headings stays linear.
+func sectionEnds(of headings: [HeadingLine], total: Int) -> [Int] {
+    var ends = [Int](repeating: total, count: headings.count)
+    var stack: [Int] = []
+    for index in headings.indices.reversed() {
+        while let top = stack.last, headings[top].level > headings[index].level { stack.removeLast() }
+        if let next = stack.last { ends[index] = headings[next].line }
+        stack.append(index)
+    }
+    return ends
 }
 
 func section(of lines: [Substring], heading: String) -> Section? {
     func key(_ text: String) -> String {
         text.precomposedStringWithCanonicalMapping.lowercased().trimmingCharacters(in: .whitespaces)
     }
-    func matches(_ atx: (level: Int, title: String)) -> Bool {
+    func matches(_ atx: HeadingLine) -> Bool {
         key(atx.title) == key(heading)
             || key("\(String(repeating: "#", count: atx.level)) \(atx.title)") == key(heading)
     }
+    let headings = headingLines(of: lines)
+    guard let index = headings.firstIndex(where: matches) else { return nil }
+    let open = headings[index]
+    let end = sectionEnds(of: headings, total: lines.count)[index]
+    return Section(start: open.line, end: end, title: open.title, bodyStart: open.line + open.span)
+}
+
+/// The headings of a note in order, without those in fenced code, in `%%` comments and in the frontmatter.
+func headingLines(of lines: [Substring]) -> [HeadingLine] {
     var fence: (marker: Character, length: Int)?
     var inComment = false
-    var found: (section: Section, level: Int)?
+    var found: [HeadingLine] = []
     let frontmatterEnd = frontmatterEnd(of: lines)
     for (number, line) in lines.enumerated() {
         if number < frontmatterEnd { continue }
@@ -260,20 +342,35 @@ func section(of lines: [Substring], heading: String) -> Section? {
             }
         }
         if fence == nil { inComment = opensComment(line) }
-        guard fence == nil, line.count - trimmed.count <= 3, let atx = atxHeading(trimmed) else { continue }
-        if let open = found {
-            if atx.level <= open.level {
-                return Section(start: open.section.start, end: number, title: open.section.title)
-            }
-        } else if matches(atx) {
-            found = (Section(start: number, end: lines.count, title: atx.title), atx.level)
+        guard fence == nil, line.count - trimmed.count <= 3 else { continue }
+        if let atx = atxHeading(trimmed) {
+            found.append(HeadingLine(line: number, level: atx.level, title: atx.title))
+        } else if let setext = setextHeading(trimmed, at: number, in: lines, from: frontmatterEnd) {
+            found.append(HeadingLine(line: number, level: setext.level, title: setext.title, span: 2))
         }
     }
-    return found?.section
+    return found
+}
+
+/// A Setext heading: a one-line paragraph underlined with `===` (level 1) or `---` (level 2).
+private func setextHeading(
+    _ trimmed: Substring, at number: Int, in lines: [Substring], from first: Int
+) -> (level: Int, title: String)? {
+    let title = trimmed.trimmingCharacters(in: .whitespaces)
+    guard !title.isEmpty, number + 1 < lines.count, let lead = title.first,
+        !"#>-*+|`~".contains(lead), !(lead.isNumber && (title.contains(". ") || title.contains(") ")))
+    else { return nil }
+    if number > first, !lines[number - 1].allSatisfy({ $0 == " " || $0 == "\t" }) { return nil }
+    let underline = lines[number + 1]
+    let body = underline.drop(while: { $0 == " " })
+    guard underline.count - body.count <= 3, let marker = body.first, marker == "=" || marker == "-" else { return nil }
+    let rest = body.drop(while: { $0 == marker })
+    guard rest.allSatisfy({ $0 == " " || $0 == "\t" }) else { return nil }
+    return (marker == "=" ? 1 : 2, title)
 }
 
 /// The number of lines the frontmatter takes at the start of the note (0 when there is none).
-private func frontmatterEnd(of lines: [Substring]) -> Int {
+func frontmatterEnd(of lines: [Substring]) -> Int {
     func boundary(_ line: Substring, dots: Bool) -> Bool {
         let text = line.drop(while: { $0 == "\u{FEFF}" })
         let marker = text.prefix(3)
