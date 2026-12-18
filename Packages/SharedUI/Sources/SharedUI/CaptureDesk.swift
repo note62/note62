@@ -24,7 +24,7 @@ public enum CaptureDesk {
     public static func size(for mode: CaptureDeskModel.Mode) -> CGSize {
         switch mode {
         case .note: CGSize(width: 500, height: 400)
-        case .task: CGSize(width: 500, height: 112)
+        case .task: CGSize(width: 500, height: 121)
         }
     }
 

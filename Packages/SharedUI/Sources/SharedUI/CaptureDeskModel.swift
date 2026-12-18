@@ -1,5 +1,6 @@
 import EditorKit
 import Foundation
+import IndexKit
 import Observation
 import VaultKit
 
@@ -24,6 +25,9 @@ public final class CaptureDeskModel {
 
     public private(set) var state = State.loading
     public var mode = Mode.note
+    /// Whether a vault is set for the desk (observed, so a view that needs the vault, such as the tags of the quick
+    /// task, loads again when it appears).
+    public private(set) var hasVault = false
     /// When the note was last written by the desk (shown relatively in the status line).
     public var savedAt: Date?
     /// The path of the note the desk shows now (not the target of the setting, which can name another day's note).
@@ -54,10 +58,12 @@ public final class CaptureDeskModel {
         guard let session else {
             // No target: a task must not go to the vault used before.
             self.session = nil
+            hasVault = false
             state = .noVault
             return
         }
         self.session = session
+        hasVault = true
         state = .loading
         do {
             let path = try await session.deskNotePath(for: target)
@@ -107,6 +113,7 @@ public final class CaptureDeskModel {
         state = .loading
         // No target until a load has resolved one: a task must not go to the vault used before.
         session = nil
+        hasVault = false
     }
 
     /// The note is about to be shown in a window: what is typed is written first (the window reads the file, so it
@@ -175,6 +182,19 @@ public final class CaptureDeskModel {
         } catch {
             return .failure(.failed(message: ""))
         }
+    }
+
+    /// Changes when the tags of the vault may have changed: the vault was set, its index opened or it indexed
+    /// notes. A view that shows the tags loads them again with it (observed through the session).
+    public var tagsSource: [Int] {
+        [hasVault ? 1 : 0, session?.index == nil ? 0 : 1, session?.indexRevision ?? 0]
+    }
+
+    /// The tags of the vault, the most used first, for completing `#` in the line of a task; empty without a vault
+    /// or an index.
+    public func knownTags() async -> [String] {
+        guard let index = session?.index, let tags = try? await index.tags() else { return [] }
+        return tags.sorted { ($0.noteCount, $1.name) > ($1.noteCount, $0.name) }.map(\.name)
     }
 
     /// Adds a task to today's note; `nil` when it was written, else why not (`.empty` is not an error to show).

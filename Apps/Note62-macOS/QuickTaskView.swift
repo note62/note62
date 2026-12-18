@@ -21,10 +21,14 @@ struct QuickTaskView: View {
     @State private var showsDue = false
     @State private var showsTags = false
     @AppStorage(QuickTaskTarget.storageKey) private var targetName = QuickTaskTarget.today.rawValue
+    @State private var knownTags: [String] = []
     @FocusState private var focused: Bool
     @Environment(\.locale) private var locale
 
     private var draft: QuickTaskDraft { QuickTaskDraft(text: text) }
+    private var today: TaskDate { TaskDates.day(Date()) ?? TaskDate(year: 2000, month: 1, day: 1)! }
+    /// Tags of the vault that complete the `#word` at the end of the line.
+    private var tagSuggestions: [String] { TagCompletion.suggestions(for: text, known: knownTags) }
     private var target: QuickTaskTarget { QuickTaskTarget(rawValue: targetName) ?? .today }
 
     var body: some View {
@@ -35,6 +39,12 @@ struct QuickTaskView: View {
                 .focused($focused)
                 .onSubmit { Task { await add(.addAndClose) } }
                 .accessibilityLabel(Text("Task"))
+                .onKeyPress(.tab) {
+                    // Tab takes the first suggested tag, else it moves on as usual.
+                    guard let first = tagSuggestions.first else { return .ignored }
+                    text = TagCompletion.completing(text, with: first)
+                    return .handled
+                }
             HStack(spacing: 6) {
                 dueChip(draft)
                 priorityChip(draft)
@@ -43,7 +53,11 @@ struct QuickTaskView: View {
                 Spacer(minLength: 4)
                 targetChip
             }
-            hint
+            // The row of suggested tags takes the place of the hint, so the window keeps its height.
+            Group {
+                if failure == nil, confirmation == nil, !tagSuggestions.isEmpty { tagSuggestionRow } else { hint }
+            }
+            .frame(height: 24, alignment: .leading)
             // ⌘Return has no field of its own: a hidden button owns the shortcut.
             Button("") { Task { await add(.addAndKeepOpen) } }
                 .keyboardShortcut(.return, modifiers: .command)
@@ -51,6 +65,26 @@ struct QuickTaskView: View {
         }
         .padding(14)
         .onAppear { focused = true }
+        // Again when the vault becomes available (the window can open while the vault is still being restored).
+        .task(id: model.tagsSource) { knownTags = await model.knownTags() }
+    }
+
+    /// The tags of the vault that start with what is typed after `#`: a click (or Tab, for the first) completes it.
+    @ViewBuilder private var tagSuggestionRow: some View {
+        let suggestions = tagSuggestions
+        if !suggestions.isEmpty {
+            HStack(spacing: 6) {
+                ForEach(suggestions, id: \.self) { name in
+                    Button {
+                        text = TagCompletion.completing(text, with: name)
+                        focused = true
+                    } label: {
+                        chip(.tag, name, active: false)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
     }
 
     @ViewBuilder private var hint: some View {
@@ -80,18 +114,26 @@ struct QuickTaskView: View {
     }
 
     private func dueChip(_ draft: QuickTaskDraft) -> some View {
-        Button {
+        // A term typed in words (`zítra`, `in 3 days`) shows what was understood; it becomes `@date` on adding.
+        let understood = draft.naturalDue(today: today, locale: locale)
+        let shown = draft.due ?? understood.map { TaskDue(date: $0.date) }
+        return Button {
             showsDue = true
         } label: {
             chip(
                 .calendar,
-                draft.due.map { QuickTaskFormat.dueLabel($0, locale: locale) } ?? String(localized: "Due Date"),
-                active: draft.due != nil)
+                shown.map { QuickTaskFormat.dueLabel($0, locale: locale) } ?? String(localized: "Due Date"),
+                active: shown != nil)
         }
         .buttonStyle(.plain)
+        .help(understood == nil ? Text(verbatim: "") : Text("Understood from the text"))
         .popover(isPresented: $showsDue, arrowEdge: .bottom) {
-            DuePopover(due: draft.due) { due in
-                change { $0.setDue(due) }
+            DuePopover(due: shown) { due in
+                // The chip replaces the term in words as well (it is first read as the token it would become).
+                change {
+                    $0 = $0.resolvingNaturalDue(today: today, locale: locale)
+                    $0.setDue(due)
+                }
                 showsDue = false
             }
             .solidPopover()
@@ -198,7 +240,8 @@ struct QuickTaskView: View {
     }
 
     private func add(_ key: QuickTaskKey) async {
-        guard !isSaving, let line = draft.line else { return }
+        // A term in words becomes the token `@YYYY-MM-DD` here, on adding (docs/07).
+        guard !isSaving, let line = draft.resolvingNaturalDue(today: today, locale: locale).line else { return }
         isSaving = true
         failure = nil
         let sent = text
