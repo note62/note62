@@ -26,6 +26,22 @@ import Testing
         #expect(targets("> ![a\n>\n> b](attachments/photo.png)").isEmpty)
     }
 
+    @Test func onlyARealLinkThatSpansLinesSaysSo() {
+        func spanning(_ text: String) -> [String] {
+            MarkdownDocument(text).inlineDestinations.filter(\.spansLines).map(\.target)
+        }
+        #expect(spanning("![multi\nline](a.png)") == ["a.png"])
+        #expect(spanning("![p](\na.png\n)") == ["a.png"])
+        #expect(spanning("[t](a.pdf\n\"title\")") == ["a.pdf"])
+        #expect(spanning("[a\nb]: c.png") == ["c.png"])
+        #expect(spanning("[p]:\nc.png") == ["c.png"])
+        // On one line the model decides; an escaped or an unmatched bracket opens no link.
+        #expect(spanning("![a](a.png)\n![b](b.png)").isEmpty)
+        #expect(spanning("\\[example](pic.png)\nnext").isEmpty)
+        #expect(spanning("[a] b](pic.png)\nnext").isEmpty)
+        #expect(spanning("[a]: c.png\n[b]: d.png").isEmpty)
+    }
+
     @Test func aDefinitionIsReadWhereverItBreaks() {
         #expect(targets("[a\nb]: attachments/photo.png") == ["attachments/photo.png"])
         #expect(targets("[p]:\n<attachments/a b.png>\n\"t\"") == ["attachments/a b.png"])

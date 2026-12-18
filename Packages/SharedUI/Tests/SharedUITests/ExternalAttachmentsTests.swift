@@ -63,6 +63,11 @@ import VaultKit
         #expect(paths("![a](a.png)\n![b](b.png)") == ["a.png", "b.png"])
     }
 
+    @Test func anEscapedOrUnmatchedBracketIsNoLink() {
+        #expect(paths("\\[example](pic.png)\nnext").isEmpty)
+        #expect(paths("[a] b](pic.png)\nnext").isEmpty)
+    }
+
     @Test func aReferenceDefinitionIsTheDestination() {
         let text = "![photo][p] and ![again][p]\n\n[p]: pic.png \"Title\"\n"
         let references = ExternalAttachments.references(in: text)

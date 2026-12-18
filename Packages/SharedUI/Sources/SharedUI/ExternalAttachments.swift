@@ -48,7 +48,7 @@ enum ExternalAttachments {
         }
         // `inlineDestinations` does not know indented code, inline code or math (it is a superset of what is shown).
         let hidden = hiddenRanges(of: document)
-        for found in document.inlineDestinations where !known.contains(found.range) {
+        for found in document.inlineDestinations where found.spansLines && !known.contains(found.range) {
             let visible = !isHidden(found.range.lowerBound, in: hidden)
             if visible, Link.kind(ofTarget: found.target) != .note, !found.target.contains("://") {
                 candidates.append(Candidate(target: found.target, range: found.range, isWiki: false))
@@ -157,8 +157,10 @@ enum ExternalAttachments {
     static func existingFiles(of references: [Reference], inFolder folder: URL) -> [String: SourceFile] {
         var found: [String: SourceFile] = [:]
         for reference in references where found[key(reference.path)] == nil {
-            let url = folder.appending(path: reference.path, directoryHint: .notDirectory)
-            guard ExternalFilePlacement.relativePath(of: url, inFolder: folder) != nil,
+            let linked = folder.appending(path: reference.path, directoryHint: .notDirectory)
+            // A symbolic link that stays below the folder is followed: what is checked and copied is its target.
+            let url = linked.resolvingSymlinksInPath()
+            guard ExternalFilePlacement.relativePath(of: linked, inFolder: folder) != nil,
                 (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
                 let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
             else { continue }

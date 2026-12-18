@@ -250,6 +250,30 @@ import VaultKit
         #expect(attachments(in: vault).count == (caseSensitive ? 3 : 2))
     }
 
+    @Test func aSymbolicLinkInsideTheFolderIsFollowedAndOneLeadingOutIsNot() async throws {
+        let vault = try TempFolder()
+        try vault.write("a.md", "# A\n")
+        let outside = try TempFolder()
+        let elsewhere = try TempFolder()
+        try elsewhere.write("secret.png", "SECRET")
+        try outside.write("real/p.png", "PNG")
+        try outside.write("N.md", "![](link.png) ![](leak.png)\n")
+        let fileManager = FileManager.default
+        try fileManager.createSymbolicLink(
+            at: outside.url.appendingPathComponent("link.png"),
+            withDestinationURL: outside.url.appendingPathComponent("real/p.png"))
+        try fileManager.createSymbolicLink(
+            at: outside.url.appendingPathComponent("leak.png"),
+            withDestinationURL: elsewhere.url.appendingPathComponent("secret.png"))
+        let (session, card) = try await session(for: vault, showing: outside.url.appendingPathComponent("N.md"))
+
+        let path = try await session.copyExternalFile(card, intoFolder: "").get()
+        let copied = try #require(attachments(in: vault).first)
+        #expect(attachments(in: vault).count == 1)
+        #expect(try text(vault, path) == "![](attachments/\(copied)) ![](leak.png)\n")
+        #expect(try text(vault, "attachments/\(copied)") == "PNG")
+    }
+
     @Test func aRefusedFolderCopiesTheNoteAsItIs() async throws {
         let vault = try TempFolder()
         try vault.write("a.md", "# A\n")
