@@ -18,6 +18,11 @@ public enum QuickTaskTarget: String, CaseIterable, Sendable {
         defaults.string(forKey: storageKey).flatMap(QuickTaskTarget.init(rawValue:)) ?? .today
     }
 
+    /// Whether `path` is a Markdown note (not a diagram or a CSV file that is open as text).
+    static func isMarkdown(_ path: String) -> Bool {
+        ["md", "markdown"].contains((path as NSString).pathExtension.lowercased())
+    }
+
     public func store(_ defaults: UserDefaults = .standard) {
         defaults.set(rawValue, forKey: Self.storageKey)
     }
@@ -53,7 +58,10 @@ extension VaultSession {
         case .today: return try await captureTaskToToday(text)
         case .inbox: return try await captureTask(text)
         case .lastNote:
-            guard let path = openNotePath else { return try await captureTaskToToday(text) }
+            // A diagram or a CSV open as text is no place for a task: today's note then.
+            guard let path = openNotePath, QuickTaskTarget.isMarkdown(path) else {
+                return try await captureTaskToToday(text)
+            }
             return try await captureTask(text, appendingTo: path)
         }
     }

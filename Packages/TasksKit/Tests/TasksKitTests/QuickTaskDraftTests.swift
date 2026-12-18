@@ -77,6 +77,18 @@ import Testing
         #expect(draft.text == "Ověřit `foo #prace bar`")
     }
 
+    @Test func aTagWithPunctuationOrATabIsRemoved() {
+        var comma = QuickTaskDraft(text: "Buy milk #home, now")
+        #expect(comma.tags == ["home"])
+        comma.removeTag("home")
+        #expect(comma.tags.isEmpty)
+        #expect(comma.text.hasPrefix("Buy milk") && comma.text.hasSuffix("now"))
+        var tab = QuickTaskDraft(text: "Buy milk\t#home")
+        #expect(tab.tags == ["home"])
+        tab.removeTag("home")
+        #expect(tab.tags.isEmpty && tab.title == "Buy milk")
+    }
+
     @Test func lineBreaksBecomeSpaces() {
         #expect(QuickTaskDraft(text: "Call\nAnna").text == "Call Anna")
     }

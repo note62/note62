@@ -32,6 +32,11 @@ import VaultKit
         #expect(QuickTaskFormat.dueLabel(timed, locale: Locale(identifier: "cs_CZ")).hasSuffix("09:05"))
     }
 
+    @Test func onlyMarkdownIsALastNote() {
+        #expect(QuickTaskTarget.isMarkdown("Notes/A.md") && QuickTaskTarget.isMarkdown("A.MARKDOWN"))
+        #expect(!QuickTaskTarget.isMarkdown("Diagrams/flow.mmd") && !QuickTaskTarget.isMarkdown("data.csv"))
+    }
+
     @Test func noteNameIsTheFileNameWithoutExtension() {
         #expect(QuickTaskFormat.noteName("Journal/2026-12-18.md") == "2026-12-18")
     }
