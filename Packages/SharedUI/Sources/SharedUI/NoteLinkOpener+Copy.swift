@@ -6,7 +6,7 @@ import VaultKit
 
 extension NoteLinkOpener {
     /// The window that has the vault `id` open, the one of `session` first.
-    func openSession(forVault id: UUID, preferring session: VaultSession?) -> VaultSession? {
+    public func openSession(forVault id: UUID, preferring session: VaultSession?) -> VaultSession? {
         if let session, session.vault.id == id { return session }
         return windows.compactMap(\.model).compactMap(\.session).first { $0.vault.id == id }
     }

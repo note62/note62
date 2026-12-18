@@ -1,3 +1,4 @@
+import SharedUI
 import SwiftUI
 import VaultKit
 
@@ -32,13 +33,12 @@ struct ExternalCopySheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Copy to…").font(.headline)
-            Picker("Vault", selection: $vaultID) {
-                ForEach(vaults, id: \.id) { Text($0.name).tag($0.id) }
+            // The same pop-ups as in the settings (`AppPopup`), not the system pop-up buttons.
+            LabeledContent("Vault") {
+                AppPopup(options: vaults.map { ($0.id, Text(verbatim: $0.name)) }, selection: $vaultID)
             }
-            Picker("Folder", selection: $folder) {
-                ForEach(folders, id: \.path) { entry in
-                    Text(label(of: entry)).tag(entry.path)
-                }
+            LabeledContent("Folder") {
+                AppPopup(options: folders.map { ($0.path, Text(verbatim: label(of: $0))) }, selection: $folder)
             }
             HStack {
                 Spacer()

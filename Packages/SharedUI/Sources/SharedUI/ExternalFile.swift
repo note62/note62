@@ -187,6 +187,21 @@ extension VaultSession {
         }
     }
 
+    /// The preview has nothing to show: a view, an attachment, the task view or no text at all. The card of a file
+    /// from outside has no `openNote`, but it has text (`displayedNote`).
+    public var previewIsHidden: Bool {
+        openView != nil || openAttachmentPath != nil || displayedNote == nil || taskView != nil
+    }
+
+    /// The title of a tab that shows a note: the name of the note (without the extension). The active tab that
+    /// shows a file from outside the vault has the name of the file (with the extension, it is not a note of the
+    /// vault); the tab itself still holds the note it had before the card.
+    public func noteTabTitle(of tab: NoteTab) -> String {
+        if let externalFile, tab.id == activeTabID { return externalFile.name }
+        guard let path = tab.path else { return "" }
+        return LockedNoteName.stem(URL(fileURLWithPath: path).lastPathComponent)
+    }
+
     /// The note whose text the editor and the preview show now: the card of a file from outside, else the open note.
     public var displayedNote: OpenNote? { externalFile?.note ?? openNote }
 

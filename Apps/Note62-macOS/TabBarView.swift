@@ -131,15 +131,20 @@ private struct TabItemView: View {
 
     /// The title and the icon of a tab that shows a view: a view of tasks has its localized name, a saved view its own.
     private var viewSymbol: AppIcon? {
+        // The tab that shows a file from outside the vault is named after the file, whatever it held before.
+        if session.externalFile != nil, isActive { return nil }
         switch tab.view {
-        case .tasks(let kind): TaskViewTitle.symbol(kind)
-        case .saved: .table
-        case .draft(let id)?: session.draftModel(id).map { ViewText.symbol(of: $0.definition.layout) } ?? .table
-        case nil: nil
+        case .tasks(let kind): return TaskViewTitle.symbol(kind)
+        case .saved: return .table
+        case .draft(let id)?: return session.draftModel(id).map { ViewText.symbol(of: $0.definition.layout) } ?? .table
+        case nil: return nil
         }
     }
 
     static func title(of tab: NoteTab, session: VaultSession, limit: Int = 24) -> String {
+        if session.externalFile != nil, tab.id == session.activeTabID {
+            return shortened(session.noteTabTitle(of: tab), limit: limit)
+        }
         switch tab.view {
         case .tasks(let kind): return shortened(TaskViewTitle.string(kind), limit: limit)
         case .saved(let name): return shortened(name, limit: limit)
@@ -147,8 +152,7 @@ private struct TabItemView: View {
             return shortened(session.draftTitle(id), limit: limit)
         case nil: break
         }
-        guard let path = tab.path else { return "" }
-        return shortened(LockedNoteName.stem(URL(fileURLWithPath: path).lastPathComponent), limit: limit)
+        return shortened(session.noteTabTitle(of: tab), limit: limit)
     }
 
     /// A long title loses the middle, so that a tab is as wide as its title (up to 24 characters).
