@@ -14,26 +14,31 @@ func getDailyNoteTool(_ writer: NoteWriter) -> MCPTool {
             + "and its 'content' and 'version'. With 'create' true a missing note is created first, from the "
             + "template of the daily notes of the vault, or with the date as a heading. Without 'create' nothing "
             + "is changed. Fails when daily notes are switched off in the vault, and for a daily note that is "
-            + "locked or lies in a protected folder.",
-        inputSchema: objectSchema([
-            "date": ["type": "string", "description": "The day, 'YYYY-MM-DD'. Default: today."],
-            "create": ["type": "boolean", "description": "Create the note when it does not exist (default false)."],
-        ]),
+            + "locked or lies in a protected folder. A long text is cut at 'max_characters' and continues at "
+            + "'nextStartCharacter' ('start_character').",
+        inputSchema: objectSchema(
+            [
+                "date": ["type": "string", "description": "The day, 'YYYY-MM-DD'. Default: today."],
+                "create": [
+                    "type": "boolean", "description": "Create the note when it does not exist (default false).",
+                ],
+            ].merging(TextWindow.properties(writer.configuration.notes)) { first, _ in first }),
         readOnly: false
     ) { arguments in
-        try arguments.requireOnly(["date", "create"])
+        try arguments.requireOnly(["date", "create", "start_character", "max_characters"])
         let plan = try writer.dailyPlan(arguments)
         guard try arguments.bool("create") == true, !(try writer.exists(plan.path)) else {
-            return try writer.dailyAnswer(plan)
+            return try writer.dailyAnswer(plan, arguments)
         }
         let output = try await writer.call(tool: "get_daily_note", arguments, pathKey: "date") {
             let text = try writer.dailyText(plan)
+            let window = try TextWindow(text, arguments, writer.configuration.notes)
             var done = try await writer.create(
                 tool: "get_daily_note", path: plan.path, text: text,
                 summary: "created the daily note (\(text.utf8.count) bytes)")
             done.extra = ["exists": .bool(done.outcome == .applied), "created": .bool(done.outcome == .applied)]
             if done.outcome == .applied {
-                done.extra["content"] = .string(text)
+                window.add(to: &done.extra)
                 done.extra["version"] = .string(noteVersion(of: text))
             }
             return done
@@ -85,13 +90,13 @@ extension NoteWriter {
     }
 
     /// The answer for a note that exists, or that does not and is not asked to be created.
-    fileprivate func dailyAnswer(_ plan: DailyPlan) throws -> ToolOutput {
+    fileprivate func dailyAnswer(_ plan: DailyPlan, _ arguments: ToolArguments) throws -> ToolOutput {
         var result: [String: JSONValue] = ["path": .string(plan.path)]
         if try exists(plan.path) {
             try policy.existing(plan.path)
             let text = try read(plan.path)
             result["exists"] = true
-            result["content"] = .string(text)
+            try TextWindow(text, arguments, configuration.notes).add(to: &result)
             result["version"] = .string(noteVersion(of: text))
         } else {
             result["exists"] = false
@@ -114,10 +119,17 @@ extension NoteWriter {
         return NoteText.normalized("# \(plan.title)\n")
     }
 
-    /// A template a setting names: a vault path, or the name of a template of the templates folder.
+    /// The template a setting names, found the way the app finds it (`VaultSession.resolveTemplate`): among the notes of
+    /// the templates folder, subfolders included, by the vault path, else by the name, else by the path plus `.md`
+    /// (letter case is ignored). A template the agent may not read does not count.
     private func dailyTemplatePath(_ reference: String, _ settings: VaultSettings) -> String? {
-        let file = reference.lowercased().hasSuffix(".md") ? reference : reference + ".md"
-        let candidates = [file, VaultPath.join(settings.templatesFolder, file)]
-        return candidates.first { (try? policy.existing($0)) != nil }
+        guard let tree = try? vault.scan(subtree: settings.templatesFolder) else { return nil }
+        let all = tree.notes.filter { (try? policy.existing($0.path)) != nil }
+            .map { (path: $0.path, name: String($0.name.dropLast(3))) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let key = VaultPath.folded(reference)
+        return all.first { VaultPath.folded($0.path) == key }?.path
+            ?? all.first { VaultPath.folded($0.name) == key }?.path
+            ?? all.first { VaultPath.folded($0.path) == VaultPath.folded(reference + ".md") }?.path
     }
 }

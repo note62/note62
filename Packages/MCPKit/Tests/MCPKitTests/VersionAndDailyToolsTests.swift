@@ -167,6 +167,61 @@ import VaultKit
         #expect(result.data?["created"]?.boolValue == false)
     }
 
+    @Test func findsTheDailyTemplateInASubfolderByNameWithoutRegardToCase() async throws {
+        let env = try await dailyEnv(
+            settings: #"{"templatesFolder":"Sablony","dailyTemplate":"den"}"#,
+            prepare: { root in
+                let folder = root.appendingPathComponent("Sablony/Podsložka", isDirectory: true)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try Data("Šablona {{title}}\n".utf8).write(to: folder.appendingPathComponent("Den.md"))
+                try Data("Jiná\n".utf8).write(to: root.appendingPathComponent("den.md"))
+            })
+        let result = await env.call("get_daily_note", ["create": true])
+        #expect(!result.isError, "\(result.text)")
+        #expect(try env.text("Denik/2026-12-10.md") == "Šablona 2026-12-10\n")
+    }
+
+    // MARK: Long texts
+
+    @Test func aLongVersionAndAFreshDailyNoteComeInParts() async throws {
+        let big = String(repeating: "řádek textu\n", count: 250)
+        let env = try await dailyEnv(
+            settings: #"{"templatesFolder":"Sablony","dailyTemplate":"Den"}"#,
+            prepare: { root in
+                let folder = root.appendingPathComponent("Sablony", isDirectory: true)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try Data(big.utf8).write(to: folder.appendingPathComponent("Den.md"))
+            })
+        let created = await env.call("get_daily_note", ["create": true, "max_characters": 100])
+        #expect(!created.isError, "\(created.text)")
+        #expect(created.data?["truncated"]?.boolValue == true)
+        #expect(created.data?["content"]?.stringValue?.count == 100)
+        #expect(created.data?["nextStartCharacter"]?.intValue == 101)
+        var text = created.data?["content"]?.stringValue ?? ""
+        var next = created.data?["nextStartCharacter"]?.intValue
+        while let start = next {
+            let part = await env.call("get_daily_note", ["start_character": .int(start), "max_characters": 1000])
+            text += part.data?["content"]?.stringValue ?? ""
+            next = part.data?["nextStartCharacter"]?.intValue
+        }
+        #expect(text == (try env.text("Denik/2026-12-10.md")))
+        let beyond = await env.call("get_daily_note", ["start_character": 99_999])
+        #expect(beyond.isError)
+
+        let note = "Velka.md"
+        let made = await env.call("create_note", ["path": .string(note), "content": .string(big)])
+        #expect(!made.isError, "\(made.text)")
+        let appended = await env.call("append_to_note", ["path": .string(note), "text": "Konec"])
+        #expect(!appended.isError, "\(appended.text)")
+        let id = try #require(
+            await env.call("list_versions", ["path": .string(note)]).items.first?["id"]?.stringValue)
+        let version = await env.call(
+            "read_version", ["path": .string(note), "version": .string(id), "max_characters": 50])
+        #expect(!version.isError, "\(version.text)")
+        #expect(version.data?["content"]?.stringValue?.count == 50)
+        #expect(version.data?["truncated"]?.boolValue == true)
+    }
+
     // MARK: complete_task
 
     @Test func completesATaskByLine() async throws {
