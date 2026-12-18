@@ -107,6 +107,24 @@ import Testing
         #expect(replaced("Úkol https://example.com/zitra", Self.cs) == nil)
     }
 
+    @Test func aRepeatTheGrammarReadsIsNotBrokenByAWeekday() {
+        #expect(replaced("Call Anna every Monday,Friday", Self.en) == nil)
+        #expect(replaced("Call Anna every monday", Self.en) == nil)
+        #expect(replaced("Call Anna every Monday tomorrow", Self.en) == "Call Anna every Monday @2026-12-19")
+    }
+
+    @Test func linksUrlsAndLongCodeSpansAreLeftAlone() {
+        #expect(replaced("Read [tomorrow](https://example.com)", Self.en) == nil)
+        #expect(replaced("Open https://example.com?q=tomorrow", Self.en) == nil)
+        #expect(replaced("Run ``a tomorrow b`` now", Self.en) == nil)
+        #expect(replaced("Read [link](https://example.com) tomorrow", Self.en)?.hasSuffix("@2026-12-19") == true)
+    }
+
+    @Test func aTermBehindOpeningPunctuationGetsASpaceBeforeTheToken() {
+        let draft = QuickTaskDraft(text: "Buy milk (tomorrow)").resolvingNaturalDue(today: Self.today, locale: Self.en)
+        #expect(draft.due?.date == day(2026, 12, 19))
+    }
+
     @Test func aPunctuationAfterTheDateIsKeptApart() {
         #expect(replaced("Koupit mléko zítra.", Self.cs) == "Koupit mléko @2026-12-19 .")
         let draft = QuickTaskDraft(text: "Koupit mléko zítra, chleba").resolvingNaturalDue(

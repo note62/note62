@@ -25,6 +25,9 @@ public final class CaptureDeskModel {
 
     public private(set) var state = State.loading
     public var mode = Mode.note
+    /// Whether a vault is set for the desk (observed, so a view that needs the vault, such as the tags of the quick
+    /// task, loads again when it appears).
+    public private(set) var hasVault = false
     /// When the note was last written by the desk (shown relatively in the status line).
     public var savedAt: Date?
     /// The path of the note the desk shows now (not the target of the setting, which can name another day's note).
@@ -55,10 +58,12 @@ public final class CaptureDeskModel {
         guard let session else {
             // No target: a task must not go to the vault used before.
             self.session = nil
+            hasVault = false
             state = .noVault
             return
         }
         self.session = session
+        hasVault = true
         state = .loading
         do {
             let path = try await session.deskNotePath(for: target)
@@ -108,6 +113,7 @@ public final class CaptureDeskModel {
         state = .loading
         // No target until a load has resolved one: a task must not go to the vault used before.
         session = nil
+        hasVault = false
     }
 
     /// The note is about to be shown in a window: what is typed is written first (the window reads the file, so it

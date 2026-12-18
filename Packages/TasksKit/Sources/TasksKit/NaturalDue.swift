@@ -75,18 +75,16 @@ public enum NaturalDue {
     public static func find(in text: String, today: TaskDate, locale: Locale = .current) -> NaturalDueMatch? {
         let table = table(for: locale)
         let words = Self.words(in: text)
-        var best: NaturalDueMatch?
-        var index = 0
-        while index < words.count {
-            if let found = match(words, at: index, table: table, today: today, text: text) {
-                best = found
-                break
+        let protected = protectedRanges(in: text)
+        var candidates: [NaturalDueMatch] = []
+        for index in words.indices {
+            if let found = match(words, at: index, table: table, today: today, text: (text, protected)) {
+                candidates.append(found)
             }
-            index += 1
         }
-        guard let numeric = numericMatch(in: text, today: today, locale: locale) else { return best }
-        if let word = best, word.range.lowerBound <= numeric.range.lowerBound { return word }
-        return numeric
+        candidates += numericMatches(in: text, today: today, locale: locale, protected: protected)
+        candidates.sort { $0.range.lowerBound < $1.range.lowerBound }
+        return candidates.first { isSafe($0, in: text) }
     }
 
     /// The text with the first relative date replaced by its token, and that date; `nil` when there is none.
@@ -94,12 +92,37 @@ public enum NaturalDue {
         in text: String, today: TaskDate, locale: Locale = .current
     ) -> (text: String, date: TaskDate)? {
         guard let found = find(in: text, today: today, locale: locale) else { return nil }
+        return (rewrite(text, found), found.date)
+    }
+
+    /// The text with the match replaced by `@YYYY-MM-DD`. The grammar takes a token only after a space (or at the
+    /// start) and before a space (or the end): a space is added where the text has punctuation instead.
+    private static func rewrite(_ text: String, _ found: NaturalDueMatch) -> String {
         var result = text
-        // The token needs a space (or the end) behind it: a full stop after `@2026-12-20` is not part of the grammar.
-        let after = result[found.range.upperBound...]
-        let separator = after.first.map { $0.isWhitespace ? "" : " " } ?? ""
-        result.replaceSubrange(found.range, with: "@\(found.date)" + separator)
-        return (result, found.date)
+        let before = text[..<found.range.lowerBound].last.map { $0.isWhitespace ? "" : " " } ?? ""
+        let after = text[found.range.upperBound...].first.map { $0.isWhitespace ? "" : " " } ?? ""
+        result.replaceSubrange(found.range, with: before + "@\(found.date)" + after)
+        return result
+    }
+
+    /// Whether the rewritten line has the date as its due date and keeps the repeat, priority and tags it had.
+    private static func isSafe(_ found: NaturalDueMatch, in text: String) -> Bool {
+        let bullet = "- [ ] "
+        guard let after = TaskItem.parse(line: bullet + rewrite(text, found)), after.due?.date == found.date else {
+            return false
+        }
+        guard let before = TaskItem.parse(line: bullet + text) else { return true }
+        return before.recurrence == after.recurrence && before.priority == after.priority
+            && before.tags == after.tags
+    }
+
+    /// Ranges where words are not dates: code spans, links, URLs.
+    private static func protectedRanges(in text: String) -> [Range<String.Index>] {
+        let patterns = [#"(`+)[\s\S]*?\1"#, #"\]\([^)]*\)"#, #"<[^>\s]*>"#, #"[A-Za-z][A-Za-z0-9+.-]*://\S*"#]
+        let whole = NSRange(text.startIndex..., in: text)
+        return patterns.compactMap { try? NSRegularExpression(pattern: $0) }.flatMap { regex in
+            regex.matches(in: text, range: whole).compactMap { Range($0.range, in: text) }
+        }
     }
 
     // MARK: Words
@@ -143,9 +166,10 @@ public enum NaturalDue {
     }
 
     private static func match(
-        _ words: [Word], at start: Int, table: NaturalDueTable, today: TaskDate, text: String
+        _ words: [Word], at start: Int, table: NaturalDueTable, today: TaskDate, text: (String, [Range<String.Index>])
     ) -> NaturalDueMatch? {
-        guard isPlain(words[start].range.lowerBound, in: text) else { return nil }
+        let (text, protected) = text
+        guard isPlain(words[start].range.lowerBound, in: text, protected: protected) else { return nil }
         var length = 0
         var date: TaskDate?
         let rest = words[start...].map(\.folded)
@@ -178,13 +202,12 @@ public enum NaturalDue {
     }
 
     /// Whether a word at `index` is plain text: not behind `#` or `@`, not in a code span or a link target.
-    private static func isPlain(_ index: String.Index, in text: String) -> Bool {
+    private static func isPlain(_ index: String.Index, in text: String, protected: [Range<String.Index>]) -> Bool {
         if index > text.startIndex {
             let before = text[text.index(before: index)]
             if "#@/\\_-:".contains(before) { return false }
         }
-        if text[..<index].filter({ $0 == "`" }).count % 2 == 1 { return false }
-        return true
+        return !protected.contains { $0.contains(index) }
     }
 
     /// The first weekday strictly after `date`.
@@ -199,13 +222,18 @@ public enum NaturalDue {
 
     /// A day and a month as the locale writes them (`20. 12.`, `12/20`), optionally with a year. A day that has
     /// passed this year is next year's. `1.5` is not a date: a dot needs a dot after the month or a year.
-    private static func numericMatch(in text: String, today: TaskDate, locale: Locale) -> NaturalDueMatch? {
+    private static func numericMatches(
+        in text: String, today: TaskDate, locale: Locale, protected: [Range<String.Index>]
+    ) -> [NaturalDueMatch] {
+        var result: [NaturalDueMatch] = []
         let dayFirst = daysComeFirst(locale)
         let pattern = #"(?<![\d./])(\d{1,2})\s*([./])\s*(\d{1,2})(?:\s*[./]\s*(\d{4})|(\.))?(?![\d/])"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
         let whole = NSRange(text.startIndex..., in: text)
         for found in regex.matches(in: text, range: whole) {
-            guard let range = Range(found.range, in: text), isPlain(range.lowerBound, in: text) else { continue }
+            guard let range = Range(found.range, in: text),
+                isPlain(range.lowerBound, in: text, protected: protected)
+            else { continue }
             func number(_ group: Int) -> Int? {
                 Range(found.range(at: group), in: text).flatMap { Int(text[$0]) }
             }
@@ -224,9 +252,9 @@ public enum NaturalDue {
                     date = TaskDate(year: today.year + 1, month: month, day: day)
                 }
             }
-            if let date { return NaturalDueMatch(range: range, date: date) }
+            if let date { result.append(NaturalDueMatch(range: range, date: date)) }
         }
-        return nil
+        return result
     }
 
     /// Whether the locale writes the day before the month (`20. 12.`) rather than after it (`12/20`).

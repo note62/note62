@@ -62,7 +62,8 @@ struct QuickTaskView: View {
         }
         .padding(14)
         .onAppear { focused = true }
-        .task { knownTags = await model.knownTags() }
+        // Again when the vault becomes available (the window can open while the vault is still being restored).
+        .task(id: model.hasVault) { knownTags = await model.knownTags() }
     }
 
     /// The tags of the vault that start with what is typed after `#`: a click (or Tab, for the first) completes it.
