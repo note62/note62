@@ -122,10 +122,18 @@ enum TableColumns {
     private static func removal(of index: Int, in row: TableRows.Row, text: NSString) -> Change? {
         guard row.cells.count > 1, index < row.cells.count else { return nil }
         let cell = row.cells[index]
-        let outerPipes =
-            hasPipe(before: row.cells[0], in: row, text: text) || row.cells[row.cells.count - 1].rawEnd < row.end
+        let outerPipeBefore = hasPipe(before: row.cells[0], in: row, text: text)
+        let outerPipes = outerPipeBefore || row.cells[row.cells.count - 1].rawEnd < row.end
         if row.cells.count == 2, !outerPipes {
             // The pipe between the two cells stays, or what is left would be no row of a table.
+            return Change(range: NSRange(location: cell.rawStart, length: cell.rawEnd - cell.rawStart), replacement: "")
+        }
+        // A pipe stays when the cell next to the removed one is empty and would be the edge of a row without the
+        // outer pipe there: an empty cell at the edge is not read as a cell.
+        let isEmpty = { (other: TableAlign.Cell) in other.contentStart == other.contentEnd }
+        let exposesEmptyFirst = index == 0 && !outerPipeBefore && isEmpty(row.cells[1])
+        let exposesEmptyLast = index == row.cells.count - 1 && cell.rawEnd == row.end && isEmpty(row.cells[index - 1])
+        if exposesEmptyFirst || exposesEmptyLast {
             return Change(range: NSRange(location: cell.rawStart, length: cell.rawEnd - cell.rawStart), replacement: "")
         }
         if hasPipe(before: cell, in: row, text: text) {

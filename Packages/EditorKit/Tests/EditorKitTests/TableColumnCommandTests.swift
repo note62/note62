@@ -112,6 +112,11 @@ private func column(_ action: TableColumnAction, _ marked: String, kind: LineKin
         #expect(column(.delete, "a | b‸ | c\n- | - | -\n1 | 2 | 3") == "a | ‸c\n- | -\n1 | 3")
     }
 
+    @Test func anEmptyCellThatBecomesTheEdgeKeepsItsPipe() {
+        #expect(column(.delete, "a‸ | | b\n- | - | -\n1 | | 3") == "| ‸| b\n - | -\n| | 3")
+        #expect(column(.delete, "a | | b‸\n- | - | -\n1 | | 3") == "a | ‸|\n- | - \n1 | |")
+    }
+
     @Test func escapedPipesAndShortRows() {
         #expect(
             column(.delete, "| a \\| x‸ | b |\n| - | - |\n| 1 | 2 |\n| 3 |") == "| ‸b |\n| - |\n| 2 |\n| 3 |")
