@@ -183,6 +183,18 @@ struct TagAndFolderToolsTests {
         #expect(!env.exists("Vault/Sub"))
     }
 
+    @Test func folderToolsRespectPatternsThatIgnoreOnlyFolders() async throws {
+        let env = try await WriteEnv(ignore: IgnoreRules(patterns: ["Private/"]))
+        try FileManager.default.createDirectory(
+            at: env.root.appendingPathComponent("Private"), withIntermediateDirectories: true)
+        let created = await env.call("create_folder", ["path": "Deep/Private"])
+        #expect(created.isError, "\(created.text)")
+        #expect(!env.exists("Deep/Private"))
+        let deleted = await env.call("delete_folder", ["path": "Private"])
+        #expect(deleted.isError, "\(deleted.text)")
+        #expect(env.exists("Private"))
+    }
+
     // MARK: delete_folder
 
     @Test func deleteFolderTrashesEverythingAfterKeepingTheNotes() async throws {
@@ -235,6 +247,20 @@ struct TagAndFolderToolsTests {
         let result = await env.call("delete_folder", ["path": "Pics"])
         #expect(result.isError && result.text.contains("locked notes"), "\(result.text)")
         #expect(env.exists("Pics/a.png"))
+    }
+
+    @Test func deleteFolderWithFilesChecksLockedNotesAgainWhenItWrites() async throws {
+        let env = try await WriteEnv()
+        try env.env.write("Pics/One.md", "One\n")
+        try env.env.write("Pics/a.png", "png")
+        let root = env.root
+        // A locked note arrives (e.g. by sync) while the call keeps the text of the notes.
+        env.history.onPreserve { _ in
+            try? Self.lockPayload.write(to: root.appendingPathComponent("Secret.md.n62lock"))
+        }
+        let result = await env.call("delete_folder", ["path": "Pics"])
+        #expect(result.isError && result.text.contains("locked notes"), "\(result.text)")
+        #expect(env.exists("Pics/a.png") && env.exists("Pics/One.md"))
     }
 
     @Test func deleteFolderStopsWhenTheHistoryCannotKeepTheNotes() async throws {
