@@ -40,6 +40,9 @@ struct Note62App: App {
                 }
         }
         .defaultSize(width: 1100, height: 700)
+        // A file or link from outside is taken by a window that is open (the delegate shows it there); the system
+        // opens a new window only when there is none (#801).
+        .handlesExternalEvents(matching: ["*"])
         .commands {
             Note62Commands(appearance: appearance, activeSync: activeSync)
             AboutCommands()
