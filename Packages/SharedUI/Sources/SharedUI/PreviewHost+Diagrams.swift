@@ -76,7 +76,7 @@ enum DiagramEmbeds {
         return result
     }
 
-    private static func source(_ path: String, _ vault: Vault, _ session: LockSession?) -> String? {
+    static func source(_ path: String, _ vault: Vault, _ session: LockSession?) -> String? {
         guard LockedAttachment.isProtected(path) else { return try? vault.readNote(at: path, maxBytes: maxBytes) }
         guard let session else { return nil }
         if case .text(let text) = AttachmentProtection.lockedText(vault, path, session: session, maxBytes: maxBytes) {
@@ -86,21 +86,46 @@ enum DiagramEmbeds {
     }
 }
 
+/// The files of diagrams and of CSV tables that a note embeds: what the page needs to know about them.
+struct EmbeddedFiles: Sendable {
+    var diagrams: [String: String]
+    var csv: CSVEmbeds.Files
+
+    /// The link entries of both, by the target as written.
+    var links: [String: PreviewLinkTarget] {
+        DiagramEmbeds.links(of: diagrams).merging(CSVEmbeds.links(of: csv)) { diagram, _ in diagram }
+    }
+}
+
 extension PreviewHost {
+    /// The embedded diagram and CSV files of `text` (the note `note`) and the text the page draws for each.
+    nonisolated static func embedFiles(
+        in text: String, from note: String, index: NoteLinkIndex, vault: Vault, session: LockSession?
+    ) -> (EmbeddedFiles, [String: String]) {
+        let files = EmbeddedFiles(
+            diagrams: DiagramEmbeds.files(in: text, from: note, index: index),
+            csv: CSVEmbeds.files(in: text, from: note, index: index))
+        var texts = DiagramEmbeds.texts(of: files.diagrams, vault: vault, session: session)
+        texts.merge(CSVEmbeds.texts(of: files.csv, vault: vault, session: session)) { diagram, _ in diagram }
+        return (files, texts)
+    }
+
     /// Reads the diagram files the shown note embeds and hands them to the page (again after the text, the links
     /// or a file changed). The page is rendered again only when the result differs.
     public func refreshDiagramEmbeds() {
         diagramTask?.cancel()
         guard hasContent, let session, let index = linkIndex else { return }
         let (text, note, vault, unlocked) = (shownText, shownPath, session.vault, session.locks.currentSession)
-        guard DiagramEmbeds.mightEmbed(text) || !controller.environment.embeddedNotes.isEmpty else { return }
+        guard
+            DiagramEmbeds.mightEmbed(text) || CSVEmbeds.mightEmbed(text)
+                || !controller.environment.embeddedNotes.isEmpty
+        else { return }
         let base = baseLinks
         diagramTask = Task { [weak self] in
             let (files, texts) = await OffMain.job {
-                let files = DiagramEmbeds.files(in: text, from: note, index: index)
-                return (files, DiagramEmbeds.texts(of: files, vault: vault, session: unlocked))
+                Self.embedFiles(in: text, from: note, index: index, vault: vault, session: unlocked)
             }.value
-            let links = DiagramEmbeds.links(of: files)
+            let links = files.links
             guard let self, !Task.isCancelled else { return }
             guard controller.environment.embeddedNotes != texts || diagramLinks != links else { return }
             diagramLinks = links

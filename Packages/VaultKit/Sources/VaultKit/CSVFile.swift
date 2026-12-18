@@ -10,6 +10,21 @@ public enum CSVFile {
         return (name as NSString).pathExtension.lowercased() == "csv" && !stem.isEmpty
     }
 
+    /// The suffix of the path under which the preview knows a CSV file that a note embeds (`![[data.csv]]`,
+    /// `![](data.csv)`). As for a diagram file (``DiagramFile``), the page renders an embed whose path ends with `.md`
+    /// as a note, so the host hands it the file as the text of a note at this path (the table of
+    /// ``previewMarkdown(for:)``) and maps the path back when a click opens the file.
+    public static let embedSuffix = ".n62csv.md"
+
+    /// The path the page gets for the CSV file at `path` (see ``embedSuffix``).
+    public static func embedPath(for path: String) -> String { path + embedSuffix }
+
+    /// The path of the CSV file for a path of the page, `nil` when it is not an ``embedPath(for:)``.
+    public static func filePath(fromEmbedPath path: String) -> String? {
+        guard path.hasSuffix(embedSuffix), path.count > embedSuffix.count else { return nil }
+        return String(path.dropLast(embedSuffix.count))
+    }
+
     /// The delimiters that are recognized, in the order that decides a tie.
     static let delimiters: [Character] = [",", ";", "\t"]
 
