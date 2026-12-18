@@ -6,7 +6,14 @@ import SwiftUI
 /// or another app. Only that host is acted on; everything else is ignored.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// The windows of the app never merge into the tabs of macOS (the app has its own tabs): neither the tab bar nor
+    /// "Merge All Windows" is offered, and a window opened by Finder does not join the one that is open (#801).
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSWindow.allowsAutomaticWindowTabbing = false
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NoteLinkOpener.shared.needsWindow = { Self.openMainWindowIfNoneComesUp() }
         NoteLinkOpener.shared.didHandle = { NSApp.activate(ignoringOtherApps: true) }
         NoteLinkOpener.shared.folderAccessRequest = { folder in
             let panel = NSOpenPanel()
@@ -98,6 +105,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    /// A file or link arrived while the app ran without windows. When the system has not opened one in a moment, the
+    /// main window scene is opened; at a cold start the window is already coming up and nothing is opened twice.
+    private static func openMainWindowIfNoneComesUp() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            let hasWindow = NSApp.windows.contains {
+                $0.isVisible && ($0.identifier?.rawValue.hasPrefix(WindowID.main) ?? false)
+            }
+            guard NoteLinkOpener.shared.openModels.isEmpty, !hasWindow else { return }
+            MenuBarController.shared.openMainWindow?()
+        }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

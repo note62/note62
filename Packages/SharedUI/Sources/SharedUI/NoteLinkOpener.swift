@@ -70,6 +70,10 @@ public final class NoteLinkOpener {
     /// Asks the user for read access to a folder (the folder of a file from Finder, whose neighbours a sandboxed
     /// app cannot read); returns the folder the user chose, nil when the user refused.
     public var folderAccessRequest: (@MainActor (URL) async -> URL?)?
+    /// Called when links or files wait and no window has registered (the app runs without windows, with the icon in
+    /// the menu bar): the host opens the main window, which then drains the queue. Called once per wait.
+    public var needsWindow: @MainActor () -> Void = {}
+    private var requestedWindow = false
 
     public init() {}
 
@@ -77,6 +81,7 @@ public final class NoteLinkOpener {
     public func register(_ model: AppModel) {
         compact()
         if !windows.contains(where: { $0.model === model }) { windows.append(Window(model: model)) }
+        requestedWindow = false
         drain()
     }
 
@@ -120,7 +125,13 @@ public final class NoteLinkOpener {
     private func drain() {
         guard !isDraining, !queue.isEmpty || !fileQueue.isEmpty else { return }
         compact()
-        guard !windows.isEmpty else { return }
+        guard !windows.isEmpty else {
+            if !requestedWindow {
+                requestedWindow = true
+                needsWindow()
+            }
+            return
+        }
         isDraining = true
         Task { @MainActor in
             while !queue.isEmpty || !fileQueue.isEmpty {

@@ -28,6 +28,8 @@ struct Note62App: App {
     var body: some Scene {
         WindowGroup(id: WindowID.main) {
             RootView()
+                // An open window takes the file or link from outside, so the system opens no new one (#801).
+                .handlesExternalEvents(preferring: [], allowing: ["*"])
                 .modifier(OpenSettingsHandoff())
                 .environment(appearance)
                 .environment(mcp)
@@ -40,6 +42,9 @@ struct Note62App: App {
                 }
         }
         .defaultSize(width: 1100, height: 700)
+        // A file or link from outside is taken by a window that is open (the delegate shows it there); the system
+        // opens a new window only when there is none (#801).
+        .handlesExternalEvents(matching: ["*"])
         .commands {
             Note62Commands(appearance: appearance, activeSync: activeSync)
             AboutCommands()
