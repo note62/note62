@@ -53,7 +53,7 @@ struct ExternalFileView: View {
         }
         .sheet(isPresented: $copying) {
             ExternalCopySheet(session: session, card: card) { copying = false }
-                .environment(\.chrome, chrome)
+                .solidPopover()
         }
     }
 }
