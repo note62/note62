@@ -62,7 +62,10 @@ public struct SyntaxModel: Sendable {
         // The line below belongs to the table only as a row: the header of another table and the caption of this one
         // (MultiMarkdown, `[text]`) do not count.
         if tokenizer.tokens(in: range).contains(where: { $0.kind == .tableHeader }) { return true }
-        return TableAlign.isCaption(text, text.lineParts(at: below.location).content, at: below.location)
+        let content = text.lineParts(at: below.location).content
+        let prefix = TableNavigation.prefixLength(of: text.substring(with: content))
+        let start = content.location + min(prefix, content.length)
+        return TableAlign.isCaption(text, content, at: start)
     }
 
     /// What the line `lineRange` (UTF-16 offsets, with its terminator) is. Finish `continueRecompute` first

@@ -323,6 +323,13 @@ private let head = "| a | b |\n| - | - |\n"
         #expect(row(.insertBelow, comment, kind: .plain) == nil)
     }
 
+    @Test func aCaptionInAQuoteOrAnItemIsNoRow() {
+        let quote = "> | a | b |\n> | - | - |\n> | c | d |‸\n> [Caption]"
+        #expect(run(.newline, quote, kind: .table) == "> | a | b |\n> | - | - |\n> | c | d |\n> | ‸| |\n> [Caption]")
+        let item = "- | a | b |\n  | - | - |\n  | c | d |‸\n  [Caption]"
+        #expect(run(.newline, item, kind: .table) == "- | a | b |\n  | - | - |\n  | c | d |\n  | ‸| |\n  [Caption]")
+    }
+
     @Test func aCaptionIsNoRow() {
         let table = head + "| c | d |\n[Left | Right]"
         #expect(row(.delete, head + "| c | d |\n[Left‸ | Right]") == nil)
