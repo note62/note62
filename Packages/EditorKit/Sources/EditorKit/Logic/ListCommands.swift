@@ -8,6 +8,7 @@ extension EditorCommands {
 
     static func newline(in text: NSString, selection: NSRange, context: EditorContext) -> TextEdit? {
         guard selection.length == 0, context.lineKind == .plain || context.lineKind == .table else { return nil }
+        if context.lineKind == .table, let edit = TableRows.enter(in: text, selection: selection) { return edit }
         let parts = text.lineParts(at: selection.location)
         let line = text.substring(with: parts.content)
         guard let item = ListLine.parse(line) else { return nil }
@@ -304,7 +305,8 @@ enum TableNavigation {
             let cell = forward ? neighbor.cells[0] : neighbor.cells[neighbor.cells.count - 1]
             return select(cell, of: neighbor, at: rowParts.content.location)
         }
-        // The first or the last cell of the table: the key is handled and nothing moves.
+        // The last cell of the table: Tab adds a row. The first cell: the key is handled and nothing moves.
+        if forward, let edit = TableRows.append(in: text, selection: selection) { return edit }
         return .moveSelection(to: selection)
     }
 }

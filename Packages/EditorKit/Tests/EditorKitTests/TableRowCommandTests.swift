@@ -1,0 +1,222 @@
+import Foundation
+import Testing
+
+@testable import EditorKit
+
+// `‸` is the caret in these texts (`|` is a pipe of a table), `‹…›` a selection.
+
+private func row(_ action: TableRowAction, _ marked: String, kind: LineKind = .table) -> String? {
+    run(.tableRow(action), marked, kind: kind)
+}
+
+private let head = "| a | b |\n| - | - |\n"
+
+@Suite struct InsertTableRowTests {
+    @Test func belowADataRow() {
+        #expect(row(.insertBelow, head + "| c‸ | d |\n| e | f |") == head + "| c | d |\n| ‸| |\n| e | f |")
+        #expect(row(.insertBelow, head + "| c | d |‸") == head + "| c | d |\n| ‸| |")
+        #expect(row(.insertBelow, head + "| c | d |‸\n") == head + "| c | d |\n| ‸| |\n")
+    }
+
+    @Test func aboveADataRow() {
+        #expect(row(.insertAbove, head + "| c‸ | d |") == head + "| ‸| |\n| c | d |")
+        #expect(row(.insertAbove, head + "| c | d |\n| e | ‸f |") == head + "| c | d |\n| ‸| |\n| e | f |")
+    }
+
+    @Test func belowTheHeaderGoesBelowTheDelimiterRow() {
+        #expect(row(.insertBelow, "| a‸ | b |\n| - | - |\n| c | d |") == head + "| ‸| |\n| c | d |")
+        #expect(row(.insertBelow, "| a | b |\n| - | -‸ |") == head + "| ‸| |")
+    }
+
+    @Test func aboveTheHeaderOrTheDelimiterRowIsUnavailable() {
+        #expect(row(.insertAbove, "| a‸ | b |\n| - | - |\n| c | d |") == nil)
+        #expect(row(.insertAbove, "| a | b |\n| -‸ | - |\n| c | d |") == nil)
+    }
+
+    @Test func outsideATableNothingHappens() {
+        #expect(row(.insertBelow, "text‸") == nil)
+        #expect(row(.insertBelow, "| a‸ | b |") == nil)
+        #expect(row(.insertBelow, head + "| c‸ | d |", kind: .plain) == nil)
+        #expect(row(.insertBelow, head + "| c‸ | d |", kind: .code) == nil)
+    }
+
+    @Test func aSelectionOverMoreLinesIsNoRow() {
+        #expect(row(.insertBelow, head + "| ‹c | d |\n| e› | f |") == nil)
+        #expect(row(.insertBelow, head + "| ‹c› | d |") == head + "| c | d |\n| ‸| |")
+    }
+
+    @Test func theNewRowHasAsManyCellsAsTheDelimiterRow() {
+        #expect(
+            row(.insertBelow, "| a | b | c |\n| - | - | - |\n| d‸ | e | f |")
+                == "| a | b | c |\n| - | - | - |\n| d | e | f |\n| ‸| | |")
+        #expect(row(.insertBelow, "a | b\n- | -\nc‸ | d") == "a | b\n- | -\nc | d\n| ‸| |")
+    }
+
+    @Test func mergedCellsAndEscapedPipesStayWhole() {
+        #expect(
+            row(.insertBelow, "| a || b |\n| - | - | - |\n| c‸ || d |")
+                == "| a || b |\n| - | - | - |\n| c || d |\n| ‸| | |")
+        #expect(
+            row(.insertBelow, "| a \\| x | b |\n| - | - |\n| c \\|‸ d | e |")
+                == "| a \\| x | b |\n| - | - |\n| c \\| d | e |\n| ‸| |")
+        #expect(
+            row(.insertBelow, "| `a|b` | c |\n| - | - |\n| d‸ | e |") == "| `a|b` | c |\n| - | - |\n| d | e |\n| ‸| |")
+    }
+
+    @Test func crlfIsKept() {
+        #expect(
+            row(.insertBelow, "| a | b |\r\n| - | - |\r\n| c‸ | d |\r\n| e | f |")
+                == "| a | b |\r\n| - | - |\r\n| c | d |\r\n| ‸| |\r\n| e | f |")
+        #expect(
+            row(.insertAbove, "| a | b |\r\n| - | - |\r\n| c‸ | d |")
+                == "| a | b |\r\n| - | - |\r\n| ‸| |\r\n| c | d |")
+        // The last line has no line break of its own: the one of the first line is used.
+        #expect(
+            row(.insertBelow, "| a | b |\r\n| - | - |\r\n| c | d‸ |")
+                == "| a | b |\r\n| - | - |\r\n| c | d |\r\n| ‸| |")
+    }
+
+    @Test func aQuoteKeepsItsPrefix() {
+        #expect(
+            row(.insertBelow, "> | a | b |\n> | - | - |\n> | c‸ | d |\n> | e | f |")
+                == "> | a | b |\n> | - | - |\n> | c | d |\n> | ‸| |\n> | e | f |")
+        #expect(
+            row(.insertAbove, "> > | a | b |\n> > | - | - |\n> > | c‸ | d |")
+                == "> > | a | b |\n> > | - | - |\n> > | ‸| |\n> > | c | d |")
+    }
+
+    @Test func aListItemKeepsItsIndentation() {
+        #expect(
+            row(.insertBelow, "- | a | b |\n  | - | - |\n  | c‸ | d |")
+                == "- | a | b |\n  | - | - |\n  | c | d |\n  | ‸| |")
+        // From the header the row goes below the delimiter row, which has the indentation already.
+        #expect(
+            row(.insertBelow, "- | a‸ | b |\n  | - | - |\n  | c | d |")
+                == "- | a | b |\n  | - | - |\n  | ‸| |\n  | c | d |")
+    }
+
+    @Test func aLineOutsideTheQuoteIsNoRowOfTheTable() {
+        #expect(
+            row(.insertBelow, "> | a | b |\n> | - | - |\n> | c | d‸ |\nprose | text")
+                == "> | a | b |\n> | - | - |\n> | c | d |\n> | ‸| |\nprose | text")
+    }
+
+    @Test func aMultilineRowIsLeftAlone() {
+        #expect(row(.insertBelow, head + "| c‸ | d \\\n| e | f |") == nil)
+    }
+}
+
+@Suite struct DeleteTableRowTests {
+    @Test func deletesTheRowAndKeepsTheColumnOnTheNextOne() {
+        #expect(row(.delete, head + "| c | d‸ |\n| e | f |") == head + "| e | ‸f |")
+        #expect(row(.delete, head + "| c‸ | d |\n| e | f |\n| g | h |") == head + "| ‸e | f |\n| g | h |")
+    }
+
+    @Test func theLastRowKeepsTheCaretOnTheRowAbove() {
+        #expect(row(.delete, head + "| c | d |\n| e | f‸ |") == head + "| c | ‸d |")
+        #expect(row(.delete, head + "| c | d |\n| e‸ | f |\n") == head + "| ‸c | d |\n")
+        #expect(row(.delete, head + "| c | d |\n| e‸ | f |\nafter") == head + "| ‸c | d |\nafter")
+    }
+
+    @Test func theOnlyRowLeavesTheCaretInTheHeader() {
+        #expect(row(.delete, head + "| c | d‸ |") == "| a | ‸b |\n| - | - |")
+        #expect(row(.delete, head + "| c‸ | d |\n") == "| ‸a | b |\n| - | - |\n")
+    }
+
+    @Test func headerAndDelimiterRowCannotBeDeleted() {
+        #expect(row(.delete, "| a‸ | b |\n| - | - |\n| c | d |") == nil)
+        #expect(row(.delete, "| a | b |\n| -‸ | - |\n| c | d |") == nil)
+    }
+
+    @Test func outsideATableNothingHappens() {
+        #expect(row(.delete, "text‸") == nil)
+        #expect(row(.delete, head + "| c‸ | d |", kind: .plain) == nil)
+    }
+
+    @Test func crlfAndQuotes() {
+        #expect(
+            row(.delete, "| a | b |\r\n| - | - |\r\n| c‸ | d |\r\n| e | f |") == "| a | b |\r\n| - | - |\r\n| ‸e | f |")
+        #expect(
+            row(.delete, "| a | b |\r\n| - | - |\r\n| c | d |\r\n| e | f‸ |")
+                == "| a | b |\r\n| - | - |\r\n| c | ‸d |")
+        #expect(
+            row(.delete, "> | a | b |\n> | - | - |\n> | c‸ | d |\n> | e | f |")
+                == "> | a | b |\n> | - | - |\n> | ‸e | f |")
+    }
+
+    @Test func mergedCellsAndEscapedPipesAreOneRow() {
+        #expect(
+            row(.delete, "| a || b |\n| - | - | - |\n| c || d‸ |\n| e | f | g |")
+                == "| a || b |\n| - | - | - |\n| e | f | ‸g |")
+        #expect(row(.delete, head + "| c \\| x‸ | d |\n| e | f |") == head + "| ‸e | f |")
+    }
+}
+
+@Suite struct TableTypingTests {
+    @Test func enterAtTheEndOfTheLastRowAddsARow() {
+        #expect(run(.newline, head + "| c | d |‸", kind: .table) == head + "| c | d |\n| ‸| |")
+        #expect(run(.newline, head + "| c | d |  ‸", kind: .table) == head + "| c | d |  \n| ‸| |")
+        #expect(run(.newline, "| a | b |\n| - | - |‸", kind: .table) == "| a | b |\n| - | - |\n| ‸| |")
+        #expect(
+            run(.newline, "> | a | b |\n> | - | - |\n> | c | d |‸", kind: .table)
+                == "> | a | b |\n> | - | - |\n> | c | d |\n> | ‸| |")
+    }
+
+    @Test func enterOnAnEmptyLastRowEndsTheTable() {
+        #expect(run(.newline, head + "| c | d |\n| | |‸", kind: .table) == head + "| c | d |\n‸")
+        #expect(run(.newline, head + "| c | d |\n|  |  |‸\ntext", kind: .table) == head + "| c | d |\n‸\ntext")
+        #expect(
+            run(.newline, "> | a | b |\n> | - | - |\n> | | |‸", kind: .table) == "> | a | b |\n> | - | - |\n> ‸")
+        // The row of the only one: the table stays with its header.
+        #expect(run(.newline, head + "| | |‸", kind: .table) == head + "‸")
+    }
+
+    @Test func enterElsewhereInTheTableIsLeftAlone() {
+        #expect(run(.newline, head + "| c | d‸ |", kind: .table) == nil)
+        #expect(run(.newline, head + "| c‸ | d |\n| e | f |", kind: .table) == nil)
+        #expect(run(.newline, head + "| c | d |‸\n| e | f |", kind: .table) == nil)
+        #expect(run(.newline, "| a | b |‸", kind: .table) == nil)
+        #expect(run(.newline, head + "| c | d |‹›", kind: .table) != nil)
+        #expect(run(.newline, head + "| c | ‹d |›", kind: .table) == nil)
+    }
+
+    @Test func enterInACrlfTableKeepsTheLineBreak() {
+        #expect(
+            run(.newline, "| a | b |\r\n| - | - |\r\n| c | d |‸\r\n", kind: .table)
+                == "| a | b |\r\n| - | - |\r\n| c | d |\r\n| ‸| |\r\n")
+    }
+
+    @Test func tabInTheLastCellAddsARow() {
+        #expect(run(.indent, head + "| c | ‹d› |", kind: .table) == head + "| c | d |\n| ‸| |")
+        #expect(run(.indent, head + "| c | d‸ |\n", kind: .table) == head + "| c | d |\n| ‸| |\n")
+        #expect(run(.indent, "| a | b |\n| - | -‸ |", kind: .table) == "| a | b |\n| - | - |\n| ‸| |")
+        // Not in the last cell of the last row: the caret moves as before.
+        #expect(run(.indent, head + "| c | d |\n| ‹e› | f |", kind: .table) == head + "| c | d |\n| e | ‹f› |")
+    }
+
+    @Test func tabInTheLastCellOfAQuoteAddsARowWithThePrefix() {
+        #expect(
+            run(.indent, "> | a | b |\n> | - | - |\n> | c | ‹d› |\noutside | prose", kind: .table)
+                == "> | a | b |\n> | - | - |\n> | c | d |\n> | ‸| |\noutside | prose")
+    }
+
+    @Test func tabWithoutADelimiterRowAddsNothing() {
+        #expect(run(.indent, "| c | ‹d› |", kind: .table) == "| c | ‹d› |")
+    }
+
+    @Test func shortcutsDoNotCollide() {
+        let chords = EditorKeyMap.bindings.map(\.chord)
+        #expect(Set(chords).count == chords.count)
+        #expect(EditorKeyMap.command(for: KeyChord("return", [.command, .option])) == .tableRow(.insertBelow))
+        #expect(EditorKeyMap.command(for: KeyChord("return", [.command, .option, .shift])) == .tableRow(.insertAbove))
+        #expect(EditorKeyMap.command(for: KeyChord("delete", [.command, .option])) == .tableRow(.delete))
+    }
+
+    @Test func theTokenizerTellsATableFromCode() {
+        let table = "text\n\n" + head + "| c | d |" as NSString
+        #expect(TableRows.isTableLine(in: table, at: table.length - 3))
+        let code = "```\n" + head + "| c | d |\n```" as NSString
+        #expect(!TableRows.isTableLine(in: code, at: code.length - 8))
+        #expect(!TableRows.isTableLine(in: "just a | pipe" as NSString, at: 3))
+    }
+}

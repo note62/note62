@@ -537,6 +537,54 @@
         }
       }
     },
+    "Insert Table Row Above": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vložit řádek tabulky nad"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Table Row Above"
+          }
+        }
+      }
+    },
+    "Insert Table Row Below": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vložit řádek tabulky pod"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Table Row Below"
+          }
+        }
+      }
+    },
+    "Delete Table Row": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat řádek tabulky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Table Row"
+          }
+        }
+      }
+    },
     "Add to Favorites": {
       "localizations": {
         "cs": {

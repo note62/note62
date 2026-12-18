@@ -79,6 +79,35 @@ extension MainWindowView {
         }
     }
 
+    /// Insert Row Above, Insert Row Below, Delete Row (docs/03): they are listed only when the caret is in a table
+    /// and the command applies to its row. What works is read once, when the palette is built. The commands for
+    /// columns go next to them.
+    var tableRowCommands: [PaletteCommand] {
+        let available =
+            session.openNote?.isPlainText == false && viewMode != .preview
+            ? session.openNote?.editor.availableTableRowActions() ?? [] : []
+        return TableRowAction.allCases.map { tableRowCommand($0, available: available) }
+    }
+
+    private func tableRowCommand(_ action: TableRowAction, available: [TableRowAction]) -> PaletteCommand {
+        let title: String
+        let shortcut: String
+        switch action {
+        case .insertAbove: (title, shortcut) = (String(localized: "Insert Table Row Above"), "⇧⌥⌘↩")
+        case .insertBelow: (title, shortcut) = (String(localized: "Insert Table Row Below"), "⌥⌘↩")
+        case .delete: (title, shortcut) = (String(localized: "Delete Table Row"), "⌥⌘⌫")
+        }
+        return PaletteCommand(
+            id: "tableRow.\(action)", title: title, shortcut: shortcut, isEnabled: available.contains(action)
+        ) {
+            // the palette closes first: the edit has to land in the editor that has the caret
+            Task {
+                try? await Task.sleep(for: .milliseconds(200))
+                session.openNote?.editor.editTableRow(action)
+            }
+        }
+    }
+
     /// A command for each quick action on the selection and on the note (docs/08). The context is read when the
     /// palette opens, so only what can run now is listed.
     var quickActionCommands: [PaletteCommand] {

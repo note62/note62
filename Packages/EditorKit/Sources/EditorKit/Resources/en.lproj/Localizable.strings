@@ -122,3 +122,6 @@
 "table.directive.invalid" = "Invalid argument, the item is skipped.";
 "table.directive.duplicate" = "Repeated item, the first one counts.";
 "table.directive.unusable" = "This summary means nothing for the column type, it is not calculated.";
+"table.insertRowAbove" = "Insert Row Above";
+"table.insertRowBelow" = "Insert Row Below";
+"table.deleteRow" = "Delete Row";

@@ -122,3 +122,6 @@
 "table.directive.invalid" = "Chybný parametr, položka se přeskočí.";
 "table.directive.duplicate" = "Opakovaná položka, platí první.";
 "table.directive.unusable" = "Souhrn nedává pro tento typ sloupce smysl, nespočítá se.";
+"table.insertRowAbove" = "Vložit řádek nad";
+"table.insertRowBelow" = "Vložit řádek pod";
+"table.deleteRow" = "Smazat řádek";

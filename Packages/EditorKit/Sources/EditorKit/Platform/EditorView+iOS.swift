@@ -14,6 +14,7 @@ final class EditorTextView: UITextView {
 
     private static let inputNames: [String: String] = [
         UIKeyCommand.inputUpArrow: "up", UIKeyCommand.inputDownArrow: "down", "\t": "tab", "\r": "return",
+        "\u{8}": "delete",
     ]
 
     override var keyCommands: [UIKeyCommand]? {
@@ -32,6 +33,7 @@ final class EditorTextView: UITextView {
             case "down": input = UIKeyCommand.inputDownArrow
             case "tab": input = "\t"
             case "return": input = "\r"
+            case "delete": input = "\u{8}"
             default: input = binding.chord.key
             }
             let command = UIKeyCommand(input: input, modifierFlags: flags, action: #selector(handleShortcut(_:)))
