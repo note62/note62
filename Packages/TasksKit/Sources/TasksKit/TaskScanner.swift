@@ -22,6 +22,8 @@ struct ScannedTokens {
     var recurrenceRange: Range<Int>?
     var done: (value: TaskDate, range: Range<Int>)?
     var tags: [String] = []
+    /// Ranges of the tags, in the order of `tags`.
+    var tagRanges: [Range<Int>] = []
     var extraDue = false
     /// Ranges of every accepted token, in order.
     var ranges: [Range<Int>] = []
@@ -118,6 +120,7 @@ private struct TokenScanner {
         guard isBoundary(stop), free(i..<stop), !isHexColor(name) else { return nil }
         // NFC, so the composed and the decomposed spelling (`é` / `e` + U+0301) are one tag.
         result.tags.append(String(String.UnicodeScalarView(name)).precomposedStringWithCanonicalMapping)
+        result.tagRanges.append(i..<stop)
         result.ranges.append(i..<stop)
         return stop
     }

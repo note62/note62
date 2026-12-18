@@ -165,6 +165,18 @@ public final class CaptureDeskModel {
         }
     }
 
+    /// Adds a task to the note `target` names: the path of the note, or why not (`.empty` is not an error to show).
+    public func addTask(_ text: String, to target: QuickTaskTarget) async -> Result<String, QuickCaptureError> {
+        guard let session else { return .failure(.failed(message: "")) }
+        do {
+            return .success(try await session.captureTask(text, to: target))
+        } catch let error as QuickCaptureError {
+            return .failure(error)
+        } catch {
+            return .failure(.failed(message: ""))
+        }
+    }
+
     /// Adds a task to today's note; `nil` when it was written, else why not (`.empty` is not an error to show).
     public func addTask(_ text: String) async -> QuickCaptureError? {
         guard let session else { return .failed(message: "") }

@@ -49,6 +49,7 @@ public struct TaskItem: Sendable, Hashable {
     private var priorityRange: Range<Int>?
     private var doneRange: Range<Int>?
     private var recurrenceRange: Range<Int>?
+    private var tagRanges: [Range<Int>] = []
     /// Start of a `%%` comment that opens on this line and continues on the following lines.
     private var openComment: Int?
     /// The defined link labels of the note, see `ReferenceLabels`.
@@ -123,6 +124,7 @@ public struct TaskItem: Sendable, Hashable {
             dueRange: tokens.due?.range, priorityRange: tokens.priority?.range, doneRange: tokens.done?.range,
             recurrenceRange: tokens.recurrenceRange, openComment: openComment)
         item.attachedText = []
+        item.tagRanges = tokens.tagRanges
         item.references = references
         return item
     }
@@ -194,6 +196,26 @@ public struct TaskItem: Sendable, Hashable {
     public mutating func setRecurrence(_ newRecurrence: TaskRecurrence?) {
         guard newRecurrence != recurrence else { return }
         editToken(recurrenceRange, newRecurrence.map { $0.token })
+    }
+
+    /// Adds `#name` at the end of the text, before a trailing block ID. Nothing changes when the line has the tag
+    /// already (``TagKey``), or when the name would not be read as one tag.
+    public mutating func addTag(_ name: String) {
+        let bare = name.hasPrefix("#") ? String(name.dropFirst()) : name
+        guard !bare.isEmpty, !bare.contains(where: \.isWhitespace), !TagKey.contains(tags, bare) else { return }
+        let before = self
+        splice(insertionPoint..<insertionPoint, " #" + bare)
+        if tags.count != before.tags.count + 1 || !TagKey.contains(tags, bare) { self = before }
+    }
+
+    /// Removes every `#name` the grammar reads as a tag (``TagKey``); the same words inside inline code, links
+    /// and the like stay.
+    public mutating func removeTag(_ name: String) {
+        while let index = tags.lastIndex(where: { TagKey.of($0) == TagKey.of(name) }), index < tagRanges.count {
+            let before = self
+            splice(removalRange(of: tagRanges[index]), "")
+            if tags.count >= before.tags.count { self = before; return }
+        }
     }
 
     /// Sets, replaces or (with nil) removes the `done:` token.

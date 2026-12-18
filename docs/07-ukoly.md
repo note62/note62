@@ -195,6 +195,15 @@ include: done
 - V editoru zůstává jako text, v náhledu interaktivní seznam.
 - **Implementace (PreviewKit, SharedUI):** `VaultSession.taskBlockViews(in:)` vyhodnotí každý blok nad indexem stejnou funkcí jako pohledy v panelu a výsledek předá náhledu pod klíčem bloku (neprázdné řádky bez odsazení, spojené `\n`). Řádek úkolu ukazuje termín (po termínu červeně), prioritu, opakování, počet podúkolů a odkaz na poznámku; seskupení Po termínu / Dnes / dny podle pohledu. Neplatný dotaz ukáže v bloku chybu. Kroužek úkolu v bloku změní stav ve zdrojové poznámce (`VaultSession.toggleTask(inNote:line:source:)`, stejně jako klik v poznámce včetně opakování); otevřená poznámka se mění v editoru, jiná zápisem přes `ViewEditor`. Změna na zastaralém řádku (poznámka se mezitím změnila a řádek nejde najít jednoznačně) se odmítne. Blok se v exportu HTML/PDF zatím nevykresluje (zůstane zástupný text).
 
+## Rychlé zadání úkolu (Mac)
+
+Okno **Přidat úkol…** z menu ikony v menubaru (`QuickTaskView`, `CaptureDesk.size(for:)`) je kompaktní: jeden řádek textu a pod ním řádek čipů, výška podle obsahu. Po otevření je fokus v poli.
+
+- **Čipy** Termín (popover jako u úkolu v pohledu, `DuePopover`: rychlé volby, kalendář, odebrání), Priorita (Žádná, `!`, `!!`, `!!!`), Opakování (předvolby `TaskRecurrence.presets`) a Tagy (přidat, odebrat). Datum v čipu je ve formátu podle jazyka a regionu (`pá 20. 12.`, `Fri, 12/20`; `QuickTaskFormat.dueLabel`).
+- **Tokeny v textu:** `@2026-12-20`, `!!`, `every week`, `#tag` čte gramatika výše (`QuickTaskDraft` nad `TaskItem`, žádný vlastní parser) a čipy je hned ukážou. Čip zapíše token na konec řádku nebo ho nahradí; zbytek textu se nemění. Řádek jen z tokenů (bez vlastního textu) se nepřidá.
+- **Kam úkol přijde:** Dnešní poznámka (výchozí; bez denních poznámek Inbox), Inbox (`Tasks.md`) nebo Poslední poznámka (poznámka otevřená ve vaultu, bez ní dnešní). Volba se pamatuje (`QuickTaskTarget`). Vault je jako u rychlé poznámky. Zápis jde stejnou cestou jako dřív (zámky, otevřená poznámka v editoru).
+- **Klávesy:** Return úkol přidá a okno krátce po potvrzení „Přidáno do: …“ zavře, ⌘Return úkol přidá a nechá okno otevřené s prázdným polem, Esc okno zavře.
+
 ## Výběr data a času v editoru
 
 **Jedna sdílená komponenta (Mac):** `DatePickerPanel` z `EditorKit` je výběr data jak v editoru (po `@` a po kliku na datum, volba „Vložit“), tak v popoveru chipu termínu úkolu v pohledech (`DuePopover`, tlačítka „Odebrat datum“, „Zrušit“, „Nastavit“). Panel je tak široký jako kalendář (248 pt), rychlé volby jsou v mřížce 2×2, kalendář má víkendy stejné jako ostatní dny (tlumené jsou jen dny jiných měsíců), dnešek je barevné číslo bez rámečku, vybraný den plný zaoblený čtverec v akcentu, dole formulář se sloupcem popisků (Čas, Opakování) a prvky stejné výšky v jednom stylu (`AppButtonStyle` z `ThemeKit`, stejný jako filtry pohledů úkolů). Pozadí je plné v barvě chrome, bez průsvitných materiálů.
