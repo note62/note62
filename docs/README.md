@@ -23,7 +23,7 @@ Tento adresář je podrobný návrh aplikace. Číslované dokumenty níže jsou
 | [08 – Agent](08-agent.md) | ACP klient, přímá API, soukromí a vyloučené složky, nástroje |
 | [09 – GUI](09-gui.md) | macOS, iPad, iPhone, zkratky, nastavení; logo a ikona ([`Brand/`](../Brand/)), reference vzhledu ([`design/hlavni-okno.html`](design/hlavni-okno.html)) |
 | [10 – Systémové integrace](10-integrace.md) | Sdílení a web clipper, widgety, Zkratky, Spotlight |
-| [11 – Distribuce a vývoj](11-distribuce.md) | App Store + přímá verze, CI, testování, struktura repa |
+| [11 – Distribuce a vývoj](11-distribuce.md) | iOS přes App Store, Mac jen přímá verze, CI, testování, struktura repa |
 | [12 – Otevřené otázky](12-otevrene-otazky.md) | Co je potřeba rozhodnout nebo ověřit |
 | [13 – Headless verze](13-headless.md) | Server bez GUI (Linux, kontejner): MCP server, iCal export úkolů, sync |
 | [14 – Témata](14-temata.md) | Témata vzhledu: tokeny, volby, vestavěná témata, vlastní CSS pro náhled |
@@ -35,6 +35,7 @@ Tento adresář je podrobný návrh aplikace. Číslované dokumenty níže jsou
 | [20 – Plán vývoje](20-plan-vyvoje.md) | Role, průběh úkolu, paralelizace, review a merge, backlog |
 | [21 – Ověření před zkušebním provozem](21-overeni-pred-zkusebnim-provozem.md) | Scénáře bezpečnosti dat, zamčené poznámky, měření výkonu na vaultu 5 000 a 20 000 poznámek, jak měření opakovat |
 | [22 – Tabulky](22-tabulky.md) | Skryté pokyny tabulek v HTML komentáři (typy, formáty, řazení, souhrny), tabulky ze souborů CSV, rozdělení na issues |
+| [23 – Dobrovolná podpora](23-podpora.md) | Přispěvatel, výzva v aplikaci, odměny, identita bez registrace, server podpory a stavy, otevřené otázky, rozdělení na issues |
 
 ## Rozhodnuto
 
@@ -42,7 +43,8 @@ Tento adresář je podrobný návrh aplikace. Číslované dokumenty níže jsou
 - Vault je vždy lokální složka, synchronizace je volitelná vrstva nad ní.
 - Synchronizace primárně přes **WebDAV** (libovolný server nebo headless `note62d`). S3 a CloudKit jsou další adaptéry, CloudKit až později.
 - Vlastní formát úkolů s `@datum`, viz [07](07-ukoly.md).
-- Mac ve dvou sestaveních: App Store a přímá notarizovaná verze kvůli lokálním CLI agentům.
+- Mac jen jako přímá notarizovaná verze (Developer ID, Sparkle); Mac App Store se ruší. App Store je jen pro iOS, zdarma.
+- Dobrovolná podpora vývoje s drobnými odměnami pro přispěvatele, viz [23](23-podpora.md).
 - V plánu jsou denní poznámky a šablony, KaTeX, export PDF/HTML a zpětné odkazy. Dál sdílení a web clipper, widgety a Zkratky, historie verzí a export úkolů do Připomínek a Kalendáře.
 - Graf odkazů zatím není v plánu, jen panel zpětných odkazů.
 - Témata vzhledu (nejen světlý / tmavý režim).

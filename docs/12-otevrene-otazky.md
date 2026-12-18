@@ -4,7 +4,7 @@
 
 | # | Otázka | Návrh |
 | --- | --- | --- |
-| 1 | Cenový model: zdarma / jednorázová platba / předplatné / zdarma + placené funkce (sync, agent) – **směr:** základní verze zdarma (web i Mac App Store) a Pro s předplatným z webu, podrobnosti otevřené v [11](11-distribuce.md#cenový-model-směr-podrobnosti-otevřené) | Note62 nemá serverové náklady (sync jde přes iCloud nebo vlastní úložiště uživatele), takže dává smysl jednorázová platba nebo zdarma |
+| 1 | Cenový model: zdarma / jednorázová platba / předplatné / zdarma + placené funkce (sync, agent) – **rozhodnuto (#739):** vše zdarma, Mac jen přímá distribuce, dobrovolná podpora s drobnými odměnami, viz [23](23-podpora.md); otevřené: platební brána, daně, ceník | Note62 nemá serverové náklady (sync jde přes iCloud nebo vlastní úložiště uživatele), takže dává smysl jednorázová platba nebo zdarma |
 | 2 | Úkoly: přidat „kdy začít“ (odložení do určitého dne)? | zatím ne |
 | 3 | Opakování od dokončení (`every 2 weeks!`)? | ano, hodí se pro údržbu (výměna filtru, zálivka) |
 | 4 | Historie verzí jen lokálně, nebo synchronizovaná? | jen lokálně |
@@ -36,7 +36,7 @@
 | @plantuml/core ve WKWebView | prototyp náhledu s vlastním URL schématem; velikost bundlu, rychlost |
 | Chování běžných WebDAV serverů (ETag, `If-Match`, `Depth`, ETag složek) | prototyp proti Nextcloudu, Apache, nginx, `rclone` |
 | CloudKit s vypnutým iCloud Drive (až s adaptérem CloudKit) | testovací aplikace na spravovaném Macu |
-| Mac App Store sandbox a spuštění CLI agenta | testovací aplikace se sandboxem, `Process` na `claude-code-acp` |
+| ~~Mac App Store sandbox a spuštění CLI agenta~~ | odpadlo: Mac App Store se ruší ([11](11-distribuce.md)); platí jen pro iOS |
 | Copilot v ACP a `request_permission` | GitHub issue #845, ruční test |
 | TextKit 2: výkon zvýraznění v dlouhé poznámce, popover u kurzoru | prototyp editoru, 1 MB soubor |
 | Podmíněné zápisy (`If-Match`) u S3-kompatibilních služeb (Garage aj.) | integrační test |

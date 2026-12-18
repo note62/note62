@@ -22,7 +22,7 @@ Stav k `main` po sloučení PR #322 (commit `acfc09ef`), otevřené PR a issue p
 | Agent | panel s historií konverzací, přímé API (Anthropic, OpenAI, Gemini, Ollama), model v zařízení, lokální ACP agenti (jen přímá verze), zápisy agenta bez schvalování, návrhy úprav ke schválení u rychlých akcí AI | `AgentKit`, `IntelligenceKit`, `SharedUI/AgentPanelModel*.swift` |
 | MCP | server MCP na `127.0.0.1` s tokenem (čtení i zápis, zápis jde vypnout), konfigurace pro klienty | `MCPKit`, `Apps/Note62-macOS/McpSettingsView.swift` |
 | Vzhled | témata Note62, Papír, Vysoký kontrast, akcentní barva, volby témat, vlastní témata ze složky | `ThemeKit`, `SharedUI/AppearanceModel.swift` |
-| Distribuce | App Store build (sandbox) a přímá verze s aktualizacemi Sparkle (notarizovaný DMG) | `project.yml`, `Makefile` (`release-direct`) |
+| Distribuce | Mac jen přímá verze s aktualizacemi Sparkle (notarizovaný DMG); Mac App Store se ruší, App Store zůstává jen pro iOS. Sandboxový macOS target v kódu zatím zůstává | `project.yml`, `Makefile` (`release-direct`) |
 
 ### Server a nástroje
 

@@ -7,7 +7,7 @@ Note62 je sada Swift balíčků (`Packages/`), nad kterými stojí tři cíle ap
 ```mermaid
 flowchart TB
     subgraph apps["Aplikace (Apps/)"]
-        mac["Note62-macOS<br/>(App Store, sandbox)"]
+        mac["Note62-macOS<br/>(sandbox, Mac App Store zrušen)"]
         direct["Note62-macOS-Direct<br/>(bez sandboxu, Sparkle)"]
         ios["Note62-iOS<br/>(rozpracováno)"]
     end

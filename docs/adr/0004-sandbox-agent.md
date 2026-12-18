@@ -2,6 +2,8 @@
 
 Stav: návrh k potvrzení. Issue #12, kód a zprávy z běhu v `Prototypes/Sandbox/`.
 
+**Poznámka o změně (18. 12. 2026, #739):** Mac App Store se ruší. Mac se distribuuje jen přímo (Developer ID, Sparkle), App Store zůstává jen pro iOS, zdarma. Části tohoto ADR o Mac App Store verzi (`NSUserUnixTask`, review, dva podpisy pomocníků) tím odpadají a zůstávají zde jen jako historie zkoušek. Přímá verze (první část „Co se zkoušelo“) platí beze změny.
+
 Poznámka o aktuálním stavu (#335): předvolba agenta Claude Code v kódu spouští `claude-agent-acp` (`ACPAgentProcess.swift`), ne `claude-code-acp`; nastavení zmiňuje obě jména. Doporučená cesta přes `NSUserUnixTask` (varianta Mac App Store) není implementovaná: sandboxovaný build lokální agenty nespustí, ACP funguje v přímé verzi `Note62-macOS-Direct` ([08](../08-agent.md)).
 
 ## Kontext
