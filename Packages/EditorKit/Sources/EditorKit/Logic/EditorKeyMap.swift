@@ -34,6 +34,10 @@ public enum EditorKeyMap {
             (KeyChord("up", .option), .moveUp),
             (KeyChord("down", .option), .moveDown),
             (KeyChord("return", .command), .toggleTask),
+            // Rows of a table. ⌘⌫ (the trash) and ⌘↩ are taken, the menus of the app use no ⌥⌘↩ or ⌥⌘⌫.
+            (KeyChord("return", [.command, .option]), .tableRow(.insertBelow)),
+            (KeyChord("return", [.command, .option, .shift]), .tableRow(.insertAbove)),
+            (KeyChord("delete", [.command, .option]), .tableRow(.delete)),
             (KeyChord(".", [.command, .shift]), .setTask(.inProgress)),
             (KeyChord("-", [.command, .shift]), .setTask(.cancelled)),
             // Not the backtick: ⌘⇧` is the system shortcut that cycles windows backwards.
@@ -75,6 +79,15 @@ extension EditorKeyMap {
         case .toggleComment: "shortcut.comment"
         case .moveUp: "shortcut.moveUp"
         case .moveDown: "shortcut.moveDown"
+        default: tableRowKey(for: command)
+        }
+    }
+
+    private static func tableRowKey(for command: EditorCommand) -> String? {
+        switch command {
+        case .tableRow(.insertAbove): "table.insertRowAbove"
+        case .tableRow(.insertBelow): "table.insertRowBelow"
+        case .tableRow(.delete): "table.deleteRow"
         default: nil
         }
     }

@@ -59,6 +59,8 @@ public enum EditorCommand: Sendable, Equatable {
     case insertTask
     /// Inserts a fenced code block, or fences the lines of the selection.
     case insertCodeBlock
+    /// ⌘⌥Return, ⇧⌘⌥Return and ⌘⌥Backspace in a table: insert a row below or above, delete the row.
+    case tableRow(TableRowAction)
 }
 
 /// The behavior of the keys from docs/03. Every function is pure: text, selection and context in, an edit or
@@ -68,6 +70,9 @@ public enum EditorCommands {
     public static func edit(
         _ command: EditorCommand, in text: NSString, selection: NSRange, context: EditorContext = EditorContext()
     ) -> TextEdit? {
+        if case .tableRow(let action) = command {
+            return TableRows.keyEdit(action, in: text, selection: selection, kind: context.lineKind)
+        }
         switch command {
         case .newline:
             return newline(in: text, selection: selection, context: context)
@@ -95,7 +100,7 @@ public enum EditorCommands {
             return typed(character, in: text, selection: selection, context: context)
         case .deleteBackward:
             return deleteBackward(in: text, selection: selection, context: context)
-        case .insertTag, .insertDate, .insertWikiLink, .insertEmbed, .insertTask, .insertCodeBlock:
+        case .insertTag, .insertDate, .insertWikiLink, .insertEmbed, .insertTask, .insertCodeBlock, .tableRow:
             return insertion(command, in: text, selection: selection, context: context)
         }
     }

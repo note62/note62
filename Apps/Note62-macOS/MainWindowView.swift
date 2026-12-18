@@ -476,7 +476,7 @@ extension MainWindowView {
             PaletteCommand(id: "settings", title: String(localized: "Settings…"), shortcut: "⌘,") {
                 openSettings()
             },
-        ] + themeCommands + viewCommands + trashCommands + quickActionCommands + [
+        ] + themeCommands + viewCommands + trashCommands + quickActionCommands + tableRowCommands + [
             PaletteCommand(
                 id: "lineNumbers",
                 title: lineNumbers ? String(localized: "Hide Line Numbers") : String(localized: "Show Line Numbers")

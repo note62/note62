@@ -22,8 +22,12 @@ final class EditorTextView: NSTextView {
     var attachmentHandler: ((EditorAttachment, NSRange) -> Bool)?
     /// An extra submenu of the context menu, made when the menu opens.
     var contextMenuProvider: (@MainActor () -> EditorContextMenu?)?
+    /// Items for the table at the caret, added to the context menu when it opens (none outside a table).
+    var tableMenuProvider: (@MainActor () -> [EditorMenuItem])?
 
-    private static let specialKeys: [UInt16: String] = [36: "return", 76: "return", 48: "tab", 126: "up", 125: "down"]
+    private static let specialKeys: [UInt16: String] = [
+        36: "return", 76: "return", 48: "tab", 126: "up", 125: "down", 51: "delete",
+    ]
 
     private func chord(for event: NSEvent) -> KeyChord? {
         var modifiers = KeyModifiers()
@@ -97,26 +101,6 @@ final class EditorTextView: NSTextView {
     override func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)
         watchInsertionIndicator(subview)
-    }
-
-    // MARK: Context menu
-
-    override func menu(for event: NSEvent) -> NSMenu? {
-        let menu = super.menu(for: event)
-        guard isEditable, let extra = contextMenuProvider?(), !extra.items.isEmpty
-        else { return menu }
-        let submenu = NSMenu(title: extra.title)
-        submenu.autoenablesItems = false
-        for item in extra.items {
-            let entry = ClosureMenuItem(title: item.title, handler: item.action)
-            entry.isEnabled = item.isEnabled
-            submenu.addItem(entry)
-        }
-        let parent = NSMenuItem(title: extra.title, action: nil, keyEquivalent: "")
-        parent.submenu = submenu
-        menu?.addItem(.separator())
-        menu?.addItem(parent)
-        return menu
     }
 
     // MARK: Attachments
@@ -268,6 +252,10 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
             self?.showCalloutMenu(forClickAt: index)
         }
         textView.contextMenuProvider = { [weak self] in self?.core.configuration.contextMenu?() }
+        textView.tableMenuProvider = { [weak self] in
+            guard let self, !self.isPlainText else { return [] }
+            return EditorTableMenu.items(for: self.core.session)
+        }
         textView.registerForDraggedTypes([.fileURL, .png, .tiff])
         textView.attachmentHandler = { [weak self] payload, range in
             self?.insertAttachment(payload, replacing: range) ?? false

@@ -13,4 +13,32 @@ extension EditorSession {
         buffer.applyCommand(edit)
         return true
     }
+
+    /// The edit of a command for the table at the caret, `nil` when the caret is in no table (or the command does
+    /// not apply to that row).
+    private func tableEdit(_ compute: (NSString, NSRange) -> TextEdit?) -> TextEdit? {
+        guard let buffer else { return nil }
+        let text = buffer.text as NSString
+        let selection = buffer.currentSelection() ?? NSRange(location: text.length, length: 0)
+        guard TableRows.isTableLine(in: text, at: selection.location) else { return nil }
+        return compute(text, selection)
+    }
+
+    /// Which row commands work at the caret now (empty outside a table): for the palette and the context menu.
+    public func availableTableRowActions() -> [TableRowAction] {
+        guard let buffer else { return [] }
+        let text = buffer.text as NSString
+        let selection = buffer.currentSelection() ?? NSRange(location: text.length, length: 0)
+        guard TableRows.isTableLine(in: text, at: selection.location) else { return [] }
+        return TableRowAction.allCases.filter { TableRows.edit($0, in: text, selection: selection) != nil }
+    }
+
+    /// Insert Row Above, Insert Row Below, Delete Row (docs/03): one step of undo. Returns `false` when it does not
+    /// apply at the caret.
+    @discardableResult
+    public func editTableRow(_ action: TableRowAction) -> Bool {
+        guard let edit = tableEdit({ TableRows.edit(action, in: $0, selection: $1) }) else { return false }
+        buffer?.applyCommand(edit)
+        return true
+    }
 }
