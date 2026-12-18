@@ -81,6 +81,21 @@ final class MemoryHistory: NoteVersionRecorder, @unchecked Sendable {
     func forget(path: String) async throws {
         lock.withLock { stored.removeAll { $0.path == path } }
     }
+
+    func versions(of path: String) async throws -> [NoteVersionInfo] {
+        lock.withLock {
+            stored.filter { $0.path == path }.reversed().map {
+                NoteVersionInfo(id: $0.id, date: WriteEnv.now, size: $0.data.count, reason: "replacedByAgent")
+            }
+        }
+    }
+
+    func data(ofVersion id: String, path: String) async throws -> Data {
+        guard let found = lock.withLock({ stored.first { $0.id == id && $0.path == path } }) else {
+            throw ToolError("Version not found: \(id)")
+        }
+        return found.data
+    }
 }
 
 /// A copy of the sample vault with the read and the write tools of one token.

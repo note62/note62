@@ -88,9 +88,39 @@ public protocol NoteVersionRecorder: Sendable {
 
     /// Forgets one version (the one just saved, when it cannot be told whether the note is locked now).
     func forget(version: String) async throws
+
+    /// The versions of the note at `path`, newest first (`list_versions`).
+    func versions(of path: String) async throws -> [NoteVersionInfo]
+
+    /// The bytes of one version of the note at `path` (`read_version`, `restore_version`).
+    func data(ofVersion id: String, path: String) async throws -> Data
+}
+
+/// One saved version of a note, as the history tools show it.
+public struct NoteVersionInfo: Sendable, Equatable {
+    public var id: String
+    public var date: Date
+    public var size: Int
+    /// Why the version was saved (`saved`, `replacedByAgent`, `replacedByRemote` …).
+    public var reason: String
+
+    public init(id: String, date: Date, size: Int, reason: String) {
+        self.id = id
+        self.date = date
+        self.size = size
+        self.reason = reason
+    }
 }
 
 extension NoteVersionRecorder {
+    public func versions(of path: String) async throws -> [NoteVersionInfo] {
+        throw ToolError("The version history cannot be read here.")
+    }
+
+    public func data(ofVersion id: String, path: String) async throws -> Data {
+        throw ToolError("The version history cannot be read here.")
+    }
+
     public func preserve(path: String, data: Data, tool: String) async throws -> String? {
         try await preserve(path: path, data: data, tool: tool, protecting: [])
     }

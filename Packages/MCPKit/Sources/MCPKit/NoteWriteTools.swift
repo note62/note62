@@ -54,6 +54,11 @@ public func noteWriteTools(_ configuration: NoteWriteConfiguration, actor: Write
         moveFolderTool(writer),
         moveFileTool(writer),
         writeAttachmentTool(writer),
+        listVersionsTool(writer),
+        readVersionTool(writer),
+        restoreVersionTool(writer),
+        getDailyNoteTool(writer),
+        completeTaskTool(writer),
     ]
 }
 

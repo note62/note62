@@ -143,6 +143,24 @@ struct AgentHistory: NoteVersionRecorder {
         try await ProcessLock.exclusive(at: state.historyLock) { try await history().forget(versionIDs: [version]) }
     }
 
+    func versions(of path: String) async throws -> [NoteVersionInfo] {
+        try await ProcessLock.exclusive(at: state.historyLock) {
+            try await history().versions(of: path).map {
+                NoteVersionInfo(id: $0.id, date: $0.time, size: Int($0.size), reason: $0.reason.rawValue)
+            }
+        }
+    }
+
+    func data(ofVersion id: String, path: String) async throws -> Data {
+        try await ProcessLock.exclusive(at: state.historyLock) {
+            let history = history()
+            guard let version = try await history.versions(of: path).first(where: { $0.id == id }) else {
+                throw ToolError("Version not found: \(id)")
+            }
+            return try await history.data(for: version)
+        }
+    }
+
     func forget(path: String) async throws {
         let key = NoteAccess.key(path)
         try await forget { NoteAccess.key($0) == key }
