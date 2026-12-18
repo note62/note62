@@ -33,27 +33,12 @@ public struct QuickTaskDraft: Sendable, Equatable {
     public mutating func setPriority(_ priority: TaskPriority?) { edit { $0.setPriority(priority) } }
     public mutating func setRecurrence(_ recurrence: TaskRecurrence?) { edit { $0.setRecurrence(recurrence) } }
 
-    /// Adds `#name` at the end unless the line has the tag already (any case). A name that is not a tag for the
-    /// grammar (empty, with spaces) changes nothing.
-    public mutating func addTag(_ name: String) {
-        let bare = name.trimmingCharacters(in: .whitespaces).drop(while: { $0 == "#" })
-        guard !bare.isEmpty, !bare.contains(where: \.isWhitespace), !TagKey.contains(tags, String(bare)) else { return }
-        let before = tags
-        let candidate = QuickTaskDraft(text: Self.trimmedEnd(text) + (text.isEmpty ? "" : " ") + "#" + bare)
-        guard candidate.tags.count == before.count + 1 else { return }
-        self = candidate
-    }
+    /// Adds `#name` at the end of the text (before a block ID) unless the line has the tag already (any case). A
+    /// name that is not a tag for the grammar (empty, with spaces) changes nothing.
+    public mutating func addTag(_ name: String) { edit { $0.addTag(name) } }
 
-    /// Removes the word `#name` (any case) from the line; nothing else changes.
-    public mutating func removeTag(_ name: String) {
-        let key = TagKey.of(name)
-        let words = text.split(separator: " ", omittingEmptySubsequences: false)
-        let kept = words.filter { word in !(word.hasPrefix("#") && TagKey.of(String(word)) == key) }
-        guard kept.count != words.count else { return }
-        let candidate = QuickTaskDraft(text: kept.joined(separator: " "))
-        guard candidate.tags.count == tags.count - (words.count - kept.count) else { return }
-        self = candidate
-    }
+    /// Removes the tag `#name` (any case) as the grammar reads it; the same words in inline code stay.
+    public mutating func removeTag(_ name: String) { edit { $0.removeTag(name) } }
 
     /// The line to write as a task, or `nil` when it has no text of its own.
     public var line: String? {

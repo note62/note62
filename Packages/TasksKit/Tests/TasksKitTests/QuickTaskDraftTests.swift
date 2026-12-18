@@ -56,6 +56,27 @@ import Testing
         #expect(draft.tags == ["home"])
     }
 
+    @Test func aTagGoesBeforeTheBlockID() {
+        var draft = QuickTaskDraft(text: "Zavolat ^abc")
+        draft.addTag("prace")
+        #expect(draft.text == "Zavolat #prace ^abc")
+        #expect(draft.tags == ["prace"])
+        var item = TaskItem.parse(line: "- [ ] " + draft.text)
+        #expect(item?.blockID == "abc")
+        item?.addTag("dom")
+        #expect(item?.source == "- [ ] Zavolat #prace #dom ^abc")
+    }
+
+    @Test func onlyTagsTheParserReadsAreRemoved() {
+        var draft = QuickTaskDraft(text: "Ověřit `foo #prace bar` #prace")
+        #expect(draft.tags == ["prace"])
+        draft.removeTag("prace")
+        #expect(draft.text == "Ověřit `foo #prace bar`")
+        #expect(draft.tags.isEmpty)
+        draft.removeTag("prace")
+        #expect(draft.text == "Ověřit `foo #prace bar`")
+    }
+
     @Test func lineBreaksBecomeSpaces() {
         #expect(QuickTaskDraft(text: "Call\nAnna").text == "Call Anna")
     }

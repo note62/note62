@@ -17,6 +17,7 @@ struct QuickTaskView: View {
     @State private var failure: String?
     @State private var confirmation: String?
     @State private var isSaving = false
+    @State private var confirmationTimer: Task<Void, Never>?
     @State private var showsDue = false
     @State private var showsTags = false
     @AppStorage(QuickTaskTarget.storageKey) private var targetName = QuickTaskTarget.today.rawValue
@@ -199,23 +200,27 @@ struct QuickTaskView: View {
     private func add(_ key: QuickTaskKey) async {
         guard !isSaving, let line = draft.line else { return }
         isSaving = true
-        defer { isSaving = false }
         failure = nil
         let sent = text
-        switch await model.addTask(line, to: target) {
+        let result = await model.addTask(line, to: target)
+        // Only the write is guarded: the confirmation below runs on its own timer.
+        isSaving = false
+        switch result {
         case .success(let path):
             // Typing continues while the note is written: only what was sent leaves the field.
             let left = QuickCapture.draft(after: sent, current: text)
             text = left.text
             confirmation = String(localized: "Added to \(QuickTaskFormat.noteName(path))")
-            guard key.closesWindow, left.close else {
-                try? await Task.sleep(for: .seconds(2))
+            let closes = key.closesWindow && left.close
+            // A newer add replaces the timer, so it can neither clear its confirmation nor close the window.
+            confirmationTimer?.cancel()
+            confirmationTimer = Task {
+                // A moment to read where the task went (then the window closes unless something is typed).
+                try? await Task.sleep(for: closes ? .milliseconds(700) : .seconds(2))
+                guard !Task.isCancelled else { return }
                 confirmation = nil
-                return
+                if closes, text.isEmpty { close() }
             }
-            // A moment to read where the task went, unless something is typed meanwhile.
-            try? await Task.sleep(for: .milliseconds(700))
-            if text.isEmpty { close() }
         case .failure(.empty): break  // Nothing typed: nothing written, the field stays.
         case .failure(.locked):
             failure = String(localized: "The note is protected, so nothing is written to it from here.")
