@@ -30,6 +30,8 @@ public final class CaptureDeskModel {
     public var shownPath: String? {
         if case .ready(let note) = state { note.path } else { nil }
     }
+    /// Called when a note was loaded and the cursor placed: the window takes the keyboard for the editor then.
+    @ObservationIgnored public var onNoteShown: (@MainActor () -> Void)?
     @ObservationIgnored private var session: VaultSession?
     /// Notes whose last write failed when the desk closed, by vault and path: the same path in another vault is
     /// another note. They stay until they are written.
@@ -81,9 +83,9 @@ public final class CaptureDeskModel {
             watchDisk(of: note, in: session)
             // The cursor goes to the end of the text (after a final line break: on the empty line), and the editor
             // gets the keyboard.
-            let lines = note.text.split(separator: "\n", omittingEmptySubsequences: false)
-            let last = max(lines.count - 1, 0)
-            note.editor.place(line: last, word: nil, source: (line: last, column: lines.last?.utf16.count ?? 0))
+            let end = CaptureDesk.endOfText(note.text)
+            note.editor.place(line: end.line, word: nil, source: end)
+            onNoteShown?()
         } catch QuickCaptureError.locked {
             if generation == mine { state = .locked }
         } catch QuickCaptureError.failed(let message) {

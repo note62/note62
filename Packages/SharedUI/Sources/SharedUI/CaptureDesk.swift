@@ -41,6 +41,13 @@ public enum CaptureDesk {
         public var characters: Int
     }
 
+    /// The place of the cursor at the very end of `text`: the 0-based line and the column (in UTF-16 units) on it.
+    /// After a final line break it is the empty line below, so typing continues there.
+    public static func endOfText(_ text: String) -> (line: Int, column: Int) {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        return (max(lines.count - 1, 0), lines.last?.utf16.count ?? 0)
+    }
+
     /// Lines (a text without a line break is one line, an empty text none; a final line break starts no new line),
     /// words (parts separated by white space) and characters of `text`.
     public static func stats(of text: String) -> Stats {
