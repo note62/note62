@@ -104,10 +104,19 @@ struct SettingsView: View {
         }
     }
 
-    /// The top of the pane, as high as the first bar of the main window: it only drags the window. Text drawn in it
-    /// ends up under the title bar of the window and is blurred, so the note about the vault is a row of its own.
+    /// The top of the pane, as high as the first bar of the main window: it drags the window and shows its title
+    /// (the window title is hidden by `WindowChrome`). The note about the vault was blurred here, so it is a row of its own.
     private var topBar: some View {
-        WindowDragArea().frame(height: WindowChrome.barHeight)
+        ZStack {
+            WindowDragArea()
+            Text("Settings")
+                .font(chrome.font(13, .semibold))
+                .foregroundStyle(chrome.muted)
+                .lineLimit(1)
+                .allowsHitTesting(false)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .frame(height: WindowChrome.barHeight)
     }
 
     /// The panes that belong to a vault say which one it is: a quiet first row above the form, on the background of
