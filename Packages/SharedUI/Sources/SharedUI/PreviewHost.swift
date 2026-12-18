@@ -128,7 +128,11 @@ public final class PreviewHost: PreviewControllerDelegate {
     /// Switches the isolation for the next ``show(text:path:)``. `folder` is the folder of the file the preview shows:
     /// relative images of the text are read from it (read only, nothing above it, as the vault is served), nothing else.
     public func isolate(_ on: Bool, readingFrom folder: URL? = nil) {
-        if on, isIsolated { controller.vaultRoot = folder }
+        if on, isIsolated, controller.vaultRoot != folder {
+            controller.vaultRoot = folder
+            // The page keeps an image whose URL is the same: the new folder must be asked again.
+            controller.discardRenderedResources()
+        }
         guard on != isIsolated else { return }
         isIsolated = on
         if on {
@@ -139,6 +143,7 @@ public final class PreviewHost: PreviewControllerDelegate {
             diagramLinks = [:]
             viewBlockSources = [:]
             controller.vaultRoot = folder
+            controller.discardRenderedResources()
             // A file of the vault with the same relative path must never be decrypted into the page of the card.
             controller.protectedResourceLoader = nil
             var environment = controller.environment
@@ -150,6 +155,7 @@ public final class PreviewHost: PreviewControllerDelegate {
             controller.environment = environment
         } else {
             controller.vaultRoot = session?.vault.rootURL
+            controller.discardRenderedResources()
             if session != nil { installProtectedLoader() }
         }
     }
