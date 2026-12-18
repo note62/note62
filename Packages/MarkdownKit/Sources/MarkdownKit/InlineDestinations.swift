@@ -17,6 +17,11 @@ public struct InlineDestination: Sendable, Hashable {
     /// line is left to the model, which has it when it is one; the superset of this list (see
     /// `inlineDestinations`) is not: `[a] b](c.png)` is listed and is no link.
     public var spansLines = false
+    /// UTF-16 offset of the `[` that the `]` before the destination closes, nil when none was found (see `spansLines`).
+    public var labelStart: Int?
+    /// UTF-16 offset where the link ends: its `)`, or the end of a definition (the title is between the destination
+    /// and this).
+    public var linkEnd = 0
 }
 
 extension MarkdownDocument {
@@ -80,7 +85,11 @@ extension MarkdownDocument {
             }
             if let found {
                 var destination = InlineDestination(target: found.target, range: found.range, isImage: isImage)
-                if let opener = closed { destination.spansLines = breaks[min(found.end, units.count)] > breaks[opener] }
+                destination.linkEnd = found.end
+                if let opener = closed {
+                    destination.labelStart = opener
+                    destination.spansLines = breaks[min(found.end, units.count)] > breaks[opener]
+                }
                 result.append(destination)
             }
         }

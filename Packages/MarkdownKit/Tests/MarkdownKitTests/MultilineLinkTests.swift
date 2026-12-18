@@ -42,6 +42,13 @@ import Testing
         #expect(spanning("[a]: c.png\n[b]: d.png").isEmpty)
     }
 
+    @Test func theLabelStartAndTheEndOfALinkAreReported() {
+        let text = "x [a\nb](c.png \"t\") y"
+        let found = MarkdownDocument(text).inlineDestinations.first
+        #expect(found?.labelStart == 2)
+        #expect(found.map { (text as NSString).substring(with: NSRange(location: $0.linkEnd, length: 1)) } == ")")
+    }
+
     @Test func aDefinitionIsReadWhereverItBreaks() {
         #expect(targets("[a\nb]: attachments/photo.png") == ["attachments/photo.png"])
         #expect(targets("[p]:\n<attachments/a b.png>\n\"t\"") == ["attachments/a b.png"])

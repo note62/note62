@@ -69,6 +69,13 @@ import VaultKit
         #expect(references.map(\.suffix) == ["#page=3"])
     }
 
+    @Test func anOpenerInCodeAndALinkInsideATitleAreNoLinks() {
+        #expect(paths("`[` x\ntext](pic.png)").isEmpty)
+        #expect(paths("[label](foo.png\n \"title [example](bar.png)\")") == ["foo.png"])
+        // A link in the label of a link that spans lines is a link.
+        #expect(paths("[![a](x.png)\nb](y.pdf)") == ["x.png", "y.pdf"])
+    }
+
     @Test func anEscapedOrUnmatchedBracketIsNoLink() {
         #expect(paths("\\[example](pic.png)\nnext").isEmpty)
         #expect(paths("[a] b](pic.png)\nnext").isEmpty)

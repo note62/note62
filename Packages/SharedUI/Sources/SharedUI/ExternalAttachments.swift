@@ -52,14 +52,22 @@ enum ExternalAttachments {
                 }
             }
         }
-        // `inlineDestinations` does not know indented code, inline code or math (it is a superset of what is shown).
+        // `inlineDestinations` does not know indented code, inline code or math (it is a superset of what is shown): the
+        // `[` that opens a link and its destination must not lie in any of them.
         let hidden = hiddenRanges(of: document)
+        var titles: [Range<Int>] = []
         for found in document.inlineDestinations where found.spansLines && !known.contains(found.range) {
-            let visible = !isHidden(found.range.lowerBound, in: hidden)
-            if visible, Link.kind(ofTarget: found.target) != .note, !found.target.contains("://") {
+            guard let opener = found.labelStart, !isHidden(opener, in: hidden),
+                !isHidden(found.range.lowerBound, in: hidden)
+            else { continue }
+            titles.append(found.range.upperBound..<max(found.range.upperBound, found.linkEnd))
+            if Link.kind(ofTarget: found.target) != .note, !found.target.contains("://") {
                 candidates.append(Candidate(target: found.target, range: found.range, isWiki: false, suffix: nil))
             }
         }
+        // What the line-based model reads as a link inside the title of a link that spans lines is text.
+        let inTitles = merged(titles)
+        candidates.removeAll { isHidden($0.range.lowerBound, in: inTitles) }
         candidates.sort { $0.range.lowerBound < $1.range.lowerBound }
         var result: [Reference] = []
         var seen = Set<String>()
@@ -122,16 +130,20 @@ enum ExternalAttachments {
             default: continue
             }
         }
-        ranges.sort { $0.lowerBound < $1.lowerBound }
-        var merged: [Range<Int>] = []
-        for range in ranges {
-            if let last = merged.last, range.lowerBound <= last.upperBound {
-                merged[merged.count - 1] = last.lowerBound..<max(last.upperBound, range.upperBound)
+        return merged(ranges)
+    }
+
+    /// `ranges` sorted, with the ones that touch or overlap joined.
+    private static func merged(_ ranges: [Range<Int>]) -> [Range<Int>] {
+        var result: [Range<Int>] = []
+        for range in ranges.sorted(by: { $0.lowerBound < $1.lowerBound }) {
+            if let last = result.last, range.lowerBound <= last.upperBound {
+                result[result.count - 1] = last.lowerBound..<max(last.upperBound, range.upperBound)
             } else {
-                merged.append(range)
+                result.append(range)
             }
         }
-        return merged
+        return result
     }
 
     private static func isHidden(_ offset: Int, in ranges: [Range<Int>]) -> Bool {
