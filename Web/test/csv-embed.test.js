@@ -94,6 +94,42 @@ describe("embedded CSV file", () => {
     expect(root.querySelector(".n62-unreadable")).not.toBeNull(); // `1,5` is read with the point, as without `decimal`
   });
 
+  describe("instructions in the file", () => {
+    const fileComment = "<!-- table decimal: ,\n-\nnumber(0), sum\nmoney(CZK), sum, sort 1:desc\n-->\n";
+    const withFile = { ...env, notes: { [KEY]: fileComment + table } };
+
+    it("takes them from the file when the note has no comment", () => {
+      const root = dom(render("![[data/sales.csv]]\n", withFile));
+      const first = root.querySelectorAll("tbody tr")[0].children;
+      expect(first[2].getAttribute("data-n62-value")).toBe("1234.5");
+      expect(root.querySelector("tfoot")).not.toBeNull();
+    });
+
+    it("the comment of the note replaces the column lines of the file whole, `decimal` comes from the file", () => {
+      const note = "<!-- table\n-\n-\nmoney(CZK), sort 1:asc\n-->\n";
+      const root = dom(render(`${note}![[data/sales.csv]]\n`, withFile));
+      const rows = root.querySelectorAll("tbody tr");
+      // sorted ascending by the note, the number column has no type (the file's `number(0)` is gone), no summary
+      expect(rows[0].children[2].getAttribute("data-n62-value")).toBe("10");
+      expect(rows[0].children[1].getAttribute("data-n62-type")).toBeNull();
+      expect(root.querySelector("tfoot")).toBeNull();
+    });
+
+    it("`decimal` of the note wins, and the file's is used when the note has none", () => {
+      const point = "| a | b |\n| --- | --- |\n| x | 1,5 |\n";
+      const noComma = { ...env, notes: { [KEY]: "<!-- table\n-\nnumber\n-->\n" + point } };
+      const cell = (html) => dom(html).querySelector("tbody tr").children[1];
+      expect(cell(render("<!-- table\n-\nnumber\n-->\n![[data/sales.csv]]\n", noComma)).getAttribute("data-n62-type")).toBeNull();
+      const fileComma = { ...env, notes: { [KEY]: "<!-- table decimal: ,\n-\nnumber\n-->\n" + point } };
+      expect(cell(render("<!-- table\n-\nnumber\n-->\n![[data/sales.csv]]\n", fileComma)).getAttribute("data-n62-value")).toBe("1.5");
+    });
+
+    it("reads the instructions of a CSV file shown as a tab (the note path is the file)", () => {
+      const root = dom(render(fileComment + table, { notePath: "data/sales.csv", links: {}, notes: {}, noteLinks: {} }));
+      expect(root.querySelectorAll("tbody tr")[0].children[2].getAttribute("data-n62-value")).toBe("1234.5");
+    });
+  });
+
   it("the comma is the decimal separator, the point and a thousands separator are not accepted", () => {
     const money = { type: "money", currency: "CZK" };
     expect(readValue(money, "1234,5", true)).toEqual({ value: "1234.5" });

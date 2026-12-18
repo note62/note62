@@ -74,4 +74,48 @@ import Testing
         #expect(CSVFile.previewMarkdown(for: "").isEmpty)
         #expect(CSVFile.previewMarkdown(for: "only,header\n") == "| only | header |\n| --- | --- |\n")
     }
+
+    @Test func instructionsStartOnlyWhenTheFirstLineIsTable() {
+        let text =
+            "# table decimal: ,\n# -\n#date\n# money(CZK), sum, sort 1:desc\nName;Date;Price\nScrew;2026-12-01;1234,5\n"
+        let found = CSVFile.instructions(of: text)
+        #expect(found?.decimalComma == true)
+        #expect(found?.lines == ["-", "date", "money(CZK), sum, sort 1:desc"])
+        #expect(found?.lineCount == 4)
+        #expect(found?.rest == "Name;Date;Price\nScrew;2026-12-01;1234,5\n")
+        #expect(CSVFile.instructions(of: "# table\nA,B\n")?.decimalComma == false)
+        #expect(CSVFile.instructions(of: "# Table\n# -\nA,B\n")?.lines == ["-"])
+        #expect(CSVFile.instructions(of: "#,Name\n1,a\n") == nil)
+        #expect(CSVFile.instructions(of: "# tables\nA,B\n") == nil)
+        #expect(CSVFile.instructions(of: "A,B\n# table\n") == nil)
+        #expect(CSVFile.instructions(of: "\u{FEFF}# table\n# -\nA,B\n")?.lineCount == 2)
+    }
+
+    @Test func instructionLinesAreNotRecordsAndKeepTheLineNumbers() {
+        let text = "# table\n# date\nName;Date\n#x;2026-01-01\n"
+        #expect(CSVFile.parse(text) == [["Name", "Date"], ["#x", "2026-01-01"]])
+        #expect(CSVFile.recordLines(of: text) == [2, 3])
+        // The delimiter comes from the header, not from an instruction line.
+        #expect(CSVFile.parse("# table\n# money(CZK), sum\nA;B\n1;2\n") == [["A", "B"], ["1", "2"]])
+        // A data row that starts with # is no instruction when the file does not start with `# table`.
+        #expect(CSVFile.parse("#,Name\n#1,a\n") == [["#", "Name"], ["#1", "a"]])
+    }
+
+    @Test func thePreviewHasTheInstructionsAsTheCommentOfANote() {
+        let markdown = CSVFile.previewMarkdown(for: "# table decimal: ,\n# -\n# money(CZK), sum\nName;Price\nA;1,5\n")
+        #expect(
+            markdown
+                == "<!-- table decimal: ,\n-\nmoney(CZK), sum\n-->\n| Name | Price |\n| --- | --- |\n| A | 1\\,5 |\n")
+        #expect(CSVFile.previewMarkdown(for: "# table\nA,B\n").hasPrefix("<!-- table\n\n-->\n| A | B |"))
+        // A line cannot close the comment early.
+        #expect(!CSVFile.previewMarkdown(for: "# table\n# a --> b\nA\n").contains("a -->"))
+        #expect(CSVFile.previewMarkdown(for: "# table\n# date\n").isEmpty)
+    }
+
+    @Test func aPreviewLineMapsBackPastTheInstructions() {
+        let text = "# table\n# date\nName,Note\na,b\nc,d\n"
+        let prefix = 3  // comment: header, one line, `-->`
+        let mapped = (0...3).map { CSVFile.sourceLine(ofPreviewLine: prefix + $0, in: text) }
+        #expect(mapped == [2, 2, 3, 4])
+    }
 }

@@ -26,6 +26,20 @@ function directiveAbove(t, i) {
   return /^<!--\s+table(\s|$)/i.test(text) && text.endsWith("-->") ? text : null;
 }
 
+/**
+ * The instructions of a CSV file are the comment at the start of its text (`<!-- table … -->`). The comment of the
+ * note above the embed replaces its column lines whole; `decimal: ,` is the one of the note, and the one of the file
+ * when the note has none (docs/22 "Pokyny v souboru CSV").
+ */
+function mergeDirectives(directive, text) {
+  const m = /^(<!-- table[^\n]*)\n[\s\S]*?\n-->\n/.exec(text);
+  if (!m) return `${directive}\n${text}`;
+  const comma = (line) => /^<!--\s+table(?:\s.*)?\sdecimal:\s*,(?:\s|$)/i.test(`${line} `);
+  const lines = directive.split("\n");
+  if (!comma(lines[0]) && comma(m[1])) lines[0] = `${lines[0].trimEnd()} decimal: ,`;
+  return `${lines.join("\n")}\n${text.slice(m[0].length)}`;
+}
+
 /** An embedded CSV file is a table: a block, and it takes the directives of the comment above it. */
 function csvBlock(t, i, kid) {
   const directive = directiveAbove(t, i);
@@ -160,7 +174,7 @@ export default function wikilinksPlugin(md, options = {}) {
     }
     // an embedded CSV file: the comment above the embed holds the directives of its table (docs/22)
     const csv = path.endsWith(CSV_EMBED_SUFFIX);
-    if (csv && directive) text = `${directive}\n${text}`;
+    if (csv && directive) text = mergeDirectives(directive, text);
     // ids inside this embed are unique in the whole document: embed-<n>-…
     const seq = env.embedSeq || (env.embedSeq = { n: 0 });
     const anchorPrefix = `embed-${++seq.n}-`;

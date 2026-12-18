@@ -65,13 +65,67 @@ public enum CSVFile {
     /// The 0-based line of the file on which each record of ``parse(_:)`` starts (a value in quotes may span lines).
     public static func recordLines(of text: String) -> [Int] { scan(text).lines }
 
-    private static func scan(_ text: String) -> (records: [[String]], lines: [Int]) {
+    /// The instructions at the start of a file (docs/22 "Pokyny v souboru CSV"): present only when the first line is
+    /// `# table` (optionally with `decimal: ,`). Every line that starts with `#` up to the first one that does not
+    /// is an instruction line (without the `# `); that one is the header.
+    public struct Instructions: Equatable {
+        /// Whether the first line declares `decimal: ,`.
+        public var decimalComma: Bool
+        /// The column lines, as in the comment of a note (`-` skips a column).
+        public var lines: [String]
+        /// The number of lines of the file that the instructions take.
+        public var lineCount: Int
+        /// The file after the instructions.
+        public var rest: String
+
+        /// The lines the instructions take in the preview text: the comment of a note above the table.
+        public var previewLineCount: Int { 2 + max(1, lines.count) }
+
+        /// The comment of a note that holds the instructions (`<!-- table … -->`, a line for every instruction).
+        public var comment: String {
+            let header = "<!-- table" + (decimalComma ? " decimal: ," : "")
+            let body = lines.isEmpty ? [""] : lines.map { $0.replacingOccurrences(of: "-->", with: "-- >") }
+            return ([header] + body + ["-->"]).joined(separator: "\n") + "\n"
+        }
+    }
+
+    /// The instructions of `text`, `nil` when the file has none (its first line is not `# table`).
+    public static func instructions(of text: String) -> Instructions? {
         let source = text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
+        var lines: [String] = []
+        var first: String?
+        var index = source.startIndex
+        var count = 0
+        while index < source.endIndex {
+            var end = index
+            while end < source.endIndex, !source[end].isNewline { end = source.index(after: end) }
+            let line = source[index..<end]
+            guard line.hasPrefix("#") else { break }
+            let content = String(line.dropFirst().drop { $0 == " " }).trimmingCharacters(in: .whitespaces)
+            if first == nil {
+                let lower = content.lowercased()
+                guard lower == "table" || lower.hasPrefix("table ") || lower.hasPrefix("table\t") else { return nil }
+                first = content
+            } else {
+                lines.append(content)
+            }
+            count += 1
+            index = end < source.endIndex ? source.index(after: end) : end
+        }
+        guard let first else { return nil }
+        let comma = (first + " ").range(of: #"\sdecimal:\s*,(\s|$)"#, options: .regularExpression) != nil
+        return Instructions(decimalComma: comma, lines: lines, lineCount: count, rest: String(source[index...]))
+    }
+
+    private static func scan(_ text: String) -> (records: [[String]], lines: [Int]) {
+        let found = instructions(of: text)
+        let source = found?.rest ?? (text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text)
+        let offset = found?.lineCount ?? 0
         let separator = delimiter(of: source).unicodeScalars.first
         var records: [[String]] = []
         var lines: [Int] = []
-        var line = 0
-        var recordLine = 0
+        var line = offset
+        var recordLine = offset
         var record: [String] = []
         var value = ""
         var inQuotes = false
@@ -144,11 +198,12 @@ public enum CSVFile {
     public static func sourceLine(ofPreviewLine previewLine: Int, in text: String) -> Int {
         let lines = recordLines(of: text)
         guard !lines.isEmpty else { return previewLine }
+        let previewLine = previewLine - (instructions(of: text)?.previewLineCount ?? 0)
         let record = previewLine <= 1 ? 0 : previewLine - 1
         return lines[min(max(record, 0), lines.count - 1)]
     }
 
-    /// The text that makes the preview draw `source` as one table: a Markdown table with the first record as its
+    /// The text that makes the preview draw `source` as one table: a Markdown table (under the comment with the instructions of the file, if it has any) with the first record as its
     /// header, the same table that a note holds, so the same renderer is used. The values are text, never Markdown:
     /// every ASCII punctuation character is escaped and a line break inside a value becomes `<br>`. Empty for a file
     /// without a record.
@@ -156,7 +211,7 @@ public enum CSVFile {
         let records = parse(source)
         guard let header = records.first, !header.isEmpty else { return "" }
         func line(_ values: [String]) -> String { "| " + values.map(cell).joined(separator: " | ") + " |\n" }
-        var markdown = line(header)
+        var markdown = (instructions(of: source)?.comment ?? "") + line(header)
         markdown += "|" + String(repeating: " --- |", count: header.count) + "\n"
         for row in records.dropFirst() { markdown += line(row) }
         return markdown
