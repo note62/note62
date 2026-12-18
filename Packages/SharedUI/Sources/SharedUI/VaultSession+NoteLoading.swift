@@ -48,7 +48,7 @@ extension VaultSession {
             openNote = opened
             // Attachments of a locked note would have to be encrypted too (docs/16): not yet.
             // A diagram source is plain text: no attachments, links, tags or templates (docs/03).
-            if !DiagramFile.isDiagram(path) {
+            if !DiagramFile.isDiagram(path), !CSVFile.isCSV(path) {
                 if !isLockedPath(path) { connectAttachments(of: opened) }
                 connectLinks(of: opened)
             }

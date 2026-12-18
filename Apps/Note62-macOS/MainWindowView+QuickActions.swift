@@ -54,7 +54,7 @@ extension MainWindowView {
     var insertBadgeCommand: PaletteCommand {
         PaletteCommand(
             id: "insertBadge", title: String(localized: "Insert Badge"),
-            isEnabled: session.openNote != nil && session.openDiagram == nil && viewMode != .preview
+            isEnabled: session.openNote?.isPlainText == false && viewMode != .preview
         ) {
             // the palette closes first: the list of colors needs the editor to be the first responder
             Task {
@@ -69,7 +69,7 @@ extension MainWindowView {
     var alignTableCommand: PaletteCommand {
         PaletteCommand(
             id: "alignTable", title: String(localized: "Align Table"),
-            isEnabled: session.openNote != nil && session.openDiagram == nil && viewMode != .preview
+            isEnabled: session.openNote?.isPlainText == false && viewMode != .preview
         ) {
             // the palette closes first: the edit has to land in the editor that has the caret
             Task {

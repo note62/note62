@@ -155,6 +155,8 @@ Soubory `.csv` se chovají jako soubory diagramů ([05](05-prilohy.md#soubory-di
 
 Zamčená složka: CSV zůstane nešifrované jako každá příloha. iOS: jako soubory diagramů později.
 
+**Stav:** hotové na Macu (část 5). Náhled dostane soubor jako tabulku v Markdownu (`VaultKit.CSVFile`: parser RFC 4180, oddělovač z prvního řádku, doplnění a ořez řádků podle záhlaví; hodnoty jsou text, interpunkce se escapuje a zalomení řádku v hodnotě je `<br>`), takže ji kreslí stejný kód jako tabulku v poznámce a platí stejný limit řádků a sloupců. Pokyny `# table` v souboru a nápověda v editoru patří do částí 7 a 8, do té doby jsou všechny sloupce text.
+
 ## Editor
 
 - **Nápověda sloupce:** na konci každého řádku pokynů je šedě a needitovatelně název sloupce ze záhlaví (`money(CZK), sum, sort 1:desc   ← Cena`); do souboru se nezapíše. U vloženého CSV se záhlaví čte ze souboru.
