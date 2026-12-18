@@ -6,7 +6,7 @@ import SwiftUI
 import TasksKit
 import VaultKit
 
-/// The Attachments tab (docs/09): the files the note links to or embeds, and its Mermaid diagrams, grouped by kind.
+/// The Attachments tab (docs/09): the files the note links to or embeds, and its diagrams and formulas, grouped by kind.
 /// A row is only an icon and a name; the picture of an image or the first page of a PDF is in a floating window that
 /// comes up when the mouse rests on the row.
 struct AttachmentsPanel: View {
@@ -63,6 +63,7 @@ extension AttachmentGroup {
         case .image: "Images"
         case .pdf: "PDF"
         case .diagram: "Diagrams"
+        case .formula: "Formulas"
         case .other: "Other files"
         }
     }
@@ -72,6 +73,7 @@ extension AttachmentGroup {
         case .image: .photo
         case .pdf: .file
         case .diagram: .diagram
+        case .formula: .math
         case .other: .file
         }
     }
@@ -88,10 +90,17 @@ private struct AttachmentRow: View {
 
     private var title: String {
         guard let number = item.blockNumber else { return item.name }
+        if item.isFormulaBlock { return String(localized: "Formula \(number)") }
         return String(localized: "Diagram \(number)")
     }
 
+    private var goToTitle: LocalizedStringKey {
+        item.isFormulaBlock
+            ? "Go to Formula in Note" : item.isDiagramBlock ? "Go to Diagram in Note" : "Go to Link in Note"
+    }
+
     private var detail: String? {
+        if item.isFormulaBlock { return item.name.isEmpty ? nil : item.name }
         guard item.isDiagramBlock, let kind = item.blockKindName else { return nil }
         return item.name.isEmpty ? kind : "\(kind) · \(item.name)"
     }
@@ -106,7 +115,7 @@ private struct AttachmentRow: View {
 
     var body: some View {
         Button {
-            if optionIsDown || item.isDiagramBlock { reveal(item.line) } else { session.open(item) }
+            if optionIsDown || item.isBlock { reveal(item.line) } else { session.open(item) }
         } label: {
             PanelLinkRow(
                 icon: item.group.icon, title: title, detail: detail, count: item.count, isBroken: item.isMissing)
@@ -120,13 +129,13 @@ private struct AttachmentRow: View {
             Text(verbatim: item.isMissing ? String(localized: "\(title), the file does not exist") : title)
         )
         .contextMenu {
-            if !item.isDiagramBlock && !item.isMissing {
+            if !item.isBlock && !item.isMissing {
                 Button("Open") { session.open(item) }
                 if let path = item.path {
                     Button("Show in Finder") { AttachmentOpener.showInFinder(path, in: session) }
                 }
             }
-            Button(item.isDiagramBlock ? "Go to Diagram in Note" : "Go to Link in Note") { reveal(item.line) }
+            Button(goToTitle) { reveal(item.line) }
         }
         .onHover(perform: hover)
         .onDisappear {

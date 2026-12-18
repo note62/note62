@@ -155,6 +155,35 @@ import VaultKit
         #expect(blocks.compactMap(\.blockKindName) == ["Graphviz", "Markmap"])
     }
 
+    @Test func displayFormulasAreListedInTheirOwnSection() async throws {
+        let folder = try TempFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        let text = [
+            "Inline $a+b$ is not listed.", "", "$$", "", "  E = mc^2", "$$", "", "$$x^2$$", "",
+            "```mermaid", "flowchart TD", "```", "", "```math", "y", "```", "",
+            "```swift", "$$", "z", "$$", "```", "", "    $$", "    w", "    $$", "", "%% $$", "c", "$$ %%", "",
+        ].joined(separator: "\n")
+        let result = await references(text, in: session)
+        let formulas = result.attachments(in: .formula)
+        #expect(formulas.map(\.blockNumber) == [1, 2])
+        #expect(formulas.map(\.name) == ["E = mc^2", "x^2"])
+        #expect(formulas.map(\.line) == [2, 7])
+        #expect(formulas.allSatisfy { $0.isFormulaBlock && !$0.isDiagramBlock && $0.isBlock })
+        // diagrams stay diagrams only
+        #expect(result.attachments(in: .diagram).map(\.name) == ["flowchart TD"])
+    }
+
+    @Test func unclosedFormulaAndNoFormulasAreHandled() async throws {
+        let folder = try TempFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        let none = await references("Text with $x$ and nothing else", in: session)
+        #expect(none.attachments(in: .formula).isEmpty)
+        let open = await references("$$\nx^2\n$$\n\n$$\ny", in: session).attachments(in: .formula)
+        #expect(open.map(\.name) == ["x^2"])
+    }
+
     @Test func unsavedTextIsWhatCounts() async throws {
         let folder = try TempFolder()
         let session = try await session(folder)
