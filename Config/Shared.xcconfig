@@ -3,6 +3,9 @@
 // Sparkle EdDSA public key of the direct version (not secret; the private key stays in the login Keychain).
 // Empty = the direct version has no update check. Set the real value in Config/Local.xcconfig (docs/11).
 SPARKLE_PUBLIC_ED_KEY =
+// App Group shared by the app and the Share extension (docs/10, docs/11). Empty = no mailbox: shared links are not
+// taken. Set it in Config/Local.xcconfig; the team prefix comes from your signing, never from the repository.
+NOTE62_APP_GROUP =
 
 // The include is optional: without the file (e.g. in CI) the project builds unsigned.
 #include? "Local.xcconfig"

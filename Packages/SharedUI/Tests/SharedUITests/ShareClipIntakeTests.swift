@@ -1,0 +1,184 @@
+import Foundation
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+@MainActor private final class FakeWriter: WebClipWriter {
+    var written: [ShareClip] = []
+    var failing = false
+
+    func captureWebClip(_ clip: ShareClip, id: String) async throws -> String {
+        if failing { throw QuickCaptureError.failed(message: "disk") }
+        written.append(clip)
+        return "WebClips/\(written.count).md"
+    }
+}
+
+private final class Switch: @unchecked Sendable {
+    var on: Bool
+    init(_ on: Bool) { self.on = on }
+}
+
+@MainActor @Suite struct ShareClipIntakeTests {
+    private let clip = ShareClip(
+        url: "https://example.com/a", title: "A", captured: Date(timeIntervalSince1970: 1_797_586_200))
+
+    private func mailbox() -> ShareClipMailbox {
+        ShareClipMailbox(
+            directory: FileManager.default.temporaryDirectory.appending(path: "n62-intake-" + UUID().uuidString))
+    }
+
+    @Test func writtenRecordIsDeleted() async throws {
+        let box = mailbox()
+        _ = try box.submit(clip)
+        let writer = FakeWriter()
+        let result = await ShareClipIntake(mailbox: box, writer: { writer }).drain()
+        #expect(result == .init(written: ["WebClips/1.md"], rejected: 0, kept: 0))
+        #expect(writer.written == [clip])
+        #expect(box.pending().isEmpty)
+    }
+
+    @Test func brokenRecordIsSetAsideAndTheRestGoesOn() async throws {
+        let box = mailbox()
+        try FileManager.default.createDirectory(at: box.directory, withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: box.directory.appending(path: "a.json"))
+        _ = try box.submit(clip)
+        let writer = FakeWriter()
+        let result = await ShareClipIntake(mailbox: box, writer: { writer }).drain()
+        #expect(result.written.count == 1)
+        #expect(result.rejected == 1)
+        #expect(box.pending().isEmpty)
+        let rejected = box.directory.appending(path: "rejected")
+        #expect(FileManager.default.fileExists(atPath: rejected.appending(path: "a.json").path))
+        #expect(FileManager.default.fileExists(atPath: rejected.appending(path: "a.json.error.txt").path))
+    }
+
+    @Test func recordThatIsNoWebLinkIsSetAside() async throws {
+        let box = mailbox()
+        _ = try box.submit(ShareClip(url: "file:///etc/hosts", captured: .now))
+        let writer = FakeWriter()
+        let result = await ShareClipIntake(mailbox: box, writer: { writer }).drain()
+        #expect(result == .init(written: [], rejected: 1, kept: 0))
+        #expect(writer.written.isEmpty)
+    }
+
+    @Test func failedWriteKeepsTheRecordForTheNextRun() async throws {
+        let box = mailbox()
+        _ = try box.submit(clip)
+        let writer = FakeWriter()
+        writer.failing = true
+        let intake = ShareClipIntake(mailbox: box, writer: { writer })
+        #expect(await intake.drain() == .init(written: [], rejected: 0, kept: 1))
+        #expect(box.pending().count == 1)
+        writer.failing = false
+        #expect(await intake.drain().written.count == 1)
+        #expect(box.pending().isEmpty)
+    }
+
+    @Test func failedDeletionDoesNotMakeTheNoteTwice() async throws {
+        let box = mailbox()
+        _ = try box.submit(clip)
+        let writer = FakeWriter()
+        struct Stuck: Error {}
+        let failing = Switch(true)
+        let intake = ShareClipIntake(
+            mailbox: box, writer: { writer },
+            remove: { entry in
+                if failing.on { throw Stuck() }
+                try box.remove(entry)
+            })
+        #expect(await intake.drain() == .init(written: ["WebClips/1.md"], rejected: 0, kept: 1))
+        #expect(box.pending().count == 1)
+        failing.on = false
+        let second = await intake.drain()
+        #expect(second.written.isEmpty)
+        #expect(second.kept == 0)
+        #expect(writer.written.count == 1)
+        #expect(box.pending().isEmpty)
+    }
+
+    @Test func withoutAVaultTheRecordsWait() async throws {
+        let box = mailbox()
+        _ = try box.submit(clip)
+        let result = await ShareClipIntake(mailbox: box, writer: { nil }).drain()
+        #expect(result == .init(written: [], rejected: 0, kept: 1))
+        #expect(box.pending().count == 1)
+    }
+
+    @Test func startTakesWhatIsThereAndWhatComesLater() async throws {
+        let box = mailbox()
+        _ = try box.submit(clip)
+        let writer = FakeWriter()
+        let intake = ShareClipIntake(mailbox: box, writer: { writer })
+        intake.start()
+        defer { intake.stop() }
+        for _ in 0..<100 where writer.written.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(writer.written.count == 1)
+        _ = try box.submit(clip)
+        for _ in 0..<100 where writer.written.count < 2 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(writer.written.count == 2)
+    }
+}
+
+@MainActor @Suite struct WebClipSessionTests {
+    private let clip = ShareClip(
+        url: "https://example.com/a", title: "Fancy page", tags: ["web"], selection: "quoted",
+        captured: Date(timeIntervalSince1970: 1_797_586_200))
+
+    @Test func noteGoesToWebClipsInTheFolderWithTheRoleAndNothingIsOverwritten() async throws {
+        let folder = try TempFolder()
+        try folder.write("Zdroje/a.md")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        try session.vault.setFolderRole(.resources, to: "Zdroje")
+        let first = try await session.captureWebClip(clip, id: "id1")
+        let second = try await session.captureWebClip(clip, id: "id2")
+        #expect(first == "Zdroje/WebClips/Fancy page.md")
+        #expect(second == "Zdroje/WebClips/Fancy page 2.md")
+        let text = try String(contentsOf: folder.url.appendingPathComponent(first), encoding: .utf8)
+        #expect(text.hasPrefix("---\nshare_id: \"id1\"\nsource_url: \"https://example.com/a\"\n"))
+        #expect(text.hasSuffix("[Fancy page](https://example.com/a)\n\n> quoted\n"))
+        #expect(session.openNotePath == nil)
+    }
+
+    @Test func interruptedImportIsRecognizedByTheNoteItMade() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let first = try await session.captureWebClip(clip, id: "same")
+        // The app ended before the record was marked: the next run gets the same record again.
+        let again = try await session.captureWebClip(clip, id: "same")
+        #expect(again == first)
+        #expect(try await session.captureWebClip(clip, id: "other") == "Resources/WebClips/Fancy page 2.md")
+        let text = try String(contentsOf: folder.url.appendingPathComponent(first), encoding: .utf8)
+        #expect(text.contains("\nshare_id: \"same\"\n"))
+    }
+
+    @Test func interruptedImportOfALongAddressIsRecognizedToo() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let long = ShareClip(
+            url: "https://example.com/?q=" + String(repeating: "a", count: 3000), title: "Long", captured: clip.captured
+        )
+        let first = try await session.captureWebClip(long, id: "long")
+        #expect(try await session.captureWebClip(long, id: "long") == first)
+    }
+
+    @Test func withoutTheRoleItIsResourcesWebClips() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        #expect(try await session.captureWebClip(clip, id: "id1") == "Resources/WebClips/Fancy page.md")
+    }
+
+    @Test func recordWithoutAWebLinkWritesNothing() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        await #expect(throws: QuickCaptureError.empty) {
+            try await session.captureWebClip(ShareClip(url: "nope", captured: .now), id: "x")
+        }
+    }
+}

@@ -2,6 +2,10 @@
 // Never commit the real Team ID: the repository is public.
 DEVELOPMENT_TEAM = XXXXXXXXXX
 
+// App Group of the direct version for sharing links into Note62 (docs/10, docs/11): your Team ID, a dot and the name
+// of the group, the same as in the entitlements of the app and of the Share extension. Empty = sharing is off.
+// NOTE62_APP_GROUP = XXXXXXXXXX.group.com.note62.app
+
 // Direct version (make release-direct, docs/11-distribuce.md). All of this stays local; none of it is committed.
 // EdDSA public key for Sparkle (the output of `generate_keys -p`). Empty = the direct version does not check for updates.
 // A `//` starts a comment in an xcconfig file: write every `//` inside the key as `/$()/`.
