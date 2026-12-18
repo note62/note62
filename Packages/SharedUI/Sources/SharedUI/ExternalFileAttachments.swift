@@ -27,13 +27,20 @@ enum ExternalFileAttachments {
     static let maximumReferences = 500
 
     private static let markdownLink = try? NSRegularExpression(
-        pattern: #"!?\[[^\]\n]*\]\(\s*(<[^>\n]*>|[^)\s\n]*)"#)
+        pattern: #"!?\[[^\]\n]*\]\(\s*(<[^>\n]*>|(?:\\.|[^()\s\n\\]|\([^()\s\n]*\))*)"#)
     private static let wikiEmbed = try? NSRegularExpression(pattern: #"!\[\[([^\]\|\n#]+)"#)
     private static let scheme = try? NSRegularExpression(pattern: #"^[A-Za-z][A-Za-z0-9+.\-]*:"#)
     private static let fence = try? NSRegularExpression(
         pattern: #"^[ ]{0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n[ ]{0,3}\1[`~]*[ \t]*(?=\n|$)|\z)"#,
         options: [.anchorsMatchLines])
-    private static let codeSpan = try? NSRegularExpression(pattern: #"(`+)[^`\n]+?\1"#)
+    /// A run of backticks closed by a run of the same length (not by a longer or a shorter one), within a paragraph.
+    private static let codeSpan = try? NSRegularExpression(
+        pattern: #"(?<!`)(`+)(?!`)(?:[^\n]|\n(?!\s*\n))+?(?<!`)\1(?!`)"#)
+
+    /// Whether the text may refer to a file at all (a cheap look before the folder of the file is asked for).
+    static func mayReferenceFiles(_ text: String) -> Bool {
+        text.contains("](") || text.contains("![[")
+    }
 
     /// The references of `text` (a note in `folder`) to files below `folder`. `note` is the file of the note itself
     /// (never a reference). Links to the web, to other notes, to a place in the note, to paths outside the folder,
@@ -101,7 +108,13 @@ enum ExternalFileAttachments {
     private static func resolve(
         _ reference: String, folder: URL, own: URL, decode: Bool, fallbackFolder: Bool
     ) -> URL? {
-        let text = decode ? (reference.removingPercentEncoding ?? reference) : reference
+        var text = reference
+        if decode {
+            // `\(` and `\)` are escaped parentheses of the destination, `%20` a space.
+            text = text.replacingOccurrences(
+                of: #"\\([!-/:-@\[-`{-~])"#, with: "$1", options: .regularExpression)
+            text = text.removingPercentEncoding ?? text
+        }
         guard !text.hasPrefix("/"), !text.contains("\\") else { return nil }
         var parts: [String] = []
         for part in text.split(separator: "/", omittingEmptySubsequences: true) {

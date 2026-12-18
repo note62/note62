@@ -77,6 +77,20 @@ import VaultKit
         #expect(found[0].range.location > 30)
     }
 
+    @Test func takesParenthesesInTheNameAndSkipsCodeWithLongerRuns() throws {
+        let folder = try TempFolder()
+        try folder.write("chart(1).png", "x")
+        try folder.write("a.png", "x")
+        let text = "![chart](chart(1).png) ![e](chart\\(1\\).png)\n``example ` ![a](a.png)`` and `x` ![a](a.png)\n"
+        let found = references(text, in: folder)
+        #expect(names(found) == ["chart(1).png", "chart(1).png", "a.png"])
+        #expect((text as NSString).substring(with: found[0].range) == "chart(1).png")
+        let result = ExternalFileAttachments.rewritten(
+            text, references: found, stored: [found[0].file: "attachments/chart-1.png"], note: "N.md")
+        #expect(result.hasPrefix("![chart](attachments/chart-1.png) ![e](attachments/chart-1.png)"))
+        #expect(result.contains("``example ` ![a](a.png)``"))
+    }
+
     @Test func rewritesTheReferencesAndKeepsTheRest() throws {
         let folder = try TempFolder()
         try folder.write("img/pic.png", "x")

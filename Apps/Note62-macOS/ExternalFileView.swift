@@ -1,3 +1,4 @@
+import AppKit
 import EditorKit
 import SharedUI
 import SwiftUI
@@ -39,5 +40,20 @@ struct ExternalFileView: View {
                 .id(card.id)
                 .focusedSceneValue(\.editorFind, NoteWorkspace.searchable(card.note.editor.find, covered: false))
         }
+        .onAppear { card.requestFolderAccess = Self.askForFolder }
+    }
+    /// The sandbox opens the file Finder handed over, not its folder: the user allows the folder, so the images and files
+    /// the note refers to are copied with it. Answers the folder, or `nil` when the user cancels.
+    @MainActor
+    static func askForFolder(_ folder: URL) async -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = folder
+        panel.message = String(
+            localized: "Allow Note62 to read the folder of the note, so the files it refers to are copied with it.")
+        panel.prompt = String(localized: "Allow")
+        return panel.runModal() == .OK ? panel.url : nil
     }
 }

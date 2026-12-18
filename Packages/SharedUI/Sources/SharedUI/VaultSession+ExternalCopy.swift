@@ -28,6 +28,9 @@ extension VaultSession {
         let shownHere = externalFile === card
         let (title, ext) = ExternalFilePlacement.copyName(of: card.url)
         let isNote = ExternalFileTypes.isMarkdown(card.url)
+        // The files next to the note are read while the user allows the folder (the sandbox opens the file only).
+        let access = isNote ? await folderAccess(for: card) : nil
+        defer { withExtendedLifetime(access) {} }
         do {
             let text = isNote ? textWithAttachments(of: card, intoFolder: folder, title: title) : card.text
             let path = try await writeCapturedNote(
@@ -46,6 +49,22 @@ extension VaultSession {
         } catch {
             return .failure(failure)
         }
+    }
+
+    /// Access to the folder of the file of `card`, when the note may refer to files and the folder cannot be read yet:
+    /// the user is asked once (the answer is the folder, or a folder above it). `nil` when nothing is needed or the user
+    /// does not allow it; the copy is then made without the files.
+    private func folderAccess(for card: ExternalFileCard) async -> SecurityScope? {
+        let folder = card.url.deletingLastPathComponent()
+        guard ExternalFileAttachments.mayReferenceFiles(card.text),
+            (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) == nil,
+            let request = card.requestFolderAccess, let granted = await request(folder)
+        else { return nil }
+        let same =
+            granted.resolvingSymlinksInPath().standardizedFileURL
+            == folder.resolvingSymlinksInPath().standardizedFileURL
+        guard same || ExternalFilePlacement.relativePath(of: folder, inFolder: granted) != nil else { return nil }
+        return SecurityScope(url: granted)
     }
 
     /// The text of the note of `card` for a copy in `folder`: the local files it refers to are stored as attachments

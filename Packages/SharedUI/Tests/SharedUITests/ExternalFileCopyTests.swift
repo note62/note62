@@ -141,6 +141,11 @@ import VaultKit
             PreviewSchemeHandler.resolve(
                 url: URL(string: "note62://vault/" + path)!, appRoot: root, vaultRoot: root)
         }
+        // A protected attachment of the vault is never decrypted into the page of the card.
+        #expect(host.controller.protectedResourceLoader == nil)
+        host.isolate(false)
+        #expect(host.controller.protectedResourceLoader != nil)
+        host.isolate(true, readingFrom: folder)
         guard case .file = resolution("pic.png") else {
             Issue.record("the image next to the file must be read")
             return

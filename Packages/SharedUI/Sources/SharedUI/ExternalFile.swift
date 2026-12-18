@@ -130,6 +130,9 @@ public final class ExternalFileCard: Identifiable {
     /// Why the last copy failed (the app shows it once and clears it).
     public var copyFailure: ExternalFileFailure?
     @ObservationIgnored private let scope: SecurityScope
+    /// Asks the user to allow the app to read a folder (the sandbox gives access to the opened file only); answers the
+    /// folder that was allowed. Set by the window of the Mac app; without it files next to a note are not copied.
+    @ObservationIgnored public var requestFolderAccess: (@MainActor (URL) async -> URL?)?
 
     init(url: URL, text: String, data: Data, vault: Vault, scope: SecurityScope) {
         self.data = data

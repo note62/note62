@@ -75,6 +75,10 @@ public final class PreviewHost: PreviewControllerDelegate {
         session.locks.onLocked { [weak self] in self?.reloadProtectedResources() }
         session.locks.onUnlocked { [weak self] in self?.reloadProtectedResources() }
         // Protected attachments (docs/16) are decrypted in memory when the page asks for them.
+        installProtectedLoader()
+    }
+
+    private func installProtectedLoader() {
         controller.protectedResourceLoader = { [weak session] path in
             guard let session else { return .failed }
             return await session.previewResource(forProtectedAttachment: path)
@@ -135,6 +139,8 @@ public final class PreviewHost: PreviewControllerDelegate {
             diagramLinks = [:]
             viewBlockSources = [:]
             controller.vaultRoot = folder
+            // A file of the vault with the same relative path must never be decrypted into the page of the card.
+            controller.protectedResourceLoader = nil
             var environment = controller.environment
             environment.links = [:]
             environment.embeddedNotes = [:]
@@ -144,6 +150,7 @@ public final class PreviewHost: PreviewControllerDelegate {
             controller.environment = environment
         } else {
             controller.vaultRoot = session?.vault.rootURL
+            if session != nil { installProtectedLoader() }
         }
     }
 
