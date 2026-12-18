@@ -38,6 +38,7 @@ public enum AppIcon: String, CaseIterable, Sendable {
     case undo = "undo-2"
     case redo = "redo-2"
     case save = "download"
+    case copy = "copy"
     case moveNote = "file-output"
     case openWindow = "app-window"
     case openExternal = "external-link"

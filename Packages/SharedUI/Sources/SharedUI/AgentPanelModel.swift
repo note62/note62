@@ -96,6 +96,12 @@ public final class AgentPanelModel {
     @ObservationIgnored let isSandboxed: Bool
     @ObservationIgnored let acpMCPServers: @MainActor (ACPAgentCapabilities) -> [ACPMCPServer]
     @ObservationIgnored var acp = ACPState()
+    /// The check for a newer version of the ACP agent (#813). `nil` (the default, so tests never reach the network)
+    /// means no check; the application sets one.
+    @ObservationIgnored public var updateChecker: ACPAgentUpdateChecker?
+    /// The card "Agent update available": a newer version of the local npm agent of the conversation.
+    public internal(set) var agentUpdate: ACPAgentUpdateNotice?
+    @ObservationIgnored var updateTask: Task<Void, Never>?
     /// What the lines of the steps keep between two drawings (see `AgentPanelModel+Steps`).
     @ObservationIgnored var stepCache = StepCache()
     @ObservationIgnored var changesTask: Task<Void, Never>?

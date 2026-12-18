@@ -223,7 +223,7 @@ struct MainWindowView: View {
             session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers,
             historyDirectory: AgentPanelModel.historyDirectory(for: session.vault))
         #endif
-        agent = panel
+        agent = panel.checkingForAgentUpdates()
         Task { await openOnLastUsed(panel, settings: agentSettings) }
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "N62AgentDemoHistory") { panel.seedDemoHistory(czech: AgentDemo.czech) }

@@ -110,6 +110,10 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     private var servers: [JSONValue] = []
     private let modes: JSONValue?
     private let acceptsImages: Bool
+    private let agentVersion: String
+    private var agentInfo: JSONValue {
+        ["name": "scripted-agent", "title": "Scripted Agent", "version": .string(agentVersion)]
+    }
     private let loadableSessions: Set<String>?
     private let replay: [String]
     private let loadDelay: Duration
@@ -126,6 +130,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     ///     load sessions.
     ///   - replay: what the agent replays as answer text before it answers `session/load` (the client drops it).
     ///   - loadDelay: how long `session/load` takes before it answers.
+    ///   - agentVersion: the version in `agentInfo` of `initialize`.
     ///   - acceptsImages: the agent announces `promptCapabilities.image`.
     ///   - notesBeforeSession: `session/update` notifications the agent sends before it answers `session/new`, so
     ///     outside any turn (a message of the agent about itself).
@@ -134,8 +139,9 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     public init(
         _ prompts: [[Step]], modes: JSONValue? = nil, loadableSessions: Set<String>? = nil, replay: [String] = [],
         loadDelay: Duration = .zero, configOptions: [ConfigOption] = [], legacyModels: LegacyModels? = nil,
-        acceptsImages: Bool = false, notesBeforeSession: [JSONValue] = []
+        acceptsImages: Bool = false, notesBeforeSession: [JSONValue] = [], agentVersion: String = "0"
     ) {
+        self.agentVersion = agentVersion
         self.acceptsImages = acceptsImages
         self.notesBeforeSession = notesBeforeSession
         self.configOptions = configOptions
@@ -221,7 +227,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                             "promptCapabilities": ["image": .bool(acceptsImages)],
                             "mcpCapabilities": ["http": true, "sse": false],
                         ],
-                        "agentInfo": ["name": "scripted-agent", "title": "Scripted Agent", "version": "0"],
+                        "agentInfo": agentInfo,
                         "authMethods": [],
                     ])
             }
