@@ -136,6 +136,37 @@ import Testing
         #expect((text as NSString).substring(with: found[0].lines[1].range) == "date")
     }
 
+    @Test func aCommentAndItsTableShareAContainer() {
+        // a quoted comment above a table outside the quote, and the other way round
+        #expect(blocks("> <!-- table\n> date\n> -->\n| A |\n|---|\n").isEmpty)
+        #expect(blocks("<!-- table\ndate\n-->\n> | A |\n> |---|\n").isEmpty)
+        // a different depth of quotes
+        #expect(blocks("> <!-- table\n> date\n> -->\n> > | A |\n> > |---|\n").isEmpty)
+        #expect(blocks("> > <!-- table\n> > date\n> > -->\n> > | A |\n> > |---|\n").count == 1)
+        // the quote ends inside the comment
+        #expect(blocks("> <!-- table\ndate\n> -->\n> | A |\n> |---|\n").isEmpty)
+    }
+
+    @Test func aCalloutIsAQuote() {
+        let text = "> [!note] Tabulka\n> <!-- table\n> date\n> -->\n> | A |\n> |---|\n"
+        #expect(blocks(text).count == 1)
+        #expect(blocks(text)[0].lines.map(\.hint) == [.column("A")])
+        #expect(blocks("> [!note]\n> <!-- table\n> date\n> -->\n\n| A |\n|---|\n").isEmpty)
+    }
+
+    @Test func aListItemHoldsItsOwnTable() {
+        let inside = "- <!-- table\n  date\n  -->\n  | A |\n  |---|\n"
+        #expect(blocks(inside).count == 1)
+        #expect(blocks(inside)[0].lines.map(\.hint) == [.column("A")])
+        let ordered = "1. <!-- table\n   date\n   -->\n   | A |\n   |---|\n"
+        #expect(blocks(ordered).count == 1)
+        // the table is after the item, not in it
+        #expect(blocks("- <!-- table\n  date\n  -->\n| A |\n|---|\n").isEmpty)
+        // a list inside a quote
+        #expect(blocks("> - <!-- table\n>   date\n>   -->\n>   | A |\n>   |---|\n").count == 1)
+        #expect(blocks("> - <!-- table\n>   date\n>   -->\n> | A |\n> |---|\n").isEmpty)
+    }
+
     @Test func aHeadingWithAnUnderlineIsNoTable() {
         let text = "<!-- table\ndate\n-->\nNadpis\n---\n"
         #expect(blocks(text).isEmpty)

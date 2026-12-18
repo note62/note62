@@ -78,42 +78,82 @@ public struct TableDirectiveBlock: Equatable, Sendable {
         return nil
     }
 
-    /// The line at `offset` with its content after the markers of the blockquotes around it (`> > `): a table in a
-    /// quote has its comment and rows there too.
-    private static func parts(in text: NSString, at offset: Int) -> (full: NSRange, content: NSRange) {
-        var parts = text.lineParts(at: offset)
-        var start = parts.content.location
-        let end = NSMaxRange(parts.content)
-        while start < end {
-            var next = start
-            while next < end, text.character(at: next) == 0x20 || text.character(at: next) == 0x09 { next += 1 }
-            guard next < end, text.character(at: next) == 0x3E else { break }
-            start = next + 1
-        }
-        while start > parts.content.location, start < end, text.character(at: start) == 0x20 { start += 1 }
-        if start > parts.content.location { parts.content = NSRange(location: start, length: end - start) }
-        return parts
+    /// A line with the containers around it taken away (docs/22): the markers of the blockquotes (`> > `, a callout
+    /// is a quote too) and the spaces before the content. `depth` counts the quotes, `indent` the spaces that stood
+    /// between the last marker (and its one optional space) and the content.
+    private struct Row {
+        var full: NSRange
+        var content: NSRange
+        var depth: Int
+        var indent: Int
     }
 
-    static func isOpening(_ line: String) -> Bool {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        guard trimmed.hasPrefix("<!--") else { return false }
-        let rest = trimmed.dropFirst(4)
-        guard let first = rest.first, first == " " || first == "\t" else { return false }
-        let word = rest.drop { $0 == " " || $0 == "\t" }
-        guard word.lowercased().hasPrefix("table") else { return false }
-        let after = word.dropFirst(5).first
-        return after == nil || after == " " || after == "\t"
+    private static func parts(in text: NSString, at offset: Int) -> Row {
+        let line = text.lineParts(at: offset)
+        let end = NSMaxRange(line.content)
+        var position = line.content.location
+        var depth = 0
+        var indent = 0
+        while true {
+            var next = position
+            while next < end, text.character(at: next) == 0x20 || text.character(at: next) == 0x09 { next += 1 }
+            if next < end, text.character(at: next) == 0x3E {
+                depth += 1
+                position = next + 1
+                if position < end, text.character(at: position) == 0x20 { position += 1 }
+            } else {
+                indent = next - position
+                position = next
+                break
+            }
+        }
+        return Row(
+            full: line.full, content: NSRange(location: position, length: end - position), depth: depth,
+            indent: indent)
+    }
+
+    /// The width of the list markers in front of the comment (`- `, `1. `), 0 when there is none; `nil` when the
+    /// line is not the opening line of a table comment.
+    private static func openingMarker(_ content: String) -> Int? {
+        var rest = Substring(content)
+        var width = 0
+        while let marker = try? #/^(?:[-*+]|\d{1,9}[.)])[ \t]+/#.firstMatch(in: rest) {
+            width += marker.0.count
+            rest = rest.dropFirst(marker.0.count)
+        }
+        let trimmed = rest.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix("<!--") else { return nil }
+        let after = trimmed.dropFirst(4)
+        guard let first = after.first, first == " " || first == "\t" else { return nil }
+        let word = after.drop { $0 == " " || $0 == "\t" }
+        guard word.lowercased().hasPrefix("table") else { return nil }
+        let next = word.dropFirst(5).first
+        return next == nil || next == " " || next == "\t" ? width : nil
+    }
+
+    static func isOpening(_ line: String) -> Bool { openingMarker(line) != nil }
+
+    /// Where the comment stands: the rows that belong to its table have the same quotes around them, and, when the
+    /// comment is in a list item, are indented at least as far as the item's content.
+    private struct Container {
+        var depth: Int
+        var indent: Int
+
+        func holds(_ row: Row) -> Bool { row.depth == depth && row.indent >= indent }
     }
 
     private static func block(
         at opening: Int, in text: NSString, embedHeader: ((String) -> [String]?)?
     ) -> TableDirectiveBlock? {
+        let first = parts(in: text, at: opening)
+        let marker = openingMarker(text.substring(with: first.content)) ?? 0
+        let container = Container(depth: first.depth, indent: marker == 0 ? 0 : first.indent + marker)
         var directives: [NSRange] = []
-        var line = parts(in: text, at: opening)
+        var line = first
         var closed = false
         while NSMaxRange(line.full) < text.length, directives.count < maxLines {
             line = parts(in: text, at: NSMaxRange(line.full))
+            guard line.depth == container.depth else { break }
             if text.substring(with: line.content).trimmingCharacters(in: .whitespaces) == "-->" {
                 closed = true
                 break
@@ -122,7 +162,7 @@ public struct TableDirectiveBlock: Equatable, Sendable {
         }
         guard closed, !directives.isEmpty else { return nil }
         let closing = NSMaxRange(line.content)
-        let found = table(below: line, in: text, embedHeader: embedHeader)
+        let found = container.holds(line) ? table(below: line, in: text, container, embedHeader) : nil
         let lines = directives.enumerated().map { index, range in
             Line(range: range, hint: found.map { hint(index, $0.names) } ?? .none)
         }
@@ -137,12 +177,14 @@ public struct TableDirectiveBlock: Equatable, Sendable {
     }
 
     /// What stands below the closing line: the names of the columns (`nil` when they are not known) and where the
-    /// header ends, or `nil` when it is not a table or an embedded CSV file (then the comment is an ordinary one).
+    /// header ends, or `nil` when it is not a table or an embedded CSV file in the same container as the comment
+    /// (then the comment is an ordinary one).
     private static func table(
-        below closing: (full: NSRange, content: NSRange), in text: NSString, embedHeader: ((String) -> [String]?)?
+        below closing: Row, in text: NSString, _ container: Container, _ embedHeader: ((String) -> [String]?)?
     ) -> (names: [String]?, end: Int)? {
         guard NSMaxRange(closing.full) < text.length else { return nil }
         var below = parts(in: text, at: NSMaxRange(closing.full))
+        guard container.holds(below) else { return nil }
         if let target = embeddedCSV(text.substring(with: below.content)) {
             return (embedHeader?(target), NSMaxRange(below.content))
         }
@@ -150,11 +192,12 @@ public struct TableDirectiveBlock: Equatable, Sendable {
         let caption = text.substring(with: below.content).trimmingCharacters(in: .whitespaces)
         if caption.hasPrefix("["), caption.hasSuffix("]"), NSMaxRange(below.full) < text.length {
             below = parts(in: text, at: NSMaxRange(below.full))
+            guard container.holds(below) else { return nil }
         }
         guard NSMaxRange(below.full) < text.length else { return nil }
         let delimiter = parts(in: text, at: NSMaxRange(below.full))
         // A heading with a setext underline has no pipes: it is a table only with them.
-        guard text.substring(with: delimiter.content).contains("|") else { return nil }
+        guard container.holds(delimiter), text.substring(with: delimiter.content).contains("|") else { return nil }
         let marks = cells(of: delimiter.content, in: text)
         let header = cells(of: below.content, in: text)
         guard TableAlign.alignments(of: marks) != nil, header.count == marks.count else { return nil }
