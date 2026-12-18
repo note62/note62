@@ -67,6 +67,9 @@ public final class NoteLinkOpener {
     private var isDraining = false
     /// Called after a link was handled, so the host can bring the app to the front.
     public var didHandle: @MainActor () -> Void = {}
+    /// Asks the user for read access to a folder (the folder of a file from Finder, whose neighbours a sandboxed
+    /// app cannot read); returns the folder the user chose, nil when the user refused.
+    public var folderAccessRequest: (@MainActor (URL) async -> URL?)?
 
     public init() {}
 

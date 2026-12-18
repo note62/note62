@@ -10,6 +10,13 @@
 - Protože jsou názvy unikátní, odkaz `![[Ararat-2026-12-10-1530.jpg]]` funguje bez cesty. Rozlišení podle názvu přes index najde přílohu kdekoli ve vaultu, takže i ručně přesunutá příloha dál funguje.
 - Přílohy otevřené poznámky (obrázky, PDF, diagramy, ostatní soubory, i chybějící) ukazuje karta Přílohy pravého panelu ([09](09-gui.md#pravý-panel)).
 
+## Kopie souboru zvenku
+
+- „Zkopírovat do Inboxu“ a „Zkopírovat do…“ ([09](09-gui.md)) vezmou s poznámkou i místní soubory, na které odkazuje, pokud leží ve složce poznámky nebo pod ní. Uloží je do `attachments/` vedle kopie jako vkládaný soubor (název, jedinečnost, limity i šifrování v zamčené složce jako u vkládání) a odkazy v kopii na ně přepíšou. Soubor, na který míří víc odkazů, se zkopíruje jednou. Soubory diagramů a CSV jdou beze změny, nic neberou.
+- Odkazy se hledají z tokenů a modelu `MarkdownKit` (stejný rozbor jako editor a index), ne hledáním v textu: obrázky a odkazy `[](…)`, vložení `![[…]]`, reference `![a][p]` s definicí `[p]: soubor`, odkazy přes víc řádků, závorky v cíli, obrázek v odkazu. Kód (včetně odsazeného a v citaci), komentáře a matematika se nepřepisují. Přepisuje se jen cíl podle jeho rozsahu v textu: `#stránka` za cestou a `|velikost` zůstanou, odkaz `![[…]]` dostane název kopie, ostatní relativní cestu od kopie.
+- Beze změny zůstane odkaz na web, na poznámku, absolutní cestu, cestu mimo složku poznámky (`../`), soubor, který neexistuje, složku a soubor, který se nepodařilo uložit (chyba se ukáže jako u vkládání). Najednou se bere nejvýš 200 různých souborů. Rozbor a hledání souborů běží mimo hlavní vlákno a je lineární v délce poznámky; ukládání souborů jde přes `storeAttachments` jako vkládání.
+- Sandbox: aplikace dostala od Finderu jen soubor, ne jeho složku. Odkazuje-li poznámka na místní soubory a složku nejde přečíst, Note62 jednou požádá o přístup ke složce (dialog výběru složky); odmítnutí zkopíruje poznámku bez souborů.
+
 ## Přesun poznámky
 
 - Přesune-li se poznámka do jiné složky, přílohy, na které odkazuje **jen ona**, se přesunou do `attachments/` cílové složky.

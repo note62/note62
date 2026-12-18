@@ -18,12 +18,11 @@ import VaultKit
         try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8)
     }
 
-    @Test func copyToAFolderWritesTheFileAsItIsAndLeavesTheLinks() async throws {
+    @Test func copyToAFolderWritesTheNoteAndLeavesLinksToMissingFiles() async throws {
         let vault = try TempFolder()
         try vault.write("Projects/a.md", "# A\n")
         let outside = try TempFolder()
         try outside.write("Trip.md", "![p](img/pic.png)\n[doc](doc.pdf)\n![[shot.jpg]]\n")
-        try outside.write("img/pic.png", "PNG")
         let model = makeModel()
         await model.open(folder: vault.url)
         let session = try #require(model.session)
@@ -33,7 +32,7 @@ import VaultKit
 
         let path = try await session.copyExternalFile(card, intoFolder: "Projects").get()
         #expect(path == "Projects/Trip.md")
-        // The links stay as they were: the files they name are not copied (#787).
+        // The files the links name are not there: the links stay as they were.
         #expect(try text(vault, path) == original)
         #expect(!FileManager.default.fileExists(atPath: vault.url.appendingPathComponent("Projects/attachments").path))
         #expect(try text(outside, "Trip.md") == original)
@@ -66,7 +65,6 @@ import VaultKit
         try second.write("Work/b.md", "# B\n")
         let outside = try TempFolder()
         try outside.write("Note.md", "![p](pic.png)\n")
-        try outside.write("pic.png", "PNG")
         let one = makeModel()
         let two = makeModel()
         await one.open(folder: first.url)

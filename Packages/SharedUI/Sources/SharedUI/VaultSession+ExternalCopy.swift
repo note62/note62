@@ -15,7 +15,7 @@ extension VaultSession {
 
     /// Copies the file of `card` into `folder` (`""` is the root) of this vault and opens the copy as a note. The
     /// card is shown in this window, or in the window of another vault that asks for the copy (it closes its own).
-    /// The file is copied as it is: the links of a note stay as they were (the files they name are not copied, #787).
+    /// A note takes the local files it links to along (``textWithAttachments(of:title:intoFolder:)``).
     @discardableResult
     public func copyExternalFile(
         _ card: ExternalFileCard, intoFolder folder: String
@@ -28,8 +28,9 @@ extension VaultSession {
         let (title, ext) = ExternalFilePlacement.copyName(of: card.url)
         let isNote = ExternalFileTypes.isMarkdown(card.url)
         do {
+            let text = isNote ? await textWithAttachments(of: card, title: title, intoFolder: folder) : card.text
             let path = try await writeCapturedNote(
-                title: title, text: card.text, folder: folder, fileExtension: ext, encrypting: isNote,
+                title: title, text: text, folder: folder, fileExtension: ext, encrypting: isNote,
                 verbatim: isNote ? nil : card.data)
             // The card may have been closed or replaced, or the user may have gone elsewhere, while the copy was
             // written: the copy stays in the vault and nothing newer is taken from the user. A copy for another
@@ -44,6 +45,52 @@ extension VaultSession {
         } catch {
             return .failure(failure)
         }
+    }
+
+    /// The text of the copy of a note: the local files it links to, from the folder of the note or below it, are
+    /// stored as attachments of the copy (docs/05; limits and names as for a pasted file) and the links to them point
+    /// there. Other links stay. A file that cannot be stored (see ``attachmentFailure``) keeps its old link. Without
+    /// access to the folder of the note the user is asked for it once; refusing copies the note without the files.
+    func textWithAttachments(of card: ExternalFileCard, title: String, intoFolder folder: String) async -> String {
+        let text = card.text
+        let references = await OffMain.job { ExternalAttachments.references(in: text) }.value
+        guard !references.isEmpty else { return text }
+        let source = card.url.deletingLastPathComponent()
+        let access = await sourceAccess(to: source)
+        let files = await OffMain.job { ExternalAttachments.existingFiles(of: references, inFolder: source) }.value
+        guard !files.isEmpty else { return text }
+        let futureNote = VaultPath.join(folder, VaultSession.fileName(forTitle: title) + ".md")
+        attachmentFailure = nil
+        var stored: [String: String] = [:]
+        for reference in references {
+            let key = ExternalAttachments.key(reference.path)
+            guard stored[key] == nil, let url = files[key] else { continue }
+            if let path = storeAttachments([.file(url)], forNote: futureNote).first { stored[key] = path }
+        }
+        withExtendedLifetime(access) {}
+        guard !stored.isEmpty else { return text }
+        let names = stored
+        return await OffMain.job {
+            ExternalAttachments.rewritten(text, references: references) { reference in
+                guard let path = names[ExternalAttachments.key(reference.path)] else { return nil }
+                if reference.isWiki { return VaultPath.name(of: path) + reference.suffix }
+                let target = AttachmentLink.relativePath(from: futureNote, to: path)
+                    .split(separator: "/", omittingEmptySubsequences: false)
+                    .map { AttachmentLink.encodedSegment(String($0)) }.joined(separator: "/")
+                return target + reference.suffix
+            }
+        }.value
+    }
+
+    /// Keeps access to the folder of the note while its files are read. A sandboxed app opened the file, not its folder:
+    /// when the folder cannot be listed the user is asked for it (`NoteLinkOpener.folderAccessRequest`).
+    private func sourceAccess(to folder: URL) async -> SecurityScope? {
+        let readable = await OffMain.job { (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) != nil }
+            .value
+        guard !readable, let request = NoteLinkOpener.shared.folderAccessRequest,
+            let granted = await request(folder)
+        else { return nil }
+        return SecurityScope(url: granted)
     }
 
     /// The folders of the vault a copy can go into, in the order of the tree: `("", 0)` for the root and each folder

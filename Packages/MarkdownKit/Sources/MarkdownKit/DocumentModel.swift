@@ -288,7 +288,7 @@ public struct Link: Sendable, Hashable {
     public var targetKind: EmbedKind { Self.kind(ofTarget: target) }
 
     /// The kind of file a target name or path points to (by its extension).
-    static func kind(ofTarget target: String) -> EmbedKind {
+    public static func kind(ofTarget target: String) -> EmbedKind {
         // A dot in a note name (`Verze 1.2`) is not an extension: it has to look like one.
         let fileName = target.split(separator: "/", omittingEmptySubsequences: false).last ?? ""
         let parts = fileName.split(separator: ".", omittingEmptySubsequences: false)
