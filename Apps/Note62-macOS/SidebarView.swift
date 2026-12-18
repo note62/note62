@@ -469,7 +469,7 @@ struct SidebarRow: View {
 
     static func symbol(for item: TreeItem) -> AppIcon {
         switch item.kind {
-        case .folder: .folder
+        case .folder: item.isAttachmentsFolder ? .attachment : .folder
         case .note:
             if item.isLocked { .lock } else if item.isAgentInstructions { .agentInstructions } else { .note }
         case .attachment:
@@ -501,7 +501,7 @@ struct SidebarRow: View {
             AppIconView(Self.symbol(for: row.item), size: 13)
                 .foregroundStyle(isSelected ? chrome.accentText : (dimColor ?? chrome.parts.treeIcon))
                 .frame(width: 15)
-            Text(row.item.displayName)
+            Text(row.item.treeTitle)
                 .lineLimit(1)
                 .truncationMode(.tail)
             if row.item.isFolder && isLockedFolder {

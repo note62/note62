@@ -74,5 +74,5 @@ Soubor `.csv` (bez ohledu na velikost písmen) je pro vault, index a synchroniza
 ## Správa příloh
 
 - Příkaz „Nepoužité přílohy“: seznam příloh, na které neodkazuje žádná poznámka, s možností smazat. Se zamčenými poznámkami ve vaultu jen po odemknutí, viz [16](16-zamcene-poznamky.md).
-- V levém panelu jsou složky `attachments/` ve výchozím stavu skryté (nastavení: zobrazit).
+- V levém panelu jsou složky `attachments/` ve výchozím stavu skryté (nastavení: zobrazit). Zobrazená složka se ve stromu na Macu jmenuje „Přílohy“ (en „Attachments“) a má ikonu sponky (Lucide `paperclip`; `folder-paperclip` v použité verzi Lucide 1.91 není); jen zobrazení (`TreeItem.treeTitle`), na disku, v odkazech, cestách i synchronizaci zůstává `attachments`. Platí pro složku přesně toho jména (ne `Attachments` ani soubor), v dialogu přejmenování je skutečný název. Řazení je beze změny, podle skutečného jména.
 - Velké soubory: varování nad 50 MB (synchronizace na mobilních datech). Limity služeb viz [06](06-sync.md).
