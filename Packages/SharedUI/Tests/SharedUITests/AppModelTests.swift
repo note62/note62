@@ -381,6 +381,27 @@ final class FakeBookmarks: @unchecked Sendable {
         windowB.shutdown()
     }
 
+    @Test func aModelMadeEarlierOpensAVaultAddedLaterByID() async throws {
+        let one = try TempFolder()
+        let two = try TempFolder()
+        let store = InMemoryVaultStore()
+        let bookmarks = FakeBookmarks()
+        let window = makeModel(store: store, bookmarks: bookmarks)
+        let icon = makeModel(store: store, bookmarks: bookmarks)  // made before the vaults were remembered
+        await window.open(folder: one.url)
+        await window.open(folder: two.url)
+        #expect(icon.recents.isEmpty)
+        let id = try #require(store.recents.first { $0.name == one.url.lastPathComponent }?.id)
+        #expect(await icon.open(recentID: id))
+        #expect(icon.session?.vault.id == id)
+        // Already open: nothing is opened again. An unknown vault is no vault.
+        #expect(await icon.open(recentID: id))
+        #expect(await icon.open(recentID: UUID()) == false)
+        #expect(icon.session?.vault.id == id)
+        window.shutdown()
+        icon.shutdown()
+    }
+
     @Test func userDefaultsStoreRoundTrips() throws {
         let suite = "note62.tests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))

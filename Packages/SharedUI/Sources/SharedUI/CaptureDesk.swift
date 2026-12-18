@@ -73,6 +73,32 @@ public enum CaptureDesk {
         windowVaults.firstIndex { $0 == id }
     }
 
+    /// Where the session of the desk comes from.
+    public enum DeskSource: Equatable, Sendable {
+        /// The window at this index of the open windows.
+        case window(Int)
+        /// The session the icon opened itself (the app runs without a window for the vault).
+        case standalone
+        /// No vault.
+        case none
+    }
+
+    /// Which session the desk uses. A chosen vault (the submenu "Vault") is never replaced by another one: a window
+    /// that has it open, else the session of the icon, else none. Without a choice it is the window the user works
+    /// in (`activeWindow`, an index), else the session of the icon.
+    public static func deskSource(
+        chosenVault: UUID?, windowVaults: [UUID?], activeWindow: Int?, standaloneVault: UUID?
+    ) -> DeskSource {
+        if let chosenVault {
+            if let index = windowIndex(forVault: chosenVault, among: windowVaults) { return .window(index) }
+            return standaloneVault == chosenVault ? .standalone : .none
+        }
+        if let activeWindow, windowVaults.indices.contains(activeWindow), windowVaults[activeWindow] != nil {
+            return .window(activeWindow)
+        }
+        return standaloneVault != nil ? .standalone : .none
+    }
+
     /// Whether a batch of watcher changes may have changed the note at `path`: the note itself, a folder above it
     /// (moved or removed) or a lost event (rescan).
     public static func affects(_ batch: [VaultChange], note path: String) -> Bool {
@@ -258,7 +284,9 @@ extension VaultSession {
     /// Opens `path` after the tree knows it: a note that was just written by another editor (the desk) is not in the
     /// tree until the change is taken in, and `open(_:)` ignores a path the tree does not have.
     public func openAfterRefresh(_ path: String) async {
-        await handle([.changed(path)])
+        // The folder too: a note in a folder that is new to the tree is not found by its own change alone.
+        let folder = VaultPath.parent(of: path)
+        await handle(folder.isEmpty ? [.changed(path)] : [.changed(path), .subtreeChanged(folder)])
         open(path)
     }
 
