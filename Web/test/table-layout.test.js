@@ -25,6 +25,12 @@ describe("tables in the preview", () => {
     expect(declarations(css, "th, td")["overflow-wrap"]).toBe("break-word");
   });
 
+  it("a header cell is aligned like the cells of its column (start, not the browser default center)", () => {
+    // The separator row style is inline and `th.n62-num` is more specific, so both still win over this rule.
+    expect(declarations(css, "th")["text-align"]).toBe("start");
+    expect(declarations(css, "th.n62-num, td.n62-num")["text-align"]).toBe("right");
+  });
+
   it("a table wider than the column of text scrolls sideways instead of squeezing its columns", () => {
     const table = declarations(css, "table");
     expect(table.display).toBe("block");

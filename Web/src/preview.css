@@ -64,7 +64,8 @@ kbd { font: 0.85em var(--n62-mono); border: 1px solid var(--n62-border); border-
 table { border-collapse: collapse; margin: 1em 0; display: block; width: max-content; max-width: 100%; overflow-x: auto; }
 /* `anywhere` (body) lets a column shrink to one character; `break-word` keeps whole words as the narrowest column. */
 th, td { border: 1px solid var(--n62-border); padding: 5px 10px; vertical-align: top; overflow-wrap: break-word; }
-th { background: var(--n62-chrome); }
+/* the header cell is aligned like the cells of its column: `start`, not the browser default `center` (the separator row style and `.n62-num` below win) */
+th { background: var(--n62-chrome); text-align: start; }
 /* column widths from the separator row (<col> percentages) are shares of the line, the cells wrap */
 table.n62-col-widths { display: table; width: 100%; }
 table.n62-col-widths td, table.n62-col-widths th { overflow-wrap: anywhere; }
