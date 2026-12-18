@@ -175,9 +175,12 @@ extension VaultSession {
     /// The note whose text the editor and the preview show now: the card of a file from outside, else the open note.
     public var displayedNote: OpenNote? { externalFile?.note ?? openNote }
 
-    /// Closes the card of the file from outside.
+    /// Closes the card of the file from outside and shows again what the active tab has (its note, a view, a list of
+    /// tasks; showing the card cleared the task view).
     public func closeExternalFile() {
+        guard externalFile != nil else { return }
         externalFile = nil
+        if let location = activeTab?.history.current { showLocation(location) } else { showEmpty() }
     }
 
     /// Copies the file of the card into the Inbox folder and opens the copy as a note of the vault. The original
@@ -192,9 +195,12 @@ extension VaultSession {
         do {
             let path = try await writeCapturedNote(
                 title: title, text: card.text, fileExtension: ext, encrypting: ExternalFileTypes.isMarkdown(card.url))
-            // The card may have been closed or replaced while the copy was written: the copy stays in the vault.
-            if externalFile === card { externalFile = nil }
-            open(path)
+            // The card may have been closed or replaced, or the user may have gone elsewhere, while the copy was
+            // written: the copy stays in the vault and nothing newer is taken from the user.
+            if externalFile === card {
+                externalFile = nil
+                open(path)
+            }
             return .success(path)
         } catch {
             return .failure(failure)

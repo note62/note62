@@ -327,7 +327,8 @@ extension VaultSession {
     /// A view, a list of tasks, an attachment or a diagram source is shown, not a note. The editor of the last note
     /// can still be alive under a list of tasks, but the cards that describe a note have nothing to say then.
     var showsNonNote: Bool {
-        openAttachmentPath != nil || taskView != nil || openView != nil || openNote?.isPlainText == true
+        openAttachmentPath != nil || taskView != nil || openView != nil || externalFile != nil
+            || openNote?.isPlainText == true
     }
 }
 

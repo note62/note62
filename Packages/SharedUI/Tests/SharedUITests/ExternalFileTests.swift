@@ -159,6 +159,43 @@ import VaultKit
         #expect(await eventually { session.openNote?.path == "a.md" })
     }
 
+    @Test func closingTheCardBringsBackTheTaskViewOfTheTab() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "# A\n")
+        let outside = try TempFolder()
+        try outside.write("Loose.md")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        session.showTaskView(.today)
+        await session.showExternalFile(outside.url.appendingPathComponent("Loose.md"))
+        #expect(session.taskView == nil)
+
+        session.closeExternalFile()
+        #expect(session.externalFile == nil)
+        #expect(session.taskView != nil)
+    }
+
+    @Test func aCopyThatEndsAfterANewerFileWasOpenedLeavesTheNewerCard() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "# A\n")
+        let outside = try TempFolder()
+        try outside.write("First.md", "# First\n")
+        try outside.write("Second.md", "# Second\n")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        await session.showExternalFile(outside.url.appendingPathComponent("First.md"))
+
+        async let copy = session.copyExternalFileToInbox()
+        await session.showExternalFile(outside.url.appendingPathComponent("Second.md"))
+        let result = await copy
+        #expect(session.externalFile?.name == "Second.md")
+        if case .success(let path) = result {
+            #expect(FileManager.default.fileExists(atPath: folder.url.appendingPathComponent(path).path))
+        }
+    }
+
     @Test func theTaskOfAFileFromOutsideDoesNotChangeTheNoteUnderneath() async throws {
         let folder = try TempFolder()
         try folder.write("a.md", "- [ ] one\n")
