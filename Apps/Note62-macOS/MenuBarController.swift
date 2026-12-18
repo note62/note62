@@ -35,7 +35,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.deskModel.flushForQuit() }
+            MainActor.assumeIsolated { _ = self?.deskModel.flushForQuit() }
         }
         apply()
     }
