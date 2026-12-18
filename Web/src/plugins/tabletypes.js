@@ -308,7 +308,8 @@ function declaresComma(comment) {
 
 function typeTables(state) {
   const tokens = state.tokens;
-  const csv = !!(state.env && state.env.csv);
+  // an embedded CSV file has `env.csv`; a CSV file shown as a tab is a table of the note path `….csv`
+  const csv = !!(state.env && (state.env.csv || /\.csv$/i.test(String(state.env.notePath || ""))));
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i].type !== "table_open") continue;
     const open = tokens[i];

@@ -151,13 +151,15 @@ Název;Datum;Cena
 - **Pozor na Excel:** standard CSV komentáře nezná. Excel ukáže řádky `#` jako data a nový export z Excelu je přepíše. Pro CSV, které se opakovaně exportuje z Excelu, patří pokyny do poznámky (komentář nad vložením).
 - **Přednost:** má-li vložení komentář s pokyny v poznámce, jeho řádky sloupců nahradí pokyny ze souboru celé (nemíchají se po sloupcích). `decimal` platí z poznámky, a když tam není, ze souboru.
 
+**Stav:** hotové na Macu (část 7). `VaultKit.CSVFile.instructions(of:)` pozná pokyny (první řádek `# table`, mezera za `#` volitelná, velikost písmen nerozhoduje, BOM se přeskočí), `parse` a `recordLines` je přeskočí (čísla řádků zůstanou čísly řádků souboru, oddělovač se čte ze záhlaví) a `previewMarkdown` je dá před tabulku jako komentář `<!-- table … -->` poznámky, takže je čte stejný kód stránky jako pokyny v poznámce (`-->` na řádku pokynu se rozdělí, aby komentář neskončil dřív). Soubor otevřený v záložce bere `decimal: ,` z pokynů, protože cesta poznámky končí `.csv`. U vložení stránka (`wikilinks.js`) sloučí komentář nad vložením s komentářem souboru: řádky sloupců z poznámky nahradí ty ze souboru celé, `decimal` je z poznámky a bez něj ze souboru.
+
 ## Soubor CSV ve vaultu
 
 Soubory `.csv` se chovají jako soubory diagramů ([05](05-prilohy.md#soubory-diagramů)): pro vault, index a synchronizaci jsou to přílohy, ale **otevřou se v záložce v textovém editoru Note62** jako prostý text a náhled je vykreslí jako tabulku podle pokynů v souboru (bez nich všechny sloupce jako text), s limitem výše. Přepínač Editor / Vedle sebe / Náhled funguje jako u poznámky. Úprava v buňkách tabulky není a nebude; CSV se upravuje jako text v editoru (nebo v jiné aplikaci).
 
 Zamčená složka: CSV zůstane nešifrované jako každá příloha. iOS: jako soubory diagramů později.
 
-**Stav:** hotové na Macu (část 5). Náhled dostane soubor jako tabulku v Markdownu (`VaultKit.CSVFile`: parser RFC 4180, oddělovač z prvního řádku, doplnění a ořez řádků podle záhlaví; hodnoty jsou text, interpunkce se escapuje a zalomení řádku v hodnotě je `<br>`), takže ji kreslí stejný kód jako tabulku v poznámce a platí stejný limit řádků a sloupců. Pokyny `# table` v souboru a nápověda v editoru patří do částí 7 a 8, do té doby jsou všechny sloupce text.
+**Stav:** hotové na Macu (část 5). Náhled dostane soubor jako tabulku v Markdownu (`VaultKit.CSVFile`: parser RFC 4180, oddělovač z prvního řádku, doplnění a ořez řádků podle záhlaví; hodnoty jsou text, interpunkce se escapuje a zalomení řádku v hodnotě je `<br>`), takže ji kreslí stejný kód jako tabulku v poznámce a platí stejný limit řádků a sloupců. Pokyny `# table` v souboru jsou hotové (část 7, viz „Pokyny v souboru CSV“), nápověda v editoru patří do části 8.
 
 ## Editor
 
