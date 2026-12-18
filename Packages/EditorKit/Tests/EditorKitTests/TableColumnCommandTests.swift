@@ -112,6 +112,10 @@ private func column(_ action: TableColumnAction, _ marked: String, kind: LineKin
         #expect(column(.delete, "a | b‸ | c\n- | - | -\n1 | 2 | 3") == "a | ‸c\n- | -\n1 | 3")
     }
 
+    @Test func contentThatLooksLikeABlockKeepsALeadingPipe() {
+        #expect(column(.delete, "a‸ | # b | c\n--- | --- | ---") == "| ‸# b | c\n --- | ---")
+    }
+
     @Test func anEmptyCellThatBecomesTheEdgeKeepsItsPipe() {
         #expect(column(.delete, "a‸ | | b\n- | - | -\n1 | | 3") == "| ‸| b\n - | -\n| | 3")
         #expect(column(.delete, "a | | b‸\n- | - | -\n1 | | 3") == "a | ‸|\n- | - \n1 | |")
@@ -161,6 +165,14 @@ private func column(_ action: TableColumnAction, _ marked: String, kind: LineKin
         #expect(column(.moveRight, "a‸ | |\n- | -\n1 | 2") == "| | ‸a |\n- | -\n2 | 1")
         #expect(column(.moveRight, "| ‸| b\n| - | -\n| 1 | 2") == "| b | ‸|\n| - | -\n| 2 | 1")
         #expect(column(.moveLeft, "| a | b‸ |\n| - | - |\n| | 2 |") == "| ‸b | a |\n| - | - |\n| 2 |  |")
+    }
+
+    @Test func contentThatLooksLikeABlockKeepsALeadingPipe() {
+        #expect(column(.moveRight, "a‸ | # b\n--- | ---") == "|# b | ‸a\n--- | ---")
+    }
+
+    @Test func aBackslashDoesNotEscapeThePipeAfterIt() {
+        #expect(column(.moveRight, "|x‸| y\\ |\n|-|-|") == "|y\\ | ‸x |\n|-|-|")
     }
 
     @Test func aTableWithoutOuterPipes() {

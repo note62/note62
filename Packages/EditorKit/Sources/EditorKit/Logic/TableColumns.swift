@@ -131,7 +131,8 @@ enum TableColumns {
         // A pipe stays when the cell next to the removed one is empty and would be the edge of a row without the
         // outer pipe there: an empty cell at the edge is not read as a cell.
         let isEmpty = { (other: TableAlign.Cell) in other.contentStart == other.contentEnd }
-        let exposesEmptyFirst = index == 0 && !outerPipeBefore && isEmpty(row.cells[1])
+        let exposesEmptyFirst =
+            index == 0 && !outerPipeBefore && (isEmpty(row.cells[1]) || startsBlock(row.cells[1].text))
         let exposesEmptyLast = index == row.cells.count - 1 && cell.rawEnd == row.end && isEmpty(row.cells[index - 1])
         if exposesEmptyFirst || exposesEmptyLast {
             return Change(range: NSRange(location: cell.rawStart, length: cell.rawEnd - cell.rawStart), replacement: "")
@@ -156,7 +157,8 @@ enum TableColumns {
         var replacement =
             raw(of: left, holding: right.text, in: text) + between + raw(of: right, holding: left.text, in: text)
         // An empty cell at an edge of a row without the outer pipe there would be lost: the row gets the pipe.
-        if low == 0, !hasPipe(before: left, in: row, text: text), right.text.isEmpty { replacement = "|" + replacement }
+        let firstNeedsPipe = right.text.isEmpty || startsBlock(right.text)
+        if low == 0, !hasPipe(before: left, in: row, text: text), firstNeedsPipe { replacement = "|" + replacement }
         if low + 2 == row.cells.count, right.rawEnd == row.end, left.text.isEmpty { replacement += "|" }
         return Change(range: range, replacement: replacement)
     }
@@ -169,7 +171,19 @@ enum TableColumns {
         if cell.contentStart == cell.contentEnd { return value.isEmpty ? whole : " " + value + " " }
         let lead = text.substring(with: NSRange(location: cell.rawStart, length: cell.contentStart - cell.rawStart))
         let trail = text.substring(with: NSRange(location: cell.contentEnd, length: cell.rawEnd - cell.contentEnd))
-        return value.isEmpty && lead.isEmpty && trail.isEmpty ? " " : lead + value + trail
+        // A backslash right before the pipe would escape it.
+        let safeTrail = value.hasSuffix("\\") && trail.isEmpty ? " " : trail
+        return value.isEmpty && lead.isEmpty && trail.isEmpty ? " " : lead + value + safeTrail
+    }
+
+    /// Whether a row that starts with `text` (and no leading pipe) would be taken for another block: a heading, a
+    /// quote, a list item, a fence, math, a comment, a caption. Then the row gets a leading pipe.
+    private static func startsBlock(_ text: String) -> Bool {
+        let prefixes = ["#", ">", "```", "~~~", "$$", "%%", "<", "[", "- ", "+ ", "* "]
+        if prefixes.contains(where: text.hasPrefix) { return true }
+        let digits = text.prefix { $0.isASCII && $0.isNumber }
+        let rest = text.dropFirst(digits.count)
+        return !digits.isEmpty && (rest.hasPrefix(". ") || rest.hasPrefix(") "))
     }
 
     private static func hasPipe(before cell: TableAlign.Cell, in row: TableRows.Row, text: NSString) -> Bool {
