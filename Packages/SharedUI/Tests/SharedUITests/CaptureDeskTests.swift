@@ -49,8 +49,8 @@ import VaultKit
 
     // MARK: Menu
 
-    private let one = CaptureDesk.VaultChoice(id: UUID(), name: "One", isCurrent: true)
-    private let two = CaptureDesk.VaultChoice(id: UUID(), name: "Two", isCurrent: false)
+    private let one = UUID()
+    private let two = UUID()
 
     private func titles(_ entries: [CaptureDesk.MenuEntry]) -> [CaptureDesk.MenuTitle?] {
         entries.map {
@@ -62,31 +62,21 @@ import VaultKit
     }
 
     @Test func menuHasTheEntriesOfTheIssueInOrder() {
-        let entries = CaptureDesk.menu(vaults: [one], recents: [])
+        let entries = CaptureDesk.menu(recents: [])
         #expect(
             titles(entries) == [
                 .newNote, .addTask, .openToday, .recentNotes, .search, nil, .openApp, .settings, nil, .quit,
             ])
     }
 
-    @Test func vaultSubmenuOnlyWithMoreVaultsAndTheCurrentOneIsDisabled() {
-        #expect(!titles(CaptureDesk.menu(vaults: [one], recents: [])).contains(.vault))
-        let entries = CaptureDesk.menu(vaults: [one, two], recents: [])
-        #expect(titles(entries).contains(.vault))
-        guard case .submenu(_, let choices)? = entries.first(where: { titles([$0]) == [.vault] }) else {
-            Issue.record("no vault submenu")
-            return
-        }
-        #expect(
-            choices == [
-                .action(.chooseVault(id: one.id), title: .literal("One"), isEnabled: false),
-                .action(.chooseVault(id: two.id), title: .literal("Two"), isEnabled: true),
-            ])
+    @Test func menuHasNoVaultSubmenu() {
+        let entries = CaptureDesk.menu(recents: [])
+        #expect(entries.allSatisfy { if case .submenu(let title, _) = $0 { title == .recentNotes } else { true } })
     }
 
     @Test func recentNotesAreCappedAtFive() {
         let recents = (1...8).map { CaptureDesk.RecentNote(path: "n\($0).md", title: "N\($0)") }
-        let entries = CaptureDesk.menu(vaults: [one], recents: recents)
+        let entries = CaptureDesk.menu(recents: recents)
         guard case .submenu(_, let listed)? = entries.first(where: { titles([$0]) == [.recentNotes] }) else {
             Issue.record("no recent submenu")
             return
@@ -96,7 +86,7 @@ import VaultKit
     }
 
     @Test func withoutAVaultTheNoteEntriesAreDisabled() {
-        let entries = CaptureDesk.menu(vaults: [], recents: [], hasVault: false)
+        let entries = CaptureDesk.menu(recents: [], hasVault: false)
         for case .action(let action, _, let isEnabled) in entries {
             switch action {
             case .newNote, .addTask, .openToday, .search: #expect(!isEnabled)
@@ -106,43 +96,27 @@ import VaultKit
     }
 
     @Test func windowsAreMatchedByVaultIDNotByName() {
-        // Two vaults with the same name: `one` and `two` have the same name in the tests above.
+        // Windows are told apart by the ID of their vault.
         let other = UUID()
-        #expect(CaptureDesk.windowIndex(forVault: two.id, among: [nil, one.id, two.id]) == 2)
-        #expect(CaptureDesk.windowIndex(forVault: other, among: [one.id, nil]) == nil)
+        #expect(CaptureDesk.windowIndex(forVault: two, among: [nil, one, two]) == 2)
+        #expect(CaptureDesk.windowIndex(forVault: other, among: [one, nil]) == nil)
     }
 
-    @Test func aChosenVaultIsNeverReplacedByAnotherOne() {
-        let other = UUID()
-        let windows: [UUID?] = [nil, one.id]
-        // Open in a window: that window, whichever one is active.
+    @Test func theDeskFollowsTheActiveWindow() {
         #expect(
-            CaptureDesk.deskSource(
-                chosenVault: one.id, windowVaults: windows, activeWindow: 0, standaloneVault: two.id) == .window(1))
-        // Not in a window: the session of the icon, only when it has exactly that vault.
-        #expect(
-            CaptureDesk.deskSource(
-                chosenVault: two.id, windowVaults: windows, activeWindow: 1, standaloneVault: two.id) == .standalone)
-        #expect(
-            CaptureDesk.deskSource(
-                chosenVault: two.id, windowVaults: windows, activeWindow: 1, standaloneVault: other) == .none)
-        #expect(
-            CaptureDesk.deskSource(chosenVault: two.id, windowVaults: [], activeWindow: nil, standaloneVault: nil)
-                == .none)
-    }
-
-    @Test func withoutAChoiceTheDeskFollowsTheActiveWindow() {
-        #expect(
-            CaptureDesk.deskSource(
-                chosenVault: nil, windowVaults: [one.id, two.id], activeWindow: 1, standaloneVault: one.id)
+            CaptureDesk.deskSource(windowVaults: [one, two], activeWindow: 1, standaloneVault: one)
                 == .window(1))
         // The active window has no vault (or there is none): the session of the icon.
-        #expect(
-            CaptureDesk.deskSource(
-                chosenVault: nil, windowVaults: [nil], activeWindow: 0, standaloneVault: one.id) == .standalone)
-        #expect(
-            CaptureDesk.deskSource(chosenVault: nil, windowVaults: [], activeWindow: nil, standaloneVault: nil)
-                == .none)
+        #expect(CaptureDesk.deskSource(windowVaults: [nil], activeWindow: 0, standaloneVault: one) == .standalone)
+        #expect(CaptureDesk.deskSource(windowVaults: [], activeWindow: nil, standaloneVault: nil) == .none)
+    }
+
+    @Test func aNoteOpensInTheActiveWindowOfTheVaultNotInTheFirstOne() {
+        // Two windows of the same vault: the one the user works in gets the note.
+        #expect(CaptureDesk.windowIndex(forVault: one, among: [one, one], activeWindow: 1) == 1)
+        // The active window shows another vault: the first window that has this one.
+        #expect(CaptureDesk.windowIndex(forVault: one, among: [two, one, one], activeWindow: 0) == 1)
+        #expect(CaptureDesk.windowIndex(forVault: one, among: [two], activeWindow: 0) == nil)
     }
 
     // MARK: Target and creation

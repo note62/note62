@@ -1,11 +1,15 @@
 import Foundation
 import LockKit
 import VaultKit
+import os
 
 /// The rules of the capture desk, the small window under the icon in the menu bar (docs/09, "Ikona v menubaru"): where
 /// it writes, what its status line counts and which entries its menu has. Pure, so they are tested without windows;
 /// `Note62-macOS` only draws them.
 public enum CaptureDesk {
+    /// Diagnostics of "Open in Note62" (no note content, no paths): `log stream --predicate 'category == "capture-open"'`.
+    public static let log = Logger(subsystem: "app.note62", category: "capture-open")
+
     /// The note the desk writes to, in the Inbox folder (made when the first text is typed).
     public static let noteName = "Capture.md"
     /// The key of the setting "Show icon in the menu bar" in `UserDefaults`.
@@ -67,10 +71,14 @@ public enum CaptureDesk {
         defaults.object(forKey: iconEnabledKey) as? Bool ?? iconEnabledByDefault
     }
 
-    /// The index of the first window whose vault is `id`. Vaults are told apart by their ID, never by their name:
-    /// two vaults can have the same name.
-    public static func windowIndex(forVault id: UUID, among windowVaults: [UUID?]) -> Int? {
-        windowVaults.firstIndex { $0 == id }
+    /// The index of the window that shows the vault `id`: the window the user works in (`activeWindow`) when it has
+    /// that vault, else the first window that has it. Vaults are told apart by their ID, never by their name: two
+    /// vaults can have the same name.
+    public static func windowIndex(forVault id: UUID, among windowVaults: [UUID?], activeWindow: Int? = nil) -> Int? {
+        if let activeWindow, windowVaults.indices.contains(activeWindow), windowVaults[activeWindow] == id {
+            return activeWindow
+        }
+        return windowVaults.firstIndex { $0 == id }
     }
 
     /// Where the session of the desk comes from.
@@ -83,16 +91,9 @@ public enum CaptureDesk {
         case none
     }
 
-    /// Which session the desk uses. A chosen vault (the submenu "Vault") is never replaced by another one: a window
-    /// that has it open, else the session of the icon, else none. Without a choice it is the window the user works
-    /// in (`activeWindow`, an index), else the session of the icon.
-    public static func deskSource(
-        chosenVault: UUID?, windowVaults: [UUID?], activeWindow: Int?, standaloneVault: UUID?
-    ) -> DeskSource {
-        if let chosenVault {
-            if let index = windowIndex(forVault: chosenVault, among: windowVaults) { return .window(index) }
-            return standaloneVault == chosenVault ? .standalone : .none
-        }
+    /// Which session the desk uses: the window the user works in (`activeWindow`, an index), else the session of
+    /// the icon.
+    public static func deskSource(windowVaults: [UUID?], activeWindow: Int?, standaloneVault: UUID?) -> DeskSource {
         if let activeWindow, windowVaults.indices.contains(activeWindow), windowVaults[activeWindow] != nil {
             return .window(activeWindow)
         }
@@ -204,7 +205,6 @@ public enum CaptureDesk {
         case openToday
         case openRecent(path: String)
         case search
-        case chooseVault(id: UUID)
         case openApp
         case openSettings
         case quit
@@ -219,20 +219,8 @@ public enum CaptureDesk {
 
     /// The fixed texts of the menu; the app turns them into localized strings. Notes and vaults carry their name.
     public enum MenuTitle: Hashable, Sendable {
-        case newNote, addTask, openToday, recentNotes, search, vault, openApp, settings, quit
+        case newNote, addTask, openToday, recentNotes, search, openApp, settings, quit
         case literal(String)
-    }
-
-    /// A vault the menu can pick.
-    public struct VaultChoice: Equatable, Sendable {
-        public var id: UUID
-        public var name: String
-        public var isCurrent: Bool
-        public init(id: UUID, name: String, isCurrent: Bool) {
-            self.id = id
-            self.name = name
-            self.isCurrent = isCurrent
-        }
     }
 
     /// A recently opened note: `title` is shown, `path` identifies it.
@@ -245,9 +233,9 @@ public enum CaptureDesk {
         }
     }
 
-    /// The menu of the right click. "Vault" is there only with more than one vault; "Recent Notes" lists at most
-    /// ``recentLimit`` notes and is empty (disabled) without any; the notes and tasks need an open vault.
-    public static func menu(vaults: [VaultChoice], recents: [RecentNote], hasVault: Bool = true) -> [MenuEntry] {
+    /// The menu of the right click. "Recent Notes" lists at most ``recentLimit`` notes and is empty (disabled)
+    /// without any; the notes and tasks need an open vault.
+    public static func menu(recents: [RecentNote], hasVault: Bool = true) -> [MenuEntry] {
         var entries: [MenuEntry] = [
             .action(.newNote, title: .newNote, isEnabled: hasVault),
             .action(.addTask, title: .addTask, isEnabled: hasVault),
@@ -258,14 +246,6 @@ public enum CaptureDesk {
         }
         entries.append(.submenu(title: .recentNotes, entries: recent))
         entries.append(.action(.search, title: .search, isEnabled: hasVault))
-        if vaults.count > 1 {
-            entries.append(
-                .submenu(
-                    title: .vault,
-                    entries: vaults.map {
-                        .action(.chooseVault(id: $0.id), title: .literal($0.name), isEnabled: !$0.isCurrent)
-                    }))
-        }
         entries.append(.separator)
         entries.append(.action(.openApp, title: .openApp, isEnabled: true))
         entries.append(.action(.openSettings, title: .settings, isEnabled: true))
@@ -287,7 +267,20 @@ extension VaultSession {
         // The folder too: a note in a folder that is new to the tree is not found by its own change alone.
         let folder = VaultPath.parent(of: path)
         await handle(folder.isEmpty ? [.changed(path)] : [.changed(path), .subtreeChanged(folder)])
+        let found = root.item(at: path)
+        let log = CaptureDesk.log
+        let editable = found?.opensInEditor == true
+        log.info(
+            """
+            open after refresh: item found \(found != nil, privacy: .public), editable \(editable, privacy: .public), \
+            tabs \(self.tabs.count, privacy: .public), task view \(self.taskView != nil, privacy: .public), \
+            outside file \(self.externalFile != nil, privacy: .public)
+            """)
         open(path)
+        if openNotePath.map(VaultPath.normalized) != VaultPath.normalized(path) {
+            let reason = found == nil ? "not in the tree" : "refused or parked"
+            log.error("open after refresh: the note is not open afterwards, reason \(reason, privacy: .public)")
+        }
     }
 
     /// Opens the editor of the desk. Its text is the text of `Capture.md`, empty while the note does not exist yet;
