@@ -82,6 +82,11 @@ public final class EditorSession {
     public var linkStateProvider: ((EditorLink) -> EditorLinkState)?
     /// The suggestions for the `[[` the caret is in; empty hides the list. Without it there is no list.
     public var suggestionProvider: ((LinkCompletionContext) -> [LinkSuggestion])?
+    /// The text is a CSV file: the directive lines of a table are its `#` lines at the top (docs/22).
+    public var isCSVFile = false
+    /// The names of the columns of the CSV file that a note embeds, by the target as written in the embed; `nil`
+    /// when the file cannot be read. Without it the lines of a comment above an embed have no hints.
+    public var tableHeaderProvider: ((String) -> [String]?)?
     /// The tags of the vault with their counts, for the suggestions after `#` (docs/03). Without it the list
     /// has no tags.
     public var tagProvider: (() -> [EditorTag])?
@@ -256,17 +261,6 @@ public final class EditorSession {
         buffer?.linksDidChange()
     }
 
-    /// The completion the caret is in: a link, the recurrence behind `every `, a tag behind `#`.
-    func completionContext(at caret: Int) -> LinkCompletionContext? {
-        guard let buffer else { return nil }
-        let text = buffer.text as NSString
-        return LinkCompletion.context(in: text, caret: caret) ?? CalloutCompletion.context(in: text, caret: caret)
-            ?? TokenCompletion.context(in: text, caret: caret)
-            ?? slashContext(in: text, caret: caret).map {
-                LinkCompletionContext(stage: .slash, isEmbed: false, query: $0.query, range: $0.range, trailing: .open)
-            }
-    }
-
     /// The suggestions for the caret at `caret`, with the context they belong to; `nil` for none. Links need the
     /// `suggestionProvider`; `every …` and `#tag` are suggested by the session itself (tags from `tagProvider`).
     /// A suggestion that is what was typed already is left out, so Return after it still breaks the line.
@@ -285,6 +279,11 @@ public final class EditorSession {
             guard let buffer else { return nil }
             found = CalloutCompletion.suggestions(
                 query: context.query, written: CalloutCompletion.written(in: buffer.text as NSString, caret: caret))
+        case .tableDirective:
+            found =
+                buffer.map {
+                    TableDirectiveCompletion.suggestions(in: $0.text as NSString, context: context, isCSV: isCSVFile)
+                } ?? []
         case .note, .heading, .block:
             guard let provider = suggestionProvider else { return nil }
             found = provider(context)

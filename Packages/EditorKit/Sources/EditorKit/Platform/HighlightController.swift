@@ -63,6 +63,15 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     /// The names of the columns of a CSV file that a note embeds below a `<!-- table` comment (docs/22), by the
     /// target of the embed; `nil` when the file cannot be read. Without it such a comment has no hints.
     var embeddedTableHeader: ((String) -> [String]?)?
+    /// The plain text is a CSV file, whose `# table` lines at the top are directives of its table (docs/22).
+    var isCSV = false {
+        didSet {
+            guard isCSV != oldValue else { return }
+            repaintCSVDirectives()
+        }
+    }
+    /// Where the directives of the CSV file ended when they were last marked (what is to be cleared).
+    var csvDirectiveEnd = 0
     /// Everything before this offset is styled with the current tokens; what follows is waiting for a slice.
     var styledEnd = 0
     private var suppressed = false
@@ -111,6 +120,8 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         fileModel = makeFileModel()
         storage.setAttributes(style.baseAttributes, range: NSRange(location: 0, length: storage.length))
         styledEnd = 0
+        csvDirectiveEnd = 0
+        repaintCSVDirectives()
         if isPlainText && fileModel == nil { return }
         styleNext(maxUnits: initialUnits)
         scheduleSlice()
@@ -128,6 +139,8 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         guard storage.length > 0 else { return }
         storage.setAttributes(style.baseAttributes, range: NSRange(location: 0, length: storage.length))
         styledEnd = 0
+        csvDirectiveEnd = 0
+        repaintCSVDirectives()
         if isPlainText && fileModel == nil { return }
         styleNext(maxUnits: 20_000)
         scheduleSlice()
@@ -245,6 +258,8 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
                 didEdit(range: editedRange, changeInLength: delta)
             } else if fileModel != nil {
                 didEditDiagramFile(range: editedRange, changeInLength: delta)
+            } else if isCSV {
+                repaintCSVDirectives()
             }
         }
     }

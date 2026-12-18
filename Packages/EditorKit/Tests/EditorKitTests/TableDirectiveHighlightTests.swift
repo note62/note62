@@ -67,6 +67,62 @@ import Testing
         #expect(hint(storage, "date") == "←  A")
     }
 
+    @Test func anEmbeddedCSVFileGivesTheNamesFromItsHeader() {
+        let text = "<!-- table\ndate\nbold\n-->\n![[data/a.csv]]\n"
+        let storage = NSTextStorage()
+        let controller = HighlightController(storage: storage, style: makeStyle())
+        controller.embeddedTableHeader = { $0 == "data/a.csv" ? ["Název", "Datum"] : nil }
+        controller.load(text)
+        controller.styleAllNow()
+        #expect(hint(storage, "date") == "←  Název")
+        #expect(hint(storage, "bold") == "←  Datum")
+        #expect(underlined(storage, "bold"))
+        #expect(storage.string == text)
+    }
+
+    // MARK: CSV file
+
+    private let file = "# table\n# date, bold\n# money(CZK), sum\nNázev;Cena\n1;2\n"
+
+    private func highlightedCSV(_ text: String) -> (NSTextStorage, HighlightController) {
+        let storage = NSTextStorage()
+        let controller = HighlightController(storage: storage, style: makeStyle())
+        controller.isPlainText = true
+        controller.isCSV = true
+        controller.load(text)
+        controller.styleAllNow()
+        return (storage, controller)
+    }
+
+    @Test func theLinesOfACSVFileGetHintsAndMarks() {
+        let (storage, _) = highlightedCSV(file)
+        #expect(hint(storage, "date, bold") == "←  Název")
+        #expect(hint(storage, "money") == "←  Cena")
+        #expect(hint(storage, "Název;Cena") == nil)
+        #expect(underlined(storage, "bold"))
+        #expect(!underlined(storage, "date,"))
+        #expect(storage.string == file)
+    }
+
+    @Test func editingTheHeaderOfACSVFileChangesTheHint() {
+        let (storage, _) = highlightedCSV(file)
+        let range = (storage.string as NSString).range(of: "Název")
+        storage.replaceCharacters(in: range, with: "Jméno")
+        #expect(hint(storage, "date, bold") == "←  Jméno")
+    }
+
+    @Test func removingTheMarkerTakesTheMarksAway() {
+        let (storage, _) = highlightedCSV(file)
+        storage.replaceCharacters(in: NSRange(location: 0, length: 7), with: "Jiný")
+        #expect(hint(storage, "date, bold") == nil)
+        #expect(!underlined(storage, "bold"))
+    }
+
+    @Test func aCSVFileWithoutDirectivesIsLeftAlone() {
+        let (storage, _) = highlightedCSV("Název;Cena\n1;2\n")
+        #expect(hint(storage, "Název") == nil)
+    }
+
     @Test func aCommentInCodeIsLeftAlone() {
         let (storage, _) = makeHighlighted("```\n<!-- table\ndate\n-->\n| A |\n|---|\n```\n")
         #expect(hint(storage, "date") == nil)

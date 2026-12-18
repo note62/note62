@@ -18,6 +18,8 @@ public struct LinkCompletionContext: Equatable, Sendable {
         case slash
         /// After the `.` of a class in the braces of a callout, `> [!tip]{.` (`CalloutCompletion`).
         case calloutClass
+        /// An item of a directive line of a table (`TableDirectiveCompletion`).
+        case tableDirective
     }
 
     /// What follows the part that is replaced.
@@ -67,6 +69,8 @@ public struct LinkSuggestion: Equatable, Sendable, Identifiable {
         case badgeRemove
         /// A color or an icon in the braces of a callout; `insertText` is its name.
         case calloutClass
+        /// An item of a directive line of a table; `insertText` is the item.
+        case tableDirective
     }
 
     public var kind: Kind
@@ -154,7 +158,7 @@ public enum LinkCompletion {
         let insert = suggestion.insertText
         let length = (insert as NSString).length
         // `every …` and `#tag` are not links: the typed part is replaced and nothing is added.
-        let isPlainInsertion: Bool = [.recurrence, .tag, .slash, .calloutClass].contains(context.stage)
+        let isPlainInsertion: Bool = [.recurrence, .tag, .slash, .calloutClass, .tableDirective].contains(context.stage)
         if isPlainInsertion {
             return TextEdit(
                 range: context.range, replacement: insert,

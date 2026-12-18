@@ -67,6 +67,9 @@ public struct EditorConfiguration {
     /// The language of the diagram that the plain text is the source of: it is highlighted (keywords, arrows,
     /// texts, comments). Only with `isPlainText`; `nil` leaves the text in the base style.
     public var diagramLanguage: DiagramLanguage?
+    /// The plain text is a CSV file: its `# table` lines at the top are directives of the table (docs/22,
+    /// "Editor"): hints, marks and suggestions. Only with `isPlainText`.
+    public var isCSV: Bool
     /// The appearance of the text surface when it differs from the one of the window (docs/09, "Plocha poznámky");
     /// `nil` follows the window.
     public var appearance: Appearance?
@@ -76,8 +79,10 @@ public struct EditorConfiguration {
         isEditable: Bool = true, taskToggle: (@MainActor (NSString, Int) -> TextEdit?)? = nil,
         horizontalMargin: CGFloat? = nil, verticalMargin: CGFloat? = nil, lineHeight: CGFloat? = nil,
         contextMenu: (@MainActor () -> EditorContextMenu?)? = nil, showsLineNumbers: Bool = false,
-        isPlainText: Bool = false, diagramLanguage: DiagramLanguage? = nil, appearance: Appearance? = nil
+        isPlainText: Bool = false, diagramLanguage: DiagramLanguage? = nil, isCSV: Bool = false,
+        appearance: Appearance? = nil
     ) {
+        self.isCSV = isCSV && isPlainText
         self.appearance = appearance
         self.contextMenu = contextMenu
         self.theme = theme
@@ -117,8 +122,11 @@ final class EditorCore {
         highlight = HighlightController(storage: storage, style: style)
         fragmentFactory = FragmentFactory(chrome: chrome)
         highlight.onConflictsChange = { [weak self] conflicts in self?.session.mergeConflicts = conflicts }
+        highlight.embeddedTableHeader = { [weak self] target in self?.session.tableHeaderProvider?(target) }
         highlight.diagramLanguage = configuration.diagramLanguage
         highlight.isPlainText = configuration.isPlainText
+        highlight.isCSV = configuration.isCSV
+        session.isCSVFile = configuration.isCSV
     }
 
     private static func makeStyle(_ configuration: EditorConfiguration, _ appearance: Appearance) -> EditorStyle {
@@ -147,6 +155,8 @@ final class EditorCore {
         appearance = newAppearance
         highlight.diagramLanguage = newConfiguration.diagramLanguage
         highlight.isPlainText = newConfiguration.isPlainText
+        highlight.isCSV = newConfiguration.isCSV
+        session.isCSVFile = newConfiguration.isCSV
         // A new line width only moves the insets; the view recomputes them in the same place as for a style.
         guard restyle else { return widthChanged }
         let style = EditorCore.makeStyle(newConfiguration, newAppearance)
@@ -200,6 +210,7 @@ final class EditorCore {
         guard newSession !== session else { return }
         session.detach(buffer)
         session = newSession
+        newSession.isCSVFile = configuration.isCSV
         newSession.attach(buffer)
     }
 

@@ -3,6 +3,21 @@ import Foundation
 // The slash menu and the badges of the editor (docs/03).
 
 extension EditorSession {
+    /// The completion the caret is in: a link, the recurrence behind `every `, a tag behind `#`, an item of a
+    /// directive line of a table. A CSV file is not Markdown: only its directive lines have suggestions.
+    func completionContext(at caret: Int) -> LinkCompletionContext? {
+        guard let buffer else { return nil }
+        let text = buffer.text as NSString
+        let directive = TableDirectiveCompletion.context(in: text, caret: caret, isCSV: isCSVFile)
+        if isCSVFile { return directive }
+        return directive
+            ?? LinkCompletion.context(in: text, caret: caret) ?? CalloutCompletion.context(in: text, caret: caret)
+            ?? TokenCompletion.context(in: text, caret: caret)
+            ?? slashContext(in: text, caret: caret).map {
+                LinkCompletionContext(stage: .slash, isEmbed: false, query: $0.query, range: $0.range, trailing: .open)
+            }
+    }
+
     func slashContext(in text: NSString, caret: Int) -> SlashContext? {
         SlashMenu.context(in: text, caret: caret)
     }

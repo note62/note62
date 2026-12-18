@@ -56,7 +56,7 @@ public enum TableDirectiveLine {
 
     private static func isSpace(_ unit: unichar) -> Bool { unit == 0x20 || unit == 0x09 }
 
-    private enum Kind: Hashable { case type, sort, summary, width }
+    enum Kind: Hashable { case type, sort, summary, width }
 
     private enum Reading {
         case valid(Kind, type: String?)
@@ -135,6 +135,19 @@ public enum TableDirectiveLine {
             }
             return TableDirectiveItem(range: part.range, problem: problem)
         }
+    }
+
+    /// What the valid items of `line` already say: the type of the column and the kinds that are used up.
+    static func usage(of line: String) -> (type: String?, kinds: Set<Kind>) {
+        var type: String?
+        var kinds = Set<Kind>()
+        for part in items(of: line) {
+            if case .valid(let kind, let name) = read(part.text) {
+                kinds.insert(kind)
+                if kind == .type, type == nil { type = name }
+            }
+        }
+        return (type, kinds)
     }
 
     /// Whether the summary `function` means something for a column of `type` (`nil` is text); `count` always does.

@@ -24,6 +24,7 @@ extension VaultSession {
             self?.linkSuggestions(for: context, from: path) ?? []
         }
         editor.tagProvider = { [weak self] in self?.editorTags ?? [] }
+        editor.tableHeaderProvider = { [weak self] target in self?.csvHeader(of: target, from: path) }
         // the slash menu offers the templates of the vault; their text is filled in like for a new note
         editor.templateProvider = { [weak self] in
             self?.templates.map { SlashTemplate(name: $0.name, path: $0.path) } ?? []
@@ -99,6 +100,20 @@ extension VaultSession {
         let built = NoteLinkIndex(root: root)
         linkIndexCache = built
         return built
+    }
+
+    /// The names of the columns of the CSV file that the note `note` embeds as `target` (docs/22, "Editor"): the
+    /// header of the file, `nil` when the file is not found, too big or unreadable. The same rules of access as for
+    /// the embeds of the preview.
+    func csvHeader(of target: String, from note: String) -> [String]? {
+        let index = linkIndex
+        guard
+            let found = index.resolveAttachment(linkTarget: target, isWikilink: true, from: note)
+                ?? index.resolveAttachment(linkTarget: target, isWikilink: false, from: note),
+            CSVEmbeds.isCSV(found.path),
+            let source = DiagramEmbeds.source(found.path, vault, locks.currentSession)
+        else { return nil }
+        return CSVFile.parse(source).first
     }
 
     // MARK: - Resolving
@@ -213,7 +228,7 @@ extension VaultSession {
             return headingSuggestions(of: name, query: context.query, from: note)
         case .block(let name):
             return blockSuggestions(of: name, query: context.query, from: note)
-        case .recurrence, .tag, .slash, .calloutClass:
+        case .recurrence, .tag, .slash, .calloutClass, .tableDirective:
             // suggested by the editor itself (`every …`, tags from `tagProvider`, the slash menu, callout classes)
             return []
         }

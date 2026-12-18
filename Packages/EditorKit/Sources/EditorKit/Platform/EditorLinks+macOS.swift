@@ -23,7 +23,8 @@ extension EditorController {
 
     private func refreshCompletion() {
         let selection = textView.selectedRange()
-        guard selection.length == 0, textView.isEditable, !textView.hasMarkedText(), !isPlainText,
+        guard selection.length == 0, textView.isEditable, !textView.hasMarkedText(),
+            !isPlainText || core.configuration.isCSV,
             core.highlight.lineKind(at: selection.location) == .plain
         else {
             hideCompletion()
@@ -31,7 +32,7 @@ extension EditorController {
             return
         }
         // A `@` that starts a date gets the date popover, not a list.
-        if let context = core.session.dateContext(at: selection.location, typingOnly: true) {
+        if !isPlainText, let context = core.session.dateContext(at: selection.location, typingOnly: true) {
             hideCompletion()
             showDate(context, at: selection.location)
             return
