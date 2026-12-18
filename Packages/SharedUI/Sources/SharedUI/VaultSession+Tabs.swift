@@ -233,8 +233,9 @@ extension VaultSession {
 
     /// Makes a tab the active one and shows its note.
     public func activateTab(_ id: UUID) {
-        // The active tab is activated again to leave a task view or a saved view and show its note.
-        guard id != activeTabID || taskView != nil || openView != nil, let tab = tabs.first(where: { $0.id == id })
+        // The active tab is activated again to leave a task view, a saved view or a file from outside the vault.
+        guard id != activeTabID || taskView != nil || openView != nil || externalFile != nil,
+            let tab = tabs.first(where: { $0.id == id })
         else { return }
         recordCaret()
         activeTabID = id
@@ -334,6 +335,7 @@ extension VaultSession {
     func showEmpty() {
         noteTask?.cancel()
         pendingReveal = nil
+        externalFile = nil
         openAttachmentPath = nil
         taskView = nil
         openView = nil

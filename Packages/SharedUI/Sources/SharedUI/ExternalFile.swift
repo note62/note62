@@ -165,10 +165,15 @@ extension VaultSession {
         case .failure(let failure):
             return failure
         case .success(let text):
+            // The task view would cover the card (it is drawn over the content of the column).
+            taskView = nil
             externalFile = ExternalFileCard(url: url, text: text, vault: vault, scope: scope)
             return nil
         }
     }
+
+    /// The note whose text the editor and the preview show now: the card of a file from outside, else the open note.
+    public var displayedNote: OpenNote? { externalFile?.note ?? openNote }
 
     /// Closes the card of the file from outside.
     public func closeExternalFile() {

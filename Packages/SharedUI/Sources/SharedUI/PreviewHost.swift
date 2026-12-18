@@ -253,7 +253,7 @@ public final class PreviewHost: PreviewControllerDelegate {
     // MARK: PreviewControllerDelegate
 
     public func preview(_ preview: PreviewController, toggleTaskAtLine line: Int) {
-        session?.openNote?.editor.toggleTask(atLine: line)
+        if session?.externalFile == nil { session?.openNote?.editor.toggleTask(atLine: line) }
     }
 
     public func preview(_ preview: PreviewController, toggleTaskInNote path: String, line: Int, source: String) {
@@ -315,14 +315,14 @@ public final class PreviewHost: PreviewControllerDelegate {
 
     public func preview(_ preview: PreviewController, editLine line: Int) {
         // The mode change that follows must not land by the rule of ⌘E over this jump.
-        let line = session?.openNote?.sourceLine(ofPreviewLine: line) ?? line
+        let line = session?.displayedNote?.sourceLine(ofPreviewLine: line) ?? line
         jumpToEditor { $0.place(line: line, word: nil) }
     }
 
     public func preview(_ preview: PreviewController, editAt point: PreviewEditPoint) {
-        if session?.openNote?.isCSV == true {
+        if session?.displayedNote?.isCSV == true {
             // The words and columns of the table are not those of the file: only the line is known.
-            let line = session?.openNote?.sourceLine(ofPreviewLine: point.line) ?? point.line
+            let line = session?.displayedNote?.sourceLine(ofPreviewLine: point.line) ?? point.line
             jumpToEditor { $0.place(line: line, word: nil) }
             return
         }
@@ -334,7 +334,7 @@ public final class PreviewHost: PreviewControllerDelegate {
     }
 
     public func preview(_ preview: PreviewController, editLines lines: ClosedRange<Int>) {
-        let note = session?.openNote
+        let note = session?.displayedNote
         let range = note.map {
             $0.sourceLine(ofPreviewLine: lines.lowerBound)...$0.sourceLine(ofPreviewLine: lines.upperBound)
         }
@@ -358,7 +358,7 @@ public final class PreviewHost: PreviewControllerDelegate {
     private func jumpToEditor(_ action: @escaping @MainActor (EditorSession) -> Void) {
         explicitJumpUntil = Date().addingTimeInterval(1)
         showEditor()
-        guard let editor = session?.openNote?.editor else { return }
+        guard let editor = session?.displayedNote?.editor else { return }
         Task { [weak editor] in
             try? await Task.sleep(for: Self.landingDelay)
             if let editor { action(editor) }
@@ -404,7 +404,7 @@ public final class PreviewHost: PreviewControllerDelegate {
         case .none:
             break
         case .selectLines(var lines):
-            if let note = session?.openNote {
+            if let note = session?.displayedNote {
                 lines =
                     note.sourceLine(ofPreviewLine: lines.lowerBound)...note.sourceLine(ofPreviewLine: lines.upperBound)
             }
@@ -427,7 +427,9 @@ public final class PreviewHost: PreviewControllerDelegate {
     public func preview(_ preview: PreviewController, setTask state: PreviewTaskState, of task: PreviewTaskTarget) {
         switch task {
         case .line(let line):
-            session?.openNote?.editor.setTask(atLine: line, to: Self.markerState(state))
+            if session?.externalFile == nil {
+                session?.openNote?.editor.setTask(atLine: line, to: Self.markerState(state))
+            }
         case .viewTask(let path, let line, let source):
             // Like a click on the circle: a refused change (the note changed since the block was drawn) leaves
             // everything as it was.

@@ -1,4 +1,5 @@
 import Foundation
+import PreviewKit
 import Testing
 import VaultKit
 
@@ -132,6 +133,50 @@ import VaultKit
 
         session.open("a.md")
         #expect(session.externalFile == nil)
+    }
+
+    @Test func theCardReplacesATaskViewAndTheTabOfTheNoteDismissesIt() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "# A\n")
+        let outside = try TempFolder()
+        try outside.write("Loose.md")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        session.open("a.md")
+        #expect(await eventually { session.openNote?.path == "a.md" })
+        session.showTaskView(.today)
+        #expect(session.taskView != nil)
+
+        await session.showExternalFile(outside.url.appendingPathComponent("Loose.md"))
+        #expect(session.taskView == nil)
+        #expect(session.externalFile != nil)
+
+        // The tab of the note is the active one already; clicking it still leaves the card.
+        let tab = try #require(session.tabs.first { $0.path == "a.md" }).id
+        session.activateTab(tab)
+        #expect(session.externalFile == nil)
+        #expect(await eventually { session.openNote?.path == "a.md" })
+    }
+
+    @Test func theTaskOfAFileFromOutsideDoesNotChangeTheNoteUnderneath() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "- [ ] one\n")
+        let outside = try TempFolder()
+        try outside.write("Loose.md", "- [ ] two\n")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        session.open("a.md")
+        #expect(await eventually { session.openNote?.path == "a.md" })
+        await session.showExternalFile(outside.url.appendingPathComponent("Loose.md"))
+        let host = PreviewHost()
+        host.session = session
+
+        host.preview(host.controller, toggleTaskAtLine: 0)
+        host.preview(host.controller, setTask: .done, of: .line(0))
+        #expect(session.openNote?.editor.text == "- [ ] one\n")
+        #expect(session.displayedNote?.path == "Loose.md")
     }
 
     @Test func copyToInboxWritesTheCopyOpensItAndLeavesTheOriginal() async throws {
