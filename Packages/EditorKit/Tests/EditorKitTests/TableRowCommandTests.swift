@@ -232,6 +232,28 @@ private let head = "| a | b |\n| - | - |\n"
         #expect(edit?.replacement == "\n| | |")
     }
 
+    @Test func aTableAfterALongFencedBlockIsStillATable() {
+        let code = "```\n" + String(repeating: "code\n", count: 150) + "```\n"
+        let text = (code + head + "| c | d |") as NSString
+        #expect(TableRows.isTableLine(in: text, at: text.length - 1))
+        let inside = ("```\n" + head + "| c | d |\n" + String(repeating: "code\n", count: 150) + "```") as NSString
+        #expect(!TableRows.isTableLine(in: inside, at: 30))
+    }
+
+    @Test func aCommentThatClosesBelowTheWindowIsSeen() {
+        let text = "%%\n" + head + "| c | d |‸\nprose\nmore prose\n%%"
+        #expect(run(.newline, text, kind: .plain) == nil)
+        let long =
+            "%%\n" + String(repeating: "x\n", count: 150) + head + "| c | d |‸" + String(repeating: "\nx", count: 150)
+            + "\n%%"
+        #expect(run(.newline, long, kind: .plain) == nil)
+    }
+
+    @Test func enterInTheFirstCellOfAnEmptyLastRowEndsTheTable() {
+        #expect(run(.newline, head + "| c | d |\n| ‸| |", kind: .table) == head + "| c | d |\n\n‸")
+        #expect(run(.newline, head + "| c | d |\n| | ‸|", kind: .table) == head + "| c | d |\n\n‸")
+    }
+
     @Test func aCommentAboveTheTableInTheWindowIsSeen() {
         let comment = "%%\n" + String(repeating: "text\n", count: 50) + head + "| c | d |‸\n%%"
         #expect(run(.newline, comment, kind: .plain) == nil)

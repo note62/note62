@@ -187,11 +187,53 @@ enum TableRows {
     /// header). Code, frontmatter, comments, raw HTML and a line that only has a pipe in it are not.
     ///
     /// Only a window of the note is read, never all of it (Enter and Tab ask on every key): the run of lines with a
-    /// pipe around `location` (the table) and ``contextLines`` lines above it, where a comment or an HTML block
-    /// that makes the table text can start. One that starts higher up is not seen.
+    /// pipe around `location` (the table) and ``contextLines`` lines above it, where an HTML block that makes the
+    /// table text can start (one that starts higher up is not seen). Fences and comments further away are counted
+    /// by their markers, not tokenized.
     static func isTableLine(in text: NSString, at location: Int) -> Bool {
         let range = window(in: text, around: location)
-        return isTableLine(inWindow: text.substring(with: range) as NSString, at: location - range.location)
+        var prefix = ""
+        // A fence or a comment that opens above the window (and a comment that closes below it) is not seen by the
+        // tokenizer, which would take the closing marker for an opening one: the window gets the missing marker.
+        if range.location > 0 {
+            let above = NSRange(location: 0, length: range.location)
+            if markerCount(of: "```", in: text, range: above, atLineStart: true) % 2 == 1 { prefix += "```\n" }
+            if markerCount(of: "~~~", in: text, range: above, atLineStart: true) % 2 == 1 { prefix += "~~~\n" }
+            if markerCount(of: "%%", in: text, range: above, atLineStart: false) % 2 == 1 { prefix += "%%\n" }
+        }
+        var part = (prefix + text.substring(with: range)) as NSString
+        let end = NSMaxRange(range)
+        let inside = markerCount(
+            of: "%%", in: part, range: NSRange(location: 0, length: part.length), atLineStart: false)
+        let below = NSRange(location: end, length: text.length - end)
+        let closesBelow =
+            end < text.length && text.range(of: "%%", options: .literal, range: below).location != NSNotFound
+        if inside % 2 == 1, closesBelow {
+            part = (part as String + "\n%%") as NSString
+        }
+        return isTableLine(inWindow: part, at: location - range.location + (prefix as NSString).length)
+    }
+
+    /// How many times `marker` is in `range` (at the start of a line after up to three spaces when `atLineStart`).
+    private static func markerCount(of marker: String, in text: NSString, range: NSRange, atLineStart: Bool) -> Int {
+        var count = 0
+        var from = range.location
+        while from < NSMaxRange(range) {
+            let rest = NSRange(location: from, length: NSMaxRange(range) - from)
+            let found = text.range(of: marker, options: .literal, range: rest)
+            guard found.location != NSNotFound else { break }
+            from = NSMaxRange(found)
+            if atLineStart {
+                var index = found.location
+                while index > 0, found.location - index < 4, text.character(at: index - 1) == TableAlign.space {
+                    index -= 1
+                }
+                guard index == 0 || text.character(at: index - 1) == 0x0A || text.character(at: index - 1) == 0x0D
+                else { continue }
+            }
+            count += 1
+        }
+        return count
     }
 
     /// How many lines above a table are read to tell whether it is in a comment, an HTML block or code.

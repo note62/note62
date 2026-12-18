@@ -44,11 +44,12 @@ extension TableRows {
     /// under the table (as Enter on an empty item ends a list). `nil` when the caret is elsewhere.
     static func enter(in text: NSString, selection: NSRange) -> TextEdit? {
         guard selection.length == 0, let table = locate(in: text, caret: selection.location),
-            table.caret == table.rows.count - 1, table.caret >= table.delimiter,
-            isAtEnd(selection.location, of: table.rows[table.caret], in: text)
+            table.caret == table.rows.count - 1, table.caret >= table.delimiter
         else { return nil }
         let row = table.rows[table.caret]
+        // An empty last row ends the table wherever the caret is in it (a new row has the caret in its first cell).
         if table.isCaretInBody, row.cells.allSatisfy({ $0.text.isEmpty }) { return leave(row, in: text) }
+        guard isAtEnd(selection.location, of: row, in: text) else { return nil }
         return insert(below: row, of: table, in: text)
     }
 
