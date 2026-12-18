@@ -161,6 +161,67 @@ import VaultKit
         #expect(await eventually { session.openNote?.path == "a.md" })
     }
 
+    /// #809: the card has no `openNote`, so the window took "no note" for "nothing to preview" and cleared the preview.
+    @Test func theCardHasTextToPreview() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "# A\n")
+        let outside = try TempFolder()
+        try outside.write("Loose.md", "# Loose\n")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        session.open("a.md")
+        #expect(await eventually { session.openNote?.path == "a.md" })
+        await session.showExternalFile(outside.url.appendingPathComponent("Loose.md"))
+        #expect(session.openNote == nil)
+        #expect(session.displayedNote?.previewSource.contains("Loose") == true)
+        #expect(session.previewIsHidden == false)
+
+        session.closeExternalFile()
+        #expect(await eventually { session.openNote?.path == "a.md" })
+        #expect(session.previewIsHidden == false)
+    }
+
+    /// #809: the tab keeps the note it had before, so its title was the title of that note.
+    @Test func theTabOfTheCardIsNamedAfterTheFile() async throws {
+        let folder = try TempFolder()
+        try folder.write("Invoices 2026.md", "# I\n")
+        let outside = try TempFolder()
+        try outside.write("README.md", "# Readme\n")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        session.open("Invoices 2026.md")
+        #expect(await eventually { session.openNote?.path == "Invoices 2026.md" })
+        await session.showExternalFile(outside.url.appendingPathComponent("README.md"))
+        let tab = try #require(session.activeTab)
+        #expect(tab.path == "Invoices 2026.md")
+        #expect(session.noteTabTitle(of: tab) == "README.md")
+
+        session.closeExternalFile()
+        #expect(session.noteTabTitle(of: tab) == "Invoices 2026")
+    }
+
+    /// #809 (Codex): with no tab in the window the card had nothing to close it and no place for the file name.
+    @Test func theCardGetsATabWhenTheWindowHasNone() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "# A\n")
+        let outside = try TempFolder()
+        try outside.write("README.md", "# Readme\n")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        session.closeActiveTab()
+        #expect(session.tabs.isEmpty)
+        await session.showExternalFile(outside.url.appendingPathComponent("README.md"))
+        let tab = try #require(session.activeTab)
+        #expect(session.noteTabTitle(of: tab) == "README.md")
+
+        session.closeTab(tab.id)
+        #expect(session.externalFile == nil)
+        #expect(session.tabs.isEmpty)
+    }
+
     @Test func closingTheCardBringsBackTheTaskViewOfTheTab() async throws {
         let folder = try TempFolder()
         try folder.write("a.md", "# A\n")
