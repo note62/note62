@@ -154,6 +154,42 @@ import VaultKit
         Issue.record("a path above the folder of the file must not be read")
     }
 
+    @Test func aFailedCopyIsShownByTheWindowThatKeepsTheTargetWhenTheCardIsGone() async throws {
+        let first = try TempFolder()
+        try first.write("a.md", "# A\n")
+        let second = try TempFolder()
+        try second.write("Work/b.md", "# B\n")
+        let outside = try TempFolder()
+        try outside.write("Note.md", "# Note\n")
+        let one = makeModel()
+        let two = makeModel()
+        await one.open(folder: first.url)
+        await two.open(folder: second.url)
+        let source = try #require(one.session)
+        let target = try #require(two.session)
+        let opener = NoteLinkOpener()
+        opener.register(one)
+        opener.register(two)
+        await source.showExternalFile(outside.url.appendingPathComponent("Note.md"))
+        let card = try #require(source.externalFile)
+        let work = second.url.appendingPathComponent("Work")
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: work.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: work.path) }
+
+        // The card is still shown: the failure goes on the card.
+        let failure = await opener.copyExternalFile(card, from: source, toVault: target.vault.id, folder: "Work")
+        #expect(failure == .copyFailed(name: "Note.md"))
+        #expect(card.copyFailure == failure)
+        #expect(two.fileFailure == nil)
+
+        // The card is gone (the window switched its vault): the window of the target shows it.
+        source.closeExternalFile()
+        card.copyFailure = nil
+        await opener.copyExternalFile(card, from: source, toVault: target.vault.id, folder: "Work")
+        #expect(card.copyFailure == nil)
+        #expect(two.fileFailure == .copyFailed(name: "Note.md"))
+    }
+
     @Test func theTargetFoldersAndTheDefaultFollowTheTree() async throws {
         let vault = try TempFolder()
         try vault.write("Projects/Deep/x.md", "# X\n")

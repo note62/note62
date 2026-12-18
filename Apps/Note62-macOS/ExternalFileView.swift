@@ -40,7 +40,8 @@ struct ExternalFileView: View {
                 .id(card.id)
                 .focusedSceneValue(\.editorFind, NoteWorkspace.searchable(card.note.editor.find, covered: false))
         }
-        .onAppear { card.requestFolderAccess = Self.askForFolder }
+        // Every card gets it, also the one that replaces a card shown (the view stays, the card changes).
+        .task(id: card.id) { card.requestFolderAccess = Self.askForFolder }
     }
     /// The sandbox opens the file Finder handed over, not its folder: the user allows the folder, so the images and files
     /// the note refers to are copied with it. Answers the folder, or `nil` when the user cancels.

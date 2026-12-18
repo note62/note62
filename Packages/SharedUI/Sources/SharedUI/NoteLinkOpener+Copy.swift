@@ -36,21 +36,20 @@ extension NoteLinkOpener {
         } else {
             let live = windows.compactMap(\.model)
             guard let known = live.first(where: { $0.session?.vault.id == source.vault.id }) ?? live.first else {
-                return fail(card, failure)
+                return fail(card, failure, source: source, on: nil)
             }
             known.refreshRecents()
             guard let recent = known.recents.first(where: { $0.id == vaultID }),
                 let model = await openWindow(for: recent, from: live), let session = model.session,
                 session.vault.id == vaultID
-            else { return fail(card, failure) }
+            else { return fail(card, failure, source: source, on: lastActive ?? live.first) }
             target = session
         }
         // A vault that was only opened now has no folder the user picked: the root, unless the folder is there.
         let place = target.root.item(at: folder)?.isFolder == true || folder.isEmpty ? folder : ""
         switch await target.copyExternalFile(card, intoFolder: place) {
         case .failure(let result):
-            card.copyFailure = result
-            return result
+            return fail(card, result, source: source, on: windows.compactMap(\.model).first { $0.session === target })
         case .success:
             // The card of this window is replaced by the copy; the one of another window is closed.
             if target !== source, source.externalFile === card { source.closeExternalFile() }
@@ -58,8 +57,16 @@ extension NoteLinkOpener {
         }
     }
 
-    private func fail(_ card: ExternalFileCard, _ failure: ExternalFileFailure) -> ExternalFileFailure {
-        card.copyFailure = failure
+    /// Shows the failure where the user looks: on the card while a window still shows it, else (the window of the source
+    /// switched its vault to the target one) as the alert of the window .
+    private func fail(
+        _ card: ExternalFileCard, _ failure: ExternalFileFailure, source: VaultSession, on model: AppModel?
+    ) -> ExternalFileFailure {
+        if source.externalFile === card {
+            card.copyFailure = failure
+        } else {
+            (model ?? lastActive ?? windows.compactMap(\.model).first)?.fileFailure = failure
+        }
         return failure
     }
 }
