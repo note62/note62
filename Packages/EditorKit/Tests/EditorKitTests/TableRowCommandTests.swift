@@ -234,6 +234,21 @@ private let head = "| a | b |\n| - | - |\n"
                 == "- | a | b |\n  | - | - |\n  | c | d |\n  | ‸| |\n" + second)
     }
 
+    @Test func aParagraphBelowAListItemIsNoRowOfItsTable() {
+        let item = "- | a | b |\n  | - | - |\n  | c | d |"
+        #expect(row(.delete, item + "\noutside‸ | paragraph", kind: .plain) == nil)
+        #expect(
+            run(.indent, "- | a | b |\n  | - | - |\n  | c | ‹d› |\noutside | paragraph", kind: .table)
+                == item + "\n  | ‸| |\noutside | paragraph")
+        #expect(row(.delete, item.replacingOccurrences(of: "c |", with: "c‸ |") + "\noutside | paragraph") != nil)
+    }
+
+    @Test func aTableInACommentIsNoTable() {
+        let comment = "%%\n| a | b |\n| - | - |\n| c | d |‸\n%%"
+        #expect(run(.newline, comment, kind: .plain) == nil)
+        #expect(row(.insertBelow, comment, kind: .plain) == nil)
+    }
+
     @Test func aCaptionIsNoRow() {
         let table = head + "| c | d |\n[Left | Right]"
         #expect(row(.delete, head + "| c | d |\n[Left‸ | Right]") == nil)

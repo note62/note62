@@ -71,9 +71,7 @@ public enum EditorCommands {
         _ command: EditorCommand, in text: NSString, selection: NSRange, context: EditorContext = EditorContext()
     ) -> TextEdit? {
         if case .tableRow(let action) = command {
-            // A table the tokenizer does not know (`a | b` over `- | -`) is a plain line to it; the rows decide.
-            return context.lineKind == .table || context.lineKind == .plain
-                ? TableRows.edit(action, in: text, selection: selection) : nil
+            return TableRows.keyEdit(action, in: text, selection: selection, kind: context.lineKind)
         }
         switch command {
         case .newline:

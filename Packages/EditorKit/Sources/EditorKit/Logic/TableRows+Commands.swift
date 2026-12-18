@@ -23,6 +23,23 @@ extension TableRows {
         }
     }
 
+    /// The edit of a key: for the keys the context says it is a table, for a plain line (a table the tokenizer does
+    /// not know) the tokenizer and `TableAlign` have to agree, so code and comments stay what they are.
+    static func keyEdit(_ action: TableRowAction, in text: NSString, selection: NSRange, kind: LineKind) -> TextEdit? {
+        guard kind == .table || kind == .plain else { return nil }
+        return verified(edit(action, in: text, selection: selection), kind, text, selection)
+    }
+
+    static func enterKey(in text: NSString, selection: NSRange, kind: LineKind) -> TextEdit? {
+        guard kind == .table || kind == .plain else { return nil }
+        return verified(enter(in: text, selection: selection), kind, text, selection)
+    }
+
+    private static func verified(_ edit: TextEdit?, _ kind: LineKind, _ text: NSString, _ at: NSRange) -> TextEdit? {
+        guard let edit, kind == .table || isTableLine(in: text, at: at.location) else { return nil }
+        return edit
+    }
+
     /// Enter at the end of the last row: a new row below it, or, when the row is empty, no row and the caret
     /// under the table (as Enter on an empty item ends a list). `nil` when the caret is elsewhere.
     static func enter(in text: NSString, selection: NSRange) -> TextEdit? {

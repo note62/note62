@@ -81,8 +81,10 @@ enum TableRows {
             below.append(next)
             current = next
         }
-        let rows = above.reversed() + [start] + below
+        var rows = Array(above.reversed()) + [start] + below
         let caretRow = above.count
+        // A table in a list item ends where a line is not indented to the item any more (a paragraph below it).
+        guard let rows = rowsInContainer(rows, caret: caretRow) else { return nil }
         for index in 1..<max(rows.count, 1) {
             guard TableAlign.alignments(of: rows[index].cells) != nil,
                 rows[index - 1].cells.count == rows[index].cells.count
@@ -95,6 +97,14 @@ enum TableRows {
             return Table(rows: Array(rows[(index - 1)...]), delimiter: 1, caret: caretRow - (index - 1))
         }
         return nil
+    }
+
+    private static func rowsInContainer(_ rows: [Row], caret: Int) -> [Row]? {
+        let indent = rows[0].start - rows[0].line.location
+        guard rows[0].startsItem else { return rows }
+        let outside = rows.indices.dropFirst().first { rows[$0].start - rows[$0].line.location < indent }
+        guard let outside else { return rows }
+        return caret < outside ? Array(rows[..<outside]) : nil
     }
 
     /// The row on the line with `location`, `nil` for a line without a pipe.
