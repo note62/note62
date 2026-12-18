@@ -435,6 +435,15 @@ Pohled ([18](18-pohledy.md)) se otevře ve vlastní kartě (název, ikona; stejn
 - Chyba zápisu (změněná poznámka, neplatný YAML) se ukáže v pruhu pod záhlavím a nic se nezapíše.
 - Zatím chybí: blok ` ```view ` v náhledu (issue #64), pohled jako karta (přepínání karet je zatím jen poznámek), hromadná úprava výběru řádků, nová poznámka z tabulky, EventKit.
 
+## Soubory z Finderu (Mac, #781)
+
+Note62 se registruje jako aplikace, která umí otevřít `.md`, `.markdown`, `.puml`, `.plantuml`, `.mmd` a `.csv` (`CFBundleDocumentTypes`, role Editor, hodnost Alternate; `Config/Note62-macOS-Info.plist` a `Apps/Note62-macOS-Direct/Info.plist`, seznam přípon v `ExternalFileTypes`). Výchozí aplikaci pro typ si uživatel volí sám ve Finderu. Dvojklik, „Otevřít v aplikaci“ i přetažení na ikonu v Docku přijde jako `application(_:open:)` a jde stejnou frontou jako odkazy `note62://open` (`NoteLinkOpener`, [10](10-integrace.md)), takže soubor z doby spuštění počká, až okno obnoví vault.
+
+- **Soubor ve vaultu** (v otevřeném vaultu některého okna, jinak v některém ze zapamatovaných vaultů; cesta se porovná po rozložení symbolických odkazů a bez ohledu na velikost písmen, `ExternalFilePlacement`): otevře se v okně toho vaultu jako po kliknutí ve stromu, okno zapamatovaného vaultu se otevře. Zamčená poznámka se chová jako při běžném otevření. Soubor, který strom v editoru neotevře (skrytý pravidlem ignorování), se ukáže jako soubor mimo vault.
+- **Soubor mimo vault:** zvláštní karta v hlavním okně aktuálního vaultu (okno vpředu, jinak naposledy použitý vault) přes obsah záložek (`VaultSession.externalFile`, `ExternalFileCard`); strom a ostatní panely zůstanou. Karta má lištu s názvem a přepínačem Editor / Vedle sebe / Náhled, nad textem pruh „Soubor není ve vaultu“ s cestou a tlačítky **Zkopírovat do Inboxu** a **Zavřít**. Text je jen ke čtení (UTF-8, nejvýš 5 MB); nezapisuje se do něj, neindexuje se, nemá historii verzí, zpětné odkazy ani agenta. Otevření jakékoli poznámky, pohledu nebo přílohy kartu zavře.
+- **Zkopírovat do Inboxu:** jedním kliknutím bez dotazu zapíše kopii do složky s rolí Inbox (bez role do `Inbox/`) pod názvem souboru (`.markdown` se stane `.md`), shoda názvu dostane číslo (`Název 2.md`), původní soubor zůstane beze změny. Karta se nahradí kopií otevřenou jako běžná poznámka (`VaultSession.copyExternalFileToInbox`). V zamčené složce se poznámka zapíše šifrovaně jako při vytvoření poznámky v ní, soubor diagramu nebo CSV zůstane prostý jako každá příloha ([16](16-zamcene-poznamky.md)). Chyba (nečitelný soubor, nic k zápisu) se ukáže jako upozornění.
+- Zatím chybí (další díl #781): „Zkopírovat do…“ s výběrem vaultu a složky a kopie příloh s přepisem odkazů.
+
 ## Lokalizace
 
 - Čeština a angličtina od první verze (String Catalogs). Formát data v UI podle systému, v souboru vždy ISO `YYYY-MM-DD`.

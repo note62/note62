@@ -1,0 +1,226 @@
+import Foundation
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+@Suite struct ExternalFilePlacementTests {
+    @Test func supportsTheRegisteredTypesOnly() {
+        for name in ["a.md", "a.MARKDOWN", "a.puml", "a.plantuml", "a.mmd", "a.CSV"] {
+            #expect(ExternalFileTypes.isSupported(URL(fileURLWithPath: "/tmp/\(name)")), "\(name)")
+        }
+        for name in ["a.txt", "a.png", "a", "a.md.bak"] {
+            #expect(!ExternalFileTypes.isSupported(URL(fileURLWithPath: "/tmp/\(name)")), "\(name)")
+        }
+    }
+
+    @Test func findsTheFileBelowTheFolderIgnoringCase() throws {
+        let folder = try TempFolder()
+        try folder.write("Projects/Plan.md")
+        let upper = URL(fileURLWithPath: folder.url.path.uppercased() + "/PROJECTS/PLAN.MD")
+        #expect(
+            ExternalFilePlacement.relativePath(
+                of: folder.url.appendingPathComponent("Projects/Plan.md"), inFolder: folder.url)
+                == "Projects/Plan.md")
+        // The volume may or may not tell the case (the path of an existing file is returned as it is on disk).
+        #expect(
+            ExternalFilePlacement.relativePath(of: upper, inFolder: folder.url)?.lowercased() == "projects/plan.md")
+    }
+
+    @Test func aSiblingWithTheSamePrefixIsOutside() throws {
+        let folder = try TempFolder()
+        try folder.write("Vault/a.md")
+        try folder.write("Vault2/b.md")
+        let vault = folder.url.appendingPathComponent("Vault")
+        #expect(
+            ExternalFilePlacement.relativePath(of: folder.url.appendingPathComponent("Vault2/b.md"), inFolder: vault)
+                == nil)
+        #expect(ExternalFilePlacement.relativePath(of: vault, inFolder: vault) == nil)
+    }
+
+    @Test func resolvesSymbolicLinksOnBothSides() throws {
+        let folder = try TempFolder()
+        try folder.write("Real/Note.md")
+        let link = folder.url.appendingPathComponent("Link")
+        try FileManager.default.createSymbolicLink(
+            at: link, withDestinationURL: folder.url.appendingPathComponent("Real"))
+        let real = folder.url.appendingPathComponent("Real")
+        #expect(
+            ExternalFilePlacement.relativePath(of: link.appendingPathComponent("Note.md"), inFolder: real) == "Note.md")
+        #expect(
+            ExternalFilePlacement.relativePath(of: real.appendingPathComponent("Note.md"), inFolder: link) == "Note.md")
+    }
+
+    @Test func picksTheFirstFolderThatHoldsTheFile() throws {
+        let folder = try TempFolder()
+        try folder.write("A/x.md")
+        try folder.write("B/y.md")
+        let folders = ["A", "B"].map { folder.url.appendingPathComponent($0) }
+        let hit = ExternalFilePlacement.firstFolder(
+            holding: folder.url.appendingPathComponent("B/y.md"), among: folders)
+        #expect(hit?.index == 1)
+        #expect(hit?.path == "y.md")
+        #expect(
+            ExternalFilePlacement.firstFolder(holding: URL(fileURLWithPath: "/nowhere/z.md"), among: folders) == nil)
+    }
+
+    @Test func copyNameKeepsTheTypeAndTurnsMarkdownIntoMd() {
+        #expect(ExternalFilePlacement.copyName(of: URL(fileURLWithPath: "/x/Plan.markdown")) == ("Plan", "md"))
+        #expect(ExternalFilePlacement.copyName(of: URL(fileURLWithPath: "/x/Flow.PUML")) == ("Flow", "puml"))
+        #expect(ExternalFilePlacement.copyName(of: URL(fileURLWithPath: "/x/data.v2.csv")) == ("data.v2", "csv"))
+    }
+}
+
+@MainActor
+@Suite struct ExternalFileOpeningTests {
+    private func makeModel(
+        store: InMemoryVaultStore = InMemoryVaultStore(), bookmarks: FakeBookmarks = FakeBookmarks()
+    ) -> AppModel {
+        AppModel(
+            store: store, bookmarks: bookmarks.service,
+            welcomeNote: { WelcomeNote(fileName: "Welcome.md", text: "# Welcome\n") },
+            watcherBackend: .polling(interval: 0.1))
+    }
+
+    @Test func aFileInTheOpenVaultOpensLikeAClickInTheTree() async throws {
+        let folder = try TempFolder()
+        try folder.write("Projects/Plan.md", "# Plan\n")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        let opener = NoteLinkOpener()
+        opener.register(model)
+
+        let failure = await opener.openFile(folder.url.appendingPathComponent("projects/PLAN.md"))
+        #expect(failure == nil)
+        #expect(session.externalFile == nil)
+        #expect(session.selection == "Projects/Plan.md")
+        #expect(await eventually { session.openNote?.path == "Projects/Plan.md" })
+    }
+
+    @Test func aFileOutsideShowsACardReadOnlyAndTouchesNothing() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "# A\n")
+        let outside = try TempFolder()
+        try outside.write("Loose.md", "# Loose\n")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        let opener = NoteLinkOpener()
+        opener.register(model)
+
+        let failure = await opener.openFile(outside.url.appendingPathComponent("Loose.md"))
+        #expect(failure == nil)
+        let card = try #require(session.externalFile)
+        #expect(card.text == "# Loose\n")
+        #expect(card.name == "Loose.md")
+        #expect(card.note.isDirty == false)
+        #expect(session.root.item(at: "Loose.md") == nil)
+        #expect(!FileManager.default.fileExists(atPath: folder.url.appendingPathComponent("Loose.md").path))
+    }
+
+    @Test func openingANoteClosesTheCard() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "# A\n")
+        let outside = try TempFolder()
+        try outside.write("Loose.md")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        await session.showExternalFile(outside.url.appendingPathComponent("Loose.md"))
+        #expect(session.externalFile != nil)
+
+        session.open("a.md")
+        #expect(session.externalFile == nil)
+    }
+
+    @Test func copyToInboxWritesTheCopyOpensItAndLeavesTheOriginal() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox/Loose.md", "# Existing\n")
+        let outside = try TempFolder()
+        try outside.write("Loose.md", "# Loose\n")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        let original = outside.url.appendingPathComponent("Loose.md")
+        await session.showExternalFile(original)
+
+        let result = await session.copyExternalFileToInbox()
+        guard case .success(let path) = result else {
+            Issue.record("copy failed: \(result)")
+            return
+        }
+        #expect(path == "Inbox/Loose 2.md")
+        #expect(try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8) == "# Loose\n")
+        #expect(try String(contentsOf: original, encoding: .utf8) == "# Loose\n")
+        #expect(
+            try String(contentsOf: folder.url.appendingPathComponent("Inbox/Loose.md"), encoding: .utf8)
+                == "# Existing\n")
+        #expect(session.externalFile == nil)
+        #expect(await eventually { session.openNote?.path == path })
+    }
+
+    @Test func copyToInboxKeepsTheTypeOfADiagramAndOfACSV() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md")
+        let outside = try TempFolder()
+        try outside.write("flow.puml", "@startuml\n@enduml\n")
+        try outside.write("data.csv", "a,b\n1,2\n")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+
+        for (name, expected) in [("flow.puml", "Inbox/flow.puml"), ("data.csv", "Inbox/data.csv")] {
+            await session.showExternalFile(outside.url.appendingPathComponent(name))
+            let result = await session.copyExternalFileToInbox()
+            #expect(try result.get() == expected)
+            #expect(FileManager.default.fileExists(atPath: folder.url.appendingPathComponent(expected).path))
+        }
+    }
+
+    @Test func aFileThatIsNotUTF8IsRefused() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md")
+        let outside = try TempFolder()
+        try Data([0xFF, 0xFE, 0x00, 0xD8]).write(to: outside.url.appendingPathComponent("bad.md"))
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        let opener = NoteLinkOpener()
+        opener.register(model)
+
+        let failure = await opener.openFile(outside.url.appendingPathComponent("bad.md"))
+        #expect(failure == .notText(name: "bad.md"))
+        #expect(model.fileFailure == failure)
+        #expect(session.externalFile == nil)
+    }
+
+    @Test func aFileInARememberedVaultOpensItsWindow() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "# A\n")
+        let (store, bookmarks) = (InMemoryVaultStore(), FakeBookmarks())
+        let model = makeModel(store: store, bookmarks: bookmarks)
+        await model.open(folder: folder.url)
+        model.closeVault()
+        #expect(model.session == nil)
+        let opener = NoteLinkOpener()
+        opener.register(model)
+
+        let failure = await opener.openFile(folder.url.appendingPathComponent("a.md"))
+        #expect(failure == nil)
+        let session = try #require(model.session)
+        #expect(await eventually { session.openNote?.path == "a.md" })
+    }
+
+    @Test func withoutAnyVaultTheUserIsToldToOpenOne() async throws {
+        let outside = try TempFolder()
+        try outside.write("Loose.md")
+        let model = makeModel()
+        let opener = NoteLinkOpener()
+        opener.register(model)
+
+        let failure = await opener.openFile(outside.url.appendingPathComponent("Loose.md"))
+        #expect(failure == .noVault)
+        #expect(model.fileFailure == .noVault)
+    }
+}

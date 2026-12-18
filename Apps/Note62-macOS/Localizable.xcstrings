@@ -29496,6 +29496,134 @@
           }
         }
       }
+    },
+    "Cannot open the file": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor nejde otevřít"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot open the file"
+          }
+        }
+      }
+    },
+    "Note62 cannot read “%@”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 nemůže přečíst „%@“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 cannot read “%@”."
+          }
+        }
+      }
+    },
+    "“%@” is too large to be shown.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor „%@“ je příliš velký, než aby šel zobrazit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is too large to be shown."
+          }
+        }
+      }
+    },
+    "“%@” is not a text in UTF-8.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor „%@“ není text v UTF-8."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is not a text in UTF-8."
+          }
+        }
+      }
+    },
+    "Open a vault first, then open the file again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nejdřív otevřete vault a pak soubor otevřete znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a vault first, then open the file again."
+          }
+        }
+      }
+    },
+    "“%@” could not be copied into the vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor „%@“ se nepodařilo zkopírovat do vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” could not be copied into the vault."
+          }
+        }
+      }
+    },
+    "The file is not in the vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor není ve vaultu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is not in the vault"
+          }
+        }
+      }
+    },
+    "Copy to Inbox": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkopírovat do Inboxu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy to Inbox"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -100,6 +100,9 @@ public final class VaultSession {
     }
     /// Counts the changes of the file of ``openAttachmentPath``: a view that holds its content loads it again.
     public internal(set) var attachmentGeneration = 0
+    /// A file from outside the vault (opened from Finder) shown read-only in the middle column over the tabs; `nil`
+    /// shows the tabs as usual. Any opening of a note, a view or an attachment closes it.
+    public internal(set) var externalFile: ExternalFileCard?
     /// The view (table, kanban, calendar; docs/18) shown in the middle column instead of the note.
     public internal(set) var openView: ViewPanelModel?
     /// The saved views of the vault (`.note62/views`), by name.
@@ -489,6 +492,7 @@ public final class VaultSession {
         case .attachment where item.opensInEditor: navigate(to: path)
         case .attachment:
             if item.attachmentKind.hasPreview {
+                externalFile = nil
                 openView = nil
                 openAttachmentPath = path
             }
@@ -519,12 +523,6 @@ public final class VaultSession {
         reveal(path)
     }
 
-    /// Vault-relative path of the open note.
-    public var openNotePath: String? { note.path }
-
-    /// The language of the file in the editor when it is a diagram source and not a note (docs/03).
-    public var openDiagram: DiagramFile? { openNote.flatMap { DiagramFile(fileName: $0.path) } }
-
     /// Writes the unsaved changes of the open note now (the app is quitting, the window closes).
     public func saveOpenNote() {
         openNote?.flushNow()
@@ -539,6 +537,7 @@ public final class VaultSession {
     func startOpening(_ path: String, line: Int? = nil, continuing: Bool = false) {
         guard !isHeldByMove(path) else { return }
         if !continuing, note.path.map(VaultPath.normalized) != VaultPath.normalized(path) { noteOpenCount += 1 }
+        externalFile = nil
         openAttachmentPath = nil
         taskView = nil
         openView = nil

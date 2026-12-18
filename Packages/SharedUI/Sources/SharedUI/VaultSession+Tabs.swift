@@ -8,6 +8,12 @@ import ViewsKit
 // editor of the note it leaves, which writes its unsaved changes first (as switching notes does).
 
 extension VaultSession {
+    /// Vault-relative path of the open note.
+    public var openNotePath: String? { note.path }
+
+    /// The language of the file in the editor when it is a diagram source and not a note (docs/03).
+    public var openDiagram: DiagramFile? { openNote.flatMap { DiagramFile(fileName: $0.path) } }
+
     var activeTabIndex: Int? { tabs.firstIndex { $0.id == activeTabID } }
 
     public var activeTab: NoteTab? { activeTabIndex.map { tabs[$0] } }
@@ -96,6 +102,7 @@ extension VaultSession {
     func showView(_ target: ViewTarget) {
         noteTask?.cancel()
         pendingReveal = nil
+        externalFile = nil
         openAttachmentPath = nil
         closeOpenNote()
         note = .none

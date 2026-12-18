@@ -99,6 +99,14 @@ private struct NoteLinkModifier: ViewModifier {
     let model: AppModel
     @Environment(\.controlActiveState) private var controlActiveState
 
+    /// A file from Finder that could not be shown, or whose copy failed.
+    private var shownFileFailure: ExternalFileFailure? { model.fileFailure ?? model.session?.externalFile?.copyFailure }
+
+    private func clearFileFailure() {
+        model.fileFailure = nil
+        model.session?.externalFile?.copyFailure = nil
+    }
+
     func body(content: Content) -> some View {
         content
             .onChange(of: controlActiveState, initial: true) {
@@ -113,6 +121,15 @@ private struct NoteLinkModifier: ViewModifier {
                 Button("OK", role: .cancel) {}
             } message: { failure in
                 Text(NoteLinkFailureText.message(failure))
+            }
+            .alert(
+                ExternalFileFailureText.title,
+                isPresented: Binding(get: { shownFileFailure != nil }, set: { if !$0 { clearFileFailure() } }),
+                presenting: shownFileFailure
+            ) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { failure in
+                Text(ExternalFileFailureText.message(failure))
             }
     }
 }
