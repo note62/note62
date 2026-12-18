@@ -117,6 +117,34 @@ public final class PreviewHost: PreviewControllerDelegate {
     /// Where each ```` ```view ```` block of the shown note comes from, to open it in the window.
     private var viewBlockSources: [String: ViewBlockSource] = [:]
 
+    /// The preview shows a file from outside the vault: nothing of the vault is resolved for it (images, embedded
+    /// notes, links, task and view blocks), so a reference never lands on an unrelated file of the vault.
+    public private(set) var isIsolated = false
+
+    /// Switches the isolation for the next ``show(text:path:)``.
+    public func isolate(_ on: Bool) {
+        guard on != isIsolated else { return }
+        isIsolated = on
+        if on {
+            diagramTask?.cancel()
+            taskViewsTask?.cancel()
+            linkIndex = nil
+            baseLinks = [:]
+            diagramLinks = [:]
+            viewBlockSources = [:]
+            controller.vaultRoot = nil
+            var environment = controller.environment
+            environment.links = [:]
+            environment.embeddedNotes = [:]
+            environment.taskViews = [:]
+            environment.viewBlocks = [:]
+            environment.diagramIncludes = nil
+            controller.environment = environment
+        } else {
+            controller.vaultRoot = session?.vault.rootURL
+        }
+    }
+
     /// Shows `text` as the note `path`.
     public func show(text: String, path: String) {
         hasContent = true
@@ -135,7 +163,7 @@ public final class PreviewHost: PreviewControllerDelegate {
     /// the index, the text or the day changed). The page is rendered again only when the result differs.
     public func refreshTaskViews() {
         taskViewsTask?.cancel()
-        guard hasContent, let session else { return }
+        guard hasContent, !isIsolated, let session else { return }
         let text = shownText
         let path = shownPath
         let embedded = controller.environment.embeddedNotes
@@ -187,6 +215,7 @@ public final class PreviewHost: PreviewControllerDelegate {
 
     /// Hands the links of the vault, resolved from `note`, to the page.
     public func updateLinks(root: TreeItem, note: String) {
+        guard !isIsolated else { return }
         let index = NoteLinkIndex(root: root)
         linkIndex = index
         var environment = controller.environment

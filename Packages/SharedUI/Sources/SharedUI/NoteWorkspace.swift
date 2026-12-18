@@ -218,6 +218,7 @@ public struct NoteWorkspace: View {
     private func refreshPreview() {
         guard mode != .editor else { return }
         host.attach(session)
+        host.isolate(session.externalFile?.note === note)
         host.applyTheme(theme)
         host.updateLinks(root: session.root, note: note.path)
         host.show(text: note.previewSource, path: note.path)

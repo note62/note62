@@ -152,6 +152,7 @@ extension VaultSession {
     public func showExternalFile(_ url: URL) async -> ExternalFileFailure? {
         let name = url.lastPathComponent
         let scope = SecurityScope(url: url)
+        let request = externalFileRequest
         let limit = Self.externalFileLimit
         let result = await OffMain.job { () -> Result<String, ExternalFileFailure> in
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
@@ -165,6 +166,8 @@ extension VaultSession {
         case .failure(let failure):
             return failure
         case .success(let text):
+            // The user went elsewhere (or another file was opened) while the file was read: nothing is shown.
+            guard request == externalFileRequest else { return nil }
             // The task view would cover the card (it is drawn over the content of the column).
             taskView = nil
             externalFile = ExternalFileCard(url: url, text: text, vault: vault, scope: scope)

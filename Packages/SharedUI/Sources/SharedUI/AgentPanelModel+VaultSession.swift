@@ -20,7 +20,7 @@ extension AgentPanelModel {
                 session?.indexState == .ready ? session?.index : nil
             },
             context: { [weak session] in
-                guard let note = session?.openNote else { return AgentComposerContext() }
+                guard session?.externalFile == nil, let note = session?.openNote else { return AgentComposerContext() }
                 let selection = note.selectedText.map { AgentContext.Selection(path: note.path, text: $0) }
                 return AgentComposerContext(note: note.path, selection: selection, noteToken: ObjectIdentifier(note))
             },

@@ -1,3 +1,4 @@
+import AgentKit
 import Foundation
 import PreviewKit
 import Testing
@@ -194,6 +195,66 @@ import VaultKit
         if case .success(let path) = result {
             #expect(FileManager.default.fileExists(atPath: folder.url.appendingPathComponent(path).path))
         }
+    }
+
+    @Test func aFileThatWasStillBeingReadWhenTheUserWentElsewhereIsDropped() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "# A\n")
+        let outside = try TempFolder()
+        try outside.write("Loose.md")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+
+        let url = outside.url.appendingPathComponent("Loose.md")
+        let shown = Task { await session.showExternalFile(url) }
+        // The task runs up to the read off the main thread; the user then opens a note.
+        await Task.yield()
+        session.open("a.md")
+        _ = await shown.value
+        #expect(session.externalFile == nil)
+    }
+
+    @Test func theAgentGetsNoContextWhileTheCardCoversANote() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "# A\n")
+        let outside = try TempFolder()
+        try outside.write("Loose.md")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        session.open("a.md")
+        #expect(await eventually { session.openNote?.path == "a.md" })
+        let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
+        let panel = AgentPanelModel(session: session, settings: settings, mcpServers: { _ in [] })
+        #expect(panel.attachedContext.currentNote == "a.md")
+
+        await session.showExternalFile(outside.url.appendingPathComponent("Loose.md"))
+        #expect(panel.attachedContext.currentNote == nil)
+        panel.shutdown()
+    }
+
+    @Test func thePreviewOfACardResolvesNothingFromTheVault() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "# A\n")
+        let outside = try TempFolder()
+        try outside.write("Loose.md")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        let host = PreviewHost()
+        host.attach(session)
+        #expect(!host.isIsolated)
+        #expect(host.controller.vaultRoot != nil)
+
+        host.isolate(true)
+        #expect(host.isIsolated)
+        #expect(host.controller.vaultRoot == nil)
+        host.updateLinks(root: session.root, note: "Loose.md")
+        #expect(host.controller.environment.links.isEmpty)
+
+        host.isolate(false)
+        #expect(host.controller.vaultRoot != nil)
     }
 
     @Test func theTaskOfAFileFromOutsideDoesNotChangeTheNoteUnderneath() async throws {
