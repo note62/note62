@@ -27,7 +27,7 @@ enum ExternalFileAttachments {
     static let maximumReferences = 500
 
     private static let markdownLink = try? NSRegularExpression(
-        pattern: #"!?\[[^\]\n]*\]\(\s*(<[^>\n]*>|(?:\\.|[^()\s\n\\]|\([^()\s\n]*\))*)"#)
+        pattern: #"\]\(\s*(<[^>\n]*>|(?:\\.|[^()\s\n\\]|\([^()\s\n]*\))*)"#)
     private static let wikiEmbed = try? NSRegularExpression(pattern: #"!\[\[([^\]\|\n#]+)"#)
     private static let scheme = try? NSRegularExpression(pattern: #"^[A-Za-z][A-Za-z0-9+.\-]*:"#)
     private static let fence = try? NSRegularExpression(
@@ -71,6 +71,13 @@ enum ExternalFileAttachments {
 
         let nsText = masked as NSString
         for match in markdownLink.matches(in: masked, range: whole) {
+            // The destination of a link or an image: a bracket opens the label before it on the line (a linked image
+            // `[![a](a.png)](b.pdf)` has two destinations, so the opening bracket is not part of the match).
+            let before = NSRange(location: 0, length: match.range.location)
+            let newline = nsText.range(of: "\n", options: .backwards, range: before)
+            let lineStart = newline.location == NSNotFound ? 0 : newline.upperBound
+            let label = NSRange(location: lineStart, length: match.range.location - lineStart)
+            guard nsText.range(of: "[", range: label).location != NSNotFound else { continue }
             var range = match.range(at: 1)
             var raw = nsText.substring(with: range)
             if raw.hasPrefix("<"), raw.hasSuffix(">"), raw.count >= 2 {
@@ -89,19 +96,56 @@ enum ExternalFileAttachments {
         return found.sorted { $0.range.location < $1.range.location }
     }
 
-    /// `text` with fenced code blocks and code spans blanked (same length), so a link in code is not a link.
+    /// `text` with fenced code blocks, indented code blocks and code spans blanked (same length, line breaks kept), so
+    /// a link in code is not a link.
     private static func maskedCode(_ text: String) -> String {
-        var result = text as NSString
+        // The indented blocks first, from the text as it was written: the blanked code below looks like indentation.
+        var result = maskedIndentedCode(text) as NSString
         for expression in [fence, codeSpan].compactMap({ $0 }) {
-            let current = result as String
-            let matches = expression.matches(in: current, range: NSRange(location: 0, length: result.length))
+            let matches = expression.matches(in: result as String, range: NSRange(location: 0, length: result.length))
             for match in matches.reversed() {
                 result =
-                    result.replacingCharacters(
-                        in: match.range, with: String(repeating: " ", count: match.range.length)) as NSString
+                    result.replacingCharacters(in: match.range, with: blank(result.substring(with: match.range)))
+                    as NSString
             }
         }
         return result as String
+    }
+
+    private static func blank(_ text: String) -> String {
+        String(decoding: text.utf16.map { $0 == 10 ? 10 : 32 }, as: UTF16.self)
+    }
+
+    private static let listMarker = try? NSRegularExpression(pattern: #"^\s*(?:[-*+]|\d{1,9}[.)])[ \t]"#)
+
+    /// Blanks the indented code blocks: lines indented by four spaces or a tab after a blank line (or at the start),
+    /// unless they continue a list item, whose paragraphs are indented too.
+    private static func maskedIndentedCode(_ text: String) -> String {
+        var lines = text.components(separatedBy: "\n")
+        var inCode = false
+        var afterBlank = true
+        var inList = false
+        for index in lines.indices {
+            let line = lines[index]
+            let blankLine = line.allSatisfy { $0 == " " || $0 == "\t" }
+            let indented = line.hasPrefix("    ") || line.hasPrefix("\t")
+            if blankLine {
+                afterBlank = true
+                continue
+            }
+            if indented, !inList, inCode || afterBlank {
+                inCode = true
+                lines[index] = blank(line)
+            } else {
+                inCode = false
+                if !indented {
+                    let range = NSRange(location: 0, length: (line as NSString).length)
+                    inList = listMarker?.firstMatch(in: line, range: range) != nil
+                }
+            }
+            afterBlank = false
+        }
+        return lines.joined(separator: "\n")
     }
 
     /// The file `reference` names below `folder`, or `nil`.

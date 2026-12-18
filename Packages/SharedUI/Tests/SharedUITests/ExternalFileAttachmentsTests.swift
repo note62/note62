@@ -91,6 +91,28 @@ import VaultKit
         #expect(result.contains("``example ` ![a](a.png)``"))
     }
 
+    @Test func ignoresIndentedCodeButNotAListContinuation() throws {
+        let folder = try TempFolder()
+        try folder.write("a.png", "x")
+        try folder.write("b.png", "x")
+        let code = "Example:\n\n    ![a](a.png)\n\ntext\n"
+        #expect(references(code, in: folder).isEmpty)
+        let list = "- item\n\n    ![b](b.png)\n"
+        #expect(names(references(list, in: folder)) == ["b.png"])
+        // A line indented right after a paragraph line continues it: it is not code.
+        #expect(names(references("text\n    ![b](b.png)\n", in: folder)) == ["b.png"])
+    }
+
+    @Test func aLinkedImageHasTwoDestinations() throws {
+        let folder = try TempFolder()
+        try folder.write("cover.png", "x")
+        try folder.write("doc.pdf", "x")
+        let text = "[![cover](cover.png)](doc.pdf)"
+        let found = references(text, in: folder)
+        #expect(names(found) == ["cover.png", "doc.pdf"])
+        #expect((text as NSString).substring(with: found[1].range) == "doc.pdf")
+    }
+
     @Test func rewritesTheReferencesAndKeepsTheRest() throws {
         let folder = try TempFolder()
         try folder.write("img/pic.png", "x")
