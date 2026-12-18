@@ -45,7 +45,6 @@ struct QuickTaskView: View {
                     text = TagCompletion.completing(text, with: first)
                     return .handled
                 }
-            tagSuggestionRow
             HStack(spacing: 6) {
                 dueChip(draft)
                 priorityChip(draft)
@@ -54,7 +53,11 @@ struct QuickTaskView: View {
                 Spacer(minLength: 4)
                 targetChip
             }
-            hint
+            // The row of suggested tags takes the place of the hint, so the window keeps its height.
+            Group {
+                if failure == nil, confirmation == nil, !tagSuggestions.isEmpty { tagSuggestionRow } else { hint }
+            }
+            .frame(height: 24, alignment: .leading)
             // ⌘Return has no field of its own: a hidden button owns the shortcut.
             Button("") { Task { await add(.addAndKeepOpen) } }
                 .keyboardShortcut(.return, modifiers: .command)
@@ -63,7 +66,7 @@ struct QuickTaskView: View {
         .padding(14)
         .onAppear { focused = true }
         // Again when the vault becomes available (the window can open while the vault is still being restored).
-        .task(id: model.hasVault) { knownTags = await model.knownTags() }
+        .task(id: model.tagsSource) { knownTags = await model.knownTags() }
     }
 
     /// The tags of the vault that start with what is typed after `#`: a click (or Tab, for the first) completes it.

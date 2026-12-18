@@ -28,7 +28,8 @@ public enum TagCompletion {
         var result: [String] = []
         for name in known {
             let key = TagKey.of(name)
-            guard key != typedKey, !present.contains(key), fold(name).hasPrefix(wanted), seen.insert(key).inserted
+            guard key != typedKey, !present.contains(key), fold(name).hasPrefix(wanted), isTag(name),
+                seen.insert(key).inserted
             else { continue }
             result.append(name)
             if result.count == limit { break }
@@ -40,6 +41,12 @@ public enum TagCompletion {
     public static func completing(_ text: String, with name: String) -> String {
         guard let typed = query(in: text) else { return text }
         return String(text.dropLast(typed.count + 1)) + "#" + name + " "
+    }
+
+    /// Whether the task grammar reads the whole name as one tag (`project.v2` is read as `project`, so the task
+    /// would get another tag than the one chosen).
+    private static func isTag(_ name: String) -> Bool {
+        QuickTaskDraft(text: "x #" + name).tags.map(TagKey.of) == [TagKey.of(name)]
     }
 
     private static func fold(_ text: String) -> String {

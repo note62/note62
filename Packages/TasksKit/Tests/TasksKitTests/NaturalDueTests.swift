@@ -208,6 +208,12 @@ import Testing
             TagCompletion.suggestions(for: "Call #Prague #pr", known: Self.known) == ["práce", "projekt/a", "Pražská"])
     }
 
+    @Test func aNameTheGrammarReadsAsAnotherTagIsNotOffered() {
+        let known = ["project.v2", "project", "a b"]
+        #expect(TagCompletion.suggestions(for: "Call #pro", known: known) == ["project"])
+        #expect(TagCompletion.suggestions(for: "Call #a", known: known).isEmpty)
+    }
+
     @Test func completingReplacesTheTypedTagAndLeavesTheRest() {
         #expect(TagCompletion.completing("Call Anna #pr", with: "práce") == "Call Anna #práce ")
         #expect(TagCompletion.completing("#", with: "home") == "#home ")

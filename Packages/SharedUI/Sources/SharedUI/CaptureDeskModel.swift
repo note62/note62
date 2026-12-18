@@ -184,6 +184,12 @@ public final class CaptureDeskModel {
         }
     }
 
+    /// Changes when the tags of the vault may have changed: the vault was set, its index opened or it indexed
+    /// notes. A view that shows the tags loads them again with it (observed through the session).
+    public var tagsSource: [Int] {
+        [hasVault ? 1 : 0, session?.index == nil ? 0 : 1, session?.indexRevision ?? 0]
+    }
+
     /// The tags of the vault, the most used first, for completing `#` in the line of a task; empty without a vault
     /// or an index.
     public func knownTags() async -> [String] {
