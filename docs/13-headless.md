@@ -84,6 +84,9 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 | `move_folder` | write | přesun / přejmenování složky (`from`, `to`, `update_links`) s úpravou odkazů; stejná pravidla jako `delete_folder` a `move_note` |
 | `move_file` | write | přesun / přejmenování přílohy (`from`, `to`, `update_links`) s úpravou odkazů; ve vaultu se zamčenými poznámkami se odmítne |
 | `write_attachment` | write | uložení souboru z base64 (`name`, `data_base64`, `note`, nejvýš 700 000 bajtů) do `attachments/` vedle poznámky, s unikátním názvem `<název>-YYYY-MM-DD-HHMM.<přípona>`; nic nepřepíše |
+| `list_versions` / `read_version` / `restore_version` | write | historie verzí poznámky (`path`, `version`): výpis, text jedné verze a obnovení (zápis s uložením současného textu do historie), viz 08 |
+| `get_daily_note` | write | denní poznámka dnešního nebo zadaného dne (`date`), s `create: true` ji vytvoří ze šablony denních poznámek |
+| `complete_task` | write | zkratka za `update_task` se stavem `done` |
 
 - MCP resources `note62://note/<cesta>` pro poznámky (aby je klient mohl připojit jako kontext) zatím nejsou: `MCPServer` neobsluhuje `resources/*`.
 - Bez GUI není schvalování zápisů jako v aplikaci. Ochrana: oprávnění tokenu, vyloučené složky, **každý zápis se uloží do historie verzí** a do auditního logu (kdo – token, kdy, co), takže jde vrátit. Volitelně režim „jen návrhy“ (viz níže).

@@ -133,25 +133,58 @@ func updateTaskTool(_ writer: NoteWriter) -> MCPTool {
             try arguments.requireOnly(["id", "path", "line", "expected_text", "state", "due", "priority"])
             let notes = writer.configuration.notes
             let change = try TaskChange(arguments, notes)
-            let target: TaskTarget
-            if let id = try arguments.string("id") {
-                if arguments.values["path"] != nil || arguments.values["line"] != nil {
-                    throw ToolError("Use either 'id', or 'path' and 'line'.")
-                }
-                guard let indexed = try await notes.index.task(id: id), writer.access.canReveal(indexed.notePath) else {
-                    throw ToolError("Task not found. List the tasks again.")
-                }
-                target = TaskTarget(
-                    path: indexed.notePath, line: indexed.line,
-                    expectedText: try arguments.string("expected_text") ?? indexed.task.text,
-                    expectedDue: .some(indexed.task.due))
-            } else {
-                guard let path = try arguments.string("path"), let line = try arguments.int("line", in: 1...Int.max),
-                    let expected = try arguments.string("expected_text")
-                else { throw ToolError("Give the 'id', or 'path', 'line' and 'expected_text'.") }
-                target = TaskTarget(path: try writer.policy.notePath(path), line: line - 1, expectedText: expected)
-            }
+            let target = try await taskTarget(arguments, writer)
             return try await writer.modify(tool: "update_task", path: target.path) { current in
+                try change.apply(to: current, target: target)
+            }
+        }
+    }
+}
+
+/// The task a call names: by `id`, or by `path`, `line` and `expected_text`.
+private func taskTarget(_ arguments: ToolArguments, _ writer: NoteWriter) async throws -> TaskTarget {
+    let notes = writer.configuration.notes
+    if let id = try arguments.string("id") {
+        if arguments.values["path"] != nil || arguments.values["line"] != nil {
+            throw ToolError("Use either 'id', or 'path' and 'line'.")
+        }
+        guard let indexed = try await notes.index.task(id: id), writer.access.canReveal(indexed.notePath) else {
+            throw ToolError("Task not found. List the tasks again.")
+        }
+        return TaskTarget(
+            path: indexed.notePath, line: indexed.line,
+            expectedText: try arguments.string("expected_text") ?? indexed.task.text,
+            expectedDue: .some(indexed.task.due))
+    }
+    guard let path = try arguments.string("path"), let line = try arguments.int("line", in: 1...Int.max),
+        let expected = try arguments.string("expected_text")
+    else { throw ToolError("Give the 'id', or 'path', 'line' and 'expected_text'.") }
+    return TaskTarget(path: try writer.policy.notePath(path), line: line - 1, expectedText: expected)
+}
+
+// MARK: - complete_task
+
+func completeTaskTool(_ writer: NoteWriter) -> MCPTool {
+    MCPTool(
+        name: "complete_task", title: "Complete a task",
+        description:
+            "Shortcut for update_task with 'state' done: ticks a task found with list_tasks and writes 'done:' with "
+            + "today's date; a repeating task opens its next occurrence, like the app does. Name it by 'id', or by "
+            + "'path' and 'line' (1-based) with the required 'expected_text'. If the task is not where it was, the "
+            + "call fails: list the tasks again.",
+        inputSchema: objectSchema([
+            "id": ["type": "string", "description": "The 'id' of the task from list_tasks."],
+            "path": pathProperty,
+            "line": ["type": "integer", "minimum": 1, "description": "1-based line of the task in the note."],
+            "expected_text": ["type": "string", "description": "The text of the task, as list_tasks shows it."],
+        ]),
+        readOnly: false
+    ) { arguments in
+        try await writer.call(tool: "complete_task", arguments) {
+            try arguments.requireOnly(["id", "path", "line", "expected_text"])
+            let change = try TaskChange(ToolArguments(["state": "done"]), writer.configuration.notes)
+            let target = try await taskTarget(arguments, writer)
+            return try await writer.modify(tool: "complete_task", path: target.path) { current in
                 try change.apply(to: current, target: target)
             }
         }
