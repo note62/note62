@@ -108,6 +108,38 @@ targets:
         PRODUCT_NAME: note62-mcp-bridge
         ENABLE_HARDENED_RUNTIME: YES
         SKIP_INSTALL: YES
+  # The Share extension "Add to WebClips" (docs/10, docs/11): leaves a record in the mailbox of the App Group, the app
+  # writes the note. Embedded in the direct version only (Mac App Store is dropped, #739).
+  Note62-ShareExtension:
+    type: app-extension
+    platform: macOS
+    deploymentTarget: "26.0"
+    sources:
+      - Apps/Note62-ShareExtension
+    entitlements:
+      path: Apps/Note62-ShareExtension/Note62-Share.entitlements
+      # A Share extension must be sandboxed. The App Group is the one of the app: NOTE62_APP_GROUP (with the team prefix)
+      # comes from Config/Local.xcconfig, never from the repository.
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.application-groups:
+          - $(NOTE62_APP_GROUP)
+    dependencies:
+      - package: VaultKit
+      - package: ThemeKit
+      - package: IconKit
+        product: IconKitUI
+      - package: SharedUI
+    settings:
+      base:
+        INFOPLIST_FILE: Apps/Note62-ShareExtension/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: com.note62.app.direct.share
+        PRODUCT_NAME: Note62 Share
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 Jiří Václavovič"
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        SKIP_INSTALL: YES
   Note62-macOS-Direct:
     type: application
     platform: macOS
@@ -145,6 +177,8 @@ targets:
         copy:
           destination: executables
       - package: Sparkle
+      - target: Note62-ShareExtension
+        embed: true
     settings:
       base:
         INFOPLIST_FILE: Apps/Note62-macOS-Direct/Info.plist

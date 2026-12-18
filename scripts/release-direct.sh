@@ -23,6 +23,8 @@
 #   SPARKLE_KEYCHAIN_ACCOUNT      Keychain account of the EdDSA key (optional; Sparkle's default is used otherwise)
 #   RELEASE_ENTITLEMENTS          entitlements file kept outside the repository (optional)
 #   RELEASE_PROVISIONING_PROFILE  Developer ID provisioning profile kept outside the repository (optional)
+#   NOTE62_APP_GROUP              App Group of the Share extension, with the team prefix (optional; empty = sharing is off)
+#   RELEASE_SHARE_PROVISIONING_PROFILE  Developer ID provisioning profile of the Share extension (optional)
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -67,6 +69,8 @@ PUBLIC_KEY=$(rl_config SPARKLE_PUBLIC_ED_KEY "$LOCAL_XCCONFIG")
 KEYCHAIN_ACCOUNT=$(rl_config SPARKLE_KEYCHAIN_ACCOUNT "$LOCAL_XCCONFIG")
 ENTITLEMENTS=$(rl_config RELEASE_ENTITLEMENTS "$LOCAL_XCCONFIG")
 PROFILE=$(rl_config RELEASE_PROVISIONING_PROFILE "$LOCAL_XCCONFIG")
+APP_GROUP=$(rl_config NOTE62_APP_GROUP "$LOCAL_XCCONFIG")
+SHARE_PROFILE=$(rl_config RELEASE_SHARE_PROVISIONING_PROFILE "$LOCAL_XCCONFIG")
 DEFAULT_ENTITLEMENTS=Apps/Note62-macOS-Direct/Note62-Direct.entitlements
 ((ADHOC)) && SIGN_IDENTITY=-
 
@@ -79,6 +83,8 @@ rl_add_secret SPARKLE_PUBLIC_ED_KEY "$PUBLIC_KEY"
 rl_add_secret SPARKLE_KEYCHAIN_ACCOUNT "$KEYCHAIN_ACCOUNT"
 rl_add_secret RELEASE_ENTITLEMENTS "$ENTITLEMENTS"
 rl_add_secret RELEASE_PROVISIONING_PROFILE "$PROFILE"
+rl_add_secret NOTE62_APP_GROUP "$APP_GROUP"
+rl_add_secret RELEASE_SHARE_PROVISIONING_PROFILE "$SHARE_PROFILE"
 
 step() { printf '\n==> %s\n' "$*"; }
 
@@ -176,7 +182,7 @@ run scripts/build-libgit2.sh  # static libgit2 for GitKit (gitignored, so a fres
 run xcodegen generate --spec project.yml
 run xcodebuild -quiet -project Note62.xcodeproj -scheme Note62-macOS-Direct -configuration Release \
   -destination 'platform=macOS' -derivedDataPath "$DERIVED" CODE_SIGNING_ALLOWED=NO \
-  "MARKETING_VERSION=$VERSION" "CURRENT_PROJECT_VERSION=$BUILD" "SPARKLE_PUBLIC_ED_KEY=$PUBLIC_KEY" build
+  "MARKETING_VERSION=$VERSION" "CURRENT_PROJECT_VERSION=$BUILD" "SPARKLE_PUBLIC_ED_KEY=$PUBLIC_KEY" "NOTE62_APP_GROUP=$APP_GROUP" build
 APP=$DERIVED/Build/Products/Release/Note62.app
 SPARKLE_BIN=$DERIVED/SourcePackages/artifacts/sparkle/Sparkle/bin
 if ! ((DRY)); then
@@ -226,6 +232,24 @@ fi
 BRIDGE=$APP/Contents/MacOS/note62-mcp-bridge
 if ! ((DRY)) && [[ ! -x $BRIDGE ]]; then problem "note62-mcp-bridge is missing in the built app"; fi
 sign "$BRIDGE"
+# The Share extension (docs/10, docs/11) is nested code, too: sandboxed, with the App Group of the app. codesign takes
+# the entitlements literally, so the variable of the repository file is replaced by NOTE62_APP_GROUP here. Without a
+# group the extension still loads, but its window says that sharing is not set up.
+SHARE=$APP/Contents/PlugIns/Note62\ Share.appex
+if ! ((DRY)) && [[ ! -d $SHARE ]]; then problem "the Share extension is missing in the built app"; fi
+SHARE_ENTITLEMENTS=$(mktemp -t note62-share)
+if [[ -n $APP_GROUP ]]; then
+  sed "s|\$(NOTE62_APP_GROUP)|$APP_GROUP|" Apps/Note62-ShareExtension/Note62-Share.entitlements >"$SHARE_ENTITLEMENTS"
+else
+  echo "  warning: NOTE62_APP_GROUP is not set: the Share extension is signed without an App Group, sharing is off"
+  sed '/application-groups/,/<\/array>/d' Apps/Note62-ShareExtension/Note62-Share.entitlements >"$SHARE_ENTITLEMENTS"
+fi
+if [[ -n $SHARE_PROFILE ]]; then
+  [[ -f $SHARE_PROFILE ]] || problem "RELEASE_SHARE_PROVISIONING_PROFILE is set but the file does not exist."
+  run cp "$SHARE_PROFILE" "$SHARE/Contents/embedded.provisionprofile"
+fi
+sign --entitlements "$SHARE_ENTITLEMENTS" "$SHARE"
+rm -f "$SHARE_ENTITLEMENTS"
 sign --entitlements "$ENTITLEMENTS_FILE" "$APP"
 step "Verify signature"
 run codesign --verify --deep --strict --verbose=2 "$APP"
