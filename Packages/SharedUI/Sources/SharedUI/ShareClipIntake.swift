@@ -172,7 +172,7 @@ extension VaultSession {
     /// read (the note of the record cannot be older), so a big folder costs nothing. A locked note cannot be read.
     private func existingWebClip(id: String, in folder: String, since date: Date) async -> String? {
         let root = vault.rootURL
-        let marker = WebClipNote.shareIDLine(id)
+        let needle = Data(("\n" + WebClipNote.shareIDLine(id) + "\n").utf8)
         let found = await OffMain.job { () -> String? in
             let directory = root.appending(path: folder, directoryHint: .isDirectory)
             let keys: [URLResourceKey] = [.contentModificationDateKey]
@@ -185,7 +185,7 @@ extension VaultSession {
                 guard let handle = try? FileHandle(forReadingFrom: url) else { continue }
                 defer { try? handle.close() }
                 let head = (try? handle.read(upToCount: 2048)) ?? Data()
-                if String(decoding: head, as: UTF8.self).split(separator: "\n").contains(where: { $0 == marker }) {
+                if head.range(of: needle) != nil {
                     return VaultPath.join(folder, url.lastPathComponent)
                 }
             }
