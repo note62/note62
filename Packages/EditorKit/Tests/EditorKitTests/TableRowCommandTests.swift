@@ -243,6 +243,19 @@ private let head = "| a | b |\n| - | - |\n"
         #expect(row(.delete, item.replacingOccurrences(of: "c |", with: "c‸ |") + "\noutside | paragraph") != nil)
     }
 
+    @Test func aTableInARawHTMLBlockIsNoTable() {
+        let html = "<pre>\n| a | b |\n| - | - |\n| c | d |‸\n</pre>"
+        #expect(run(.newline, html, kind: .table) == nil)
+        #expect(row(.delete, html.replacingOccurrences(of: "| d |‸", with: "‸| d |")) == nil)
+        #expect(run(.indent, html.replacingOccurrences(of: "| d |‸", with: "| ‹d› |"), kind: .table) != nil)
+    }
+
+    @Test func aTabIndentedListTableIsOneTable() {
+        let item = "- | a | b |\n\t| - | - |\n\t| c‸ | d |"
+        #expect(row(.insertBelow, item) == "- | a | b |\n\t| - | - |\n\t| c | d |\n\t| ‸| |")
+        #expect(row(.delete, item + "\noutside | paragraph") != nil)
+    }
+
     @Test func aTableInACommentIsNoTable() {
         let comment = "%%\n| a | b |\n| - | - |\n| c | d |‸\n%%"
         #expect(run(.newline, comment, kind: .plain) == nil)

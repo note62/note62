@@ -84,7 +84,7 @@ enum TableRows {
         var rows = Array(above.reversed()) + [start] + below
         let caretRow = above.count
         // A table in a list item ends where a line is not indented to the item any more (a paragraph below it).
-        guard let rows = rowsInContainer(rows, caret: caretRow) else { return nil }
+        guard let rows = rowsInContainer(rows, caret: caretRow, in: text) else { return nil }
         for index in 1..<max(rows.count, 1) {
             guard TableAlign.alignments(of: rows[index].cells) != nil,
                 rows[index - 1].cells.count == rows[index].cells.count
@@ -99,12 +99,17 @@ enum TableRows {
         return nil
     }
 
-    private static func rowsInContainer(_ rows: [Row], caret: Int) -> [Row]? {
-        let indent = rows[0].start - rows[0].line.location
+    private static func rowsInContainer(_ rows: [Row], caret: Int, in text: NSString) -> [Row]? {
         guard rows[0].startsItem else { return rows }
-        let outside = rows.indices.dropFirst().first { rows[$0].start - rows[$0].line.location < indent }
+        let indent = columns(of: rows[0], in: text)
+        let outside = rows.indices.dropFirst().first { columns(of: rows[$0], in: text) < indent }
         guard let outside else { return rows }
         return caret < outside ? Array(rows[..<outside]) : nil
+    }
+
+    /// How far the row proper is from the start of its line in columns (a tab is four).
+    private static func columns(of row: Row, in text: NSString) -> Int {
+        (row.line.location..<row.start).reduce(0) { $0 + (text.character(at: $1) == TableAlign.tab ? 4 : 1) }
     }
 
     /// The row on the line with `location`, `nil` for a line without a pipe.
@@ -176,7 +181,10 @@ enum TableRows {
     static func isTableLine(in text: NSString, at location: Int) -> Bool {
         let parts = text.lineParts(at: location)
         let range = parts.content.location..<(parts.content.location + max(parts.content.length, 1))
-        let tokenized = MarkdownTokenizer(text as String).tokens.contains { token in
+        let lines = TableAlign.scanLines(text)
+        guard let index = TableAlign.lineIndex(of: location, in: lines), !lines[index].isHTML else { return false }
+        if lines[index].isCandidate { return true }
+        return MarkdownTokenizer(text as String).tokens.contains { token in
             switch token.kind {
             case .tableHeader, .tableDelimiter, .tableRow, .tableSeparator:
                 return token.range.lowerBound < range.upperBound && token.range.upperBound > range.lowerBound
@@ -184,10 +192,6 @@ enum TableRows {
                 return false
             }
         }
-        if tokenized { return true }
-        let lines = TableAlign.scanLines(text)
-        guard let index = TableAlign.lineIndex(of: location, in: lines) else { return false }
-        return lines[index].isCandidate
     }
 
     // MARK: The caret in a row

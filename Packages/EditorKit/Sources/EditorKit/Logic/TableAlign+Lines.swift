@@ -12,6 +12,8 @@ extension TableAlign {
         var end: Int
         var isCandidate = false
         var continuesRow = false
+        /// The line is in a raw HTML block, where the preview keeps the text as it is.
+        var isHTML = false
     }
 
     static let space: unichar = 0x20
@@ -67,6 +69,7 @@ extension TableAlign {
         for index in lines.indices {
             let range = NSRange(location: lines[index].start, length: lines[index].contentEnd - lines[index].start)
             if let open = html {
+                lines[index].isHTML = true
                 if open.closes(text, range) { html = nil }
                 continue
             }
@@ -75,6 +78,7 @@ extension TableAlign {
             // one). A comment is no reason to skip a line (`<pre> %%x%%` still opens a block).
             if index > codeUntil { codeUntil = codeRunEnd(isCode, startingAt: index) ?? codeUntil }
             if index > codeUntil, let opened = HTMLBlock.opening(text, range) {
+                lines[index].isHTML = true
                 if !opened.closes(text, range, isOpeningLine: true) { html = opened }
                 continue
             }

@@ -36,7 +36,7 @@ extension TableRows {
     }
 
     private static func verified(_ edit: TextEdit?, _ kind: LineKind, _ text: NSString, _ at: NSRange) -> TextEdit? {
-        guard let edit, kind == .table || isTableLine(in: text, at: at.location) else { return nil }
+        guard let edit, isTableLine(in: text, at: at.location) else { return nil }
         return edit
     }
 
@@ -56,7 +56,7 @@ extension TableRows {
     /// not in the last row.
     static func append(in text: NSString, selection: NSRange) -> TextEdit? {
         guard sameLine(selection, in: text), let table = locate(in: text, caret: selection.location),
-            table.caret == table.rows.count - 1
+            table.caret == table.rows.count - 1, isTableLine(in: text, at: selection.location)
         else { return nil }
         return insert(below: table.rows[table.caret], of: table, in: text)
     }
