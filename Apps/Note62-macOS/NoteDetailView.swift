@@ -71,8 +71,7 @@ struct NoteDetailView: View {
     }
 
     private var previewIsHidden: Bool {
-        session.openView != nil || session.openAttachmentPath != nil || session.openNote == nil
-            || session.taskView != nil
+        session.previewIsHidden
     }
 
     /// The task view covers the note without removing it: the editor of the note stays alive underneath (it keeps
