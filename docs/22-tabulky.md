@@ -35,7 +35,7 @@ bool
 - Komentář, který nestojí těsně nad tabulkou ani nad vloženým CSV, je obyčejný komentář a nic nedělá.
 - Počet sloupců určuje oddělovací řádek tabulky (spojené buňky `||` a `^^` počet sloupců nemění).
 
-**Zarovnání** se nepíše do pokynů, patří do oddělovacího řádku GFM (`:---` vlevo, `:---:` na střed, `---:` vpravo), který funguje i mimo Note62. Sloupec typu `number`, `money` a `percent` bez vlastního zarovnání se zarovná vpravo.
+**Zarovnání** se nepíše do pokynů, patří do oddělovacího řádku GFM (`:---` vlevo, `:---:` na střed, `---:` vpravo), který funguje i mimo Note62. Sloupec typu `number`, `money` a `percent` bez vlastního zarovnání se zarovná vpravo. Záhlaví se zarovná vždy stejně jako buňky svého sloupce: sloupec bez zarovnání a bez typu má buňky i záhlaví vlevo (na začátek řádku), ne na střed jako výchozí styl prohlížeče pro `<th>`.
 
 ## Typy a formáty
 
