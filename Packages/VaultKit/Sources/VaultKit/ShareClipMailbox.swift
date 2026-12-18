@@ -18,6 +18,8 @@ public struct ShareClipMailbox: Sendable {
     public struct Entry: Equatable, Sendable {
         public let url: URL
         public var name: String { url.lastPathComponent }
+        /// The identity of the record (its name without the extension).
+        public var id: String { url.deletingPathExtension().lastPathComponent }
 
         /// Entries of one mailbox are the same when the file is (the temporary folder has two spellings on macOS).
         public static func == (lhs: Entry, rhs: Entry) -> Bool { lhs.name == rhs.name }

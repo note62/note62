@@ -93,6 +93,13 @@ import Testing
                 """)
     }
 
+    @Test func recordIdentityIsInTheFrontmatter() throws {
+        let url = try #require(page)
+        let text = WebClipNote.text(for: clip(), url: url, id: "ABC")
+        #expect(text.contains("type: source\nshare_id: \"ABC\"\n---"))
+        #expect(!WebClipNote.text(for: clip(), url: url).contains("share_id"))
+    }
+
     @Test func tagsAreCleanedAndListed() throws {
         let url = try #require(page)
         let text = WebClipNote.text(for: clip(tags: ["#swift", " ", "my tag", "Swift", ""]), url: url)

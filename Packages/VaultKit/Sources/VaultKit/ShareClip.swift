@@ -74,9 +74,12 @@ public enum WebClipNote {
 
     /// The text of the note: the frontmatter (`source_url`, `captured`, `type: source`, `tags`), the link and the
     /// selection as a quote.
-    public static func text(for clip: ShareClip, url: URL) -> String {
+    /// `id` (the identity of the record in the mailbox) is written as `share_id`, so an interrupted import is
+    /// recognized by the note it already made.
+    public static func text(for clip: ShareClip, url: URL, id: String? = nil) -> String {
         var lines = ["---", "source_url: \(quoted(url.absoluteString))", "captured: \(timestamp(clip.captured))"]
         lines.append("type: source")
+        if let id { lines.append(shareIDLine(id)) }
         let tags = normalizedTags(clip.tags)
         if !tags.isEmpty { lines.append("tags: [\(tags.map(quoted).joined(separator: ", "))]") }
         lines.append("---")
@@ -88,6 +91,9 @@ public enum WebClipNote {
         }
         return lines.joined(separator: "\n") + "\n"
     }
+
+    /// The frontmatter line that holds the identity of the record (what ``text(for:url:id:)`` writes).
+    public static func shareIDLine(_ id: String) -> String { "share_id: \(quoted(id))" }
 
     /// The tags without `#`, whitespace turned into `-`, empty ones and repeats (by case) dropped.
     static func normalizedTags(_ tags: [String]) -> [String] {

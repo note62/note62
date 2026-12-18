@@ -2,12 +2,14 @@ import Foundation
 import OSLog
 import VaultKit
 
-/// Where a shared link is written as a note: a vault session does it (``VaultSession/captureWebClip(_:)``), tests
+/// Where a shared link is written as a note: a vault session does it (``VaultSession/captureWebClip(_:id:)``), tests
 /// use a fake.
 @MainActor
 public protocol WebClipWriter: AnyObject {
-    /// Writes the note of `clip`; returns its vault path.
-    func captureWebClip(_ clip: ShareClip) async throws -> String
+    /// Writes the note of `clip` (`id`: the identity of its record); returns its vault path. When a note of this
+    /// `id` is there already (an earlier run was interrupted after writing it), nothing is written and that
+    /// note's path is returned.
+    func captureWebClip(_ clip: ShareClip, id: String) async throws -> String
 }
 
 extension VaultSession: WebClipWriter {}
@@ -110,7 +112,7 @@ public final class ShareClipIntake {
                 // The note of this record may be there already (its deletion failed or the app ended before it):
                 // then only the record goes, or the note would be made twice.
                 if mailbox.doneNote(for: entry) == nil {
-                    let path = try await vault.captureWebClip(clip)
+                    let path = try await vault.captureWebClip(clip, id: entry.id)
                     try? mailbox.markDone(entry, note: path)
                     result.written.append(path)
                 }
@@ -154,12 +156,41 @@ extension VaultSession {
     /// folder gets an encrypted note or nothing, never plain text. The note is not opened.
     /// - Returns: the vault path of the note.
     @discardableResult
-    public func captureWebClip(_ clip: ShareClip) async throws -> String {
+    public func captureWebClip(_ clip: ShareClip, id: String) async throws -> String {
         guard let url = WebClipNote.address(of: clip) else { throw QuickCaptureError.empty }
         vault.refreshFolderRoles(replayingMoves: false)
         applyFolderRoles(to: loadedSettings)
         let folder = webClipFolder
+        // An earlier run may have written the note and been interrupted before the record was marked or deleted.
+        if let existing = await existingWebClip(id: id, in: folder, since: clip.captured) { return existing }
         let name = WebClipNote.fileName(title: clip.title, url: url)
-        return try await writeCapturedNote(title: name, text: WebClipNote.text(for: clip, url: url), folder: folder)
+        let text = WebClipNote.text(for: clip, url: url, id: id)
+        return try await writeCapturedNote(title: name, text: text, folder: folder)
+    }
+
+    /// The note in `folder` whose frontmatter has `share_id: id`. Only notes changed since the link was shared are
+    /// read (the note of the record cannot be older), so a big folder costs nothing. A locked note cannot be read.
+    private func existingWebClip(id: String, in folder: String, since date: Date) async -> String? {
+        let root = vault.rootURL
+        let marker = WebClipNote.shareIDLine(id)
+        let found = await OffMain.job { () -> String? in
+            let directory = root.appending(path: folder, directoryHint: .isDirectory)
+            let keys: [URLResourceKey] = [.contentModificationDateKey]
+            let files =
+                (try? FileManager.default.contentsOfDirectory(
+                    at: directory, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
+            for url in files where url.pathExtension == "md" {
+                let changed = (try? url.resourceValues(forKeys: Set(keys)))?.contentModificationDate
+                guard let changed, changed >= date.addingTimeInterval(-5) else { continue }
+                guard let handle = try? FileHandle(forReadingFrom: url) else { continue }
+                defer { try? handle.close() }
+                let head = (try? handle.read(upToCount: 2048)) ?? Data()
+                if String(decoding: head, as: UTF8.self).split(separator: "\n").contains(where: { $0 == marker }) {
+                    return VaultPath.join(folder, url.lastPathComponent)
+                }
+            }
+            return nil
+        }.value
+        return found
     }
 }

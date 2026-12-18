@@ -8,7 +8,7 @@ import VaultKit
     var written: [ShareClip] = []
     var failing = false
 
-    func captureWebClip(_ clip: ShareClip) async throws -> String {
+    func captureWebClip(_ clip: ShareClip, id: String) async throws -> String {
         if failing { throw QuickCaptureError.failed(message: "disk") }
         written.append(clip)
         return "WebClips/\(written.count).md"
@@ -132,8 +132,8 @@ private final class Switch: @unchecked Sendable {
         let session = try await makeSession(folder)
         defer { session.stop() }
         try session.vault.setFolderRole(.resources, to: "Zdroje")
-        let first = try await session.captureWebClip(clip)
-        let second = try await session.captureWebClip(clip)
+        let first = try await session.captureWebClip(clip, id: "id1")
+        let second = try await session.captureWebClip(clip, id: "id2")
         #expect(first == "Zdroje/WebClips/Fancy page.md")
         #expect(second == "Zdroje/WebClips/Fancy page 2.md")
         let text = try String(contentsOf: folder.url.appendingPathComponent(first), encoding: .utf8)
@@ -142,11 +142,24 @@ private final class Switch: @unchecked Sendable {
         #expect(session.openNotePath == nil)
     }
 
+    @Test func interruptedImportIsRecognizedByTheNoteItMade() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let first = try await session.captureWebClip(clip, id: "same")
+        // The app ended before the record was marked: the next run gets the same record again.
+        let again = try await session.captureWebClip(clip, id: "same")
+        #expect(again == first)
+        #expect(try await session.captureWebClip(clip, id: "other") == "Resources/WebClips/Fancy page 2.md")
+        let text = try String(contentsOf: folder.url.appendingPathComponent(first), encoding: .utf8)
+        #expect(text.contains("\nshare_id: \"same\"\n"))
+    }
+
     @Test func withoutTheRoleItIsResourcesWebClips() async throws {
         let folder = try TempFolder()
         let session = try await makeSession(folder)
         defer { session.stop() }
-        #expect(try await session.captureWebClip(clip) == "Resources/WebClips/Fancy page.md")
+        #expect(try await session.captureWebClip(clip, id: "id1") == "Resources/WebClips/Fancy page.md")
     }
 
     @Test func recordWithoutAWebLinkWritesNothing() async throws {
@@ -154,7 +167,7 @@ private final class Switch: @unchecked Sendable {
         let session = try await makeSession(folder)
         defer { session.stop() }
         await #expect(throws: QuickCaptureError.empty) {
-            try await session.captureWebClip(ShareClip(url: "nope", captured: .now))
+            try await session.captureWebClip(ShareClip(url: "nope", captured: .now), id: "x")
         }
     }
 }
