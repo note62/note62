@@ -84,7 +84,21 @@ public enum NaturalDue {
         }
         candidates += numericMatches(in: text, today: today, locale: locale, protected: protected)
         candidates.sort { $0.range.lowerBound < $1.range.lowerBound }
-        return candidates.first { isSafe($0, in: text) }
+        return candidates.first { hasBoundaries($0, in: text) && isSafe($0, in: text) }
+    }
+
+    /// Whether the match stands alone: not glued to an address, a file name or an identifier (`tomorrow@a.cz`,
+    /// `tomorrow_notes.md`). Only white space, the ends of the text and ordinary punctuation may touch it.
+    private static func hasBoundaries(_ found: NaturalDueMatch, in text: String) -> Bool {
+        if let before = text[..<found.range.lowerBound].last, !(before.isWhitespace || "([{\"'".contains(before)) {
+            return false
+        }
+        let rest = text[found.range.upperBound...]
+        guard let next = rest.first else { return true }
+        if next.isWhitespace || ",;:!?)]}\"'".contains(next) { return true }
+        // A full stop ends a sentence only when white space or the end follows it (`tomorrow.md` is a file).
+        guard next == "." else { return false }
+        return rest.dropFirst().first?.isWhitespace ?? true
     }
 
     /// The text with the first relative date replaced by its token, and that date; `nil` when there is none.

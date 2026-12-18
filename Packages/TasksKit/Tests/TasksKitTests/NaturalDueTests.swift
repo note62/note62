@@ -120,6 +120,14 @@ import Testing
         #expect(replaced("Read [link](https://example.com) tomorrow", Self.en)?.hasSuffix("@2026-12-19") == true)
     }
 
+    @Test func addressesAndFileNamesAreLeftAlone() {
+        #expect(replaced("Email tomorrow@example.com", Self.en) == nil)
+        #expect(replaced("Open tomorrow_notes.md", Self.en) == nil)
+        #expect(replaced("Open tomorrow.md", Self.en) == nil)
+        #expect(replaced("Open notes_today", Self.en) == nil)
+        #expect(replaced("Email me tomorrow.", Self.en) == "Email me @2026-12-19 .")
+    }
+
     @Test func aTermBehindOpeningPunctuationGetsASpaceBeforeTheToken() {
         let draft = QuickTaskDraft(text: "Buy milk (tomorrow)").resolvingNaturalDue(today: Self.today, locale: Self.en)
         #expect(draft.due?.date == day(2026, 12, 19))
