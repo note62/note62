@@ -146,6 +146,7 @@ struct MCPPermissionTests {
                         "write_note", "insert_into_note", "set_properties", "add_tag", "remove_tag", "rename_tag",
                         "create_folder",
                         "delete_folder", "move_folder", "move_file", "write_attachment",
+                        "list_versions", "read_version", "restore_version", "get_daily_note", "complete_task",
                     ])
         }
     }
@@ -160,6 +161,7 @@ struct MCPPermissionTests {
                 "write_note", "insert_into_note", "set_properties", "add_tag", "remove_tag", "rename_tag",
                 "create_folder",
                 "delete_folder", "move_folder", "move_file", "write_attachment",
+                "list_versions", "read_version", "restore_version", "get_daily_note", "complete_task",
             ] {
                 let call = rpc("tools/call", ["name": .string(tool), "arguments": arguments])
                 let refused = try await post(client, call, secret: readSecret)

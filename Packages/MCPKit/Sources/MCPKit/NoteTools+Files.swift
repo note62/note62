@@ -180,7 +180,7 @@ private struct Chunk {
 }
 
 /// The bytes a text takes inside a serialized JSON string.
-private func serializedBytes(_ text: some StringProtocol) -> Int {
+func serializedBytes(_ text: some StringProtocol) -> Int {
     JSONValue.string(String(text)).serializedString().utf8.count - 2
 }
 

@@ -20,6 +20,8 @@ final class VaultService: Sendable {
         (replaces a whole note; needs the version from read_note and refuses if the note changed). Tags: add_tag, \
         remove_tag, rename_tag (whole vault); folders: create_folder, move_folder, \
         delete_folder (whole folder to the trash); files: write_attachment (base64, small files), move_file. \
+        History: list_versions, read_version, restore_version; get_daily_note (create: true makes it from the \
+        template); complete_task ticks a task. \
         Every change is kept in the \
         version history and logged.
         """

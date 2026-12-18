@@ -51,6 +51,8 @@ public enum VaultInstructions {
                 + "(it needs the version from read_note and refuses if the note changed meanwhile). "
                 + "Folders and files: create_folder, move_folder, delete_folder, move_file and write_attachment "
                 + "(a small file as base64). "
+                + "Earlier texts: list_versions, read_version and restore_version; get_daily_note (create: true makes "
+                + "the note from the template of the daily notes); complete_task ticks a task. "
                 + "To get rid of a note, archive it (archive_note) rather than deleting it; empty_trash deletes "
                 + "for good and only when the owner asks. Every change keeps the "
                 + "earlier text in the version history, so prefer these tools to editing files on the disk."
