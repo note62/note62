@@ -33,6 +33,7 @@ struct SettingsView: View {
             sidebar
             VStack(spacing: 0) {
                 topBar
+                vaultNotice
                 pane
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -103,24 +104,38 @@ struct SettingsView: View {
         }
     }
 
-    /// The top of the pane, as high as the first bar of the main window: it drags the window. The panes that belong to
-    /// a vault say which one it is, as a line of text on the background of the pane (no bar of its own).
+    /// The top of the pane, as high as the first bar of the main window: it drags the window and shows its title
+    /// (the window title is hidden by `WindowChrome`). The note about the vault was blurred here, so it is a row of its own.
     private var topBar: some View {
-        ZStack(alignment: .leading) {
+        ZStack {
             WindowDragArea()
-            if section.appliesToVault, let vault = activeSync.service?.vault ?? activeSync.session?.vault {
-                Label {
-                    Text("These settings apply to the vault “\(vault.name)”.")
-                } icon: {
-                    AppIconView(.folder)
-                }
-                .font(.callout)
+            Text("Settings")
+                .font(chrome.font(13, .semibold))
                 .foregroundStyle(chrome.muted)
-                .padding(.horizontal, 20)
+                .lineLimit(1)
                 .allowsHitTesting(false)
-            }
+                .accessibilityAddTraits(.isHeader)
         }
         .frame(height: WindowChrome.barHeight)
+    }
+
+    /// The panes that belong to a vault say which one it is: a quiet first row above the form, on the background of
+    /// the pane, below the bar (never in it).
+    @ViewBuilder private var vaultNotice: some View {
+        if section.appliesToVault, let vault = activeSync.service?.vault ?? activeSync.session?.vault {
+            Label {
+                Text("These settings apply to the vault “\(vault.name)”.")
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                AppIconView(.folder)
+            }
+            .font(.callout)
+            .foregroundStyle(chrome.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 8)
+            .accessibilityElement(children: .combine)
+        }
     }
 
     @ViewBuilder private var pane: some View {
