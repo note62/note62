@@ -133,7 +133,9 @@ enum TableColumns {
         let isEmpty = { (other: TableAlign.Cell) in other.contentStart == other.contentEnd }
         let exposesEmptyFirst =
             index == 0 && !outerPipeBefore && (isEmpty(row.cells[1]) || startsBlock(row.cells[1].text))
-        let exposesEmptyLast = index == row.cells.count - 1 && cell.rawEnd == row.end && isEmpty(row.cells[index - 1])
+        let exposesEmptyLast =
+            index == row.cells.count - 1 && cell.rawEnd == row.end
+            && (isEmpty(row.cells[index - 1]) || row.cells[index - 1].text.hasSuffix("\\"))
         if exposesEmptyFirst || exposesEmptyLast {
             return Change(range: NSRange(location: cell.rawStart, length: cell.rawEnd - cell.rawStart), replacement: "")
         }
