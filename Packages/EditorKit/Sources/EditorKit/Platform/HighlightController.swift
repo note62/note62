@@ -60,6 +60,9 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     /// `HighlightController+Diagrams`). The scans count is for the tests.
     var diagramBlockCache: [Int: DiagramBlockTokens] = [:]
     private(set) var diagramBlockScans = 0
+    /// The names of the columns of a CSV file that a note embeds below a `<!-- table` comment (docs/22), by the
+    /// target of the embed; `nil` when the file cannot be read. Without it such a comment has no hints.
+    var embeddedTableHeader: ((String) -> [String]?)?
     /// Everything before this offset is styled with the current tokens; what follows is waiting for a slice.
     var styledEnd = 0
     private var suppressed = false
@@ -165,6 +168,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         paintMath(tokens: tokens, runs: runs, range: range)
         paintDiagramBlocks(tokens: tokens, range: range)
         paintConflicts(in: range)
+        paintTableDirectives(in: range)
         let hanging = StylePlanner.hangingIndents(for: tokens) { offset in
             string.lineRange(for: NSRange(location: offset, length: 0)).location
         }
