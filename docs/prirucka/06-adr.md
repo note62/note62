@@ -7,7 +7,7 @@ Záznamy rozhodnutí jsou v [`docs/adr/`](../adr/). Tabulka shrnuje jejich stav,
 | [0001](../adr/0001-editor.md) | Editor na TextKit 2 (prototyp P1) | návrh k potvrzení (issue #9) | Přijato v praxi: `EditorKit` stojí na TextKit 2 na Macu i iOS. Odchylky od doporučení: výběr data je SwiftUI panel místo `NSDatePicker`, zvýraznění na začátku 20 000 jednotek UTF-16 místo 120 řádků, kroužky úkolů v editoru nejsou. |
 | [0002](../adr/0002-nahled.md) | Náhled ve `WKWebView` (prototyp P2) | návrh k potvrzení (issue #10) | Přijato v praxi: `PreviewKit` + `Web/`. Verze knihoven odpovídají `Web/package.json`. Posun náhled → editor a export, které ADR uvádí jako nezapojené, už existují. |
 | [0003](../adr/0003-webdav.md) | WebDAV: chování serverů a minimální požadavky (prototyp P3) | návrh (issue #11) | Implementováno: `WebDAVAdapter` se sondou schopností. CI testuje Apache a rclone (oddíl „Otevřené otázky“ to ještě uvádí jako nepřidané). Nahrávání ze souboru (doporučení 10) není: tělo je v paměti. |
-| [0004](../adr/0004-sandbox-agent.md) | Sandbox Mac App Store a spuštění CLI agenta (prototyp P4) | návrh k potvrzení (issue #12) | Částečně: přímá verze bez sandboxu existuje (`Note62-macOS-Direct`) a spouští agenty přes `Process`. Volitelná cesta přes `NSUserUnixTask` v App Store verzi implementovaná není; sandboxovaný build lokální agenty odmítne. MCP pro agenta řeší smyčkový HTTP server (otevřená otázka ADR). |
+| [0004](../adr/0004-sandbox-agent.md) | Sandbox Mac App Store a spuštění CLI agenta (prototyp P4) | návrh k potvrzení (issue #12) | Částečně: přímá verze bez sandboxu existuje (`Note62-macOS-Direct`) a spouští agenty přes `Process`. Volitelná cesta přes `NSUserUnixTask` v App Store verzi implementovaná není a po zrušení Mac App Store už nebude (#739); sandboxovaný build lokální agenty odmítne. MCP pro agenta řeší smyčkový HTTP server (otevřená otázka ADR). |
 | [0005](../adr/0005-linux.md) | Swift na Linuxu: GRDB, Hummingbird, inotify (prototyp P5) | navrženo (issue #13); bod 6 „rozhodnuto vlastníkem“ (vlastní SQLite) | Implementováno: `note62d` na Hummingbird 2, vlastní SQLite 3.55.0 v image, `InotifyWatcher`, Linux job v CI. |
 | [0006](../adr/0006-s3.md) | S3 adaptér: podpis, podmíněné zápisy, přesun | návrh (issue #50) | Implementováno: `S3Adapter`, vlastní SigV4, sonda; CI proti Garage. AWS S3 a další služby neověřené. |
 | [0007](../adr/0007-sifrovani-vaultu.md) | Šifrování vaultu na straně klienta | návrh, k potvrzení vlastníkem (issue #198) | Implementováno: jádro v SyncKit (#274) a nastavení na Macu (#305). iOS rozpracované (#315). |
@@ -21,7 +21,7 @@ Záznamy rozhodnutí jsou v [`docs/adr/`](../adr/). Tabulka shrnuje jejich stav,
 
 - **ADR 0001, 0002, 0004:** potvrdit celé rozhodnutí („návrh k potvrzení“). U 0001 a 0002 jde fakticky o schválení stavu, který už v kódu je.
 - **ADR 0003, 0006:** stav „návrh“, přestože adaptéry jsou hotové a testované; rozhodnout o přijetí.
-- **ADR 0004:** zda App Store verze nabídne lokální agenty přes `NSUserUnixTask` (s rizikem zamítnutí v review), nebo zůstane jen u přímého API a vzdáleného agenta.
+- **ADR 0004:** odpadlo, Mac App Store se ruší (#739); Mac je jen přímá verze s lokálními agenty přes `Process`.
 - **ADR 0005:** stav „navrženo“; rozhodnutý je jen bod o přibalené SQLite.
 
 ### ADR 0007 – šifrování vaultu

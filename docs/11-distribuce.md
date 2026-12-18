@@ -4,37 +4,28 @@
 
 | Sestavení | Kanál | Sandbox | Agent |
 | --- | --- | --- | --- |
-| **iOS / iPadOS** | App Store, TestFlight | ano | přímá API, vzdálený ACP |
-| **Mac App Store** | App Store, TestFlight | ano | přímá API, vzdálený ACP; lokální CLI jen pokud to sandbox dovolí (fáze 0) |
+| **iOS / iPadOS** | App Store (zdarma, bez výzev a plateb), TestFlight | ano | přímá API, vzdálený ACP |
 | **Mac přímá verze** | note62.com, notarizovaná (Developer ID) | ne (Hardened Runtime) | vše včetně lokálních CLI agentů přes stdio |
 
-- Sandbox (iOS, Mac App Store) potřebuje pro přímé API entitlement `com.apple.security.network.client` (viz [ADR 0004](adr/0004-sandbox-agent.md)); přímá verze bez sandboxu ho nepotřebuje. Klíč API je jen v Keychainu.
+**Mac App Store se ruší** (rozhodnutí vlastníka, #739). Mac se distribuuje jen přímo (Developer ID, Sparkle); App Store je jen pro iOS a bude zdarma. Požadavky Mac App Store (sandbox, `NSUserUnixTask`, review) tím odpadají. Kód a entitlements zatím zůstávají, jak jsou; cíl `Note62-macOS` se případně odstraní zvlášť.
+
+- Sandbox (iOS) potřebuje pro přímé API entitlement `com.apple.security.network.client` (viz [ADR 0004](adr/0004-sandbox-agent.md)); přímá verze bez sandboxu ho nepotřebuje. Klíč API je jen v Keychainu.
 - Sandbox v Macu navíc potřebuje `com.apple.security.network.server` pro lokální MCP server na `127.0.0.1` (viz [08](08-agent.md), „MCP server v aplikaci“); jen target macOS, iOS ho nemá. Přímá verze bez sandboxu ho nepotřebuje.
-- Jeden Xcode projekt, dva macOS targety, které se liší jen entitlements a příznakem `NOTE62_DIRECT` v kódu.
+- Jeden Xcode projekt; produktová je jen přímá verze, sandboxový macOS target v kódu zatím zůstává (viz výše).
 - Přímá verze se aktualizuje přes Sparkle 2 (EdDSA podpis, appcast a DMG v GitHub Releases repa `note62/releases`), viz [Přímá verze: vydání a aktualizace](#přímá-verze-vydání-a-aktualizace-sparkle) níže.
 - CloudKit funguje v obou Mac verzích (stejný kontejner `iCloud.com.note62.app`, Developer ID aplikace může CloudKit používat s provisioning profilem – ověřit).
-- Licence přímé verze vs. App Store: viz Cenový model níže a otevřené otázky.
+- Dobrovolná podpora vývoje (příspěvky): viz [23](23-podpora.md).
 
-## Cenový model (směr, podrobnosti otevřené)
+## Cenový model
 
-Směr od vlastníka:
+Rozhodnuto (vlastník, #739): Note62 je zdarma, všechny funkce poznámek (včetně agenta a synchronizace) jsou dostupné bez placení a offline. Mac se distribuuje jen z webu (DMG, Sparkle), iOS jen přes App Store, zdarma, bez výzev, plateb a nákupů v aplikaci. Vývoj lze dobrovolně podpořit příspěvkem, přispěvatel dostane drobné odměny; podrobně v [23](23-podpora.md).
 
-- **Základní verze zdarma:** ke stažení z webu i z Mac App Store. Nemá agentní okno ani synchronizaci.
-- **Pro verze:** ke stažení z webu s předplatným. Má agentní okno a synchronizaci.
-
-Otevřené:
-
-- iOS: prodávat tam jde jen přes App Store (In-App Purchase).
-- Licencování mimo App Store: prodejce a ověření licence.
-- Pravidla App Store pro odkazy z bezplatné verze na placenou mimo store.
-- Co patří pod „synchronizaci“: iCloud/CloudKit, nebo jen vlastní WebDAV / `note62d`.
-
-Navazuje otázka 1 v [12](12-otevrene-otazky.md).
+Otevřené otázky platební brány, daní a ceníku jsou v [23](23-podpora.md#otevřené-otázky). Navazuje otázka 1 v [12](12-otevrene-otazky.md).
 
 ## Identifikátory (návrh)
 
-- Bundle ID: `com.note62.app` (iOS i Mac App Store), `com.note62.app.direct` (přímá verze). **Rozhodnuto (F7-7a):** přímá verze má vlastní ID. Sdílet ID mezi Mac App Store a Developer ID buildem by znamenalo sdílet i kontejner v `~/Library/Containers` a CloudKit/App Group, které se u sandboxové a nesandboxové aplikace liší (jiné podpisové profily, jiná cesta k datům), a bez ověření na podepsaných buildech to není bezpečné. Nastavení se proto mezi verzemi nesdílí (vault i poznámky jsou v souborech, takže se nic neztrácí). Otevřené: ověřit na podepsaných buildech, zda jde sdílet CloudKit kontejner a App Group a případně ID sjednotit.
-- Cíle v `project.yml`: `Note62-macOS` (Mac App Store, App Sandbox) a `Note62-macOS-Direct` (Developer ID, Hardened Runtime, bez App Sandboxu). Sdílejí zdroje z `Apps/Note62-macOS` a liší se jen entitlements (`Apps/Note62-macOS-Direct/`), bundle ID a podmínkou kompilace `NOTE62_DIRECT`. Sestavení: `make build-macos-direct` (ve výchozím stavu bez podpisu). V přímé verzi fungují lokální ACP agenti přes stdio; sandboxová verze hlásí, že je nespustí (ADR 0004). Sparkle, notarizace, DMG a appcast řeší F7-7b, viz níže.
+- Bundle ID: `com.note62.app` (iOS a původní sandboxový Mac target), `com.note62.app.direct` (přímá verze). **Rozhodnuto (F7-7a):** přímá verze má vlastní ID. Sdílet ID mezi sandboxovým a Developer ID buildem by znamenalo sdílet i kontejner v `~/Library/Containers` a CloudKit/App Group, které se u sandboxové a nesandboxové aplikace liší (jiné podpisové profily, jiná cesta k datům), a bez ověření na podepsaných buildech to není bezpečné. Nastavení se proto mezi verzemi nesdílí (vault i poznámky jsou v souborech, takže se nic neztrácí). Otevřené: ověřit na podepsaných buildech, zda jde sdílet CloudKit kontejner a App Group a případně ID sjednotit.
+- Cíle v `project.yml`: `Note62-macOS` (původně pro Mac App Store, App Sandbox; po zrušení Mac App Store už jen vývojový) a `Note62-macOS-Direct` (Developer ID, Hardened Runtime, bez App Sandboxu). Sdílejí zdroje z `Apps/Note62-macOS` a liší se jen entitlements (`Apps/Note62-macOS-Direct/`), bundle ID a podmínkou kompilace `NOTE62_DIRECT`. Sestavení: `make build-macos-direct` (ve výchozím stavu bez podpisu). V přímé verzi fungují lokální ACP agenti přes stdio; sandboxová verze hlásí, že je nespustí (ADR 0004). Sparkle, notarizace, DMG a appcast řeší F7-7b, viz níže.
 - Entitlements přímé verze jsou prázdné (bez sandboxu netřeba soubory ani síť, Hardened Runtime je v nastavení targetu). **Otevřené pro F7-7b:** aplikace používá Keychain s `kSecUseDataProtectionKeychain`, který u nesandboxové aplikace vyžaduje `keychain-access-groups` (a `com.apple.application-identifier`) z Developer ID provisioning profilu; bez něj podepsaný build hlásí `errSecMissingEntitlement` (-34018) a nejde uložit klíče API, token MCP ani klíč zámku. Bez Team ID to nejde ověřit ani doplnit, proto je to až při podepisování.
 - Oba targety dávají `Note62.app`, proto `make build-macos-direct` sestavuje do vlastní složky `.build/xcode-direct` (jinak by se produkty v jedné DerivedData přepisovaly).
 - App Group: `group.com.note62.app` (widgety, Share extension).
@@ -103,7 +94,7 @@ Rozhodnuto (#592, část 2): aplikace na Macu čte stav Git repozitáře vaultu 
 
 #### Sandbox: přístup k nadřazené složce s `.git`
 
-V sandboxu (Mac App Store verze) smí aplikace číst jen to, co uživatel vybral, a drží na to security-scoped bookmark vaultu. Když vault leží jako **podsložka repozitáře**, `.git` je ve **nadřazené složce**, kam bookmark vaultu nesahá: libgit2 pak repozitář nenajde (`LibGit2Locator` vrátí `nil`) nebo ho nepřečte. Postup (UI je od části 2b #592 hotové):
+V sandboxu (původní sandboxový Mac target; Mac App Store se ruší, platí i pro iOS) smí aplikace číst jen to, co uživatel vybral, a drží na to security-scoped bookmark vaultu. Když vault leží jako **podsložka repozitáře**, `.git` je ve **nadřazené složce**, kam bookmark vaultu nesahá: libgit2 pak repozitář nenajde (`LibGit2Locator` vrátí `nil`) nebo ho nepřečte. Postup (UI je od části 2b #592 hotové):
 
 1. Hledání `.git` nahoru po stromu je jen kontrola existence složky nebo souboru `.git` (viz část 1), bez čtení obsahu. Sandbox obvykle dovolí metadata cest mimo výběr, ne čtení obsahu; chování se musí ověřit při implementaci UI. Kde kontrola selže na oprávnění, bere se, že repozitář není.
 2. Když se `.git` v nadřazené složce nalezne, ale přečíst ho nejde, aplikace **jednou na vault** požádá uživatele o výběr kořene repozitáře (`NSOpenPanel` s předvybranou nadřazenou složkou a vysvětlením) a uloží druhý security-scoped bookmark vedle bookmarku vaultu.
@@ -207,7 +198,7 @@ Skript nic nenahrává, nahrání dělá vlastník ručně.
 | Výkon | otevření 1 MB poznámky, indexace 10 000 poznámek, psaní v dlouhé poznámce |
 | Ruční | TestFlight, velký generovaný testovací vault |
 
-## Soukromí a App Store
+## Soukromí a App Store (iOS)
 
 - Privacy manifest (`PrivacyInfo.xcprivacy`): žádné sledování, žádná analytika. Data na API modelů jen na akci uživatele – uvést v App Privacy jako „data se neshromažďují“ (ověřit, zda posílání do API třetí strany na pokyn uživatele něco vyžaduje).
 - Šifrování: CryptoKit pro šifrování vaultu = standardní šifrování, v App Store Connect odpovídající prohlášení o exportu.
@@ -215,5 +206,5 @@ Skript nic nenahrává, nahrání dělá vlastník ručně.
 
 ## Web note62.com
 
-- Jednoduchý web: co aplikace umí, odkaz do App Store, stažení přímé verze, dokumentace formátu, zásady ochrany soukromí (povinné pro App Store), podpora.
+- Jednoduchý web: co aplikace umí, odkaz do App Store (iOS), stažení přímé verze (Mac), stránka s vysvětlením dobrovolné podpory ([23](23-podpora.md)), dokumentace formátu, zásady ochrany soukromí (povinné pro App Store), podpora.
 - Statický hosting webu a souborů ke stažení (DMG, appcast).

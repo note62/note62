@@ -83,7 +83,7 @@ flowchart LR
 ## Kdy se ptát uživatele
 
 - Otevřené otázky z [12](12-otevrene-otazky.md), které blokují issue.
-- Apple Developer účet: Team ID, podpisy, App Store Connect, App Group, kontejnery, TestFlight.
+- Apple Developer účet: Team ID, podpisy, App Store Connect (jen iOS), App Group, kontejnery, TestFlight.
 - Cokoli, co stojí peníze nebo je veřejné (placené služby, publikace, web).
 - Změna návrhu, která jde proti tomu, co je v `docs/`.
 
@@ -97,7 +97,7 @@ Pořadí je dané závislostmi, dvojice v jednom řádku mohou běžet souběžn
 | 2 | **F0-3** CI: GitHub Actions (macOS build + `swift test`, lint, Linux build balíčků jádra) | **F0-4** `Fixtures/SampleVault` (všechny prvky formátu 02, úkoly 07, přílohy) a `Tools/gen-vault` |
 | 3 | **P1** Prototyp editoru (TextKit 2, zvýraznění, chipy, popover u `@`, Mac i iOS) | **P2** Prototyp náhledu (`Web/` bundle, WKWebView, `note62://`, markdown-it, mermaid, KaTeX, @plantuml/core) |
 | 4 | **P3** Prototyp WebDAV (chování Nextcloud, Apache, nginx, `rclone` v kontejnerech) | **P5** Swift na Linuxu (GRDB + Hummingbird v kontejneru arm64, paměť a rychlost) |
-| 5 | **P4** Sandbox Mac App Store a spuštění CLI agenta | – |
+| 5 | **P4** Sandbox a spuštění CLI agenta (Mac App Store se ruší, [11](11-distribuce.md)) | – |
 
 Každý prototyp končí záznamem rozhodnutí v `docs/adr/`. Issues pro fázi 1 vzniknou, až budou rozhodnutí z P1 a P2.
 

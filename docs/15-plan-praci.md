@@ -21,7 +21,7 @@ Odhady jsou hrubé (vývoj po večerech s pomocí agentů) a po fázi 0 se zpře
 | — | **Interní používání** | Note62 jako jediná aplikace na poznámky během vývoje | – |
 | 6 | Headless `note62d` | MCP server, iCal, sync server | 3–4 týdny |
 | 7 | Agent a AI | panel agenta, ACP, přímá API, MCP v aplikaci, AI v zařízení, sémantické hledání, OCR, přímá verze pro Mac | 4–6 týdnů |
-| 8 | Vydání | App Store, TestFlight, web note62.com, přímá verze, dokumentace | 2–3 týdny |
+| 8 | Vydání | App Store (jen iOS), TestFlight, web note62.com, přímá verze Macu, dokumentace | 2–3 týdny |
 | 9 | Další rozšíření | CloudKit, export do Připomínek/Kalendáře, editor témat, Handoff … | průběžně |
 
 Oproti původnímu pořadí (0 prototypy → 1 Mac → 2 sync → 3 iOS → 4 přílohy → 5 úkoly → 6 agent):
@@ -49,7 +49,7 @@ Oproti původnímu pořadí (0 prototypy → 1 Mac → 2 sync → 3 iOS → 4 p�
 | P1 | Editor TextKit 2 | Zvládne zvýraznění a chipy plynule? Jde ukázat popover u kurzoru (Mac i iOS)? | psaní bez zasekávání v 1 MB poznámce, popover u `@` funguje |
 | P2 | Náhled | markdown-it + pluginy + mermaid + KaTeX + @plantuml/core ve WKWebView přes `note62://` | všechny prvky z `Fixtures` se vykreslí, aktualizace do 100 ms, PlantUML funguje nebo je rozhodnutá záloha |
 | P3 | WebDAV | Jak se chovají běžné servery (Nextcloud, Apache, nginx, `rclone`): ETag souborů i složek, `If-Match`, `Depth`, `MOVE` | tabulka chování serverů, rozhodnutí o minimálních požadavcích na server |
-| P4 | Sandbox a CLI agent | spustí Mac App Store sandbox `claude-code-acp` přes `Process`? | ano / ne → rozhodnutí, co umí App Store verze |
+| P4 | Sandbox a CLI agent | spustí sandbox (původně Mac App Store) `claude-code-acp` přes `Process`? | ano / ne → rozhodnutí, co umí App Store verze (odpadlo, Mac App Store se ruší) |
 | P5 | Swift na Linuxu | GRDB + Hummingbird na Linuxu (kontejner), paměť a rychlost indexace | build a běh v kontejneru, měření paměti a doby indexace 5 000 poznámek |
 
 Pořadí: P1 a P2 první (jádro uživatelského zážitku), P3 a P5 paralelně, P4 kdykoli. Při neúspěchu P1 nebo P2 se návrh upraví, než začne fáze 2.
@@ -157,7 +157,7 @@ Pozn.: agentní okno patří do verze Pro, viz [11](11-distribuce.md#cenový-mod
 
 ## Fáze 8 – Vydání
 
-- App Store: metadata, snímky obrazovky, zásady ochrany soukromí, privacy manifest, recenze.
+- App Store (jen iOS, zdarma): metadata, snímky obrazovky, zásady ochrany soukromí, privacy manifest, recenze.
 - Web note62.com, dokumentace formátu, stažení přímé verze.
 - Veřejný TestFlight, potom vydání.
 - Cenový model: směr je v [11](11-distribuce.md#cenový-model-směr-podrobnosti-otevřené), podrobnosti podle rozhodnutí (otázka 1 v [12](12-otevrene-otazky.md)).
