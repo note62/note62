@@ -115,7 +115,7 @@ private let head = "| a | b |\n| - | - |\n"
     @Test func theLastRowKeepsTheCaretOnTheRowAbove() {
         #expect(row(.delete, head + "| c | d |\n| e | f‸ |") == head + "| c | ‸d |")
         #expect(row(.delete, head + "| c | d |\n| e‸ | f |\n") == head + "| ‸c | d |\n")
-        #expect(row(.delete, head + "| c | d |\n| e‸ | f |\nafter") == head + "| ‸c | d |\nafter")
+        #expect(row(.delete, head + "| c | d |\n| e‸ | f |\n\nafter") == head + "| ‸c | d |\n\nafter")
     }
 
     @Test func theOnlyRowLeavesTheCaretInTheHeader() {
@@ -321,6 +321,15 @@ private let head = "| a | b |\n| - | - |\n"
         let comment = "%%\n| a | b |\n| - | - |\n| c | d |‸\n%%"
         #expect(run(.newline, comment, kind: .plain) == nil)
         #expect(row(.insertBelow, comment, kind: .plain) == nil)
+    }
+
+    @Test func aLineOfTextBetweenRowsIsPartOfTheTable() {
+        // The tokenizer (and the preview) take `text` for a row of the table, so the table goes on over it.
+        let table = "| a | b |\n| - | - |\ntext\n| c | d |"
+        #expect(run(.newline, table + "‸", kind: .table) == table + "\n| ‸| |")
+        #expect(
+            run(.indent, table.replacingOccurrences(of: "| d |", with: "| ‹d› |"), kind: .table) == table + "\n| ‸| |")
+        #expect(row(.insertBelow, "| a | b |\n| - | - |\ntext\n| c‸ | d |") == table + "\n| ‸| |")
     }
 
     @Test func aCaptionInAQuoteOrAnItemIsNoRow() {
