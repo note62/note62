@@ -63,6 +63,12 @@ import VaultKit
         #expect(paths("![a](a.png)\n![b](b.png)") == ["a.png", "b.png"])
     }
 
+    @Test func aFragmentWrittenAsACharacterReferenceIsKept() {
+        let references = ExternalAttachments.references(in: "[doc](doc.pdf&#35;page=3)")
+        #expect(references.map(\.path) == ["doc.pdf"])
+        #expect(references.map(\.suffix) == ["#page=3"])
+    }
+
     @Test func anEscapedOrUnmatchedBracketIsNoLink() {
         #expect(paths("\\[example](pic.png)\nnext").isEmpty)
         #expect(paths("[a] b](pic.png)\nnext").isEmpty)

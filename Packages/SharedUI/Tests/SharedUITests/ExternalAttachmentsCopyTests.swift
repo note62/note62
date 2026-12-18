@@ -274,6 +274,25 @@ import VaultKit
         #expect(try text(vault, "attachments/\(copied)") == "PNG")
     }
 
+    @Test func aSymbolicLinkIntoASiblingThatDiffersInCaseIsNotFollowed() async throws {
+        let parent = try TempFolder()
+        try parent.write("Notes/N.md", "![](link.png)\n")
+        try parent.write("NOTES/secret.png", "SECRET")
+        let vault = try TempFolder()
+        try vault.write("a.md", "# A\n")
+        let names = try FileManager.default.contentsOfDirectory(atPath: parent.url.path)
+        // On a volume that does not tell the case apart the two folders are one: nothing to test.
+        guard names.count == 2 else { return }
+        try FileManager.default.createSymbolicLink(
+            at: parent.url.appendingPathComponent("Notes/link.png"),
+            withDestinationURL: parent.url.appendingPathComponent("NOTES/secret.png"))
+        let (session, card) = try await session(for: vault, showing: parent.url.appendingPathComponent("Notes/N.md"))
+
+        let path = try await session.copyExternalFile(card, intoFolder: "").get()
+        #expect(try text(vault, path) == "![](link.png)\n")
+        #expect(attachments(in: vault).isEmpty)
+    }
+
     @Test func aRefusedFolderCopiesTheNoteAsItIs() async throws {
         let vault = try TempFolder()
         try vault.write("a.md", "# A\n")

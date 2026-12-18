@@ -13,6 +13,8 @@ enum ExternalAttachments {
         var target: String
         var range: Range<Int>
         var isWiki: Bool
+        /// The fragment as the model read it (decoded), nil for a destination the model does not have.
+        var suffix: String?
     }
 
     /// A link to a file below the folder of the note.
@@ -21,7 +23,7 @@ enum ExternalAttachments {
         var range: Range<Int>
         /// The path of the file relative to the folder of the note, normalized (`img/pic.png`).
         var path: String
-        /// What follows the path in the destination (`#page=2`), kept as it was written.
+        /// What follows the path in the destination (`#page=2`).
         var suffix: String
         /// The link is a wiki embed (`![[file]]`): its new destination is the bare name of the copy.
         var isWiki: Bool
@@ -42,7 +44,11 @@ enum ExternalAttachments {
             case .wikilink: continue
             case .embed, .image, .markdown:
                 if !link.isExternal, link.targetKind != .note {
-                    candidates.append(Candidate(target: link.target, range: range, isWiki: link.kind == .embed))
+                    let isWiki = link.kind == .embed
+                    candidates.append(
+                        Candidate(
+                            target: link.target, range: range, isWiki: isWiki,
+                            suffix: fragment(of: link, isWiki: isWiki)))
                 }
             }
         }
@@ -51,7 +57,7 @@ enum ExternalAttachments {
         for found in document.inlineDestinations where found.spansLines && !known.contains(found.range) {
             let visible = !isHidden(found.range.lowerBound, in: hidden)
             if visible, Link.kind(ofTarget: found.target) != .note, !found.target.contains("://") {
-                candidates.append(Candidate(target: found.target, range: found.range, isWiki: false))
+                candidates.append(Candidate(target: found.target, range: found.range, isWiki: false, suffix: nil))
             }
         }
         candidates.sort { $0.range.lowerBound < $1.range.lowerBound }
@@ -65,13 +71,23 @@ enum ExternalAttachments {
                 seen.insert(key)
             }
             let written = document.substring(candidate.range)
-            let suffix = fragment(of: written)
+            let suffix = candidate.suffix ?? fragment(of: written)
             result.append(Reference(range: candidate.range, path: path, suffix: suffix, isWiki: candidate.isWiki))
         }
         return result
     }
 
-    /// What follows the path in a destination as written: from the first `#` that is not the start of a character
+    /// The fragment of a link as the model read it (character references and escapes decoded), written again as it
+    /// belongs in the destination: a page, a block, a heading.
+    private static func fragment(of link: Link, isWiki: Bool) -> String {
+        func written(_ text: String) -> String { isWiki ? text : AttachmentLink.encodedSegment(text) }
+        if let page = link.page { return "#page=\(page)" }
+        if let block = link.blockID { return "#^" + written(block) }
+        if let heading = link.heading { return "#" + written(heading) }
+        return ""
+    }
+
+    /// What follows the path in a destination as written (for a destination the model does not have): from the first `#` that is not the start of a character
     /// reference (`doc&#46;pdf#page=3` gives `#page=3`).
     static func fragment(of written: String) -> String {
         let characters = Array(written)
@@ -145,6 +161,14 @@ enum ExternalAttachments {
         return parts.isEmpty ? nil : parts.joined(separator: "/")
     }
 
+    /// The file lies below the folder, both with symbolic links resolved and the names compared as they are: a volume
+    /// that tells `Pic` from `pic` has two folders there (the case-insensitive `ExternalFilePlacement` is for Finder).
+    private static func isBelow(_ file: URL, folder: URL) -> Bool {
+        let root = folder.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        let target = file.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        return target.count > root.count && Array(target.prefix(root.count)) == root
+    }
+
     /// A file a link names: where it is and which file it is (the same file under two spellings of its path, `Pic.png`
     /// and `pic.png` on a volume that does not tell them apart, has one identity; two files do not).
     struct SourceFile: Equatable {
@@ -160,7 +184,7 @@ enum ExternalAttachments {
             let linked = folder.appending(path: reference.path, directoryHint: .notDirectory)
             // A symbolic link that stays below the folder is followed: what is checked and copied is its target.
             let url = linked.resolvingSymlinksInPath()
-            guard ExternalFilePlacement.relativePath(of: linked, inFolder: folder) != nil,
+            guard isBelow(url, folder: folder),
                 (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
                 let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
             else { continue }
