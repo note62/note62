@@ -116,3 +116,9 @@
 "find.total" = "Výsledků: %@";
 "find.none" = "Nic nenalezeno";
 "find.invalid" = "Neplatný regulární výraz";
+
+"table.directive.missingColumn" = "sloupec neexistuje";
+"table.directive.unknown" = "Neznámá položka, přeskočí se.";
+"table.directive.invalid" = "Chybný parametr, položka se přeskočí.";
+"table.directive.duplicate" = "Opakovaná položka, platí první.";
+"table.directive.unusable" = "Souhrn nedává pro tento typ sloupce smysl, nespočítá se.";

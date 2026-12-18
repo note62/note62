@@ -18,6 +18,8 @@ typealias PlatformColor = UIColor
 extension NSAttributedString.Key {
     /// Value: the raw value of a `ChipKind`. The text stays in the file; only the drawing differs.
     static let editorChip = NSAttributedString.Key("note62.chip")
+    /// Value: the grey text drawn after the end of a directive line of a table (docs/22). Not part of the text.
+    static let editorTableHint = NSAttributedString.Key("note62.tableHint")
 }
 
 /// The look of the editor: fonts and the colors of one appearance of a theme, and the attributes of the

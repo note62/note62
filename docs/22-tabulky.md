@@ -168,6 +168,7 @@ Zamčená složka: CSV zůstane nešifrované jako každá příloha. iOS: jako 
 - Příkazy editoru, které mění sloupce tabulky (vložit, smazat, přesunout sloupec, až budou), upraví i řádky pokynů.
 - Doplňování na řádku pokynů nabízí typy, `sort`, souhrny a `width`.
 - V CSV otevřeném v editoru platí totéž pro řádky `#` pokynů na začátku souboru (zvýraznění, nápověda názvu sloupce ze záhlaví, označení chyb, doplňování).
+- **Stav (část 8, první díl):** hotová je nápověda názvu sloupce a označení nepoužitých položek v poznámce (`EditorKit`: `TableDirectiveLine` a `TableDirectiveBlock`). Pravidla položek (rozdělení po čárkách mimo závorky, platí první platná položka daného druhu, přeskočení neplatné) jsou stejná jako v pluginech stránky. Název sloupce se kreslí šedě za koncem řádku a není součástí textu. Podtržená položka (neznámá, chybný parametr, opakovaná, souhrn, který se pro typ nespočítá) má popisek důvodu. Zbývá: záhlaví vloženého CSV (hák `embeddedTableHeader` v `HighlightController` je, napojení na soubor chybí), řádky `#` v CSV, doplňování a úprava pokynů při změně sloupců.
 - **Předpoklad:** `MarkdownKit` dnes HTML bloky ani víceřádkové `<!-- -->` nezná ([03](03-editor.md)), takže by řádky komentáře četl jako text (řádek `-` pod textem i jako podtržení nadpisu nebo položku seznamu). Komentář `<!-- … -->` se musí stát blokovou konstrukcí v `MarkdownKit` i `TasksKit` (bez tagů, odkazů a úkolů uvnitř), se stejnými pravidly jako markdown-it a s testy shody ([02](02-format.md)).
 
 ## Náhled a export

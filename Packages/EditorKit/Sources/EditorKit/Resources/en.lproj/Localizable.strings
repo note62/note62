@@ -116,3 +116,9 @@
 "find.total" = "Results: %@";
 "find.none" = "No results";
 "find.invalid" = "Invalid regular expression";
+
+"table.directive.missingColumn" = "column does not exist";
+"table.directive.unknown" = "Unknown item, it is skipped.";
+"table.directive.invalid" = "Invalid argument, the item is skipped.";
+"table.directive.duplicate" = "Repeated item, the first one counts.";
+"table.directive.unusable" = "This summary means nothing for the column type, it is not calculated.";

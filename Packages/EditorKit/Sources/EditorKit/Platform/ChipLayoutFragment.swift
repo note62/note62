@@ -33,7 +33,9 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
     nonisolated(unsafe) weak var chrome: EditorChrome?
 
     override var renderingSurfaceBounds: CGRect {
-        super.renderingSurfaceBounds.insetBy(dx: -6, dy: -3)
+        var bounds = super.renderingSurfaceBounds.insetBy(dx: -6, dy: -3)
+        if hasTableHint { bounds.size.width += 400 }
+        return bounds
     }
 
     private var elementStart: Int {
@@ -45,8 +47,61 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
         // Drawing happens on the main thread; the style and the selection live there.
         nonisolated(unsafe) let target = self
         nonisolated(unsafe) let canvas = context
-        MainActor.assumeIsolated { target.drawChips(at: point, in: canvas) }
+        MainActor.assumeIsolated {
+            target.drawChips(at: point, in: canvas)
+            target.drawTableHints(at: point, in: canvas)
+        }
         super.draw(at: point, in: context)
+    }
+
+    /// The grey name of the column after the end of a directive line of a table (docs/22). It is drawn, not text:
+    /// the caret and the selection never reach it and the file does not have it.
+    @MainActor
+    private func drawTableHints(at point: CGPoint, in context: CGContext) {
+        guard let chrome else { return }
+        forEachRun(.editorTableHint) { fragment, run, value in
+            guard let hint = value as? String else { return }
+            let characters = fragment.attributedString.string as NSString
+            let rest = characters.substring(from: NSMaxRange(run))
+            guard rest.allSatisfy(\.isNewline) else { return }
+            let font =
+                fragment.attributedString.attribute(.font, at: run.location, effectiveRange: nil) as? PlatformFont
+            let size = (font?.pointSize ?? 13) * 0.92
+            let hintFont = PlatformFont.systemFont(ofSize: size)
+            let typographic = fragment.typographicBounds
+            let baseline = point.y + typographic.minY + fragment.glyphOrigin.y
+            let origin = CGPoint(
+                x: point.x + typographic.minX + typographic.width + 18, y: baseline - hintFont.ascender)
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: hintFont, .foregroundColor: chrome.style.color(.textMuted).withAlphaComponent(0.75),
+            ]
+            #if canImport(AppKit)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+            (hint as NSString).draw(at: origin, withAttributes: attributes)
+            NSGraphicsContext.restoreGraphicsState()
+            #else
+            UIGraphicsPushContext(context)
+            (hint as NSString).draw(at: origin, withAttributes: attributes)
+            UIGraphicsPopContext()
+            #endif
+        }
+    }
+
+    /// The hint reaches beyond the line, so the fragment says it draws there.
+    private var hasTableHint: Bool {
+        textLineFragments.contains { fragment in
+            var found = false
+            fragment.attributedString.enumerateAttribute(
+                .editorTableHint, in: fragment.characterRange, options: [.longestEffectiveRangeNotRequired]
+            ) { value, _, stop in
+                if value != nil {
+                    found = true
+                    stop.pointee = true
+                }
+            }
+            return found
+        }
     }
 
     @MainActor
