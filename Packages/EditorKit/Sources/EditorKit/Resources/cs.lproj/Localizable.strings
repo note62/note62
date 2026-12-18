@@ -125,3 +125,8 @@
 "table.insertRowAbove" = "Vložit řádek nad";
 "table.insertRowBelow" = "Vložit řádek pod";
 "table.deleteRow" = "Smazat řádek";
+"table.insertColumnLeft" = "Vložit sloupec vlevo";
+"table.insertColumnRight" = "Vložit sloupec vpravo";
+"table.deleteColumn" = "Smazat sloupec";
+"table.moveColumnLeft" = "Přesunout sloupec vlevo";
+"table.moveColumnRight" = "Přesunout sloupec vpravo";

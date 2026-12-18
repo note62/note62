@@ -26,7 +26,7 @@ final class EditorTextView: NSTextView {
     var tableMenuProvider: (@MainActor () -> [EditorMenuItem])?
 
     private static let specialKeys: [UInt16: String] = [
-        36: "return", 76: "return", 48: "tab", 126: "up", 125: "down", 51: "delete",
+        36: "return", 76: "return", 48: "tab", 126: "up", 125: "down", 51: "delete", 123: "left", 124: "right",
     ]
 
     private func chord(for event: NSEvent) -> KeyChord? {

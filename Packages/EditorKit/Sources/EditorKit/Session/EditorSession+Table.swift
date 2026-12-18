@@ -33,6 +33,24 @@ extension EditorSession {
         return TableRowAction.allCases.filter { TableRows.edit($0, in: text, selection: selection) != nil }
     }
 
+    /// Which column commands work at the caret now (empty outside a table): for the palette and the context menu.
+    public func availableTableColumnActions() -> [TableColumnAction] {
+        guard let buffer else { return [] }
+        let text = buffer.text as NSString
+        let selection = buffer.currentSelection() ?? NSRange(location: text.length, length: 0)
+        guard TableRows.isTableLine(in: text, at: selection.location) else { return [] }
+        return TableColumns.available(in: text, selection: selection)
+    }
+
+    /// Insert Column Left/Right, Delete Column, Move Column Left/Right (docs/03): one step of undo, the lines of
+    /// the directive comment above the table move with the columns. Returns `false` when it does not apply.
+    @discardableResult
+    public func editTableColumn(_ action: TableColumnAction) -> Bool {
+        guard let edit = tableEdit({ TableColumns.edit(action, in: $0, selection: $1) }) else { return false }
+        buffer?.applyCommand(edit)
+        return true
+    }
+
     /// Insert Row Above, Insert Row Below, Delete Row (docs/03): one step of undo. Returns `false` when it does not
     /// apply at the caret.
     @discardableResult

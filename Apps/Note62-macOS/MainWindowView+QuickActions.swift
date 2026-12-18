@@ -108,6 +108,39 @@ extension MainWindowView {
         }
     }
 
+    /// Insert Column Left/Right, Delete Column, Move Column Left/Right (docs/03): listed only when the caret is in a
+    /// table and the command applies to its column (not in a table with merged cells). What works is read once,
+    /// when the palette is built.
+    var tableCommands: [PaletteCommand] { tableRowCommands + tableColumnCommands }
+
+    var tableColumnCommands: [PaletteCommand] {
+        let available =
+            session.openNote?.isPlainText == false && viewMode != .preview
+            ? session.openNote?.editor.availableTableColumnActions() ?? [] : []
+        return TableColumnAction.allCases.map { tableColumnCommand($0, available: available) }
+    }
+
+    private func tableColumnCommand(_ action: TableColumnAction, available: [TableColumnAction]) -> PaletteCommand {
+        let title: String
+        let shortcut: String
+        switch action {
+        case .insertLeft: (title, shortcut) = (String(localized: "Insert Table Column Left"), "⇧⌥⌘←")
+        case .insertRight: (title, shortcut) = (String(localized: "Insert Table Column Right"), "⇧⌥⌘→")
+        case .delete: (title, shortcut) = (String(localized: "Delete Table Column"), "⌃⌥⌘⌫")
+        case .moveLeft: (title, shortcut) = (String(localized: "Move Table Column Left"), "⌃⌥⌘←")
+        case .moveRight: (title, shortcut) = (String(localized: "Move Table Column Right"), "⌃⌥⌘→")
+        }
+        return PaletteCommand(
+            id: "tableColumn.\(action)", title: title, shortcut: shortcut, isEnabled: available.contains(action)
+        ) {
+            // the palette closes first: the edit has to land in the editor that has the caret
+            Task {
+                try? await Task.sleep(for: .milliseconds(200))
+                session.openNote?.editor.editTableColumn(action)
+            }
+        }
+    }
+
     /// A command for each quick action on the selection and on the note (docs/08). The context is read when the
     /// palette opens, so only what can run now is listed.
     var quickActionCommands: [PaletteCommand] {

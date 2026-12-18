@@ -38,6 +38,12 @@ public enum EditorKeyMap {
             (KeyChord("return", [.command, .option]), .tableRow(.insertBelow)),
             (KeyChord("return", [.command, .option, .shift]), .tableRow(.insertAbove)),
             (KeyChord("delete", [.command, .option]), .tableRow(.delete)),
+            // Columns of a table: ⌥⌘←/→ are Back/Forward of the app, ⌃⌘←/→ and ⌃⌥←/→ belong to the system.
+            (KeyChord("left", [.command, .option, .shift]), .tableColumn(.insertLeft)),
+            (KeyChord("right", [.command, .option, .shift]), .tableColumn(.insertRight)),
+            (KeyChord("delete", [.command, .option, .control]), .tableColumn(.delete)),
+            (KeyChord("left", [.command, .option, .control]), .tableColumn(.moveLeft)),
+            (KeyChord("right", [.command, .option, .control]), .tableColumn(.moveRight)),
             (KeyChord(".", [.command, .shift]), .setTask(.inProgress)),
             (KeyChord("-", [.command, .shift]), .setTask(.cancelled)),
             // Not the backtick: ⌘⇧` is the system shortcut that cycles windows backwards.
@@ -88,6 +94,11 @@ extension EditorKeyMap {
         case .tableRow(.insertAbove): "table.insertRowAbove"
         case .tableRow(.insertBelow): "table.insertRowBelow"
         case .tableRow(.delete): "table.deleteRow"
+        case .tableColumn(.insertLeft): "table.insertColumnLeft"
+        case .tableColumn(.insertRight): "table.insertColumnRight"
+        case .tableColumn(.delete): "table.deleteColumn"
+        case .tableColumn(.moveLeft): "table.moveColumnLeft"
+        case .tableColumn(.moveRight): "table.moveColumnRight"
         default: nil
         }
     }

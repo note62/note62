@@ -61,18 +61,40 @@ public enum EditorCommand: Sendable, Equatable {
     case insertCodeBlock
     /// ⌘⌥Return, ⇧⌘⌥Return and ⌘⌥Backspace in a table: insert a row below or above, delete the row.
     case tableRow(TableRowAction)
+    /// ⇧⌥⌘←/→, ⌃⌥⌘←/→ and ⌃⌥⌘⌫ in a table: insert a column left or right, move it, delete it.
+    case tableColumn(TableColumnAction)
+}
+
+extension EditorCommand {
+    fileprivate var isTableCommand: Bool {
+        switch self {
+        case .tableRow, .tableColumn: true
+        default: false
+        }
+    }
 }
 
 /// The behavior of the keys from docs/03. Every function is pure: text, selection and context in, an edit or
 /// `nil` (the platform does what it would do without the editor) out.
 public enum EditorCommands {
+    /// The keys of the table: rows and columns.
+    private static func tableKey(
+        _ command: EditorCommand, in text: NSString, selection: NSRange, context: EditorContext
+    ) -> TextEdit? {
+        switch command {
+        case .tableRow(let action):
+            TableRows.keyEdit(action, in: text, selection: selection, kind: context.lineKind)
+        case .tableColumn(let action):
+            TableColumns.keyEdit(action, in: text, selection: selection, kind: context.lineKind)
+        default: nil
+        }
+    }
+
     /// The edit that `command` makes at `selection`, or `nil` when the key has no special meaning there.
     public static func edit(
         _ command: EditorCommand, in text: NSString, selection: NSRange, context: EditorContext = EditorContext()
     ) -> TextEdit? {
-        if case .tableRow(let action) = command {
-            return TableRows.keyEdit(action, in: text, selection: selection, kind: context.lineKind)
-        }
+        if command.isTableCommand { return tableKey(command, in: text, selection: selection, context: context) }
         switch command {
         case .newline:
             return newline(in: text, selection: selection, context: context)
@@ -100,7 +122,8 @@ public enum EditorCommands {
             return typed(character, in: text, selection: selection, context: context)
         case .deleteBackward:
             return deleteBackward(in: text, selection: selection, context: context)
-        case .insertTag, .insertDate, .insertWikiLink, .insertEmbed, .insertTask, .insertCodeBlock, .tableRow:
+        case .insertTag, .insertDate, .insertWikiLink, .insertEmbed, .insertTask, .insertCodeBlock, .tableRow,
+            .tableColumn:
             return insertion(command, in: text, selection: selection, context: context)
         }
     }

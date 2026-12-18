@@ -13,7 +13,8 @@ final class EditorTextView: UITextView {
     var horizontalInsetProvider: ((CGFloat) -> CGFloat)?
 
     private static let inputNames: [String: String] = [
-        UIKeyCommand.inputUpArrow: "up", UIKeyCommand.inputDownArrow: "down", "\t": "tab", "\r": "return",
+        UIKeyCommand.inputUpArrow: "up", UIKeyCommand.inputDownArrow: "down", UIKeyCommand.inputLeftArrow: "left",
+        UIKeyCommand.inputRightArrow: "right", "\t": "tab", "\r": "return",
         "\u{8}": "delete",
     ]
 
@@ -31,6 +32,8 @@ final class EditorTextView: UITextView {
             switch binding.chord.key {
             case "up": input = UIKeyCommand.inputUpArrow
             case "down": input = UIKeyCommand.inputDownArrow
+            case "left": input = UIKeyCommand.inputLeftArrow
+            case "right": input = UIKeyCommand.inputRightArrow
             case "tab": input = "\t"
             case "return": input = "\r"
             case "delete": input = "\u{8}"
