@@ -100,6 +100,9 @@ public final class AppModel {
 
     // MARK: - Opening
 
+    /// The vault that was open last (what ``restoreLastVault()`` opens).
+    public var lastVaultID: UUID? { store.lastVaultID }
+
     /// Opens the vault used last. Without one (or when it cannot be opened) the welcome screen stays.
     public func restoreLastVault() async {
         // A vault that is being opened (a window restored to its own vault) is not replaced by the last one.

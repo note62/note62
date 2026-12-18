@@ -9,7 +9,8 @@ import VaultKit
 final class MenuBarController: NSObject {
     static let shared = MenuBarController()
 
-    private static let vaultKey = "menuBarVaultID"
+    /// The setting of the removed "Vault" submenu: deleted at the start, nothing reads it any more.
+    private static let removedVaultKey = "menuBarVaultID"
 
     private var item: NSStatusItem?
     private var appearance: AppearanceModel?
@@ -33,6 +34,7 @@ final class MenuBarController: NSObject {
     func start(appearance: AppearanceModel) {
         guard self.appearance == nil else { return }
         self.appearance = appearance
+        UserDefaults.standard.removeObject(forKey: Self.removedVaultKey)
         observer = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -191,15 +193,27 @@ final class MenuBarController: NSObject {
     private func openInDeskVault(_ path: String, in session: VaultSession) {
         showApp()
         let id = session.vault.id
-        let sessions = NoteLinkOpener.shared.openModels.map(\.session)
-        let index = CaptureDesk.windowIndex(forVault: id, among: sessions.map { $0?.vault.id })
+        let models = NoteLinkOpener.shared.openModels
+        let sessions = models.map(\.session)
+        // The window the user works in, when it has the vault: the note must not go to another window of it.
+        let active = NoteLinkOpener.shared.activeModel.flatMap { active in models.firstIndex { $0 === active } }
+        let index = CaptureDesk.windowIndex(forVault: id, among: sessions.map { $0?.vault.id }, activeWindow: active)
+        let (activeText, chosenText) = (active.map(String.init) ?? "none", index.map(String.init) ?? "none")
+        CaptureDesk.log.info(
+            """
+            open in window: windows \(models.count, privacy: .public), active \(activeText, privacy: .public), \
+            chosen \(chosenText, privacy: .public)
+            """)
         if let index, let window = sessions[index] {
             Task { await window.openAfterRefresh(path) }
             return
         }
         // No window has the vault: a window opens it by its ID (a link names it, and names are not unique).
         guard let recent = (NoteLinkOpener.shared.activeModel ?? standalone)?.recents.first(where: { $0.id == id })
-        else { return }
+        else {
+            CaptureDesk.log.error("open in window: no window has the vault and it is not in the recent vaults")
+            return
+        }
         Task {
             for _ in 0..<50 {
                 if let model = NoteLinkOpener.shared.activeModel ?? NoteLinkOpener.shared.openModels.first {
@@ -214,15 +228,12 @@ final class MenuBarController: NSObject {
 
     // MARK: Vault
 
-    private var chosenVaultID: UUID? {
-        UserDefaults.standard.string(forKey: Self.vaultKey).flatMap(UUID.init(uuidString:))
-    }
-
-    /// The session of a window that has the chosen vault (the vault of the active window when none is chosen).
+    /// The session of the window the user works in, else the one of the icon (the vault used last).
     private func deskSessionNow() -> VaultSession? {
+        dropStaleStandalone()
         let models = NoteLinkOpener.shared.openModels
         let source = CaptureDesk.deskSource(
-            chosenVault: chosenVaultID, windowVaults: models.map { $0.session?.vault.id },
+            windowVaults: models.map { $0.session?.vault.id },
             activeWindow: NoteLinkOpener.shared.activeModel.flatMap { active in models.firstIndex { $0 === active } },
             standaloneVault: standalone?.session?.vault.id)
         switch source {
@@ -230,6 +241,17 @@ final class MenuBarController: NSObject {
         case .standalone: return standalone?.session
         case .none: return nil
         }
+    }
+
+    /// The session the icon opened itself is dropped when another vault was opened last since: it would keep taking
+    /// the text of the desk (and synchronizing it) into the old vault, and the last one could not be restored.
+    private func dropStaleStandalone() {
+        guard let standalone,
+            CaptureDesk.isStale(standaloneVault: standalone.session?.vault.id, lastVault: standalone.lastVaultID)
+        else { return }
+        CaptureDesk.log.info("standalone session dropped: another vault was opened last")
+        standalone.shutdown()
+        self.standalone = nil
     }
 
     /// A window that has the vault of the standalone session open takes over (its session synchronizes): the
@@ -249,12 +271,6 @@ final class MenuBarController: NSObject {
         let model = standalone ?? makeStandalone()
         standalone = model
         model.refreshRecents()
-        if let id = chosenVaultID {
-            // An explicit choice is never replaced by another vault: when it cannot be opened, there is no desk.
-            guard let recent = model.recents.first(where: { $0.id == id }) else { return nil }
-            await model.open(recent: recent)
-            return model.session?.vault.id == id ? model.session : nil
-        }
         await model.restoreLastVault()
         return model.session
     }
@@ -275,17 +291,14 @@ final class MenuBarController: NSObject {
         closeDesk()
         guard let item else { return }
         let session = deskSessionNow()
-        // Without a window the remembered vaults are read from the store, so the Vault submenu is there too.
+        // Without a window the remembered vaults are read from the store: the menu is there for the last vault.
         let model = NoteLinkOpener.shared.activeModel ?? standalone ?? makeStandalone()
         if standalone == nil, NoteLinkOpener.shared.activeModel == nil { standalone = model }
         model.refreshRecents()
-        let recents = model.recents.sorted { $0.lastOpened > $1.lastOpened }
-        let current = session?.vault.id ?? chosenVaultID
-        let vaults = recents.map { CaptureDesk.VaultChoice(id: $0.id, name: $0.name, isCurrent: $0.id == current) }
         let notes = (session?.recentPaths ?? []).map {
             CaptureDesk.RecentNote(path: $0, title: (VaultPath.name(of: $0) as NSString).deletingPathExtension)
         }
-        let entries = CaptureDesk.menu(vaults: vaults, recents: notes, hasVault: session != nil || !recents.isEmpty)
+        let entries = CaptureDesk.menu(recents: notes, hasVault: session != nil || !model.recents.isEmpty)
         let menu = NSMenu()
         build(entries, into: menu)
         item.menu = menu
@@ -320,7 +333,6 @@ final class MenuBarController: NSObject {
         case .openToday: String(localized: "Open Today's Note")
         case .recentNotes: String(localized: "Recent Notes")
         case .search: String(localized: "Search…")
-        case .vault: String(localized: "Vault")
         case .openApp: String(localized: "Open Note62")
         case .settings: String(localized: "Settings…")
         case .quit: String(localized: "Quit Note62")
@@ -353,9 +365,6 @@ final class MenuBarController: NSObject {
             }
         case .search:
             withWindowSession { _ in NotificationCenter.default.post(name: .menuBarSearch, object: nil) }
-        case .chooseVault(let id):
-            UserDefaults.standard.set(id.uuidString, forKey: Self.vaultKey)
-            Task { await switchVault(to: id) }
         case .openApp:
             showApp()
         case .openSettings:
@@ -369,17 +378,6 @@ final class MenuBarController: NSObject {
             }
         case .quit:
             NSApp.terminate(nil)
-        }
-    }
-
-    private func switchVault(to id: UUID) async {
-        guard deskSessionNow() == nil else { return }
-        let model = standalone ?? makeStandalone()
-        standalone = model
-        // The list of vaults is read again: this model may be older than the vault that is chosen.
-        if await !model.open(recentID: id), chosenVaultID == id {
-            // A vault that cannot be opened is no choice: the desk goes back to the window the user works in.
-            UserDefaults.standard.removeObject(forKey: Self.vaultKey)
         }
     }
 
