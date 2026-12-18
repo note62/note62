@@ -35,7 +35,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.deskModel.flushForQuit() }
+            MainActor.assumeIsolated { _ = self?.deskModel.flushForQuit() }
         }
         apply()
     }
@@ -91,7 +91,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         NSApp.activate(ignoringOtherApps: true)
         // The previous target goes at once: the vault may take a moment to open, and Return must not write to the old one.
         deskModel.close()
-        Task { await deskModel.load(from: await deskSession()) }
+        Task { await deskModel.load(from: await deskSession(), target: CaptureDesk.storedTarget()) }
     }
 
     /// The global shortcut opens the desk, or closes it when it is already open.
@@ -105,12 +105,34 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         retireStandalone(ifOpenInWindow: standalone?.session?.vault.id)
     }
 
+    /// Writes the desk before the app quits; the names of the notes whose text could be kept nowhere.
+    func flushDeskForQuit() -> [String] { deskModel.flushForQuit() }
+
+    /// The user did not quit after all: an open desk, which the flush closed, shows its note again.
+    func quitWasCancelled() {
+        guard popover?.isShown == true else { return }
+        let target = CaptureDesk.storedTarget()
+        Task { await deskModel.load(from: await deskSession(), target: target) }
+    }
+
     private func openCaptureInApp() {
         let session = deskSessionNow()
+        let target = CaptureDesk.storedTarget()
+        // The note the desk shows: after midnight today's note is another one than the text typed here.
+        let shown = deskModel.shownPath
         popover?.close()
         guard let session else { return }
-        openInDeskVault(session.captureDeskPath, in: session)
+        Task {
+            var path = shown
+            // Without a shown note (the desk was not ready) only a resolvable target is opened, never another note.
+            if path == nil { path = try? await session.deskNotePath(for: target) }
+            if let path { openInDeskVault(path, in: session) }
+        }
     }
+
+    /// Whether the vault of the desk has daily notes on (the setting of the target is shown only then); without a
+    /// vault open it stays available.
+    var dailyNotesAvailable: Bool { deskSessionNow()?.dailyNotesEnabled ?? true }
 
     /// Shows `path` of the desk's vault in a window: the one that has the vault open, else the link opener opens the
     /// vault (as a `note62://` link does).

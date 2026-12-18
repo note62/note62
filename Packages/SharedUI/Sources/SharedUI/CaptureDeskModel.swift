@@ -26,6 +26,10 @@ public final class CaptureDeskModel {
     public var mode = Mode.note
     /// When the note was last written by the desk (shown relatively in the status line).
     public var savedAt: Date?
+    /// The path of the note the desk shows now (not the target of the setting, which can name another day's note).
+    public var shownPath: String? {
+        if case .ready(let note) = state { note.path } else { nil }
+    }
     @ObservationIgnored private var session: VaultSession?
     /// Notes whose last write failed when the desk closed, by vault and path: the same path in another vault is
     /// another note. They stay until they are written.
@@ -37,12 +41,12 @@ public final class CaptureDeskModel {
 
     public init() {}
 
-    private static func key(_ session: VaultSession) -> String {
-        session.vault.id.uuidString + "|" + VaultPath.normalized(session.captureDeskPath)
+    private static func key(_ session: VaultSession, path: String) -> String {
+        session.vault.id.uuidString + "|" + VaultPath.normalized(path)
     }
 
     /// Opens the note of `session`. A repeated call replaces the editor (after the vault was changed).
-    public func load(from session: VaultSession?) async {
+    public func load(from session: VaultSession?, target: CaptureDesk.Target = .capture) async {
         close()
         let mine = generation
         guard let session else {
@@ -54,7 +58,8 @@ public final class CaptureDeskModel {
         self.session = session
         state = .loading
         do {
-            let key = Self.key(session)
+            let path = try await session.deskNotePath(for: target)
+            let key = Self.key(session, path: path)
             let note: OpenNote
             // A text that could not be written when the desk closed is kept and shown again, never dropped.
             if let kept = unsaved[key] {
@@ -65,10 +70,10 @@ public final class CaptureDeskModel {
                 if kept.isDirty {
                     note = kept
                 } else {
-                    note = try await session.openCaptureDeskNote()
+                    note = try await session.openCaptureDeskNote(at: path)
                 }
             } else {
-                note = try await session.openCaptureDeskNote()
+                note = try await session.openCaptureDeskNote(at: path)
             }
             // A newer load or a close came meanwhile: this note was never shown, nothing typed is lost.
             guard generation == mine else { return }
@@ -95,18 +100,37 @@ public final class CaptureDeskModel {
         watchTask?.cancel()
         watchTask = nil
         if case .ready(let note) = state, !note.close(), let session {
-            unsaved[Self.key(session)] = note
+            unsaved[Self.key(session, path: note.path)] = note
         }
         state = .loading
         // No target until a load has resolved one: a task must not go to the vault used before.
         session = nil
     }
 
-    /// The app quits: what is typed is written now, on this thread (the popover does not close first).
-    public func flushForQuit() {
-        // `finally`: text that disagrees with the file (an unsettled conflict) goes to a local copy, not nowhere.
-        if case .ready(let note) = state { _ = note.close(finally: true) }
-        for note in unsaved.values { _ = note.close(finally: true) }
+    /// The app quits: what is typed is written now, on this thread (the popover does not close first). Text that
+    /// cannot be written goes to a copy beside the note (`finally`: also text that disagrees with the file).
+    /// - Returns: the names of the notes whose text could be kept nowhere (not in the file, not in a copy): quitting
+    ///   discards it. They stay open, so the text is still there when the user decides not to quit.
+    @discardableResult
+    public func flushForQuit() -> [String] {
+        var lost: [String] = []
+        func name(_ note: OpenNote) -> String { (VaultPath.name(of: note.path) as NSString).deletingPathExtension }
+        for (key, note) in unsaved {
+            if note.close(finally: true) {
+                unsaved[key] = nil
+            } else if !lost.contains(name(note)) {
+                lost.append(name(note))
+            }
+        }
+        if case .ready(let note) = state {
+            if note.close(finally: true) {
+                // Kept in the file or in a copy: the desk is closed, a later opening reads the note again.
+                close()
+            } else if !lost.contains(name(note)) {
+                lost.append(name(note))
+            }
+        }
+        return lost
     }
 
     /// Shows a change of `Capture.md` from outside (synchronization, the main window, another app) in the open
@@ -116,7 +140,7 @@ public final class CaptureDeskModel {
         watchTask?.cancel()
         let changes = session.changes()
         let vault = session.vault
-        let path = session.captureDeskPath
+        let path = note.path
         watchTask = Task { [weak self] in
             for await batch in changes {
                 guard CaptureDesk.affects(batch, note: path) else { continue }

@@ -29147,32 +29147,82 @@
     },
     "Space": {
       "localizations": {
-        "cs": { "stringUnit": { "state": "translated", "value": "Mezerník" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Space" } }
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mezerník"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space"
+          }
+        }
       }
     },
     "Shortcut": {
       "localizations": {
-        "cs": { "stringUnit": { "state": "translated", "value": "Zkratka" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Shortcut" } }
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkratka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcut"
+          }
+        }
       }
     },
     "Off": {
       "localizations": {
-        "cs": { "stringUnit": { "state": "translated", "value": "Vypnuto" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Off" } }
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vypnuto"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        }
       }
     },
     "Press the keys…": {
       "localizations": {
-        "cs": { "stringUnit": { "state": "translated", "value": "Stiskněte klávesy…" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Press the keys…" } }
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stiskněte klávesy…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press the keys…"
+          }
+        }
       }
     },
     "Use ⌘, ⌥ or ⌃ together with a key.": {
       "localizations": {
-        "cs": { "stringUnit": { "state": "translated", "value": "Použijte ⌘, ⌥ nebo ⌃ spolu s klávesou." } },
-        "en": { "stringUnit": { "state": "translated", "value": "Use ⌘, ⌥ or ⌃ together with a key." } }
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Použijte ⌘, ⌥ nebo ⌃ spolu s klávesou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use ⌘, ⌥ or ⌃ together with a key."
+          }
+        }
       }
     },
     "This shortcut is already used by another app or the system. Choose another one.": {
@@ -29219,6 +29269,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "The icon opens a small window for quick notes (Capture.md in the Inbox). While it is on, Note62 keeps running after the last window is closed."
+          }
+        }
+      }
+    },
+    "Menu Bar Window Writes To": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Okno z lišty menu zapisuje do"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu Bar Window Writes To"
+          }
+        }
+      }
+    },
+    "Capture.md in the Inbox": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture.md v Inboxu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture.md in the Inbox"
+          }
+        }
+      }
+    },
+    "Today’s Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dnešní poznámka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today’s Note"
+          }
+        }
+      }
+    },
+    "Share": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sdílet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share"
+          }
+        }
+      }
+    },
+    "Text in the menu bar window would be lost": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text v okně z lišty menu by se ztratil"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text in the menu bar window would be lost"
+          }
+        }
+      }
+    },
+    "The text of these notes could not be saved, not even as a copy beside the note: %@. If you quit now, the text is discarded. Keep Note62 open and copy the text first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text těchto poznámek se nepodařilo uložit, ani jako kopii vedle poznámky: %@. Když teď skončíte, text propadne. Nechte Note62 otevřené a text nejdřív zkopírujte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of these notes could not be saved, not even as a copy beside the note: %@. If you quit now, the text is discarded. Keep Note62 open and copy the text first."
           }
         }
       }

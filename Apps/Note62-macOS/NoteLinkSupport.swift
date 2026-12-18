@@ -18,6 +18,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Typed text that could not be kept anywhere (a note locked on another device while the vault has no key: no
     /// readable file may be written) is lost when the app quits: the user is asked first (docs/16).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let reply = terminationReply()
+        // The desk was written and closed for the quit: an open one is opened again when the user stays.
+        if reply == .terminateCancel { MenuBarController.shared.quitWasCancelled() }
+        return reply
+    }
+
+    private func terminationReply() -> NSApplication.TerminateReply {
         let names = NoteLinkOpener.shared.openModels.flatMap { $0.notesAtRiskOnQuit() }
         if !names.isEmpty {
             let alert = NSAlert()
@@ -28,6 +35,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 localized: """
                     These notes were locked on another device and cannot be saved without the key of the vault: \(list). \
                     Keep Note62 open, copy the text or unlock the vault first.
+                    """)
+            alert.addButton(withTitle: String(localized: "Don't Quit"))
+            alert.addButton(withTitle: String(localized: "Quit and Discard"))
+            if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel }
+        }
+        // The menu bar window is written now (a text that cannot be written goes to a copy beside the note). Only
+        // text that could be kept nowhere (the disk is full, the folder is not writable) is asked about.
+        let deskNotes = MenuBarController.shared.flushDeskForQuit()
+        if !deskNotes.isEmpty {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = String(localized: "Text in the menu bar window would be lost")
+            let list = ListFormatter.localizedString(byJoining: deskNotes)
+            alert.informativeText = String(
+                localized: """
+                    The text of these notes could not be saved, not even as a copy beside the note: \(list). \
+                    If you quit now, the text is discarded. Keep Note62 open and copy the text first.
                     """)
             alert.addButton(withTitle: String(localized: "Don't Quit"))
             alert.addButton(withTitle: String(localized: "Quit and Discard"))

@@ -23,7 +23,8 @@ struct CaptureDeskView: View {
             topBar
             content
             if case .ready(let note) = model.state, model.mode == .note {
-                StatusLine(note: note, savedAt: model.savedAt, chrome: chrome, openInApp: openInApp)
+                StatusLine(
+                    note: note, savedAt: model.savedAt, chrome: chrome, openInApp: openInApp)
             }
         }
         .frame(width: 500, height: 400)
@@ -114,6 +115,14 @@ private struct StatusLine: View {
                 }
             }
             Spacer()
+            if CaptureDesk.canShare(note.text) {
+                ShareLink(item: note.text) {
+                    AppIconView(.share, size: 15)
+                }
+                .buttonStyle(.plain)
+                .help("Share")
+                .accessibilityLabel(Text("Share"))
+            }
             Button(action: openInApp) {
                 AppIconView(.openWindow, size: 15)
             }

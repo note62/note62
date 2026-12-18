@@ -41,6 +41,7 @@ public enum AppIcon: String, CaseIterable, Sendable {
     case moveNote = "file-output"
     case openWindow = "app-window"
     case openExternal = "external-link"
+    case share = "share"
     case more = "ellipsis"
     case search = "search"
     case textSearch = "text-search"

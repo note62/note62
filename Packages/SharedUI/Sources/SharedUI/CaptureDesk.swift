@@ -15,6 +15,25 @@ public enum CaptureDesk {
     /// How many notes the submenu "Recent Notes" lists.
     public static let recentLimit = 5
 
+    /// The key of the setting "Capture target" in `UserDefaults`.
+    public static let targetKey = "menuBarTarget"
+
+    /// The note the desk writes to: the permanent `Capture.md` in the Inbox, or today's daily note.
+    public enum Target: String, CaseIterable, Sendable {
+        case capture
+        case dailyNote
+    }
+
+    /// The target as stored; `Capture.md` when nothing (or something unknown) is stored.
+    public static func storedTarget(_ defaults: UserDefaults = .standard) -> Target {
+        defaults.string(forKey: targetKey).flatMap(Target.init(rawValue:)) ?? .capture
+    }
+
+    /// Whether there is text to share: white space alone is not shared.
+    public static func canShare(_ text: String) -> Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     /// What the status line of the desk counts.
     public struct Stats: Equatable, Sendable {
         public var lines: Int
@@ -242,11 +261,29 @@ extension VaultSession {
     /// the same note open in a window is never overwritten. The text of a window's editor is written first.
     /// - Throws: ``QuickCaptureError/locked`` when the note or its folder is locked: nothing is ever written as
     ///   plain text into it. ``QuickCaptureError/failed(message:)`` when the note cannot be read.
-    public func openCaptureDeskNote() async throws -> OpenNote {
+    public func openCaptureDeskNote(target: CaptureDesk.Target = .capture) async throws -> OpenNote {
+        try await openCaptureDeskNote(at: try await deskNotePath(for: target))
+    }
+
+    /// The path of the note the desk writes to. Today's daily note is made when it does not exist yet (like opening
+    /// it); without daily notes the target is `Capture.md`.
+    /// - Throws: ``QuickCaptureError/failed(message:)`` when today's note cannot be made (the target is never
+    ///   changed silently: the text would land in another note than the user chose).
+    public func deskNotePath(for target: CaptureDesk.Target) async throws -> String {
+        // The roles first: a synchronized change of the Inbox counts before the periodic refresh sees it.
+        vault.refreshFolderRoles(replayingMoves: false)
+        applyFolderRoles(to: loadedSettings)
+        guard target == .dailyNote else { return captureDeskPath }
+        guard dailyNotesEnabled else { return captureDeskPath }
+        guard let path = await openDailyNote(reveal: false) else { throw QuickCaptureError.failed(message: "") }
+        return path
+    }
+
+    /// Opens the editor of the desk on `path` (see ``openCaptureDeskNote(target:)``).
+    public func openCaptureDeskNote(at path: String) async throws -> OpenNote {
         vault.refreshFolderRoles(replayingMoves: false)
         applyFolderRoles(to: loadedSettings)
         refreshLockedFolders()
-        let path = captureDeskPath
         let folder = VaultPath.parent(of: path)
         guard !isInLockedFolder(folder), !isLockedPath(path),
             root.item(at: path + "." + LockedFile.pathExtension) == nil
