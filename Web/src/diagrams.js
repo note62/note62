@@ -53,16 +53,25 @@ function errorHTML(message) {
   return `<div class="diagram-error"><strong>${esc(title)}</strong><pre>${esc(message)}</pre></div>`;
 }
 
+/**
+ * Mermaid 12 themes draw node borders with a linear gradient (`useGradient`) and a drop shadow (`dropShadow`).
+ * Both are switched off so every border is one solid theme colour all the way round.
+ */
+export function mermaidConfig(theme) {
+  return {
+    startOnLoad: false,
+    securityLevel: "strict",
+    theme: theme === "dark" ? "dark" : "default",
+    fontFamily: "-apple-system, BlinkMacSystemFont, sans-serif",
+    themeVariables: { useGradient: false, dropShadow: "none" },
+  };
+}
+
 async function loadMermaid(theme) {
   mermaidPromise ||= import("mermaid").then((m) => m.default);
   const mermaid = await mermaidPromise;
   if (mermaidTheme !== theme) {
-    mermaid.initialize({
-      startOnLoad: false,
-      securityLevel: "strict",
-      theme: theme === "dark" ? "dark" : "default",
-      fontFamily: "-apple-system, BlinkMacSystemFont, sans-serif",
-    });
+    mermaid.initialize(mermaidConfig(theme));
     mermaidTheme = theme;
   }
   return mermaid;

@@ -7,6 +7,7 @@ vi.mock("mermaid", () => ({
     theme: "default",
     initialize(cfg) {
       this.theme = cfg.theme;
+      this.config = cfg;
     },
     async render(id, src) {
       const theme = this.theme;
@@ -24,7 +25,7 @@ vi.mock("mermaid", () => ({
   },
 }));
 
-const { hydrateDiagrams, setTheme, whenIdle } = await import("../src/diagrams.js");
+const { hydrateDiagrams, setTheme, whenIdle, mermaidConfig } = await import("../src/diagrams.js");
 
 function placeholder(hash, src) {
   const el = document.createElement("div");
@@ -35,6 +36,29 @@ function placeholder(hash, src) {
   el.querySelector("code").textContent = src;
   return el;
 }
+
+describe("Mermaid solid node borders", () => {
+  it.each(["light", "dark"])("the %s config switches off the border gradient and the drop shadow", (theme) => {
+    const { themeVariables } = mermaidConfig(theme);
+    expect(themeVariables.useGradient).toBe(false);
+    expect(themeVariables.dropShadow).toBe("none");
+    expect(mermaidConfig(theme).theme).toBe(theme === "dark" ? "dark" : "default");
+  });
+
+  it("the config reaches mermaid.initialize", async () => {
+    const mermaid = (await import("mermaid")).default;
+    setTheme("dark", {});
+    const root = document.createElement("div");
+    const el = placeholder("cfg-1", "flowchart LR\n A --> B");
+    root.append(el);
+    document.body.append(root);
+    await hydrateDiagrams(root);
+    await whenIdle();
+    expect(mermaid.config.themeVariables).toEqual({ useGradient: false, dropShadow: "none" });
+    root.remove();
+    setTheme("light", {});
+  });
+});
 
 describe("Mermaid text contrast in the pipeline", () => {
   it("a node with a custom fill gets a readable label colour from the theme variables", async () => {
