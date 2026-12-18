@@ -29,6 +29,8 @@ enum TableRows {
         var cells: [TableAlign.Cell]
         /// The line starts a list item: the table of the previous item ends above it.
         var startsItem = false
+        /// The line starts another block (a heading, a fence, math, a comment), which ends the table above it.
+        var startsBlock = false
 
         var end: Int { line.location + line.length }
     }
@@ -48,7 +50,7 @@ enum TableRows {
 
     /// The table around `caret`, `nil` when the line of the caret is no row of one.
     static func locate(in text: NSString, caret: Int) -> Table? {
-        guard let start = row(in: text, at: min(max(caret, 0), text.length)) else { return nil }
+        guard let start = row(in: text, at: min(max(caret, 0), text.length)), !start.startsBlock else { return nil }
         let depth = lineShape(of: text.substring(with: start.line)).quoteDepth
         func sameQuote(_ row: Row?) -> Row? {
             guard let row, lineShape(of: text.substring(with: row.line)).quoteDepth == depth else { return nil }
@@ -58,7 +60,7 @@ enum TableRows {
         var current = start
         func lineAbove(_ row: Row) -> Row? {
             guard row.line.location > 0, !row.startsItem else { return nil }
-            return sameQuote(Self.row(in: text, at: row.line.location - 1))
+            return sameQuote(Self.row(in: text, at: row.line.location - 1)).flatMap { $0.startsBlock ? nil : $0 }
         }
         while let previous = lineAbove(current) {
             above.append(previous)
@@ -68,7 +70,9 @@ enum TableRows {
         current = start
         func lineBelow(_ row: Row) -> Row? {
             let next = row.full.location + row.full.length
-            guard next < text.length, let below = sameQuote(Self.row(in: text, at: next)), !below.startsItem else {
+            guard next < text.length, let below = sameQuote(Self.row(in: text, at: next)), !below.startsItem,
+                !below.startsBlock
+            else {
                 return nil
             }
             return below
@@ -119,7 +123,20 @@ enum TableRows {
         guard !TableAlign.pipes(in: text, NSRange(location: start, length: end - start), from: start).isEmpty else {
             return nil
         }
-        return Row(line: parts.content, full: parts.full, start: start, cells: result, startsItem: startsItem)
+        return Row(
+            line: parts.content, full: parts.full, start: start, cells: result, startsItem: startsItem,
+            startsBlock: startsBlock(at: start, in: text))
+    }
+
+    /// A heading, a code fence, display math or a comment at the start of a row: the tokenizer ends a table at them.
+    private static func startsBlock(at start: Int, in text: NSString) -> Bool {
+        let end = NSMaxRange(text.lineParts(at: start).content)
+        let line = text.substring(with: NSRange(location: start, length: end - start))
+        if line.hasPrefix("```") || line.hasPrefix("~~~") || line.hasPrefix("$$") || line.hasPrefix("%%") {
+            return true
+        }
+        let hashes = line.prefix { $0 == "#" }.count
+        return (1...6).contains(hashes) && (line.count == hashes || line.dropFirst(hashes).first == " ")
     }
 
     /// How many characters at the start of a line are quote markers, indentation and the spaces after them.

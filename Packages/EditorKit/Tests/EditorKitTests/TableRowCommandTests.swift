@@ -224,6 +224,17 @@ private let head = "| a | b |\n| - | - |\n"
                 == "- | ‸a | b |\n  | - | - |\n" + second)
     }
 
+    @Test func aHeadingWithAPipeEndsTheTable() {
+        let text = head + "| c | d |\n# next | section"
+        #expect(row(.delete, head + "| c | d |\n# next‸ | section", kind: .plain) == nil)
+        #expect(row(.insertBelow, head + "| c | d |\n# next‸ | section", kind: .plain) == nil)
+        #expect(
+            row(.insertBelow, head + "| c‸ | d |\n# next | section", kind: .plain)
+                == head + "| c | d |\n| ‸| |\n# next | section")
+        #expect(run(.newline, head + "| c | d |‸\n# next | section", kind: .table) != nil)
+        #expect(text.contains("#"))
+    }
+
     @Test func tablesTheTokenizerDoesNotKnowAreEditable() {
         // `a | b` over `- | -` is no table token, so the line is plain to the keys.
         #expect(row(.insertBelow, "a | b\n- | -\nc‸ | d", kind: .plain) == "a | b\n- | -\nc | d\n| ‸| |")
