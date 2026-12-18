@@ -121,8 +121,10 @@ public final class PreviewHost: PreviewControllerDelegate {
     /// notes, links, task and view blocks), so a reference never lands on an unrelated file of the vault.
     public private(set) var isIsolated = false
 
-    /// Switches the isolation for the next ``show(text:path:)``.
-    public func isolate(_ on: Bool) {
+    /// Switches the isolation for the next ``show(text:path:)``. `folder` is the folder of the file the preview shows:
+    /// relative images of the text are read from it (read only, nothing above it, as the vault is served), nothing else.
+    public func isolate(_ on: Bool, readingFrom folder: URL? = nil) {
+        if on, isIsolated { controller.vaultRoot = folder }
         guard on != isIsolated else { return }
         isIsolated = on
         if on {
@@ -132,7 +134,7 @@ public final class PreviewHost: PreviewControllerDelegate {
             baseLinks = [:]
             diagramLinks = [:]
             viewBlockSources = [:]
-            controller.vaultRoot = nil
+            controller.vaultRoot = folder
             var environment = controller.environment
             environment.links = [:]
             environment.embeddedNotes = [:]

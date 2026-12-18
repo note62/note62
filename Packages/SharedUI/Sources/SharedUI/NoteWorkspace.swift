@@ -218,7 +218,8 @@ public struct NoteWorkspace: View {
     private func refreshPreview() {
         guard mode != .editor else { return }
         host.attach(session)
-        host.isolate(session.externalFile?.note === note)
+        let card = session.externalFile?.note === note ? session.externalFile : nil
+        host.isolate(card != nil, readingFrom: card?.url.deletingLastPathComponent())
         host.applyTheme(theme)
         host.updateLinks(root: session.root, note: note.path)
         host.show(text: note.previewSource, path: note.path)

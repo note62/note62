@@ -60,7 +60,7 @@ extension NoteLinkOpener {
     }
 
     /// A window without a vault takes the vault, else the window the user works in swaps its vault (as the menu does).
-    private func openWindow(for recent: RecentVault, from live: [AppModel]) async -> AppModel? {
+    func openWindow(for recent: RecentVault, from live: [AppModel]) async -> AppModel? {
         let model = live.first { $0.session == nil && !$0.isOpening } ?? lastActive ?? live.first
         guard let model else { return nil }
         await model.open(recent: recent)
