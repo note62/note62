@@ -4,6 +4,7 @@ import PreviewKit
 import Testing
 import VaultKit
 
+@testable import EditorKit
 @testable import SharedUI
 
 @Suite struct ExternalFilePlacementTests {
@@ -195,6 +196,37 @@ import VaultKit
         if case .success(let path) = result {
             #expect(FileManager.default.fileExists(atPath: folder.url.appendingPathComponent(path).path))
         }
+    }
+
+    @Test func aCSVIsCopiedByteForByte() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md")
+        let outside = try TempFolder()
+        let bytes = Data("\u{FEFF}a,b\r\n\"x\r\ny\",2\r\n".utf8)
+        try bytes.write(to: outside.url.appendingPathComponent("data.csv"))
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        await session.showExternalFile(outside.url.appendingPathComponent("data.csv"))
+
+        let path = try await session.copyExternalFileToInbox().get()
+        #expect(try Data(contentsOf: folder.url.appendingPathComponent(path)) == bytes)
+    }
+
+    @Test func theCaretOfTheNoteIsKeptWhileTheCardCoversIt() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "one\ntwo\nthree\nfour\n")
+        let outside = try TempFolder()
+        try outside.write("Loose.md")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        session.open("a.md")
+        #expect(await eventually { session.openNote?.path == "a.md" })
+        session.openNote?.editor.selection = NSRange(location: 8, length: 0)
+
+        await session.showExternalFile(outside.url.appendingPathComponent("Loose.md"))
+        #expect(session.activeTab?.history.current?.line == 2)
     }
 
     @Test func aFileThatWasStillBeingReadWhenTheUserWentElsewhereIsDropped() async throws {

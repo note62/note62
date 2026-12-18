@@ -120,6 +120,8 @@ public final class ExternalFileCard: Identifiable {
     public let id = UUID()
     public let url: URL
     public let text: String
+    /// The bytes of the file as they were read (a copy of a file that is not a note is written from them).
+    let data: Data
     /// The text in the editor and the preview. Nothing is written through it: the editor of the card is read-only,
     /// and this writer refuses.
     public let note: OpenNote
@@ -129,7 +131,8 @@ public final class ExternalFileCard: Identifiable {
     public var copyFailure: ExternalFileFailure?
     @ObservationIgnored private let scope: SecurityScope
 
-    init(url: URL, text: String, vault: Vault, scope: SecurityScope) {
+    init(url: URL, text: String, data: Data, vault: Vault, scope: SecurityScope) {
+        self.data = data
         self.url = url
         self.text = text
         self.scope = scope
@@ -154,23 +157,24 @@ extension VaultSession {
         let scope = SecurityScope(url: url)
         let request = externalFileRequest
         let limit = Self.externalFileLimit
-        let result = await OffMain.job { () -> Result<String, ExternalFileFailure> in
+        let result = await OffMain.job { () -> Result<(text: String, data: Data), ExternalFileFailure> in
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
             guard let size else { return .failure(.unreadable(name: name)) }
             guard size <= limit else { return .failure(.tooLarge(name: name)) }
             guard let data = try? Data(contentsOf: url) else { return .failure(.unreadable(name: name)) }
             guard let text = String(data: data, encoding: .utf8) else { return .failure(.notText(name: name)) }
-            return .success(text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text)
+            return .success((text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text, data))
         }.value
         switch result {
         case .failure(let failure):
             return failure
-        case .success(let text):
+        case .success(let (text, data)):
             // The user went elsewhere (or another file was opened) while the file was read: nothing is shown.
             guard request == externalFileRequest else { return nil }
             // Like a view, the card takes the place of the note: the note of the tab is closed (its changes written),
             // so nothing that works on the open note (the preview, the palette, the inspector, the agent) can reach
             // it while the card is shown; closing the card opens it again. The task view would cover the card.
+            recordCaret()
             noteTask?.cancel()
             pendingReveal = nil
             openAttachmentPath = nil
@@ -178,7 +182,7 @@ extension VaultSession {
             taskView = nil
             closeOpenNote()
             note = .none
-            externalFile = ExternalFileCard(url: url, text: text, vault: vault, scope: scope)
+            externalFile = ExternalFileCard(url: url, text: text, data: data, vault: vault, scope: scope)
             return nil
         }
     }
@@ -205,7 +209,8 @@ extension VaultSession {
         let (title, ext) = ExternalFilePlacement.copyName(of: card.url)
         do {
             let path = try await writeCapturedNote(
-                title: title, text: card.text, fileExtension: ext, encrypting: ExternalFileTypes.isMarkdown(card.url))
+                title: title, text: card.text, fileExtension: ext, encrypting: ExternalFileTypes.isMarkdown(card.url),
+                verbatim: ExternalFileTypes.isMarkdown(card.url) ? nil : card.data)
             // The card may have been closed or replaced, or the user may have gone elsewhere, while the copy was
             // written: the copy stays in the vault and nothing newer is taken from the user.
             if externalFile === card {

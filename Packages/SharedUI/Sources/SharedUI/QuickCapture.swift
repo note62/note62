@@ -221,7 +221,8 @@ extension VaultSession {
     /// Writes a new note into `folder` (the Inbox folder by default; a number is added to a taken name) and shows it
     /// in the tree.
     func writeCapturedNote(
-        title: String, text: String, folder: String? = nil, fileExtension: String = "md", encrypting: Bool = true
+        title: String, text: String, folder: String? = nil, fileExtension: String = "md", encrypting: Bool = true,
+        verbatim: Data? = nil
     ) async throws -> String {
         let folder = folder ?? captureFolder
         guard !isHeldByMove(folder) else { throw QuickCaptureError.failed(message: "") }
@@ -231,7 +232,8 @@ extension VaultSession {
         let vault = vault
         let path = await OffMain.job {
             Self.writeNewNote(
-                vault: vault, name: title, folder: folder, text: text, key: key, fileExtension: fileExtension)
+                vault: vault, name: title, folder: folder, text: text, key: key, fileExtension: fileExtension,
+                verbatim: verbatim)
         }.value
         guard let path else { throw QuickCaptureError.failed(message: "") }
         await handle([.changed(path)])
