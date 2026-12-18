@@ -165,6 +165,19 @@ Agent, který zahltí aplikaci, přestane číst nebo odpovídat, ji nesmí zabl
 - **Nová konverzace, zavření panelu a okna.** Proces se ukončuje nezávisle na klientovi (klient může ještě porovnávat vault), takže zaseknutý agent nic nezdrží.
 - **Zahlcení.** Souběžně se zpracuje nejvýš 64 požadavků agenta, další dostanou chybu hned (`ACPConnection.maxPeerRequests`). Počet žádostí o oprávnění se neomezuje: všechny se povolí (viz [Plná práva](#plná-práva-561)).
 
+### Aktualizace adaptéru agenta (#813)
+
+Panel upozorní, že pro místního ACP agenta instalovaného přes npm je novější verze. Logika je v `AgentKit` (`ACPAgentUpdate.swift`), kartu kreslí aplikace (`AgentUpdateCard`).
+
+- **Nainstalovaná verze:** z odpovědi `initialize` (`agentInfo.version`), kterou agent posílá po spuštění. Kontrola proto běží při spuštění agenta (první zpráva konverzace), ne při pouhém otevření panelu; do té doby se verze nezná. Běží vedle konverzace a na nic nečeká.
+- **Nejnovější verze:** dotaz na veřejný registr npm `https://registry.npmjs.org/<balíček>/latest`, pole `version`. Dotaz je bez cookies a bez údajů o uživateli nebo vaultu. Selhání sítě nebo nesmyslná odpověď se tiše ignorují.
+- **Které agenty:** jen přednastavené příkazy beze změny argumentů: `claude-agent-acp` → `@agentclientprotocol/claude-agent-acp`, `codex-acp` → `@agentclientprotocol/codex-acp`. Gemini (`agy acp`) a Copilot nejsou npm balíček ACP adaptéru, vlastní příkaz, absolutní cesta a vzdálený agent se nekontrolují.
+- **Kdy:** nejvýš jednou za 24 hodin na balíček (čas pokusu a poslední odpověď jsou v `UserDefaults`; i neúspěšný pokus se počítá, rozbitá síť se nedotazuje při každém startu).
+- **Porovnání:** podle semver `major.minor.patch`; předběžné verze (`-beta.1`) na obou stranách se ignorují a karta se neukáže.
+- **Karta nad konverzací:** „Je dostupná aktualizace agenta“ (en „Agent update available“), řádek `<balíček>: <nainstalovaná> → <nejnovější>`, příkaz `npm install -g <balíček>@latest` v neproporcionálním písmu s tlačítkem Zkopírovat. Křížek zapamatuje zavřenou nejnovější verzi: pro ni se karta neukáže znovu, pro ještě novější ano.
+- Aplikace nic neinstaluje, jen nabídne příkaz. Kontrola agentů mimo npm není.
+- **Testy:** `ACPAgentUpdateTests` (AgentKit: semver, mapování, odpověď registru, interval 24 h, zavřená verze) a `AgentPanelUpdateCardTests` (SharedUI), vše s podvrženým registrem, bez sítě.
+
 ### Plná práva (#561)
 
 Lokální ACP agent (Claude Code a další) běží v Note62 **s plnými právy, bez jakéhokoli omezení**. Je to výslovné rozhodnutí vlastníka produktu: dřívější ochrany (úrovně oprávnění, odmítání žádostí, vynucení režimu relace, limit žádostí, karty změn mimo ACP) dělaly panel nepoužitelný, protože se pořád ptal a agent kvůli odmítnutím nedokončil práci. Vzorem je plugin Obsidianu Agent Client: agent pracuje volně a panel ukazuje jen konverzaci a kroky.

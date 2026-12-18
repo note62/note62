@@ -242,7 +242,9 @@ extension AgentPanelModel {
         let events = client.events
         var restart = false
         do {
-            let capabilities = try await client.initialize().capabilities
+            let initialized = try await client.initialize()
+            let capabilities = initialized.capabilities
+            checkForAgentUpdate(installedVersion: initialized.agentInfo?.version)
             var session: ACPSessionID
             let resumed = await resumedACPSession(client: client, capabilities: capabilities)
             var isRestored = resumed != nil
@@ -357,6 +359,9 @@ extension AgentPanelModel {
 
     /// Ends the agent of the conversation: the process is stopped.
     func endACPConversation() {
+        updateTask?.cancel()
+        updateTask = nil
+        agentUpdate = nil
         endRemoteConversation()
         resetACPOptions()
         hasNoteTools = nil

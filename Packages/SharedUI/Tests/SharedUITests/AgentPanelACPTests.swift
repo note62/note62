@@ -22,15 +22,17 @@ private let gardenFile: JSONValue = ["file_path": "Garden.md"]
     func setup(
         _ prompts: [[ScriptedACPAgent.Step]], sandboxed: Bool = false, mcp: [ACPMCPServer] = [],
         launchError: ACPError? = nil, secrets: [String: String] = [:],
-        modes: JSONValue? = nil, notes: [JSONValue] = []
+        modes: JSONValue? = nil, notes: [JSONValue] = [],
+        executable: String = "fake-acp", agentVersion: String = "0"
     ) async throws -> Setup {
         let folder = try TempFolder()
         try folder.write("Garden.md", "# Garden\n\n- [ ] Water the plants\n- [ ] Buy seeds\n")
         let session = try await makeIndexedSession(folder)
         let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore(secrets))
-        settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
+        settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: executable))
         settings.setDefaultAgent("fake")
-        let agent = ScriptedACPAgent(prompts, modes: modes, notesBeforeSession: notes)
+        let agent = ScriptedACPAgent(
+            prompts, modes: modes, notesBeforeSession: notes, agentVersion: agentVersion)
         let launches = Launches()
         let launcher: ACPAgentLauncher = { command, directory in
             launches.record(command)
