@@ -78,6 +78,19 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
         kind == .note ? LockedNoteName.stem(name) : name
     }
 
+    /// The folder next to notes that holds their attachments (`attachments`, docs/05): a folder of exactly that name
+    /// anywhere below the root. A file of that name, or `Attachments` in another spelling, is not one.
+    public var isAttachmentsFolder: Bool {
+        kind == .folder && !id.isEmpty && name == AttachmentNaming.folderName
+    }
+
+    /// The title the sidebar shows (docs/09): the folder of attachments in the language of the app, everything else as
+    /// ``displayName``. Display only: the path, links and sync keep `attachments`, and renaming works with the name
+    /// on disk.
+    public var treeTitle: String {
+        isAttachmentsFolder ? String(localized: "Attachments") : displayName
+    }
+
     /// An empty root (`id == ""`).
     public static func emptyRoot(name: String) -> TreeItem {
         TreeItem(id: "", name: name, kind: .folder)
