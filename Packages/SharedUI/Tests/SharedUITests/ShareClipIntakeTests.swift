@@ -137,7 +137,7 @@ private final class Switch: @unchecked Sendable {
         #expect(first == "Zdroje/WebClips/Fancy page.md")
         #expect(second == "Zdroje/WebClips/Fancy page 2.md")
         let text = try String(contentsOf: folder.url.appendingPathComponent(first), encoding: .utf8)
-        #expect(text.hasPrefix("---\nsource_url: \"https://example.com/a\"\n"))
+        #expect(text.hasPrefix("---\nshare_id: \"id1\"\nsource_url: \"https://example.com/a\"\n"))
         #expect(text.hasSuffix("[Fancy page](https://example.com/a)\n\n> quoted\n"))
         #expect(session.openNotePath == nil)
     }
@@ -153,6 +153,17 @@ private final class Switch: @unchecked Sendable {
         #expect(try await session.captureWebClip(clip, id: "other") == "Resources/WebClips/Fancy page 2.md")
         let text = try String(contentsOf: folder.url.appendingPathComponent(first), encoding: .utf8)
         #expect(text.contains("\nshare_id: \"same\"\n"))
+    }
+
+    @Test func interruptedImportOfALongAddressIsRecognizedToo() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let long = ShareClip(
+            url: "https://example.com/?q=" + String(repeating: "a", count: 3000), title: "Long", captured: clip.captured
+        )
+        let first = try await session.captureWebClip(long, id: "long")
+        #expect(try await session.captureWebClip(long, id: "long") == first)
     }
 
     @Test func withoutTheRoleItIsResourcesWebClips() async throws {

@@ -77,9 +77,12 @@ public enum WebClipNote {
     /// `id` (the identity of the record in the mailbox) is written as `share_id`, so an interrupted import is
     /// recognized by the note it already made.
     public static func text(for clip: ShareClip, url: URL, id: String? = nil) -> String {
-        var lines = ["---", "source_url: \(quoted(url.absoluteString))", "captured: \(timestamp(clip.captured))"]
-        lines.append("type: source")
+        // The identity goes first: a note is searched by it in its first bytes, and a long address must not push it out.
+        var lines = ["---"]
         if let id { lines.append(shareIDLine(id)) }
+        lines.append("source_url: \(quoted(url.absoluteString))")
+        lines.append("captured: \(timestamp(clip.captured))")
+        lines.append("type: source")
         let tags = normalizedTags(clip.tags)
         if !tags.isEmpty { lines.append("tags: [\(tags.map(quoted).joined(separator: ", "))]") }
         lines.append("---")

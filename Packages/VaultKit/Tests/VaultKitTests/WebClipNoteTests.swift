@@ -96,7 +96,7 @@ import Testing
     @Test func recordIdentityIsInTheFrontmatter() throws {
         let url = try #require(page)
         let text = WebClipNote.text(for: clip(), url: url, id: "ABC")
-        #expect(text.contains("type: source\nshare_id: \"ABC\"\n---"))
+        #expect(text.hasPrefix("---\nshare_id: \"ABC\"\nsource_url:"))
         #expect(!WebClipNote.text(for: clip(), url: url).contains("share_id"))
     }
 
