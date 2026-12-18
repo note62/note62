@@ -49,7 +49,7 @@ public struct TableDirectiveBlock: Equatable, Sendable {
         var location = openingLine(above: start, in: text) ?? start
         var result: [TableDirectiveBlock] = []
         while location <= end {
-            let line = text.lineParts(at: location)
+            let line = parts(in: text, at: location)
             let found =
                 text.range(of: "<!--", range: line.content).location != NSNotFound
                 && isOpening(text.substring(with: line.content)) && !isCode(line.content.location)
@@ -67,15 +67,32 @@ public struct TableDirectiveBlock: Equatable, Sendable {
     /// The start of the opening line of the comment that the line at `offset` may belong to: the line itself or one
     /// of the lines above it; the header and the delimiter row of the table below the comment count too.
     private static func openingLine(above offset: Int, in text: NSString) -> Int? {
-        var line = text.lineParts(at: offset)
+        var line = parts(in: text, at: offset)
         for step in 0..<upwardLimit {
             let content = text.substring(with: line.content)
             if isOpening(content) { return line.content.location }
             if content.trimmingCharacters(in: .whitespaces) == "-->", step > 3 { return nil }
             guard line.full.location > 0 else { return nil }
-            line = text.lineParts(at: line.full.location - 1)
+            line = parts(in: text, at: line.full.location - 1)
         }
         return nil
+    }
+
+    /// The line at `offset` with its content after the markers of the blockquotes around it (`> > `): a table in a
+    /// quote has its comment and rows there too.
+    private static func parts(in text: NSString, at offset: Int) -> (full: NSRange, content: NSRange) {
+        var parts = text.lineParts(at: offset)
+        var start = parts.content.location
+        let end = NSMaxRange(parts.content)
+        while start < end {
+            var next = start
+            while next < end, text.character(at: next) == 0x20 || text.character(at: next) == 0x09 { next += 1 }
+            guard next < end, text.character(at: next) == 0x3E else { break }
+            start = next + 1
+        }
+        while start > parts.content.location, start < end, text.character(at: start) == 0x20 { start += 1 }
+        if start > parts.content.location { parts.content = NSRange(location: start, length: end - start) }
+        return parts
     }
 
     static func isOpening(_ line: String) -> Bool {
@@ -93,10 +110,10 @@ public struct TableDirectiveBlock: Equatable, Sendable {
         at opening: Int, in text: NSString, embedHeader: ((String) -> [String]?)?
     ) -> TableDirectiveBlock? {
         var directives: [NSRange] = []
-        var line = text.lineParts(at: opening)
+        var line = parts(in: text, at: opening)
         var closed = false
         while NSMaxRange(line.full) < text.length, directives.count < maxLines {
-            line = text.lineParts(at: NSMaxRange(line.full))
+            line = parts(in: text, at: NSMaxRange(line.full))
             if text.substring(with: line.content).trimmingCharacters(in: .whitespaces) == "-->" {
                 closed = true
                 break
@@ -125,17 +142,17 @@ public struct TableDirectiveBlock: Equatable, Sendable {
         below closing: (full: NSRange, content: NSRange), in text: NSString, embedHeader: ((String) -> [String]?)?
     ) -> (names: [String]?, end: Int)? {
         guard NSMaxRange(closing.full) < text.length else { return nil }
-        var below = text.lineParts(at: NSMaxRange(closing.full))
+        var below = parts(in: text, at: NSMaxRange(closing.full))
         if let target = embeddedCSV(text.substring(with: below.content)) {
             return (embedHeader?(target), NSMaxRange(below.content))
         }
         // An optional caption `[Text]` stands above the header.
         let caption = text.substring(with: below.content).trimmingCharacters(in: .whitespaces)
         if caption.hasPrefix("["), caption.hasSuffix("]"), NSMaxRange(below.full) < text.length {
-            below = text.lineParts(at: NSMaxRange(below.full))
+            below = parts(in: text, at: NSMaxRange(below.full))
         }
         guard NSMaxRange(below.full) < text.length else { return nil }
-        let delimiter = text.lineParts(at: NSMaxRange(below.full))
+        let delimiter = parts(in: text, at: NSMaxRange(below.full))
         // A heading with a setext underline has no pipes: it is a table only with them.
         guard text.substring(with: delimiter.content).contains("|") else { return nil }
         let marks = cells(of: delimiter.content, in: text)

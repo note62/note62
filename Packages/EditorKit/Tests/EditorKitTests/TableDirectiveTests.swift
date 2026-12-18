@@ -128,6 +128,14 @@ import Testing
         #expect(blocks(text, at: "|---|").count == 1)
     }
 
+    @Test func aBlockInABlockquoteIsFound() {
+        let text = "> <!-- table\n> -\n> date\n> -->\n> | A | B |\n> |---|---|\n"
+        let found = blocks(text)
+        #expect(found.count == 1)
+        #expect(found[0].lines.map(\.hint) == [.column("A"), .column("B")])
+        #expect((text as NSString).substring(with: found[0].lines[1].range) == "date")
+    }
+
     @Test func aHeadingWithAnUnderlineIsNoTable() {
         let text = "<!-- table\ndate\n-->\nNadpis\n---\n"
         #expect(blocks(text).isEmpty)
