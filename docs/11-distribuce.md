@@ -18,9 +18,9 @@
 
 ## Cenový model
 
-Rozhodnuto (vlastník, #739): Note62 je zdarma, všechny funkce poznámek (včetně agenta a synchronizace) jsou dostupné bez placení a offline. Mac se distribuuje jen z webu (DMG, Sparkle), iOS jen přes App Store, zdarma, bez výzev, plateb a nákupů v aplikaci. Vývoj lze dobrovolně podpořit příspěvkem, přispěvatel dostane drobné odměny; podrobně v [23](23-podpora.md).
+Rozhodnuto (vlastník, #739): Note62 je zdarma, všechny funkce poznámek (včetně agenta a synchronizace) jsou dostupné bez placení a offline. Mac se distribuuje jen z webu (DMG, Sparkle), iOS jen přes App Store, zdarma, bez výzev, plateb a nákupů v aplikaci. Vývoj lze dobrovolně podpořit příspěvkem na webu, bez placených výhod a bez rozpoznávání přispěvatele v aplikaci; podrobně v [23](23-podpora.md).
 
-Otevřené otázky platební brány, daní a ceníku jsou v [23](23-podpora.md#otevřené-otázky). Navazuje otázka 1 v [12](12-otevrene-otazky.md).
+Otevřené otázky (DPH, podmínky platební brány) jsou v [23](23-podpora.md#otevřené-otázky). Navazuje otázka 1 v [12](12-otevrene-otazky.md).
 
 ## Identifikátory (návrh)
 
