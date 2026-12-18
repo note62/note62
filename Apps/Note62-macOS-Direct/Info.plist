@@ -15,6 +15,10 @@
 			</array>
 		</dict>
 	</array>
+	<!-- App Group of the mailbox of the Share extension (docs/10), from NOTE62_APP_GROUP (Config/Local.xcconfig).
+	     Empty = no mailbox. -->
+	<key>Note62AppGroup</key>
+	<string>$(NOTE62_APP_GROUP)</string>
 	<key>SUFeedURL</key>
 	<string>https://github.com/note62/releases/releases/latest/download/appcast.xml</string>
 	<!-- EdDSA public key, set by SPARKLE_PUBLIC_ED_KEY (Config/Local.xcconfig or the environment of the release script).

@@ -16,6 +16,18 @@ Z libovolné aplikace přes Sdílet → Note62.
 - Extension zapisuje rovnou do vaultu přes App Group kontejner nebo bookmark sdílený s aplikací a `NSFileCoordinator`. Synchronizace proběhne po otevření aplikace nebo na pozadí.
 - Limit paměti rozšíření (~120 MB na iOS, neověřeno pro aktuální verzi) – žádný index ani náhled v rozšíření, jen zápis souboru.
 
+### Mac: „Přidat do WebClips“ (#803)
+
+Na Macu (přímá distribuce) jde sdílet stránku nebo cokoli s odkazem položkou **Note62 – Přidat do WebClips** v systémovém menu Sdílet. Pravidla cíle, názvu souboru a obsahu platí i pro rozšíření Safari (#722); celý článek se nestahuje.
+
+- **Předání:** rozšíření (sandbox) vidí vault jen přes aplikaci, proto zapíše záznam do **schránky ve sdíleném kontejneru** (App Group) a skončí. Schránka je složka `ShareClips` v kontejneru, záznam je jeden soubor JSON (`ShareClip` v `VaultKit`: `url`, `title`, `tags`, `selection`, `captured`), publikovaný atomicky (skrytý dočasný soubor, pak přejmenování), takže aplikace nikdy nečte půlku.
+- **Identifikátor App Group** je build nastavení `NOTE62_APP_GROUP` (`Config/Local.xcconfig`, vzor v `Local.xcconfig.example`), aplikace ho čte z klíče `Note62AppGroup` v `Info.plist`. Prefix týmu doplní podpis, v repu není. Bez App Group (prázdné nastavení, nepodepsaný build, testy) schránka není a nic se neděje.
+- **Převzetí:** `ShareClipIntake` projde schránku při startu aplikace a pak při každé změně složky (sledování složky). Aplikace běží i jen v menubaru, takže poznámka vznikne hned; jinak při příštím spuštění. Vault je ten, který má rychlá poznámka v menubaru, jinak poslední aktivní.
+- **Nic se neztratí:** záznam se smaže až po zapsané poznámce. Nečitelný záznam nebo adresa, která není `http(s)`, se odloží do `ShareClips/rejected/` s důvodem v souboru `.error.txt` a zapíše do logu (`app.note62`, `share-clips`). Záznam, jehož poznámku se nepodařilo zapsat (zamčený vault, chyba disku), zůstane a zkusí se znovu při dalším běhu.
+- **Cíl:** složka `WebClips` ve složce s rolí Zdroje (bez role `Resources/WebClips`), chybějící se založí. Zápis jde vlastní zápisovou cestou aplikace (`captureWebClip`): vytvoření výlučně, kolize dá pořadové číslo (`Název 2.md`), zamčená nebo chráněná složka dostane jen šifrovanou poznámku, nikdy prostý text.
+- **Název souboru** (`WebClipNote`): titulek, znaky `/ : \ [ ] # ^ | * ? " < >` a řídicí znaky se nahradí mezerou, mezery se sloučí, úvodní tečky se vynechají, název se zkrátí na 80 znaků na hranici slova (bez koncových mezer a teček), prázdný titulek dá doménu (bez `www.`).
+- **Obsah:** frontmatter `source_url`, `captured` (UTC), `type: source`, případně `tags`; pod ním odkaz `[titulek](url)` a označený text jako citace (`> `).
+
 ## Rozšíření Safari (iOS a Mac)
 
 Rozšíření Safari (Safari Web Extension) uloží stránku, na kterou se uživatel dívá, jako poznámku (#722, zatím odloženo). Doplňuje sdílení výše: na Macu tlačítko v liště Safari, na iPhonu a iPadu položka v nabídce stránky (ikona „aA“ nebo dílek skládačky). Jedno rozšíření pro obě platformy, hlavní je iOS.

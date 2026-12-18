@@ -26,6 +26,8 @@ final class MenuBarController: NSObject {
     /// The vault of the desk when no window has it open (the app runs without windows).
     private var standalone: AppModel?
     private var observer: NSObjectProtocol?
+    /// Takes the links the Share extension leaves in the shared container (docs/10); none without an App Group.
+    private var shareClips: ShareClipIntake?
 
     /// Starts following the setting; a repeated call does nothing.
     func start(appearance: AppearanceModel) {
@@ -42,6 +44,16 @@ final class MenuBarController: NSObject {
             MainActor.assumeIsolated { _ = self?.deskModel.flushForQuit() }
         }
         apply()
+        startShareClips()
+    }
+
+    /// Writes the shared links into the vault of the desk (the vault of the quick note, else the last one used), at
+    /// the start and whenever the extension leaves another one.
+    private func startShareClips() {
+        guard shareClips == nil, let mailbox = ShareClipMailbox.shared() else { return }
+        let intake = ShareClipIntake(mailbox: mailbox, writer: { [weak self] in await self?.deskSession() })
+        shareClips = intake
+        intake.start()
     }
 
     private func apply() {

@@ -1,0 +1,181 @@
+import Foundation
+
+/// A link handed over by the Share extension (docs/10, "Sdílení do Note62"): the one record that the extension (a
+/// sandboxed process of its own) writes into the shared mailbox and the app reads. It only holds what the sharing app
+/// sent; the note is made from it by ``WebClipNote``.
+public struct ShareClip: Codable, Equatable, Sendable {
+    /// The shared address.
+    public var url: String
+    /// The title of the page (the user may have edited it); empty when there is none.
+    public var title: String
+    /// The tags the user typed (may be empty).
+    public var tags: [String]
+    /// The text selected in the sharing app, `nil` when it sent none.
+    public var selection: String?
+    /// When the link was shared.
+    public var captured: Date
+
+    public init(url: String, title: String = "", tags: [String] = [], selection: String? = nil, captured: Date) {
+        self.url = url
+        self.title = title
+        self.tags = tags
+        self.selection = selection
+        self.captured = captured
+    }
+
+    static func encoder() -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys]
+        return encoder
+    }
+
+    static func decoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }
+}
+
+/// The text of the note a ``ShareClip`` becomes, and its file name (the rules of #722). Pure: no vault is touched.
+public enum WebClipNote {
+    /// The folder inside the folder with the role Resources that takes the notes.
+    public static let folderName = "WebClips"
+    /// The folder used when the vault has no folder with the role Resources.
+    public static let fallbackResourcesFolder = "Resources"
+    /// The longest file name (without extension) taken from a title.
+    public static let nameLimit = 80
+
+    /// The vault path of the target folder: `WebClips` in `resources` (the folder with the role Resources, `nil`:
+    /// none, so `Resources/`).
+    public static func folder(resources: String?) -> String {
+        VaultPath.join(resources ?? fallbackResourcesFolder, folderName)
+    }
+
+    /// The parsed address of `clip`: an `http` or `https` link with a host, else `nil` (not a link to keep).
+    public static func address(of clip: ShareClip) -> URL? {
+        let text = clip.url.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+            let host = url.host(), !host.isEmpty
+        else { return nil }
+        return url
+    }
+
+    /// The file name (without extension) for a note called `title` about `url`: characters a name cannot hold are
+    /// replaced by a space (a leading dot dropped), whitespace is collapsed, the name is cut to ``nameLimit``
+    /// characters at the end of a word, and an empty title gives the domain of the address.
+    public static func fileName(title: String, url: URL?) -> String {
+        let name = shorten(clean(title))
+        if !name.isEmpty { return name }
+        let host = url?.host() ?? ""
+        let domain = shorten(clean(host.hasPrefix("www.") ? String(host.dropFirst(4)) : host))
+        return domain.isEmpty ? "Web clip" : domain
+    }
+
+    /// The text of the note: the frontmatter (`source_url`, `captured`, `type: source`, `tags`), the link and the
+    /// selection as a quote.
+    public static func text(for clip: ShareClip, url: URL) -> String {
+        var lines = ["---", "source_url: \(quoted(url.absoluteString))", "captured: \(timestamp(clip.captured))"]
+        lines.append("type: source")
+        let tags = normalizedTags(clip.tags)
+        if !tags.isEmpty { lines.append("tags: [\(tags.map(quoted).joined(separator: ", "))]") }
+        lines.append("---")
+        lines.append("")
+        lines.append(link(title: displayTitle(clip, url: url), url: url))
+        if let quote = quote(clip.selection) {
+            lines.append("")
+            lines.append(quote)
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// The tags without `#`, whitespace turned into `-`, empty ones and repeats (by case) dropped.
+    static func normalizedTags(_ tags: [String]) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for raw in tags {
+            let words = raw.split(whereSeparator: \.isWhitespace).joined(separator: "-")
+            let tag = String(words.drop(while: { $0 == "#" }))
+            guard !tag.isEmpty, seen.insert(tag.lowercased()).inserted else { continue }
+            result.append(tag)
+        }
+        return result
+    }
+
+    /// The selection as a Markdown quote (every line behind `> `); `nil` when it is blank.
+    static func quote(_ selection: String?) -> String? {
+        guard let selection, !selection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let lines = selection.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            .split(separator: "\n", omittingEmptySubsequences: false)
+        return lines.map { $0.allSatisfy(\.isWhitespace) ? ">" : "> \($0)" }.joined(separator: "\n")
+    }
+
+    // MARK: -
+
+    private static func displayTitle(_ clip: ShareClip, url: URL) -> String {
+        let title = clip.title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return title.isEmpty ? url.absoluteString : title
+    }
+
+    /// `[title](url)`: brackets in the title are escaped, spaces and parentheses in the address are encoded.
+    private static func link(title: String, url: URL) -> String {
+        let text = title.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
+        let target = url.absoluteString.replacingOccurrences(of: " ", with: "%20")
+            .replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
+        return "[\(text)](\(target))"
+    }
+
+    private static func clean(_ text: String) -> String {
+        let forbidden = CharacterSet(charactersIn: "[]#^|\\/:*?\"<>").union(.controlCharacters).union(.newlines)
+        let replaced = String(String.UnicodeScalarView(text.unicodeScalars.map { forbidden.contains($0) ? " " : $0 }))
+        var name = replaced.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        while name.hasPrefix(".") { name.removeFirst() }
+        return name.trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func shorten(_ name: String) -> String {
+        var result = name
+        if name.count > nameLimit {
+            let cut = name.prefix(nameLimit)
+            let atWordEnd = name[name.index(name.startIndex, offsetBy: nameLimit)].isWhitespace
+            if !atWordEnd, let space = cut.lastIndex(where: \.isWhitespace) {
+                result = String(cut[..<space])
+            } else {
+                result = String(cut)
+            }
+        }
+        while let last = result.last, last == "." || last.isWhitespace { result.removeLast() }
+        return result
+    }
+
+    /// A YAML double-quoted string.
+    private static func quoted(_ text: String) -> String {
+        var out = "\""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\"": out += "\\\""
+            case "\\": out += "\\\\"
+            case "\n": out += "\\n"
+            case "\r": out += "\\r"
+            case "\t": out += "\\t"
+            default:
+                if scalar.value < 0x20 || scalar.value == 0x7F {
+                    out += String(format: "\\u%04X", scalar.value)
+                } else {
+                    out.unicodeScalars.append(scalar)
+                }
+            }
+        }
+        return out + "\""
+    }
+
+    /// The time in UTC, as a YAML timestamp (`2026-12-18T09:30:00Z`).
+    private static func timestamp(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        return formatter.string(from: date)
+    }
+}
