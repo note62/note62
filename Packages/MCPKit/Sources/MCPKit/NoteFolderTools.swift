@@ -71,9 +71,9 @@ extension NoteWriter {
         guard !VaultPath.components(requested).isEmpty else {
             throw ToolError("The root of the vault is not a folder you can use.")
         }
-        try policy.allowed(requested)
+        try policy.allowed(requested, isDirectory: true)
         let path = try resolveExisting(requested, notFound: "Folder not found: \(requested)")
-        try policy.allowed(path)
+        try policy.allowed(path, isDirectory: true)
         guard let url = try? vault.url(for: path),
             let type = try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType,
             type == .typeDirectory
@@ -132,7 +132,7 @@ extension NoteWriter {
     // MARK: create_folder
 
     func createFolder(_ path: String) async throws -> WriteDone {
-        try policy.allowed(path)
+        try policy.allowed(path, isDirectory: true)
         let existing = try policy.entries(like: path)
         if let found = existing.first {
             guard let url = try? vault.url(for: found),
@@ -150,7 +150,7 @@ extension NoteWriter {
         let policy = policy
         do {
             try await configuration.serializer.exclusively {
-                try policy.allowed(path)
+                try policy.allowed(path, isDirectory: true)
                 try vault.createDirectory(at: path)
             }
         } catch let error as VaultError {
@@ -204,10 +204,12 @@ extension NoteWriter {
         do {
             // Inside the serializer no other writer changes the folder: it goes only while it holds what was kept.
             trashed = try await configuration.serializer.exclusively {
-                try policy.allowed(path)
+                try policy.allowed(path, isDirectory: true)
                 // Something that came into the folder since it was checked has no copy in the history.
                 let now = try self.inspectFolder(path)
                 guard now.notes == checked.notes, now.files == checked.files else { throw VaultError.conflict(path) }
+                // A locked note or a protected folder that arrived while the call waited, e.g. by sync, may use a file.
+                if !now.files.isEmpty, try Self.vaultHoldsLockedNotes(vault) { throw Self.lockedNotesRefusal }
                 for (note, text) in kept {
                     try policy.allowed(note)
                     guard let now = try? vault.readNote(at: note, maxBytes: maxBytes),
