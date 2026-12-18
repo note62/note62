@@ -75,6 +75,10 @@ public final class PreviewHost: PreviewControllerDelegate {
         session.locks.onLocked { [weak self] in self?.reloadProtectedResources() }
         session.locks.onUnlocked { [weak self] in self?.reloadProtectedResources() }
         // Protected attachments (docs/16) are decrypted in memory when the page asks for them.
+        installProtectedLoader()
+    }
+
+    private func installProtectedLoader() {
         controller.protectedResourceLoader = { [weak session] path in
             guard let session else { return .failed }
             return await session.previewResource(forProtectedAttachment: path)
@@ -121,8 +125,14 @@ public final class PreviewHost: PreviewControllerDelegate {
     /// notes, links, task and view blocks), so a reference never lands on an unrelated file of the vault.
     public private(set) var isIsolated = false
 
-    /// Switches the isolation for the next ``show(text:path:)``.
-    public func isolate(_ on: Bool) {
+    /// Switches the isolation for the next ``show(text:path:)``. `folder` is the folder of the file the preview shows:
+    /// relative images of the text are read from it (read only, nothing above it, as the vault is served), nothing else.
+    public func isolate(_ on: Bool, readingFrom folder: URL? = nil) {
+        if on, isIsolated, controller.vaultRoot != folder {
+            controller.vaultRoot = folder
+            // The page keeps an image whose URL is the same: the new folder must be asked again.
+            controller.discardRenderedResources()
+        }
         guard on != isIsolated else { return }
         isIsolated = on
         if on {
@@ -132,7 +142,10 @@ public final class PreviewHost: PreviewControllerDelegate {
             baseLinks = [:]
             diagramLinks = [:]
             viewBlockSources = [:]
-            controller.vaultRoot = nil
+            controller.vaultRoot = folder
+            controller.discardRenderedResources()
+            // A file of the vault with the same relative path must never be decrypted into the page of the card.
+            controller.protectedResourceLoader = nil
             var environment = controller.environment
             environment.links = [:]
             environment.embeddedNotes = [:]
@@ -142,6 +155,8 @@ public final class PreviewHost: PreviewControllerDelegate {
             controller.environment = environment
         } else {
             controller.vaultRoot = session?.vault.rootURL
+            controller.discardRenderedResources()
+            if session != nil { installProtectedLoader() }
         }
     }
 

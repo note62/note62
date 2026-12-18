@@ -29624,6 +29624,22 @@
           }
         }
       }
+    },
+    "Copy to…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkopírovat do…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy to…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

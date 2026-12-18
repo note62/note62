@@ -197,29 +197,4 @@ extension VaultSession {
         externalFile = nil
         if let location = activeTab?.history.current { showLocation(location) } else { showEmpty() }
     }
-
-    /// Copies the file of the card into the Inbox folder and opens the copy as a note of the vault. The original
-    /// stays as it is; the card is replaced by the copy. Returns the path of the copy, or the failure.
-    @discardableResult
-    public func copyExternalFileToInbox() async -> Result<String, ExternalFileFailure> {
-        guard let card = externalFile, !card.isCopying else { return .failure(.copyFailed(name: "")) }
-        let failure = ExternalFileFailure.copyFailed(name: card.name)
-        card.isCopying = true
-        defer { card.isCopying = false }
-        let (title, ext) = ExternalFilePlacement.copyName(of: card.url)
-        do {
-            let path = try await writeCapturedNote(
-                title: title, text: card.text, fileExtension: ext, encrypting: ExternalFileTypes.isMarkdown(card.url),
-                verbatim: ExternalFileTypes.isMarkdown(card.url) ? nil : card.data)
-            // The card may have been closed or replaced, or the user may have gone elsewhere, while the copy was
-            // written: the copy stays in the vault and nothing newer is taken from the user.
-            if externalFile === card {
-                externalFile = nil
-                open(path)
-            }
-            return .success(path)
-        } catch {
-            return .failure(failure)
-        }
-    }
 }
