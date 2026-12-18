@@ -33,6 +33,7 @@ struct SettingsView: View {
             sidebar
             VStack(spacing: 0) {
                 topBar
+                vaultNotice
                 pane
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -103,24 +104,29 @@ struct SettingsView: View {
         }
     }
 
-    /// The top of the pane, as high as the first bar of the main window: it drags the window. The panes that belong to
-    /// a vault say which one it is, as a line of text on the background of the pane (no bar of its own).
+    /// The top of the pane, as high as the first bar of the main window: it only drags the window. Text drawn in it
+    /// ends up under the title bar of the window and is blurred, so the note about the vault is a row of its own.
     private var topBar: some View {
-        ZStack(alignment: .leading) {
-            WindowDragArea()
-            if section.appliesToVault, let vault = activeSync.service?.vault ?? activeSync.session?.vault {
-                Label {
-                    Text("These settings apply to the vault “\(vault.name)”.")
-                } icon: {
-                    AppIconView(.folder)
-                }
-                .font(.callout)
-                .foregroundStyle(chrome.muted)
-                .padding(.horizontal, 20)
-                .allowsHitTesting(false)
+        WindowDragArea().frame(height: WindowChrome.barHeight)
+    }
+
+    /// The panes that belong to a vault say which one it is: a quiet first row above the form, on the background of
+    /// the pane, below the bar (never in it).
+    @ViewBuilder private var vaultNotice: some View {
+        if section.appliesToVault, let vault = activeSync.service?.vault ?? activeSync.session?.vault {
+            Label {
+                Text("These settings apply to the vault “\(vault.name)”.")
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                AppIconView(.folder)
             }
+            .font(.callout)
+            .foregroundStyle(chrome.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 8)
+            .accessibilityElement(children: .combine)
         }
-        .frame(height: WindowChrome.barHeight)
     }
 
     @ViewBuilder private var pane: some View {
