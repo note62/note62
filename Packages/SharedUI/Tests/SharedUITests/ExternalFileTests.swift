@@ -202,6 +202,26 @@ import VaultKit
         #expect(session.noteTabTitle(of: tab) == "Invoices 2026")
     }
 
+    /// #809 (Codex): with no tab in the window the card had nothing to close it and no place for the file name.
+    @Test func theCardGetsATabWhenTheWindowHasNone() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "# A\n")
+        let outside = try TempFolder()
+        try outside.write("README.md", "# Readme\n")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        session.closeActiveTab()
+        #expect(session.tabs.isEmpty)
+        await session.showExternalFile(outside.url.appendingPathComponent("README.md"))
+        let tab = try #require(session.activeTab)
+        #expect(session.noteTabTitle(of: tab) == "README.md")
+
+        session.closeTab(tab.id)
+        #expect(session.externalFile == nil)
+        #expect(session.tabs.isEmpty)
+    }
+
     @Test func closingTheCardBringsBackTheTaskViewOfTheTab() async throws {
         let folder = try TempFolder()
         try folder.write("a.md", "# A\n")

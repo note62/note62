@@ -175,6 +175,9 @@ extension VaultSession {
             // so nothing that works on the open note (the preview, the palette, the inspector, the agent) can reach
             // it while the card is shown; closing the card opens it again. The task view would cover the card.
             recordCaret()
+            // The window has no tab (all were closed): the card gets one, it has the name of the file and the cross
+            // that closes the card (⌘W would close the window otherwise).
+            if activeTab == nil { insertTab() }
             noteTask?.cancel()
             pendingReveal = nil
             openAttachmentPath = nil
