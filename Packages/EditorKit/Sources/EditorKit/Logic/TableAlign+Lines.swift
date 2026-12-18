@@ -176,7 +176,7 @@ extension TableAlign {
     }
 
     /// The caption of a MultiMarkdown table: the whole line is `[text]`, optionally followed by `[id]`.
-    private static func isCaption(_ text: NSString, _ range: NSRange, at start: Int) -> Bool {
+    static func isCaption(_ text: NSString, _ range: NSRange, at start: Int) -> Bool {
         var end = range.location + range.length
         while end > start, isBlank(text.character(at: end - 1)) { end -= 1 }
         guard end - start >= 2, text.character(at: start) == 0x5B, text.character(at: end - 1) == 0x5D else {

@@ -128,13 +128,14 @@ enum TableRows {
             startsBlock: startsBlock(at: start, in: text))
     }
 
-    /// A heading, a code fence, display math or a comment at the start of a row: the tokenizer ends a table at them.
+    /// A heading, a code fence, display math, a comment or a caption at the start of a row: the tokenizer ends a table at them.
     private static func startsBlock(at start: Int, in text: NSString) -> Bool {
         let end = NSMaxRange(text.lineParts(at: start).content)
         let line = text.substring(with: NSRange(location: start, length: end - start))
         if line.hasPrefix("```") || line.hasPrefix("~~~") || line.hasPrefix("$$") || line.hasPrefix("%%") {
             return true
         }
+        if TableAlign.isCaption(text, NSRange(location: start, length: end - start), at: start) { return true }
         let hashes = line.prefix { $0 == "#" }.count
         return (1...6).contains(hashes) && (line.count == hashes || line.dropFirst(hashes).first == " ")
     }

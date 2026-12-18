@@ -288,6 +288,9 @@ enum TableNavigation {
             return select(current.cells[index + 1], of: current, at: parts.content.location)
         }
         if !forward, index > 0 { return select(current.cells[index - 1], of: current, at: parts.content.location) }
+        // The last cell of the last row of the table: Tab adds a row (before looking at the line below, which may be
+        // a heading or another table).
+        if forward, let edit = TableRows.append(in: text, selection: selection) { return edit }
         // Another row: the next or the previous one, never the delimiter row. A line outside the quote of the table
         // is no row of it, whatever it contains.
         let depth = lineShape(of: text.substring(with: parts.content)).quoteDepth
@@ -305,8 +308,7 @@ enum TableNavigation {
             let cell = forward ? neighbor.cells[0] : neighbor.cells[neighbor.cells.count - 1]
             return select(cell, of: neighbor, at: rowParts.content.location)
         }
-        // The last cell of the table: Tab adds a row. The first cell: the key is handled and nothing moves.
-        if forward, let edit = TableRows.append(in: text, selection: selection) { return edit }
+        // The first or the last cell of the table: the key is handled and nothing moves.
         return .moveSelection(to: selection)
     }
 }

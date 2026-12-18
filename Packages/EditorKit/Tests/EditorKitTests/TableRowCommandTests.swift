@@ -224,6 +224,25 @@ private let head = "| a | b |\n| - | - |\n"
                 == "- | ‸a | b |\n  | - | - |\n" + second)
     }
 
+    @Test func tabInTheLastCellAddsARowBeforeAHeadingOrAnotherTable() {
+        #expect(
+            run(.indent, head + "| c | ‹d› |\n# next | section", kind: .table)
+                == head + "| c | d |\n| ‸| |\n# next | section")
+        let second = "- | e | f |\n  | - | - |\n  | g | h |"
+        #expect(
+            run(.indent, "- | a | b |\n  | - | - |\n  | c | ‹d› |\n" + second, kind: .table)
+                == "- | a | b |\n  | - | - |\n  | c | d |\n  | ‸| |\n" + second)
+    }
+
+    @Test func aCaptionIsNoRow() {
+        let table = head + "| c | d |\n[Left | Right]"
+        #expect(row(.delete, head + "| c | d |\n[Left‸ | Right]") == nil)
+        #expect(
+            run(.newline, head + "| c | d |‸\n[Left | Right]", kind: .table) == head
+                + "| c | d |\n| ‸| |\n[Left | Right]")
+        #expect(row(.insertBelow, head + "| c‸ | d |\n[Left | Right]") != nil && !table.isEmpty)
+    }
+
     @Test func aHeadingWithAPipeEndsTheTable() {
         let text = head + "| c | d |\n# next | section"
         #expect(row(.delete, head + "| c | d |\n# next‸ | section", kind: .plain) == nil)
