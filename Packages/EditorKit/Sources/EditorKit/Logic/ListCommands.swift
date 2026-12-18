@@ -8,7 +8,7 @@ extension EditorCommands {
 
     static func newline(in text: NSString, selection: NSRange, context: EditorContext) -> TextEdit? {
         guard selection.length == 0, context.lineKind == .plain || context.lineKind == .table else { return nil }
-        if context.lineKind == .table, let edit = TableRows.enter(in: text, selection: selection) { return edit }
+        if let edit = TableRows.enter(in: text, selection: selection) { return edit }
         let parts = text.lineParts(at: selection.location)
         let line = text.substring(with: parts.content)
         guard let item = ListLine.parse(line) else { return nil }

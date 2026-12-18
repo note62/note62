@@ -31,12 +31,7 @@ extension TableRows {
             isAtEnd(selection.location, of: table.rows[table.caret], in: text)
         else { return nil }
         let row = table.rows[table.caret]
-        if table.isCaretInBody, row.cells.allSatisfy({ $0.text.isEmpty }) {
-            let keep = row.line.location + quotePrefixLength(of: text.substring(with: row.line))
-            return TextEdit(
-                range: NSRange(location: keep, length: row.end - keep), replacement: "",
-                selection: NSRange(location: keep, length: 0))
-        }
+        if table.isCaretInBody, row.cells.allSatisfy({ $0.text.isEmpty }) { return leave(row, in: text) }
         return insert(below: row, of: table, in: text)
     }
 
@@ -47,6 +42,25 @@ extension TableRows {
             table.caret == table.rows.count - 1
         else { return nil }
         return insert(below: table.rows[table.caret], of: table, in: text)
+    }
+
+    /// The empty last row goes and a blank line is left in its place, so the next line is no row of the table
+    /// (text with a pipe in it would join it otherwise); the caret is on the line under the blank one.
+    private static func leave(_ row: Row, in text: NSString) -> TextEdit {
+        let line = text.substring(with: row.line)
+        let keep = (line as NSString).substring(to: quotePrefixLength(of: line))
+        let next = row.full.location + row.full.length
+        let blankBelow =
+            row.full.length > row.line.length && (next == text.length || text.lineParts(at: next).content.length == 0)
+        if keep.isEmpty, blankBelow {
+            // The blank line is there already: the caret goes to it.
+            return TextEdit(
+                range: row.line, replacement: "", selection: NSRange(location: next - row.line.length, length: 0))
+        }
+        let separator = terminator(of: row, in: text)
+        let caret = row.line.location + (keep as NSString).length * 2 + (separator as NSString).length
+        return TextEdit(
+            range: row.line, replacement: keep + separator + keep, selection: NSRange(location: caret, length: 0))
     }
 
     // MARK: Inserting

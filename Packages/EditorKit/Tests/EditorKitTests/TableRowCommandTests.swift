@@ -36,7 +36,7 @@ private let head = "| a | b |\n| - | - |\n"
     @Test func outsideATableNothingHappens() {
         #expect(row(.insertBelow, "text‸") == nil)
         #expect(row(.insertBelow, "| a‸ | b |") == nil)
-        #expect(row(.insertBelow, head + "| c‸ | d |", kind: .plain) == nil)
+        #expect(row(.insertBelow, head + "| c‸ | d |", kind: .frontmatter) == nil)
         #expect(row(.insertBelow, head + "| c‸ | d |", kind: .code) == nil)
     }
 
@@ -130,7 +130,7 @@ private let head = "| a | b |\n| - | - |\n"
 
     @Test func outsideATableNothingHappens() {
         #expect(row(.delete, "text‸") == nil)
-        #expect(row(.delete, head + "| c‸ | d |", kind: .plain) == nil)
+        #expect(row(.delete, head + "| c‸ | d |", kind: .frontmatter) == nil)
     }
 
     @Test func crlfAndQuotes() {
@@ -163,12 +163,14 @@ private let head = "| a | b |\n| - | - |\n"
     }
 
     @Test func enterOnAnEmptyLastRowEndsTheTable() {
-        #expect(run(.newline, head + "| c | d |\n| | |‸", kind: .table) == head + "| c | d |\n‸")
-        #expect(run(.newline, head + "| c | d |\n|  |  |‸\ntext", kind: .table) == head + "| c | d |\n‸\ntext")
+        #expect(run(.newline, head + "| c | d |\n| | |‸", kind: .table) == head + "| c | d |\n\n‸")
+        // The blank line is there already: the caret goes to it.
+        #expect(run(.newline, head + "| c | d |\n| | |‸\n", kind: .table) == head + "| c | d |\n\n‸")
+        #expect(run(.newline, head + "| c | d |\n|  |  |‸\ntext", kind: .table) == head + "| c | d |\n\n‸\ntext")
         #expect(
-            run(.newline, "> | a | b |\n> | - | - |\n> | | |‸", kind: .table) == "> | a | b |\n> | - | - |\n> ‸")
+            run(.newline, "> | a | b |\n> | - | - |\n> | | |‸", kind: .table) == "> | a | b |\n> | - | - |\n> \n> ‸")
         // The row of the only one: the table stays with its header.
-        #expect(run(.newline, head + "| | |‸", kind: .table) == head + "‸")
+        #expect(run(.newline, head + "| | |‸", kind: .table) == head + "\n‸")
     }
 
     @Test func enterElsewhereInTheTableIsLeftAlone() {
@@ -210,6 +212,26 @@ private let head = "| a | b |\n| - | - |\n"
         #expect(EditorKeyMap.command(for: KeyChord("return", [.command, .option])) == .tableRow(.insertBelow))
         #expect(EditorKeyMap.command(for: KeyChord("return", [.command, .option, .shift])) == .tableRow(.insertAbove))
         #expect(EditorKeyMap.command(for: KeyChord("delete", [.command, .option])) == .tableRow(.delete))
+    }
+
+    @Test func tablesInFollowingListItemsAreSeparate() {
+        let second = "- | e | f |\n  | - | - |\n  | g | h |"
+        #expect(row(.delete, "- | a | b |\n  | - | - |\n  | c | d |\n- | e‸ | f |\n  | - | - |\n  | g | h |") == nil)
+        #expect(
+            row(.insertAbove, "- | a | b |\n  | - | - |\n  | c | d |\n- | e‸ | f |\n  | - | - |\n  | g | h |") == nil)
+        #expect(
+            row(.delete, "- | a | b |\n  | - | - |\n  | c‸ | d |\n" + second)
+                == "- | ‸a | b |\n  | - | - |\n" + second)
+    }
+
+    @Test func tablesTheTokenizerDoesNotKnowAreEditable() {
+        // `a | b` over `- | -` is no table token, so the line is plain to the keys.
+        #expect(row(.insertBelow, "a | b\n- | -\nc‸ | d", kind: .plain) == "a | b\n- | -\nc | d\n| ‸| |")
+        #expect(run(.newline, "a | b\n- | -\nc | d‸", kind: .plain) == "a | b\n- | -\nc | d\n| ‸| |")
+        #expect(run(.newline, "text‸", kind: .plain) == nil)
+        #expect(run(.newline, "a | b‸", kind: .plain) == nil)
+        let text = "a | b\n- | -\nc | d" as NSString
+        #expect(TableRows.isTableLine(in: text, at: text.length - 1))
     }
 
     @Test func theTokenizerTellsATableFromCode() {

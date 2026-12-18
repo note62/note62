@@ -27,6 +27,8 @@ enum TableRows {
         var start: Int
         /// The cells with offsets in the text of the note.
         var cells: [TableAlign.Cell]
+        /// The line starts a list item: the table of the previous item ends above it.
+        var startsItem = false
 
         var end: Int { line.location + line.length }
     }
@@ -54,7 +56,11 @@ enum TableRows {
         }
         var above: [Row] = []
         var current = start
-        while current.line.location > 0, let previous = sameQuote(row(in: text, at: current.line.location - 1)) {
+        func lineAbove(_ row: Row) -> Row? {
+            guard row.line.location > 0, !row.startsItem else { return nil }
+            return sameQuote(Self.row(in: text, at: row.line.location - 1))
+        }
+        while let previous = lineAbove(current) {
             above.append(previous)
             current = previous
         }
@@ -62,7 +68,10 @@ enum TableRows {
         current = start
         func lineBelow(_ row: Row) -> Row? {
             let next = row.full.location + row.full.length
-            return next < text.length ? sameQuote(Self.row(in: text, at: next)) : nil
+            guard next < text.length, let below = sameQuote(Self.row(in: text, at: next)), !below.startsItem else {
+                return nil
+            }
+            return below
         }
         while let next = lineBelow(current) {
             below.append(next)
@@ -96,6 +105,7 @@ enum TableRows {
                 in: text)
         }
         var result = cells(from: start)
+        var startsItem = ListLine.parse(line) != nil
         // `- | -` is a list item to the prefix, but the delimiter row of a table without outer pipes to the preview.
         if ListLine.parse(line) != nil {
             let quoted = parts.content.location + plainPrefixLength(of: line)
@@ -103,12 +113,13 @@ enum TableRows {
             if TableAlign.alignments(of: alternative) != nil, alternative.count > result.count {
                 start = quoted
                 result = alternative
+                startsItem = false
             }
         }
         guard !TableAlign.pipes(in: text, NSRange(location: start, length: end - start), from: start).isEmpty else {
             return nil
         }
-        return Row(line: parts.content, full: parts.full, start: start, cells: result)
+        return Row(line: parts.content, full: parts.full, start: start, cells: result, startsItem: startsItem)
     }
 
     /// How many characters at the start of a line are quote markers, indentation and the spaces after them.
@@ -131,12 +142,13 @@ enum TableRows {
         return end > row.line.location && text.character(at: end - 1) == TableAlign.backslash
     }
 
-    /// Whether the tokenizer takes the line at `location` for a line of a table (so not code, frontmatter or a
-    /// line that only has a pipe in it).
+    /// Whether the line at `location` can be a line of a table: the tokenizer takes it for one, or it is one of the
+    /// tables the tokenizer does not know and `TableAlign` finds (`a | b` over `- | -`, a pipe in a code span in the
+    /// header). Code, frontmatter and a line that only has a pipe in it are not.
     static func isTableLine(in text: NSString, at location: Int) -> Bool {
         let parts = text.lineParts(at: location)
         let range = parts.content.location..<(parts.content.location + max(parts.content.length, 1))
-        return MarkdownTokenizer(text as String).tokens.contains { token in
+        let tokenized = MarkdownTokenizer(text as String).tokens.contains { token in
             switch token.kind {
             case .tableHeader, .tableDelimiter, .tableRow, .tableSeparator:
                 return token.range.lowerBound < range.upperBound && token.range.upperBound > range.lowerBound
@@ -144,6 +156,10 @@ enum TableRows {
                 return false
             }
         }
+        if tokenized { return true }
+        let lines = TableAlign.scanLines(text)
+        guard let index = TableAlign.lineIndex(of: location, in: lines) else { return false }
+        return lines[index].isCandidate
     }
 
     // MARK: The caret in a row
