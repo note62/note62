@@ -92,7 +92,7 @@ final class MenuBarController: NSObject {
                     if let self, let panel, panel === self.panel { self.closeDesk() }
                 }
             ).environment(appearance))
-        panel.place(under: button)
+        panel.place(under: button, size: CaptureDesk.size(for: mode))
         self.panel = panel
         panel.orderFrontRegardless()
         // Only this window is key; the app is not activated, so no other window of the app comes forward.
@@ -426,12 +426,13 @@ private final class DeskPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 
     /// Puts the panel under the icon, inside the visible part of its screen.
-    func place(under button: NSStatusBarButton) {
+    func place(under button: NSStatusBarButton, size: CGSize) {
+        setContentSize(size)
         guard let window = button.window else { return }
         let icon = window.convertToScreen(button.convert(button.bounds, to: nil))
         let visible = (window.screen ?? NSScreen.main)?.visibleFrame ?? icon
-        let x = min(max(icon.midX - Self.size.width / 2, visible.minX + 8), visible.maxX - Self.size.width - 8)
-        setFrameOrigin(NSPoint(x: x, y: icon.minY - Self.size.height - 4))
+        let x = min(max(icon.midX - size.width / 2, visible.minX + 8), visible.maxX - size.width - 8)
+        setFrameOrigin(NSPoint(x: x, y: icon.minY - size.height - 4))
     }
 }
 

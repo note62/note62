@@ -15,6 +15,15 @@ public enum CaptureDesk {
     /// How many notes the submenu "Recent Notes" lists.
     public static let recentLimit = 5
 
+    /// The size of the window: the note is an editor, the quick task is one field and a row of chips, as high as
+    /// they are.
+    public static func size(for mode: CaptureDeskModel.Mode) -> CGSize {
+        switch mode {
+        case .note: CGSize(width: 500, height: 400)
+        case .task: CGSize(width: 500, height: 112)
+        }
+    }
+
     /// The key of the setting "Capture target" in `UserDefaults`.
     public static let targetKey = "menuBarTarget"
 

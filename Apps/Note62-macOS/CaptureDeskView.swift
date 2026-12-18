@@ -20,14 +20,14 @@ struct CaptureDeskView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            topBar
+            if model.mode == .note { topBar }
             content
             if case .ready(let note) = model.state, model.mode == .note {
                 StatusLine(
                     note: note, savedAt: model.savedAt, chrome: chrome, openInApp: openInApp)
             }
         }
-        .frame(width: 500, height: 400)
+        .frame(width: CaptureDesk.size(for: model.mode).width, height: CaptureDesk.size(for: model.mode).height)
         .background(chrome.background)
         .environment(\.chrome, chrome)
         .preferredColorScheme(appearance.preferredColorScheme)
@@ -52,7 +52,7 @@ struct CaptureDeskView: View {
 
     @ViewBuilder private var content: some View {
         if model.mode == .task {
-            TaskField(model: model, chrome: chrome, close: close)
+            QuickTaskView(model: model, chrome: chrome, close: close)
         } else {
             switch model.state {
             case .loading:
@@ -142,55 +142,5 @@ private struct StatusLine: View {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .short
         return formatter.localizedString(for: date, relativeTo: Date())
-    }
-}
-
-/// "Add Task…" from the menu: one line, Return writes it to today's note.
-private struct TaskField: View {
-    let model: CaptureDeskModel
-    let chrome: ChromePalette
-    var close: () -> Void
-    @State private var text = ""
-    @State private var failure: String?
-    @State private var isSaving = false
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            TextField("Task", text: $text)
-                .textFieldStyle(.roundedBorder)
-                .focused($focused)
-                .onSubmit { Task { await save() } }
-                .accessibilityLabel(Text("Task"))
-            if let failure {
-                Text(failure).chromeFont(11.5).foregroundStyle(chrome.dangerText)
-            } else {
-                Text("Return adds the task to today's note.").chromeFont(11.5).foregroundStyle(chrome.muted)
-            }
-            Spacer()
-        }
-        .padding(20)
-        .onAppear { focused = true }
-    }
-
-    private func save() async {
-        guard !isSaving else { return }
-        isSaving = true
-        defer { isSaving = false }
-        let sent = text
-        let result = await model.addTask(sent)
-        if result == nil {
-            // Typing continues while the note is written: only what was sent leaves the field.
-            let left = QuickCapture.draft(after: sent, current: text)
-            text = left.text
-            if left.close { close() }
-        } else if let result {
-            switch result {
-            case .empty: break  // Nothing typed: nothing written, the field stays.
-            case .locked: failure = String(localized: "The note is protected, so nothing is written to it from here.")
-            case .failed(let message) where !message.isEmpty: failure = message
-            case .failed: failure = String(localized: "The task could not be written to the vault.")
-            }
-        }
     }
 }

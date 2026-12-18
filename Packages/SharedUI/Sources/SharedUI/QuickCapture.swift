@@ -111,6 +111,15 @@ extension VaultSession {
         return try await appendTaskLine(line, to: path)
     }
 
+    /// Adds one open task as the last line of the note at `path`, which must exist or be creatable by a write.
+    /// - Returns: the path of the note.
+    @discardableResult
+    func captureTask(_ text: String, appendingTo path: String) async throws -> String {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw QuickCaptureError.empty }
+        guard let line = QuickCapture.taskLine(from: text) else { throw QuickCaptureError.failed(message: "") }
+        return try await appendTaskLine(line, to: path)
+    }
+
     /// Adds one open task to today's daily note (created without opening it) when the daily notes are on, else to
     /// `Tasks.md` in the Inbox folder like ``captureTask(_:)``. A locked daily note or folder is never written as
     /// plain text.
