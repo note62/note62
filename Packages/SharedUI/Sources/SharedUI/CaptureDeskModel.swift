@@ -109,6 +109,15 @@ public final class CaptureDeskModel {
         session = nil
     }
 
+    /// The note is about to be shown in a window: what is typed is written first (the window reads the file, so it
+    /// would show the old text, or find no file for a new note), then the desk lets go.
+    /// - Returns: the path of the note the desk showed, `nil` when it showed none.
+    public func finishForOpening() -> String? {
+        let path = shownPath
+        close()
+        return path
+    }
+
     /// The app quits: what is typed is written now, on this thread (the popover does not close first). Text that
     /// cannot be written goes to a copy beside the note (`finally`: also text that disagrees with the file).
     /// - Returns: the names of the notes whose text could be kept nowhere (not in the file, not in a copy): quitting

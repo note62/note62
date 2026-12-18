@@ -4,9 +4,9 @@ import SwiftUI
 import VaultKit
 
 /// The icon of the app in the menu bar (docs/09, "Ikona v menubaru"): a left click opens the capture desk, a right
-/// click the menu. The rules are in `CaptureDesk`; this wires them to the status item, the popover and the windows.
+/// click the menu. The rules are in `CaptureDesk`; this wires them to the status item, the panel and the windows.
 @MainActor
-final class MenuBarController: NSObject, NSPopoverDelegate {
+final class MenuBarController: NSObject {
     static let shared = MenuBarController()
 
     private static let vaultKey = "menuBarVaultID"
@@ -17,7 +17,11 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     var openSettings: (@MainActor () -> Void)?
     /// Opens the main window scene (`@Environment(\.openWindow)`, handed over like `openSettings`).
     var openMainWindow: (@MainActor () -> Void)?
-    private var popover: NSPopover?
+    /// The window of the desk. A non-activating panel: it takes the keyboard without activating the app, so the main
+    /// windows of the app stay where they are (activating the app would bring all of them forward).
+    private var panel: DeskPanel?
+    /// Closes the desk on a click outside of it (in another app, or in a window of this one).
+    private var clickMonitors: [Any] = []
     private let deskModel = CaptureDeskModel()
     /// The vault of the desk when no window has it open (the app runs without windows).
     private var standalone: AppModel?
@@ -53,7 +57,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
             self.item = item
         } else if let item {
-            popover?.close()
+            closeDesk()
             NSStatusBar.system.removeStatusItem(item)
             self.item = nil
         }
@@ -71,27 +75,29 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     // MARK: Desk
 
     private func togglePopover(mode: CaptureDeskModel.Mode) {
-        if let popover, popover.isShown {
-            popover.close()
+        if panel != nil {
+            closeDesk()
             return
         }
         guard let button = item?.button, let appearance else { return }
         deskModel.mode = mode
         deskModel.onNoteShown = { [weak self] in self?.takeKeyboard() }
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.delegate = self
-        popover.contentViewController = NSHostingController(
-            rootView: CaptureDeskView(
+        let host = NSHostingController(rootView: AnyView(EmptyView()))
+        let panel = DeskPanel(contentViewController: host)
+        // Closes the panel that made this view, not the one that is open by the time an action finishes.
+        host.rootView = AnyView(
+            CaptureDeskView(
                 model: deskModel, openInApp: { [weak self] in self?.openCaptureInApp() },
-                // Closes the popover that made this view, not the one that is open by the time an action finishes.
-                close: { [weak popover] in popover?.close() }
+                close: { [weak self, weak panel] in
+                    if let self, let panel, panel === self.panel { self.closeDesk() }
+                }
             ).environment(appearance))
-        self.popover = popover
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        NSApp.activate(ignoringOtherApps: true)
-        // The popover window is not key by itself, so the editor would not get the keyboard.
+        panel.place(under: button)
+        self.panel = panel
+        panel.orderFrontRegardless()
+        // Only this window is key; the app is not activated, so no other window of the app comes forward.
         takeKeyboard()
+        watchClicksOutside()
         // The previous target goes at once: the vault may take a moment to open, and Return must not write to the old one.
         deskModel.close()
         Task { await deskModel.load(from: await deskSession(), target: CaptureDesk.storedTarget()) }
@@ -99,8 +105,38 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
     /// Makes the window of the open desk the key window, so the editor in it (the first responder) can be typed into.
     private func takeKeyboard() {
-        guard let window = popover?.contentViewController?.view.window else { return }
-        window.makeKeyAndOrderFront(nil)
+        panel?.makeKeyAndOrderFront(nil)
+    }
+
+    /// Closes the desk: what is typed is written, the clicks are no longer watched, the panel goes.
+    private func closeDesk() {
+        for monitor in clickMonitors { NSEvent.removeMonitor(monitor) }
+        clickMonitors = []
+        guard let panel else { return }
+        self.panel = nil
+        panel.orderOut(nil)
+        deskModel.close()
+        retireStandalone(ifOpenInWindow: standalone?.session?.vault.id)
+    }
+
+    /// A click outside of the desk closes it, as it did as a popover. Windows that belong to the desk (the picker of
+    /// the Share button) are not outside: only a click in a document window of the app, or in another app.
+    private func watchClicksOutside() {
+        let mouse: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        let outside: (NSEvent) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated { self?.closeDesk() }
+        }
+        let inside: (NSEvent) -> NSEvent? = { [weak self] event in
+            MainActor.assumeIsolated {
+                if let self, let window = event.window, window !== self.panel, window.styleMask.contains(.titled) {
+                    self.closeDesk()
+                }
+            }
+            return event
+        }
+        let global = NSEvent.addGlobalMonitorForEvents(matching: mouse, handler: outside)
+        let local = NSEvent.addLocalMonitorForEvents(matching: mouse, handler: inside)
+        clickMonitors = [global, local].compactMap { $0 }
     }
 
     /// The global shortcut opens the desk, or closes it when it is already open.
@@ -108,18 +144,12 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         togglePopover(mode: .note)
     }
 
-    func popoverDidClose(_ notification: Notification) {
-        deskModel.close()
-        popover = nil
-        retireStandalone(ifOpenInWindow: standalone?.session?.vault.id)
-    }
-
     /// Writes the desk before the app quits; the names of the notes whose text could be kept nowhere.
     func flushDeskForQuit() -> [String] { deskModel.flushForQuit() }
 
     /// The user did not quit after all: an open desk, which the flush closed, shows its note again.
     func quitWasCancelled() {
-        guard popover?.isShown == true else { return }
+        guard panel != nil else { return }
         let target = CaptureDesk.storedTarget()
         Task { await deskModel.load(from: await deskSession(), target: target) }
     }
@@ -128,8 +158,9 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         let session = deskSessionNow()
         let target = CaptureDesk.storedTarget()
         // The note the desk shows: after midnight today's note is another one than the text typed here.
-        let shown = deskModel.shownPath
-        popover?.close()
+        // The text typed goes to the file first: the window reads the file, and a new note is not there before.
+        let shown = deskModel.finishForOpening()
+        closeDesk()
         guard let session else { return }
         Task {
             var path = shown
@@ -178,13 +209,15 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     /// The session of a window that has the chosen vault (the vault of the active window when none is chosen).
     private func deskSessionNow() -> VaultSession? {
         let models = NoteLinkOpener.shared.openModels
-        if let id = chosenVaultID {
-            return models.compactMap(\.session).first { $0.vault.id == id }
-                ?? standalone?.session.flatMap {
-                    $0.vault.id == id ? $0 : nil
-                }
+        let source = CaptureDesk.deskSource(
+            chosenVault: chosenVaultID, windowVaults: models.map { $0.session?.vault.id },
+            activeWindow: NoteLinkOpener.shared.activeModel.flatMap { active in models.firstIndex { $0 === active } },
+            standaloneVault: standalone?.session?.vault.id)
+        switch source {
+        case .window(let index): return models[index].session
+        case .standalone: return standalone?.session
+        case .none: return nil
         }
-        return NoteLinkOpener.shared.activeModel?.session ?? standalone?.session
     }
 
     /// A window that has the vault of the standalone session open takes over (its session synchronizes): the
@@ -227,7 +260,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     // MARK: Menu
 
     private func showMenu() {
-        popover?.close()
+        closeDesk()
         guard let item else { return }
         let session = deskSessionNow()
         // Without a window the remembered vaults are read from the store, so the Vault submenu is there too.
@@ -331,7 +364,11 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         guard deskSessionNow() == nil else { return }
         let model = standalone ?? makeStandalone()
         standalone = model
-        if let recent = model.recents.first(where: { $0.id == id }) { await model.open(recent: recent) }
+        // The list of vaults is read again: this model may be older than the vault that is chosen.
+        if await !model.open(recentID: id), chosenVaultID == id {
+            // A vault that cannot be opened is no choice: the desk goes back to the window the user works in.
+            UserDefaults.standard.removeObject(forKey: Self.vaultKey)
+        }
     }
 
     // MARK: Windows
@@ -360,6 +397,41 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
                 try? await Task.sleep(for: .milliseconds(100))
             }
         }
+    }
+}
+
+/// The window of the desk under the icon: a panel that does not activate the app when it takes the keyboard.
+private final class DeskPanel: NSPanel {
+    private static let size = NSSize(width: 500, height: 400)
+
+    init(contentViewController: NSViewController) {
+        super.init(
+            contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered, defer: false)
+        self.contentViewController = contentViewController
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        level = .statusBar
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+        collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        contentView?.wantsLayer = true
+        contentView?.layer?.cornerRadius = 10
+        contentView?.layer?.masksToBounds = true
+        setContentSize(Self.size)
+    }
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    /// Puts the panel under the icon, inside the visible part of its screen.
+    func place(under button: NSStatusBarButton) {
+        guard let window = button.window else { return }
+        let icon = window.convertToScreen(button.convert(button.bounds, to: nil))
+        let visible = (window.screen ?? NSScreen.main)?.visibleFrame ?? icon
+        let x = min(max(icon.midX - Self.size.width / 2, visible.minX + 8), visible.maxX - Self.size.width - 8)
+        setFrameOrigin(NSPoint(x: x, y: icon.minY - Self.size.height - 4))
     }
 }
 

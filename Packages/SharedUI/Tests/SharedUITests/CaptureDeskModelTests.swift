@@ -108,6 +108,28 @@ import VaultKit
         #expect(session.openNotePath == "Inbox/Capture.md")
     }
 
+    @Test func theTextTypedIsWrittenBeforeTheWindowOpensTheNote() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        await model.load(from: session)
+        let note = try #require(readyNote(model))
+        #expect(note.editor.applyTextChange(to: "typed just now\n"))
+        // The note is new and not written yet: only finishing the desk first puts it on disk for the window.
+        #expect(!folder.exists("Inbox/Capture.md"))
+        let path = try #require(model.finishForOpening())
+        #expect(path == "Inbox/Capture.md")
+        #expect(try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8) == "typed just now\n")
+        await session.openAfterRefresh(path)
+        #expect(session.openNotePath == "Inbox/Capture.md")
+        #expect(model.shownPath == nil)
+    }
+
+    @Test func finishingADeskWithoutANoteGivesNoPath() {
+        #expect(CaptureDeskModel().finishForOpening() == nil)
+    }
+
     @Test func anExternalChangeOfTheNoteShowsInTheOpenDesk() async throws {
         let folder = try TempFolder()
         try folder.write("Inbox/Capture.md", "old\n")

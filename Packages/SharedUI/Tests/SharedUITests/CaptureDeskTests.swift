@@ -112,6 +112,39 @@ import VaultKit
         #expect(CaptureDesk.windowIndex(forVault: other, among: [one.id, nil]) == nil)
     }
 
+    @Test func aChosenVaultIsNeverReplacedByAnotherOne() {
+        let other = UUID()
+        let windows: [UUID?] = [nil, one.id]
+        // Open in a window: that window, whichever one is active.
+        #expect(
+            CaptureDesk.deskSource(
+                chosenVault: one.id, windowVaults: windows, activeWindow: 0, standaloneVault: two.id) == .window(1))
+        // Not in a window: the session of the icon, only when it has exactly that vault.
+        #expect(
+            CaptureDesk.deskSource(
+                chosenVault: two.id, windowVaults: windows, activeWindow: 1, standaloneVault: two.id) == .standalone)
+        #expect(
+            CaptureDesk.deskSource(
+                chosenVault: two.id, windowVaults: windows, activeWindow: 1, standaloneVault: other) == .none)
+        #expect(
+            CaptureDesk.deskSource(chosenVault: two.id, windowVaults: [], activeWindow: nil, standaloneVault: nil)
+                == .none)
+    }
+
+    @Test func withoutAChoiceTheDeskFollowsTheActiveWindow() {
+        #expect(
+            CaptureDesk.deskSource(
+                chosenVault: nil, windowVaults: [one.id, two.id], activeWindow: 1, standaloneVault: one.id)
+                == .window(1))
+        // The active window has no vault (or there is none): the session of the icon.
+        #expect(
+            CaptureDesk.deskSource(
+                chosenVault: nil, windowVaults: [nil], activeWindow: 0, standaloneVault: one.id) == .standalone)
+        #expect(
+            CaptureDesk.deskSource(chosenVault: nil, windowVaults: [], activeWindow: nil, standaloneVault: nil)
+                == .none)
+    }
+
     // MARK: Target and creation
 
     @Test func targetIsCaptureInTheFolderWithTheInboxRoleElseInbox() async throws {

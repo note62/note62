@@ -230,6 +230,18 @@ public final class AppModel {
         if list != recents { recents = list }
     }
 
+    /// Opens the remembered vault `id`, reading the shared list first (another window or the menu may have added it
+    /// after this model was made).
+    /// - Returns: whether that vault is open now.
+    @discardableResult
+    public func open(recentID id: UUID) async -> Bool {
+        refreshRecents()
+        if session?.vault.id == id { return true }
+        guard let recent = recents.first(where: { $0.id == id }) else { return false }
+        await open(recent: recent)
+        return session?.vault.id == id
+    }
+
     // MARK: - Closing and forgetting
 
     /// Closes the open vault and returns to the welcome screen. The vault stays in the list of vaults.
