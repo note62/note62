@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
 /// A version of the form `major.minor.patch`; a pre-release (`1.2.3-beta.1`) is not a version for this purpose and
 /// does not parse, so it is never offered or compared.
 public struct ACPSemanticVersion: Sendable, Equatable, Comparable {
