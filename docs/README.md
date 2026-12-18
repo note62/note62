@@ -35,7 +35,7 @@ Tento adresář je podrobný návrh aplikace. Číslované dokumenty níže jsou
 | [20 – Plán vývoje](20-plan-vyvoje.md) | Role, průběh úkolu, paralelizace, review a merge, backlog |
 | [21 – Ověření před zkušebním provozem](21-overeni-pred-zkusebnim-provozem.md) | Scénáře bezpečnosti dat, zamčené poznámky, měření výkonu na vaultu 5 000 a 20 000 poznámek, jak měření opakovat |
 | [22 – Tabulky](22-tabulky.md) | Skryté pokyny tabulek v HTML komentáři (typy, formáty, řazení, souhrny), tabulky ze souborů CSV, rozdělení na issues |
-| [23 – Dobrovolná podpora](23-podpora.md) | Přispěvatel, výzva v aplikaci, odměny, identita bez registrace, server podpory a stavy, otevřené otázky, rozdělení na issues |
+| [23 – Dobrovolná podpora](23-podpora.md) | Výzva v aplikaci, preference a synchronizace, web jako místo plateb, akceptační testy, otevřené otázky, rozdělení na issues |
 
 ## Rozhodnuto
 
@@ -44,7 +44,7 @@ Tento adresář je podrobný návrh aplikace. Číslované dokumenty níže jsou
 - Synchronizace primárně přes **WebDAV** (libovolný server nebo headless `note62d`). S3 a CloudKit jsou další adaptéry, CloudKit až později.
 - Vlastní formát úkolů s `@datum`, viz [07](07-ukoly.md).
 - Mac jen jako přímá notarizovaná verze (Developer ID, Sparkle); Mac App Store se ruší. App Store je jen pro iOS, zdarma.
-- Dobrovolná podpora vývoje s drobnými odměnami pro přispěvatele, viz [23](23-podpora.md).
+- Dobrovolná podpora vývoje bez placených výhod, viz [23](23-podpora.md).
 - V plánu jsou denní poznámky a šablony, KaTeX, export PDF/HTML a zpětné odkazy. Dál sdílení a web clipper, widgety a Zkratky, historie verzí a export úkolů do Připomínek a Kalendáře.
 - Graf odkazů zatím není v plánu, jen panel zpětných odkazů.
 - Témata vzhledu (nejen světlý / tmavý režim).
