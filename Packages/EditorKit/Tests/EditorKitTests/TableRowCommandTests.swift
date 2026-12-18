@@ -227,24 +227,35 @@ private let head = "| a | b |\n| - | - |\n"
         // The table and the lines of context above it, not the 20 000 paragraphs.
         #expect(window.length < 10_000)
         #expect(NSMaxRange(window) == text.length)
-        #expect(TableRows.isTableLine(in: text, at: caret))
+        #expect(TableRows.isTableLine(in: text, at: caret, kind: .table))
         let edit = TableRows.enter(in: text, selection: NSRange(location: caret, length: 0))
         #expect(edit?.replacement == "\n| | |")
     }
 
-    @Test func aTableAfterALongFencedBlockIsStillATable() {
+    @Test func aTableAfterALongBlockOfCodeIsStillATable() {
+        // The window starts inside the block: the context of the key (a table row) decides, not the window.
         let code = "```\n" + String(repeating: "code\n", count: 150) + "```\n"
         let text = (code + head + "| c | d |") as NSString
-        #expect(TableRows.isTableLine(in: text, at: text.length - 1))
-        let inside = ("```\n" + head + "| c | d |\n" + String(repeating: "code\n", count: 150) + "```") as NSString
-        #expect(!TableRows.isTableLine(in: inside, at: 30))
+        #expect(TableRows.isTableLine(in: text, at: text.length - 1, kind: .table))
+        let nested = "````\n```\n" + String(repeating: "code\n", count: 150) + "````\n"
+        let other = (nested + head + "| c | d |") as NSString
+        #expect(TableRows.isTableLine(in: other, at: other.length - 1, kind: .table))
+        let math = ("$$\n" + String(repeating: "x\n", count: 150) + "$$\n" + head + "| c | d |") as NSString
+        #expect(TableRows.isTableLine(in: math, at: math.length - 1, kind: .table))
+        // Code is never asked about.
+        #expect(!TableRows.isTableLine(in: text, at: 10, kind: .code))
+    }
+
+    @Test func aMathBlockClosingBelowTheWindowIsNoTableKey() {
+        // Display math is code to the context of the key, so the keys do not apply in it whatever the window holds.
+        #expect(run(.newline, "$$\n" + head + "| c | d |‸\nprose\nmore prose\n$$", kind: .code) == nil)
     }
 
     @Test func aCommentThatClosesBelowTheWindowIsSeen() {
         let text = "%%\n" + head + "| c | d |‸\nprose\nmore prose\n%%"
         #expect(run(.newline, text, kind: .plain) == nil)
         let long =
-            "%%\n" + String(repeating: "x\n", count: 150) + head + "| c | d |‸" + String(repeating: "\nx", count: 150)
+            "%%\n" + String(repeating: "x\n", count: 50) + head + "| c | d |‸" + String(repeating: "\nx", count: 150)
             + "\n%%"
         #expect(run(.newline, long, kind: .plain) == nil)
     }

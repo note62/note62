@@ -184,56 +184,32 @@ enum TableRows {
 
     /// Whether the line at `location` can be a line of a table: the tokenizer takes it for one, or it is one of the
     /// tables the tokenizer does not know and `TableAlign` finds (`a | b` over `- | -`, a pipe in a code span in the
-    /// header). Code, frontmatter, comments, raw HTML and a line that only has a pipe in it are not.
-    ///
-    /// Only a window of the note is read, never all of it (Enter and Tab ask on every key): the run of lines with a
-    /// pipe around `location` (the table) and ``contextLines`` lines above it, where an HTML block that makes the
-    /// table text can start (one that starts higher up is not seen). Fences and comments further away are counted
-    /// by their markers, not tokenized.
+    /// header). Code, frontmatter, comments, raw HTML and a line that only has a pipe in it are not. Reads the whole
+    /// note, so it is for the palette and the context menu; the keys use ``isTableLine(in:at:kind:)``.
     static func isTableLine(in text: NSString, at location: Int) -> Bool {
-        let range = window(in: text, around: location)
-        var prefix = ""
-        // A fence or a comment that opens above the window (and a comment that closes below it) is not seen by the
-        // tokenizer, which would take the closing marker for an opening one: the window gets the missing marker.
-        if range.location > 0 {
-            let above = NSRange(location: 0, length: range.location)
-            if markerCount(of: "```", in: text, range: above, atLineStart: true) % 2 == 1 { prefix += "```\n" }
-            if markerCount(of: "~~~", in: text, range: above, atLineStart: true) % 2 == 1 { prefix += "~~~\n" }
-            if markerCount(of: "%%", in: text, range: above, atLineStart: false) % 2 == 1 { prefix += "%%\n" }
-        }
-        var part = (prefix + text.substring(with: range)) as NSString
-        let end = NSMaxRange(range)
-        let inside = markerCount(
-            of: "%%", in: part, range: NSRange(location: 0, length: part.length), atLineStart: false)
-        let below = NSRange(location: end, length: text.length - end)
-        let closesBelow =
-            end < text.length && text.range(of: "%%", options: .literal, range: below).location != NSNotFound
-        if inside % 2 == 1, closesBelow {
-            part = (part as String + "\n%%") as NSString
-        }
-        return isTableLine(inWindow: part, at: location - range.location + (prefix as NSString).length)
+        isTableLine(inWindow: text, at: location)
     }
 
-    /// How many times `marker` is in `range` (at the start of a line after up to three spaces when `atLineStart`).
-    private static func markerCount(of marker: String, in text: NSString, range: NSRange, atLineStart: Bool) -> Int {
-        var count = 0
-        var from = range.location
-        while from < NSMaxRange(range) {
-            let rest = NSRange(location: from, length: NSMaxRange(range) - from)
-            let found = text.range(of: marker, options: .literal, range: rest)
-            guard found.location != NSNotFound else { break }
-            from = NSMaxRange(found)
-            if atLineStart {
-                var index = found.location
-                while index > 0, found.location - index < 4, text.character(at: index - 1) == TableAlign.space {
-                    index -= 1
-                }
-                guard index == 0 || text.character(at: index - 1) == 0x0A || text.character(at: index - 1) == 0x0D
-                else { continue }
-            }
-            count += 1
+    /// The same for a key (Enter, Tab, a shortcut), which asks on every press and so must not read the whole note.
+    /// `kind` is what the editor knows from its tokens: code, math and frontmatter are never asked about, and a
+    /// line the tokenizer takes for a table row (`.table`) is no comment. What is left to look at is a window of
+    /// the note: the run of lines with a pipe around `location` (the table) and ``contextLines`` lines above it,
+    /// where an HTML block that makes the table text can start (one that starts higher up is not seen; the
+    /// tokenizer does not know HTML blocks). A comment that closes below the window is closed with a marker.
+    static func isTableLine(in text: NSString, at location: Int, kind: LineKind) -> Bool {
+        guard kind == .table || kind == .plain else { return false }
+        let range = window(in: text, around: location)
+        var part = text.substring(with: range)
+        let end = NSMaxRange(range)
+        let below = NSRange(location: end, length: text.length - end)
+        if end < text.length, text.range(of: "%%", options: .literal, range: below).location != NSNotFound {
+            part += "\n%%"
         }
-        return count
+        let at = location - range.location
+        guard kind == .table else { return isTableLine(inWindow: part as NSString, at: at) }
+        let lines = TableAlign.scanLines(part as NSString)
+        guard let index = TableAlign.lineIndex(of: at, in: lines) else { return false }
+        return !lines[index].isHTML
     }
 
     /// How many lines above a table are read to tell whether it is in a comment, an HTML block or code.
