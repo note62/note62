@@ -71,7 +71,7 @@ import Testing
         | a | 2026-12-01 | 1 |
         """
 
-    private typealias Embed = (String) -> [String]?
+    private typealias Embed = (String, Bool) -> [String]?
 
     private func blocks(_ text: String, at needle: String? = nil, embed: Embed? = nil) -> [TableDirectiveBlock] {
         let string = text as NSString
@@ -115,11 +115,12 @@ import Testing
 
     @Test func anEmbeddedCSVTakesTheNamesFromTheFile() {
         let text = "<!-- table decimal: ,\n-\nnumber\n-->\n![[data/prodeje.csv]]\n"
-        let found = blocks(text, embed: { $0 == "data/prodeje.csv" ? ["Název", "Počet"] : nil })
+        let found = blocks(
+            text, embed: { target, wiki in target == "data/prodeje.csv" && wiki ? ["Název", "Počet"] : nil })
         #expect(found[0].lines.map(\.hint) == [.column("Název"), .column("Počet")])
-        #expect(blocks(text, embed: { _ in nil })[0].lines.map(\.hint) == [.none, .none])
+        #expect(blocks(text, embed: { _, _ in nil })[0].lines.map(\.hint) == [.none, .none])
         let link = "<!-- table\ndate\n-->\n![](data/a.CSV)\n"
-        #expect(blocks(link, embed: { _ in ["X"] })[0].lines.map(\.hint) == [.column("X")])
+        #expect(blocks(link, embed: { _, wiki in wiki ? nil : ["X"] })[0].lines.map(\.hint) == [.column("X")])
     }
 
     @Test func aCaptionAboveTheHeaderIsSkipped() {

@@ -95,7 +95,8 @@ struct NoteDetailView: View {
                     verticalMargin: ContentMetrics.topInset, lineHeight: TextSize.lineHeight(for: fontSize),
                     contextMenu: note.isPlainText ? nil : contextMenu, showsLineNumbers: lineNumbers,
                     isPlainText: note.isPlainText,
-                    diagramLanguage: note.diagram.flatMap { DiagramLanguage(info: $0.fenceLanguage) })
+                    diagramLanguage: note.diagram.flatMap { DiagramLanguage(info: $0.fenceLanguage) },
+                    isCSV: note.isCSV)
             }
             .id(note.path)
             .focusedSceneValue(

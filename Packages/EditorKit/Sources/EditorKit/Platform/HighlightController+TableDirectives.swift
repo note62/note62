@@ -22,6 +22,27 @@ extension HighlightController {
         for block in blocks { mark(block, in: text) }
     }
 
+    /// Marks the `#` lines of the CSV file again (and takes the marks off what the file no longer has there).
+    /// `delta` is the change of the length of the text that the edit made: the marks shifted with the text.
+    func repaintCSVDirectives(delta: Int = 0) {
+        let text = storage.string as NSString
+        let block = isCSV ? TableDirectiveBlock.csv(in: text) : nil
+        let shifted = max(csvDirectiveEnd, csvDirectiveEnd + delta)
+        let end = min(max(shifted, block.map { NSMaxRange($0.range) } ?? 0), storage.length)
+        if end > 0 { clearTableMarks(in: NSRange(location: 0, length: end)) }
+        csvDirectiveEnd = block.map { NSMaxRange($0.range) } ?? 0
+        if let block { mark(block, in: text) }
+    }
+
+    private func clearTableMarks(in range: NSRange) {
+        for key in [NSAttributedString.Key.editorTableHint, .underlineStyle, .underlineColor] {
+            storage.removeAttribute(key, range: range)
+        }
+        #if canImport(AppKit)
+        storage.removeAttribute(.toolTip, range: range)
+        #endif
+    }
+
     private func mark(_ block: TableDirectiveBlock, in text: NSString) {
         for line in block.lines where NSMaxRange(line.range) <= storage.length {
             let whole = line.range
