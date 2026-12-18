@@ -1177,6 +1177,54 @@
         }
       }
     },
+    "Formula %lld": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzorec %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formula %lld"
+          }
+        }
+      }
+    },
+    "Formulas": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzorce"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas"
+          }
+        }
+      }
+    },
+    "Go to Formula in Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přejít na vzorec v poznámce"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to Formula in Note"
+          }
+        }
+      }
+    },
     "Go to Diagram in Note": {
       "localizations": {
         "cs": {

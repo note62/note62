@@ -78,6 +78,7 @@ public enum AttachmentGroup: Int, CaseIterable, Sendable {
     case image
     case pdf
     case diagram
+    case formula
     case other
 }
 
@@ -98,7 +99,11 @@ public struct NoteAttachment: Identifiable, Hashable, Sendable {
     public let line: Int
     public let count: Int
 
-    public var isDiagramBlock: Bool { blockNumber != nil }
+    public var isDiagramBlock: Bool { blockNumber != nil && group == .diagram }
+    /// A display formula block of the note (`$$ … $$`), not a file.
+    public var isFormulaBlock: Bool { blockNumber != nil && group == .formula }
+    /// A block of the text (a diagram or a formula), not a file.
+    public var isBlock: Bool { blockNumber != nil }
 
     /// The proper name of the kind of a diagram block (`Graphviz`), `nil` for a file.
     public var blockKindName: String? {
@@ -178,15 +183,36 @@ public struct NoteReferences: Equatable, Sendable {
         var number = 0
         for block in document.codeBlocks where block.kind.isDiagram {
             number += 1
-            let first = block.content.split(separator: "\n", omittingEmptySubsequences: true)
-                .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
             builder.attachments.append(
                 NoteAttachment(
-                    key: "block|\(number)", group: .diagram,
-                    name: first.map { $0.trimmingCharacters(in: .whitespaces) } ?? "", path: nil,
+                    key: "block|\(number)", group: .diagram, name: Self.firstLine(of: block.content), path: nil,
                     blockNumber: number, blockKind: block.kind, line: block.location.line, count: 1))
         }
+        // Display math has its own section; inline `$x$` is not listed. The preview draws only `$$ … $$` as a
+        // formula (a ```math fence stays plain code there), so `mathBlocks` is the one list.
+        for (index, block) in document.mathBlocks.enumerated() {
+            builder.attachments.append(
+                NoteAttachment(
+                    key: "formula|\(index + 1)", group: .formula,
+                    name: Self.firstLine(of: Self.formulaSource(block.content)),
+                    path: nil, blockNumber: index + 1, blockKind: nil, line: block.location.line, count: 1))
+        }
         return NoteReferences(notes: builder.notes, web: builder.web, attachments: builder.attachments)
+    }
+
+    /// The formula without its `$$` markers (the block content has the marker lines in it).
+    private static func formulaSource(_ content: String) -> String {
+        var text = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("$$") { text.removeFirst(2) }
+        if text.hasSuffix("$$") { text.removeLast(2) }
+        return text
+    }
+
+    /// The first non-blank line of a block's source, trimmed (empty without one).
+    private static func firstLine(of source: String) -> String {
+        source.split(separator: "\n", omittingEmptySubsequences: true)
+            .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
     }
 
     /// A link to the web as it is found in the text, before the same addresses are merged.
