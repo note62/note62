@@ -103,8 +103,11 @@ public enum CSVFile {
             guard line.hasPrefix("#") else { break }
             let content = String(line.dropFirst().drop { $0 == " " }).trimmingCharacters(in: .whitespaces)
             if first == nil {
-                let lower = content.lowercased()
-                guard lower == "table" || lower.hasPrefix("table ") || lower.hasPrefix("table\t") else { return nil }
+                // The whole marker: `table`, optionally `decimal: ,` (a header such as `# table name,Price` is data).
+                let marker = #"^table(\s+decimal:\s*,)?$"#
+                guard content.range(of: marker, options: [.regularExpression, .caseInsensitive]) != nil else {
+                    return nil
+                }
                 first = content
             } else {
                 lines.append(content)
@@ -113,7 +116,7 @@ public enum CSVFile {
             index = end < source.endIndex ? source.index(after: end) : end
         }
         guard let first else { return nil }
-        let comma = (first + " ").range(of: #"\sdecimal:\s*,(\s|$)"#, options: .regularExpression) != nil
+        let comma = first.lowercased().contains("decimal")
         return Instructions(decimalComma: comma, lines: lines, lineCount: count, rest: String(source[index...]))
     }
 
