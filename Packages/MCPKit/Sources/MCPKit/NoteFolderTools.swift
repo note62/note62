@@ -67,7 +67,7 @@ extension NoteWriter {
     static let maxFolderItems = 5_000
 
     /// The folder as the file system spells it; it must be a plain folder (not a link, not a file).
-    private func existingFolder(_ requested: String) throws -> String {
+    func existingFolder(_ requested: String) throws -> String {
         guard !VaultPath.components(requested).isEmpty else {
             throw ToolError("The root of the vault is not a folder you can use.")
         }
