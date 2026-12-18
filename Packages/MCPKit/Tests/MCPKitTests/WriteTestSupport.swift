@@ -97,11 +97,12 @@ final class WriteEnv: @unchecked Sendable {
     static let now = Date(timeIntervalSince1970: 1_796_900_400)
 
     init(
-        proposals: Bool = false, excluded: [String] = ["Resources"], prepare: (URL) throws -> Void = { _ in },
+        proposals: Bool = false, excluded: [String] = ["Resources"], ignore: IgnoreRules? = nil,
+        prepare: (URL) throws -> Void = { _ in },
         serializer: any WriteSerializer = LocalWriteSerializer(),
         configure: (inout NoteWriteConfiguration) -> Void = { _ in }
     ) async throws {
-        env = try await Env(excluded: excluded, prepare: prepare)
+        env = try await Env(excluded: excluded, ignore: ignore, prepare: prepare)
         var notes = env.configuration
         notes.clock = { WriteEnv.now }
         notes.timeZone = TimeZone(identifier: "Europe/Prague") ?? .gmt

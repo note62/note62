@@ -93,8 +93,8 @@ struct NoteDetailView: View {
                     theme: theme.theme, fontSize: CGFloat(TextSize.clamped(fontSize)), lineWidth: nil,
                     accent: theme.accent, horizontalMargin: TextSize.horizontalMargin(for: fontSize),
                     verticalMargin: ContentMetrics.topInset, lineHeight: TextSize.lineHeight(for: fontSize),
-                    contextMenu: note.diagram == nil ? contextMenu : nil, showsLineNumbers: lineNumbers,
-                    isPlainText: note.diagram != nil,
+                    contextMenu: note.isPlainText ? nil : contextMenu, showsLineNumbers: lineNumbers,
+                    isPlainText: note.isPlainText,
                     diagramLanguage: note.diagram.flatMap { DiagramLanguage(info: $0.fenceLanguage) })
             }
             .id(note.path)

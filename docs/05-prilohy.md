@@ -60,6 +60,10 @@ Soubory s příponou `.mermaid`, `.mmd` (Mermaid) a `.puml`, `.plantuml` (PlantU
 
 **Stav:** hotové na Macu; na iOS jsou soubory diagramů zatím jen přílohy (nenabízejí se v rychlém otevření a netvoří záložku, `TreeItem.editsDiagrams`), dokud editor iOS nemá režim prostého textu (navazující issue). Kopie při konfliktu uložení si ponechá příponu diagramu (`tok (local copy).puml`); `LockedNoteName.stem` vrací u diagramu celou cestu s příponou.
 
+## Soubory CSV
+
+Soubor `.csv` (bez ohledu na velikost písmen) je pro vault, index a synchronizaci příloha stejně jako soubor diagramu a stejně se **otevře v záložce v editoru** jako prostý text, bez zvýraznění. Náhled ho vykreslí jako tabulku ([22](22-tabulky.md#soubor-csv-ve-vaultu)); přepínač Editor / Vedle sebe / Náhled funguje jako u poznámky. V editoru nejsou odkazy, tagy ani přílohy a z CSV se nic neindexuje. Ve stromu má ikonu tabulky, v záložce a v drobečkové navigaci název včetně přípony, najde se rychlým otevřením (⌘O) a jde ho přidat k oblíbeným. Export poznámky (HTML, PDF, DOCX) se pro CSV nenabízí. Jen Mac, na iOS zůstává CSV přílohou.
+
 ## Správa příloh
 
 - Příkaz „Nepoužité přílohy“: seznam příloh, na které neodkazuje žádná poznámka, s možností smazat. Se zamčenými poznámkami ve vaultu jen po odemknutí, viz [16](16-zamcene-poznamky.md).
