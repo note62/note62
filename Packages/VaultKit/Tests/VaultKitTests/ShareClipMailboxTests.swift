@@ -68,6 +68,18 @@ import Testing
         #expect(ShareClipMailbox.shared(group: "") == nil)
     }
 
+    @Test func doneMarkSurvivesUntilTheRecordIsRemoved() throws {
+        let box = try mailbox()
+        let entry = try box.submit(clip)
+        #expect(box.doneNote(for: entry) == nil)
+        try box.markDone(entry, note: "WebClips/A.md")
+        #expect(box.doneNote(for: entry) == "WebClips/A.md")
+        #expect(box.pending() == [entry])
+        try box.remove(entry)
+        #expect(box.doneNote(for: entry) == nil)
+    }
+
+    #if canImport(Darwin)
     @Test func watchReportsANewRecord() async throws {
         let box = try mailbox()
         let seen = Flag()
@@ -77,11 +89,14 @@ import Testing
         for _ in 0..<100 where !seen.value { try await Task.sleep(for: .milliseconds(50)) }
         #expect(seen.value)
     }
+    #endif
 }
 
+#if canImport(Darwin)
 private final class Flag: @unchecked Sendable {
     private let lock = NSLock()
     private var raised = false
     var value: Bool { lock.withLock { raised } }
     func set() { lock.withLock { raised = true } }
 }
+#endif

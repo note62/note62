@@ -12,6 +12,7 @@ public struct ShareClipMailbox: Sendable {
     /// The subfolder that keeps the records that could not be read, with the reason beside each.
     static let rejectedFolder = "rejected"
     static let recordExtension = "json"
+    static let doneExtension = "done"
 
     /// One record waiting in the mailbox.
     public struct Entry: Equatable, Sendable {
@@ -31,10 +32,15 @@ public struct ShareClipMailbox: Sendable {
     /// The mailbox in the shared container of `group`, `nil` without an App Group (an empty identifier, an unsigned
     /// build, tests): then there is no mailbox and nothing happens.
     public static func shared(group: String?, fileManager: FileManager = .default) -> ShareClipMailbox? {
+        #if canImport(Darwin)
         guard let group, !group.isEmpty,
             let container = fileManager.containerURL(forSecurityApplicationGroupIdentifier: group)
         else { return nil }
         return ShareClipMailbox(directory: container.appending(path: Self.folderName, directoryHint: .isDirectory))
+        #else
+        // App Groups exist only on Apple platforms.
+        return nil
+        #endif
     }
 
     /// The mailbox of the running app, from the App Group in its `Info.plist` (see ``infoKey``).
@@ -74,9 +80,26 @@ public struct ShareClipMailbox: Sendable {
         try ShareClip.decoder().decode(ShareClip.self, from: Data(contentsOf: entry.url))
     }
 
-    /// Deletes a record that was handled.
+    /// Notes that the note of `entry` was written (`note` is its vault path): a record that stays after this (its
+    /// deletion failed, the app ended) is not written again, only deleted.
+    public func markDone(_ entry: Entry, note: String, fileManager: FileManager = .default) throws {
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(note.utf8).write(to: marker(for: entry), options: .atomic)
+    }
+
+    /// The vault path of the note that was written for `entry`, `nil` when it was not (see ``markDone(_:note:)``).
+    public func doneNote(for entry: Entry) -> String? {
+        try? String(contentsOf: marker(for: entry), encoding: .utf8)
+    }
+
+    /// Deletes a record that was handled, with its mark.
     public func remove(_ entry: Entry, fileManager: FileManager = .default) throws {
         try fileManager.removeItem(at: entry.url)
+        try? fileManager.removeItem(at: marker(for: entry))
+    }
+
+    private func marker(for entry: Entry) -> URL {
+        directory.appending(path: entry.name + "." + Self.doneExtension)
     }
 
     /// Puts a record that cannot be handled aside, with `reason` in a file of the same name (`.error.txt`): it is
@@ -87,12 +110,15 @@ public struct ShareClipMailbox: Sendable {
         let target = folder.appending(path: entry.name)
         if fileManager.fileExists(atPath: target.path) { try fileManager.removeItem(at: target) }
         try fileManager.moveItem(at: entry.url, to: target)
+        try? fileManager.removeItem(at: marker(for: entry))
         try? Data(reason.utf8).write(to: folder.appending(path: entry.name + ".error.txt"), options: .atomic)
     }
 
     /// Calls `onChange` (on a background queue) whenever something is added to or removed from the mailbox folder
-    /// (the folder is made when it is missing). The watch ends with the returned object.
+    /// (the folder is made when it is missing). The watch ends with the returned object. `nil` when the folder cannot
+    /// be watched (and always off Apple platforms).
     public func watch(onChange: @escaping @Sendable () -> Void) -> Watch? {
+        #if canImport(Darwin)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let descriptor = open(directory.path, O_EVTONLY)
         guard descriptor >= 0 else { return nil }
@@ -102,9 +128,13 @@ public struct ShareClipMailbox: Sendable {
         source.setCancelHandler { close(descriptor) }
         source.resume()
         return Watch(source: source)
+        #else
+        return nil
+        #endif
     }
 
     /// A running watch of the folder; it stops when this is released.
+    #if canImport(Darwin)
     public final class Watch: @unchecked Sendable {
         private let source: DispatchSourceFileSystemObject
 
@@ -116,4 +146,9 @@ public struct ShareClipMailbox: Sendable {
 
         deinit { source.cancel() }
     }
+    #else
+    public final class Watch: Sendable {
+        public func cancel() {}
+    }
+    #endif
 }

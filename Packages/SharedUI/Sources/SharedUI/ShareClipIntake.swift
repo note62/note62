@@ -30,14 +30,20 @@ public final class ShareClipIntake {
     private static let log = Logger(subsystem: "app.note62", category: "share-clips")
 
     private let mailbox: ShareClipMailbox
+    /// Deletes a handled record (a seam for tests; the mailbox does it).
+    private let remove: (ShareClipMailbox.Entry) throws -> Void
     private let writer: @MainActor () async -> (any WebClipWriter)?
     private var watch: ShareClipMailbox.Watch?
     private var running = false
     private var again = false
 
     /// `writer` gives the vault to write to (`nil`: none is open and none can be opened, the records wait).
-    public init(mailbox: ShareClipMailbox, writer: @escaping @MainActor () async -> (any WebClipWriter)?) {
+    public init(
+        mailbox: ShareClipMailbox, writer: @escaping @MainActor () async -> (any WebClipWriter)?,
+        remove: ((ShareClipMailbox.Entry) throws -> Void)? = nil
+    ) {
         self.mailbox = mailbox
+        self.remove = remove ?? { try mailbox.remove($0) }
         self.writer = writer
     }
 
@@ -101,8 +107,20 @@ public final class ShareClipIntake {
                 continue
             }
             do {
-                result.written.append(try await vault.captureWebClip(clip))
-                try? mailbox.remove(entry)
+                // The note of this record may be there already (its deletion failed or the app ended before it):
+                // then only the record goes, or the note would be made twice.
+                if mailbox.doneNote(for: entry) == nil {
+                    let path = try await vault.captureWebClip(clip)
+                    try? mailbox.markDone(entry, note: path)
+                    result.written.append(path)
+                }
+                do {
+                    try remove(entry)
+                } catch {
+                    let reason = error.localizedDescription
+                    Self.log.error("Shared link \(entry.name, privacy: .public) was not deleted: \(reason)")
+                    result.kept += 1
+                }
             } catch {
                 let reason = error.localizedDescription
                 Self.log.error("Shared link \(entry.name, privacy: .public) was not written: \(reason)")

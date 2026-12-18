@@ -15,6 +15,11 @@ import VaultKit
     }
 }
 
+private final class Switch: @unchecked Sendable {
+    var on: Bool
+    init(_ on: Bool) { self.on = on }
+}
+
 @MainActor @Suite struct ShareClipIntakeTests {
     private let clip = ShareClip(
         url: "https://example.com/a", title: "A", captured: Date(timeIntervalSince1970: 1_797_586_200))
@@ -68,6 +73,28 @@ import VaultKit
         #expect(box.pending().count == 1)
         writer.failing = false
         #expect(await intake.drain().written.count == 1)
+        #expect(box.pending().isEmpty)
+    }
+
+    @Test func failedDeletionDoesNotMakeTheNoteTwice() async throws {
+        let box = mailbox()
+        _ = try box.submit(clip)
+        let writer = FakeWriter()
+        struct Stuck: Error {}
+        let failing = Switch(true)
+        let intake = ShareClipIntake(
+            mailbox: box, writer: { writer },
+            remove: { entry in
+                if failing.on { throw Stuck() }
+                try box.remove(entry)
+            })
+        #expect(await intake.drain() == .init(written: ["WebClips/1.md"], rejected: 0, kept: 1))
+        #expect(box.pending().count == 1)
+        failing.on = false
+        let second = await intake.drain()
+        #expect(second.written.isEmpty)
+        #expect(second.kept == 0)
+        #expect(writer.written.count == 1)
         #expect(box.pending().isEmpty)
     }
 
