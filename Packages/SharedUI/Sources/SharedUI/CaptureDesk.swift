@@ -91,6 +91,13 @@ public enum CaptureDesk {
         case none
     }
 
+    /// Whether the session the icon opened itself is out of date: another vault was opened last since (in a window
+    /// that is closed now), so the desk must not keep writing to, and synchronizing, the old one.
+    public static func isStale(standaloneVault: UUID?, lastVault: UUID?) -> Bool {
+        guard let standaloneVault, let lastVault else { return false }
+        return standaloneVault != lastVault
+    }
+
     /// Which session the desk uses: the window the user works in (`activeWindow`, an index), else the session of
     /// the icon.
     public static func deskSource(windowVaults: [UUID?], activeWindow: Int?, standaloneVault: UUID?) -> DeskSource {

@@ -111,6 +111,16 @@ import VaultKit
         #expect(CaptureDesk.deskSource(windowVaults: [], activeWindow: nil, standaloneVault: nil) == .none)
     }
 
+    @Test func theSessionOfTheIconIsDroppedWhenAnotherVaultWasOpenedLast() {
+        // Vault one without windows, then vault two in a window that is closed again, then no window.
+        #expect(CaptureDesk.isStale(standaloneVault: one, lastVault: two))
+        let staleDropped = CaptureDesk.isStale(standaloneVault: one, lastVault: two) ? nil : one
+        #expect(CaptureDesk.deskSource(windowVaults: [], activeWindow: nil, standaloneVault: staleDropped) == .none)
+        #expect(!CaptureDesk.isStale(standaloneVault: one, lastVault: one))
+        #expect(!CaptureDesk.isStale(standaloneVault: one, lastVault: nil))
+        #expect(!CaptureDesk.isStale(standaloneVault: nil, lastVault: two))
+    }
+
     @Test func aNoteOpensInTheActiveWindowOfTheVaultNotInTheFirstOne() {
         // Two windows of the same vault: the one the user works in gets the note.
         #expect(CaptureDesk.windowIndex(forVault: one, among: [one, one], activeWindow: 1) == 1)

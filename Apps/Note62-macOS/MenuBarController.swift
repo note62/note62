@@ -218,6 +218,7 @@ final class MenuBarController: NSObject {
 
     /// The session of the window the user works in, else the one of the icon (the vault used last).
     private func deskSessionNow() -> VaultSession? {
+        dropStaleStandalone()
         let models = NoteLinkOpener.shared.openModels
         let source = CaptureDesk.deskSource(
             windowVaults: models.map { $0.session?.vault.id },
@@ -228,6 +229,17 @@ final class MenuBarController: NSObject {
         case .standalone: return standalone?.session
         case .none: return nil
         }
+    }
+
+    /// The session the icon opened itself is dropped when another vault was opened last since: it would keep taking
+    /// the text of the desk (and synchronizing it) into the old vault, and the last one could not be restored.
+    private func dropStaleStandalone() {
+        guard let standalone,
+            CaptureDesk.isStale(standaloneVault: standalone.session?.vault.id, lastVault: standalone.lastVaultID)
+        else { return }
+        CaptureDesk.log.info("standalone session dropped: another vault was opened last")
+        standalone.shutdown()
+        self.standalone = nil
     }
 
     /// A window that has the vault of the standalone session open takes over (its session synchronizes): the
