@@ -11,7 +11,8 @@ extension VaultSession {
         switch change {
         case .changed(let path):
             // A protected diagram (`flow.puml.n62lock`) is the diagram under its plain name.
-            DiagramFile.isDiagram(LockedAttachment.plainName(of: path) ?? path) || CSVFile.isCSV(path)
+            DiagramFile.isDiagram(LockedAttachment.plainName(of: path) ?? path)
+                || CSVFile.isCSV(LockedAttachment.plainName(of: path) ?? path)
         case .subtreeChanged, .rescan: true
         }
     }

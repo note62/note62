@@ -309,7 +309,14 @@ document.addEventListener("click", (event) => {
   }
 
   const link = target.closest("a");
-  if (!link) return;
+  if (!link) {
+    // a click on a table from a CSV file (not on a link in a cell, not a selection) opens the file (docs/22)
+    const csv = target.closest(".csv-embed");
+    if (csv && csv.dataset.path && String(window.getSelection() || "") === "") {
+      post({ type: "openNote", target: csv.dataset.title || "", path: csv.dataset.path, fragment: "" });
+    }
+    return;
+  }
   const href = link.getAttribute("href") || "";
   if (href.startsWith("#") && href.length > 1) {
     // in-page anchors (table of contents, footnotes, [[#Heading]]) are scrolled here: the document keeps

@@ -130,6 +130,8 @@ money(CZK), sum, sort 1:desc
 - **`decimal: ,`** v hlavičce komentáře je deklarace pro celý soubor (český Excel ukládá `1234,5` a oddělovač `;`). Platí jen pro sloupce typu `number`, `money`, `percent`; oddělovač tisíců se ani pak nepřijímá. Bez deklarace platí tečka. U tabulky v textu se `decimal` nepoužije.
 - **Odkud data:** soubor čte Swift (`PreviewKit`, stejná pravidla přístupu jako vložené soubory) a posílá ho stránce v prostředí náhledu podobně jako `diagramIncludes`; stránka nic nečte sama.
 
+**Stav:** hotové na Macu (část 6). Host (`PreviewHost`) přečte soubory CSV, které poznámka vkládá (`![[…csv]]` i `![](…csv)`, stejná pravidla přístupu a limit velikosti jako u souborů diagramů, chráněný soubor jen v odemčené relaci), a stránce je předá jako text poznámky na cestě `<soubor>.n62csv.md` (tabulka z `VaultKit.CSVFile`) v `embeddedNotes`. Stránka vložení vykreslí jako vloženou poznámku, takže tabulku kreslí stejný kód jako tabulku v poznámce; komentář `<!-- table` těsně nad vložením (bez prázdného řádku) se přidá před tabulku a platí jako pokyny. `decimal: ,` se čte jen u CSV a jen pro sloupce `number`, `money` a `percent` (čárka je desetinný oddělovač, tečka ani oddělovač tisíců se nepřijímá). Klik na tabulku (mimo odkaz v buňce a mimo výběr textu) otevře soubor; po změně souboru se náhled překreslí (`diagramRevision`). Chybějící nebo příliš velký soubor je nenalezené vložení.
+
 ## Pokyny v souboru CSV
 
 Pokyny mohou být i přímo v CSV, na začátku souboru před záhlavím. Hodí se pro CSV psané a udržované ručně (třeba v editoru Note62): soubor má pak plný náhled i sám o sobě a každé vložení ho bez dalšího ukáže stejně.

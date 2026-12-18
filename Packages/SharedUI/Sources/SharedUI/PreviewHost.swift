@@ -200,9 +200,14 @@ public final class PreviewHost: PreviewControllerDelegate {
         var links: [String: PreviewLinkTarget] = [:]
         for (key, target) in index.targets(from: note) {
             // A diagram file is embedded as a note whose text is its diagram (``DiagramEmbeds``).
-            let path =
-                DiagramEmbeds.isDiagram(target.path)
-                ? DiagramFile.embedPath(for: DiagramEmbeds.shownPath(target.path)) : target.path
+            // A CSV file is embedded as a note whose text is its table (``CSVEmbeds``).
+            let shown = DiagramEmbeds.shownPath(target.path)
+            var path = target.path
+            if DiagramEmbeds.isDiagram(path) {
+                path = DiagramFile.embedPath(for: shown)
+            } else if CSVEmbeds.isCSV(path) {
+                path = CSVFile.embedPath(for: shown)
+            }
             links[key] = PreviewLinkTarget(path: path, isAmbiguous: target.isAmbiguous)
         }
         return links
@@ -217,10 +222,10 @@ public final class PreviewHost: PreviewControllerDelegate {
         var environment = PreviewEnvironment(
             labels: PreviewEnvironment.hostLabels(), strictLineBreaks: strictLineBreaks)
         let index = NoteLinkIndex(root: session.root)
-        let files = DiagramEmbeds.files(in: text, from: note, index: index)
-        environment.links = Self.links(of: index, from: note).merging(DiagramEmbeds.links(of: files)) { _, new in new }
-        environment.embeddedNotes = DiagramEmbeds.texts(
-            of: files, vault: session.vault, session: session.locks.currentSession)
+        let (files, texts) = Self.embedFiles(
+            in: text, from: note, index: index, vault: session.vault, session: session.locks.currentSession)
+        environment.links = Self.links(of: index, from: note).merging(files.links) { _, new in new }
+        environment.embeddedNotes = texts
         // The blocks the preview shows now (a block that was never evaluated is exported as a placeholder, like
         // a ```tasks block).
         environment.viewBlocks = hasContent ? controller.environment.viewBlocks : [:]
@@ -277,7 +282,7 @@ public final class PreviewHost: PreviewControllerDelegate {
     public func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String) {
         guard let session else { return }
         // The page knows a diagram file under the path of its embed (see ``DiagramFile/embedPath(for:)``).
-        let path = path.map { DiagramFile.filePath(fromEmbedPath: $0) ?? $0 }
+        let path = path.map { DiagramFile.filePath(fromEmbedPath: $0) ?? CSVFile.filePath(fromEmbedPath: $0) ?? $0 }
         if let path, let attachment = Self.attachmentPath(path, in: session.root) {
             openAttachment(attachment, in: session)
         } else if let path, session.root.item(at: path)?.kind == .note {

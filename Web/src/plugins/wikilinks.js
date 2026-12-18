@@ -8,8 +8,32 @@ import { spAttr } from "./srcpos.js";
 import { extensionOf, isImagePath, own, parseWikilink, slugify, vaultURL } from "../util.js";
 
 export const MAX_TRANSCLUSION_DEPTH = 3;
+/** The path suffix the host gives a CSV file for the page (`VaultKit.CSVFile.embedSuffix`): its text is a Markdown table. */
+export const CSV_EMBED_SUFFIX = ".n62csv.md";
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Whether `path` names a CSV file (the extension `.csv` after a name). */
+function isCSVPath(path) {
+  return /.\.csv$/i.test(String(path).split("/").pop());
+}
+
+/** The `<!-- table` comment right above (no blank line between) the paragraph at `i`, as its text, or null. */
+function directiveAbove(t, i) {
+  const prev = t[i - 1];
+  if (!prev || prev.type !== "html_block" || !prev.map || !t[i].map || prev.map[1] !== t[i].map[0]) return null;
+  const text = prev.content.trim();
+  return /^<!--\s+table(\s|$)/i.test(text) && text.endsWith("-->") ? text : null;
+}
+
+/** An embedded CSV file is a table: a block, and it takes the directives of the comment above it. */
+function csvBlock(t, i, kid) {
+  const directive = directiveAbove(t, i);
+  if (directive) kid.meta = { ...(kid.meta || {}), n62Directive: directive };
+  t[i].tag = "div";
+  t[i + 2].tag = "div";
+  t[i].attrJoin("class", "embed-block");
+}
 
 export function lookupLink(env, target) {
   const links = env && env.links;
@@ -102,12 +126,25 @@ export default function wikilinksPlugin(md, options = {}) {
       return `<div class="embed-pdf" data-src="${esc(url)}" data-page="${page ? page[1] : ""}" data-path="${esc(hit.path)}"><a class="embed-file" href="${esc(url)}" data-path="${esc(hit.path)}">${esc(m.target)}</a></div>`;
     }
     if (ext === "md" || ext === "") {
-      return renderTransclusion(hit.path, m, env, unresolved);
+      return renderTransclusion(hit.path, m, env, unresolved, tokens[idx].meta.n62Directive || null);
     }
     return `<a class="embed-file" href="${esc(url)}" data-path="${esc(hit.path)}">${esc(m.alias || m.target)}</a>`;
   };
 
-  function renderTransclusion(path, m, env, unresolved) {
+  // `![](data/sales.csv)` is the same as `![[data/sales.csv]]`; the text of the file is under its path of the page
+  const image = md.renderer.rules.image || ((tokens, i, options, env, self) => self.renderToken(tokens, i, options));
+  md.renderer.rules.image = (tokens, idx, options, env, self) => {
+    const path = tokens[idx].attrGet("data-path");
+    if (!path || !isCSVPath(path)) return image(tokens, idx, options, env, self);
+    const missing = `<span class="wikilink unresolved embed" data-target="${esc(path)}">![](${esc(path)})</span>`;
+    const directive = (tokens[idx].meta || {}).n62Directive || null;
+    // the host names the file as the vault stores it (the path may be written in another case)
+    const hit = lookupLink(env, path);
+    const key = hit && hit.path.endsWith(CSV_EMBED_SUFFIX) ? hit.path : path + CSV_EMBED_SUFFIX;
+    return renderTransclusion(key, { target: path, fragment: "" }, env, missing, directive);
+  };
+
+  function renderTransclusion(path, m, env, unresolved, directive = null) {
     const depth = env.depth || 0;
     const stack = env.stack || [];
     const label = own(env.labels, "transclusionLimit") || "Embedded note limit reached";
@@ -121,6 +158,9 @@ export default function wikilinksPlugin(md, options = {}) {
       if (part === null) return unresolved;
       text = part;
     }
+    // an embedded CSV file: the comment above the embed holds the directives of its table (docs/22)
+    const csv = path.endsWith(CSV_EMBED_SUFFIX);
+    if (csv && directive) text = `${directive}\n${text}`;
     // ids inside this embed are unique in the whole document: embed-<n>-…
     const seq = env.embedSeq || (env.embedSeq = { n: 0 });
     const anchorPrefix = `embed-${++seq.n}-`;
@@ -135,8 +175,10 @@ export default function wikilinksPlugin(md, options = {}) {
       depth: depth + 1,
       stack: [...stack, env.notePath || ""],
       nested: true,
+      csv,
     });
-    return `<div class="transclusion" data-path="${esc(path)}" data-title="${esc(m.target)}">${html}</div>`;
+    const cls = csv ? "transclusion csv-embed" : "transclusion";
+    return `<div class="${cls}" data-path="${esc(path)}" data-title="${esc(m.target)}">${html}</div>`;
   }
 
   // A paragraph that consists only of a block-like embed must not be a <p> (<div> inside <p>).
@@ -145,8 +187,16 @@ export default function wikilinksPlugin(md, options = {}) {
     for (let i = 0; i + 2 < t.length; i++) {
       if (t[i].type !== "paragraph_open" || t[i + 1].type !== "inline" || t[i + 2].type !== "paragraph_close") continue;
       const kids = (t[i + 1].children || []).filter((c) => !(c.type === "softbreak" || (c.type === "text" && c.content.trim() === "")));
+      if (kids.length === 1 && kids[0].type === "image" && isCSVPath(kids[0].attrGet("src") || "")) {
+        csvBlock(t, i, kids[0]);
+        continue;
+      }
       if (kids.length !== 1 || kids[0].type !== "note62_embed") continue;
       const m = kids[0].meta;
+      if (isCSVPath(m.target)) {
+        csvBlock(t, i, kids[0]);
+        continue;
+      }
       const looksInline = isImagePath(m.target);
       if (looksInline) continue;
       t[i].tag = "div";

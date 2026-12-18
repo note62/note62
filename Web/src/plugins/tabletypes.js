@@ -16,6 +16,7 @@ export const LIMIT_ROWS = 1000;
 export const LIMIT_COLS = 100;
 
 const DECIMAL = /^-?\d+(?:\.\d+)?$/;
+const COMMA_DECIMAL = /^-?\d+(?:,\d+)?$/;
 const TRUE_WORDS = new Set(["1", "t", "y", "yes", "true"]);
 
 /** The first valid type of a directive line as `{ type, digits, currency }`, or null. An invalid item is skipped. */
@@ -59,15 +60,18 @@ function readDate(text) {
  * The machine form of a cell of a typed column: `{ value, time? }`, `{ empty: true }` (an empty cell is not an error)
  * or `{ bad: true }`. `text` is the text of the cell, trimmed.
  */
-export function readValue(spec, text) {
+export function readValue(spec, text, comma = false) {
   if (text === "") return { empty: true };
+  // `decimal: ,` (a table from a CSV file): the comma is the decimal separator, the point is not accepted
+  const point = (t) => (comma ? t.replace(",", ".") : t);
+  const decimal = comma ? COMMA_DECIMAL : DECIMAL;
   switch (spec.type) {
     case "number":
     case "money":
-      return DECIMAL.test(text) ? { value: text } : { bad: true };
+      return decimal.test(text) ? { value: point(text) } : { bad: true };
     case "percent": {
-      const m = /^(-?\d+(?:\.\d+)?)\s?%?$/.exec(text);
-      return m ? { value: m[1] } : { bad: true };
+      const m = (comma ? /^(-?\d+(?:,\d+)?)\s?%?$/ : /^(-?\d+(?:\.\d+)?)\s?%?$/).exec(text);
+      return m ? { value: point(m[1]) } : { bad: true };
     }
     case "date": {
       const d = readDate(text);
@@ -88,13 +92,14 @@ function plainText(inline) {
   const children = inline.children || [];
   let text = "";
   for (const child of children) {
-    if (child.type !== "text") return null;
+    // `text_special` is an escaped character (`1234\,5`): the CSV table escapes all punctuation
+    if (child.type !== "text" && child.type !== "text_special") return null;
     text += child.content;
   }
   return text.trim();
 }
 
-function applyCell(open, inline, spec) {
+function applyCell(open, inline, spec, comma) {
   if (spec.type === "bool") {
     // a glyph, not a drawn box: it is text, so the export to Word and copying keep it
     const checked = readBool(plainTextOrAny(inline));
@@ -106,7 +111,7 @@ function applyCell(open, inline, spec) {
     return;
   }
   const text = plainText(inline);
-  const read = text === null ? { bad: true } : readValue(spec, text);
+  const read = text === null ? { bad: true } : readValue(spec, text, comma);
   if (read.empty) return;
   if (read.bad) {
     open.attrJoin("class", "n62-unreadable");
@@ -123,7 +128,7 @@ function applyCell(open, inline, spec) {
 
 /** For `bool` a cell with more than a value is "no": the text of the cell as written. */
 function plainTextOrAny(inline) {
-  return (inline.children || []).map((c) => (c.type === "text" ? c.content : "\u0000")).join("");
+  return (inline.children || []).map((c) => (c.type === "text" || c.type === "text_special" ? c.content : "\u0000")).join("");
 }
 
 /** The text a reader sees in a cell with formatting or links (the markup itself must not decide the order). */
@@ -132,6 +137,7 @@ function visibleText(inline) {
   for (const child of inline.children || []) {
     switch (child.type) {
       case "text":
+      case "text_special":
       case "code_inline":
       case "math_inline":
       case "image": // its content is the alt text
@@ -154,12 +160,12 @@ function visibleText(inline) {
 }
 
 /** What a cell holds, for sorting and the summary (`spec` is null for a text column); read before `applyCell` rewrites it. */
-function cellInfo(spec, inline) {
+function cellInfo(spec, inline, comma) {
   const raw = (inline.content || "").trim();
   if (spec && spec.type === "bool") return { kind: raw === "" ? "empty" : "ok", checked: readBool(plainTextOrAny(inline)) };
   const text = plainText(inline);
   if (!spec) return raw === "" ? { kind: "empty" } : { kind: "ok", text: text === null ? visibleText(inline) : text };
-  const read = text === null ? { bad: true } : readValue(spec, text);
+  const read = text === null ? { bad: true } : readValue(spec, text, comma);
   if (read.empty) return { kind: "empty" };
   if (read.bad) return { kind: "bad" };
   return { kind: "ok", value: read.value, time: read.time };
@@ -294,13 +300,21 @@ function firstRowColumns(tokens, from, to) {
   return n;
 }
 
+/** Whether the first line of the comment declares `decimal: ,` (docs/22: for the whole file, used only for a CSV file). */
+function declaresComma(comment) {
+  const first = comment.content.trim().split("\n")[0];
+  return /^<!--\s+table(?:\s.*)?\sdecimal:\s*,(?:\s|$)/i.test(first + " ");
+}
+
 function typeTables(state) {
   const tokens = state.tokens;
+  const csv = !!(state.env && state.env.csv);
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i].type !== "table_open") continue;
     const open = tokens[i];
     let close = tableEnd(tokens, i);
     const directive = directiveBefore(tokens, i);
+    const comma = csv && directive !== null && declaresComma(tokens[i - 1]);
     const hasRowspan = tokens.slice(i, close).some((t) => t.type === "td_open" && t.attrGet("rowspan") !== null);
     const columns = firstRowColumns(tokens, i, close);
     if (directive) {
@@ -339,9 +353,9 @@ function typeTables(state) {
             const spec = specs[col];
             const body = t.type === "td_open" && inBody && tokens[j + 1] && tokens[j + 1].type === "inline";
             if (t.type === "th_open" && t.attrGet("style") && col < reach) align[col] = t.attrGet("style");
-            if (body && row && calc && col < reach) row.cells[col] = cellInfo(spec || null, tokens[j + 1]);
+            if (body && row && calc && col < reach) row.cells[col] = cellInfo(spec || null, tokens[j + 1], comma);
             if (spec && columns && col < columns) {
-              if (body) applyCell(t, tokens[j + 1], spec);
+              if (body) applyCell(t, tokens[j + 1], spec, comma);
               else if (spec.type === "number" || spec.type === "money" || spec.type === "percent") t.attrJoin("class", "n62-num");
               if (t.type === "td_open" && (spec.type === "number" || spec.type === "money" || spec.type === "percent")) t.attrJoin("class", "n62-num");
             }
