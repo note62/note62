@@ -65,18 +65,44 @@ enum ExternalAttachments {
                 seen.insert(key)
             }
             let written = document.substring(candidate.range)
-            let suffix = written.firstIndex(of: "#").map { String(written[$0...]) } ?? ""
+            let suffix = fragment(of: written)
             result.append(Reference(range: candidate.range, path: path, suffix: suffix, isWiki: candidate.isWiki))
         }
         return result
     }
 
-    /// The ranges of code, comments and math, sorted and disjoint (what the tokenizer marks as such).
+    /// What follows the path in a destination as written: from the first `#` that is not the start of a character
+    /// reference (`doc&#46;pdf#page=3` gives `#page=3`).
+    static func fragment(of written: String) -> String {
+        let characters = Array(written)
+        var index = 0
+        while index < characters.count {
+            if characters[index] == "#" { return String(characters[index...]) }
+            if characters[index] == "&" {
+                // `&#46;`, `&#x2e;`, `&amp;`: up to the `;`, which belongs to the reference.
+                var end = index + 1
+                let inReference = { (character: Character) in
+                    character == "#" || character.isLetter || character.isNumber
+                }
+                while end < characters.count, end - index <= 32, inReference(characters[end]) { end += 1 }
+                if end < characters.count, characters[end] == ";", end > index + 1 {
+                    index = end + 1
+                    continue
+                }
+            }
+            index += 1
+        }
+        return ""
+    }
+
+    /// The ranges of code, comments, math and frontmatter, sorted and disjoint (what the tokenizer marks as such).
     private static func hiddenRanges(of document: MarkdownDocument) -> [Range<Int>] {
         var ranges: [Range<Int>] = []
         for token in document.tokens {
             switch token.kind {
-            case .inlineCode, .indentedCode, .codeBlock, .comment, .math, .mathBlock: ranges.append(token.range)
+            case .inlineCode, .indentedCode, .codeBlock, .comment, .math, .mathBlock, .frontmatter,
+                .frontmatterDelimiter, .frontmatterKey:
+                ranges.append(token.range)
             default: continue
             }
         }
@@ -119,22 +145,33 @@ enum ExternalAttachments {
         return parts.isEmpty ? nil : parts.joined(separator: "/")
     }
 
+    /// A file a link names: where it is and which file it is (the same file under two spellings of its path, `Pic.png`
+    /// and `pic.png` on a volume that does not tell them apart, has one identity; two files do not).
+    struct SourceFile: Equatable {
+        var url: URL
+        var identity: String
+    }
+
     /// The distinct files of `references` that exist as regular files in `folder` or below it (symbolic links are
-    /// followed and must not lead out), in the order of the text, by their relative path.
-    static func existingFiles(of references: [Reference], inFolder folder: URL) -> [String: URL] {
-        var found: [String: URL] = [:]
+    /// followed and must not lead out), by the key of their relative path.
+    static func existingFiles(of references: [Reference], inFolder folder: URL) -> [String: SourceFile] {
+        var found: [String: SourceFile] = [:]
         for reference in references where found[key(reference.path)] == nil {
             let url = folder.appending(path: reference.path, directoryHint: .notDirectory)
             guard ExternalFilePlacement.relativePath(of: url, inFolder: folder) != nil,
-                (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
+                (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+                let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
             else { continue }
-            found[key(reference.path)] = url
+            let device = (attributes[.systemNumber] as? NSNumber)?.stringValue ?? ""
+            let node = (attributes[.systemFileNumber] as? NSNumber)?.stringValue ?? url.path
+            found[key(reference.path)] = SourceFile(url: url, identity: device + ":" + node)
         }
         return found
     }
 
-    /// The key of a relative path (a Mac volume does not tell `Pic.png` from `pic.png`).
-    static func key(_ path: String) -> String { path.precomposedStringWithCanonicalMapping.lowercased() }
+    /// The key of a relative path as written (NFC): two spellings that differ in case are two keys, because on a
+    /// volume that tells them apart they are two files (`existingFiles` tells which are one file).
+    static func key(_ path: String) -> String { path.precomposedStringWithCanonicalMapping }
 
     /// The text with the destinations of `references` replaced by what `replacement` returns for each (the destination
     /// of the copy of its file); a link it returns nil for stays as it was.

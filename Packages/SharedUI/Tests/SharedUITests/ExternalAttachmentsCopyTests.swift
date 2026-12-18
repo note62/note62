@@ -1,4 +1,5 @@
 import Foundation
+@_spi(Testing) import LockKit
 import Testing
 import VaultKit
 
@@ -174,6 +175,79 @@ import VaultKit
         #expect(asked.count == 1)
         let copied = try #require(attachments(in: vault).first)
         #expect(try text(vault, path) == "![](attachments/\(copied))\n")
+    }
+
+    @Test func anAttachmentOfANoteCopiedIntoALockedFolderIsEncrypted() async throws {
+        let vault = try TempFolder()
+        try vault.write("Private/a.md", "# A\n")
+        let outside = try TempFolder()
+        try outside.write("N.md", "![](p.png)\n")
+        try outside.write("p.png", "PNG-PLAIN-BYTES")
+        let session = try await makeLockSession(vault, services: lockServices())
+        defer { session.stop() }
+        session.lockDeviceID = "mac-test"
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        _ = try await session.lockFolder("Private")
+        try await session.locks.unlock(password: "pw")
+        await session.showExternalFile(outside.url.appendingPathComponent("N.md"))
+        let card = try #require(session.externalFile)
+
+        _ = try await session.copyExternalFile(card, intoFolder: "Private").get()
+        let stored = attachments(in: vault, "Private/attachments")
+        #expect(stored.count == 1)
+        #expect(stored.allSatisfy { $0.hasSuffix(".n62lock") })
+        for name in stored {
+            let data = try Data(contentsOf: vault.url.appendingPathComponent("Private/attachments/\(name)"))
+            #expect(data.range(of: Data("PNG-PLAIN-BYTES".utf8)) == nil)
+        }
+    }
+
+    @Test func frontmatterIsNotRewritten() async throws {
+        let vault = try TempFolder()
+        try vault.write("a.md", "# A\n")
+        let outside = try TempFolder()
+        let body = "---\ntitle: \"[Logo](logo.png)\"\n---\n"
+        try outside.write("N.md", body)
+        try outside.write("logo.png", "PNG")
+        let (session, card) = try await session(for: vault, showing: outside.url.appendingPathComponent("N.md"))
+
+        let path = try await session.copyExternalFile(card, intoFolder: "").get()
+        #expect(try text(vault, path) == body)
+        #expect(attachments(in: vault).isEmpty)
+    }
+
+    @Test func aFragmentBehindACharacterReferenceKeepsItsPlace() async throws {
+        let vault = try TempFolder()
+        try vault.write("a.md", "# A\n")
+        let outside = try TempFolder()
+        try outside.write("N.md", "[d](doc&#46;pdf#page=3)\n")
+        try outside.write("doc.pdf", "PDF")
+        let (session, card) = try await session(for: vault, showing: outside.url.appendingPathComponent("N.md"))
+
+        let path = try await session.copyExternalFile(card, intoFolder: "").get()
+        let copied = try #require(attachments(in: vault).first)
+        #expect(try text(vault, path) == "[d](attachments/\(copied)#page=3)\n")
+    }
+
+    @Test func twoSpellingsOfOneFileAreOneCopyAndTwoFilesAreTwo() async throws {
+        let vault = try TempFolder()
+        try vault.write("a.md", "# A\n")
+        let outside = try TempFolder()
+        try outside.write("N.md", "![](Pic.png) ![](pic.png) ![](Other.png) ![](other.png)\n")
+        try outside.write("Pic.png", "BIG")
+        try outside.write("Other.png", "ONE")
+        // On a volume that tells the case apart `other.png` is another file.
+        try outside.write("other.png", "TWO")
+        let files = try FileManager.default.contentsOfDirectory(atPath: outside.url.path).filter {
+            $0.hasSuffix(".png")
+        }
+        let caseSensitive = files.count == 3
+        let (session, card) = try await session(for: vault, showing: outside.url.appendingPathComponent("N.md"))
+
+        _ = try await session.copyExternalFile(card, intoFolder: "").get()
+        // `Pic.png` and `pic.png` are one file or (when `pic.png` is missing) a link that stays; the pair `Other` and
+        // `other` is two files only on a volume that tells the case apart.
+        #expect(attachments(in: vault).count == (caseSensitive ? 3 : 2))
     }
 
     @Test func aRefusedFolderCopiesTheNoteAsItIs() async throws {

@@ -59,13 +59,20 @@ extension VaultSession {
         let access = await sourceAccess(to: source)
         let files = await OffMain.job { ExternalAttachments.existingFiles(of: references, inFolder: source) }.value
         guard !files.isEmpty else { return text }
-        let futureNote = VaultPath.join(folder, VaultSession.fileName(forTitle: title) + ".md")
+        // A note of a locked folder is written encrypted: its attachments are too (`storeAttachments` looks at the name).
+        refreshLockedFolders()
+        let noteSuffix = isInLockedFolder(folder) ? LockedNoteName.suffix : ".md"
+        let futureNote = VaultPath.join(folder, VaultSession.fileName(forTitle: title) + noteSuffix)
         attachmentFailure = nil
-        var stored: [String: String] = [:]
+        var stored: [String: String] = [:]  // by the key of the path in the link
+        var byFile: [String: String?] = [:]  // by the identity of the file: its copy, nil when it could not be stored
         for reference in references {
             let key = ExternalAttachments.key(reference.path)
-            guard stored[key] == nil, let url = files[key] else { continue }
-            if let path = storeAttachments([.file(url)], forNote: futureNote).first { stored[key] = path }
+            guard stored[key] == nil, let file = files[key] else { continue }
+            if byFile[file.identity] == nil {
+                byFile[file.identity] = .some(storeAttachments([.file(file.url)], forNote: futureNote).first)
+            }
+            stored[key] = byFile[file.identity] ?? nil
         }
         withExtendedLifetime(access) {}
         guard !stored.isEmpty else { return text }
