@@ -77,6 +77,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         }
         guard let button = item?.button, let appearance else { return }
         deskModel.mode = mode
+        deskModel.onNoteShown = { [weak self] in self?.takeKeyboard() }
         let popover = NSPopover()
         popover.behavior = .transient
         popover.delegate = self
@@ -89,9 +90,17 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         self.popover = popover
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         NSApp.activate(ignoringOtherApps: true)
+        // The popover window is not key by itself, so the editor would not get the keyboard.
+        takeKeyboard()
         // The previous target goes at once: the vault may take a moment to open, and Return must not write to the old one.
         deskModel.close()
         Task { await deskModel.load(from: await deskSession(), target: CaptureDesk.storedTarget()) }
+    }
+
+    /// Makes the window of the open desk the key window, so the editor in it (the first responder) can be typed into.
+    private func takeKeyboard() {
+        guard let window = popover?.contentViewController?.view.window else { return }
+        window.makeKeyAndOrderFront(nil)
     }
 
     /// The global shortcut opens the desk, or closes it when it is already open.

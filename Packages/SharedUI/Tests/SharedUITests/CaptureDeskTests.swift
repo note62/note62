@@ -9,6 +9,19 @@ import VaultKit
         try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8)
     }
 
+    // MARK: End of text
+
+    @Test func endOfTextIsWhereTypingContinues() {
+        #expect(CaptureDesk.endOfText("") == (0, 0))
+        #expect(CaptureDesk.endOfText("one") == (0, 3))
+        #expect(CaptureDesk.endOfText("one\ntwo") == (1, 3))
+        // After a final line break the cursor is on the empty line below.
+        #expect(CaptureDesk.endOfText("one\n") == (1, 0))
+        #expect(CaptureDesk.endOfText("a\n\n") == (2, 0))
+        // Columns count UTF-16 units, as the editor does.
+        #expect(CaptureDesk.endOfText("😀") == (0, 2))
+    }
+
     // MARK: Stats
 
     @Test func statsOfEmptyAndSimpleTexts() {
