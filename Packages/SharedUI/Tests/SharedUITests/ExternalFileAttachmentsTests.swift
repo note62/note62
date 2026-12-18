@@ -119,6 +119,14 @@ import VaultKit
         #expect((text as NSString).substring(with: found[0].range) == "AT&amp;T.png")
     }
 
+    @Test func aLabelThatSpansLinesStillGivesTheDestination() throws {
+        let folder = try TempFolder()
+        try folder.write("pic.png", "x")
+        #expect(names(references("![multi\nline](pic.png)\n", in: folder)) == ["pic.png"])
+        // A stray `](` in another paragraph has no label.
+        #expect(references("text\n\nx](pic.png)\n", in: folder).isEmpty)
+    }
+
     @Test func aLinkedImageHasTwoDestinations() throws {
         let folder = try TempFolder()
         try folder.write("cover.png", "x")

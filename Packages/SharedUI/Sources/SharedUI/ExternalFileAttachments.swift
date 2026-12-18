@@ -82,10 +82,10 @@ enum ExternalFileAttachments {
 
         let nsText = masked as NSString
         for match in markdownLink.matches(in: masked, range: whole) {
-            // The destination of a link or an image: a bracket opens the label before it on the line (a linked image
+            // The destination of a link or an image: a bracket opens the label before it in the paragraph (a label may span lines; a linked image
             // `[![a](a.png)](b.pdf)` has two destinations, so the opening bracket is not part of the match).
             let before = NSRange(location: 0, length: match.range.location)
-            let newline = nsText.range(of: "\n", options: .backwards, range: before)
+            let newline = nsText.range(of: #"\n[ \t]*\n"#, options: [.backwards, .regularExpression], range: before)
             let lineStart = newline.location == NSNotFound ? 0 : newline.upperBound
             let label = NSRange(location: lineStart, length: match.range.location - lineStart)
             guard nsText.range(of: "[", range: label).location != NSNotFound else { continue }
