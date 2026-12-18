@@ -69,6 +69,11 @@ import VaultKit
         #expect(references.map(\.suffix) == ["#page=3"])
     }
 
+    @Test func aFragmentWithMoreParametersIsKeptWhole() {
+        let references = ExternalAttachments.references(in: "[doc](doc.pdf#page=3&zoom=150)")
+        #expect(references.map(\.suffix) == ["#page=3&zoom=150"])
+    }
+
     @Test func anOpenerInCodeAndALinkInsideATitleAreNoLinks() {
         #expect(paths("`[` x\ntext](pic.png)").isEmpty)
         #expect(paths("[label](foo.png\n \"title [example](bar.png)\")") == ["foo.png"])

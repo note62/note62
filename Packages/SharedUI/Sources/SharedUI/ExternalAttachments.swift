@@ -79,7 +79,10 @@ enum ExternalAttachments {
                 seen.insert(key)
             }
             let written = document.substring(candidate.range)
-            let suffix = candidate.suffix ?? fragment(of: written)
+            // The fragment as written keeps everything (`#page=3&zoom=150`); the model's reading is for a delimiter that is
+            // itself a character reference (`&#35;page=3`).
+            let raw = fragment(of: written)
+            let suffix = raw.isEmpty ? candidate.suffix ?? "" : raw
             result.append(Reference(range: candidate.range, path: path, suffix: suffix, isWiki: candidate.isWiki))
         }
         return result
