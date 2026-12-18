@@ -175,6 +175,10 @@ private func column(_ action: TableColumnAction, _ marked: String, kind: LineKin
         #expect(column(.moveRight, "|x‸| y\\ |\n|-|-|") == "|y\\ | ‸x |\n|-|-|")
     }
 
+    @Test func aBackslashAtTheEndOfARowGetsATrailingPipe() {
+        #expect(column(.moveRight, "a\\‸ | b\n--- | ---") == "b | ‸a\\ |\n--- | ---")
+    }
+
     @Test func aTableWithoutOuterPipes() {
         #expect(column(.moveRight, "a‸ | b\n- | :-:\n1 | 2") == "b | ‸a\n:-: | -\n2 | 1")
     }

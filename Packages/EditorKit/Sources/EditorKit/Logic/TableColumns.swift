@@ -159,7 +159,9 @@ enum TableColumns {
         // An empty cell at an edge of a row without the outer pipe there would be lost: the row gets the pipe.
         let firstNeedsPipe = right.text.isEmpty || startsBlock(right.text)
         if low == 0, !hasPipe(before: left, in: row, text: text), firstNeedsPipe { replacement = "|" + replacement }
-        if low + 2 == row.cells.count, right.rawEnd == row.end, left.text.isEmpty { replacement += "|" }
+        if low + 2 == row.cells.count, right.rawEnd == row.end, left.text.isEmpty || left.text.hasSuffix("\\") {
+            replacement += "|"
+        }
         return Change(range: range, replacement: replacement)
     }
 
