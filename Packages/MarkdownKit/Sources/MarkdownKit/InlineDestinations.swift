@@ -12,6 +12,16 @@ public struct InlineDestination: Sendable, Hashable {
     public var range: Range<Int>
     /// The destination of an image (`![label](`): the `[` that the label closes follows a `!`.
     public var isImage = false
+    /// The link is a real one that spans lines: an unescaped `[` that this `]` closes stands in the paragraph, and a line
+    /// break lies between that `[` and the end of the link (its `)`, or the end of the definition). A link on one
+    /// line is left to the model, which has it when it is one; the superset of this list (see
+    /// `inlineDestinations`) is not: `[a] b](c.png)` is listed and is no link.
+    public var spansLines = false
+    /// UTF-16 offset of the `[` that the `]` before the destination closes, nil when none was found (see `spansLines`).
+    public var labelStart: Int?
+    /// UTF-16 offset where the link ends: its `)`, or the end of a definition (the title is between the destination
+    /// and this).
+    public var linkEnd = 0
 }
 
 extension MarkdownDocument {
@@ -34,6 +44,11 @@ extension MarkdownDocument {
             $0.lowerBound < $1.lowerBound
         }
         let scan = MultilineScan(units)
+        // Line breaks before each unit, so that "is there a break between two positions" is a subtraction.
+        var breaks = [Int32](repeating: 0, count: units.count + 1)
+        for (position, unit) in units.enumerated() {
+            breaks[position + 1] = breaks[position] + (unit == 10 || unit == 13 ? 1 : 0)
+        }
         var result: [InlineDestination] = []
         var next = 0
         var labelOpen = false
@@ -59,7 +74,7 @@ extension MarkdownDocument {
             let isImage = units[i + 1] == 0x28 && closed.map { $0 > 0 && units[$0 - 1] == 0x21 } == true
             while next < hidden.count, hidden[next].upperBound <= i { next += 1 }
             if next < hidden.count, hidden[next].lowerBound <= i { continue }
-            let found: (target: String, range: Range<Int>)?
+            let found: MultilineScan.Found?
             if units[i + 1] == 0x28 {
                 found = scan.destination(openingAt: i + 2)
             } else {
@@ -69,7 +84,13 @@ extension MarkdownDocument {
                     ? nil : scan.definitionDestination(openingAt: i + 2)
             }
             if let found {
-                result.append(InlineDestination(target: found.target, range: found.range, isImage: isImage))
+                var destination = InlineDestination(target: found.target, range: found.range, isImage: isImage)
+                destination.linkEnd = found.end
+                if let opener = closed {
+                    destination.labelStart = opener
+                    destination.spansLines = breaks[min(found.end, units.count)] > breaks[opener]
+                }
+                result.append(destination)
             }
         }
         return result
@@ -80,6 +101,13 @@ extension MarkdownDocument {
 /// answered from tables built once in linear time, so a text full of `](` that never close is not scanned again
 /// for each of them.
 struct MultilineScan {
+    /// A destination, and where its link or definition ends.
+    struct Found {
+        var target: String
+        var range: Range<Int>
+        var end: Int
+    }
+
     private let units: [UInt16]
     private let scalars: Scalars
     private let index: LinkScanIndex
@@ -168,23 +196,25 @@ struct MultilineScan {
 
     /// The destination of the inline link whose `(` ends just before `start`: white space, destination, white space,
     /// an optional title, white space, `)`; each white space may hold a line break (not a blank line).
-    func destination(openingAt start: Int) -> (target: String, range: Range<Int>)? {
+    func destination(openingAt start: Int) -> Found? {
         guard let found = destinationRange(from: start),
             let following = skipWhite(found.end), following < units.count
         else { return nil }
+        var close = following
         if units[following] != 0x29 {
             // A title needs white space before it.
             guard following > found.end, let end = titleEnd(from: following),
                 let beyond = skipWhite(end), beyond < units.count, units[beyond] == 0x29
             else { return nil }
+            close = beyond
         }
-        return target(of: found.range).map { ($0, found.range) }
+        return target(of: found.range).map { Found(target: $0, range: found.range, end: close) }
     }
 
     /// The destination of the link reference definition whose `:` ends just before `start`: the destination (on the
     /// same line or the next), then the end of the line, or a title that is closed and followed by nothing else.
     /// A title that is not valid makes the whole line no definition, as in CommonMark.
-    func definitionDestination(openingAt start: Int) -> (target: String, range: Range<Int>)? {
+    func definitionDestination(openingAt start: Int) -> Found? {
         guard let found = destinationRange(from: start) else { return nil }
         var p = found.end
         while p < units.count, Self.isSpace(units[p]) { p += 1 }
@@ -194,7 +224,7 @@ struct MultilineScan {
             while p < units.count, Self.isSpace(units[p]) { p += 1 }
             guard p >= units.count || Self.isBreak(units[p]) else { return nil }
         }
-        return target(of: found.range).map { ($0, found.range) }
+        return target(of: found.range).map { Found(target: $0, range: found.range, end: p) }
     }
 
     /// The position after the title that starts at `start` (`"..."`, `'...'`, `(...)`), nil when it is not closed

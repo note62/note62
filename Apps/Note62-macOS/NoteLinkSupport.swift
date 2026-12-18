@@ -8,6 +8,17 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NoteLinkOpener.shared.didHandle = { NSApp.activate(ignoringOtherApps: true) }
+        NoteLinkOpener.shared.folderAccessRequest = { folder in
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.allowsMultipleSelection = false
+            panel.directoryURL = folder
+            panel.message = String(
+                localized: "Allow Note62 to read the folder of the note, so the files it links to are copied with it.")
+            panel.prompt = String(localized: "Allow")
+            return panel.runModal() == .OK ? panel.url : nil
+        }
     }
 
     /// With the icon in the menu bar on, the app keeps running without windows (the icon stays); with it off, it quits.
