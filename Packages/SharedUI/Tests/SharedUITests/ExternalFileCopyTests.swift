@@ -18,16 +18,12 @@ import VaultKit
         try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8)
     }
 
-    @Test func copyToAFolderTakesTheFilesAlongAndRewritesTheLinks() async throws {
+    @Test func copyToAFolderWritesTheFileAsItIsAndLeavesTheLinks() async throws {
         let vault = try TempFolder()
         try vault.write("Projects/a.md", "# A\n")
         let outside = try TempFolder()
-        try outside.write(
-            "Trip.md",
-            "![p](img/pic.png)\n[doc](doc.pdf)\n![[shot.jpg]]\n![gone](missing.png)\n![w](https://x.cz/a.png)\n")
+        try outside.write("Trip.md", "![p](img/pic.png)\n[doc](doc.pdf)\n![[shot.jpg]]\n")
         try outside.write("img/pic.png", "PNG")
-        try outside.write("doc.pdf", "PDF")
-        try outside.write("attachments/shot.jpg", "JPG")
         let model = makeModel()
         await model.open(folder: vault.url)
         let session = try #require(model.session)
@@ -37,44 +33,15 @@ import VaultKit
 
         let path = try await session.copyExternalFile(card, intoFolder: "Projects").get()
         #expect(path == "Projects/Trip.md")
-        let copy = try text(vault, path)
-        let lines = copy.split(separator: "\n").map(String.init)
-        #expect(lines[0].hasPrefix("![p](attachments/pic-") && lines[0].hasSuffix(".png)"))
-        #expect(lines[1].hasPrefix("[doc](attachments/doc-") && lines[1].hasSuffix(".pdf)"))
-        #expect(lines[2].hasPrefix("![[shot-") && lines[2].hasSuffix(".jpg]]"))
-        #expect(lines[3] == "![gone](missing.png)")
-        #expect(lines[4] == "![w](https://x.cz/a.png)")
-        let stored = try FileManager.default.contentsOfDirectory(
-            atPath: vault.url.appendingPathComponent("Projects/attachments").path)
-        #expect(stored.count == 3)
-        // The originals stay as they are.
+        // The links stay as they were: the files they name are not copied (#787).
+        #expect(try text(vault, path) == original)
+        #expect(!FileManager.default.fileExists(atPath: vault.url.appendingPathComponent("Projects/attachments").path))
         #expect(try text(outside, "Trip.md") == original)
-        #expect(try text(outside, "img/pic.png") == "PNG")
         #expect(session.externalFile == nil)
         #expect(await eventually { session.openNote?.path == path })
     }
 
-    @Test func copyToInboxTakesTheFilesAlongToo() async throws {
-        let vault = try TempFolder()
-        try vault.write("a.md", "# A\n")
-        let outside = try TempFolder()
-        try outside.write("Trip.md", "![p](pic.png)\n")
-        try outside.write("pic.png", "PNG")
-        let model = makeModel()
-        await model.open(folder: vault.url)
-        let session = try #require(model.session)
-        await session.showExternalFile(outside.url.appendingPathComponent("Trip.md"))
-
-        let path = try await session.copyExternalFileToInbox().get()
-        let copy = try text(vault, path)
-        #expect(copy.hasPrefix("![p](attachments/pic-"))
-        let folder = VaultPath.parent(of: path)
-        let stored = try FileManager.default.contentsOfDirectory(
-            atPath: vault.url.appendingPathComponent(VaultPath.join(folder, "attachments")).path)
-        #expect(stored.count == 1)
-    }
-
-    @Test func aDiagramAndACSVAreCopiedWithoutAttachments() async throws {
+    @Test func aCSVIsCopiedByteForByteIntoAFolder() async throws {
         let vault = try TempFolder()
         try vault.write("a.md", "# A\n")
         let outside = try TempFolder()
@@ -115,7 +82,7 @@ import VaultKit
         let failure = await opener.copyExternalFile(card, from: source, toVault: target.vault.id, folder: "Work")
         #expect(failure == nil)
         #expect(source.externalFile == nil)
-        #expect(try text(second, "Work/Note.md").hasPrefix("![p](attachments/pic-"))
+        #expect(try text(second, "Work/Note.md") == "![p](pic.png)\n")
         #expect(!FileManager.default.fileExists(atPath: first.url.appendingPathComponent("Note.md").path))
         #expect(await eventually { target.openNote?.path == "Work/Note.md" })
     }

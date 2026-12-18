@@ -29625,22 +29625,6 @@
         }
       }
     },
-    "Allow Note62 to read the folder of the note, so the files it refers to are copied with it.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Povolte Note62 číst složku poznámky, aby se soubory, na které odkazuje, zkopírovaly s ní."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Allow Note62 to read the folder of the note, so the files it refers to are copied with it."
-          }
-        }
-      }
-    },
     "Copy to…": {
       "localizations": {
         "cs": {

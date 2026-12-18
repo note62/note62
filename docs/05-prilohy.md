@@ -33,18 +33,6 @@
 - Otevření přílohy z odkazu v poznámce: na Macu obrázek a PDF v okně, ostatní v systému; na iOS systémový Quick Look (`.quickLookPreview`), tedy i přehrání `.m4a`. Co se otevře, rozhoduje `VaultSession.attachmentOpening(for:)` ve `SharedUI`: chybějící soubor a cesta, která není příloha, hlásí „příloha už ve vaultu není“, zamčený soubor (`.md.n62lock`) se systému nepředává a aplikace to řekne.
 - Volba „Odstranit EXIF polohu“ ve výchozím stavu zapnutá (fotky ve vaultu se synchronizují a sdílí).
 
-## Kopie poznámky z vnějšku vaultu
-
-Kopie poznámky ze souboru mimo vault (Finder, [09](09-gui.md#soubory-z-finderu-mac-781): Zkopírovat do Inboxu i do…) vezme s sebou místní soubory, na které poznámka odkazuje: obrázky `![](…)`, odkazy `[](…)` na soubory a vložení `![[…]]`.
-
-- Bere jen soubory ve **složce poznámky nebo pod ní** (cesta po rozložení symbolických odkazů, `..` nad složku, absolutní cesta a odkaz, který vede ven, se nebere). Odkaz na web, na jinou poznámku (`.md`), na místo v poznámce a na neexistující soubor zůstane beze změny, stejně jako odkazy v blocích kódu a v kódu v textu.
-- Sandbox dává aplikaci přístup jen k souboru, který otevřel Finder, ne k jeho složce: má-li poznámka odkazy na soubory a složka není čitelná, aplikace při kopii požádá o povolení složky (systémový dialog). Bez povolení se poznámka zkopíruje bez příloh a odkazy zůstanou.
-- Odkazy se čtou i s vnořenými závorkami (`chart(1).png`) a escapy (`\(`); odkazy v blocích kódu a v kódu v textu (běh zpětných apostrofů se zavírá stejně dlouhým) se nemění.
-- `![[název]]` se hledá vedle poznámky, pak v její složce `attachments/`.
-- Každý soubor se uloží jako při vkládání (viz Vkládání): do `attachments/` vedle kopie, pod názvem `<základ>-YYYY-MM-DD-HHMM.<přípona>` unikátním ve vaultu; v zamčené složce zašifrovaně. Soubor, který se uložit nepodaří (nad limit 256 MB, nečitelný), zůstane odkazovaný jako byl a aplikace to ohlásí jako chybu přílohy.
-- Odkaz v kopii se přepíše na uložený soubor: u Markdown odkazu relativní cesta k poznámce (`attachments/…`, `#fragment` zůstane), u `![[…]]` nový název (`|velikost` zůstane). Jeden soubor se uloží jednou, i když na něj poznámka odkazuje víckrát; nejvýš 100 souborů na kopii, další odkazy zůstanou.
-- Soubory diagramů a CSV nemají přílohy a kopírují se bajtově beze změny.
-
 ## Kresby (Apple Pencil)
 
 - Na iPadu (a iPhonu prstem) příkaz „Nová kresba“ otevře plátno PencilKit (`PKCanvasView`, paleta nástrojů). Uložená kresba se vloží jako `![[Kresba-YYYY-MM-DD-HHMM.sketch.png]]`.
