@@ -26,6 +26,30 @@ import VaultKit
         #expect(root.filePaths == ["a.md", "image.png", "Sub/b.md", "Sub/data.json"])
     }
 
+    @Test func attachmentsFolderGetsATitleOfItsOwn() throws {
+        let folder = try TempFolder()
+        try folder.write("attachments/a.png")
+        try folder.write("Sub/attachments/b.png")
+        try folder.write("Other/Attachments/c.png")
+        try folder.write("Other/attachments-old/d.png")
+        try folder.write("Docs/attachments")
+        let root = try tree(folder)
+        let title = String(localized: "Attachments")
+        for path in ["attachments", "Sub/attachments"] {
+            let item = try #require(root.item(at: path))
+            #expect(item.isAttachmentsFolder)
+            #expect(item.treeTitle == title)
+            #expect(item.name == "attachments")
+            #expect(item.displayName == "attachments")
+        }
+        for path in ["Other/Attachments", "Other/attachments-old", "Sub", "Docs/attachments"] {
+            let item = try #require(root.item(at: path))
+            #expect(!item.isAttachmentsFolder, "\(path)")
+            #expect(item.treeTitle == item.displayName, "\(path)")
+        }
+        #expect(!root.isAttachmentsFolder)
+    }
+
     @Test func dotFoldersStayInTheTreeForLinksButAreMarkedHidden() throws {
         let folder = try TempFolder()
         try folder.write("a.md")
