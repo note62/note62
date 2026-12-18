@@ -31,7 +31,8 @@ enum ExternalFileAttachments {
     private static let wikiEmbed = try? NSRegularExpression(pattern: #"!\[\[([^\]\|\n#]+)"#)
     private static let scheme = try? NSRegularExpression(pattern: #"^[A-Za-z][A-Za-z0-9+.\-]*:"#)
     private static let fence = try? NSRegularExpression(
-        pattern: #"^[ ]{0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n[ ]{0,3}\1[`~]*[ \t]*(?=\n|$)|\z)"#,
+        pattern:
+            #"^(?:[ ]{0,3}>[ ]?)*[ ]{0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n(?:[ ]{0,3}>[ ]?)*[ ]{0,3}\1[`~]*[ \t]*(?=\n|$)|\z)"#,
         options: [.anchorsMatchLines])
     /// A run of backticks closed by a run of the same length (not by a longer or a shorter one), within a paragraph.
     private static let codeSpan = try? NSRegularExpression(
@@ -57,7 +58,17 @@ enum ExternalFileAttachments {
             guard found.count < maximumReferences else { return }
             var trimmed = raw
             // `a.png#x` and `a.png?x`: the file is the part before.
-            let cut = trimmed.firstIndex { $0 == "#" || $0 == "?" } ?? trimmed.endIndex
+            // `&#38;` is a character reference, not a fragment.
+            var previous: Character = " "
+            var cut = trimmed.endIndex
+            for index in trimmed.indices {
+                let character = trimmed[index]
+                if character == "?" || (character == "#" && previous != "&") {
+                    cut = index
+                    break
+                }
+                previous = character
+            }
             trimmed = String(trimmed[..<cut])
             let length = (trimmed as NSString).length
             guard length > 0 else { return }
@@ -148,6 +159,36 @@ enum ExternalFileAttachments {
         return lines.joined(separator: "\n")
     }
 
+    private static let characterReference = try? NSRegularExpression(
+        pattern: #"&(?:#[xX]([0-9A-Fa-f]{1,6})|#([0-9]{1,7})|(amp|lt|gt|quot|apos));"#)
+
+    /// `&amp;` `&lt;` `&gt;` `&quot;` `&apos;` and the numeric references (`&#38;`, `&#x26;`) of a Markdown destination.
+    private static func decodingCharacterReferences(_ text: String) -> String {
+        guard text.contains("&"), let characterReference else { return text }
+        let source = text as NSString
+        var result = text as NSString
+        let matches = characterReference.matches(in: text, range: NSRange(location: 0, length: source.length))
+        for match in matches.reversed() {
+            let replacement: String
+            if match.range(at: 1).location != NSNotFound {
+                replacement =
+                    UInt32(source.substring(with: match.range(at: 1)), radix: 16).flatMap(Unicode.Scalar.init).map {
+                        String($0)
+                    } ?? ""
+            } else if match.range(at: 2).location != NSNotFound {
+                replacement =
+                    UInt32(source.substring(with: match.range(at: 2))).flatMap(Unicode.Scalar.init).map { String($0) }
+                    ?? ""
+            } else {
+                let names = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'"]
+                replacement = names[source.substring(with: match.range(at: 3))] ?? ""
+            }
+            guard !replacement.isEmpty else { continue }
+            result = result.replacingCharacters(in: match.range, with: replacement) as NSString
+        }
+        return result as String
+    }
+
     /// The file `reference` names below `folder`, or `nil`.
     private static func resolve(
         _ reference: String, folder: URL, own: URL, decode: Bool, fallbackFolder: Bool
@@ -157,6 +198,7 @@ enum ExternalFileAttachments {
             // `\(` and `\)` are escaped parentheses of the destination, `%20` a space.
             text = text.replacingOccurrences(
                 of: #"\\([!-/:-@\[-`{-~])"#, with: "$1", options: .regularExpression)
+            text = decodingCharacterReferences(text)
             text = text.removingPercentEncoding ?? text
         }
         guard !text.hasPrefix("/"), !text.contains("\\") else { return nil }

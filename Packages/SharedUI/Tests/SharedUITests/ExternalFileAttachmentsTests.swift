@@ -103,6 +103,22 @@ import VaultKit
         #expect(names(references("text\n    ![b](b.png)\n", in: folder)) == ["b.png"])
     }
 
+    @Test func ignoresFencedCodeInABlockquote() throws {
+        let folder = try TempFolder()
+        try folder.write("a.png", "x")
+        #expect(references("> ~~~\n> ![](a.png)\n> ~~~\n", in: folder).isEmpty)
+        #expect(names(references("> ~~~\n> x\n> ~~~\n> ![](a.png)\n", in: folder)) == ["a.png"])
+    }
+
+    @Test func decodesCharacterReferencesInTheDestination() throws {
+        let folder = try TempFolder()
+        try folder.write("AT&T.png", "x")
+        let text = "![logo](AT&amp;T.png) ![n](AT&#38;T.png) ![h](AT&#x26;T.png)"
+        let found = references(text, in: folder)
+        #expect(names(found) == ["AT&T.png", "AT&T.png", "AT&T.png"])
+        #expect((text as NSString).substring(with: found[0].range) == "AT&amp;T.png")
+    }
+
     @Test func aLinkedImageHasTwoDestinations() throws {
         let folder = try TempFolder()
         try folder.write("cover.png", "x")
