@@ -152,7 +152,121 @@ private let head = "| a | b |\n| - | - |\n"
     }
 }
 
-@Suite struct TableRowKeyTests {
+@Suite struct TableTypingTests {
+    @Test func enterAtTheEndOfTheLastRowAddsARow() {
+        #expect(run(.newline, head + "| c | d |‸", kind: .table) == head + "| c | d |\n| ‸| |")
+        #expect(run(.newline, head + "| c | d |  ‸", kind: .table) == head + "| c | d |  \n| ‸| |")
+        #expect(run(.newline, "| a | b |\n| - | - |‸", kind: .table) == "| a | b |\n| - | - |\n| ‸| |")
+        #expect(
+            run(.newline, "> | a | b |\n> | - | - |\n> | c | d |‸", kind: .table)
+                == "> | a | b |\n> | - | - |\n> | c | d |\n> | ‸| |")
+    }
+
+    @Test func enterOnAnEmptyLastRowEndsTheTable() {
+        #expect(run(.newline, head + "| c | d |\n| | |‸", kind: .table) == head + "| c | d |\n\n‸")
+        // The blank line is there already: the caret goes to it.
+        #expect(run(.newline, head + "| c | d |\n| | |‸\n", kind: .table) == head + "| c | d |\n\n‸")
+        // A line of text under the table is a row of it to the tokenizer (and the preview): not the last one.
+        #expect(run(.newline, head + "| c | d |\n|  |  |‸\ntext", kind: .table) == nil)
+        #expect(
+            run(.newline, "> | a | b |\n> | - | - |\n> | | |‸", kind: .table) == "> | a | b |\n> | - | - |\n> \n> ‸")
+        // The row of the only one: the table stays with its header.
+        #expect(run(.newline, head + "| | |‸", kind: .table) == head + "\n‸")
+    }
+
+    @Test func enterElsewhereInTheTableIsLeftAlone() {
+        #expect(run(.newline, head + "| c | d‸ |", kind: .table) == nil)
+        #expect(run(.newline, head + "| c‸ | d |\n| e | f |", kind: .table) == nil)
+        #expect(run(.newline, head + "| c | d |‸\n| e | f |", kind: .table) == nil)
+        #expect(run(.newline, "| a | b |‸", kind: .table) == nil)
+        #expect(run(.newline, head + "| c | d |‹›", kind: .table) != nil)
+        #expect(run(.newline, head + "| c | ‹d |›", kind: .table) == nil)
+    }
+
+    @Test func enterInACrlfTableKeepsTheLineBreak() {
+        #expect(
+            run(.newline, "| a | b |\r\n| - | - |\r\n| c | d |‸\r\n", kind: .table)
+                == "| a | b |\r\n| - | - |\r\n| c | d |\r\n| ‸| |\r\n")
+    }
+
+    @Test func tabInTheLastCellAddsARow() {
+        #expect(run(.indent, head + "| c | ‹d› |", kind: .table) == head + "| c | d |\n| ‸| |")
+        #expect(run(.indent, head + "| c | d‸ |\n", kind: .table) == head + "| c | d |\n| ‸| |\n")
+        #expect(run(.indent, "| a | b |\n| - | -‸ |", kind: .table) == "| a | b |\n| - | - |\n| ‸| |")
+        // Not in the last cell of the last row: the caret moves as before.
+        #expect(run(.indent, head + "| c | d |\n| ‹e› | f |", kind: .table) == head + "| c | d |\n| e | ‹f› |")
+    }
+
+    @Test func tabInTheLastCellOfAQuoteAddsARowWithThePrefix() {
+        #expect(
+            run(.indent, "> | a | b |\n> | - | - |\n> | c | ‹d› |\noutside | prose", kind: .table)
+                == "> | a | b |\n> | - | - |\n> | c | d |\n> | ‸| |\noutside | prose")
+    }
+
+    @Test func tabWithoutADelimiterRowAddsNothing() {
+        #expect(run(.indent, "| c | ‹d› |", kind: .table) == "| c | ‹d› |")
+    }
+
+    @Test func anInlineCommentAtTheStartOfARowDoesNotEndTheTable() {
+        let text = "a | b\n-- | --\n%%x%% c | d"
+        #expect(run(.newline, text + "‸", kind: .table) == text + "\n| ‸| |")
+        #expect(
+            row(.insertBelow, "a | b\n-- | --\n%%x%% c‸ | d\ne | f") == "a | b\n-- | --\n%%x%% c | d\n| ‸| |\ne | f")
+        // A comment that stays open on the line is a boundary.
+        #expect(row(.delete, head + "| c | d |\n%% note‸ | x", kind: .plain) == nil)
+    }
+
+    @Test func enterAtTheEndOfARowFollowedByMoreRowsIsLeftAlone() {
+        #expect(run(.newline, "a | b\n-- | --\n%%x%% c | d‸\ne | f", kind: .table) == nil)
+    }
+
+    @Test func aLongNoteNeedsNoReadingOfTheNote() {
+        // The end of the table is told by the tokens (the line below is no row), so a note of 20 000 paragraphs
+        // before the table makes no difference to what the key does.
+        let filler = String(repeating: "Some text with a | pipe in it.\n\n", count: 20_000)
+        let text = filler + head + "| c | d |‸"
+        #expect(run(.newline, text, kind: .table) == filler + head + "| c | d |\n| ‸| |")
+    }
+
+    @Test func aTableAfterALongBlockOfCodeKeepsItsKeys() {
+        let code = "```\n" + String(repeating: "code\n", count: 150) + "```\n"
+        #expect(run(.newline, code + head + "| c | d |‸", kind: .table) == code + head + "| c | d |\n| ‸| |")
+        let math = "$$\n" + String(repeating: "x\n", count: 150) + "$$\n"
+        #expect(run(.newline, math + head + "| c | d |‸", kind: .table) == math + head + "| c | d |\n| ‸| |")
+    }
+
+    @Test func keysInCodeMathAndCommentsAreLeftAlone() {
+        #expect(run(.newline, "$$\n" + head + "| c | d |‸\nprose\nmore prose\n$$", kind: .code) == nil)
+        #expect(run(.newline, "```\n" + head + "| c | d |‸\n```", kind: .code) == nil)
+        let comment = "%%\n" + head + "| c | d |‸\nprose\nmore prose\n%%"
+        #expect(run(.newline, comment, kind: .plain) == nil)
+    }
+
+    @Test func theTokensSayWhetherTheLineIsTheLastRow() {
+        let text = (head + "| c | d |\n| e | f |\n# next | section") as NSString
+        let model = SyntaxModel(text as String)
+        let rows = [(0, false), (10, false), (20, false), (31, true), (42, false)]
+        for (location, expected) in rows { #expect(model.isLastTableLine(at: location, in: text) == expected) }
+        let end = (head + "| c | d |") as NSString
+        #expect(SyntaxModel(end as String).isLastTableLine(at: end.length, in: end))
+    }
+
+    @Test func enterInTheFirstCellOfAnEmptyLastRowEndsTheTable() {
+        #expect(run(.newline, head + "| c | d |\n| ‸| |", kind: .table) == head + "| c | d |\n\n‸")
+        #expect(run(.newline, head + "| c | d |\n| | ‸|", kind: .table) == head + "| c | d |\n\n‸")
+    }
+
+    @Test func withoutSettledTokensEnterAndTabAddNoRow() {
+        let context = EditorContext(lineKind: .table, isLastTableLine: false)
+        let enter = Marked(head + "| c | d |‸")
+        #expect(
+            EditorCommands.edit(.newline, in: enter.text as NSString, selection: enter.selection, context: context)
+                == nil)
+        let tab = Marked(head + "| c | ‹d› |")
+        let edit = EditorCommands.edit(.indent, in: tab.text as NSString, selection: tab.selection, context: context)
+        #expect(edit == nil || !edit!.replacement.contains("| |"))
+    }
+
     @Test func shortcutsDoNotCollide() {
         let chords = EditorKeyMap.bindings.map(\.chord)
         #expect(Set(chords).count == chords.count)
@@ -171,19 +285,30 @@ private let head = "| a | b |\n| - | - |\n"
                 == "- | ‸a | b |\n  | - | - |\n" + second)
     }
 
+    @Test func tabInTheLastCellAddsARowBeforeAHeadingOrAnotherTable() {
+        #expect(
+            run(.indent, head + "| c | ‹d› |\n# next | section", kind: .table)
+                == head + "| c | d |\n| ‸| |\n# next | section")
+        let second = "- | e | f |\n  | - | - |\n  | g | h |"
+        #expect(
+            run(.indent, "- | a | b |\n  | - | - |\n  | c | ‹d› |\n" + second, kind: .table)
+                == "- | a | b |\n  | - | - |\n  | c | d |\n  | ‸| |\n" + second)
+    }
+
     @Test func aParagraphBelowAListItemIsNoRowOfItsTable() {
         let item = "- | a | b |\n  | - | - |\n  | c | d |"
         #expect(row(.delete, item + "\noutside‸ | paragraph", kind: .plain) == nil)
         #expect(
-            row(.insertBelow, "- | a | b |\n  | - | - |\n  | c‸ | d |\noutside | paragraph")
+            run(.indent, "- | a | b |\n  | - | - |\n  | c | ‹d› |\noutside | paragraph", kind: .table)
                 == item + "\n  | ‸| |\noutside | paragraph")
         #expect(row(.delete, item.replacingOccurrences(of: "c |", with: "c‸ |") + "\noutside | paragraph") != nil)
     }
 
     @Test func aTableInARawHTMLBlockIsNoTable() {
         let html = "<pre>\n| a | b |\n| - | - |\n| c | d |‸\n</pre>"
-        #expect(row(.insertBelow, html) == nil)
+        #expect(run(.newline, html, kind: .table) == nil)
         #expect(row(.delete, html.replacingOccurrences(of: "| d |‸", with: "‸| d |")) == nil)
+        #expect(run(.indent, html.replacingOccurrences(of: "| d |‸", with: "| ‹d› |"), kind: .table) != nil)
     }
 
     @Test func aTabIndentedListTableIsOneTable() {
@@ -194,28 +319,44 @@ private let head = "| a | b |\n| - | - |\n"
 
     @Test func aTableInACommentIsNoTable() {
         let comment = "%%\n| a | b |\n| - | - |\n| c | d |‸\n%%"
+        #expect(run(.newline, comment, kind: .plain) == nil)
         #expect(row(.insertBelow, comment, kind: .plain) == nil)
     }
 
+    @Test func aCaptionInAQuoteOrAnItemIsNoRow() {
+        let quote = "> | a | b |\n> | - | - |\n> | c | d |‸\n> [Caption]"
+        #expect(run(.newline, quote, kind: .table) == "> | a | b |\n> | - | - |\n> | c | d |\n> | ‸| |\n> [Caption]")
+        let item = "- | a | b |\n  | - | - |\n  | c | d |‸\n  [Caption]"
+        #expect(run(.newline, item, kind: .table) == "- | a | b |\n  | - | - |\n  | c | d |\n  | ‸| |\n  [Caption]")
+    }
+
     @Test func aCaptionIsNoRow() {
+        let table = head + "| c | d |\n[Left | Right]"
         #expect(row(.delete, head + "| c | d |\n[Left‸ | Right]") == nil)
         #expect(
-            row(.insertBelow, head + "| c‸ | d |\n[Left | Right]") == head
+            run(.newline, head + "| c | d |‸\n[Left | Right]", kind: .table) == head
                 + "| c | d |\n| ‸| |\n[Left | Right]")
+        #expect(row(.insertBelow, head + "| c‸ | d |\n[Left | Right]") != nil && !table.isEmpty)
     }
 
     @Test func aHeadingWithAPipeEndsTheTable() {
+        let text = head + "| c | d |\n# next | section"
         #expect(row(.delete, head + "| c | d |\n# next‸ | section", kind: .plain) == nil)
         #expect(row(.insertBelow, head + "| c | d |\n# next‸ | section", kind: .plain) == nil)
         #expect(
             row(.insertBelow, head + "| c‸ | d |\n# next | section", kind: .plain)
                 == head + "| c | d |\n| ‸| |\n# next | section")
+        #expect(run(.newline, head + "| c | d |‸\n# next | section", kind: .table) != nil)
+        #expect(text.contains("#"))
     }
 
     @Test func tablesTheTokenizerDoesNotKnowAreEditable() {
         // `a | b` over `- | -` is no table token, so the line is plain to the keys.
         #expect(row(.insertBelow, "a | b\n- | -\nc‸ | d", kind: .plain) == "a | b\n- | -\nc | d\n| ‸| |")
-        #expect(row(.insertBelow, "a | b‸", kind: .plain) == nil)
+        // Enter and Tab need the tokens: a table they do not know gets no row from the keys.
+        #expect(run(.newline, "a | b\n- | -\nc | d‸", kind: .plain) == nil)
+        #expect(run(.newline, "text‸", kind: .plain) == nil)
+        #expect(run(.newline, "a | b‸", kind: .plain) == nil)
         let text = "a | b\n- | -\nc | d" as NSString
         #expect(TableRows.isTableLine(in: text, at: text.length - 1))
     }

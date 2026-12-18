@@ -147,12 +147,19 @@ enum TableRows {
     private static func startsBlock(at start: Int, in text: NSString) -> Bool {
         let end = NSMaxRange(text.lineParts(at: start).content)
         let line = text.substring(with: NSRange(location: start, length: end - start))
-        if line.hasPrefix("```") || line.hasPrefix("~~~") || line.hasPrefix("$$") || line.hasPrefix("%%") {
+        if line.hasPrefix("```") || line.hasPrefix("~~~") || line.hasPrefix("$$") || opensCommentBlock(line) {
             return true
         }
         if TableAlign.isCaption(text, NSRange(location: start, length: end - start), at: start) { return true }
         let hashes = line.prefix { $0 == "#" }.count
         return (1...6).contains(hashes) && (line.count == hashes || line.dropFirst(hashes).first == " ")
+    }
+
+    /// A line that starts with `%%` and leaves a comment open (an odd number of `%%` in it). An inline comment in a
+    /// cell (`%%x%% c | d`) closes on the line and is no boundary of the table.
+    private static func opensCommentBlock(_ line: String) -> Bool {
+        guard line.hasPrefix("%%") else { return false }
+        return (line.components(separatedBy: "%%").count - 1) % 2 == 1
     }
 
     /// How many characters at the start of a line are quote markers, indentation and the spaces after them.
@@ -177,8 +184,12 @@ enum TableRows {
 
     /// Whether the line at `location` can be a line of a table: the tokenizer takes it for one, or it is one of the
     /// tables the tokenizer does not know and `TableAlign` finds (`a | b` over `- | -`, a pipe in a code span in the
-    /// header). Code, frontmatter and a line that only has a pipe in it are not.
+    /// header). Code, frontmatter, comments, raw HTML and a line that only has a pipe in it are not.
     static func isTableLine(in text: NSString, at location: Int) -> Bool {
+        isTableLine(inWholeNote: text, at: location)
+    }
+
+    private static func isTableLine(inWholeNote text: NSString, at location: Int) -> Bool {
         let parts = text.lineParts(at: location)
         let range = parts.content.location..<(parts.content.location + max(parts.content.length, 1))
         let lines = TableAlign.scanLines(text)

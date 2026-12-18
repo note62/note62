@@ -59,7 +59,10 @@ func run(
     clipboard: String? = nil
 ) -> String? {
     let input = Marked(marked)
-    let context = EditorContext(lineKind: kind, today: today, clipboardURL: clipboard)
+    let tableEnd =
+        kind == .table
+        && SyntaxModel(input.text).isLastTableLine(at: input.selection.location, in: input.text as NSString)
+    let context = EditorContext(lineKind: kind, today: today, clipboardURL: clipboard, isLastTableLine: tableEnd)
     guard
         let edit = EditorCommands.edit(
             command, in: input.text as NSString, selection: input.selection, context: context)

@@ -72,9 +72,16 @@ public struct EditorContext: Sendable, Equatable {
     public var today: String
     /// An URL on the pasteboard, for `⇧⌘K`.
     public var clipboardURL: String?
+    /// The line is a row of a table and the next line is none (from the tokens of the editor): Enter and Tab
+    /// there add a row. `false` also when the tokens are not settled yet.
+    public var isLastTableLine: Bool
 
-    public init(lineKind: LineKind = .plain, today: String = EditorContext.todayText(), clipboardURL: String? = nil) {
+    public init(
+        lineKind: LineKind = .plain, today: String = EditorContext.todayText(), clipboardURL: String? = nil,
+        isLastTableLine: Bool = false
+    ) {
         self.lineKind = lineKind
+        self.isLastTableLine = isLastTableLine
         self.today = today
         self.clipboardURL = clipboardURL
     }
