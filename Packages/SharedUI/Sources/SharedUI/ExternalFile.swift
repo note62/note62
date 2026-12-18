@@ -168,8 +168,16 @@ extension VaultSession {
         case .success(let text):
             // The user went elsewhere (or another file was opened) while the file was read: nothing is shown.
             guard request == externalFileRequest else { return nil }
-            // The task view would cover the card (it is drawn over the content of the column).
+            // Like a view, the card takes the place of the note: the note of the tab is closed (its changes written),
+            // so nothing that works on the open note (the preview, the palette, the inspector, the agent) can reach
+            // it while the card is shown; closing the card opens it again. The task view would cover the card.
+            noteTask?.cancel()
+            pendingReveal = nil
+            openAttachmentPath = nil
+            openView = nil
             taskView = nil
+            closeOpenNote()
+            note = .none
             externalFile = ExternalFileCard(url: url, text: text, vault: vault, scope: scope)
             return nil
         }

@@ -273,8 +273,13 @@ import VaultKit
 
         host.preview(host.controller, toggleTaskAtLine: 0)
         host.preview(host.controller, setTask: .done, of: .line(0))
-        #expect(session.openNote?.editor.text == "- [ ] one\n")
+        #expect(session.openNote == nil)
+        #expect(try String(contentsOf: folder.url.appendingPathComponent("a.md"), encoding: .utf8) == "- [ ] one\n")
         #expect(session.displayedNote?.path == "Loose.md")
+
+        // Closing the card opens the note of the tab again.
+        session.closeExternalFile()
+        #expect(await eventually { session.openNote?.path == "a.md" })
     }
 
     @Test func copyToInboxWritesTheCopyOpensItAndLeavesTheOriginal() async throws {
