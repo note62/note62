@@ -28,6 +28,8 @@ struct Note62App: App {
     var body: some Scene {
         WindowGroup(id: WindowID.main) {
             RootView()
+                // An open window takes the file or link from outside, so the system opens no new one (#801).
+                .handlesExternalEvents(preferring: [], allowing: ["*"])
                 .modifier(OpenSettingsHandoff())
                 .environment(appearance)
                 .environment(mcp)
