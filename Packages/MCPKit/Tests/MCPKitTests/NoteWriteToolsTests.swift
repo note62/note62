@@ -19,7 +19,7 @@ struct NoteWriteToolsTests {
                     "create_note", "append_to_note", "edit_note", "add_task", "update_task", "move_note",
                     "delete_note", "delete_file", "archive_note", "list_trash", "restore_from_trash", "empty_trash",
                     "write_note", "insert_into_note", "set_properties", "add_tag", "remove_tag", "rename_tag",
-                    "create_folder", "delete_folder",
+                    "create_folder", "delete_folder", "move_folder", "move_file", "write_attachment",
                 ])
         #expect(tools.allSatisfy { !$0.readOnly })
         #expect(readOnlyNoteTools(env.env.configuration).allSatisfy { $0.readOnly })

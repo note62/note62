@@ -21,6 +21,8 @@ import VaultKit
 /// | `add_tag` / `remove_tag` | puts a tag on a note or takes it off (`NoteTagTools.swift`) |
 /// | `rename_tag` | renames a tag in the whole vault and says how many notes changed |
 /// | `create_folder` / `delete_folder` | a new folder, or a whole folder to the trash (`NoteFolderTools.swift`) |
+/// | `move_folder` / `move_file` | moves or renames a folder or an attachment and fixes the links (`NoteMoveTools.swift`) |
+/// | `write_attachment` | saves a file sent as base64 into the `attachments` folder next to a note |
 ///
 /// Every call is checked against the same rules as the read tools (excluded folders, `.note62/`, locked notes) and
 /// the protected folders of docs/16, keeps the replaced or deleted content in the history, is written atomically and goes to
@@ -49,6 +51,9 @@ public func noteWriteTools(_ configuration: NoteWriteConfiguration, actor: Write
         renameTagTool(writer),
         createFolderTool(writer),
         deleteFolderTool(writer),
+        moveFolderTool(writer),
+        moveFileTool(writer),
+        writeAttachmentTool(writer),
     ]
 }
 
@@ -415,7 +420,7 @@ private func moveNoteTool(_ writer: NoteWriter) -> MCPTool {
 extension NoteWriter {
     /// The plan of a move: made from the index (brought up to date first), cut to what an agent may write to.
     private func movePlan(
-        from: String, to: String, updateLinks: Bool
+        from: String, to: String, updateLinks: Bool, isDirectory: Bool
     ) async throws -> (plan: LinkChangePlan, skipped: Bool) {
         try await requireEverythingSaved()
         let notes = configuration.notes
@@ -430,8 +435,8 @@ extension NoteWriter {
         }
         // Everything the plan touches must be a place an agent may write to.
         for move in plan.moves {
-            try policy.allowed(move.from)
-            try policy.allowed(move.to)
+            try policy.allowed(move.from, isDirectory: isDirectory && move.from == from)
+            try policy.allowed(move.to, isDirectory: isDirectory && move.to == to)
         }
         var skipped = false
         plan.edits = plan.edits.filter { edit in
@@ -447,16 +452,16 @@ extension NoteWriter {
     /// well. What the editors hold then decides which attachments may go (an include typed in a diagram keeps it in
     /// place), so the plan is made again from what is saved.
     private func settledMovePlan(
-        from: String, to: String, updateLinks: Bool
+        from: String, to: String, updateLinks: Bool, isDirectory: Bool
     ) async throws -> (plan: LinkChangePlan, skipped: Bool) {
-        var result = try await movePlan(from: from, to: to, updateLinks: updateLinks)
+        var result = try await movePlan(from: from, to: to, updateLinks: updateLinks, isDirectory: isDirectory)
         var settled: Set<String> = []
         for _ in 0..<2 {
             let attachments = result.plan.moves.map(\.from).filter { $0 != from && !settled.contains($0) }
             if attachments.isEmpty { break }
             await configuration.settle?(attachments)
             settled.formUnion(attachments)
-            result = try await movePlan(from: from, to: to, updateLinks: updateLinks)
+            result = try await movePlan(from: from, to: to, updateLinks: updateLinks, isDirectory: isDirectory)
         }
         return result
     }
@@ -466,23 +471,33 @@ extension NoteWriter {
     ) async throws -> WriteDone {
         try policy.existing(from)
         try policy.allowed(to)
+        return try await moveChecked(from: from, to: to, updateLinks: updateLinks, tool: tool, what: "a note")
+    }
+
+    /// The move of a note, a file or a folder whose paths the caller has checked (`what` is told in the summary).
+    /// `isDirectory` makes the policy treat both paths as folders (and `from` is saved by the caller).
+    func moveChecked(
+        from: String, to: String, updateLinks: Bool, tool: String, what: String, isDirectory: Bool = false,
+        verify: (@Sendable () throws -> Void)? = nil
+    ) async throws -> WriteDone {
         if from == to { throw ToolError("'from' and 'to' are the same.") }
-        await configuration.settle?([from])
+        if !isDirectory { await configuration.settle?([from]) }
         // Anything at the new path, under any spelling of its names, is in the way. The note itself is not (a change
         // of letter case only is a rename of the same file on a case-insensitive volume).
         if try policy.entries(like: to).contains(where: { $0 != from }) {
             throw ToolError("Something already exists at the new path.")
         }
-        let (plan, skipped) = try await settledMovePlan(from: from, to: to, updateLinks: updateLinks)
+        let (plan, skipped) = try await settledMovePlan(
+            from: from, to: to, updateLinks: updateLinks, isDirectory: isDirectory)
         let notes = configuration.notes
         let refactor = LinkRefactor(vault: notes.vault, index: notes.index)
         let links = plan.rewrittenLinkCount
         let moved = plan.moves.count - 1
-        var summary = "moved a note"
+        var summary = "moved \(what)"
         if links > 0 {
             summary += ", updated \(links) link\(links == 1 ? "" : "s") in \(plan.changedNoteCount) note(s)"
         }
-        if moved > 0 { summary += ", moved \(moved) attachment(s) with it" }
+        if moved > 0 && what == "a note" { summary += ", moved \(moved) attachment(s) with it" }
         var extra: [String: JSONValue] = [
             "updatedLinks": .int(links), "updatedNotes": .int(plan.changedNoteCount), "movedAttachments": .int(moved),
         ]
@@ -516,7 +531,18 @@ extension NoteWriter {
         let planned = plan
         let receipt: LinkChangeReceipt
         do {
-            receipt = try await configuration.serializer.exclusively { try refactor.apply(planned) }
+            let policy = policy
+            receipt = try await configuration.serializer.exclusively {
+                // Everything the plan touches is looked at again right before it happens: what came meanwhile (a
+                // locked note, a protected folder, e.g. by sync) must not be moved or rewritten.
+                for move in planned.moves {
+                    try policy.allowed(move.from, isDirectory: isDirectory && move.from == from)
+                    try policy.allowed(move.to, isDirectory: isDirectory && move.to == to)
+                }
+                for edit in planned.edits { try policy.allowed(edit.path) }
+                try verify?()
+                return try refactor.apply(planned)
+            }
         } catch let error as LinkRefactorError {
             throw Self.describe(error)
         } catch let error as VaultError {

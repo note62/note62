@@ -172,6 +172,9 @@ public struct NoteWriteConfiguration: Sendable {
     public var audit: any WriteAuditSink
     /// The largest text one call may send (`text`, `content`, `old_text`, `new_text`).
     public var maxInputBytes = 1_048_576
+    /// The largest file `write_attachment` takes. A call is at most 1 MiB with the base64 text, which is a third
+    /// bigger than the file.
+    public var maxAttachmentBytes = 700_000
     /// How many times an edit is tried again when somebody changes the note between reading and writing.
     public var maxAttempts = 4
     /// Where proposals go when the vault has no folder with the inbox role.

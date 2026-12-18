@@ -195,7 +195,7 @@ extension NoteWriter {
     }
 
     /// A plain file: not a folder, not a link (the vault does not follow links), nothing else.
-    private static func requireRegularFile(_ path: String, in vault: Vault) throws {
+    static func requireRegularFile(_ path: String, in vault: Vault) throws {
         let url: URL
         do {
             url = try vault.url(for: path)

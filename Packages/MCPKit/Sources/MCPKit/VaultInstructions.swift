@@ -49,6 +49,8 @@ public enum VaultInstructions {
                 + "restore_from_trash and empty_trash. For exact edits use get_outline (headings with line numbers) "
                 + "and insert_into_note, set_properties for frontmatter, and write_note to replace a whole note "
                 + "(it needs the version from read_note and refuses if the note changed meanwhile). "
+                + "Folders and files: create_folder, move_folder, delete_folder, move_file and write_attachment "
+                + "(a small file as base64). "
                 + "To get rid of a note, archive it (archive_note) rather than deleting it; empty_trash deletes "
                 + "for good and only when the owner asks. Every change keeps the "
                 + "earlier text in the version history, so prefer these tools to editing files on the disk."

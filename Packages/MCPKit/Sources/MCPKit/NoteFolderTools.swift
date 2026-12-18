@@ -59,6 +59,7 @@ func deleteFolderTool(_ writer: NoteWriter) -> MCPTool {
 struct FolderContents {
     var notes: [String] = []
     var files: [String] = []
+    var folders: [String] = []
     var count: Int { notes.count + files.count }
 }
 
@@ -67,7 +68,7 @@ extension NoteWriter {
     static let maxFolderItems = 5_000
 
     /// The folder as the file system spells it; it must be a plain folder (not a link, not a file).
-    private func existingFolder(_ requested: String) throws -> String {
+    func existingFolder(_ requested: String) throws -> String {
         guard !VaultPath.components(requested).isEmpty else {
             throw ToolError("The root of the vault is not a folder you can use.")
         }
@@ -117,6 +118,7 @@ extension NoteWriter {
                 }
                 if isDirectory {
                     pending.append(inner)
+                    contents.folders.append(inner)
                 } else if NoteAccess.isNote(name) && (type as? FileAttributeType) == .typeRegular {
                     contents.notes.append(inner)
                 } else {
