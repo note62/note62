@@ -252,13 +252,47 @@ struct MoveAndAttachmentToolsTests {
         #expect(!env.exists("Safe/attachments"))
     }
 
-    @Test func writeAttachmentInProposalsModeChangesNothing() async throws {
+    @Test func writeAttachmentIsRefusedInProposalsMode() async throws {
         let env = try await WriteEnv(proposals: true)
         let folder = env.root.appendingPathComponent("attachments").path
         let before = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
         let result = await env.call("write_attachment", ["name": "a.png", "data_base64": base64("x")])
-        #expect(!result.isError, "\(result.text)")
-        #expect(result.data?["outcome"]?.stringValue == "proposed")
+        #expect(result.isError && result.text.contains("proposes"), "\(result.text)")
         #expect(((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []) == before)
+        #expect(env.audit.entries.last?.outcome == .refused)
+    }
+
+    private struct BeforeWork: WriteSerializer {
+        let act: @Sendable () -> Void
+        func exclusively<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+            act()
+            return try work()
+        }
+    }
+
+    @Test func writeAttachmentChecksTheNoteAgainWhenItWrites() async throws {
+        let root = Locked<URL?>(nil)
+        let env = try await WriteEnv(
+            serializer: BeforeWork {
+                // The note is locked while the call waits for its turn.
+                guard let url = root.value else { return }
+                try? FileManager.default.removeItem(at: url.appendingPathComponent("Projects/Plan.md"))
+                try? Self.lockPayload.write(to: url.appendingPathComponent("Projects/Plan.md.n62lock"))
+            })
+        try env.env.write("Projects/Plan.md", "Plan\n")
+        root.value = env.root
+        let result = await env.call(
+            "write_attachment", ["name": "a.png", "data_base64": base64("x"), "note": "Projects/Plan.md"])
+        #expect(result.isError, "\(result.text)")
+        #expect(!env.exists("Projects/attachments"))
+    }
+
+    @Test func moveFolderChecksTheNewPathOfEverythingInIt() async throws {
+        let env = try await WriteEnv(ignore: IgnoreRules(patterns: ["New/Sub/"]))
+        try env.env.write("Old/Sub/Note.md", "x\n")
+        try env.env.write("Old/Fine.md", "y\n")
+        let result = await env.call("move_folder", ["from": "Old", "to": "New"])
+        #expect(result.isError, "\(result.text)")
+        #expect(env.exists("Old/Fine.md") && !env.exists("New"))
     }
 }

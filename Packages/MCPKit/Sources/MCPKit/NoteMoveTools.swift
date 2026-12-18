@@ -138,6 +138,7 @@ extension NoteWriter {
         // Something typed in an editor may have been saved just now: look again.
         contents = try inspectFolder(from)
         if !contents.files.isEmpty, try Self.vaultHoldsLockedNotes(vault) { throw Self.lockedNotesRefusal }
+        try checkDestination(of: contents, from: from, to: to)
         let checked = contents
         let vault = vault
         let done = try await moveChecked(
@@ -148,12 +149,21 @@ extension NoteWriter {
             // What came into the folder since it was checked (or a locked note somewhere) is not moved blindly.
             let now = try self.inspectFolder(from)
             guard now.notes == checked.notes, now.files == checked.files else { throw VaultError.conflict(from) }
+            try self.checkDestination(of: now, from: from, to: to)
             if !now.files.isEmpty, try Self.vaultHoldsLockedNotes(vault) { throw Self.lockedNotesRefusal }
         }
         var result = done
         result.extra["notes"] = .int(contents.notes.count)
         result.extra["files"] = .int(contents.files.count)
         return result
+    }
+
+    /// Everything in the folder must be a place an agent may write to under its new path as well: a pattern that
+    /// ignores `Private/` hides `New/Private` too, and a locked note of the same name may wait there.
+    private func checkDestination(of contents: FolderContents, from: String, to: String) throws {
+        func moved(_ path: String) -> String { VaultPath.join(to, String(path.dropFirst(from.count + 1))) }
+        for folder in contents.folders { try policy.allowed(moved(folder), isDirectory: true) }
+        for path in contents.notes + contents.files { try policy.allowed(moved(path)) }
     }
 
     // MARK: move_file
@@ -204,16 +214,19 @@ extension NoteWriter {
         calendar.timeZone = configuration.notes.timeZone
         let stamp = AttachmentName.stamp(moment, calendar: calendar)
         let summary = "saved an attachment (\(data.count) bytes)"
+        // A proposal is a note and cannot carry the bytes of a file: it would only be a name that does nothing.
         if actor.proposalsOnly {
-            return try await propose(
-                tool: "write_attachment", path: VaultPath.join(folder, "\(parts.base).\(parts.fileExtension)"),
-                old: "", new: "", summary: summary, showsDiff: false)
+            throw ToolError(
+                "This token only proposes changes, and a file cannot be proposed. Nothing was saved: "
+                    + "ask the owner to save the file or to give the token the write permission.")
         }
         try Task.checkCancellation()
         let (vault, policy, target) = (vault, policy, folder)
         let stored: String
         do {
             stored = try await configuration.serializer.exclusively {
+                // The note may have been locked, or its folder protected, while the call waited.
+                if let note { try policy.existing(note) }
                 try policy.allowed(VaultPath.join(target, "x.\(parts.fileExtension)"))
                 let taken = AttachmentName.takenNames(in: vault)
                 let name = AttachmentName.firstFree(

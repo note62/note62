@@ -59,6 +59,7 @@ func deleteFolderTool(_ writer: NoteWriter) -> MCPTool {
 struct FolderContents {
     var notes: [String] = []
     var files: [String] = []
+    var folders: [String] = []
     var count: Int { notes.count + files.count }
 }
 
@@ -117,6 +118,7 @@ extension NoteWriter {
                 }
                 if isDirectory {
                     pending.append(inner)
+                    contents.folders.append(inner)
                 } else if NoteAccess.isNote(name) && (type as? FileAttributeType) == .typeRegular {
                     contents.notes.append(inner)
                 } else {
