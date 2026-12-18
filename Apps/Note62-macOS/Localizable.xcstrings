@@ -18193,6 +18193,22 @@
         }
       }
     },
+    "Understood from the text": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozpoznáno z textu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Understood from the text"
+          }
+        }
+      }
+    },
     "Task": {
       "localizations": {
         "cs": {

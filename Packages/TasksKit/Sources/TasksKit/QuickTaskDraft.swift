@@ -40,6 +40,23 @@ public struct QuickTaskDraft: Sendable, Equatable {
     /// Removes the tag `#name` (any case) as the grammar reads it; the same words in inline code stay.
     public mutating func removeTag(_ name: String) { edit { $0.removeTag(name) } }
 
+    /// The relative date the text says (`zítra`, `in 3 days`, `20. 12.`) when the line has no `@date` yet: what the
+    /// chip shows as understood. It becomes the token only when the task is added
+    /// (``resolvingNaturalDue(today:locale:)``).
+    public func naturalDue(today: TaskDate, locale: Locale = .current) -> NaturalDueMatch? {
+        guard due == nil else { return nil }
+        return NaturalDue.find(in: text, today: today, locale: locale)
+    }
+
+    /// The draft with the relative date replaced by the token `@YYYY-MM-DD`; unchanged when there is none or the
+    /// line has a date already.
+    public func resolvingNaturalDue(today: TaskDate, locale: Locale = .current) -> QuickTaskDraft {
+        guard due == nil, let resolved = NaturalDue.replacing(in: text, today: today, locale: locale) else {
+            return self
+        }
+        return QuickTaskDraft(text: Self.trimmedEnd(resolved.text))
+    }
+
     /// The line to write as a task, or `nil` when it has no text of its own.
     public var line: String? {
         guard !title.isEmpty else { return nil }

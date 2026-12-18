@@ -1,5 +1,6 @@
 import EditorKit
 import Foundation
+import IndexKit
 import Observation
 import VaultKit
 
@@ -175,6 +176,13 @@ public final class CaptureDeskModel {
         } catch {
             return .failure(.failed(message: ""))
         }
+    }
+
+    /// The tags of the vault, the most used first, for completing `#` in the line of a task; empty without a vault
+    /// or an index.
+    public func knownTags() async -> [String] {
+        guard let index = session?.index, let tags = try? await index.tags() else { return [] }
+        return tags.sorted { ($0.noteCount, $1.name) > ($1.noteCount, $0.name) }.map(\.name)
     }
 
     /// Adds a task to today's note; `nil` when it was written, else why not (`.empty` is not an error to show).
