@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged into the generated Info.plist of Note62-ShareExtension (GENERATE_INFOPLIST_FILE). The name in the menu Share
+     is CFBundleDisplayName (localized in InfoPlist.xcstrings). The extension appears for a shared web address only. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Add to WebClips</string>
+	<!-- App Group of the mailbox (docs/10), from NOTE62_APP_GROUP (Config/Local.xcconfig). Empty = no mailbox: the
+	     window says that sharing is not set up. -->
+	<key>Note62AppGroup</key>
+	<string>$(NOTE62_APP_GROUP)</string>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.share-services</string>
+		<key>NSExtensionPrincipalClass</key>
+		<string>$(PRODUCT_MODULE_NAME).ShareViewController</string>
+		<key>NSExtensionAttributes</key>
+		<dict>
+			<key>NSExtensionActivationRule</key>
+			<dict>
+				<key>NSExtensionActivationSupportsWebURLWithMaxCount</key>
+				<integer>1</integer>
+			</dict>
+		</dict>
+	</dict>
+</dict>
+</plist>

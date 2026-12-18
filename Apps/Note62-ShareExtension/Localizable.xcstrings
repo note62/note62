@@ -1,0 +1,66 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Add to WebClips": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Přidat do WebClips" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Add to WebClips" } }
+      }
+    },
+    "Address": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Adresa" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Address" } }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Zrušit" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Cancel" } }
+      }
+    },
+    "Nothing to add: the shared content has no web address.": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Není co přidat: sdílený obsah nemá webovou adresu." } },
+        "en": { "stringUnit": { "state": "translated", "value": "Nothing to add: the shared content has no web address." } }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Uložit" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Save" } }
+      }
+    },
+    "Selected text": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Označený text" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Selected text" } }
+      }
+    },
+    "Sharing to Note62 is not set up in this build.": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Sdílení do Note62 není v tomto sestavení nastavené." } },
+        "en": { "stringUnit": { "state": "translated", "value": "Sharing to Note62 is not set up in this build." } }
+      }
+    },
+    "Tags": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Tagy" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Tags" } }
+      }
+    },
+    "Tags (optional)": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Tagy (volitelné)" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Tags (optional)" } }
+      }
+    },
+    "Title": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Název" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Title" } }
+      }
+    }
+  },
+  "version": "1.0"
+}
