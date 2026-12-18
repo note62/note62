@@ -8,7 +8,7 @@ extension EditorCommands {
 
     static func newline(in text: NSString, selection: NSRange, context: EditorContext) -> TextEdit? {
         guard selection.length == 0, context.lineKind == .plain || context.lineKind == .table else { return nil }
-        if let edit = TableRows.enterKey(in: text, selection: selection, kind: context.lineKind) { return edit }
+        if let edit = TableRows.enterKey(in: text, selection: selection, context: context) { return edit }
         let parts = text.lineParts(at: selection.location)
         let line = text.substring(with: parts.content)
         guard let item = ListLine.parse(line) else { return nil }
@@ -35,7 +35,8 @@ extension EditorCommands {
 
     static func indent(in text: NSString, selection: NSRange, context: EditorContext, outdent: Bool) -> TextEdit? {
         if context.lineKind == .table {
-            return TableNavigation.move(in: text, selection: selection, forward: !outdent)
+            return TableNavigation.move(
+                in: text, selection: selection, forward: !outdent, isLastTableLine: context.isLastTableLine)
         }
         guard context.lineKind == .plain else { return nil }
         var replacements: [Replacement] = []
@@ -278,7 +279,7 @@ enum TableNavigation {
         return .moveSelection(to: NSRange(location: start + row.offset + target.location, length: target.length))
     }
 
-    static func move(in text: NSString, selection: NSRange, forward: Bool) -> TextEdit? {
+    static func move(in text: NSString, selection: NSRange, forward: Bool, isLastTableLine: Bool = false) -> TextEdit? {
         let parts = text.lineParts(at: selection.location)
         let current = row(text, parts.content)
         guard !current.cells.isEmpty else { return nil }
@@ -290,7 +291,7 @@ enum TableNavigation {
         if !forward, index > 0 { return select(current.cells[index - 1], of: current, at: parts.content.location) }
         // The last cell of the last row of the table: Tab adds a row (before looking at the line below, which may be
         // a heading or another table).
-        if forward, let edit = TableRows.append(in: text, selection: selection) { return edit }
+        if forward, isLastTableLine, let edit = TableRows.append(in: text, selection: selection) { return edit }
         // Another row: the next or the previous one, never the delimiter row. A line outside the quote of the table
         // is no row of it, whatever it contains.
         let depth = lineShape(of: text.substring(with: parts.content)).quoteDepth

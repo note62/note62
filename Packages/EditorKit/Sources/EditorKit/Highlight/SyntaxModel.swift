@@ -49,6 +49,22 @@ public struct SyntaxModel: Sendable {
         return copy.lineKind(in: offset..<(offset + 1))
     }
 
+    /// Whether the line at `location` is a row of a table and the line below it is none: the end of the table
+    /// by the tokens, not by reading the text. Finish `continueRecompute` first when `needsRecompute`.
+    public func isLastTableLine(at location: Int, in text: NSString) -> Bool {
+        let line = text.lineRange(for: NSRange(location: min(max(location, 0), text.length), length: 0))
+        guard line.length > 0, lineKind(in: line.location..<NSMaxRange(line)) == .table else { return false }
+        let next = NSMaxRange(line)
+        guard next < text.length else { return true }
+        let below = text.lineRange(for: NSRange(location: next, length: 0))
+        let range = below.location..<NSMaxRange(below)
+        guard lineKind(in: range) == .table else { return true }
+        // The line below belongs to the table only as a row: the header of another table and the caption of this one
+        // (MultiMarkdown, `[text]`) do not count.
+        if tokenizer.tokens(in: range).contains(where: { $0.kind == .tableHeader }) { return true }
+        return TableAlign.isCaption(text, text.lineParts(at: below.location).content, at: below.location)
+    }
+
     /// What the line `lineRange` (UTF-16 offsets, with its terminator) is. Finish `continueRecompute` first
     /// when `needsRecompute`, or the answer may be out of date.
     public func lineKind(in lineRange: Range<Int>) -> LineKind {

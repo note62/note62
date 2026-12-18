@@ -350,6 +350,14 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         return syntax.lineKind(in: line.location..<NSMaxRange(line))
     }
 
+    /// Whether the line at `location` is the last row of a table, `nil` while the tokenizer has work pending (the
+    /// answer would force all of it on the spot): Enter and Tab then do what they always do.
+    func settledIsLastTableLine(at location: Int) -> Bool? {
+        if isPlainText { return false }
+        guard !syntax.needsRecompute else { return nil }
+        return syntax.isLastTableLine(at: location, in: storage.string as NSString)
+    }
+
     /// Whether the character before `location` is in a `%% comment %%` or in inline code: no command of the
     /// slash menu applies there (the menu's lines of code and frontmatter are told by ``lineKind(at:)``).
     func isInCommentOrInlineCode(before location: Int) -> Bool {

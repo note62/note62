@@ -174,9 +174,14 @@ final class EditorCore {
         guard !configuration.isPlainText else { return nil }
         let text = highlight.storage.string as NSString
         if command == .toggleTask, let custom = customToggle(text, at: selection.location) { return custom }
+        // Asked before the line kind, which finishes the pending tokenization: with work pending Enter and Tab keep
+        // their default (no row is added).
+        let isTableEnd =
+            (command == .newline || command == .indent)
+            && highlight.settledIsLastTableLine(at: selection.location) == true
         let context = EditorContext(
             lineKind: highlight.lineKind(at: selection.location),
-            clipboardURL: command == .link ? clipboardURL() : nil)
+            clipboardURL: command == .link ? clipboardURL() : nil, isLastTableLine: isTableEnd)
         return EditorCommands.edit(command, in: text, selection: selection, context: context)
     }
 

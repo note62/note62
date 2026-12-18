@@ -166,7 +166,8 @@ private let head = "| a | b |\n| - | - |\n"
         #expect(run(.newline, head + "| c | d |\n| | |‸", kind: .table) == head + "| c | d |\n\n‸")
         // The blank line is there already: the caret goes to it.
         #expect(run(.newline, head + "| c | d |\n| | |‸\n", kind: .table) == head + "| c | d |\n\n‸")
-        #expect(run(.newline, head + "| c | d |\n|  |  |‸\ntext", kind: .table) == head + "| c | d |\n\n‸\ntext")
+        // A line of text under the table is a row of it to the tokenizer (and the preview): not the last one.
+        #expect(run(.newline, head + "| c | d |\n|  |  |‸\ntext", kind: .table) == nil)
         #expect(
             run(.newline, "> | a | b |\n> | - | - |\n> | | |‸", kind: .table) == "> | a | b |\n> | - | - |\n> \n> ‸")
         // The row of the only one: the table stays with its header.
@@ -219,45 +220,35 @@ private let head = "| a | b |\n| - | - |\n"
         #expect(run(.newline, "a | b\n-- | --\n%%x%% c | d‸\ne | f", kind: .table) == nil)
     }
 
-    @Test func aLongNoteIsReadOnlyAroundTheTable() {
+    @Test func aLongNoteNeedsNoReadingOfTheNote() {
+        // The end of the table is told by the tokens (the line below is no row), so a note of 20 000 paragraphs
+        // before the table makes no difference to what the key does.
         let filler = String(repeating: "Some text with a | pipe in it.\n\n", count: 20_000)
-        let text = (filler + head + "| c | d |\n") as NSString
-        let caret = text.length - 1
-        let window = TableRows.window(in: text, around: caret)
-        // The table and the lines of context above it, not the 20 000 paragraphs.
-        #expect(window.length < 10_000)
-        #expect(NSMaxRange(window) == text.length)
-        #expect(TableRows.isTableLine(in: text, at: caret, kind: .table))
-        let edit = TableRows.enter(in: text, selection: NSRange(location: caret, length: 0))
-        #expect(edit?.replacement == "\n| | |")
+        let text = filler + head + "| c | d |‸"
+        #expect(run(.newline, text, kind: .table) == filler + head + "| c | d |\n| ‸| |")
     }
 
-    @Test func aTableAfterALongBlockOfCodeIsStillATable() {
-        // The window starts inside the block: the context of the key (a table row) decides, not the window.
+    @Test func aTableAfterALongBlockOfCodeKeepsItsKeys() {
         let code = "```\n" + String(repeating: "code\n", count: 150) + "```\n"
-        let text = (code + head + "| c | d |") as NSString
-        #expect(TableRows.isTableLine(in: text, at: text.length - 1, kind: .table))
-        let nested = "````\n```\n" + String(repeating: "code\n", count: 150) + "````\n"
-        let other = (nested + head + "| c | d |") as NSString
-        #expect(TableRows.isTableLine(in: other, at: other.length - 1, kind: .table))
-        let math = ("$$\n" + String(repeating: "x\n", count: 150) + "$$\n" + head + "| c | d |") as NSString
-        #expect(TableRows.isTableLine(in: math, at: math.length - 1, kind: .table))
-        // Code is never asked about.
-        #expect(!TableRows.isTableLine(in: text, at: 10, kind: .code))
+        #expect(run(.newline, code + head + "| c | d |‸", kind: .table) == code + head + "| c | d |\n| ‸| |")
+        let math = "$$\n" + String(repeating: "x\n", count: 150) + "$$\n"
+        #expect(run(.newline, math + head + "| c | d |‸", kind: .table) == math + head + "| c | d |\n| ‸| |")
     }
 
-    @Test func aMathBlockClosingBelowTheWindowIsNoTableKey() {
-        // Display math is code to the context of the key, so the keys do not apply in it whatever the window holds.
+    @Test func keysInCodeMathAndCommentsAreLeftAlone() {
         #expect(run(.newline, "$$\n" + head + "| c | d |‸\nprose\nmore prose\n$$", kind: .code) == nil)
+        #expect(run(.newline, "```\n" + head + "| c | d |‸\n```", kind: .code) == nil)
+        let comment = "%%\n" + head + "| c | d |‸\nprose\nmore prose\n%%"
+        #expect(run(.newline, comment, kind: .plain) == nil)
     }
 
-    @Test func aCommentThatClosesBelowTheWindowIsSeen() {
-        let text = "%%\n" + head + "| c | d |‸\nprose\nmore prose\n%%"
-        #expect(run(.newline, text, kind: .plain) == nil)
-        let long =
-            "%%\n" + String(repeating: "x\n", count: 50) + head + "| c | d |‸" + String(repeating: "\nx", count: 150)
-            + "\n%%"
-        #expect(run(.newline, long, kind: .plain) == nil)
+    @Test func theTokensSayWhetherTheLineIsTheLastRow() {
+        let text = (head + "| c | d |\n| e | f |\n# next | section") as NSString
+        let model = SyntaxModel(text as String)
+        let rows = [(0, false), (10, false), (20, false), (31, true), (42, false)]
+        for (location, expected) in rows { #expect(model.isLastTableLine(at: location, in: text) == expected) }
+        let end = (head + "| c | d |") as NSString
+        #expect(SyntaxModel(end as String).isLastTableLine(at: end.length, in: end))
     }
 
     @Test func enterInTheFirstCellOfAnEmptyLastRowEndsTheTable() {
@@ -265,9 +256,15 @@ private let head = "| a | b |\n| - | - |\n"
         #expect(run(.newline, head + "| c | d |\n| | ‸|", kind: .table) == head + "| c | d |\n\n‸")
     }
 
-    @Test func aCommentAboveTheTableInTheWindowIsSeen() {
-        let comment = "%%\n" + String(repeating: "text\n", count: 50) + head + "| c | d |‸\n%%"
-        #expect(run(.newline, comment, kind: .plain) == nil)
+    @Test func withoutSettledTokensEnterAndTabAddNoRow() {
+        let context = EditorContext(lineKind: .table, isLastTableLine: false)
+        let enter = Marked(head + "| c | d |‸")
+        #expect(
+            EditorCommands.edit(.newline, in: enter.text as NSString, selection: enter.selection, context: context)
+                == nil)
+        let tab = Marked(head + "| c | ‹d› |")
+        let edit = EditorCommands.edit(.indent, in: tab.text as NSString, selection: tab.selection, context: context)
+        #expect(edit == nil || !edit!.replacement.contains("| |"))
     }
 
     @Test func shortcutsDoNotCollide() {
@@ -349,7 +346,8 @@ private let head = "| a | b |\n| - | - |\n"
     @Test func tablesTheTokenizerDoesNotKnowAreEditable() {
         // `a | b` over `- | -` is no table token, so the line is plain to the keys.
         #expect(row(.insertBelow, "a | b\n- | -\nc‸ | d", kind: .plain) == "a | b\n- | -\nc | d\n| ‸| |")
-        #expect(run(.newline, "a | b\n- | -\nc | d‸", kind: .plain) == "a | b\n- | -\nc | d\n| ‸| |")
+        // Enter and Tab need the tokens: a table they do not know gets no row from the keys.
+        #expect(run(.newline, "a | b\n- | -\nc | d‸", kind: .plain) == nil)
         #expect(run(.newline, "text‸", kind: .plain) == nil)
         #expect(run(.newline, "a | b‸", kind: .plain) == nil)
         let text = "a | b\n- | -\nc | d" as NSString

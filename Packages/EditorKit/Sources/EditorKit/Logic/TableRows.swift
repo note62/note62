@@ -184,57 +184,12 @@ enum TableRows {
 
     /// Whether the line at `location` can be a line of a table: the tokenizer takes it for one, or it is one of the
     /// tables the tokenizer does not know and `TableAlign` finds (`a | b` over `- | -`, a pipe in a code span in the
-    /// header). Code, frontmatter, comments, raw HTML and a line that only has a pipe in it are not. Reads the whole
-    /// note, so it is for the palette and the context menu; the keys use ``isTableLine(in:at:kind:)``.
+    /// header). Code, frontmatter, comments, raw HTML and a line that only has a pipe in it are not.
     static func isTableLine(in text: NSString, at location: Int) -> Bool {
-        isTableLine(inWindow: text, at: location)
+        isTableLine(inWholeNote: text, at: location)
     }
 
-    /// The same for a key (Enter, Tab, a shortcut), which asks on every press and so must not read the whole note.
-    /// `kind` is what the editor knows from its tokens: code, math and frontmatter are never asked about, and a
-    /// line the tokenizer takes for a table row (`.table`) is no comment. What is left to look at is a window of
-    /// the note: the run of lines with a pipe around `location` (the table) and ``contextLines`` lines above it,
-    /// where an HTML block that makes the table text can start (one that starts higher up is not seen; the
-    /// tokenizer does not know HTML blocks). A comment that closes below the window is closed with a marker.
-    static func isTableLine(in text: NSString, at location: Int, kind: LineKind) -> Bool {
-        guard kind == .table || kind == .plain else { return false }
-        let range = window(in: text, around: location)
-        var part = text.substring(with: range)
-        let end = NSMaxRange(range)
-        let below = NSRange(location: end, length: text.length - end)
-        if end < text.length, text.range(of: "%%", options: .literal, range: below).location != NSNotFound {
-            part += "\n%%"
-        }
-        let at = location - range.location
-        guard kind == .table else { return isTableLine(inWindow: part as NSString, at: at) }
-        let lines = TableAlign.scanLines(part as NSString)
-        guard let index = TableAlign.lineIndex(of: at, in: lines) else { return false }
-        return !lines[index].isHTML
-    }
-
-    /// How many lines above a table are read to tell whether it is in a comment, an HTML block or code.
-    static let contextLines = 100
-
-    static func window(in text: NSString, around location: Int) -> NSRange {
-        let caret = min(max(location, 0), text.length)
-        var top = text.lineParts(at: caret).full.location
-        while top > 0, hasPipe(text.lineParts(at: top - 1).content, in: text) {
-            top = text.lineParts(at: top - 1).full.location
-        }
-        for _ in 0..<contextLines where top > 0 { top = text.lineParts(at: top - 1).full.location }
-        var bottom = NSMaxRange(text.lineParts(at: caret).full)
-        while bottom < text.length, hasPipe(text.lineParts(at: bottom).content, in: text) {
-            bottom = NSMaxRange(text.lineParts(at: bottom).full)
-        }
-        if bottom < text.length { bottom = NSMaxRange(text.lineParts(at: bottom).full) }
-        return NSRange(location: top, length: bottom - top)
-    }
-
-    private static func hasPipe(_ range: NSRange, in text: NSString) -> Bool {
-        text.range(of: "|", options: .literal, range: range).location != NSNotFound
-    }
-
-    private static func isTableLine(inWindow text: NSString, at location: Int) -> Bool {
+    private static func isTableLine(inWholeNote text: NSString, at location: Int) -> Bool {
         let parts = text.lineParts(at: location)
         let range = parts.content.location..<(parts.content.location + max(parts.content.length, 1))
         let lines = TableAlign.scanLines(text)

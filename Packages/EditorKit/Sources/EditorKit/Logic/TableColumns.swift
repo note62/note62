@@ -69,7 +69,7 @@ enum TableColumns {
         _ action: TableColumnAction, in text: NSString, selection: NSRange, kind: LineKind
     ) -> TextEdit? {
         guard kind == .table || kind == .plain, let edit = edit(action, in: text, selection: selection),
-            TableRows.isTableLine(in: text, at: selection.location, kind: kind)
+            TableRows.isTableLine(in: text, at: selection.location)
         else { return nil }
         return edit
     }

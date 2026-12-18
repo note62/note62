@@ -30,13 +30,14 @@ extension TableRows {
         return verified(edit(action, in: text, selection: selection), kind, text, selection)
     }
 
-    static func enterKey(in text: NSString, selection: NSRange, kind: LineKind) -> TextEdit? {
-        guard kind == .table || kind == .plain else { return nil }
-        return verified(enter(in: text, selection: selection), kind, text, selection)
+    /// Enter: only where the tokens of the editor say the caret line is the last row of a table.
+    static func enterKey(in text: NSString, selection: NSRange, context: EditorContext) -> TextEdit? {
+        guard context.lineKind == .table, context.isLastTableLine else { return nil }
+        return enter(in: text, selection: selection)
     }
 
     private static func verified(_ edit: TextEdit?, _ kind: LineKind, _ text: NSString, _ at: NSRange) -> TextEdit? {
-        guard let edit, isTableLine(in: text, at: at.location, kind: kind) else { return nil }
+        guard let edit, isTableLine(in: text, at: at.location) else { return nil }
         return edit
     }
 
@@ -57,7 +58,7 @@ extension TableRows {
     /// not in the last row.
     static func append(in text: NSString, selection: NSRange) -> TextEdit? {
         guard sameLine(selection, in: text), let table = locate(in: text, caret: selection.location),
-            table.caret == table.rows.count - 1, isTableLine(in: text, at: selection.location, kind: .table)
+            table.caret == table.rows.count - 1
         else { return nil }
         return insert(below: table.rows[table.caret], of: table, in: text)
     }
