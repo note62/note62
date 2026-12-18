@@ -31,9 +31,6 @@ enum TableRows {
         var startsItem = false
         /// The line starts another block (a heading, a fence, math, a comment), which ends the table above it.
         var startsBlock = false
-        /// The line has a pipe. A line without one is a row only as a line of text in the table (the preview and the
-        /// tokenizer take it for a row of one cell), never its header or delimiter row.
-        var hasPipe = true
 
         var end: Int { line.location + line.length }
     }
@@ -53,8 +50,7 @@ enum TableRows {
 
     /// The table around `caret`, `nil` when the line of the caret is no row of one.
     static func locate(in text: NSString, caret: Int) -> Table? {
-        guard let start = row(in: text, at: min(max(caret, 0), text.length), acceptingText: true), !start.startsBlock
-        else { return nil }
+        guard let start = row(in: text, at: min(max(caret, 0), text.length)), !start.startsBlock else { return nil }
         let depth = lineShape(of: text.substring(with: start.line)).quoteDepth
         func sameQuote(_ row: Row?) -> Row? {
             guard let row, lineShape(of: text.substring(with: row.line)).quoteDepth == depth else { return nil }
@@ -64,9 +60,7 @@ enum TableRows {
         var current = start
         func lineAbove(_ row: Row) -> Row? {
             guard row.line.location > 0, !row.startsItem else { return nil }
-            return sameQuote(Self.row(in: text, at: row.line.location - 1, acceptingText: true)).flatMap {
-                $0.startsBlock ? nil : $0
-            }
+            return sameQuote(Self.row(in: text, at: row.line.location - 1)).flatMap { $0.startsBlock ? nil : $0 }
         }
         while let previous = lineAbove(current) {
             above.append(previous)
@@ -76,8 +70,7 @@ enum TableRows {
         current = start
         func lineBelow(_ row: Row) -> Row? {
             let next = row.full.location + row.full.length
-            guard next < text.length, let below = sameQuote(Self.row(in: text, at: next, acceptingText: true)),
-                !below.startsItem,
+            guard next < text.length, let below = sameQuote(Self.row(in: text, at: next)), !below.startsItem,
                 !below.startsBlock
             else {
                 return nil
@@ -93,7 +86,7 @@ enum TableRows {
         // A table in a list item ends where a line is not indented to the item any more (a paragraph below it).
         guard let rows = rowsInContainer(rows, caret: caretRow, in: text) else { return nil }
         for index in 1..<max(rows.count, 1) {
-            guard rows[index].hasPipe, rows[index - 1].hasPipe, TableAlign.alignments(of: rows[index].cells) != nil,
+            guard TableAlign.alignments(of: rows[index].cells) != nil,
                 rows[index - 1].cells.count == rows[index].cells.count
             else { continue }
             // The first delimiter row makes the header; the caret has to be in the table, not above its header.
@@ -120,7 +113,7 @@ enum TableRows {
     }
 
     /// The row on the line with `location`, `nil` for a line without a pipe.
-    static func row(in text: NSString, at location: Int, acceptingText: Bool = false) -> Row? {
+    static func row(in text: NSString, at location: Int) -> Row? {
         let parts = text.lineParts(at: location)
         let line = text.substring(with: parts.content)
         let end = parts.content.location + parts.content.length
@@ -142,16 +135,12 @@ enum TableRows {
                 startsItem = false
             }
         }
-        let hasPipe = !TableAlign.pipes(in: text, NSRange(location: start, length: end - start), from: start).isEmpty
-        if !hasPipe {
-            let blank = (start..<end).allSatisfy { TableAlign.isBlank(text.character(at: $0)) }
-            guard acceptingText, !blank else { return nil }
+        guard !TableAlign.pipes(in: text, NSRange(location: start, length: end - start), from: start).isEmpty else {
+            return nil
         }
-        var row = Row(
+        return Row(
             line: parts.content, full: parts.full, start: start, cells: result, startsItem: startsItem,
             startsBlock: startsBlock(at: start, in: text))
-        row.hasPipe = hasPipe
-        return row
     }
 
     /// A heading, a code fence, display math, a comment or a caption at the start of a row: the tokenizer ends a table at them.
