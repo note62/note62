@@ -92,7 +92,8 @@ function plainText(inline) {
   const children = inline.children || [];
   let text = "";
   for (const child of children) {
-    if (child.type !== "text") return null;
+    // `text_special` is an escaped character (`1234\,5`): the CSV table escapes all punctuation
+    if (child.type !== "text" && child.type !== "text_special") return null;
     text += child.content;
   }
   return text.trim();
@@ -127,7 +128,7 @@ function applyCell(open, inline, spec, comma) {
 
 /** For `bool` a cell with more than a value is "no": the text of the cell as written. */
 function plainTextOrAny(inline) {
-  return (inline.children || []).map((c) => (c.type === "text" ? c.content : "\u0000")).join("");
+  return (inline.children || []).map((c) => (c.type === "text" || c.type === "text_special" ? c.content : "\u0000")).join("");
 }
 
 /** The text a reader sees in a cell with formatting or links (the markup itself must not decide the order). */
@@ -136,6 +137,7 @@ function visibleText(inline) {
   for (const child of inline.children || []) {
     switch (child.type) {
       case "text":
+      case "text_special":
       case "code_inline":
       case "math_inline":
       case "image": // its content is the alt text

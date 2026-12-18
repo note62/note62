@@ -61,6 +61,21 @@ describe("embedded CSV file", () => {
     expect(root.querySelectorAll("tbody tr")[0].children[2].getAttribute("data-n62-value")).toBe("1234.5");
   });
 
+  it("reads the escaped values of the table of a CSV file (punctuation is escaped there)", () => {
+    const escaped = "| date | price |\n| --- | --- |\n| 2026\\-01\\-02 | 1234\\,5 |\n| 2026\\-01\\-01 | 10 |\n";
+    const root = dom(render(`${comment}![[data/sales.csv]]\n`, { ...env, notes: { [KEY]: escaped } }));
+    const first = root.querySelectorAll("tbody tr")[0].children;
+    expect(first[1].getAttribute("data-n62-value")).toBe("1234.5");
+    expect(first[0].getAttribute("data-n62-bad")).toBeNull();
+    expect(root.querySelector(".n62-unreadable")).toBeNull();
+  });
+
+  it("an image written in another case is found by the path the host names", () => {
+    const withLink = { ...env, links: { "data/SALES.csv": KEY } };
+    const root = dom(render("![](data/SALES.csv)\n", withLink));
+    expect(root.querySelector(".csv-embed table")).not.toBeNull();
+  });
+
   it("does not take a comment that is not right above the embed", () => {
     const root = dom(render(`${comment}\n![[data/sales.csv]]\n`, env));
     expect(root.querySelector("[data-n62-type]")).toBeNull();

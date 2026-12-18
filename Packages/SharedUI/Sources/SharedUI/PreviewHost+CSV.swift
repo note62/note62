@@ -11,9 +11,11 @@ import VaultKit
 /// text, at the path ``CSVFile/embedPath(for:)``. The page reads nothing itself.
 enum CSVEmbeds {
     /// The CSV files a note embeds: the wikilink embeds by the target as written (the page looks it up in its link
-    /// map), and the paths of all of them (an image `![](x.csv)` is found by its path).
+    /// map), the images `![](x.csv)` by the path the page makes of the destination (relative to the note), which may
+    /// differ from the stored path in case, and the paths of all of them.
     struct Files: Equatable {
         var wikilinks: [String: String] = [:]
+        var images: [String: String] = [:]
         var paths: Set<String> = []
     }
 
@@ -32,7 +34,11 @@ enum CSVEmbeds {
                 isCSV(found.path)
             else { continue }
             result.paths.insert(found.path)
-            if isWikilink { result.wikilinks[link.target] = found.path }
+            if isWikilink {
+                result.wikilinks[link.target] = found.path
+            } else if let written = VaultSession.relativePath(link.target, from: note) {
+                result.images[written] = found.path
+            }
         }
         return result
     }
@@ -40,9 +46,9 @@ enum CSVEmbeds {
     /// Whether `path` (as stored) is a CSV file, protected or not.
     static func isCSV(_ path: String) -> Bool { CSVFile.isCSV(DiagramEmbeds.shownPath(path)) }
 
-    /// The link entries of the wikilink embeds, by the path of the page.
+    /// The link entries of the embeds (wikilinks and images), by the path of the page.
     static func links(of files: Files) -> [String: PreviewLinkTarget] {
-        files.wikilinks.mapValues {
+        files.wikilinks.merging(files.images) { wikilink, _ in wikilink }.mapValues {
             PreviewLinkTarget(path: CSVFile.embedPath(for: DiagramEmbeds.shownPath($0)), isAmbiguous: false)
         }
     }

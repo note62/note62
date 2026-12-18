@@ -138,7 +138,10 @@ export default function wikilinksPlugin(md, options = {}) {
     if (!path || !isCSVPath(path)) return image(tokens, idx, options, env, self);
     const missing = `<span class="wikilink unresolved embed" data-target="${esc(path)}">![](${esc(path)})</span>`;
     const directive = (tokens[idx].meta || {}).n62Directive || null;
-    return renderTransclusion(path + CSV_EMBED_SUFFIX, { target: path, fragment: "" }, env, missing, directive);
+    // the host names the file as the vault stores it (the path may be written in another case)
+    const hit = lookupLink(env, path);
+    const key = hit && hit.path.endsWith(CSV_EMBED_SUFFIX) ? hit.path : path + CSV_EMBED_SUFFIX;
+    return renderTransclusion(key, { target: path, fragment: "" }, env, missing, directive);
   };
 
   function renderTransclusion(path, m, env, unresolved, directive = null) {
