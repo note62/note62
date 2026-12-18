@@ -62,7 +62,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     private(set) var diagramBlockScans = 0
     /// The names of the columns of a CSV file that a note embeds below a `<!-- table` comment (docs/22), by the
     /// target of the embed; `nil` when the file cannot be read. Without it such a comment has no hints.
-    var embeddedTableHeader: ((String) -> [String]?)?
+    var embeddedTableHeader: ((String, Bool) -> [String]?)?
     /// The plain text is a CSV file, whose `# table` lines at the top are directives of its table (docs/22).
     var isCSV = false {
         didSet {
@@ -259,7 +259,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
             } else if fileModel != nil {
                 didEditDiagramFile(range: editedRange, changeInLength: delta)
             } else if isCSV {
-                repaintCSVDirectives()
+                repaintCSVDirectives(delta: delta)
             }
         }
     }

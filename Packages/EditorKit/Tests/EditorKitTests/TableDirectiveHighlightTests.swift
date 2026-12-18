@@ -71,7 +71,7 @@ import Testing
         let text = "<!-- table\ndate\nbold\n-->\n![[data/a.csv]]\n"
         let storage = NSTextStorage()
         let controller = HighlightController(storage: storage, style: makeStyle())
-        controller.embeddedTableHeader = { $0 == "data/a.csv" ? ["Název", "Datum"] : nil }
+        controller.embeddedTableHeader = { target, _ in target == "data/a.csv" ? ["Název", "Datum"] : nil }
         controller.load(text)
         controller.styleAllNow()
         #expect(hint(storage, "date") == "←  Název")
@@ -115,6 +115,14 @@ import Testing
         let (storage, _) = highlightedCSV(file)
         storage.replaceCharacters(in: NSRange(location: 0, length: 7), with: "Jiný")
         #expect(hint(storage, "date, bold") == nil)
+        #expect(!underlined(storage, "bold"))
+    }
+
+    @Test func aLongerFirstLineTakesTheMarksAwayToo() {
+        let (storage, _) = highlightedCSV(file)
+        storage.replaceCharacters(in: NSRange(location: 0, length: 7), with: "Obyčejný první řádek souboru")
+        #expect(hint(storage, "date, bold") == nil)
+        #expect(hint(storage, "money") == nil)
         #expect(!underlined(storage, "bold"))
     }
 

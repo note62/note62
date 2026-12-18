@@ -24,7 +24,9 @@ extension VaultSession {
             self?.linkSuggestions(for: context, from: path) ?? []
         }
         editor.tagProvider = { [weak self] in self?.editorTags ?? [] }
-        editor.tableHeaderProvider = { [weak self] target in self?.csvHeader(of: target, from: path) }
+        editor.tableHeaderProvider = { [weak self] target, isWikilink in
+            self?.csvHeader(of: target, isWikilink: isWikilink, from: path)
+        }
         // the slash menu offers the templates of the vault; their text is filled in like for a new note
         editor.templateProvider = { [weak self] in
             self?.templates.map { SlashTemplate(name: $0.name, path: $0.path) } ?? []
@@ -105,15 +107,14 @@ extension VaultSession {
     /// The names of the columns of the CSV file that the note `note` embeds as `target` (docs/22, "Editor"): the
     /// header of the file, `nil` when the file is not found, too big or unreadable. The same rules of access as for
     /// the embeds of the preview.
-    func csvHeader(of target: String, from note: String) -> [String]? {
-        let index = linkIndex
+    func csvHeader(of target: String, isWikilink: Bool, from note: String) -> [String]? {
         guard
-            let found = index.resolveAttachment(linkTarget: target, isWikilink: true, from: note)
-                ?? index.resolveAttachment(linkTarget: target, isWikilink: false, from: note),
+            let found = linkIndex.resolveAttachment(linkTarget: target, isWikilink: isWikilink, from: note),
             CSVEmbeds.isCSV(found.path),
             let source = DiagramEmbeds.source(found.path, vault, locks.currentSession)
         else { return nil }
-        return CSVFile.parse(source).first
+        // Only the start of the file: this runs while the user types, and the header is all that is needed.
+        return CSVFile.parse(String(source.prefix(64_000))).first
     }
 
     // MARK: - Resolving

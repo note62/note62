@@ -122,7 +122,9 @@ final class EditorCore {
         highlight = HighlightController(storage: storage, style: style)
         fragmentFactory = FragmentFactory(chrome: chrome)
         highlight.onConflictsChange = { [weak self] conflicts in self?.session.mergeConflicts = conflicts }
-        highlight.embeddedTableHeader = { [weak self] target in self?.session.tableHeaderProvider?(target) }
+        highlight.embeddedTableHeader = { [weak self] target, isWikilink in
+            self?.session.tableHeaderProvider?(target, isWikilink)
+        }
         highlight.diagramLanguage = configuration.diagramLanguage
         highlight.isPlainText = configuration.isPlainText
         highlight.isCSV = configuration.isCSV

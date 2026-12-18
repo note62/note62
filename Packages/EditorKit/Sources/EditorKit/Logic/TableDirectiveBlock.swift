@@ -37,7 +37,7 @@ public struct TableDirectiveBlock: Equatable, Sendable {
     /// columns of a CSV file that the line below the comment embeds.
     public static func blocks(
         in text: NSString, overlapping range: NSRange, isCode: (Int) -> Bool = { _ in false },
-        embedHeader: ((String) -> [String]?)? = nil
+        embedHeader: ((String, Bool) -> [String]?)? = nil
     ) -> [TableDirectiveBlock] {
         guard text.length > 0 else { return [] }
         let start = min(max(range.location, 0), text.length)
@@ -143,7 +143,7 @@ public struct TableDirectiveBlock: Equatable, Sendable {
     }
 
     private static func block(
-        at opening: Int, in text: NSString, embedHeader: ((String) -> [String]?)?
+        at opening: Int, in text: NSString, embedHeader: ((String, Bool) -> [String]?)?
     ) -> TableDirectiveBlock? {
         let first = parts(in: text, at: opening)
         let marker = openingMarker(text.substring(with: first.content)) ?? 0
@@ -180,13 +180,13 @@ public struct TableDirectiveBlock: Equatable, Sendable {
     /// header ends, or `nil` when it is not a table or an embedded CSV file in the same container as the comment
     /// (then the comment is an ordinary one).
     private static func table(
-        below closing: Row, in text: NSString, _ container: Container, _ embedHeader: ((String) -> [String]?)?
+        below closing: Row, in text: NSString, _ container: Container, _ embedHeader: ((String, Bool) -> [String]?)?
     ) -> (names: [String]?, end: Int)? {
         guard NSMaxRange(closing.full) < text.length else { return nil }
         var below = parts(in: text, at: NSMaxRange(closing.full))
         guard container.holds(below) else { return nil }
-        if let target = embeddedCSV(text.substring(with: below.content)) {
-            return (embedHeader?(target), NSMaxRange(below.content))
+        if let embed = embeddedCSV(text.substring(with: below.content)) {
+            return (embedHeader?(embed.target, embed.isWikilink), NSMaxRange(below.content))
         }
         // An optional caption `[Text]` stands above the header.
         let caption = text.substring(with: below.content).trimmingCharacters(in: .whitespaces)
@@ -210,14 +210,18 @@ public struct TableDirectiveBlock: Equatable, Sendable {
             in: text)
     }
 
-    /// The target of an embed of a CSV file (`![[data.csv]]`, `![](data.csv)`) that makes the whole line.
-    static func embeddedCSV(_ line: String) -> String? {
+    /// The target of an embed of a CSV file (`![[data.csv]]`, `![](data.csv)`) that makes the whole line, and
+    /// whether it is a wikilink (it is looked up differently from an image).
+    static func embeddedCSV(_ line: String) -> (target: String, isWikilink: Bool)? {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
-        for pattern in [#"^!\[\[([^\]|#]+\.csv)(?:[|#][^\]]*)?\]\]$"#, #"^!\[[^\]]*\]\(([^)]+\.csv)\)$"#] {
+        let patterns = [
+            (#"^!\[\[([^\]|#]+\.csv)(?:[|#][^\]]*)?\]\]$"#, true), (#"^!\[[^\]]*\]\(([^)]+\.csv)\)$"#, false),
+        ]
+        for (pattern, isWikilink) in patterns {
             guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { continue }
             let whole = NSRange(location: 0, length: (trimmed as NSString).length)
             if let match = regex.firstMatch(in: trimmed, range: whole) {
-                return (trimmed as NSString).substring(with: match.range(at: 1))
+                return ((trimmed as NSString).substring(with: match.range(at: 1)), isWikilink)
             }
         }
         return nil

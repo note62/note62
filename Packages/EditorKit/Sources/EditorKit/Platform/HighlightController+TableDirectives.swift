@@ -23,10 +23,12 @@ extension HighlightController {
     }
 
     /// Marks the `#` lines of the CSV file again (and takes the marks off what the file no longer has there).
-    func repaintCSVDirectives() {
+    /// `delta` is the change of the length of the text that the edit made: the marks shifted with the text.
+    func repaintCSVDirectives(delta: Int = 0) {
         let text = storage.string as NSString
         let block = isCSV ? TableDirectiveBlock.csv(in: text) : nil
-        let end = min(max(csvDirectiveEnd, block.map { NSMaxRange($0.range) } ?? 0), storage.length)
+        let shifted = max(csvDirectiveEnd, csvDirectiveEnd + delta)
+        let end = min(max(shifted, block.map { NSMaxRange($0.range) } ?? 0), storage.length)
         if end > 0 { clearTableMarks(in: NSRange(location: 0, length: end)) }
         csvDirectiveEnd = block.map { NSMaxRange($0.range) } ?? 0
         if let block { mark(block, in: text) }

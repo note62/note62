@@ -86,7 +86,7 @@ public final class EditorSession {
     public var isCSVFile = false
     /// The names of the columns of the CSV file that a note embeds, by the target as written in the embed; `nil`
     /// when the file cannot be read. Without it the lines of a comment above an embed have no hints.
-    public var tableHeaderProvider: ((String) -> [String]?)?
+    public var tableHeaderProvider: ((String, Bool) -> [String]?)?
     /// The tags of the vault with their counts, for the suggestions after `#` (docs/03). Without it the list
     /// has no tags.
     public var tagProvider: (() -> [EditorTag])?
