@@ -54,6 +54,19 @@ import Testing
         #expect(!underlined(storage, "sort 1"))
     }
 
+    @Test func breakingTheTableTakesTheMarksAway() {
+        let (storage, _) = makeHighlighted(note)
+        let range = (storage.string as NSString).range(of: "|---|---|")
+        storage.replaceCharacters(in: range, with: "nic")
+        #expect(hint(storage, "date, bold") == nil)
+        #expect(!underlined(storage, "bold"))
+    }
+
+    @Test func aCaptionedTableGetsHints() {
+        let (storage, _) = makeHighlighted("<!-- table\ndate\n-->\n[Popis]\n| A | B |\n|---|---|\n")
+        #expect(hint(storage, "date") == "←  A")
+    }
+
     @Test func aCommentInCodeIsLeftAlone() {
         let (storage, _) = makeHighlighted("```\n<!-- table\ndate\n-->\n| A |\n|---|\n```\n")
         #expect(hint(storage, "date") == nil)

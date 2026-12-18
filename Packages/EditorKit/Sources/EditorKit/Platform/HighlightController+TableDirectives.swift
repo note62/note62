@@ -31,7 +31,7 @@ extension HighlightController {
             #if canImport(AppKit)
             storage.removeAttribute(.toolTip, range: whole)
             #endif
-            guard whole.length > 0 else { continue }
+            guard block.isActive, whole.length > 0 else { continue }
             if let hint = Self.hintText(line.hint) {
                 storage.addAttribute(.editorTableHint, value: hint, range: whole)
             }

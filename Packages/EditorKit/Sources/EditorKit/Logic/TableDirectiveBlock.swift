@@ -20,6 +20,9 @@ public struct TableDirectiveBlock: Equatable, Sendable {
     }
 
     public var lines: [Line]
+    /// The comment stands above a table or an embedded CSV file, so it works. A comment that does not is an
+    /// ordinary one; it is still found, so that what the editor drew on it can be taken away.
+    public var isActive = true
     /// From the opening line to the delimiter row of the table, or to the last directive line when there is no table.
     public var range: NSRange
 
@@ -68,7 +71,7 @@ public struct TableDirectiveBlock: Equatable, Sendable {
         for step in 0..<upwardLimit {
             let content = text.substring(with: line.content)
             if isOpening(content) { return line.content.location }
-            if content.trimmingCharacters(in: .whitespaces) == "-->", step > 2 { return nil }
+            if content.trimmingCharacters(in: .whitespaces) == "-->", step > 3 { return nil }
             guard line.full.location > 0 else { return nil }
             line = text.lineParts(at: line.full.location - 1)
         }
@@ -100,27 +103,45 @@ public struct TableDirectiveBlock: Equatable, Sendable {
             }
             directives.append(line.content)
         }
-        guard closed, !directives.isEmpty, NSMaxRange(line.full) < text.length else { return nil }
-        let below = text.lineParts(at: NSMaxRange(line.full))
-        var names: [String]?
-        var end = NSMaxRange(below.content)
-        let first = text.substring(with: below.content)
-        if let target = embeddedCSV(first) {
-            names = embedHeader?(target)
-        } else if NSMaxRange(below.full) < text.length {
-            let delimiter = text.lineParts(at: NSMaxRange(below.full))
-            let marks = cells(of: delimiter.content, in: text)
-            guard TableAlign.alignments(of: marks) != nil, cells(of: below.content, in: text).count == marks.count
-            else { return nil }
-            names = cells(of: below.content, in: text).map { $0.text.replacingOccurrences(of: "\\|", with: "|") }
-            end = NSMaxRange(delimiter.content)
-        } else {
-            return nil
-        }
+        guard closed, !directives.isEmpty else { return nil }
+        let closing = NSMaxRange(line.content)
+        let found = table(below: line, in: text, embedHeader: embedHeader)
         let lines = directives.enumerated().map { index, range in
-            Line(range: range, hint: names.map { index < $0.count ? .column($0[index]) : .missing } ?? .none)
+            Line(range: range, hint: found.map { hint(index, $0.names) } ?? .none)
         }
-        return TableDirectiveBlock(lines: lines, range: NSRange(location: opening, length: end - opening))
+        return TableDirectiveBlock(
+            lines: lines, isActive: found != nil,
+            range: NSRange(location: opening, length: (found?.end ?? closing) - opening))
+    }
+
+    private static func hint(_ index: Int, _ names: [String]?) -> Hint {
+        guard let names else { return .none }
+        return index < names.count ? .column(names[index]) : .missing
+    }
+
+    /// What stands below the closing line: the names of the columns (`nil` when they are not known) and where the
+    /// header ends, or `nil` when it is not a table or an embedded CSV file (then the comment is an ordinary one).
+    private static func table(
+        below closing: (full: NSRange, content: NSRange), in text: NSString, embedHeader: ((String) -> [String]?)?
+    ) -> (names: [String]?, end: Int)? {
+        guard NSMaxRange(closing.full) < text.length else { return nil }
+        var below = text.lineParts(at: NSMaxRange(closing.full))
+        if let target = embeddedCSV(text.substring(with: below.content)) {
+            return (embedHeader?(target), NSMaxRange(below.content))
+        }
+        // An optional caption `[Text]` stands above the header.
+        let caption = text.substring(with: below.content).trimmingCharacters(in: .whitespaces)
+        if caption.hasPrefix("["), caption.hasSuffix("]"), NSMaxRange(below.full) < text.length {
+            below = text.lineParts(at: NSMaxRange(below.full))
+        }
+        guard NSMaxRange(below.full) < text.length else { return nil }
+        let delimiter = text.lineParts(at: NSMaxRange(below.full))
+        // A heading with a setext underline has no pipes: it is a table only with them.
+        guard text.substring(with: delimiter.content).contains("|") else { return nil }
+        let marks = cells(of: delimiter.content, in: text)
+        let header = cells(of: below.content, in: text)
+        guard TableAlign.alignments(of: marks) != nil, header.count == marks.count else { return nil }
+        return (header.map { $0.text.replacingOccurrences(of: "\\|", with: "|") }, NSMaxRange(delimiter.content))
     }
 
     private static func cells(of range: NSRange, in text: NSString) -> [TableAlign.Cell] {

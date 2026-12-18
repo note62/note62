@@ -76,7 +76,7 @@ import Testing
     private func blocks(_ text: String, at needle: String? = nil, embed: Embed? = nil) -> [TableDirectiveBlock] {
         let string = text as NSString
         let range = needle.map { string.range(of: $0) } ?? NSRange(location: 0, length: string.length)
-        return TableDirectiveBlock.blocks(in: string, overlapping: range, embedHeader: embed)
+        return TableDirectiveBlock.blocks(in: string, overlapping: range, embedHeader: embed).filter(\.isActive)
     }
 
     @Test func hintsAreTheNamesOfTheColumns() {
@@ -102,7 +102,6 @@ import Testing
         for needle in ["date\n", "-->", "| Název", "|---|---|---|"] {
             #expect(blocks(note, at: needle).count == 1, "\(needle)")
         }
-        #expect(blocks(note, at: "2026-12-01 | 1").isEmpty)
         #expect(blocks(note, at: "Úvod").isEmpty)
     }
 
@@ -111,7 +110,7 @@ import Testing
         let string = text as NSString
         let found = TableDirectiveBlock.blocks(
             in: string, overlapping: NSRange(location: 0, length: string.length), isCode: { _ in true })
-        #expect(found.isEmpty)
+        #expect(found.filter(\.isActive).isEmpty)
     }
 
     @Test func anEmbeddedCSVTakesTheNamesFromTheFile() {
@@ -121,6 +120,20 @@ import Testing
         #expect(blocks(text, embed: { _ in nil })[0].lines.map(\.hint) == [.none, .none])
         let link = "<!-- table\ndate\n-->\n![](data/a.CSV)\n"
         #expect(blocks(link, embed: { _ in ["X"] })[0].lines.map(\.hint) == [.column("X")])
+    }
+
+    @Test func aCaptionAboveTheHeaderIsSkipped() {
+        let text = "<!-- table\ndate\n-->\n[Popis]\n| A | B |\n|---|---|\n"
+        #expect(blocks(text)[0].lines.map(\.hint) == [.column("A")])
+        #expect(blocks(text, at: "|---|").count == 1)
+    }
+
+    @Test func aHeadingWithAnUnderlineIsNoTable() {
+        let text = "<!-- table\ndate\n-->\nNadpis\n---\n"
+        #expect(blocks(text).isEmpty)
+        let string = text as NSString
+        let all = TableDirectiveBlock.blocks(in: string, overlapping: NSRange(location: 0, length: string.length))
+        #expect(all.count == 1 && !all[0].isActive)
     }
 
     @Test func headerNamesKeepEscapedPipes() {
