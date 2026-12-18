@@ -149,9 +149,10 @@ import Testing
 
     @Test func tabStopsAtTheEndOfTheQuoteOfTheTable() {
         // The line after the quote is prose, not a row of the table.
+        // Tab in the last cell adds a row of the quote (TableRowCommandTests); the prose is not part of the table.
         #expect(
             run(.indent, "> | a | b |\n> | --- | --- |\n> | c | ‹d› |\noutside | prose", kind: .table)
-                == "> | a | b |\n> | --- | --- |\n> | c | ‹d› |\noutside | prose")
+                == "> | a | b |\n> | --- | --- |\n> | c | d |\n> | ‸| |\noutside | prose")
         #expect(
             run(.outdent, "before | prose\n> | ‹a› | b |\n> | --- | --- |\n> | c | d |", kind: .table)
                 == "before | prose\n> | ‹a› | b |\n> | --- | --- |\n> | c | d |")

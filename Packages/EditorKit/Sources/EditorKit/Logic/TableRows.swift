@@ -147,12 +147,19 @@ enum TableRows {
     private static func startsBlock(at start: Int, in text: NSString) -> Bool {
         let end = NSMaxRange(text.lineParts(at: start).content)
         let line = text.substring(with: NSRange(location: start, length: end - start))
-        if line.hasPrefix("```") || line.hasPrefix("~~~") || line.hasPrefix("$$") || line.hasPrefix("%%") {
+        if line.hasPrefix("```") || line.hasPrefix("~~~") || line.hasPrefix("$$") || opensCommentBlock(line) {
             return true
         }
         if TableAlign.isCaption(text, NSRange(location: start, length: end - start), at: start) { return true }
         let hashes = line.prefix { $0 == "#" }.count
         return (1...6).contains(hashes) && (line.count == hashes || line.dropFirst(hashes).first == " ")
+    }
+
+    /// A line that starts with `%%` and leaves a comment open (an odd number of `%%` in it). An inline comment in a
+    /// cell (`%%x%% c | d`) closes on the line and is no boundary of the table.
+    private static func opensCommentBlock(_ line: String) -> Bool {
+        guard line.hasPrefix("%%") else { return false }
+        return (line.components(separatedBy: "%%").count - 1) % 2 == 1
     }
 
     /// How many characters at the start of a line are quote markers, indentation and the spaces after them.
@@ -177,8 +184,39 @@ enum TableRows {
 
     /// Whether the line at `location` can be a line of a table: the tokenizer takes it for one, or it is one of the
     /// tables the tokenizer does not know and `TableAlign` finds (`a | b` over `- | -`, a pipe in a code span in the
-    /// header). Code, frontmatter and a line that only has a pipe in it are not.
+    /// header). Code, frontmatter, comments, raw HTML and a line that only has a pipe in it are not.
+    ///
+    /// Only a window of the note is read, never all of it (Enter and Tab ask on every key): the run of lines with a
+    /// pipe around `location` (the table) and ``contextLines`` lines above it, where a comment or an HTML block
+    /// that makes the table text can start. One that starts higher up is not seen.
     static func isTableLine(in text: NSString, at location: Int) -> Bool {
+        let range = window(in: text, around: location)
+        return isTableLine(inWindow: text.substring(with: range) as NSString, at: location - range.location)
+    }
+
+    /// How many lines above a table are read to tell whether it is in a comment, an HTML block or code.
+    static let contextLines = 100
+
+    static func window(in text: NSString, around location: Int) -> NSRange {
+        let caret = min(max(location, 0), text.length)
+        var top = text.lineParts(at: caret).full.location
+        while top > 0, hasPipe(text.lineParts(at: top - 1).content, in: text) {
+            top = text.lineParts(at: top - 1).full.location
+        }
+        for _ in 0..<contextLines where top > 0 { top = text.lineParts(at: top - 1).full.location }
+        var bottom = NSMaxRange(text.lineParts(at: caret).full)
+        while bottom < text.length, hasPipe(text.lineParts(at: bottom).content, in: text) {
+            bottom = NSMaxRange(text.lineParts(at: bottom).full)
+        }
+        if bottom < text.length { bottom = NSMaxRange(text.lineParts(at: bottom).full) }
+        return NSRange(location: top, length: bottom - top)
+    }
+
+    private static func hasPipe(_ range: NSRange, in text: NSString) -> Bool {
+        text.range(of: "|", options: .literal, range: range).location != NSNotFound
+    }
+
+    private static func isTableLine(inWindow text: NSString, at location: Int) -> Bool {
         let parts = text.lineParts(at: location)
         let range = parts.content.location..<(parts.content.location + max(parts.content.length, 1))
         let lines = TableAlign.scanLines(text)
