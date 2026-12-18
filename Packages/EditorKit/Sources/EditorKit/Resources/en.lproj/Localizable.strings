@@ -125,3 +125,8 @@
 "table.insertRowAbove" = "Insert Row Above";
 "table.insertRowBelow" = "Insert Row Below";
 "table.deleteRow" = "Delete Row";
+"table.insertColumnLeft" = "Insert Column Left";
+"table.insertColumnRight" = "Insert Column Right";
+"table.deleteColumn" = "Delete Column";
+"table.moveColumnLeft" = "Move Column Left";
+"table.moveColumnRight" = "Move Column Right";

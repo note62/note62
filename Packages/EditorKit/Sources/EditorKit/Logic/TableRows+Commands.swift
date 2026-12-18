@@ -78,7 +78,7 @@ extension TableRows {
 
     // MARK: Helpers
 
-    private static func sameLine(_ selection: NSRange, in text: NSString) -> Bool {
+    static func sameLine(_ selection: NSRange, in text: NSString) -> Bool {
         let line = text.lineParts(at: selection.location)
         return selection.location + selection.length <= line.content.location + line.content.length
     }

@@ -29416,6 +29416,86 @@
           }
         }
       }
+    },
+    "Insert Table Column Left": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vložit sloupec tabulky vlevo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Table Column Left"
+          }
+        }
+      }
+    },
+    "Insert Table Column Right": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vložit sloupec tabulky vpravo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Table Column Right"
+          }
+        }
+      }
+    },
+    "Delete Table Column": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat sloupec tabulky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Table Column"
+          }
+        }
+      }
+    },
+    "Move Table Column Left": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunout sloupec tabulky vlevo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Table Column Left"
+          }
+        }
+      }
+    },
+    "Move Table Column Right": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunout sloupec tabulky vpravo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Table Column Right"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
