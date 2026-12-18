@@ -152,6 +152,12 @@ private func column(_ action: TableColumnAction, _ marked: String, kind: LineKin
         #expect(column(.moveRight, "| a | |\n| - | - |\n| 1‸ | 2 |") == "|  | a |\n| - | - |\n| 2 | ‸1 |")
     }
 
+    @Test func anEmptyCellAtAnEdgeKeepsItsOuterPipe() {
+        #expect(column(.moveRight, "a‸ | |\n- | -\n1 | 2") == "| | ‸a |\n- | -\n2 | 1")
+        #expect(column(.moveRight, "| ‸| b\n| - | -\n| 1 | 2") == "| b | ‸|\n| - | -\n| 2 | 1")
+        #expect(column(.moveLeft, "| a | b‸ |\n| - | - |\n| | 2 |") == "| ‸b | a |\n| - | - |\n| 2 |  |")
+    }
+
     @Test func aTableWithoutOuterPipes() {
         #expect(column(.moveRight, "a‸ | b\n- | :-:\n1 | 2") == "b | ‸a\n:-: | -\n2 | 1")
     }

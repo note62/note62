@@ -145,10 +145,12 @@ enum TableColumns {
         let right = row.cells[low + 1]
         let between = text.substring(with: NSRange(location: left.rawEnd, length: right.rawStart - left.rawEnd))
         let range = NSRange(location: left.rawStart, length: right.rawEnd - left.rawStart)
-        return Change(
-            range: range,
-            replacement: raw(of: left, holding: right.text, in: text) + between
-                + raw(of: right, holding: left.text, in: text))
+        var replacement =
+            raw(of: left, holding: right.text, in: text) + between + raw(of: right, holding: left.text, in: text)
+        // An empty cell at an edge of a row without the outer pipe there would be lost: the row gets the pipe.
+        if low == 0, !hasPipe(before: left, in: row, text: text), right.text.isEmpty { replacement = "|" + replacement }
+        if low + 2 == row.cells.count, right.rawEnd == row.end, left.text.isEmpty { replacement += "|" }
+        return Change(range: range, replacement: replacement)
     }
 
     /// What stands between the pipes of `cell` when it holds `value` instead: the spaces around it stay. An empty
