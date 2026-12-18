@@ -117,6 +117,34 @@ public final class PreviewHost: PreviewControllerDelegate {
     /// Where each ```` ```view ```` block of the shown note comes from, to open it in the window.
     private var viewBlockSources: [String: ViewBlockSource] = [:]
 
+    /// The preview shows a file from outside the vault: nothing of the vault is resolved for it (images, embedded
+    /// notes, links, task and view blocks), so a reference never lands on an unrelated file of the vault.
+    public private(set) var isIsolated = false
+
+    /// Switches the isolation for the next ``show(text:path:)``.
+    public func isolate(_ on: Bool) {
+        guard on != isIsolated else { return }
+        isIsolated = on
+        if on {
+            diagramTask?.cancel()
+            taskViewsTask?.cancel()
+            linkIndex = nil
+            baseLinks = [:]
+            diagramLinks = [:]
+            viewBlockSources = [:]
+            controller.vaultRoot = nil
+            var environment = controller.environment
+            environment.links = [:]
+            environment.embeddedNotes = [:]
+            environment.taskViews = [:]
+            environment.viewBlocks = [:]
+            environment.diagramIncludes = nil
+            controller.environment = environment
+        } else {
+            controller.vaultRoot = session?.vault.rootURL
+        }
+    }
+
     /// Shows `text` as the note `path`.
     public func show(text: String, path: String) {
         hasContent = true
@@ -135,7 +163,7 @@ public final class PreviewHost: PreviewControllerDelegate {
     /// the index, the text or the day changed). The page is rendered again only when the result differs.
     public func refreshTaskViews() {
         taskViewsTask?.cancel()
-        guard hasContent, let session else { return }
+        guard hasContent, !isIsolated, let session else { return }
         let text = shownText
         let path = shownPath
         let embedded = controller.environment.embeddedNotes
@@ -187,6 +215,7 @@ public final class PreviewHost: PreviewControllerDelegate {
 
     /// Hands the links of the vault, resolved from `note`, to the page.
     public func updateLinks(root: TreeItem, note: String) {
+        guard !isIsolated else { return }
         let index = NoteLinkIndex(root: root)
         linkIndex = index
         var environment = controller.environment
@@ -253,7 +282,7 @@ public final class PreviewHost: PreviewControllerDelegate {
     // MARK: PreviewControllerDelegate
 
     public func preview(_ preview: PreviewController, toggleTaskAtLine line: Int) {
-        session?.openNote?.editor.toggleTask(atLine: line)
+        if session?.externalFile == nil { session?.openNote?.editor.toggleTask(atLine: line) }
     }
 
     public func preview(_ preview: PreviewController, toggleTaskInNote path: String, line: Int, source: String) {
@@ -315,14 +344,14 @@ public final class PreviewHost: PreviewControllerDelegate {
 
     public func preview(_ preview: PreviewController, editLine line: Int) {
         // The mode change that follows must not land by the rule of ⌘E over this jump.
-        let line = session?.openNote?.sourceLine(ofPreviewLine: line) ?? line
+        let line = session?.displayedNote?.sourceLine(ofPreviewLine: line) ?? line
         jumpToEditor { $0.place(line: line, word: nil) }
     }
 
     public func preview(_ preview: PreviewController, editAt point: PreviewEditPoint) {
-        if session?.openNote?.isCSV == true {
+        if session?.displayedNote?.isCSV == true {
             // The words and columns of the table are not those of the file: only the line is known.
-            let line = session?.openNote?.sourceLine(ofPreviewLine: point.line) ?? point.line
+            let line = session?.displayedNote?.sourceLine(ofPreviewLine: point.line) ?? point.line
             jumpToEditor { $0.place(line: line, word: nil) }
             return
         }
@@ -334,7 +363,7 @@ public final class PreviewHost: PreviewControllerDelegate {
     }
 
     public func preview(_ preview: PreviewController, editLines lines: ClosedRange<Int>) {
-        let note = session?.openNote
+        let note = session?.displayedNote
         let range = note.map {
             $0.sourceLine(ofPreviewLine: lines.lowerBound)...$0.sourceLine(ofPreviewLine: lines.upperBound)
         }
@@ -358,7 +387,7 @@ public final class PreviewHost: PreviewControllerDelegate {
     private func jumpToEditor(_ action: @escaping @MainActor (EditorSession) -> Void) {
         explicitJumpUntil = Date().addingTimeInterval(1)
         showEditor()
-        guard let editor = session?.openNote?.editor else { return }
+        guard let editor = session?.displayedNote?.editor else { return }
         Task { [weak editor] in
             try? await Task.sleep(for: Self.landingDelay)
             if let editor { action(editor) }
@@ -404,7 +433,7 @@ public final class PreviewHost: PreviewControllerDelegate {
         case .none:
             break
         case .selectLines(var lines):
-            if let note = session?.openNote {
+            if let note = session?.displayedNote {
                 lines =
                     note.sourceLine(ofPreviewLine: lines.lowerBound)...note.sourceLine(ofPreviewLine: lines.upperBound)
             }
@@ -427,7 +456,9 @@ public final class PreviewHost: PreviewControllerDelegate {
     public func preview(_ preview: PreviewController, setTask state: PreviewTaskState, of task: PreviewTaskTarget) {
         switch task {
         case .line(let line):
-            session?.openNote?.editor.setTask(atLine: line, to: Self.markerState(state))
+            if session?.externalFile == nil {
+                session?.openNote?.editor.setTask(atLine: line, to: Self.markerState(state))
+            }
         case .viewTask(let path, let line, let source):
             // Like a click on the circle: a refused change (the note changed since the block was drawn) leaves
             // everything as it was.

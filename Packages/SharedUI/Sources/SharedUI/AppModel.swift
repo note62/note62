@@ -20,6 +20,8 @@ public final class AppModel {
     public var failure: OpenFailure?
     /// The last link `note62://open?…` that opened nothing; the view shows it and clears it.
     public var linkFailure: NoteLinkFailure?
+    /// The last file from Finder that could not be shown; the view shows it and clears it.
+    public var fileFailure: ExternalFileFailure?
     /// The window shows the "New Vault" dialog.
     public var isCreatingVault = false
 
@@ -215,6 +217,11 @@ public final class AppModel {
 
     private static func sorted(_ list: [RecentVault]) -> [RecentVault] {
         list.sorted { $0.lastOpened > $1.lastOpened }
+    }
+
+    /// The folder of a remembered vault (its bookmark resolved, no access is started); `nil` when it cannot be resolved.
+    func rememberedFolder(of recent: RecentVault) -> URL? {
+        try? bookmarks.resolve(recent.bookmark).url
     }
 
     /// Reloads the list of vaults from the shared store (other windows may have changed it).

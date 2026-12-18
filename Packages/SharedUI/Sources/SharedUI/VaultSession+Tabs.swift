@@ -8,6 +8,12 @@ import ViewsKit
 // editor of the note it leaves, which writes its unsaved changes first (as switching notes does).
 
 extension VaultSession {
+    /// Vault-relative path of the open note.
+    public var openNotePath: String? { note.path }
+
+    /// The language of the file in the editor when it is a diagram source and not a note (docs/03).
+    public var openDiagram: DiagramFile? { openNote.flatMap { DiagramFile(fileName: $0.path) } }
+
     var activeTabIndex: Int? { tabs.firstIndex { $0.id == activeTabID } }
 
     public var activeTab: NoteTab? { activeTabIndex.map { tabs[$0] } }
@@ -96,6 +102,7 @@ extension VaultSession {
     func showView(_ target: ViewTarget) {
         noteTask?.cancel()
         pendingReveal = nil
+        externalFile = nil
         openAttachmentPath = nil
         closeOpenNote()
         note = .none
@@ -226,8 +233,9 @@ extension VaultSession {
 
     /// Makes a tab the active one and shows its note.
     public func activateTab(_ id: UUID) {
-        // The active tab is activated again to leave a task view or a saved view and show its note.
-        guard id != activeTabID || taskView != nil || openView != nil, let tab = tabs.first(where: { $0.id == id })
+        // The active tab is activated again to leave a task view, a saved view or a file from outside the vault.
+        guard id != activeTabID || taskView != nil || openView != nil || externalFile != nil,
+            let tab = tabs.first(where: { $0.id == id })
         else { return }
         recordCaret()
         activeTabID = id
@@ -327,6 +335,7 @@ extension VaultSession {
     func showEmpty() {
         noteTask?.cancel()
         pendingReveal = nil
+        externalFile = nil
         openAttachmentPath = nil
         taskView = nil
         openView = nil

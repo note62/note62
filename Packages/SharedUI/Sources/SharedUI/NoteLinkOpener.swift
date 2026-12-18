@@ -55,13 +55,15 @@ public enum NoteLinkFailureText {
 public final class NoteLinkOpener {
     public static let shared = NoteLinkOpener()
 
-    private struct Window {
+    struct Window {
         weak var model: AppModel?
     }
 
-    private var windows: [Window] = []
-    private weak var lastActive: AppModel?
+    var windows: [Window] = []
+    weak var lastActive: AppModel?
     private var queue: [URL] = []
+    /// Files that Finder opened (`openFile(_:)`), waiting for a window with its vault restored.
+    var fileQueue: [URL] = []
     private var isDraining = false
     /// Called after a link was handled, so the host can bring the app to the front.
     public var didHandle: @MainActor () -> Void = {}
@@ -100,25 +102,32 @@ public final class NoteLinkOpener {
         let own = urls.filter {
             $0.scheme?.lowercased() == NoteLink.scheme && $0.host?.lowercased() == NoteLink.openHost
         }
-        guard !own.isEmpty else { return }
+        // Files from Finder (docs/09): only the supported types, the rest is ignored.
+        let files = urls.filter { $0.isFileURL && ExternalFileTypes.isSupported($0) }
+        guard !own.isEmpty || !files.isEmpty else { return }
         queue.append(contentsOf: own)
+        fileQueue.append(contentsOf: files)
         drain()
     }
 
-    private func compact() {
+    func compact() {
         windows.removeAll { $0.model == nil }
     }
 
     private func drain() {
-        guard !isDraining, !queue.isEmpty else { return }
+        guard !isDraining, !queue.isEmpty || !fileQueue.isEmpty else { return }
         compact()
         guard !windows.isEmpty else { return }
         isDraining = true
         Task { @MainActor in
-            while !queue.isEmpty {
+            while !queue.isEmpty || !fileQueue.isEmpty {
                 compact()
                 guard !windows.isEmpty else { break }
-                await open(url: queue.removeFirst())
+                if !queue.isEmpty {
+                    await open(url: queue.removeFirst())
+                } else {
+                    await openFile(fileQueue.removeFirst())
+                }
             }
             isDraining = false
             didHandle()

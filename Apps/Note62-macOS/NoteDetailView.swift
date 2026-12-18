@@ -47,7 +47,22 @@ struct NoteDetailView: View {
     }
 
     private var showsNoteBar: Bool {
-        session.taskView == nil && session.openView == nil && !session.tabs.isEmpty
+        session.taskView == nil && session.openView == nil && !session.tabs.isEmpty && session.externalFile == nil
+    }
+
+    /// The editor settings of a note: the text (docs/09): the size is the setting (13 pt by default); the lines and
+    /// the side margins follow from it (23 pt and 48 pt at 13 pt). `ContentMetrics.topInset` (28 pt) from the top,
+    /// like the preview and the views. A file from outside the vault is read-only.
+    private func editorSettings(_ theme: ActiveTheme, note: OpenNote, readOnly: Bool = false) -> EditorConfiguration {
+        EditorConfiguration(
+            theme: theme.theme, fontSize: CGFloat(TextSize.clamped(fontSize)), lineWidth: nil,
+            accent: theme.accent, isEditable: !readOnly,
+            horizontalMargin: TextSize.horizontalMargin(for: fontSize),
+            verticalMargin: ContentMetrics.topInset, lineHeight: TextSize.lineHeight(for: fontSize),
+            contextMenu: note.isPlainText || readOnly ? nil : contextMenu, showsLineNumbers: lineNumbers,
+            isPlainText: note.isPlainText,
+            diagramLanguage: note.diagram.flatMap { DiagramLanguage(info: $0.fenceLanguage) },
+            isCSV: note.isCSV)
     }
 
     /// The color scheme of the note surface (a light page in a dark window, or the other way round).
@@ -79,24 +94,18 @@ struct NoteDetailView: View {
     }
 
     @ViewBuilder private var noteContent: some View {
-        if let view = session.openView {
+        if let card = session.externalFile {
+            ExternalFileView(session: session, card: card, mode: $mode, host: host) { theme in
+                editorSettings(theme, note: card.note, readOnly: true)
+            }
+        } else if let view = session.openView {
             ViewPanel(session: session, model: view)
                 .id(view.id)
         } else if let attachment = session.openAttachmentPath {
             AttachmentView(session: session, path: attachment)
         } else if let note = session.openNote {
             NoteWorkspace(session: session, note: note, mode: mode, host: host) { theme in
-                // The text (docs/09): the size is the setting (13 pt by default); the lines and the side margins
-                // follow from it (23 pt and 48 pt at 13 pt). `ContentMetrics.topInset` (28 pt) from the top, like
-                // the preview and the views.
-                EditorConfiguration(
-                    theme: theme.theme, fontSize: CGFloat(TextSize.clamped(fontSize)), lineWidth: nil,
-                    accent: theme.accent, horizontalMargin: TextSize.horizontalMargin(for: fontSize),
-                    verticalMargin: ContentMetrics.topInset, lineHeight: TextSize.lineHeight(for: fontSize),
-                    contextMenu: note.isPlainText ? nil : contextMenu, showsLineNumbers: lineNumbers,
-                    isPlainText: note.isPlainText,
-                    diagramLanguage: note.diagram.flatMap { DiagramLanguage(info: $0.fenceLanguage) },
-                    isCSV: note.isCSV)
+                editorSettings(theme, note: note)
             }
             .id(note.path)
             .focusedSceneValue(
