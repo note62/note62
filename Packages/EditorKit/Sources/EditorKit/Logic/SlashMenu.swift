@@ -29,6 +29,8 @@ public struct SlashItem: Equatable, Sendable, Identifiable {
         case badge
         /// The suggestions of `[[` open.
         case link
+        /// The file picker of the attachments opens (the app asks how to insert the files).
+        case attachment
     }
 
     /// The group of the menu the command stands in; the list shows a thin line between two groups.
@@ -196,6 +198,9 @@ public enum SlashMenu {
         item(
             "link", "Link to a note", "Odkaz na poznámku", .link, .inserts, block: false, followUp: .link,
             keywords: ["wikilink", "odkaz"]),
+        item(
+            "attachment", "Attachment…", "Příloha…", .attachment, .inserts, block: false, followUp: .attachment,
+            keywords: ["priloha", "soubor", "obrazek", "pdf", "attachment", "file", "image"]),
     ]
 
     /// The commands that match `query` (names and keywords in both languages, without regard to case and

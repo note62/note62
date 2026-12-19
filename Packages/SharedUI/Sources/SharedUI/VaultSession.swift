@@ -247,12 +247,12 @@ public final class VaultSession {
     @ObservationIgnored var editorTags: [EditorTag] = []
     /// The title of the "create note" suggestion; the app sets a localized one.
     @ObservationIgnored public var createNoteSuggestionTitle: @MainActor (String) -> String = { "Create “\($0)”" }
-    /// The words the ```` ```tasks ```` blocks of the preview show themselves; the app sets localized ones.
+    /// The words the ```` ```tasks ```` and ```` ```view ```` blocks of the preview show; the app sets localized ones.
     @ObservationIgnored public var taskTexts = TaskTexts()
-    /// The words the ```` ```view ```` blocks of the preview show themselves; the app sets localized ones.
     @ObservationIgnored public var viewBlockTexts = ViewBlockTexts()
-    /// Opens an attachment that a link points to (the app knows how: preview or the system).
+    /// Opens an attachment that a link points to (preview or the system), and the file picker of "Attachment…".
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
+    @ObservationIgnored public var attachmentPicker: (@MainActor (String) -> Void)?
     /// The moves of the same step that came before ``lastRefactor`` (a move of several items); ⌘Z takes them back after it.
     public internal(set) var earlierRefactors: [RefactorOutcome] = []
     /// The last rename or move, which ⌘Z takes back as long as nothing was edited after it.

@@ -64,6 +64,21 @@ extension MainWindowView {
         }
     }
 
+    /// Insert Attachment…: picks files and inserts them at the caret, in the page or as links (docs/03). Only in
+    /// the editor and the split view.
+    var insertAttachmentCommand: PaletteCommand {
+        PaletteCommand(
+            id: "insertAttachment", title: String(localized: "Insert Attachment…"), shortcut: "⇧⌘U",
+            isEnabled: AttachmentPicker.isAvailable(in: session, viewMode: viewMode)
+        ) {
+            // the palette closes first: the editor has to be the one with the caret
+            Task {
+                try? await Task.sleep(for: .milliseconds(200))
+                session.openNote?.editor.requestAttachmentPicker()
+            }
+        }
+    }
+
     /// Align Table: pads the cells of the table at the caret so that the columns line up (docs/02). It does
     /// nothing when the caret is in no table.
     var alignTableCommand: PaletteCommand {

@@ -73,6 +73,7 @@
 "slash.date" = "Today's date";
 "slash.badge" = "Badge";
 "slash.link" = "Link to a note";
+"slash.attachment" = "Attachment…";
 "slash.template" = "Template: %@";
 "recurrence.weekday.mon" = "Mon";
 "recurrence.weekday.tue" = "Tue";
