@@ -29,7 +29,17 @@ enum Keys {
 
     static func isNote(_ path: String) -> Bool { (path as NSString).pathExtension.lowercased() == "md" }
 
+    /// Extensions of the data files whose text is searched (docs/17): the types of ``DataFile`` and XML and HTML.
+    static let dataExtensions: Set<String> = DataFile.allExtensions.union(["xml", "html", "htm"])
+
+    static func isDataFile(_ path: String) -> Bool {
+        let name = VaultPath.name(of: path)
+        return !(name as NSString).deletingPathExtension.isEmpty
+            && dataExtensions.contains((name as NSString).pathExtension.lowercased())
+    }
+
     static func attachmentKind(_ path: String) -> String {
+        if isDataFile(path) { return "data" }
         switch (path as NSString).pathExtension.lowercased() {
         case "png", "jpg", "jpeg", "gif", "webp", "svg", "heic", "heif", "avif", "bmp", "tiff", "tif": return "image"
         case "pdf": return "pdf"
