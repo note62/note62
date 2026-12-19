@@ -74,7 +74,10 @@ enum DataPreview {
 
     private static func build(_ text: String, language: DataFile) -> Result {
         let source = Result(markdown: language.previewMarkdown(for: text), lineOffset: 0)
-        guard text.utf8.count <= DataTreeHTML.maxBytes else { return source }
+        guard text.utf8.count <= DataTreeHTML.maxBytes else {
+            let notice = String(localized: "The file is too large for the tree, the source is shown")
+            return withSource(text, language: language, strip: DataTreeHTML.noticeStrip(notice))
+        }
         let breaks = text.utf8.reduce(into: 0) { count, byte in if byte == 0x0A { count += 1 } }
         let lineCount = breaks + (text.hasSuffix("\n") ? 0 : 1)
         do {
@@ -90,13 +93,21 @@ enum DataPreview {
                     markdown: DataTreeHTML.documents(documents, lineCount: lineCount, labels: labels), lineOffset: 0)
             }
         } catch let error as DataSyntaxError {
-            // the strip and the blank line after it are two lines in front of the source
-            return Result(
-                markdown: DataTreeHTML.errorStrip(error, labels: labels) + "\n\n" + source.markdown, lineOffset: 2)
+            return withSource(text, language: language, strip: DataTreeHTML.errorStrip(error, labels: labels))
         } catch {
             return source
         }
     }
+
+    /// A strip above the source of the file (#876): colored by its language, or a plain block of code when it is too
+    /// big for that. The strip and the blank line after it are two lines in front of the source.
+    private static func withSource(_ text: String, language: DataFile, strip: String) -> Result {
+        let colored = DataTreeHTML.source(text, language: language == .json ? .json : .yaml, firstLine: stripLines)
+        return Result(
+            markdown: strip + "\n\n" + (colored ?? language.previewMarkdown(for: text)), lineOffset: stripLines)
+    }
+
+    private static let stripLines = 2
 
     /// The last result: the property that holds the preview is read on every change of the note, and the file is
     /// not read again while its text stays the same.
