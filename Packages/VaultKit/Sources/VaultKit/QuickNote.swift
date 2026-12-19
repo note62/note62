@@ -68,6 +68,19 @@ extension Vault {
         return result
     }
 
+    /// A vault from before the quick note was a role: an existing `Capture.md` (or the file of it locked) in the Inbox
+    /// folder gets the role once, when the vault is opened, so a rename or a move in the tree carries it along. Nothing
+    /// else is touched; a failure to write leaves the vault as it was (the desk still finds `Capture.md` by name).
+    func adoptLegacyQuickNote() {
+        guard manifest.quickNote == nil else { return }
+        let legacy = (folder(for: .inbox) ?? "Inbox") + "/Capture.md"
+        let exists = [legacy, legacy + Self.lockedSuffix].contains { name in
+            guard let url = try? url(for: name) else { return false }
+            return FileKind.of(path: url.path) == .file
+        }
+        if exists { _ = try? adoptQuickNote(legacy) }
+    }
+
     private func updateQuickNote(_ change: (String?) -> String?) throws {
         try serializingFolderRoles(requireLock: true) { _ in try applyQuickNoteChange(change) }
     }

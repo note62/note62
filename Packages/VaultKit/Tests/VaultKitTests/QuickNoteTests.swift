@@ -66,6 +66,25 @@ import Testing
         #expect(vault.loadQuickNote() == "Ideas.md")
     }
 
+    @Test func anExistingCaptureNoteGetsTheRoleWhenTheVaultIsOpened() throws {
+        let vault = try makeVault()
+        _ = try vault.writeNote("old\n", to: "Inbox/Capture.md")
+        #expect(vault.loadQuickNote() == nil)
+        // Opened again (the desk was never used): the role is written once, then a rename in the tree carries it.
+        let reopened = try Vault.open(at: vault.rootURL)
+        #expect(reopened.loadQuickNote() == "Inbox/Capture.md")
+        try reopened.move(from: "Inbox/Capture.md", to: "Inbox/Moje.md")
+        #expect(reopened.loadQuickNote() == "Inbox/Moje.md")
+        // Not written again: a later open does not bring the old name back.
+        #expect(try Vault.open(at: vault.rootURL).loadQuickNote() == "Inbox/Moje.md")
+    }
+
+    @Test func noRoleIsMadeWithoutACaptureNote() throws {
+        let vault = try makeVault()
+        _ = try vault.writeNote("x\n", to: "Inbox/Other.md")
+        #expect(try Vault.open(at: vault.rootURL).loadQuickNote() == nil)
+    }
+
     @Test func aNoteInTheTrashStaysNamed() throws {
         let vault = try makeVault()
         _ = try vault.writeNote("a\n", to: "Inbox/Zápisník.md")

@@ -181,8 +181,8 @@ import VaultKit
         try folder.write("Inbox/Capture.md", "old\n")
         let session = try await makeSession(folder)
         defer { session.stop() }
-        // Nothing stored yet: the role is only implicit, as when Settings shows the note before the desk was used.
-        #expect(session.vault.loadQuickNote() == nil)
+        // The vault stores the role of an existing Capture.md when it is opened.
+        #expect(session.vault.loadQuickNote() == "Inbox/Capture.md")
         #expect(session.adoptedQuickNotePath() == "Inbox/Capture.md")
         try session.vault.move(from: "Inbox/Capture.md", to: "Inbox/Moje.md")
         #expect(session.captureDeskPath == "Inbox/Moje.md")
