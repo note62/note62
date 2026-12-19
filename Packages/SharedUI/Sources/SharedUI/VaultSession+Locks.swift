@@ -538,8 +538,8 @@ extension VaultSession {
         }
         mergeDuplicateTabs()
         await reload()
-        // Before the note is opened again: it shows the lock screen, not its text.
-        // Also when nothing needed converting (the folder held only locked notes, one of them open).
+        await forgetSavedVersionsOfLockedNotes()  // also of the attachments that were encrypted with the notes
+        // Before the note is opened again (it shows the lock screen, not its text), also when nothing was converted.
         if lockSession { locks.lock() }
         if let reopen {
             // The note that was open: its new file (or the old one when it failed) is shown again. An attachment

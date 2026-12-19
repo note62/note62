@@ -99,6 +99,15 @@ private struct Fixture {
         #expect(await fixture.versions("B.md").count == 1)
     }
 
+    @Test func forgettingWaitsForTheSaveThatClosedTheEditor() async throws {
+        let fixture = try Fixture()
+        fixture.buffer.type("typed fast", in: fixture.note)
+        #expect(fixture.note.close())  // the version is on its way to the history
+        try await SaveVersionRecorder(history: fixture.history).forgetVersions(of: ["A.md"])
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(await fixture.versions().isEmpty)
+    }
+
     @Test func notesLockedSinceLoseTheirSavedVersions() async throws {
         let fixture = try Fixture()
         await fixture.save("one")

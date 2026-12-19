@@ -47,8 +47,15 @@ extension VaultSession {
         guard let directory = versionHistoryDirectory else { return }
         let recorder = SaveVersionRecorder(directory: directory, deviceName: SyncServices.deviceName())
         _ = addProtectionStep { paths in try await recorder.forgetVersions(of: paths) }
-        let root = vault.rootURL
-        Task { await recorder.forgetVersionsOfLockedNotes(in: root) }
+        Task { await recorder.forgetVersionsOfLockedNotes(in: vault.rootURL) }
+    }
+
+    /// After a locking: the editor of an attachment that was encrypted with its note is settled after the protection
+    /// step, so its last save is swept here (the plain file is gone and the locked one is there).
+    func forgetSavedVersionsOfLockedNotes() async {
+        guard let directory = versionHistoryDirectory else { return }
+        await SaveVersionRecorder(directory: directory, deviceName: SyncServices.deviceName())
+            .forgetVersionsOfLockedNotes(in: vault.rootURL)
     }
 
     /// Shows the text of a note that was read (or decrypted); `readStartedAt` is when the read began (no default).

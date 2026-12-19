@@ -21,12 +21,13 @@ public struct SaveVersionRecorder: Sendable {
         self.init(history: SharedVersionHistories.history(directory: directory, deviceName: deviceName))
     }
 
-    /// Hands the text that was stored for `path` to the history; returns the task so a test can wait for it.
+    /// Hands the text that was stored for `path` to the history; returns the task so a test can wait for it. The task
+    /// is remembered until it ends, so that forgetting versions can wait for the writes that are on their way.
     @discardableResult
     public func record(path: String, text: String) -> Task<Void, Never> {
         let history = history
         let data = Data(text.utf8)
-        return Task.detached(priority: .utility) {
+        return PendingRecords.shared.start(for: history) {
             _ = try? await history.recordSave(path: path, data: data)
         }
     }
@@ -48,11 +49,39 @@ public struct SaveVersionRecorder: Sendable {
     }
 
     private func forgetSaved(where matches: @Sendable (String) -> Bool) async throws {
+        await PendingRecords.shared.drain(history)  // a save that closed an editor just now is in the history first
         var doomed: Set<String> = []
         for path in try await history.paths() where matches(path) {
             doomed.formUnion(try await history.versions(of: path).filter { $0.reason == .saved }.map(\.id))
         }
         guard !doomed.isEmpty else { return }
         _ = try await history.forget(versionIDs: doomed)
+    }
+}
+
+/// The writes to a history that were handed over and have not ended, by the identity of the history.
+private final class PendingRecords: @unchecked Sendable {
+    static let shared = PendingRecords()
+    private let lock = NSLock()
+    private var tasks: [ObjectIdentifier: [UUID: Task<Void, Never>]] = [:]
+
+    func start(for history: StoredVersionHistory, _ work: @escaping @Sendable () async -> Void) -> Task<Void, Never> {
+        let (key, id) = (ObjectIdentifier(history), UUID())
+        return lock.withLock {
+            let task = Task.detached(priority: .utility) { [self] in
+                await work()
+                lock.withLock { _ = tasks[key]?.removeValue(forKey: id) }
+            }
+            tasks[key, default: [:]][id] = task
+            return task
+        }
+    }
+
+    func drain(_ history: StoredVersionHistory) async {
+        while true {
+            let pending = lock.withLock { Array(tasks[ObjectIdentifier(history)]?.values ?? [:].values) }
+            if pending.isEmpty { return }
+            for task in pending { await task.value }
+        }
     }
 }
