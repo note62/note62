@@ -10525,6 +10525,54 @@
         }
       }
     },
+    "Update AGENTS.md": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovit AGENTS.md"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update AGENTS.md"
+          }
+        }
+      }
+    },
+    "Structure block outdated hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Role složek se změnily od zápisu bloku „Struktura vaultu“ v AGENTS.md. Tlačítko blok přepíše podle nových rolí; text mimo blok zůstane. Samo se nic nezapíše."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder roles changed since the “Vault structure” block in AGENTS.md was written. The button rewrites the block from the new roles; text outside it stays. Nothing is written on its own."
+          }
+        }
+      }
+    },
+    "AGENTS.md could not be updated: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AGENTS.md se nepodařilo obnovit: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AGENTS.md could not be updated: %@"
+          }
+        }
+      }
+    },
     "Folder roles hint": {
       "localizations": {
         "cs": {
