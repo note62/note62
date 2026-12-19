@@ -89,6 +89,24 @@ import VaultKit
         #expect(first.first?.note.id != second.first?.note.id)
     }
 
+    @Test func searchInABigJSONWithARepeatedKeyIsFast() async throws {
+        let item = "{\"name\": \"polozka\", \"value\": 1234567},\n"
+        let body = "[" + String(repeating: item, count: 1_500_000 / item.utf8.count) + "{\"name\": \"konec\"}]"
+        try env.write("data/zaloha.json", body)
+        try await indexer.sync()
+        // The best of three runs: the other suites run at the same time and a busy machine slows a single run.
+        var best = Double.infinity
+        var hits: [RankedHit] = []
+        for _ in 0..<3 {
+            let start = Date()
+            hits = try await index.hybridSearch("name")
+            best = min(best, Date().timeIntervalSince(start))
+        }
+        #expect(hits.first?.note.path == "data/zaloha.json")
+        #expect(hits.first?.snippet.highlights.isEmpty == false)
+        #expect(best < 1, "took \(best) s")
+    }
+
     @Test func aFullSyncAfterChangeAndDeleteAgrees() async throws {
         try env.write("data/app.yaml", "name: meloun\n")
         try env.remove("web/page.html")

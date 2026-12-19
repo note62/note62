@@ -240,6 +240,7 @@ extension VaultIndex {
     ) async throws -> [SearchHit] {
         guard let match = FTSQuery.match(query, prefixLast: prefixLast), limit > 0 else { return [] }
         let region = Region(path: folder ?? "", subtree: true)
+        let builder = SnippetBuilder(query: query, prefixLast: prefixLast)
         return try await read { db in
             let (condition, arguments) = region.sqlCondition(column: "a.path_key")
             var all: StatementArguments = [match]
@@ -256,14 +257,24 @@ extension VaultIndex {
             while hits.count < limit, let row = try cursor.next() {
                 let path: String = row["path"]
                 if let allow, !allow(path) { continue }
-                // `snippet()` is costly: it is made for the accepted rows only, not for every match.
-                let snippet =
-                    try String.fetchOne(
-                        db,
-                        sql: """
-                            SELECT snippet(attachment_fts, 0, char(2), char(3), '…', 16) FROM attachment_fts
-                            WHERE attachment_fts MATCH ? AND rowid = ?
-                            """, arguments: [match, row["text_id"] as Int64]) ?? ""
+                // `snippet()` is costly: it is made for the accepted rows only, not for every match, and a long
+                // file gets the bounded `SnippetBuilder` as a long note does (`snippet()` takes seconds on 1 MB).
+                let textID: Int64 = row["text_id"]
+                let snippet: String
+                if let builder, (row["size"] as Int) > Self.longNoteBytes {
+                    let text =
+                        try String.fetchOne(
+                            db, sql: "SELECT text FROM attachment_fts WHERE rowid = ?", arguments: [textID]) ?? ""
+                    snippet = builder.snippet(in: text) ?? SnippetBuilder.opening(of: text)
+                } else {
+                    snippet =
+                        try String.fetchOne(
+                            db,
+                            sql: """
+                                SELECT snippet(attachment_fts, 0, char(2), char(3), '…', 16) FROM attachment_fts
+                                WHERE attachment_fts MATCH ? AND rowid = ?
+                                """, arguments: [match, textID]) ?? ""
+                }
                 let note = IndexedNote(
                     id: Self.standInID(for: path), path: path, title: row["name"],
                     modified: Date(timeIntervalSince1970: row["mtime"]), size: row["size"], hash: "",
