@@ -1,5 +1,6 @@
-#if canImport(Vision) && canImport(PDFKit) && canImport(ImageIO) && canImport(CoreGraphics)
+#if canImport(Vision) && canImport(PDFKit) && canImport(ImageIO) && canImport(CoreGraphics) && canImport(CoreText)
 import CoreGraphics
+import CoreText
 import Foundation
 import ImageIO
 import PDFKit
@@ -70,6 +71,27 @@ public struct SystemAttachmentTextExtractor: AttachmentTextExtractor {
         }
         return ExtractedText(
             source: usedOCR ? "pdf-ocr" : "pdf-text", text: pages.filter { !$0.isEmpty }.joined(separator: "\n\n"))
+    }
+
+    /// Recognizes a few words drawn into a small image: Vision loads its models on the first recognition (on a busy
+    /// machine that took minutes, #892), and a blank image would not load the one that reads the text.
+    public func prepare() {
+        autoreleased {
+            guard
+                let context = CGContext(
+                    data: nil, width: 320, height: 64, bitsPerComponent: 8, bytesPerRow: 0,
+                    space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+            else { return }
+            context.setFillColor(gray: 1, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: 320, height: 64))
+            let font = CTFontCreateWithName("Helvetica" as CFString, 28, nil)
+            let words = NSAttributedString(
+                string: "Note62 search", attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
+            context.textPosition = CGPoint(x: 10, y: 20)
+            CTLineDraw(CTLineCreateWithAttributedString(words), context)
+            guard let image = context.makeImage() else { return }
+            _ = try? recognize(image)
+        }
     }
 
     private func check(_ control: ExtractionControl) throws {

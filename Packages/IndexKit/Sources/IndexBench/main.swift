@@ -13,9 +13,10 @@ import VaultKit
 // takes medians). `--prepare` only adds the notes the application benchmark opens (`Bench/Small note.md`,
 // `Bench/Large note.md`, about 1 MB) and exits.
 //
-// With `--semantic [seconds]` it also measures the semantic search (docs/17): how fast the model of the system embeds
-// chunks (for at most that many seconds, default 60), then the size of the index and the search with vectors for
-// all chunks (made by a fast fake embedder, so that the search is measured on the whole vault).
+// With `--semantic [seconds]` it also measures the background work (docs/17) as the application runs it, with the model
+// and the reader of the system (for at most that many seconds, default 60): when the notes are done, when the
+// attachments are and the full text search meanwhile (Enrichment.swift). Then the size of the index and the search
+// with vectors for all chunks (made by a fast fake embedder, so that the search is measured on the whole vault).
 
 let usage =
     "usage: index-bench <vault folder> [--index-dir <folder>] [--tsv <file>] [--prepare] [--semantic [seconds]]"
@@ -267,46 +268,7 @@ func benchmarkSemantic(vault: Vault, index: VaultIndex, seconds: Double) async t
     print("--- semantic search")
     try await index.scrub()
     let before = fileSize(index)
-    #if canImport(NaturalLanguage)
-    if let model = SystemServices.makeEmbedder() {
-        let enricher = IndexEnricher(vault: vault, index: index, embedder: model, extractor: nil)
-        let started = clock.now
-        let task = Task { try await enricher.run() }
-        // Until the whole vault is done, or the time is up.
-        let deadline = clock.now + .seconds(seconds)
-        // Meanwhile the full text search answers (docs/17): the slowest search while the vectors are made.
-        var slowestSearch = Duration.zero
-        while clock.now < deadline, try await !index.embeddingStatus().isComplete {
-            try? await Task.sleep(for: .milliseconds(200))
-            let searched = clock.now
-            _ = try await index.search("servis kola", limit: 50)
-            slowestSearch = max(slowestSearch, searched.duration(to: clock.now))
-        }
-        task.cancel()
-        _ = try? await task.value
-        let duration = started.duration(to: clock.now)
-        let elapsed = Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
-        let status = try await index.embeddingStatus()
-        let rate = Double(status.embedded) / max(elapsed, 1)
-        print(
-            String(
-                format: "system model %@: %d of %d chunks in %.1f s = %.1f chunks/s, whole vault in about %.1f min",
-                model.modelID as NSString, status.embedded, status.chunks, elapsed, rate,
-                Double(status.chunks) / max(rate, 0.001) / 60))
-        let slowest = slowestSearch.formatted(.units(allowed: [.milliseconds]))
-        print("full text search while the vectors are made: at most \(slowest)")
-    } else {
-        print("the system model is not available on this machine")
-    }
-    #endif
-    #if canImport(Vision)
-    // The text of the attachments comes after the vectors and is measured on its own.
-    if let extractor = SystemServices.makeAttachmentExtractor() {
-        let reading = IndexEnricher(vault: vault, index: index, embedder: nil, extractor: extractor)
-        let report = try await measure("text of attachments (OCR, PDF)") { try await reading.run() }
-        print("attachments read: \(report.attachmentsRead)")
-    }
-    #endif
+    try await benchmarkEnrichment(vault: vault, index: index, seconds: seconds)
     let fake = RandomEmbedder()
     let enricher = IndexEnricher(vault: vault, index: index, embedder: fake, extractor: nil)
     let report = try await measure("vectors for all chunks (fake model)") { try await enricher.run() }

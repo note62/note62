@@ -27605,6 +27605,38 @@
         }
       }
     },
+    "Reading images and PDFs %@ of %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čtu obrázky a PDF %@ z %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading images and PDFs %@ of %@"
+          }
+        }
+      }
+    },
+    "The notes are ready. The text of images and PDFs is being read for the search.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky jsou hotové. Pro hledání se čte text obrázků a PDF."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notes are ready. The text of images and PDFs is being read for the search."
+          }
+        }
+      }
+    },
     "The vault is being indexed. Tasks, links and search fill in as the notes are done.": {
       "localizations": {
         "cs": {

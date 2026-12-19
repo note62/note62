@@ -199,6 +199,34 @@ private final class ProgressGate: @unchecked Sendable {
         #expect(session.enrichmentProgress == nil)
     }
 
+    @Test func theProgressTellsWhenOnlyAttachmentsAreLeft() async throws {
+        let folder = try TempFolder()
+        try folder.write("Bike.md", "# Bike\n\nReplace the chain. ![[scan.png]] ![[plan.pdf]]\n")
+        try folder.writeBytes("scan.png", [1, 2, 3])
+        try folder.writeBytes("plan.pdf", [4, 5, 6])
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let index = try #require(session.index)
+        session.enrichment = .system
+        session.enrichmentJob.backlogParts = (chunks: true, attachments: true)
+        await session.updateEnrichmentProgress(index: index, reset: true)
+        let notes = try #require(session.enrichmentProgress)
+        #expect(!notes.isReadingAttachments)  // the notes are not done yet
+        #expect(notes.attachmentsRemaining == 2 && notes.attachmentsTotal == 2)
+        // The vectors are done, the attachments not: the status bar says what takes the time.
+        try await IndexEnricher(vault: session.vault, index: index, embedder: SearchTopicEmbedder(), extractor: nil)
+            .run()
+        await session.updateEnrichmentProgress(index: index)
+        let attachments = try #require(session.enrichmentProgress)
+        #expect(attachments.isReadingAttachments)
+        #expect(attachments.attachmentsDone == 0 && attachments.attachmentsTotal == 2)
+        try await IndexEnricher(
+            vault: session.vault, index: index, embedder: nil, extractor: SearchTextExtractor(text: "slovo")
+        ).run()
+        await session.updateEnrichmentProgress(index: index)
+        #expect(session.enrichmentProgress == nil)
+    }
+
     @Test func aDeletedProblemFileLeavesTheListAfterARunThatChangedNoCounter() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "# A\n")
