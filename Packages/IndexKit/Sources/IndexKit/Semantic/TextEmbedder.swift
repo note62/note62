@@ -19,6 +19,13 @@ public protocol TextEmbedder: Sendable {
     /// A vector of unit length (so that the dot product of two vectors is their cosine). Called from background
     /// tasks and for a query; it may block for some milliseconds. Throws when the text cannot be embedded.
     func embed(_ text: String) throws -> [Float]
+    /// How many calls of ``embed(_:)`` may run at the same time and gain speed from it (the ``IndexEnricher`` runs
+    /// that many). One for a model that serializes its calls.
+    var concurrency: Int { get }
+}
+
+extension TextEmbedder {
+    public var concurrency: Int { 1 }
 }
 
 /// A failure of an embedder.

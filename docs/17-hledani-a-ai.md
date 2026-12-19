@@ -53,6 +53,8 @@ Mac s Apple Silicon, release, `Tools/gen-vault --count 10000 --seed 1`, `index-b
 | Sémantické hledání (hrubá síla, 32 201 vektorů) | – | asi 22 ms |
 | Hybridní hledání (fulltext + význam + přílohy) | – | 23 až 34 ms |
 
+**Rychlost výpočtu vektorů (#870).** Měřeno na vygenerovaném vaultu (4 000 poznámek, 12 880 úseků, `index-bench --semantic 90`): dělení na úseky je součástí indexace (5,8 s celkem), zápis všech vektorů do databáze 0,6 s (transakce po 64 úsecích), takže čas se tráví v modelu. Jeden úsek stojí v modelu 55 až 75 ms a z toho přibližně polovinu zabere `enumerateTokenVectors` (každý token se předává zvlášť). Jedna instance `NLContextualEmbedding` volání serializuje a souběžné volání jedné instance z více vláken spadne, proto `SystemTextEmbedder` drží několik instancí (nejvýš 6, vždy o dvě jádra méně, než počítač má) a `IndexEnricher` počítá úseky dávky souběžně na vláknech s prioritou `utility`. Před: 13,3 úseku/s (celý vault asi 16 min). Po: 75 úseků/s při zatíženém stroji (celý vault asi 3 min). Výsledek je stejný jako při jednom vlákně. Číslo ve stavovém řádku „Preparing search“ je počet úseků (a příloh), ne poznámek.
+
 Hrubá síla je pro osobní vault dost rychlá, rozšíření pro vektorové hledání nebylo potřeba. Celý vault se na pozadí zpracovává minuty, ale fulltext je k dispozici hned a hledání funguje i s rozpracovanými vektory.
 
 ## OCR obrázků a PDF

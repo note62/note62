@@ -69,7 +69,9 @@ public struct EnrichmentReport: Sendable, Hashable {
 public actor IndexEnricher {
     public struct Configuration: Sendable {
         /// Chunks embedded per transaction.
-        public var embeddingBatchSize = 32
+        public var embeddingBatchSize = 64
+        /// Chunks embedded at the same time at most (the embedder may allow fewer, ``TextEmbedder/concurrency``).
+        public var maxEmbeddingWorkers = 6
         /// Attachments read per transaction.
         public var attachmentBatchSize = 4
         /// Files above this size are not read (recorded as having no text).
@@ -173,16 +175,10 @@ public actor IndexEnricher {
                 after = lastChunk.id
                 var vectors: [(PendingChunk, Data)] = []
                 var refused: [PendingChunk] = []
-                for chunk in batch {
-                    try Task.checkCancellation()
-                    do {
-                        let vector = VectorMath.normalized(try embedder.embed(chunk.text))
-                        vectors.append((chunk, VectorMath.encode(vector)))
-                    } catch is CancellationError {
-                        throw CancellationError()
-                    } catch {
-                        refused.append(chunk)
-                    }
+                let outcomes = try await Self.embedConcurrently(
+                    batch, with: embedder, workers: min(embedder.concurrency, configuration.maxEmbeddingWorkers))
+                for (chunk, outcome) in zip(batch, outcomes) {
+                    if let outcome { vectors.append((chunk, outcome)) } else { refused.append(chunk) }
                 }
                 let toWrite = vectors
                 let toMark = refused
@@ -211,6 +207,40 @@ public actor IndexEnricher {
             }
         }
         report.failedChunks += failedChunks
+    }
+
+    /// Embeds the chunks, `workers` at a time, on threads of their own (a call of the model blocks for tens of
+    /// milliseconds, which the threads of the Swift concurrency pool must not do). The result at an index is the
+    /// encoded vector of the chunk at that index, nil for a chunk the embedder refused. Throws
+    /// `CancellationError` when the job is cancelled; the workers stop after the chunk they are on.
+    private static func embedConcurrently(
+        _ chunks: [PendingChunk], with embedder: any TextEmbedder, workers: Int
+    ) async throws -> [Data?] {
+        let run = ConcurrentEmbedding(count: chunks.count)
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                DispatchQueue.global(qos: .utility).async {
+                    DispatchQueue.concurrentPerform(iterations: max(1, min(workers, chunks.count))) { _ in
+                        while let position = run.next() {
+                            do {
+                                let vector = VectorMath.normalized(try embedder.embed(chunks[position].text))
+                                run.store(VectorMath.encode(vector), at: position)
+                            } catch is CancellationError {
+                                run.cancel()
+                            } catch {
+                                run.store(nil, at: position)  // refused: settled below, not tried again
+                            }
+                        }
+                    }
+                    continuation.resume()
+                }
+            }
+        } onCancel: {
+            run.cancel()
+        }
+        try Task.checkCancellation()
+        if run.isCancelled { throw CancellationError() }  // the embedder itself gave up
+        return run.results
     }
 
     // MARK: Attachments
@@ -399,6 +429,39 @@ public actor IndexEnricher {
         guard url.resolvingSymlinksInPath().path.hasPrefix(root + "/") else { return nil }
         return url
     }
+}
+
+/// What the workers of one batch share: the next chunk to take and the results.
+private final class ConcurrentEmbedding: @unchecked Sendable {
+    private let lock = NSLock()
+    private var taken = 0
+    private var cancelled = false
+    private let count: Int
+    private var stored: [Data?]
+
+    init(count: Int) {
+        self.count = count
+        stored = [Data?](repeating: nil, count: count)
+    }
+
+    /// The index of the next chunk; nil when all are taken or the job was cancelled.
+    func next() -> Int? {
+        lock.withLock {
+            guard !cancelled, taken < count else { return nil }
+            taken += 1
+            return taken - 1
+        }
+    }
+
+    func store(_ vector: Data?, at position: Int) {
+        lock.withLock { stored[position] = vector }
+    }
+
+    func cancel() { lock.withLock { cancelled = true } }
+
+    var isCancelled: Bool { lock.withLock { cancelled } }
+
+    var results: [Data?] { lock.withLock { stored } }
 }
 
 /// The answer of one extraction, given once by whoever comes first: the extractor, the hard limit or a cancellation.
