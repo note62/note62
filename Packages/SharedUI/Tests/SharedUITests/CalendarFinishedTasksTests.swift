@@ -13,7 +13,8 @@ struct CalendarFinishedTasksTests {
         let folder = try TempFolder()
         try folder.write(
             "T/Plan.md",
-            "# Plan\n\n- [ ] Otevřený @2026-12-12\n- [x] Hotový @2026-12-12\n- [-] Zrušený @2026-12-13\n- [ ] Bez termínu\n")
+            "# Plan\n\n- [ ] Otevřený @2026-12-12\n- [x] Hotový @2026-12-12\n- [-] Zrušený @2026-12-13\n- [ ] Bez termínu\n"
+        )
         let session = try await makeIndexedSession(folder)
         session.now = { Date(timeIntervalSince1970: 1_796_904_000) }
         guard case .success(let definition) = ViewDefinition.parse(block: "type: calendar") else {

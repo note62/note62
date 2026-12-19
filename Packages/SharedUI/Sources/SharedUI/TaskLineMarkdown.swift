@@ -77,8 +77,8 @@ public enum TaskLineMarkdown {
             }
         }
         while i < chars.count {
-            let c = chars[i]
-            if c == "[", i + 1 < chars.count, chars[i + 1] == "[", let end = find("]]", in: chars, from: i + 2) {
+            let ch = chars[i]
+            if ch == "[", i + 1 < chars.count, chars[i + 1] == "[", let end = find("]]", in: chars, from: i + 2) {
                 let inner = String(chars[(i + 2)..<end])
                 if !inner.isEmpty, !inner.contains("[") {
                     let parts = inner.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
@@ -91,15 +91,13 @@ public enum TaskLineMarkdown {
                     }
                 }
             }
-            if c == "[", let close = matchingBracket(chars, from: i), close + 1 < chars.count, chars[close + 1] == "(",
-                let paren = chars[(close + 2)...].firstIndex(of: ")")
-            {
+            if ch == "[", let link = markdownLink(chars, at: i) {
                 flush()
-                parse(Array(chars[(i + 1)..<close]), style, into: &out)
-                i = paren + 1
+                parse(Array(chars[(i + 1)..<link.textEnd]), style, into: &out)
+                i = link.next
                 continue
             }
-            if c == "`", let end = chars[(i + 1)...].firstIndex(of: "`"), end > i + 1 {
+            if ch == "`", let end = chars[(i + 1)...].firstIndex(of: "`"), end > i + 1 {
                 flush()
                 var piece = style
                 piece.code = true
@@ -108,9 +106,9 @@ public enum TaskLineMarkdown {
                 i = end + 1
                 continue
             }
-            if c == "*" || c == "~" {
+            if ch == "*" || ch == "~" {
                 let run = runLength(chars, at: i)
-                if c == "*", run >= 2, let end = closing(chars, after: i + 2) {
+                if ch == "*", run >= 2, let end = closing(chars, after: i + 2) {
                     flush()
                     var inner = style
                     inner.bold = true
@@ -118,9 +116,7 @@ public enum TaskLineMarkdown {
                     i = end + 2
                     continue
                 }
-                if c == "~", run >= 2, let end = find("~~", in: chars, from: i + 2), end > i + 2,
-                    !chars[i + 2].isWhitespace, !chars[end - 1].isWhitespace
-                {
+                if ch == "~", run >= 2, let end = strikeEnd(chars, after: i + 2) {
                     flush()
                     var inner = style
                     inner.strike = true
@@ -128,7 +124,7 @@ public enum TaskLineMarkdown {
                     i = end + 2
                     continue
                 }
-                if c == "*", run == 1, let end = singleStar(chars, after: i + 1) {
+                if ch == "*", run == 1, let end = singleStar(chars, after: i + 1) {
                     flush()
                     var inner = style
                     inner.italic = true
@@ -137,11 +133,11 @@ public enum TaskLineMarkdown {
                     continue
                 }
                 // Not a marker: the whole run of the character is text.
-                literal += String(repeating: c, count: run)
+                literal += String(repeating: ch, count: run)
                 i += run
                 continue
             }
-            literal.append(c)
+            literal.append(ch)
             i += 1
         }
         flush()
@@ -194,6 +190,20 @@ public enum TaskLineMarkdown {
             }
         }
         return nil
+    }
+
+    /// The `~~` that closes a strike: after text, not after a space.
+    private static func strikeEnd(_ chars: [Character], after start: Int) -> Int? {
+        guard let end = find("~~", in: chars, from: start), end > start else { return nil }
+        return chars[start].isWhitespace || chars[end - 1].isWhitespace ? nil : end
+    }
+
+    /// `[text](url)` at `start`: where the text ends and where the text after the link goes on.
+    private static func markdownLink(_ chars: [Character], at start: Int) -> (textEnd: Int, next: Int)? {
+        guard let close = matchingBracket(chars, from: start), close + 1 < chars.count, chars[close + 1] == "(",
+            let paren = chars[(close + 2)...].firstIndex(of: ")")
+        else { return nil }
+        return (close, paren + 1)
     }
 
     private static func matchingBracket(_ chars: [Character], from start: Int) -> Int? {
