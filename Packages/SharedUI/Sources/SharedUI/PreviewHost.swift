@@ -143,7 +143,8 @@ public final class PreviewHost: PreviewControllerDelegate {
             // The switch to (or from) the card of a file outside the vault, without the path (issue #858).
             let hadDocument = controller.documentRevision > 0
             Self.lifecycleLog.notice(
-                "isolation \(on ? "on" : "off", privacy: .public), page had a document: \(hadDocument, privacy: .public)")
+                "isolation \(on ? "on" : "off", privacy: .public), page had a document: \(hadDocument, privacy: .public)"
+            )
         }
         if on, isIsolated, controller.vaultRoot != folder {
             controller.vaultRoot = folder

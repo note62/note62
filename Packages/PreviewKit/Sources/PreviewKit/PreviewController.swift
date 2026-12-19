@@ -99,7 +99,9 @@ public final class PreviewController {
     var renderWaiters: [CheckedContinuation<Void, Never>] = []
 
     /// What the page holds: the text (UTF-16) and the revision it was rendered at.
-    private var page: (units: [UInt16], revision: Int, note: String)?
+    private var page: (units: [UInt16], revision: Int)?
+    /// The note of the text the page holds (with `page`).
+    private var pageNote = ""
     private var environmentVersion = 1
     private var sentEnvironmentVersion = 0
     /// The day and the minute the page was last given (`yyyy-MM-dd HH:mm`).
@@ -328,7 +330,7 @@ public final class PreviewController {
             payload["text"] = update.text
         }
         let sentToLoad = loadCount
-        let isNewToPage = page?.note != update.notePath
+        let isNewToPage = page == nil || pageNote != update.notePath
         logDocumentSent(revision: update.revision, load: sentToLoad, isNewToPage: isNewToPage)
         let value = try await callJS("return await window.note62.update(payload)", arguments: ["payload": payload])
         // The page that answered was replaced after its answer came and before this went on (the reload of an
@@ -340,7 +342,8 @@ public final class PreviewController {
             throw URLError(.networkConnectionLost)
         }
         let result = value as? [String: Any] ?? [:]
-        page = (update.units, update.revision, update.notePath)
+        page = (update.units, update.revision)
+        pageNote = update.notePath
         reportNoteChangeTiming(update.notePath)
         // a render of another note (the note changed while it was drawn) must not show the page: the newer one
         // follows; a newer render of the same note (the environment changed) only refines this one

@@ -101,14 +101,9 @@ public final class VaultSession {
     /// Counts the changes of the file of ``openAttachmentPath``: a view that holds its content loads it again.
     public internal(set) var attachmentGeneration = 0
     /// A file from outside the vault (from Finder) shown read-only over the tabs; any navigation closes it.
-    public internal(set) var externalFile: ExternalFileCard? { didSet { externalFileRequest &+= 1 } }
-    /// Counts the assignments of ``externalFile`` (each navigation makes one): a file still being read is dropped.
-    var externalFileRequest = 0
-    /// How many files from outside are being read (``showExternalFile(_:)``): a copy that ends meanwhile does not
-    /// navigate away from the file that is about to be shown (issue #858).
-    var externalFileReads = 0
-    /// Awaited before a file from outside is read; tests hold the read to end a copy meanwhile.
-    var externalFileReadGate: (@MainActor () async -> Void)?
+    public internal(set) var externalFile: ExternalFileCard? { didSet { externalReads.request &+= 1 } }
+    /// The files from outside being read (``showExternalFile(_:)``) and the navigations they wait for.
+    var externalReads = ExternalFileReads()
     /// The view (table, kanban, calendar; docs/18) shown in the middle column instead of the note.
     public internal(set) var openView: ViewPanelModel?
     /// The saved views of the vault (`.note62/views`), by name.

@@ -297,7 +297,7 @@ import VaultKit
 
         // The read of the newer file is held until the copy has ended.
         let gate = ReadGate()
-        session.externalFileReadGate = { await gate.wait() }
+        session.externalReads.gate = { await gate.wait() }
         let opening = Task { await session.showExternalFile(outside.url.appendingPathComponent("Second.md")) }
         while !gate.isWaiting { await Task.yield() }
         let result = await session.copyExternalFileToInbox()

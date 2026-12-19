@@ -25,13 +25,15 @@ extension PreviewController {
     func logDiscard() {
         let (revision, generation) = (documentRevision, discardGeneration)
         Self.lifecycleLog.notice(
-            "rendered resources discarded, revision \(revision, privacy: .public), generation \(generation, privacy: .public)")
+            "rendered resources discarded, revision \(revision, privacy: .public), generation \(generation, privacy: .public)"
+        )
     }
 
     /// A document for a page that does not hold this note yet is a notice; the renders while typing are debug.
     func logDocumentSent(revision: Int, load: Int, isNewToPage: Bool) {
         let level: OSLogType = isNewToPage ? .default : .debug
-        Self.lifecycleLog.log(level: level, "sent: revision \(revision, privacy: .public), load \(load, privacy: .public)")
+        Self.lifecycleLog.log(
+            level: level, "sent: revision \(revision, privacy: .public), load \(load, privacy: .public)")
     }
 
     func logDocumentRendered(revision: Int, load: Int, isNewToPage: Bool) {
@@ -39,12 +41,14 @@ extension PreviewController {
         let shown = isRevealed
         Self.lifecycleLog.log(
             level: level,
-            "rendered: revision \(revision, privacy: .public), load \(load, privacy: .public), shown: \(shown, privacy: .public)")
+            "rendered: revision \(revision, privacy: .public), load \(load, privacy: .public), shown: \(shown, privacy: .public)"
+        )
     }
 
     func logAnswerOfAReplacedPage(revision: Int, load: Int) {
         let current = loadCount
         Self.lifecycleLog.error(
-            "revision \(revision, privacy: .public) answered by load \(load, privacy: .public), replaced by \(current, privacy: .public)")
+            "revision \(revision, privacy: .public) answered by load \(load, privacy: .public), replaced by \(current, privacy: .public)"
+        )
     }
 }
