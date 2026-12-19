@@ -144,8 +144,8 @@ function hydrateStatic(nodes, today, time) {
       if (!url) continue; // forged placeholder (user HTML): leave the fallback link, no frame
       const frame = document.createElement("iframe");
       frame.className = "pdf-frame";
-      // no scripts, no top navigation, no forms: a PDF needs none of them
-      frame.setAttribute("sandbox", "allow-same-origin");
+      // No `sandbox` attribute: a sandboxed frame has the plug-in flag off and WebKit draws no PDF in it (#831).
+      // The frame is isolated by its origin (note62://vault) and the response forbids scripts (PreviewSchemeHandler).
       frame.src = url;
       frame.setAttribute("loading", "lazy");
       el.replaceChildren(frame);

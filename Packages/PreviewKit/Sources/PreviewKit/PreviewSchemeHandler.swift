@@ -168,6 +168,13 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
         case "html", "htm", "xhtml", "xml", "xht": mime = "text/plain; charset=utf-8"
         default: break
         }
+        // A PDF is drawn by the system viewer, which a sandboxed document (the `sandbox` CSP, like the iframe
+        // attribute) or `object-src 'none'` (inherited from `default-src`) switches off: the frame stayed empty (#831).
+        // The viewer runs no page script and the response comes from another origin than the page, so only scripts
+        // and forms are forbidden.
+        if file.pathExtension.lowercased() == "pdf" {
+            return (mime, ["Content-Security-Policy": "script-src 'none'; form-action 'none'"])
+        }
         return (
             mime,
             ["Content-Security-Policy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox"]
