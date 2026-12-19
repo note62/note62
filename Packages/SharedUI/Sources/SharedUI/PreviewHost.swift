@@ -377,10 +377,13 @@ public final class PreviewHost: PreviewControllerDelegate {
             jumpToEditor { $0.place(line: line, word: nil) }
             return
         }
+        // The strip of an error in front of the source of a data file moves the lines of the preview (#832).
+        let note = session?.displayedNote?.dataFile != nil ? session?.displayedNote : nil
+        let fileLine = { (line: Int) in note?.sourceLine(ofPreviewLine: line) ?? line }
         jumpToEditor { editor in
             editor.place(
-                line: point.line, word: point.word, occurrence: point.occurrence, offset: point.offset,
-                source: point.source.map { (line: $0.line, column: $0.column) })
+                line: fileLine(point.line), word: point.word, occurrence: point.occurrence, offset: point.offset,
+                source: point.source.map { (line: fileLine($0.line), column: $0.column) })
         }
     }
 
