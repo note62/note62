@@ -17,6 +17,8 @@ struct McpSettingsSection: View {
     @State private var copied = false
     @State private var confirmsNewToken = false
     @State private var portText = ""
+    /// A change that reaches the agent was made on this page (#872); the note shows while a conversation runs.
+    @State private var changedForAgent = false
 
     /// Debug builds with `-N62McpToken <placeholder>` (see `McpServerSetup`) show the configuration with that text.
     private static var startsWithTokenShown: Bool {
@@ -29,7 +31,19 @@ struct McpSettingsSection: View {
 
     var body: some View {
         Section {
-            Toggle("Enable MCP Server", isOn: Binding(get: { mcp.isEnabled }, set: { mcp.setEnabled($0) }))
+            Toggle(
+                "Enable MCP Server",
+                isOn: Binding(
+                    get: { mcp.isEnabled },
+                    set: {
+                        mcp.setEnabled($0)
+                        changedForAgent = true
+                    }))
+            if changedForAgent, mcp.agentSessions > 0 {
+                Label("The change applies in a new conversation with the agent.", icon: .info)
+                    .font(.callout)
+                    .foregroundStyle(chrome.muted)
+            }
             if let failure = failureText {
                 Label(failure, icon: .alert)
                     .foregroundStyle(.orange)
@@ -93,6 +107,7 @@ struct McpSettingsSection: View {
             NSSound.beep()
             return
         }
+        changedForAgent = true
     }
 
     // MARK: Configuration
@@ -142,6 +157,7 @@ struct McpSettingsSection: View {
         .confirmationDialog("Generate a new token?", isPresented: $confirmsNewToken) {
             Button("Generate", role: .destructive) {
                 mcp.regenerateToken()
+                changedForAgent = true
                 copied = false
             }
             Button("Cancel", role: .cancel) {}

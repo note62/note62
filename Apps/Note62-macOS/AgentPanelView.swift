@@ -24,6 +24,7 @@ struct AgentPanelView: View {
             AgentRulesStrip(session: session)
             AgentWizardOfferStrip(session: session)
             AgentUpdateCard(model: model)
+            AgentMcpChangedStrip(model: model)
             if model.entries.isEmpty {
                 AgentEmptyState(model: model) { openAgentSettings() }
             } else {

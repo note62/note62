@@ -24,8 +24,8 @@ public struct DataTreeLabels: Sendable {
 /// script: a click on a row folds or unfolds it. Big files are cut: only the first levels are open, a container
 /// shows its first items, and the whole tree has a limit of rows.
 public enum DataTreeHTML {
-    /// The largest text that is turned into a tree; a bigger file is shown as source only.
-    public static let maxBytes = 512 * 1024
+    /// The largest text that is turned into a tree (5 MiB: about 0.1 s to read, see docs/05); a bigger file is shown as source.
+    public static let maxBytes = 5 * 1024 * 1024
     /// The items of one container that are shown.
     static let maxItems = 100
     /// The rows of the whole tree.
@@ -165,14 +165,14 @@ public enum DataTreeHTML {
 
     // MARK: Look (the colors come from the theme of the preview)
 
-    private static let rootStyle =
+    static let rootStyle =
         "font-family:var(--n62-mono);font-size:0.9em;line-height:1.55;overflow-wrap:anywhere;"
     private static let rowStyle = "margin-left:1.2em;"
-    private static let keyStyle = "color:var(--n62-text);font-weight:600;"
-    private static let mutedStyle = "color:var(--n62-text-muted);"
+    static let keyStyle = "color:var(--n62-text);font-weight:600;"
+    static let mutedStyle = "color:var(--n62-text-muted);"
     private static let headingStyle =
         "font-weight:600;margin:1em 0 0.3em;padding-top:0.6em;border-top:1px solid var(--n62-border);"
-    private static let errorStyle =
+    static let errorStyle =
         "margin:0 0 0.8em;padding:0.5em 0.8em;border-left:4px solid var(--n62-danger);"
         + "background:var(--n62-chrome);color:var(--n62-danger);font-weight:600;"
 }

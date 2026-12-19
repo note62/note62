@@ -63,7 +63,20 @@ public final class AgentPanelModel {
     /// Whether the ACP agent of the conversation was given the MCP server of Note62 (docs/08): `nil` while no
     /// session has started (and for every other backend). A change of the server in the settings counts from the
     /// next new session, so this is what the running one has.
-    public internal(set) var hasNoteTools: Bool?
+    public internal(set) var hasNoteTools: Bool? {
+        didSet {
+            guard (oldValue == nil) != (hasNoteTools == nil) else { return }
+            if hasNoteTools == nil { mcpConfigurationStale = false }
+            acpSessionObserver?(hasNoteTools != nil)
+        }
+    }
+    /// The MCP configuration changed after the running session started (docs/08, #872): the session keeps what it was
+    /// given, so the panel offers a new conversation. Never set without a session; a new conversation clears it.
+    public internal(set) var mcpConfigurationStale = false
+    /// What the running session was given: the servers and the capabilities they were chosen for.
+    @ObservationIgnored var sessionMCP: (servers: [ACPMCPServer], capabilities: ACPAgentCapabilities)?
+    /// Told when an ACP session starts (`true`) and ends (`false`): the settings show their note only while one runs.
+    @ObservationIgnored public var acpSessionObserver: (@MainActor (Bool) -> Void)?
     /// The recipient the shown conversation was saved with while `recipientGone`: what is saved, exported and shown as
     /// its agent until the person chooses one, whatever the panel itself has selected.
     @ObservationIgnored var goneRecipient: StoredAgent?
@@ -335,6 +348,16 @@ public final class AgentPanelModel {
 
     /// Ends the conversation: a running turn is cancelled, the pending proposals are rejected (nothing was
     /// written), and the next message starts a new conversation.
+    /// The MCP configuration of the app may have changed (the server was turned on or off, its address changed): when the
+    /// servers a new session would get differ from what the running one got, the panel marks it out of date. Nothing is
+    /// ended or restarted (#872).
+    public func mcpConfigurationChanged() {
+        // A remote agent never gets the local servers (docs/08): there is nothing a new conversation would change.
+        if case .remote = backend { return }
+        guard let started = sessionMCP, hasNoteTools != nil else { return }
+        mcpConfigurationStale = acpMCPServers(started.capabilities) != started.servers
+    }
+
     public func newConversation() {
         resetConversation(notice: nil)
     }
