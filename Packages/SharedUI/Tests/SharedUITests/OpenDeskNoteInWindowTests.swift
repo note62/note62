@@ -7,6 +7,12 @@ import VaultKit
 /// "Open in Note62" of the quick note, the way the app does it: the desk loads its note in one session, the user
 /// types (or not), the desk is finished, and the session of the window opens the path it returned.
 @MainActor @Suite struct OpenDeskNoteInWindowTests {
+    private struct Opened {
+        var path: String
+        var window: VaultSession
+        var folder: TempFolder
+    }
+
     private func readyNote(_ model: CaptureDeskModel) -> OpenNote? {
         if case .ready(let note) = model.state { return note }
         return nil
@@ -15,7 +21,7 @@ import VaultKit
     /// Runs the whole flow for `target`; `typed` is the text typed in the desk (`nil`: nothing typed).
     private func openFromDesk(
         target: CaptureDesk.Target, existing: [String: String] = [:], typed: String?
-    ) async throws -> (path: String, window: VaultSession, folder: TempFolder) {
+    ) async throws -> Opened {
         let folder = try TempFolder()
         try folder.write("Other.md", "other\n")
         for (path, text) in existing { try folder.write(path, text) }
@@ -31,53 +37,33 @@ import VaultKit
         }
         let path = try #require(model.finishForOpening())
         await window.openAfterRefresh(path)
-        return (path, window, folder)
+        return Opened(path: path, window: window, folder: folder)
+    }
+
+    private func check(_ opened: Opened, expecting path: String? = nil) {
+        #expect(opened.window.openNotePath == opened.path)
+        if let path { #expect(opened.path == path) }
+        opened.window.stop()
+        withExtendedLifetime(opened.folder) {}
     }
 
     @Test func newCaptureNoteWithoutAnyTextOpens() async throws {
-        let (path, window, folder) = try await openFromDesk(target: .capture, typed: nil)
-        defer {
-            window.stop()
-            withExtendedLifetime(folder) {}
-        }
-        #expect(window.openNotePath == path)
-        #expect(path == "Inbox/Capture.md")
+        check(try await openFromDesk(target: .capture, typed: nil), expecting: "Inbox/Capture.md")
     }
 
     @Test func newCaptureNoteWithTextOpens() async throws {
-        let (path, window, folder) = try await openFromDesk(target: .capture, typed: "typed\n")
-        defer {
-            window.stop()
-            withExtendedLifetime(folder) {}
-        }
-        #expect(window.openNotePath == path)
+        check(try await openFromDesk(target: .capture, typed: "typed\n"))
     }
 
     @Test func existingCaptureNoteOpens() async throws {
-        let (path, window, folder) = try await openFromDesk(
-            target: .capture, existing: ["Inbox/Capture.md": "old\n"], typed: nil)
-        defer {
-            window.stop()
-            withExtendedLifetime(folder) {}
-        }
-        #expect(window.openNotePath == path)
+        check(try await openFromDesk(target: .capture, existing: ["Inbox/Capture.md": "old\n"], typed: nil))
     }
 
     @Test func newDailyNoteWithoutAnyTextOpens() async throws {
-        let (path, window, folder) = try await openFromDesk(target: .dailyNote, typed: nil)
-        defer {
-            window.stop()
-            withExtendedLifetime(folder) {}
-        }
-        #expect(window.openNotePath == path)
+        check(try await openFromDesk(target: .dailyNote, typed: nil))
     }
 
     @Test func newDailyNoteWithTextOpens() async throws {
-        let (path, window, folder) = try await openFromDesk(target: .dailyNote, typed: "typed\n")
-        defer {
-            window.stop()
-            withExtendedLifetime(folder) {}
-        }
-        #expect(window.openNotePath == path)
+        check(try await openFromDesk(target: .dailyNote, typed: "typed\n"))
     }
 }
