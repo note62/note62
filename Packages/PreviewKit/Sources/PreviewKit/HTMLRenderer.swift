@@ -84,8 +84,9 @@ public final class HTMLRenderer: NSObject {
 
     /// Draws `html`, the text of the file at the vault path `path`. A change that follows quickly is waited for.
     public func render(html: String, path: String, immediately: Bool = false) {
-        guard html != loadedHTML || documentURL != Self.documentURL(for: path) else { return }
+        // A change that was waiting for its turn is outdated now, also when the text came back to what is shown.
         pending?.cancel()
+        guard html != loadedHTML || documentURL != Self.documentURL(for: path) else { return }
         let wait = loadedHTML == nil || immediately ? Duration.zero : Self.debounce
         pending = Task { [weak self] in
             if wait > .zero { try? await Task.sleep(for: wait) }

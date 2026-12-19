@@ -200,6 +200,16 @@ private final class LoopbackServer: @unchecked Sendable {
         #expect(await string(renderer, "document.getElementById('p').textContent") == "two")
     }
 
+    @Test func anEditThatIsUndoneWithinTheDebounceLeavesThePageAsItWas() async throws {
+        let renderer = HTMLRenderer(vaultRoot: nil)
+        await settled(renderer, html: "<p id=\"p\">A</p>")
+        renderer.render(html: "<p id=\"p\">B</p>", path: "site/page.html")
+        renderer.render(html: "<p id=\"p\">A</p>", path: "site/page.html")
+        try? await Task.sleep(for: HTMLRenderer.debounce * 3)
+        await renderer.waitUntilLoaded()
+        #expect(await string(renderer, "document.getElementById('p').textContent") == "A")
+    }
+
     // MARK: navigation
 
     private let document = URL(string: "note62://vault/site/page.html") ?? URL(fileURLWithPath: "/")
