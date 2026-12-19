@@ -28,9 +28,13 @@ struct AgentHeader: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Circle().fill(chrome.accent).frame(width: 8, height: 8).accessibilityHidden(true)
-                Text(model.currentAgentName).chromeFont(12, .semibold).foregroundStyle(chrome.text).lineLimit(1)
-                    .accessibilityLabel(Text("Agent \(model.currentAgentName)"))
+                if model.showsAgentIdentity {
+                    Circle().fill(chrome.accent).frame(width: 8, height: 8).accessibilityHidden(true)
+                    Text(model.currentAgentName).chromeFont(12, .semibold).foregroundStyle(chrome.text).lineLimit(1)
+                        .accessibilityLabel(Text("Agent \(model.currentAgentName)"))
+                } else {
+                    Text("Agent").chromeFont(12, .semibold).foregroundStyle(chrome.text).lineLimit(1)
+                }
                 noteToolsBadge
                 Spacer(minLength: 0)
                 AgentNewConversationButton(model: model, openSettings: openSettings)
