@@ -104,7 +104,8 @@ final class MenuBarController: NSObject {
                 model: deskModel, openInApp: { [weak self] in self?.openCaptureInApp() },
                 close: { [weak self, weak panel] in
                     if let self, let panel, panel === self.panel { self.closeDesk() }
-                }
+                },
+                openTaskNote: { [weak self] path, session in self?.openInDeskVault(path, in: session) }
             ).environment(appearance))
         panel.place(under: button, size: CaptureDesk.size(for: mode))
         self.panel = panel

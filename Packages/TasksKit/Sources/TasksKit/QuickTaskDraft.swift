@@ -85,4 +85,8 @@ public enum QuickTaskKey: Sendable, Equatable {
 
     /// What happens to the window after a successful add.
     public var closesWindow: Bool { self == .addAndClose }
+
+    /// Whether the note the task went to is opened in the app: with Return (the window closes), not with ⌘Return (the
+    /// user keeps adding tasks).
+    public var opensNote: Bool { self == .addAndClose }
 }

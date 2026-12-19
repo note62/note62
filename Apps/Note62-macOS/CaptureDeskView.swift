@@ -10,6 +10,7 @@ struct CaptureDeskView: View {
     let model: CaptureDeskModel
     var openInApp: () -> Void
     var close: () -> Void
+    var openTaskNote: (String, VaultSession) -> Void = { _, _ in }
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -52,7 +53,7 @@ struct CaptureDeskView: View {
 
     @ViewBuilder private var content: some View {
         if model.mode == .task {
-            QuickTaskView(model: model, chrome: chrome, close: close)
+            QuickTaskView(model: model, chrome: chrome, close: close, openNote: openTaskNote)
         } else {
             switch model.state {
             case .loading:
