@@ -5,20 +5,18 @@ import Foundation
 public enum AgentBackend: Equatable, Hashable, Sendable {
     /// The direct API (Claude).
     case api
-    /// The language model of this device (Apple Foundation Models): no key, nothing leaves the Mac.
-    case onDevice
     /// An ACP agent of the settings, by its ID.
     case acp(String)
     /// A remote ACP agent of the settings (it runs on a server over a copy of the vault), by its ID.
     case remote(String)
 
-    /// What a new window starts with: the default agent of the settings, or the provider of the settings (the API, or the device model) when it is gone.
+    /// What a new window starts with: the default agent of the settings, or the direct API when it is gone.
     static func initial(_ settings: AgentSettings) -> AgentBackend {
         let chosen = settings.defaultAgentID.flatMap { id in
             settings.acpAgents.contains { $0.id == id } && settings.isAgentEnabled(AgentChoiceKey.acp(id)) ? id : nil
         }
         if let chosen { return .acp(chosen) }
-        return settings.provider == .appleOnDevice ? .onDevice : .api
+        return .api
     }
 }
 

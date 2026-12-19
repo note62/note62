@@ -29,7 +29,7 @@ Note62/
     ├── IconKit/               # ikony Lucide: výčet `AppIcon` (běží i na Linuxu) a vektorové assety s kreslením (`IconKitUI`)
     ├── ThemeKit/              # témata: tokeny, volby, výstup pro UI, editor a CSS náhledu
     ├── LockKit/               # zamčené poznámky a šifrování: formát .n62lock, klíče, Keychain + biometrie
-    ├── IntelligenceKit/       # AI v zařízení (Foundation Models), přepis řeči; embeddingy, sémantické hledání a OCR jsou v IndexKit (úložiště je index)
+    ├── IntelligenceKit/       # rychlé akce AI přes poskytovatele z nastavení, přepis řeči; embeddingy, sémantické hledání a OCR jsou v IndexKit (úložiště je index)
     ├── GitKit/                # jen macOS: čtení stavu Git repozitáře (větev, změny, historie souboru, obsah ve verzi) přes libgit2 za protokolem, bez zápisu
     ├── ViewsKit/              # pohledy: tabulka, kanban, kalendář (nad IndexKit a TasksKit)
     └── SharedUI/              # společné view modely (okno, strom vaultu, otevřená poznámka, rychlé otevření, hledání, paleta příkazů), SwiftUI komponenty, barvy, písma

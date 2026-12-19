@@ -13,12 +13,9 @@ extension AgentPanelModel {
     public var choices: [AgentBackend] {
         let enabled = effective
         var result: [AgentBackend] = []
-        if ProviderChoice.allCases.contains(where: {
-            $0 != .appleOnDevice && enabled.isAgentEnabled(AgentChoiceKey.api($0))
-        }) {
+        if ProviderChoice.allCases.contains(where: { enabled.isAgentEnabled(AgentChoiceKey.api($0)) }) {
             result.append(.api)
         }
-        if enabled.isAgentEnabled(AgentChoiceKey.device) { result.append(.onDevice) }
         return result + acpChoices + remoteChoices
     }
 
@@ -26,8 +23,7 @@ extension AgentPanelModel {
     public var providerChoices: [ProviderChoice] {
         let enabled = effective
         return ProviderChoice.allCases.filter { choice in
-            enabled.isAgentEnabled(choice == .appleOnDevice ? AgentChoiceKey.device : AgentChoiceKey.api(choice))
-                && isConfigured(choice)
+            enabled.isAgentEnabled(AgentChoiceKey.api(choice)) && isConfigured(choice)
         }
     }
 
@@ -53,14 +49,13 @@ extension AgentPanelModel {
     /// share it) and the next message starts a new one.
     public func selectProvider(_ choice: ProviderChoice) {
         providerChosenHere = true
-        let target: AgentBackend = choice == .appleOnDevice ? .onDevice : .api
-        guard choice != provider || backend != target || recipientGone else { return }
-        backend = target
+        guard choice != provider || backend != .api || recipientGone else { return }
+        backend = .api
         provider = choice
         handOver()
         selectionBox.value = settings.selection(for: choice, vault: vault.id)
         rememberLastUsed()
-        if let kind = choice.kind { Task { await settings.refreshKey(for: kind) } }
+        Task { await settings.refreshKey(for: choice.kind) }
     }
 
     /// Switches to another agent. The conversation ends (the agents do not share it) and the next message starts a
@@ -69,15 +64,6 @@ extension AgentPanelModel {
         guard new != backend || recipientGone else { return }
         if isMissingAgent(new) { return }
         backend = new
-        // The provider of the panel follows the backend: the device model is its own backend.
-        if new == .onDevice {
-            provider = .appleOnDevice
-        } else if new == .api, provider == .appleOnDevice {
-            // An explicit choice (the "Use the API" button): the default of the settings must not undo it.
-            providerChosenHere = true
-            provider = effective.provider == .appleOnDevice ? .anthropic : effective.provider
-            selectionBox.value = settings.selection(for: provider, vault: vault.id)
-        }
         handOver()
         rememberLastUsed()
     }

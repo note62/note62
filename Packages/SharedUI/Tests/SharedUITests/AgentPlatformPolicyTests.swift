@@ -1,19 +1,9 @@
 import AgentKit
 import Foundation
-import IntelligenceKit
 import Testing
 import VaultKit
 
 @testable import SharedUI
-
-private final class DeviceModel: OnDeviceModel, @unchecked Sendable {
-    let availability: OnDeviceAvailability
-    init(_ availability: OnDeviceAvailability = .available) { self.availability = availability }
-
-    func respond(instructions: String, prompt: String) -> AsyncThrowingStream<String, any Error> {
-        AsyncThrowingStream { $0.finish() }
-    }
-}
 
 /// Which agents the iOS sheet offers (docs/09, "iPhone a iPad").
 @MainActor
@@ -26,8 +16,7 @@ private final class DeviceModel: OnDeviceModel, @unchecked Sendable {
     }
 
     func setup(
-        defaultAgent: Bool = false, provider: ProviderChoice = .anthropic,
-        device: OnDeviceAvailability = .available
+        defaultAgent: Bool = false, provider: ProviderChoice = .anthropic
     ) async throws -> Setup {
         let folder = try TempFolder()
         try folder.write("Garden.md", "# Garden\n")
@@ -39,7 +28,7 @@ private final class DeviceModel: OnDeviceModel, @unchecked Sendable {
         }
         settings.setProvider(provider)
         let panel = AgentPanelModel(
-            session: session, settings: settings, onDevice: DeviceModel(device),
+            session: session, settings: settings,
             acpLauncher: { _, _ in throw ACPError.launchFailed("not used") }, isSandboxed: false,
             mcpServers: { _ in [] })
         return Setup(folder: folder, session: session, settings: settings, panel: panel)
@@ -54,21 +43,16 @@ private final class DeviceModel: OnDeviceModel, @unchecked Sendable {
     @Test func iOSOffersTheDirectAPIOnly() {
         let policy = AgentPlatformPolicy.iOS
         #expect(policy.offers(AgentBackend.api))
-        #expect(policy.offers(AgentBackend.onDevice))
         #expect(!policy.offers(AgentBackend.acp("claude-code")))
         #expect(policy.offers(ProviderChoice.anthropic))
         #expect(policy.offers(ProviderChoice.openAI))
         #expect(policy.offers(ProviderChoice.gemini))
         #expect(!policy.offers(ProviderChoice.ollama))
-        #expect(policy.offers(ProviderChoice.appleOnDevice))
-        #expect(policy.onDeviceModelIsOptIn)
     }
 
     @Test func theMacOffersEverything() {
         let policy = AgentPlatformPolicy.unrestricted
-        #expect(policy.offers(AgentBackend.onDevice))
         #expect(policy.offers(AgentBackend.acp("claude-code")))
-        #expect(policy.offers(ProviderChoice.appleOnDevice))
         #expect(policy.offers(ProviderChoice.ollama))
     }
 
@@ -76,49 +60,13 @@ private final class DeviceModel: OnDeviceModel, @unchecked Sendable {
         let setup = try await setup(defaultAgent: true)
         defer { finish(setup) }
         #expect(setup.panel.acpChoices == [.acp("fake")])
-        #expect(setup.panel.choices.filter { AgentPlatformPolicy.iOS.offers($0) } == [.api, .onDevice])
+        #expect(setup.panel.choices.filter { AgentPlatformPolicy.iOS.offers($0) } == [.api])
     }
 
     @Test func aLocalDefaultAgentMovesThePanelToTheAPI() async throws {
         let setup = try await setup(defaultAgent: true)
         defer { finish(setup) }
         #expect(setup.panel.backend == .acp("fake"))
-        setup.panel.conform(to: .iOS)
-        #expect(setup.panel.backend == .api)
-        #expect(setup.panel.provider == .anthropic)
-    }
-
-    @Test func theModelOfTheDeviceIsNotSetUpUntilThePersonChoosesIt() async throws {
-        let setup = try await setup()
-        defer { finish(setup) }
-        await setup.settings.refreshAllKeys()
-        #expect(setup.panel.providerChoices.contains(.appleOnDevice))
-        #expect(!setup.panel.offeredProviders(.iOS).contains(.appleOnDevice))
-        #expect(!setup.panel.hasConfiguredAgent(.iOS))
-        #expect(setup.panel.offeredProviders(.unrestricted).contains(.appleOnDevice))
-    }
-
-    @Test func theModelOfTheDeviceIsOfferedWhenChosenAndAvailable() async throws {
-        let setup = try await setup(provider: .appleOnDevice)
-        defer { finish(setup) }
-        #expect(setup.panel.backend == .onDevice)
-        setup.panel.conform(to: .iOS)
-        #expect(setup.panel.backend == .onDevice)
-        #expect(setup.panel.offeredProviders(.iOS) == [.appleOnDevice])
-        #expect(setup.panel.hasConfiguredAgent(.iOS))
-    }
-
-    @Test func anUnavailableModelOfTheDeviceIsNotOffered() async throws {
-        let setup = try await setup(provider: .appleOnDevice, device: .unavailable(.appleIntelligenceNotEnabled))
-        defer { finish(setup) }
-        #expect(setup.panel.offeredProviders(.iOS).isEmpty)
-        #expect(!setup.panel.hasConfiguredAgent(.iOS))
-    }
-
-    @Test func stoppingTheModelOfTheDeviceMovesThePanelToTheAPI() async throws {
-        let setup = try await setup(provider: .appleOnDevice)
-        defer { finish(setup) }
-        setup.settings.setProvider(.anthropic)
         setup.panel.conform(to: .iOS)
         #expect(setup.panel.backend == .api)
         #expect(setup.panel.provider == .anthropic)
@@ -221,24 +169,5 @@ private final class DeviceModel: OnDeviceModel, @unchecked Sendable {
         setup.panel.conform(to: .iOS)
         #expect(setup.panel.provider == .gemini)
         #expect(setup.panel.providerMenuChoices(.iOS).isEmpty)
-    }
-
-    @Test func theModelOfTheDeviceIsListedBesideAProviderAndNotAloneWhenSelected() async throws {
-        let setup = try await setup(provider: .appleOnDevice)
-        defer { finish(setup) }
-        #expect(setup.panel.backend == .onDevice)
-        #expect(setup.panel.providerMenuChoices(.iOS).isEmpty)
-        _ = await setup.settings.saveKey("b", for: .gemini)
-        #expect(setup.panel.providerMenuChoices(.iOS) == [.gemini, .appleOnDevice])
-    }
-
-    @Test func aProviderStaysSelectableWhenTheChosenDeviceModelIsUnavailable() async throws {
-        let setup = try await setup(provider: .appleOnDevice, device: .unavailable(.appleIntelligenceNotEnabled))
-        defer { finish(setup) }
-        _ = await setup.settings.saveKey("b", for: .gemini)
-        setup.panel.append(.assistant(text: "Said so far."))
-        setup.panel.conform(to: .iOS)
-        #expect(setup.panel.backend == .onDevice)
-        #expect(setup.panel.providerMenuChoices(.iOS) == [.gemini])
     }
 }

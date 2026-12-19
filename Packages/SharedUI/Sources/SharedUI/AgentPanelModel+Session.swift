@@ -27,10 +27,7 @@ extension AgentPanelModel {
         let proposals = ProposalStore(vault: vault, excludedFolders: excluded)
         let configuration = VaultToolsConfiguration(
             vault: vault, index: index, proposals: proposals, excludedFolders: excluded)
-        let provider: any AgentProvider =
-            backend == .onDevice
-            ? OnDeviceProvider(model: onDevice)
-            : LiveProvider(box: selectionBox, secrets: settings.secrets, make: makeProvider)
+        let provider: any AgentProvider = LiveProvider(box: selectionBox, secrets: settings.secrets, make: makeProvider)
         let session = AgentSession(
             provider: provider, tools: vaultTools(configuration), proposals: proposals, access: configuration.access,
             systemPrompt: AgentSession.systemPrompt(

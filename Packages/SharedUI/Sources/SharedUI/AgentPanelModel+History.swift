@@ -104,8 +104,6 @@ extension AgentPanelModel {
         switch backend {
         case .api:
             return StoredAgent(backend: "api", provider: provider.rawValue, acpID: nil, name: currentAgentName)
-        case .onDevice:
-            return StoredAgent(backend: "device", provider: nil, acpID: nil, name: currentAgentName)
         case .acp(let id):
             return StoredAgent(backend: "acp", provider: nil, acpID: id, name: currentAgentName)
         case .remote(let id):
@@ -389,13 +387,10 @@ extension AgentPanelModel {
                 backend = .api
                 recipientGone = true
             }
-        case "device":
-            backend = .onDevice
-            provider = .appleOnDevice
         default:
             backend = .api
             if let saved = record.agent.provider.flatMap({ ProviderChoice(rawValue: $0) }) {
-                provider = saved == .appleOnDevice ? .anthropic : saved
+                provider = saved
             } else {
                 // A provider this version does not know: it is not guessed, the panel's own is not the recipient.
                 recipientGone = true
@@ -405,7 +400,6 @@ extension AgentPanelModel {
 
     private func restore(_ record: ConversationRecord, evidence: ConversationEvidence, sealed: Bool) {
         restoreRecipient(of: record)
-        if backend == .api, provider == .appleOnDevice { provider = .anthropic }
         providerChosenHere = true
         selectionBox.value = settings.selection(for: provider, vault: vault.id)
         for stored in record.entries.compactMap(\.value) {

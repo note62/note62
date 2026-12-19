@@ -11,7 +11,7 @@ public struct QuickActionRequest: Sendable {
     /// What the proposal says it does, in the language of the app.
     public var summary: String
     /// The tags the vault uses, the most used first (for `suggestTags`). The caller leaves out those of notes the
-    /// agent must not see: they go to the model, and to the provider of the settings when the device cannot do it.
+    /// agent must not see: they go to the provider of the settings.
     public var knownTags: [String]
     /// The names (without `.md`) of the other notes in the folder of the note (for `suggestTitle`).
     public var existingNames: Set<String>
@@ -30,71 +30,40 @@ public struct QuickActionRequest: Sendable {
     }
 }
 
-/// Why the action did not run on the device (the app words it).
-public enum QuickActionFallback: Sendable, Hashable {
-    case onDeviceUnavailable(OnDeviceUnavailableReason)
-    /// The model of the device does not handle the language of the app.
-    case languageNotSupported
-    /// The text does not fit in the context window of the model of the device.
-    case inputTooLong(limit: Int)
-}
-
 /// A name for a note that the model suggested and that was checked: a valid file name, not taken in the folder.
 public struct TitleSuggestion: Sendable {
     /// The name without `.md`.
     public var name: String
-    public var usedOnDevice: Bool
-    /// Set when the configured provider did the work instead of the model of the device.
-    public var fallback: QuickActionFallback?
 }
 
 public struct QuickActionOutcome: Sendable {
     /// The proposal that waits for approval; nothing was written.
     public var proposal: EditProposal
-    public var usedOnDevice: Bool
-    /// Set when the configured provider did the work instead of the model of the device.
-    public var fallback: QuickActionFallback?
 }
 
-/// Runs a quick action: asks the model of the device, or the provider of the settings when the device cannot, and
-/// returns the answer as an edit proposal (docs/08). It never writes: the proposal is approved in the panel.
+/// Runs a quick action: asks the provider of the settings and returns the answer as an edit proposal (docs/08). It
+/// never writes: the proposal is approved in the panel.
 public struct QuickActionRunner: Sendable {
-    /// The largest text a configured provider is given (the model of the device has its own limit).
-    public static let fallbackInputLimit = 100_000
+    /// The largest text the provider is given.
+    public static let inputLimit = 100_000
 
-    private let onDevice: any OnDeviceModel
-    private let fallback: @Sendable () -> (any AgentProvider)?
-    private let locale: Locale
+    private let makeProvider: @Sendable () -> (any AgentProvider)?
 
-    /// - Parameters:
-    ///   - fallback: makes the provider of the settings; `nil` when there is none.
-    ///   - locale: the language of the app, to check that the model of the device handles it.
-    public init(
-        onDevice: any OnDeviceModel, fallback: @escaping @Sendable () -> (any AgentProvider)?,
-        locale: Locale = .current
-    ) {
-        self.onDevice = onDevice
-        self.fallback = fallback
-        self.locale = locale
-    }
-
-    /// What decides the provider before any text is read: availability and language.
-    public func fallbackReason() -> QuickActionFallback? {
-        if case .unavailable(let reason) = onDevice.availability { return .onDeviceUnavailable(reason) }
-        if !onDevice.supports(locale: locale) { return .languageNotSupported }
-        return nil
+    /// - Parameter provider: makes the provider of the settings; `nil` when there is none.
+    public init(provider: @escaping @Sendable () -> (any AgentProvider)?) {
+        self.makeProvider = provider
     }
 
     public func run(_ request: QuickActionRequest, proposals: ProposalStore) async throws -> QuickActionOutcome {
         guard request.action.proposesText else { throw QuickActionError.unsupportedScope }
         if !request.action.worksOnSelection, case .selection = request.scope { throw QuickActionError.unsupportedScope }
         let base = try await proposals.currentText(of: request.path)
-        let (answer, reason) = try await answer(for: request, base: base)
+        let answer = try await answer(for: request, base: base)
         let proposed = try request.action.apply(
             answer: answer, to: base, scope: request.scope, knownTags: request.knownTags)
         let proposal = try await proposals.propose(
             path: request.path, summary: request.summary, base: base, proposed: proposed)
-        return QuickActionOutcome(proposal: proposal, usedOnDevice: reason == nil, fallback: reason)
+        return QuickActionOutcome(proposal: proposal)
     }
 
     /// Asks for a name for the note (`QuickAction.suggestTitle`) and checks it. The note is read the way a proposal
@@ -105,66 +74,23 @@ public struct QuickActionRunner: Sendable {
             throw QuickActionError.unsupportedScope
         }
         let base = try await proposals.currentText(of: request.path)
-        let (answer, reason) = try await answer(for: request, base: base)
+        let answer = try await answer(for: request, base: base)
         try Task.checkCancellation()
         let current = TitleSuggestions.name(ofNoteAt: request.path)
         let name = try TitleSuggestions.fileName(from: answer, current: current, existing: request.existingNames)
-        return TitleSuggestion(name: name, usedOnDevice: reason == nil, fallback: reason)
+        return TitleSuggestion(name: name)
     }
 
-    /// The raw answer of the model of the device, or of the provider of the settings when the device cannot, and why
-    /// the device did not do it.
-    private func answer(
-        for request: QuickActionRequest, base: String
-    ) async throws -> (text: String, reason: QuickActionFallback?) {
+    /// The raw answer of the provider of the settings.
+    private func answer(for request: QuickActionRequest, base: String) async throws -> String {
         let input = QuickAction.input(for: request.scope, in: base)
         guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw QuickActionError.emptyAnswer }
-
-        var reason = fallbackReason()
-        if reason == nil, input.count > onDevice.maxInputCharacters {
-            reason = .inputTooLong(limit: onDevice.maxInputCharacters)
-        }
-        var answer: String?
-        if reason == nil {
-            do {
-                answer = try await generateOnDevice(request: request, input: input)
-            } catch OnDeviceError.contextTooLarge where fallback() != nil {
-                reason = .inputTooLong(limit: onDevice.maxInputCharacters)
-            }
-        }
-        if answer == nil {
-            guard let provider = fallback() else {
-                switch reason {
-                case .onDeviceUnavailable(let why)?: throw OnDeviceError.unavailable(why)
-                case .inputTooLong(let limit)?: throw QuickActionError.inputTooLong(limit: limit)
-                case .languageNotSupported?: throw QuickActionError.languageNotSupported
-                default: throw OnDeviceError.unavailable(.unknown)
-                }
-            }
-            guard input.count <= Self.fallbackInputLimit else {
-                throw QuickActionError.inputTooLong(limit: Self.fallbackInputLimit)
-            }
-            answer = try await generate(with: provider, request: request, input: input)
-        }
+        guard let provider = makeProvider() else { throw QuickActionError.noProvider }
+        guard input.count <= Self.inputLimit else { throw QuickActionError.inputTooLong(limit: Self.inputLimit) }
+        let answer = try await generate(with: provider, request: request, input: input)
         // A cancelled run must not leave a proposal behind (the stream of a cancelled task just ends).
         try Task.checkCancellation()
-        return (answer ?? "", reason)
-    }
-
-    /// Converting to tasks uses guided generation when the model has it: the tasks come as typed fields and are made
-    /// into lines here, after they are checked. Every other case, and a model without it, asks for text.
-    private func generateOnDevice(request: QuickActionRequest, input: String) async throws -> String {
-        if request.action == .convertToTasks {
-            let instructions = QuickAction.guidedTaskInstructions()
-            do {
-                if let tasks = try await onDevice.generateTasks(instructions: instructions, prompt: input) {
-                    return GeneratedTasks.lines(from: tasks).joined(separator: "\n")
-                }
-            } catch OnDeviceError.malformedAnswer {
-                // The typed answer did not decode: ask for text, as for a model without guided generation.
-            }
-        }
-        return try await generate(with: OnDeviceProvider(model: onDevice), request: request, input: input)
+        return answer
     }
 
     private func generate(
@@ -178,7 +104,7 @@ public struct QuickActionRunner: Sendable {
             if case .completed(let response) = event {
                 switch response.stopReason {
                 case .maxTokens: throw QuickActionError.outputTooLong
-                case .refusal: throw OnDeviceError.refused
+                case .refusal: throw QuickActionError.refused
                 default: return response.message.text
                 }
             }

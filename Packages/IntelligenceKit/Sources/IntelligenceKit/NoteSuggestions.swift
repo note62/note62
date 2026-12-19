@@ -9,7 +9,7 @@ enum TagSuggestions {
     /// The longest tag (in Unicode scalars, as the inline tags are scanned).
     static let maxLength = 40
     /// How many known tags of the vault are shown to the model, and how many characters they may take together
-    /// (the context window of the model of the device is small).
+    /// (the context window of a model is limited).
     static let maxKnown = 100
     static let maxKnownCharacters = 1_200
 
