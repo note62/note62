@@ -349,7 +349,16 @@ private let moment: Date = {
         defer { unrelated.stop() }
         #expect(!unrelated.showsAttachmentFolders)
 
+        // A second window of the same vault follows a change made in the first one.
+        let sibling = try await open(folder)
+        defer { sibling.stop() }
         reopened.showsAttachmentFolders = false
+        #expect(!sibling.showsAttachmentFolders)
+        sibling.showsAttachmentFolders = true
+        #expect(reopened.showsAttachmentFolders)
+        #expect(!unrelated.showsAttachmentFolders)
+        reopened.showsAttachmentFolders = false
+        #expect(!sibling.showsAttachmentFolders)
         let again = try await open(folder)
         defer { again.stop() }
         #expect(!again.showsAttachmentFolders)

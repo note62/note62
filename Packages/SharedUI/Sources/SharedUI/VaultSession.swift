@@ -128,8 +128,7 @@ public final class VaultSession {
     public let locks: VaultLockModel
     /// The folders marked as locked (docs/16): notes created in or moved into them are locked right away.
     public internal(set) var lockedFolders: Set<String> = []
-    /// Notes that were moved into a locked folder and could not be locked: they are plain files. The app tells
-    /// the user and clears it.
+    /// Notes moved into a locked folder that could not be locked (plain files); the app tells the user and clears it.
     public var unprotectedMovedNotes: [String] = []
     /// Folders that were renamed or moved and whose protection mark could not be written at the new place.
     public var unmarkedFolders: [String] = []
@@ -319,6 +318,7 @@ public final class VaultSession {
         vault.adoptJournalRole(from: loaded)
         applyFolderRoles(to: loaded)
         homePage = vault.loadHomePage()
+        observeAttachmentFolders()
         var stream: AsyncStream<[VaultChange]>?
         let watcher = vault.makeWatcher(backend: backend)
         do {
