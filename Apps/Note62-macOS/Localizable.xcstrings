@@ -28809,6 +28809,38 @@
         }
       }
     },
+    "MCP settings changed – applies in a new conversation": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení MCP se změnilo – projeví se v nové konverzaci"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP settings changed – applies in a new conversation"
+          }
+        }
+      }
+    },
+    "The change applies in a new conversation with the agent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změna se projeví v nové konverzaci s agentem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The change applies in a new conversation with the agent."
+          }
+        }
+      }
+    },
     "Note62 tools": {
       "localizations": {
         "cs": {
