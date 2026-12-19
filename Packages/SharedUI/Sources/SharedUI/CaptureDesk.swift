@@ -10,10 +10,6 @@ public enum CaptureDesk {
     /// Diagnostics of "Open in Note62" (no note content, no paths): `log stream --predicate 'category == "capture-open"'`.
     public static let log = Logger(subsystem: "app.note62", category: "capture-open")
 
-    /// The name the quick note had before it became a role of the vault (#846): an existing note of this name in the
-    /// Inbox keeps the role.
-    public static let legacyNoteName = "Capture.md"
-
     /// The name a new quick note gets, by the language of the app at the moment it is made (never changed later:
     /// a vault is synchronized between devices in different languages, and there must not be two notes).
     /// - Parameter localization: the language of the app, `cs` or anything else (English).
@@ -283,19 +279,10 @@ public enum CaptureDesk {
 
 extension VaultSession {
     /// The note of the desk, the quick note of the vault (#846): the path stored in `vault.json` (it follows renames
-    /// and moves). Without one: an existing `Capture.md` in the Inbox folder keeps the role, else the note is new and
-    /// gets the default name of the language of the app (`Zápisník.md`, `Scratchpad.md`) in the Inbox folder.
+    /// and moves). Without one the note is new and gets the default name of the language of the app (`Zápisník.md`,
+    /// `Scratchpad.md`) in the Inbox folder.
     public var captureDeskPath: String {
         if let stored = vault.loadQuickNote() { return stored }
-        let legacy = VaultPath.join(captureFolder, CaptureDesk.legacyNoteName)
-        // A protected note is a file of its own beside the name (`.n62lock`): it keeps the role too.
-        let names = [legacy, legacy + "." + LockedFile.pathExtension]
-        let exists = names.contains { name in
-            var isFolder: ObjCBool = false
-            guard let url = try? vault.url(for: name) else { return false }
-            return FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) && !isFolder.boolValue
-        }
-        if exists { return legacy }
         return VaultPath.join(captureFolder, CaptureDesk.defaultNoteName())
     }
 

@@ -52,8 +52,7 @@ extension Vault {
         try updateQuickNote { _ in usable }
     }
 
-    /// Gives the quick note the role of `path` only while no note has it (the first use of the desk, or an
-    /// existing `Capture.md`): a choice another device made meanwhile is never overwritten.
+    /// Gives the quick note the role of `path` only while no note has it (the first use of the desk): a choice another device made meanwhile is never overwritten.
     /// - Returns: the note that has the role afterwards.
     @discardableResult
     public func adoptQuickNote(_ path: String) throws -> String {
@@ -66,19 +65,6 @@ extension Vault {
             return QuickNote.usable(path)
         }
         return result
-    }
-
-    /// A vault from before the quick note was a role: an existing `Capture.md` (or the file of it locked) in the Inbox
-    /// folder gets the role once, when the vault is opened, so a rename or a move in the tree carries it along. Nothing
-    /// else is touched; a failure to write leaves the vault as it was (the desk still finds `Capture.md` by name).
-    func adoptLegacyQuickNote() {
-        guard manifest.quickNote == nil else { return }
-        let legacy = (folder(for: .inbox) ?? "Inbox") + "/Capture.md"
-        let exists = [legacy, legacy + Self.lockedSuffix].contains { name in
-            guard let url = try? url(for: name) else { return false }
-            return FileKind.of(path: url.path) == .file
-        }
-        if exists { _ = try? adoptQuickNote(legacy) }
     }
 
     private func updateQuickNote(_ change: (String?) -> String?) throws {

@@ -163,28 +163,38 @@ import VaultKit
         #expect(CaptureDesk.defaultNoteName(localization: "de") == "Scratchpad.md")
     }
 
-    @Test func anExistingCaptureNoteKeepsTheRoleAndIsRememberedByTheVault() async throws {
+    @Test func anOldCaptureNoteIsJustANoteAndTheQuickNoteIsNew() async throws {
         let folder = try TempFolder()
         try folder.write("Inbox/Capture.md", "old\n")
         let session = try await makeSession(folder)
         defer { session.stop() }
-        #expect(try await session.deskNotePath(for: .capture) == "Inbox/Capture.md")
-        #expect(session.vault.loadQuickNote() == "Inbox/Capture.md")
-        // Renamed in the tree: the role goes with the note, no second note appears.
-        try session.vault.move(from: "Inbox/Capture.md", to: "Inbox/Zápisník.md")
-        #expect(try await session.deskNotePath(for: .capture) == "Inbox/Zápisník.md")
-        #expect(!folder.exists("Inbox/Capture.md"))
+        #expect(session.vault.loadQuickNote() == nil)
+        #expect(try await session.deskNotePath(for: .capture) == defaultDeskNote)
+        #expect(session.captureDeskPath == defaultDeskNote)
+        // The role is made on first use; Capture.md is left alone.
+        #expect(session.vault.loadQuickNote() == defaultDeskNote)
+        #expect(try text(folder, "Inbox/Capture.md") == "old\n")
     }
 
-    @Test func theImplicitCaptureNoteIsStoredBeforeItIsRenamed() async throws {
+    @Test func aStoredRoleHoldsEvenWhenAnOldCaptureNoteExists() async throws {
         let folder = try TempFolder()
         try folder.write("Inbox/Capture.md", "old\n")
+        try folder.write("Inbox/Moje.md", "mine\n")
         let session = try await makeSession(folder)
         defer { session.stop() }
-        // The vault stores the role of an existing Capture.md when it is opened.
-        #expect(session.vault.loadQuickNote() == "Inbox/Capture.md")
-        #expect(session.adoptedQuickNotePath() == "Inbox/Capture.md")
-        try session.vault.move(from: "Inbox/Capture.md", to: "Inbox/Moje.md")
+        try session.vault.setQuickNote("Inbox/Moje.md")
+        #expect(session.captureDeskPath == "Inbox/Moje.md")
+        #expect(try await session.deskNotePath(for: .capture) == "Inbox/Moje.md")
+    }
+
+    @Test func theImplicitNoteIsStoredBeforeItIsRenamed() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        #expect(session.adoptedQuickNotePath() == defaultDeskNote)
+        try folder.write(defaultDeskNote, "x\n")
+        await session.openAfterRefresh(defaultDeskNote)
+        try session.vault.move(from: defaultDeskNote, to: "Inbox/Moje.md")
         #expect(session.captureDeskPath == "Inbox/Moje.md")
     }
 
@@ -244,34 +254,34 @@ import VaultKit
 
     @Test func existingTextIsLoadedAndAppendedTo() async throws {
         let folder = try TempFolder()
-        try folder.write("Inbox/Capture.md", "old\n")
+        try folder.write(defaultDeskNote, "old\n")
         let session = try await makeSession(folder)
         defer { session.stop() }
         let note = try await session.openCaptureDeskNote()
         #expect(note.text == "old\n")
         #expect(note.editor.applyTextChange(to: "old\nnew\n"))
         note.flushNow()
-        #expect(try text(folder, "Inbox/Capture.md") == "old\nnew\n")
+        #expect(try text(folder, defaultDeskNote) == "old\nnew\n")
     }
 
     @Test func aFileChangedMeanwhileIsNotOverwritten() async throws {
         let folder = try TempFolder()
-        try folder.write("Inbox/Capture.md", "old\n")
+        try folder.write(defaultDeskNote, "old\n")
         let session = try await makeSession(folder)
         defer { session.stop() }
         let note = try await session.openCaptureDeskNote()
-        try folder.write("Inbox/Capture.md", "changed elsewhere\n")
+        try folder.write(defaultDeskNote, "changed elsewhere\n")
         #expect(note.editor.applyTextChange(to: "old\nnew\n"))
         note.flushNow()
-        #expect(try text(folder, "Inbox/Capture.md") == "changed elsewhere\n")
+        #expect(try text(folder, defaultDeskNote) == "changed elsewhere\n")
     }
 
     @Test func aLockedNoteIsNeverWrittenAsPlainText() async throws {
         let folder = try TempFolder()
-        try folder.write("Inbox/Capture.md.n62lock", "locked")
+        try folder.write(defaultDeskNote + ".n62lock", "locked")
         let session = try await makeSession(folder)
         defer { session.stop() }
         await #expect(throws: QuickCaptureError.locked) { try await session.openCaptureDeskNote() }
-        #expect(!folder.exists("Inbox/Capture.md"))
+        #expect(!folder.exists(defaultDeskNote))
     }
 }

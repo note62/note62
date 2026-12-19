@@ -119,9 +119,7 @@ public struct Vault: Sendable {
             }
         }
         let rules = ignore ?? IgnoreRules(patterns: readIgnorePatterns(in: metadata))
-        let vault = Vault(rootURL: root, manifest: manifest, ignoreRules: rules, rootHandle: handle)
-        vault.adoptLegacyQuickNote()
-        return vault
+        return Vault(rootURL: root, manifest: manifest, ignoreRules: rules, rootHandle: handle)
     }
 
     /// Reads the manifest of an existing vault. An empty or half-written file (another opener is just

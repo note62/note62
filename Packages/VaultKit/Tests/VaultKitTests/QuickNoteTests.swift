@@ -39,9 +39,9 @@ import Testing
 
     @Test func followsRenameAndMoveOfTheNoteAndOfItsFolder() throws {
         let vault = try makeVault()
-        _ = try vault.writeNote("a\n", to: "Inbox/Capture.md")
-        try vault.setQuickNote("Inbox/Capture.md")
-        try vault.move(from: "Inbox/Capture.md", to: "Inbox/Zápisník.md")
+        _ = try vault.writeNote("a\n", to: "Inbox/Dřív.md")
+        try vault.setQuickNote("Inbox/Dřív.md")
+        try vault.move(from: "Inbox/Dřív.md", to: "Inbox/Zápisník.md")
         #expect(vault.loadQuickNote() == "Inbox/Zápisník.md")
         try vault.move(from: "Inbox", to: "Areas/Inbox")
         #expect(vault.loadQuickNote() == "Areas/Inbox/Zápisník.md")
@@ -51,13 +51,13 @@ import Testing
     }
 
     @Test func aLockedNoteIsFollowedByItsLogicalPath() {
-        let move = [(from: "Inbox/Capture.md.n62lock", to: "Areas/Zápisník.md.n62lock")]
-        #expect(QuickNote.following("Inbox/Capture.md", move) == "Areas/Zápisník.md")
+        let move = [(from: "Inbox/Dřív.md.n62lock", to: "Areas/Zápisník.md.n62lock")]
+        #expect(QuickNote.following("Inbox/Dřív.md", move) == "Areas/Zápisník.md")
         // Locking and unlocking is the same note under another name: nothing moves.
-        let lock = [(from: "Inbox/Capture.md", to: "Inbox/Capture.md.n62lock")]
-        #expect(QuickNote.following("Inbox/Capture.md", lock) == "Inbox/Capture.md")
-        let unlock = [(from: "Inbox/Capture.md.n62lock", to: "Inbox/Capture.md")]
-        #expect(QuickNote.following("Inbox/Capture.md", unlock) == "Inbox/Capture.md")
+        let lock = [(from: "Inbox/Dřív.md", to: "Inbox/Dřív.md.n62lock")]
+        #expect(QuickNote.following("Inbox/Dřív.md", lock) == "Inbox/Dřív.md")
+        let unlock = [(from: "Inbox/Dřív.md.n62lock", to: "Inbox/Dřív.md")]
+        #expect(QuickNote.following("Inbox/Dřív.md", unlock) == "Inbox/Dřív.md")
     }
 
     @Test func aLockedNoteIsStoredByItsLogicalPath() throws {
@@ -66,23 +66,14 @@ import Testing
         #expect(vault.loadQuickNote() == "Ideas.md")
     }
 
-    @Test func anExistingCaptureNoteGetsTheRoleWhenTheVaultIsOpened() throws {
+    @Test func noRoleIsMadeWhenTheVaultIsOpenedEvenWithAnOldCaptureNote() throws {
         let vault = try makeVault()
         _ = try vault.writeNote("old\n", to: "Inbox/Capture.md")
-        #expect(vault.loadQuickNote() == nil)
-        // Opened again (the desk was never used): the role is written once, then a rename in the tree carries it.
         let reopened = try Vault.open(at: vault.rootURL)
-        #expect(reopened.loadQuickNote() == "Inbox/Capture.md")
-        try reopened.move(from: "Inbox/Capture.md", to: "Inbox/Moje.md")
-        #expect(reopened.loadQuickNote() == "Inbox/Moje.md")
-        // Not written again: a later open does not bring the old name back.
-        #expect(try Vault.open(at: vault.rootURL).loadQuickNote() == "Inbox/Moje.md")
-    }
-
-    @Test func noRoleIsMadeWithoutACaptureNote() throws {
-        let vault = try makeVault()
-        _ = try vault.writeNote("x\n", to: "Inbox/Other.md")
+        #expect(reopened.loadQuickNote() == nil)
+        // The note stays an ordinary note, and the vault file is not touched.
         #expect(try Vault.open(at: vault.rootURL).loadQuickNote() == nil)
+        #expect(try reopened.readNote(at: "Inbox/Capture.md") == "old\n")
     }
 
     @Test func aNoteInTheTrashStaysNamed() throws {

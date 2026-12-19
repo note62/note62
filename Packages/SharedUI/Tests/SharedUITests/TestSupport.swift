@@ -207,4 +207,7 @@ func makeSession(_ folder: TempFolder) async throws -> VaultSession {
     return session
 }
 
+/// The path of the quick note a vault without the role gets (the default name of the language of the app, Inbox).
+var defaultDeskNote: String { "Inbox/" + CaptureDesk.defaultNoteName() }
+
 @MainActor func rowIDs(_ session: VaultSession) -> [String] { session.rows.map(\.id) }
