@@ -33,6 +33,23 @@ public final class McpServerModel {
     public static let minimumPort: UInt16 = 1_024
 
     public private(set) var state = State.off
+    /// Grows with every change an agent session notices only in a new one (turned on or off, the port, a new token): the
+    /// panels compare what their session got (#872).
+    public private(set) var configurationRevision = 0
+    /// How many ACP sessions of the conversations in the panels are running: the settings note that a change applies
+    /// to a new conversation only while there is one (#872).
+    public private(set) var agentSessions = 0
+
+    /// Makes `panel` report its ACP sessions to ``noteAgentSession(started:)``; returns the panel.
+    public func track(_ panel: AgentPanelModel) -> AgentPanelModel {
+        panel.acpSessionObserver = { [weak self] started in self?.noteAgentSession(started: started) }
+        return panel
+    }
+
+    /// A panel reports that its ACP session started or ended.
+    public func noteAgentSession(started: Bool) {
+        agentSessions = max(0, agentSessions + (started ? 1 : -1))
+    }
     public private(set) var isEnabled: Bool
     /// The port the server listens on (or will, when it is turned on).
     public private(set) var port: UInt16
@@ -165,6 +182,7 @@ public final class McpServerModel {
     public func setEnabled(_ enabled: Bool) {
         guard enabled != isEnabled || (enabled && server == nil) else { return }
         isEnabled = enabled
+        configurationRevision += 1
         defaults.set(enabled, forKey: Self.enabledKey)
         if enabled { start() } else { stop() }
     }
@@ -174,6 +192,7 @@ public final class McpServerModel {
     public func setPort(_ newPort: UInt16) -> Bool {
         guard newPort >= Self.minimumPort else { return false }
         port = newPort
+        configurationRevision += 1
         defaults.set(Int(newPort), forKey: Self.portKey)
         if isEnabled {
             stop()
@@ -195,6 +214,7 @@ public final class McpServerModel {
         // Everything handed out under the old token is revoked: the agents get new tokens in their next `session/new`.
         revokeAllScopes()
         server?.setToken(fresh)
+        configurationRevision += 1
     }
 
     private func start() {

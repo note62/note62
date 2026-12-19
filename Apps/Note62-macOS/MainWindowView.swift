@@ -205,8 +205,8 @@ struct MainWindowView: View {
         #else
         let factory: AgentPanelModel.ProviderFactory? = nil
         #endif
-        let mcpServers: @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { [mcp] capabilities in
-            mcp.acpServers(for: session, capabilities: capabilities)
+        let mcpServers: @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { [mcp] in
+            mcp.acpServers(for: session, capabilities: $0)
         }
         #if DEBUG
         // The demos never touch the real history: they write to a folder the debug run throws away.
@@ -225,7 +225,7 @@ struct MainWindowView: View {
             session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers,
             historyDirectory: AgentPanelModel.historyDirectory(for: session.vault))
         #endif
-        agent = panel.checkingForAgentUpdates()
+        agent = mcp.track(panel.checkingForAgentUpdates())
         Task { await openOnLastUsed(panel, settings: agentSettings) }
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "N62AgentDemoHistory") { panel.seedDemoHistory(czech: AgentDemo.czech) }
