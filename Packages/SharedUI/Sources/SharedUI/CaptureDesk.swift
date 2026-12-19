@@ -10,8 +10,18 @@ public enum CaptureDesk {
     /// Diagnostics of "Open in Note62" (no note content, no paths): `log stream --predicate 'category == "capture-open"'`.
     public static let log = Logger(subsystem: "app.note62", category: "capture-open")
 
-    /// The note the desk writes to, in the Inbox folder (made when the first text is typed).
-    public static let noteName = "Capture.md"
+    /// The name the quick note had before it became a role of the vault (#846): an existing note of this name in the
+    /// Inbox keeps the role.
+    public static let legacyNoteName = "Capture.md"
+
+    /// The name a new quick note gets, by the language of the app at the moment it is made (never changed later:
+    /// a vault is synchronized between devices in different languages, and there must not be two notes).
+    /// - Parameter localization: the language of the app, `cs` or anything else (English).
+    public static func defaultNoteName(
+        localization: String = Bundle.main.preferredLocalizations.first ?? "en"
+    ) -> String {
+        localization.hasPrefix("cs") ? "Zápisník.md" : "Scratchpad.md"
+    }
     /// The key of the setting "Show icon in the menu bar" in `UserDefaults`.
     public static let iconEnabledKey = "menuBarIconEnabled"
     /// The icon is on until the user turns it off.
@@ -31,13 +41,13 @@ public enum CaptureDesk {
     /// The key of the setting "Capture target" in `UserDefaults`.
     public static let targetKey = "menuBarTarget"
 
-    /// The note the desk writes to: the permanent `Capture.md` in the Inbox, or today's daily note.
+    /// The note the desk writes to: the quick note of the vault (a role, `captureDeskPath`), or today's daily note.
     public enum Target: String, CaseIterable, Sendable {
         case capture
         case dailyNote
     }
 
-    /// The target as stored; `Capture.md` when nothing (or something unknown) is stored.
+    /// The target as stored; the quick note when nothing (or something unknown) is stored.
     public static func storedTarget(_ defaults: UserDefaults = .standard) -> Target {
         defaults.string(forKey: targetKey).flatMap(Target.init(rawValue:)) ?? .capture
     }
@@ -272,9 +282,36 @@ public enum CaptureDesk {
 }
 
 extension VaultSession {
-    /// The note of the desk: `Capture.md` in the Inbox folder.
+    /// The note of the desk, the quick note of the vault (#846): the path stored in `vault.json` (it follows renames
+    /// and moves). Without one: an existing `Capture.md` in the Inbox folder keeps the role, else the note is new and
+    /// gets the default name of the language of the app (`Zápisník.md`, `Scratchpad.md`) in the Inbox folder.
     public var captureDeskPath: String {
-        VaultPath.join(captureFolder, CaptureDesk.noteName)
+        if let stored = vault.loadQuickNote() { return stored }
+        let legacy = VaultPath.join(captureFolder, CaptureDesk.legacyNoteName)
+        // A protected note is a file of its own beside the name (`.n62lock`): it keeps the role too.
+        let names = [legacy, legacy + "." + LockedFile.pathExtension]
+        let exists = names.contains { name in
+            var isFolder: ObjCBool = false
+            guard let url = try? vault.url(for: name) else { return false }
+            return FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) && !isFolder.boolValue
+        }
+        if exists { return legacy }
+        return VaultPath.join(captureFolder, CaptureDesk.defaultNoteName())
+    }
+
+    /// Chooses the note of the quick note (`nil` takes the choice away: the default applies again). Returns false
+    /// when `vault.json` could not be written.
+    @discardableResult
+    public func setQuickNote(_ path: String?) -> Bool {
+        do { try vault.setQuickNote(path) } catch { return false }
+        return true
+    }
+
+    /// The quick note, given to the vault as a role when it has none yet (the file is still made by the first save),
+    /// so that the name stays when the language of the app changes and a rename is followed.
+    private func resolvedQuickNote() -> String {
+        let path = captureDeskPath
+        return (try? vault.adoptQuickNote(path)) ?? path
     }
 
     /// Opens `path` after the tree knows it: a note that was just written by another editor (the desk) is not in the
@@ -333,7 +370,7 @@ extension VaultSession {
         }.value
     }
 
-    /// Opens the editor of the desk. Its text is the text of `Capture.md`, empty while the note does not exist yet;
+    /// Opens the editor of the desk. Its text is the text of the quick note, empty while the note does not exist yet;
     /// the file (and the Inbox folder) is made by the first save, so opening the desk writes nothing. The note is
     /// saved the way the main editor saves (`OpenNote`: a write only while the file is what the editor last saw), so
     /// the same note open in a window is never overwritten. The text of a window's editor is written first.
@@ -344,15 +381,14 @@ extension VaultSession {
     }
 
     /// The path of the note the desk writes to. Today's daily note is made when it does not exist yet (like opening
-    /// it); without daily notes the target is `Capture.md`.
+    /// it); without daily notes the target is the quick note.
     /// - Throws: ``QuickCaptureError/failed(message:)`` when today's note cannot be made (the target is never
     ///   changed silently: the text would land in another note than the user chose).
     public func deskNotePath(for target: CaptureDesk.Target) async throws -> String {
         // The roles first: a synchronized change of the Inbox counts before the periodic refresh sees it.
         vault.refreshFolderRoles(replayingMoves: false)
         applyFolderRoles(to: loadedSettings)
-        guard target == .dailyNote else { return captureDeskPath }
-        guard dailyNotesEnabled else { return captureDeskPath }
+        guard target == .dailyNote, dailyNotesEnabled else { return resolvedQuickNote() }
         guard let path = await openDailyNote(reveal: false) else { throw QuickCaptureError.failed(message: "") }
         return path
     }

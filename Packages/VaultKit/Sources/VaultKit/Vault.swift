@@ -22,6 +22,8 @@ public struct VaultManifest: Codable, Sendable, Equatable {
     public var localTaskFolders: [String]?
     /// The home page of the vault (docs/09), by key (`kind`, `path`); `nil` for none. Use ``HomePage`` to read it.
     public var homePage: [String: String]?
+    /// The note of the quick note (docs/09), a vault path; `nil` for none yet. Use ``Vault/loadQuickNote()``.
+    public var quickNote: String?
 }
 
 /// A folder opened as a Note62 vault.
@@ -191,6 +193,7 @@ public struct Vault: Sendable {
         else { return plain }
         let knownKeys = [
             "vaultID", "formatVersion", "name", "folderRoles", "unusedRoles", "localTaskFolders", "homePage",
+            "quickNote",
         ]
         for key in knownKeys { merged[key] = known[key] }
         for (key, value) in known { merged[key] = value }

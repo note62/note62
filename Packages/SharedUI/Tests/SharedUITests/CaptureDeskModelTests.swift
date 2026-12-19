@@ -16,7 +16,7 @@ import VaultKit
         defer { session.stop() }
         let model = CaptureDeskModel()
         await model.load(from: session)
-        #expect(readyNote(model)?.path == "Inbox/Capture.md")
+        #expect(readyNote(model)?.path == "Inbox/" + CaptureDesk.defaultNoteName())
         #expect(!folder.exists("Inbox"))
     }
 
@@ -117,12 +117,12 @@ import VaultKit
         let note = try #require(readyNote(model))
         #expect(note.editor.applyTextChange(to: "typed just now\n"))
         // The note is new and not written yet: only finishing the desk first puts it on disk for the window.
-        #expect(!folder.exists("Inbox/Capture.md"))
+        #expect(!folder.exists("Inbox/" + CaptureDesk.defaultNoteName()))
         let path = try #require(model.finishForOpening())
-        #expect(path == "Inbox/Capture.md")
+        #expect(path == "Inbox/" + CaptureDesk.defaultNoteName())
         #expect(try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8) == "typed just now\n")
         await session.openAfterRefresh(path)
-        #expect(session.openNotePath == "Inbox/Capture.md")
+        #expect(session.openNotePath == "Inbox/" + CaptureDesk.defaultNoteName())
         #expect(model.shownPath == nil)
     }
 

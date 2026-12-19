@@ -118,12 +118,12 @@ struct GeneralSettingsView: View {
             Section {
                 Toggle("Show Icon in the Menu Bar", isOn: $menuBarIcon)
                 if menuBarIcon { ShortcutRecorder() }
-                // Daily notes can be off (the folder role "Journal" is unused): then the desk keeps Capture.md.
+                // Daily notes can be off (the folder role "Journal" is unused): then the desk keeps the quick note.
                 if menuBarIcon, MenuBarController.shared.dailyNotesAvailable {
                     LabeledContent("Menu Bar Window Writes To") {
                         AppPopup(
                             options: [
-                                (CaptureDesk.Target.capture.rawValue, Text("Capture.md in the Inbox")),
+                                (CaptureDesk.Target.capture.rawValue, Text("Quick Note")),
                                 (CaptureDesk.Target.dailyNote.rawValue, Text("Today’s Note")),
                             ], selection: $captureTarget)
                     }
@@ -131,7 +131,8 @@ struct GeneralSettingsView: View {
             } footer: {
                 Text(
                     """
-                    The icon opens a small window for quick notes (Capture.md in the Inbox). While it is on, Note62 \
+                    The icon opens a small window for quick notes (its note is chosen in Settings › Folders and Roles). \
+                    While it is on, Note62 \
                     keeps running after the last window is closed.
                     """
                 )

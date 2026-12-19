@@ -38,7 +38,7 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
         let model = CaptureDeskModel()
         await model.load(from: session, target: .dailyNote)
         guard case .failed = model.state else { throw CancellationError() }
-        #expect(!folder.exists("Inbox/Capture.md"))
+        #expect(!folder.exists("Inbox/" + CaptureDesk.defaultNoteName()))
     }
 
     @Test func theDeskShowsTheNoteItWasLoadedWith() async throws {
@@ -64,7 +64,7 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
         let session = try await makeSession(folder)
         session.now = { today }
         defer { session.stop() }
-        #expect(try await session.deskNotePath(for: .capture) == "Inbox/Capture.md")
+        #expect(try await session.deskNotePath(for: .capture) == "Inbox/" + CaptureDesk.defaultNoteName())
         #expect(try await session.deskNotePath(for: .dailyNote) == "Journal/2026-12-11.md")
         let model = CaptureDeskModel()
         await model.load(from: session, target: .dailyNote)
@@ -78,7 +78,7 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
         defer { session.stop() }
         try session.vault.setFolderRole(.journal, unused: true)
         session.folderRolesDidChange()
-        #expect(try await session.deskNotePath(for: .dailyNote) == "Inbox/Capture.md")
+        #expect(try await session.deskNotePath(for: .dailyNote) == "Inbox/" + CaptureDesk.defaultNoteName())
         #expect(!folder.exists("Journal"))
     }
 
@@ -121,7 +121,7 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
         defer { session.stop() }
         try session.vault.setFolderRole(.inbox, to: "Quick")
         // No refresh of the roles in between: the desk reads them itself.
-        #expect(try await session.deskNotePath(for: .capture) == "Quick/Capture.md")
+        #expect(try await session.deskNotePath(for: .capture) == "Quick/" + CaptureDesk.defaultNoteName())
     }
 
     @Test func theDeskOpensAgainWithItsTextWhenTheQuitIsCancelled() async throws {
