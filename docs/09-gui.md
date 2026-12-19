@@ -426,7 +426,7 @@ Pravidla pro všechny ovládací prvky na Macu; platí pro nový i upravovaný k
 | Hlavní akce dialogu nebo karty (jedna) | `AppButtonStyle(.primary, …)` a `.keyboardShortcut(.defaultAction)`; zrušení `.keyboardShortcut(.cancelAction)`, styl `.secondary` nebo `.text` |
 | Vedlejší akce bez rámečku (např. „Zavřít“, „Další řádky“) | `AppButtonStyle(.text, …)` |
 | Zapnutý filtr nebo volba | `AppButtonStyle(.selected, …)` |
-| Ikonové tlačítko v liště, panelu, řádku | `Button` + `AppIconView` (jen `AppIcon`), `.buttonStyle(.plain)`, pevný čtvercový rámeček a `.contentShape(Rectangle())`, vždy `.help("…")` i `.accessibilityLabel("…")` |
+| Ikonové tlačítko v liště, panelu, řádku | `AppIconButton` (`Apps/Note62-macOS/AppIconButton.swift`): `AppIconButton(.save, label: "Save the Conversation as a Note") { … }`; ikona jen z `AppIcon`, pevný čtvercový rámeček s `.contentShape(Rectangle())`, povinný `label` je zároveň `.help` i `accessibilityLabel`, `isOn:` zapne barvu akcentu, `size: .small` je × u chipu (16 × 16 pt) |
 | Odkaz | `Link` (nebo `.link`) jen tam, kde vede ven (web, dokumentace) nebo je odkazem na poznámku uprostřed textu |
 | Volba z 2 až 4 krátkých možností | `AppSegmentedControl` |
 | Volba z více možností | `AppPopup` (tlačítko s menu); systémový `Picker` (`.menu`, `.segmented`, `.inline`) se nepoužívá |
@@ -439,6 +439,7 @@ Pravidla pro všechny ovládací prvky na Macu; platí pro nový i upravovaný k
 - **Přístupnost:** každé ikonové tlačítko má `.help` (nápověda při najetí) a `accessibilityLabel` ve stejném znění, lokalizované; textové tlačítko má popisek samo.
 - **Nabídky (`Menu`, kontextová menu):** pořadí od nejčastější a nejméně rizikové akce; logické skupiny odděluje `Divider`; destruktivní akce (Přesunout do koše, Smazat) jsou poslední v samostatné skupině a mají `role: .destructive`; položka, která otevře dialog nebo potřebuje další vstup, končí „…“; položky, které volí jednu z možností (řazení, zobrazení), jsou `Toggle` se zaškrtnutím v jednom sloupci; zkratka u položky je ta z nabídky aplikace. Nabídky v Nastavení a formulářích jsou `AppPopup`.
 - **Chipy a štítky** (štítky v rychlém úkolu, filtr pohledu) jsou `AppButtonStyle` (`.secondary` / `.selected`); samostatný ručně kreslený chip se nezavádí.
+- **Test pravidel:** `ControlRulesSourceTests` (`Packages/SharedUI/Tests/SharedUITests`) prochází zdrojáky `Apps/Note62-macOS` a balíčků s UI a selže, když přibude `.buttonStyle(.bordered)`, `.borderedProminent`, `.link`, `.borderless`, `.pickerStyle(.segmented)` / `.menu` / `.inline` / `.radioGroup` nebo `.onTapGesture`. Dnešní odchylky jsou v seznamu výjimek (soubor: počet), který se s opravami po oblastech zkracuje; test selže i tehdy, když oprava ze seznamu chybí.
 - **Ověření:** vzhled ověřuje vlastník v testovacím buildu, agenti aplikaci nespouštějí. Audit odchylek od těchto pravidel a jeho oprava po oblastech je v #849.
 
 ## Přístupnost
