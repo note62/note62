@@ -207,6 +207,11 @@ extension AgentPanelModel {
     /// The name of an ACP agent as set in the settings.
     public func acpAgentTitle(_ id: String) -> String { acpAgent(id)?.name ?? id }
 
+    /// Whether the header names an agent (with its status dot): something is set up, or the conversation on screen
+    /// belongs to an agent that is gone. Without either, the model of the default settings is not an agent of this
+    /// vault, so the header shows only a neutral title.
+    public var showsAgentIdentity: Bool { hasConfiguredAgent || recipientGone }
+
     /// The name of the agent the header shows.
     public var currentAgentName: String {
         if recipientGone, let gone = goneRecipient { return gone.name }

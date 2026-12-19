@@ -21,6 +21,19 @@ import VaultKit
         #expect(setup.panel.entries.isEmpty)
     }
 
+    @Test func withoutAnAgentThePanelHasNoModelAndNoConnectedState() async throws {
+        let setup = try await base.setup([[.text("Never")]])
+        defer { base.finish(setup) }
+        // With an agent the header names it and the model is offered.
+        #expect(setup.panel.showsAgentIdentity)
+        #expect(setup.panel.offersModelChoice)
+        await setup.settings.removeKey()
+        #expect(!setup.panel.hasConfiguredAgent)
+        #expect(!setup.panel.showsAgentIdentity)
+        #expect(!setup.panel.offersModelChoice)
+        #expect(!setup.panel.canSend)
+    }
+
     @Test func anAgentThatIsSetUpMakesThePanelReady() async throws {
         let setup = try await base.setup([[.text("Never")]])
         defer { base.finish(setup) }
