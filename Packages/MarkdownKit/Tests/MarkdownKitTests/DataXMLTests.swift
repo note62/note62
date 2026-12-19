@@ -53,7 +53,10 @@ import Testing
 
     @Test func anyOtherErrorHasALine() {
         let error = DataXML.syntaxError(in: "<a>\n<b x=1/>\n</a>")
-        #expect(error?.line == 2)
+        // Darwin reports line 2 (where the attribute is). The parser of swift-corelibs (Linux) reports the line of the
+        // position the tokenizer has read to when it calls back, which here is the next line: the error is the same,
+        // the line is at most one later. Tag mismatches and content after the root are exact on both.
+        #expect([2, 3].contains(error?.line))
         #expect(error?.message.isEmpty == false)
     }
 }
