@@ -128,7 +128,11 @@ struct NewVaultSheet: View {
             await appModel.open(folder: folder, createWelcomeNote: request.isNew)
             if request.createsPara { try? appModel.session?.vault.applyParaTemplate(names: .forApp) }
             // The last, optional step of a new vault (#824): the wizard of the agent instructions.
-            if request.isNew, let session = appModel.session { AgentInstructionsAction.offerForNewVault(session) }
+            // A request superseded meanwhile leaves another vault in the window, which must not get the offer.
+            let opened = appModel.session?.vault.rootURL.resolvingSymlinksInPath().path
+            if request.isNew, let session = appModel.session, opened == folder.resolvingSymlinksInPath().path {
+                AgentInstructionsAction.offerForNewVault(session)
+            }
             withExtendedLifetime(keepAccess) {}
         }
     }
