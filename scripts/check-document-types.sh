@@ -13,7 +13,14 @@ fail() {
   exit 1
 }
 
-has_types() { python3 -I -c 'import plistlib,sys; sys.exit(0 if "CFBundleDocumentTypes" in plistlib.load(open(sys.argv[1], "rb")) else 1)' "$1"; }
+# No python3 here: the Linux CI image lacks it. Source plists are XML; a built one may be binary (plutil, macOS only).
+has_types() {
+  if command -v plutil >/dev/null 2>&1; then
+    plutil -extract CFBundleDocumentTypes raw -o /dev/null "$1" >/dev/null 2>&1
+  else
+    grep -q '<key>CFBundleDocumentTypes</key>' "$1"
+  fi
+}
 
 expect() { # <plist> <yes|no>
   [[ -f $1 ]] || fail "no $1"
