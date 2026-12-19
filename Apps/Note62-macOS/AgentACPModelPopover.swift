@@ -56,23 +56,14 @@ struct AgentACPModelButton: View {
         Menu {
             ForEach(Array(sections.enumerated()), id: \.element.id) { index, option in
                 if index > 0 { Divider() }
-                Picker(
-                    option.name,
-                    selection: Binding(
-                        get: { option.currentValue },
-                        set: { model.selectACPChoice(option: option.id, value: $0) })
-                ) {
-                    // A group the agent made is a heading of its own; values without one stay as they are.
-                    ForEach(Self.runs(of: option.choices), id: \.first) { run in
-                        if let group = run.group {
-                            Section(group) { choices(run.choices) }
-                        } else {
-                            choices(run.choices)
-                        }
+                // A group the agent made is a heading of its own; values without one stay as they are.
+                ForEach(Self.runs(of: option.choices), id: \.first) { run in
+                    if let group = run.group {
+                        Section(group) { choices(run.choices, of: option) }
+                    } else {
+                        choices(run.choices, of: option)
                     }
                 }
-                .pickerStyle(.inline)
-                .labelsHidden()
             }
         } label: {
             AgentModelChipLabel(title: title)
@@ -105,9 +96,15 @@ struct AgentACPModelButton: View {
         return runs
     }
 
-    private func choices(_ choices: [ACPConfigChoice]) -> some View {
+    private func choices(_ choices: [ACPConfigChoice], of option: ACPConfigOption) -> some View {
         ForEach(choices) { choice in
-            Text(verbatim: choice.name).tag(choice.value)
+            Toggle(
+                isOn: Binding(
+                    get: { option.currentValue == choice.value },
+                    set: { if $0 { model.selectACPChoice(option: option.id, value: choice.value) } })
+            ) {
+                Text(verbatim: choice.name)
+            }
         }
     }
 }

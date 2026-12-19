@@ -13,11 +13,21 @@ extension NoteText {
     /// The end of the file: a non-empty note ends with exactly one line ending, except that a file whose last line
     /// had none stays without one as long as `text` does not end with a newline either (the typed text decides).
     public static func stored(_ text: String, like original: Data?) -> Data {
-        let normalized = Self.normalized(text)
+        stored(text, normalized: Self.normalized(text), like: original)
+    }
+
+    /// ``stored(_:like:)`` for the file at `path`: a data file keeps its end as it is (``normalized(_:at:)``).
+    public static func stored(_ text: String, like original: Data?, at path: String) -> Data {
+        stored(text, normalized: normalized(text, at: path), like: original, keepsEnd: DataFile.isDataFile(path))
+    }
+
+    private static func stored(
+        _ text: String, normalized: String, like original: Data?, keepsEnd: Bool = false
+    ) -> Data {
         guard let original, !original.isEmpty else { return Data(normalized.utf8) }
         let hasBOM = original.starts(with: bomBytes)
         let omitFinal =
-            text.utf8.last.map { $0 != 0x0A && $0 != 0x0D } == true && original.last != 0x0A
+            !keepsEnd && text.utf8.last.map { $0 != 0x0A && $0 != 0x0D } == true && original.last != 0x0A
             && original.last != 0x0D && original.count > (hasBOM ? bomBytes.count : 0)
         var output = Data(hasBOM ? bomBytes : [])
         var body = Array(normalized.utf8)
@@ -174,8 +184,10 @@ extension NoteText {
     /// `new` (normalized, `\n`) with the endings of the lines that `old` has and the dominant ending for new lines.
     private static func mixed(_ new: [UInt8], _ old: SourceLines) -> [UInt8] {
         var newLines = new.split(separator: 0x0A, omittingEmptySubsequences: false).map { Array($0) }
-        // A normalized text ends with a newline (or is empty): the piece after the last one is not a line.
-        if !newLines.isEmpty { newLines.removeLast() }
+        // A normalized text ends with a newline (or is empty): the piece after the last one is not a line. The text of
+        // a data file keeps its end as it is (#832): without a final newline the last piece is a line without ending.
+        let unterminated = new.last.map { $0 != 0x0A } ?? false
+        if !newLines.isEmpty, !unterminated { newLines.removeLast() }
 
         // The first and last lines that are the same keep their endings by position; the middle is matched by a diff.
         var head = 0
@@ -211,6 +223,7 @@ extension NoteText {
         result.reserveCapacity(new.count + new.count / 20)
         for (index, line) in newLines.enumerated() {
             result.append(contentsOf: line)
+            if unterminated, index == newLines.count - 1 { break }
             result.append(contentsOf: endings[index].bytes)
         }
         return result

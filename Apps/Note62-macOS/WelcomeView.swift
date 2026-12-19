@@ -1,9 +1,11 @@
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 /// First launch (or no vault open): open an existing folder or create a new vault.
 struct WelcomeView: View {
     let model: AppModel
+    @Environment(\.chrome) private var chrome
 
     var body: some View {
         VStack(spacing: 20) {
@@ -18,10 +20,10 @@ struct WelcomeView: View {
             }
             HStack(spacing: 12) {
                 Button("Open Existing Folder…") { VaultActions.openExistingFolder(in: model) }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(AppButtonStyle(.primary, palette: chrome))
                 Button("Create New Vault…") { VaultActions.createNewVault(in: model) }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             }
-            .controlSize(.large)
             if !model.recents.isEmpty {
                 recentVaults
             }
@@ -41,7 +43,7 @@ struct WelcomeView: View {
                     Label(recent.name, icon: .folder)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(.link)
+                .buttonStyle(AppButtonStyle(.text, palette: chrome))
                 .contextMenu {
                     Button("Remove from List") { model.forget(recent) }
                 }

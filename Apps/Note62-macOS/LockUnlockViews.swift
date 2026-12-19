@@ -63,10 +63,12 @@ struct UnlockPanel: View {
             Text("This vault has no keys for locked notes on this device. Sync the vault or check again.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Button("Check Again") { locks.refresh() }
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
         } else if locks.problem != nil {
             Text("The keys of this vault cannot be read.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Button("Check Again") { locks.refresh() }
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
         } else {
             if locks.biometricsAvailable && !locks.deviceKeyStoreFailed {
                 Button {
@@ -99,6 +101,7 @@ struct UnlockPanel: View {
                         .autocorrectionDisabled()
                     SecureField("New password", text: $model.newPassword).textFieldStyle(.roundedBorder)
                     Button("Reset Password and Unlock") { Task { await model.resetPassword() } }
+                        .buttonStyle(AppButtonStyle(.primary, palette: chrome))
                         .disabled(!model.canReset)
                 }
                 .padding(.top, 6)

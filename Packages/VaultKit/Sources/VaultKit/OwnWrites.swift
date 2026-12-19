@@ -34,7 +34,7 @@ public final class OwnWrites: @unchecked Sendable {
 
     /// Remembers that the app stored `text` in the note at `path`.
     public func record(_ text: String, at path: String) {
-        let entry = Entry(key: VaultPath.normalized(path), hash: Self.hash(of: text), time: now())
+        let entry = Entry(key: VaultPath.normalized(path), hash: Self.hash(of: text, at: path), time: now())
         lock.lock()
         defer { lock.unlock() }
         prune()
@@ -45,7 +45,7 @@ public final class OwnWrites: @unchecked Sendable {
     /// Whether the app stored `text` in the note at `path` a short while ago.
     public func contains(_ text: String, at path: String) -> Bool {
         let key = VaultPath.normalized(path)
-        let hash = Self.hash(of: text)
+        let hash = Self.hash(of: text, at: path)
         lock.lock()
         defer { lock.unlock() }
         prune()
@@ -74,8 +74,8 @@ public final class OwnWrites: @unchecked Sendable {
         entries.removeAll { $0.time < limit }
     }
 
-    private static func hash(of text: String) -> Data {
-        let bytes = Data(NoteText.normalized(text).utf8)
+    private static func hash(of text: String, at path: String) -> Data {
+        let bytes = Data(NoteText.normalized(text, at: path).utf8)
         #if canImport(CryptoKit)
         return Data(SHA256.hash(data: bytes))
         #else

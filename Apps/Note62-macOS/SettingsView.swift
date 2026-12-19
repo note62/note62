@@ -338,6 +338,7 @@ struct AppearanceSettingsView: View {
             }
             HStack {
                 Button("Show Themes Folder") { Self.revealThemesFolder() }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                 Button("Reload Themes") {
                     appearance.reloadUserThemes()
                 }

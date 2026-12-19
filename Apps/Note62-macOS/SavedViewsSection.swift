@@ -81,13 +81,14 @@ struct SavedViewRow: View {
 
     private var isOpen: Bool { session.openView?.name == item.name }
 
-    var body: some View {
+    private var rowLabel: some View {
         HStack(spacing: 8) {
             AppIconView(item.isReadable ? symbol : .alert, size: 13)
                 .foregroundStyle(item.isReadable ? chrome.muted : chrome.dangerText)
                 .frame(width: 15)
             Text(item.name).lineLimit(1).truncationMode(.tail)
         }
+        .accessibilityElement(children: .combine)
         .chromeFont(12.5, isOpen ? .semibold : .regular)
         .foregroundStyle(isOpen ? chrome.accentText : chrome.text)
         .padding(.horizontal, 8)
@@ -96,7 +97,15 @@ struct SavedViewRow: View {
             RoundedRectangle(cornerRadius: 6).fill(isOpen ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
         )
         .contentShape(Rectangle())
-        .onTapGesture { if item.isReadable { session.openSavedView(item.name) } }
+    }
+
+    var body: some View {
+        Button {
+            if item.isReadable { session.openSavedView(item.name) }
+        } label: {
+            rowLabel
+        }
+        .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(item.isReadable ? Text(item.name) : Text("This view cannot be read by this version of Note62."))
         .contextMenu {
@@ -108,9 +117,6 @@ struct SavedViewRow: View {
         } message: {
             Text("The file of the view is removed from the vault and from the devices it is synchronized with.")
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction(.default) { if item.isReadable { session.openSavedView(item.name) } }
         .accessibilityAction(named: Text("Rename…")) { if item.isReadable { renaming = item.name } }
         .accessibilityAction(named: Text("Delete View")) { confirmingDelete = true }
         .alert(

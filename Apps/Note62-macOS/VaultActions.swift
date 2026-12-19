@@ -141,7 +141,15 @@ struct Note62Commands: Commands {
             .disabled(model?.session?.sync?.isEnabled != true)
             Button("Trash…") { showTrash?.wrappedValue = true }
                 .disabled(showTrash == nil)
-            // Archive and Move to Trash for the item selected in the tree (⌘⌫ only there), otherwise the open note (no shortcut: in the editor ⌘⌫ deletes text).
+            Divider()
+            Button("Export as HTML…") { noteActions?.exportHTML() }
+                .disabled(noteActions == nil)
+            Button("Export as PDF…") { noteActions?.exportPDF() }
+                .disabled(noteActions == nil)
+            Button("Export as Word…") { noteActions?.exportDOCX() }
+                .disabled(noteActions == nil)
+            Divider()
+            // Archive and Move to Trash for the item selected in the tree (⌘⌫ only there), otherwise the open note (no shortcut: in the editor ⌘⌫ deletes text). Last, in a group of their own.
             let trashActions = (treeActions ?? openNoteActions ?? []).filter { $0.places.contains(.fileMenu) }
             if trashActions.isEmpty {
                 Button("Move to Archive") {}.disabled(true)
@@ -149,12 +157,6 @@ struct Note62Commands: Commands {
             } else {
                 NoteActionButtons(actions: trashActions, place: .fileMenu)
             }
-            Button("Export as HTML…") { noteActions?.exportHTML() }
-                .disabled(noteActions == nil)
-            Button("Export as PDF…") { noteActions?.exportPDF() }
-                .disabled(noteActions == nil)
-            Button("Export as Word…") { noteActions?.exportDOCX() }
-                .disabled(noteActions == nil)
         }
         CommandGroup(after: .saveItem) {
             Divider()
@@ -195,6 +197,8 @@ struct Note62Commands: Commands {
             }
             .keyboardShortcut("c", modifiers: [.command, .shift])
             .disabled(noteActions == nil)
+            Button("Format JSON") { JSONFormatAction.run(model?.session?.openNote) }
+                .disabled(model?.session?.openNote?.canFormatJSON != true)
             Menu("Find") {
                 Button("Find…") { editorFind?.open() }
                     .keyboardShortcut("f")
@@ -224,6 +228,7 @@ struct Note62Commands: Commands {
             .disabled(viewMode == nil)
         }
         CommandGroup(after: .toolbar) {
+            Divider()
             Button("Increase Text Size") { TextSizeControl.apply(.increase) }
                 .keyboardShortcut("+")
                 .disabled(TextSize.clamped(fontSize) >= TextSize.range.upperBound)
@@ -235,6 +240,7 @@ struct Note62Commands: Commands {
                 .disabled(TextSize.clamped(fontSize) == TextSize.default)
         }
         CommandGroup(after: .toolbar) {
+            Divider()
             Picker(
                 "Appearance",
                 selection: Binding(get: { appearance.settings.mode }, set: { appearance.setMode($0) })

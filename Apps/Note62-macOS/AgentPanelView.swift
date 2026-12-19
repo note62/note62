@@ -66,7 +66,8 @@ private struct AgentEmptyState: View {
                     """
                 )
                 .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
-                Button("Open Settings…", action: openSettings).controlSize(.regular)
+                Button("Open Settings…", action: openSettings)
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             case .needsIndex:
                 Text("Indexing the vault…").chromeFont(14, .semibold).foregroundStyle(chrome.text)
                 Text("The agent can search the notes as soon as the index is ready.")
@@ -81,17 +82,20 @@ private struct AgentEmptyState: View {
                     """
                 )
                 .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
-                Button("Use the API") { model.selectBackend(.api) }.controlSize(.regular)
+                Button("Use the API") { model.selectBackend(.api) }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             case .noAgent:
                 Text("No agent is set up for this vault").chromeFont(14, .semibold).foregroundStyle(chrome.text)
                 Text("Choose an agent or add an API key in the settings. They are kept for each vault separately.")
                     .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
-                Button("Open Settings…", action: openSettings).controlSize(.regular)
+                Button("Open Settings…", action: openSettings)
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             case .acpAgentMissing:
                 Text("This agent is not set up").chromeFont(14, .semibold).foregroundStyle(chrome.text)
                 Text("Add an agent in the settings or choose another one.")
                     .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
-                Button("Open Settings…", action: openSettings).controlSize(.regular)
+                Button("Open Settings…", action: openSettings)
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             case .ready:
                 Text(readyTitle).chromeFont(14, .semibold).foregroundStyle(chrome.text)
                 Text(introText)
@@ -404,11 +408,12 @@ private struct FailureView: View {
                 AppIconView(.alert).foregroundStyle(chrome.danger)
             }
             if failure == .missingAPIKey {
-                Button("Open Settings…", action: openSettings).controlSize(.small)
+                Button("Open Settings…", action: openSettings)
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             }
             if case .remoteLink(let issue) = failure, issue.needsSettings {
                 Button("Open Settings…", action: openSettings)
-                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome)).controlSize(.small)
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             }
             if let retry {
                 Button("Try Again", action: retry)
@@ -510,16 +515,8 @@ private struct AgentComposer: View {
                 .accessibilityLabel(Text("Message to the agent"))
             // The row under the field: what the conversation costs on the left, the model and Send on the right.
             HStack(spacing: 8) {
-                Button {
-                    chooseFilesToAttach(for: model)
-                } label: {
-                    AppIconView(.attachment, size: 13)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(chrome.muted)
-                .disabled(model.isRunning)
-                .help(Text("Attach a file…"))
-                .accessibilityLabel(Text("Attach a file…"))
+                AppIconButton(.attachment, label: "Attach a file…") { chooseFilesToAttach(for: model) }
+                    .disabled(model.isRunning)
                 if model.usage.totalTokens > 0 {
                     Text("\(model.usage.totalTokens) tokens in this conversation")
                         .chromeFont(10.5).foregroundStyle(chrome.muted).lineLimit(1)
@@ -560,12 +557,7 @@ private struct ContextChip: View {
         HStack(spacing: 6) {
             Circle().fill(chrome.accent).frame(width: 6, height: 6).accessibilityHidden(true)
             Text(title).chromeFont(10.5, .semibold).lineLimit(1)
-            Button(action: remove) {
-                AppIconView(.close, size: 9)
-            }
-            .buttonStyle(.plain)
-            .help(Text(removeLabel))
-            .accessibilityLabel(Text(removeLabel))
+            AppIconButton(.close, label: removeLabel, size: .small, action: remove)
         }
         .foregroundStyle(chrome.accentText)
         .padding(.horizontal, 8)
