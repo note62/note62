@@ -70,6 +70,9 @@ public struct EditorConfiguration {
     /// The plain text is a CSV file: its `# table` lines at the top are directives of the table (docs/22,
     /// "Editor"): hints, marks and suggestions. Only with `isPlainText`.
     public var isCSV: Bool
+    /// The language of a data file (JSON, YAML) that the plain text is: it is highlighted as code. Only with
+    /// `isPlainText`; wins over `diagramLanguage`.
+    public var codeLanguage: CodeFileLanguage?
     /// The appearance of the text surface when it differs from the one of the window (docs/09, "Plocha poznámky");
     /// `nil` follows the window.
     public var appearance: Appearance?
@@ -80,6 +83,7 @@ public struct EditorConfiguration {
         horizontalMargin: CGFloat? = nil, verticalMargin: CGFloat? = nil, lineHeight: CGFloat? = nil,
         contextMenu: (@MainActor () -> EditorContextMenu?)? = nil, showsLineNumbers: Bool = false,
         isPlainText: Bool = false, diagramLanguage: DiagramLanguage? = nil, isCSV: Bool = false,
+        codeLanguage: CodeFileLanguage? = nil,
         appearance: Appearance? = nil
     ) {
         self.isCSV = isCSV && isPlainText
@@ -97,6 +101,7 @@ public struct EditorConfiguration {
         self.taskToggle = taskToggle
         self.isPlainText = isPlainText
         self.diagramLanguage = diagramLanguage
+        self.codeLanguage = codeLanguage
     }
 }
 
@@ -126,6 +131,7 @@ final class EditorCore {
             self?.session.tableHeaderProvider?(target, isWikilink)
         }
         highlight.diagramLanguage = configuration.diagramLanguage
+        highlight.codeLanguage = configuration.codeLanguage
         highlight.isPlainText = configuration.isPlainText
         highlight.isCSV = configuration.isCSV
         session.isCSVFile = configuration.isCSV
@@ -156,6 +162,7 @@ final class EditorCore {
         configuration = newConfiguration
         appearance = newAppearance
         highlight.diagramLanguage = newConfiguration.diagramLanguage
+        highlight.codeLanguage = newConfiguration.codeLanguage
         highlight.isPlainText = newConfiguration.isPlainText
         highlight.isCSV = newConfiguration.isCSV
         session.isCSVFile = newConfiguration.isCSV
@@ -171,6 +178,13 @@ final class EditorCore {
 
     func edit(for command: EditorCommand, selection: NSRange) -> TextEdit? {
         // Plain text has no commands: Return, Tab and the other keys do what the text view does.
+        // Except Tab in a data file: it types spaces, because YAML does not allow a tab in the indentation.
+        if configuration.isPlainText, configuration.codeLanguage != nil, command == .indent {
+            let indent = "  "
+            return TextEdit(
+                range: selection, replacement: indent,
+                selection: NSRange(location: selection.location + indent.utf16.count, length: 0))
+        }
         guard !configuration.isPlainText else { return nil }
         let text = highlight.storage.string as NSString
         if command == .toggleTask, let custom = customToggle(text, at: selection.location) { return custom }

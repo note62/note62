@@ -62,7 +62,7 @@ struct NoteDetailView: View {
             contextMenu: note.isPlainText || readOnly ? nil : contextMenu, showsLineNumbers: lineNumbers,
             isPlainText: note.isPlainText,
             diagramLanguage: note.diagram.flatMap { DiagramLanguage(info: $0.fenceLanguage) },
-            isCSV: note.isCSV)
+            isCSV: note.isCSV, codeLanguage: note.dataFile.flatMap { CodeFileLanguage(info: $0.fenceLanguage) })
     }
 
     /// The color scheme of the note surface (a light page in a dark window, or the other way round).

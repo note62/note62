@@ -467,6 +467,16 @@ struct SidebarRow: View {
 
     private var nameColor: Color { row.item.isFolder ? chrome.parts.treeFolder : chrome.parts.treeFile }
 
+    private static func otherSymbol(for item: TreeItem) -> AppIcon {
+        if item.isDiagram { return .diagram }
+        if item.isCSV { return .table }
+        switch item.dataFile {
+        case .json: return .fileJson
+        case .yaml: return .fileCode
+        case nil: return .file
+        }
+    }
+
     static func symbol(for item: TreeItem) -> AppIcon {
         switch item.kind {
         case .folder: item.isAttachmentsFolder ? .attachment : .folder
@@ -476,7 +486,7 @@ struct SidebarRow: View {
             switch item.attachmentKind {
             case .image: .photo
             case .pdf: .file
-            case .other: item.isDiagram ? .diagram : item.isCSV ? .table : .file
+            case .other: Self.otherSymbol(for: item)
             }
         }
     }

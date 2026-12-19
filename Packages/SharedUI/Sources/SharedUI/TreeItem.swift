@@ -47,9 +47,14 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
     /// A CSV file (docs/22): an attachment for the vault like a diagram file, and it opens in the editor as plain text.
     public var isCSV: Bool { kind == .attachment && CSVFile.isCSV(name) }
 
+    /// The language of a JSON or YAML file (#832): an attachment for the vault, and it opens in the editor as code.
+    public var dataFile: DataFile? { kind == .attachment ? DataFile(fileName: name) : nil }
+
+    public var isDataFile: Bool { dataFile != nil }
+
     /// A note or a diagram file: what a tab shows in the editor. A diagram file only where the editor has its plain
     /// text mode (``editsDiagrams``).
-    public var opensInEditor: Bool { kind == .note || (Self.editsDiagrams && (isDiagram || isCSV)) }
+    public var opensInEditor: Bool { kind == .note || (Self.editsDiagrams && (isDiagram || isCSV || isDataFile)) }
 
     /// Whether this platform edits diagram files (docs/05): the editor of the Mac has the plain text mode, the one of
     /// the iPhone and iPad not yet, so there they stay attachments.
@@ -243,7 +248,7 @@ public enum LockedNoteName {
     /// extension (`flow.puml` and `flow.mmd` are two files, and the extension tells the language).
     public static func stem(_ name: String) -> String {
         if isLocked(name) { return String(name.dropLast(suffix.count)) }
-        if DiagramFile.isDiagram(name) || CSVFile.isCSV(name) { return name }
+        if DiagramFile.isDiagram(name) || CSVFile.isCSV(name) || DataFile.isDataFile(name) { return name }
         return (name as NSString).deletingPathExtension
     }
 }
