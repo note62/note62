@@ -264,6 +264,7 @@ struct TrashUndoBar: View {
                     AppIconView(.close)
                 }
                 .buttonStyle(.plain)
+                .help("Dismiss")
                 .accessibilityLabel("Dismiss")
             }
             .undoToast()

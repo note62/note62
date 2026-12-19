@@ -144,12 +144,8 @@ private struct SidebarHeader: View {
     /// The order of the list of tags, kept apart from the order of the files.
     private var tagSortMenu: some View {
         Menu {
-            Picker("Sort", selection: $tagSortRaw) {
-                Text("Name (A to Z)").tag(TagSortOrder.name.rawValue)
-                Text("Frequency (most notes first)").tag(TagSortOrder.frequency.rawValue)
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
+            SortChoice("Name (A to Z)", value: TagSortOrder.name.rawValue, selection: $tagSortRaw)
+            SortChoice("Frequency (most notes first)", value: TagSortOrder.frequency.rawValue, selection: $tagSortRaw)
         } label: {
             HeaderIcon(symbol: .sort)
         }
@@ -164,13 +160,10 @@ private struct SidebarHeader: View {
     /// The order of the favorites: the user's own (dragging), by name, by the last change.
     private var favoritesSortMenu: some View {
         Menu {
-            Picker("Sort", selection: $favoritesSortRaw) {
-                Text("Custom order").tag(FavoriteOrder.custom.rawValue)
-                Text("Name (A to Z)").tag(FavoriteOrder.name.rawValue)
-                Text("Last modified (newest first)").tag(FavoriteOrder.modified.rawValue)
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
+            SortChoice("Custom order", value: FavoriteOrder.custom.rawValue, selection: $favoritesSortRaw)
+            SortChoice("Name (A to Z)", value: FavoriteOrder.name.rawValue, selection: $favoritesSortRaw)
+            SortChoice(
+                "Last modified (newest first)", value: FavoriteOrder.modified.rawValue, selection: $favoritesSortRaw)
         } label: {
             HeaderIcon(symbol: .sort)
         }
@@ -184,12 +177,8 @@ private struct SidebarHeader: View {
 
     private var sortMenu: some View {
         Menu {
-            Picker("Sort", selection: $sortRaw) {
-                Text("Name (A to Z)").tag(TreeSortOrder.nameAscending.rawValue)
-                Text("Name (Z to A)").tag(TreeSortOrder.nameDescending.rawValue)
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
+            SortChoice("Name (A to Z)", value: TreeSortOrder.nameAscending.rawValue, selection: $sortRaw)
+            SortChoice("Name (Z to A)", value: TreeSortOrder.nameDescending.rawValue, selection: $sortRaw)
         } label: {
             HeaderIcon(symbol: .sort)
         }
@@ -200,6 +189,30 @@ private struct SidebarHeader: View {
         .help("Sort")
         .accessibilityLabel(Text("Sort"))
         .onChange(of: sortRaw, initial: true) { session.sortOrder = sort }
+    }
+}
+
+/// One choice of a sort menu: a menu item that has a checkmark when it is the current one. Choosing the current one
+/// again changes nothing.
+private struct SortChoice: View {
+    let title: LocalizedStringKey
+    let value: String
+    @Binding var selection: String
+
+    init(_ title: LocalizedStringKey, value: String, selection: Binding<String>) {
+        self.title = title
+        self.value = value
+        self._selection = selection
+    }
+
+    var body: some View {
+        Toggle(
+            isOn: Binding(
+                get: { selection == value },
+                set: { if $0 { selection = value } })
+        ) {
+            Text(title)
+        }
     }
 }
 
@@ -504,6 +517,7 @@ struct SidebarRow: View {
                 .foregroundStyle(chrome.faint)
                 .opacity((row.isExpandable ? 1 : 0.3) * fadeOfMarks)
                 .disabled(!row.isExpandable)
+                .help(row.isExpanded ? Text("Collapse") : Text("Expand"))
                 .accessibilityLabel(row.isExpanded ? Text("Collapse") : Text("Expand"))
             } else {
                 Color.clear.frame(width: 14, height: 20)
