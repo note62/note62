@@ -14509,6 +14509,22 @@
         }
       }
     },
+    "Attachment folders hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složky příloh se ve stromu ukážou jako „Přílohy“ se sponkou. Nastavení platí pro tento vault na tomto Macu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attachment folders show in the tree as “Attachments” with a paperclip. The setting applies to this vault on this Mac."
+          }
+        }
+      }
+    },
     "PARA hint": {
       "localizations": {
         "cs": {
@@ -17137,18 +17153,18 @@
         }
       }
     },
-    "Show Attachment Folders": {
+    "Show attachment folders in the tree": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zobrazit složky příloh"
+            "value": "Zobrazit složky příloh ve stromu"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show Attachment Folders"
+            "value": "Show attachment folders in the tree"
           }
         }
       }

@@ -251,9 +251,6 @@ struct VaultPicker: View {
             Button("Open Vault…") { VaultActions.openExistingFolder(in: model) }
             Button("New Vault…") { VaultActions.createNewVault(in: model) }
             Divider()
-            Toggle(
-                "Show Attachment Folders",
-                isOn: Binding(get: { session.showsAttachmentFolders }, set: { session.showsAttachmentFolders = $0 }))
             Button("Close Vault") { model.closeVault() }
         } label: {
             SidebarFooterRow(icon: .vault, hovering: hovering) {

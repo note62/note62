@@ -104,6 +104,14 @@ private struct VaultRolesForm: View {
                 Text("Folder roles hint")
             }
             Section {
+                Toggle(
+                    "Show attachment folders in the tree",
+                    isOn: Binding(get: { session.showsAttachmentFolders }, set: { session.showsAttachmentFolders = $0 })
+                )
+            } footer: {
+                Text("Attachment folders hint")
+            }
+            Section {
                 HStack {
                     Button("Create PARA Structure") { applyTemplate() }
                         .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
