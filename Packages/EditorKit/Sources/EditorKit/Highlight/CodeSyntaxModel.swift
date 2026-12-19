@@ -5,13 +5,15 @@ public enum CodeFileLanguage: Sendable, Hashable, CaseIterable {
     case json
     case yaml
     case xml
+    case html
 
-    /// The language of the info string of a fence (`json`, `yaml`, `yml`, `xml`), `nil` for any other.
+    /// The language of the info string of a fence (`json`, `yaml`, `yml`, `xml`, `html`, `htm`), `nil` for any other.
     public init?(info: String) {
         switch info.lowercased() {
         case "json": self = .json
         case "yaml", "yml": self = .yaml
         case "xml": self = .xml
+        case "html", "htm": self = .html
         default: return nil
         }
     }
@@ -21,7 +23,7 @@ public enum CodeFileLanguage: Sendable, Hashable, CaseIterable {
         case .json: .json
         case .yaml: .yaml
         // XML is scanned as markup, like HTML
-        case .xml: .html
+        case .xml, .html: .html
         }
     }
 }

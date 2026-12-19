@@ -90,6 +90,10 @@ enum DataPreview {
                 // the page colors no blocks of code: the source of XML is HTML of its own, as the tree of JSON
                 guard text.utf8.count <= DataTreeHTML.maxColoredBytes else { return source }
                 return Result(markdown: DataXMLHTML.source(text, lineCount: lineCount, firstLine: 0), lineOffset: 0)
+            case .html:
+                // HTML is read leniently by every browser: there is no error of syntax, only the colored source
+                guard text.utf8.count <= DataTreeHTML.maxColoredBytes else { return source }
+                return Result(markdown: DataXMLHTML.source(text, lineCount: lineCount, firstLine: 0), lineOffset: 0)
             case .json:
                 let value = try DataTree.parseJSON(text)
                 let tree = DataTreeHTML.tree(of: value, lines: 0..<max(lineCount, 1), labels: labels)
@@ -119,7 +123,7 @@ enum DataPreview {
         switch language {
         case .json: colored = DataTreeHTML.source(text, language: .json, firstLine: stripLines)
         case .yaml: colored = DataTreeHTML.source(text, language: .yaml, firstLine: stripLines)
-        case .xml:
+        case .xml, .html:
             colored =
                 text.utf8.count <= DataTreeHTML.maxColoredBytes
                 ? DataXMLHTML.source(text, lineCount: lineCount(of: text), firstLine: stripLines) : nil
