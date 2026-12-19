@@ -77,12 +77,20 @@ public enum ACPAgentPackages {
     /// The version in the `package.json` of the installed package, for an agent that does not say it in `initialize`:
     /// the program is followed through its links (`bin/codex-acp` points into `node_modules/<package>`) up to the
     /// directory of the package. `nil` for `npx`, or when nothing is found.
-    public static func installedVersion(of command: ACPAgentCommand, searchPath: String) -> String? {
+    public static func installedVersion(
+        of command: ACPAgentCommand, searchPath: String, workingDirectory: URL? = nil
+    ) -> String? {
         guard let package = package(for: command) else { return nil }
         let program = (command.executable as NSString).lastPathComponent
         let start: URL?
         switch program {
-        case "node": start = command.arguments.first.map { URL(fileURLWithPath: $0) }
+        case "node":
+            // A relative script is taken against the working directory of the agent (the vault).
+            start =
+                command.arguments.first.map { script in
+                    if script.hasPrefix("/") { return URL(fileURLWithPath: script) }
+                    return workingDirectory?.appendingPathComponent(script)
+                } ?? nil
         case "npx": start = nil
         default: start = LoginShellPath.resolve(command.executable, searchPath: searchPath)
         }

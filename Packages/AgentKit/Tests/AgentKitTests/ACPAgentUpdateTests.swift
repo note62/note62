@@ -134,6 +134,13 @@ private final class FakeClock: @unchecked Sendable {
         #expect(ACPAgentPackages.installedVersion(of: absolute, searchPath: "/nonexistent") == "2.12.0")
         #expect(ACPAgentPackages.installedVersion(of: viaNode, searchPath: "/nonexistent") == "2.12.0")
         #expect(ACPAgentPackages.installedVersion(of: bare, searchPath: "/nonexistent") == nil)
+        let relative = ACPAgentCommand(
+            id: "codex", name: "ChatGPT", executable: "node",
+            arguments: ["lib/node_modules/@agentclientprotocol/codex-acp/dist/index.js"])
+        #expect(ACPAgentPackages.installedVersion(of: relative, searchPath: "/nonexistent") == nil)
+        #expect(
+            ACPAgentPackages.installedVersion(of: relative, searchPath: "/nonexistent", workingDirectory: root)
+                == "2.12.0")
     }
 
     @Test func anAbsolutePathGetsTheNoticeAndTheSkipsHaveReasons() async {

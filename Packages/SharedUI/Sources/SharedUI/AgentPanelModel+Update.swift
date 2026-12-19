@@ -7,6 +7,7 @@ extension AgentPanelModel {
     func checkForAgentUpdate(installedVersion: String?) {
         guard let updateChecker, case .acp(let id) = backend, let agent = acpAgent(id) else { return }
         let command = agent.command
+        let root = vault.rootURL
         updateTask?.cancel()
         updateTask = Task { [weak self] in
             var version = installedVersion
@@ -16,7 +17,8 @@ extension AgentPanelModel {
                 #if os(macOS)
                 path = await LoginShellPath.read() ?? path
                 #endif
-                version = ACPAgentPackages.installedVersion(of: command, searchPath: path)
+                version = ACPAgentPackages.installedVersion(
+                    of: command, searchPath: path, workingDirectory: root)
             }
             let notice = await updateChecker.notice(for: command, installedVersion: version)
             guard !Task.isCancelled, let self, !isShutDown, case .acp(id) = backend else { return }
