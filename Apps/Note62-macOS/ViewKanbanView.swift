@@ -61,10 +61,14 @@ private struct LaneView: View {
             ScrollView {
                 LazyVStack(spacing: 8) {
                     ForEach(lane.cards, id: \.id) { card in
-                        CardView(card: card)
-                            .onTapGesture { session.open(card.notePath, line: card.line) }
-                            .draggable(
-                                ViewDragItem(id: card.id, vault: model.vaultIdentity, snapshot: model.dragSnapshot()))
+                        Button {
+                            session.open(card.notePath, line: card.line)
+                        } label: {
+                            CardView(card: card)
+                        }
+                        .buttonStyle(.plain)
+                        .draggable(
+                            ViewDragItem(id: card.id, vault: model.vaultIdentity, snapshot: model.dragSnapshot()))
                     }
                 }
             }

@@ -4,6 +4,7 @@ import PDFKit
 import QuickLookUI
 import SharedUI
 import SwiftUI
+import ThemeKit
 import VaultKit
 
 /// What a click on an attachment does: images and PDFs are shown in the window, a diagram source is opened in the
@@ -33,6 +34,7 @@ enum AttachmentOpener {
 
 /// Middle column while an attachment is open: its name and actions above the Quick Look preview.
 struct AttachmentView: View {
+    @Environment(\.chrome) private var chrome
     let session: VaultSession
     let path: String
 
@@ -66,7 +68,7 @@ struct AttachmentView: View {
                 }
             }
             .labelStyle(.titleAndIcon)
-            .buttonStyle(.borderless)
+            .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             Divider()

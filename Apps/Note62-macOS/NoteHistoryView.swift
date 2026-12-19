@@ -65,14 +65,9 @@ private struct NoteHistoryView: View {
             Text("Note History").fontWeight(.semibold)
             Spacer()
             if model.sources.count > 1 {
-                Picker("Source", selection: $model.source) {
-                    ForEach(model.sources, id: \.self) { source in
-                        Text(Self.name(of: source)).tag(Optional(source))
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                AppSegmentedControl(
+                    options: model.sources.map { ($0, Text(Self.name(of: $0))) },
+                    selection: Binding(get: { model.source ?? model.sources[0] }, set: { model.source = $0 }))
             }
         }
         .padding(10)

@@ -3,6 +3,7 @@ import LockKit
 import SharedUI
 import SwiftUI
 import TasksKit
+import ThemeKit
 import VaultKit
 
 /// What the open note links to, read from its text (not from the index), so it follows the changes that are not saved
@@ -158,14 +159,10 @@ struct LinksPanel: View {
                 )
                 .contextMenu { menu(for: link) }
                 if link.isBroken, canCreate(link) {
-                    Button {
-                        create(link)
-                    } label: {
-                        Text("Create Note").chromeFont(11.5).foregroundStyle(chrome.accentText)
-                            .padding(.leading, 34).padding(.bottom, 2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .buttonStyle(.plain)
+                    Button("Create Note") { create(link) }
+                        .buttonStyle(AppButtonStyle(.text, palette: chrome))
+                        .padding(.leading, 28).padding(.bottom, 2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }

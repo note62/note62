@@ -201,6 +201,7 @@ private struct MonthGridView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(Text(label, bundle: .module))
         .accessibilityLabel(Text(label, bundle: .module))
     }
 
@@ -391,16 +392,15 @@ public struct DatePickerPanel: View {
 
     private var repeatMenu: some View {
         Menu {
-            Picker(selection: $model.value.recurrence) {
-                ForEach(
-                    Array(DatePicking.recurrenceChoices(current: model.value.recurrence).enumerated()), id: \.offset
-                ) {
-                    Text(Self.title(of: $0.element)).tag($0.element)
-                }
-            } label: {
-                EmptyView()
+            ForEach(
+                Array(DatePicking.recurrenceChoices(current: model.value.recurrence).enumerated()), id: \.offset
+            ) { _, choice in
+                Toggle(
+                    Self.title(of: choice),
+                    isOn: Binding(
+                        get: { model.value.recurrence == choice },
+                        set: { if $0 { model.value.recurrence = choice } }))
             }
-            .pickerStyle(.inline)
         } label: {
             HStack(spacing: 5) {
                 Text(Self.title(of: model.value.recurrence))

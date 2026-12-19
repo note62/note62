@@ -222,7 +222,8 @@ struct ViewPanel: View {
                     AppIconView(.alert).foregroundStyle(tinted.dangerText)
                     Text(ViewText.message(failure)).lineLimit(2)
                     Spacer(minLength: 0)
-                    Button("Dismiss") { model.dismissFailure() }.buttonStyle(.borderless)
+                    Button("Dismiss") { model.dismissFailure() }
+                        .buttonStyle(AppButtonStyle(.text, palette: chrome))
                 }
                 .chromeFont(12)
                 .padding(.horizontal, 16)

@@ -25,7 +25,6 @@ final class ActiveSync {
 struct SyncPill: View {
     let session: VaultSession
     @State private var showsPopover = false
-    @State private var hovering = false
     @Environment(\.openWindow) private var openWindow
     @Environment(ActiveSync.self) private var active
     @Environment(\.chrome) private var chrome
@@ -50,13 +49,8 @@ struct SyncPill: View {
                 .frame(width: 16)
                 Text(title).lineLimit(1)
             }
-            .padding(.horizontal, 5)
-            .frame(height: 20)
-            .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? chrome.hover : .clear))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
+        .buttonStyle(AppButtonStyle(.text, palette: chrome))
         .help(title)
         .accessibilityLabel(Text(title))
         .accessibilityAddTraits(.isButton)
@@ -155,6 +149,7 @@ struct SyncPopover: View {
     let showConflicts: () -> Void
     let dismiss: () -> Void
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.chrome) private var chrome
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -171,13 +166,16 @@ struct SyncPopover: View {
                     openSettings()
                     dismiss()
                 }
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                 Spacer()
                 if service.account.isEnabled {
                     if service.failure?.kind == .suspiciousDeletion {
                         Button("Synchronize Anyway") { Task { await service.syncNow(allowMassDeletion: true) } }
+                            .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                             .disabled(service.isRunning)
                     }
                     Button("Sync Now") { Task { await service.syncNow() } }
+                        .buttonStyle(AppButtonStyle(.primary, palette: chrome))
                         .keyboardShortcut(.defaultAction)
                         .disabled(service.isRunning)
                 }
@@ -207,6 +205,7 @@ struct SyncPopover: View {
                         showConflicts()
                         dismiss()
                     }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                 }
             }
             if !service.collisions.isEmpty { CollisionRows(groups: service.collisions) }

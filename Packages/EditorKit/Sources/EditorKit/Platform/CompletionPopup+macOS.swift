@@ -34,8 +34,12 @@ private struct CompletionList: View {
                     ForEach(Array(model.suggestions.enumerated()), id: \.element.id) { index, suggestion in
                         VStack(spacing: 0) {
                             if separators.contains(index) { separator }
-                            row(suggestion, isSelected: index == model.selected)
-                                .onTapGesture { model.onAccept(index) }
+                            Button {
+                                model.onAccept(index)
+                            } label: {
+                                row(suggestion, isSelected: index == model.selected)
+                            }
+                            .buttonStyle(.plain)
                         }
                         .id(index)
                     }

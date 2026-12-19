@@ -64,7 +64,6 @@ private struct ExternalFileBarButton: View {
     let title: LocalizedStringKey
     let action: () -> Void
     @Environment(\.chrome) private var chrome
-    @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
@@ -72,13 +71,7 @@ private struct ExternalFileBarButton: View {
                 AppIconView(icon, size: 13)
                 Text(title).lineLimit(1)
             }
-            .foregroundStyle(hovering ? chrome.text : chrome.muted)
-            .padding(.horizontal, 8)
-            .frame(height: 24)
-            .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? chrome.hover : .clear))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
+        .buttonStyle(AppButtonStyle(.text, palette: chrome))
     }
 }

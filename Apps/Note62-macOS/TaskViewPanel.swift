@@ -89,6 +89,7 @@ struct TaskViewPanel: View {
                 Text(failure)
             } actions: {
                 Button("Try Again") { Task { await model.retry() } }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if !model.isLoaded {
@@ -122,6 +123,7 @@ struct TaskViewPanel: View {
                 Label("No tasks match the filters", icon: .filter)
             } actions: {
                 Button("Clear Filters") { model.clearFilters() }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             }
         } else if model.kind == .today {
             ContentUnavailableView(
@@ -178,19 +180,12 @@ private struct TaskFilterBar: View {
                 }
             }
             if model.kind == .done {
-                Picker("Look back", selection: $model.doneDays) {
-                    Text("7 days").tag(7)
-                    Text("30 days").tag(30)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 150)
+                AppSegmentedControl(
+                    options: [(7, Text("7 days")), (30, Text("30 days"))], selection: $model.doneDays)
             }
             if model.isFiltered {
                 Button("Clear") { model.clearFilters() }
-                    .buttonStyle(.plain)
-                    .chromeFont(12, .medium)
-                    .foregroundStyle(chrome.accentText)
+                    .buttonStyle(AppButtonStyle(.text, palette: chrome))
             }
             Spacer(minLength: 0)
         }
@@ -286,9 +281,7 @@ private struct FailureBar: View {
             AppIconView(.alert).foregroundStyle(chrome.dangerText)
             Text(verbatim: message).lineLimit(2)
             Spacer(minLength: 0)
-            Button(action: dismiss) { AppIconView(.close) }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text("Dismiss"))
+            AppIconButton(.close, label: "Dismiss", action: dismiss)
         }
         .chromeFont(12.5)
         .foregroundStyle(chrome.text)
