@@ -148,6 +148,21 @@ import VaultKit
         #expect(setup.panel.canSend)
     }
 
+    @Test func theStartOfThePanelDoesNotPickOneOfMoreAgentsWithoutADefault() async throws {
+        let setup = try await setup()
+        defer { finish(setup) }
+        let first = setup.settings.addACPAgent(preset: Self.codex)
+        let second = setup.settings.addACPAgent(
+            preset: ACPAgentCommand(id: "other", name: "Other", executable: "other-acp"))
+        await settle()
+        // Nothing was used before (no history either): the start of the panel has no agent to go back to.
+        #expect(await setup.panel.restoreLastUsed())
+        #expect(setup.panel.startOffer(isFound: { _ in true }) == .choose([.acp(first), .acp(second)]))
+        #expect(setup.panel.availability == .notStarted)
+        setup.panel.draft = "Hello"
+        #expect(!setup.panel.canSend)
+    }
+
     @Test func anAgentThatIsNotFoundIsReportedAsNotSetUp() async throws {
         let setup = try await setup()
         defer { finish(setup) }
