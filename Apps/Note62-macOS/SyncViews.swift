@@ -3,6 +3,7 @@ import Observation
 import SharedUI
 import SwiftUI
 import SyncKit
+import ThemeKit
 
 /// The synchronization of the vault whose window is in front, for the Settings window (a scene of its own that
 /// does not know the windows of the vaults). Each window tells it when its vault opens and when it comes to the front.
@@ -376,6 +377,7 @@ struct SyncSettingsView: View {
 private struct SyncSettingsForm: View {
     let service: SyncService
     @State private var model: SyncSettingsModel
+    @Environment(\.chrome) private var chrome
 
     init(service: SyncService) {
         self.service = service
@@ -388,9 +390,10 @@ private struct SyncSettingsForm: View {
             if service.isEnabled { SyncStatusSection(service: service) }
             Section {
                 LabeledContent("Vault", value: service.vault.name)
-                Picker("Server Type", selection: $model.kind) {
-                    Text("WebDAV").tag(SyncAdapterKind.webDAV)
-                    Text("S3").tag(SyncAdapterKind.s3)
+                LabeledContent("Server Type") {
+                    AppSegmentedControl(
+                        options: [(SyncAdapterKind.webDAV, Text("WebDAV")), (SyncAdapterKind.s3, Text("S3"))],
+                        selection: $model.kind)
                 }
                 switch model.kind {
                 case .webDAV: webDAVFields
@@ -408,6 +411,7 @@ private struct SyncSettingsForm: View {
             Section {
                 HStack {
                     Button("Test Connection") { Task { await model.test() } }
+                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                         .disabled(!model.canTest || model.testState == .testing)
                     testResult
                 }
@@ -422,6 +426,7 @@ private struct SyncSettingsForm: View {
                             await model.load()
                         }
                     }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                 }
             }
         }

@@ -99,11 +99,11 @@ struct McpSettingsSection: View {
 
     @ViewBuilder private var configurationSection: some View {
         Section {
-            Picker("Client", selection: $client) {
-                Text("Claude Code").tag(MCPServerDescription.Client.claudeCode)
-                Text("Claude Desktop").tag(MCPServerDescription.Client.claudeDesktop)
-            }
-            .pickerStyle(.segmented)
+            AppSegmentedControl(
+                options: [
+                    (MCPServerDescription.Client.claudeCode, Text("Claude Code")),
+                    (MCPServerDescription.Client.claudeDesktop, Text("Claude Desktop")),
+                ], selection: $client)
             Text(verbatim: mcp.clientConfiguration(for: client, revealToken: showsToken) ?? "")
                 .font(.system(.caption, design: .monospaced))
                 .textSelection(.enabled)
