@@ -32,7 +32,7 @@ struct SettingsView: View {
         HStack(spacing: 0) {
             sidebar
             VStack(spacing: 0) {
-                topBar
+                paneTopEdge
                 vaultNotice
                 pane
             }
@@ -65,8 +65,7 @@ struct SettingsView: View {
 
     private var sidebar: some View {
         VStack(spacing: 0) {
-            // The traffic lights hang over the top of the list, like over the first bar of the main window.
-            WindowDragArea().frame(height: WindowChrome.settingsBarHeight)
+            titleRow
             sectionList
         }
         .frame(width: Self.sidebarWidth)
@@ -109,19 +108,27 @@ struct SettingsView: View {
         }
     }
 
-    /// The top of the pane, as high as the first bar of the main window: it drags the window and shows its title
-    /// (the window title is hidden by `WindowChrome`). The note about the vault was blurred here, so it is a row of its own.
-    private var topBar: some View {
-        ZStack {
+    /// The top row of the list: as high as the bar the window buttons are centred in, so the title is in their line
+    /// (vertically centred on them, `SettingsWindowLayout.titleLeading` from the left edge, right behind the green
+    /// one). It sits in the list, not in the pane, so neither resizing nor the selected section moves it. The row
+    /// drags the window. The window title (`NSWindow.title`) stays "Settings" for the Window menu, it is only hidden.
+    private var titleRow: some View {
+        ZStack(alignment: .leading) {
             WindowDragArea()
             Text("Settings")
-                .font(chrome.font(13, .semibold))
-                .foregroundStyle(chrome.muted)
+                .font(chrome.font(SettingsWindowLayout.titleSize, .semibold))
+                .foregroundStyle(chrome.text)
                 .lineLimit(1)
+                .padding(.leading, SettingsWindowLayout.titleLeading)
                 .allowsHitTesting(false)
                 .accessibilityAddTraits(.isHeader)
         }
-        .frame(height: WindowChrome.settingsBarHeight)
+        .frame(height: SettingsWindowLayout.barHeight)
+    }
+
+    /// The pane has no title and no bar: only the gap above the first section, which drags the window.
+    private var paneTopEdge: some View {
+        WindowDragArea().frame(height: SettingsWindowLayout.paneTopInset)
     }
 
     /// The panes that belong to a vault say which one it is: a quiet first row above the form, on the background of

@@ -81,7 +81,9 @@ Soubory `.json`, `.yaml` a `.yml` (bez ohledu na velikost písmen, `VaultKit.Dat
 
 **Zformátovat JSON** (menu Úpravy a paleta, jen pro otevřený soubor JSON): přepíše text s odsazením 2 mezery. Pořadí klíčů, zápis řetězců (i escape sekvence) a čísel zůstane, mění se jen bílé znaky mezi tokeny. Jde to jako jedna úprava uživatele, takže ho vrátí Undo. Neplatný JSON se nezmění a příkaz ukáže chybu s řádkem.
 
-Zatím chybí (další část #832): fulltextové hledání v obsahu a registrace typů pro „Otevřít v“ ve Finderu.
+**Hledání:** fulltextové hledání bere i obsah souborů JSON, YAML, XML a HTML (`.json`, `.yaml`, `.yml`, `.xml`, `.html`, `.htm`); výsledek se otevře v záložce souboru. Do odkazů, úkolů a štítků tyto soubory nepatří (viz [17](17-hledani-a-ai.md)).
+
+Zatím chybí (další část #832): registrace typů pro „Otevřít v“ ve Finderu.
 
 ## Správa příloh
 
