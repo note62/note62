@@ -1,34 +1,41 @@
 import AppKit
+import SharedUI
 import SwiftUI
 
-/// Lets the user drag the height of the Settings window and names it “Settings” (the system adds the name of the app).
+/// Makes the window of the `Settings` scene an ordinary window (`SettingsWindowStyle`, #896): the system title
+/// “Settings” (the system adds the name of the app in the Window menu), the title bar in the background colour of
+/// the theme, a resize control and a minimum size.
 ///
 /// The window of the `Settings` scene has no resize control whatever the frame of its content says, and the scene
-/// takes the control away again whenever it updates the window: setting the style once does nothing. The style and
-/// the limits are therefore watched and put back. The width has a minimum, wide enough for the list of the sections
-/// and a pane.
+/// takes the control away again and writes its own title whenever it updates the window: setting the style once does
+/// nothing. The style, the title and the limits are therefore watched and put back.
 struct SettingsWindowSizing: NSViewRepresentable {
     let minWidth: CGFloat
     let minHeight: CGFloat
     let title: String
+    /// The background of the theme (`chrome.background`); a new one comes with every change of theme or appearance.
+    let background: NSColor
 
-    func makeNSView(context: Context) -> NSView { SizingView(minWidth: minWidth, minHeight: minHeight, title: title) }
+    func makeNSView(context: Context) -> NSView {
+        SizingView(minSize: NSSize(width: minWidth, height: minHeight), title: title, background: background)
+    }
 
     func updateNSView(_ view: NSView, context: Context) {
-        (view as? SizingView)?.apply()
+        guard let view = view as? SizingView else { return }
+        view.background = background
+        view.apply()
     }
 
     private final class SizingView: NSView {
-        private let minWidth: CGFloat
-        private let minHeight: CGFloat
+        private let minSize: NSSize
         private let title: String
-        private var titleObservation: NSKeyValueObservation?
-        private var sizingObservations: [NSKeyValueObservation] = []
+        var background: NSColor
+        private var observations: [NSKeyValueObservation] = []
 
-        init(minWidth: CGFloat, minHeight: CGFloat, title: String) {
-            self.minWidth = minWidth
-            self.minHeight = minHeight
+        init(minSize: NSSize, title: String, background: NSColor) {
+            self.minSize = minSize
             self.title = title
+            self.background = background
             super.init(frame: .zero)
         }
 
@@ -37,18 +44,13 @@ struct SettingsWindowSizing: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            // The scene writes its own title again when it updates: the window keeps ours.
-            titleObservation = window?.observe(\.title) { [title] window, _ in
-                MainActor.assumeIsolated {
-                    if window.title != title { window.title = title }
-                }
-            }
             let reapply: @Sendable () -> Void = { [weak self] in
                 MainActor.assumeIsolated { self?.apply() }
             }
-            sizingObservations =
+            observations =
                 window.map { window in
                     [
+                        window.observe(\.title) { _, _ in reapply() },
                         window.observe(\.styleMask) { _, _ in reapply() },
                         window.observe(\.contentMinSize) { _, _ in reapply() },
                         window.observe(\.contentMaxSize) { _, _ in reapply() },
@@ -57,17 +59,9 @@ struct SettingsWindowSizing: NSViewRepresentable {
             apply()
         }
 
-        /// Writes what is not ours (and only that: the observers call this again for every write).
         func apply() {
             guard let window else { return }
-            if window.title != title { window.title = title }
-            if !window.styleMask.contains(.resizable) { window.styleMask.insert(.resizable) }
-            let minimum = NSSize(width: minWidth, height: minHeight)
-            let maximum = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-            if window.contentMinSize != minimum { window.contentMinSize = minimum }
-            if window.contentMaxSize != maximum { window.contentMaxSize = maximum }
-            // Zoom would stretch the window over the screen: the green button stays off.
-            window.standardWindowButton(.zoomButton)?.isEnabled = false
+            SettingsWindowStyle.apply(to: window, title: title, background: background, minSize: minSize)
         }
     }
 }
