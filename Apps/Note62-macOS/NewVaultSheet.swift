@@ -10,6 +10,7 @@ struct NewVaultSheet: View {
     let appModel: AppModel
     @Environment(\.chrome) private var chrome
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppearanceModel.self) private var appearance
     @State private var form = NewVaultModel(location: NewVaultSheet.defaultLocation)
     /// Access to the chosen location (a sandboxed app has it only for a folder picked in the open panel).
     @State private var scope: SecurityScope?
@@ -122,6 +123,8 @@ struct NewVaultSheet: View {
     private func open(_ request: NewVaultRequest?) {
         guard let request else { return }
         let keepAccess = scope
+        // Read before the sheet closes: the task below outlives the view.
+        let appearance = appearance
         let folder = (try? VaultBookmark(folder: request.folder).resolve().url) ?? request.folder
         dismiss()
         Task {
@@ -131,7 +134,7 @@ struct NewVaultSheet: View {
             // A request superseded meanwhile leaves another vault in the window, which must not get the offer.
             let opened = appModel.session?.vault.rootURL.resolvingSymlinksInPath().path
             if request.isNew, let session = appModel.session, opened == folder.resolvingSymlinksInPath().path {
-                AgentInstructionsAction.offerForNewVault(session)
+                await AgentInstructionsAction.offerForNewVault(session, appearance: appearance)
             }
             withExtendedLifetime(keepAccess) {}
         }

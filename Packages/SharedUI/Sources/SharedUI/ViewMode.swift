@@ -9,6 +9,10 @@ public enum ViewMode: String, CaseIterable, Identifiable, Sendable {
 
     public var id: String { rawValue }
 
+    /// The key under which the window keeps the mode (`@AppStorage`); a part of the app that has no binding to the
+    /// window writes it too (#848).
+    public static let storageKey = "viewMode"
+
     /// The names are keys of the string catalog of the app.
     public var title: LocalizedStringKey {
         switch self {
