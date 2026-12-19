@@ -253,7 +253,7 @@ import VaultKit
         defer { finish(setup) }
         setup.panel.selectProvider(.gemini)
         await setup.settings.refreshKey(for: .gemini)
-        #expect(setup.panel.availability == .needsAPIKey)
+        #expect(setup.panel.availability == .notStarted)
         setup.panel.draft = "Hello"
         #expect(!setup.panel.canSend)
         #expect(await setup.settings.saveKey("g-key", for: .gemini))

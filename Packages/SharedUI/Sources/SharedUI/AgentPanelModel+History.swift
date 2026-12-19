@@ -401,6 +401,7 @@ extension AgentPanelModel {
     private func restore(_ record: ConversationRecord, evidence: ConversationEvidence, sealed: Bool) {
         restoreRecipient(of: record)
         providerChosenHere = true
+        agentPicked = true
         selectionBox.value = settings.selection(for: provider, vault: vault.id)
         for stored in record.entries.compactMap(\.value) {
             let restored = AgentChatEntry.Kind.restored(stored)

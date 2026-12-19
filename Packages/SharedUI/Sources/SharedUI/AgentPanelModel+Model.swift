@@ -6,7 +6,7 @@ import Foundation
 extension AgentPanelModel {
     /// Whether the panel offers a model and an effort: only the direct API of a provider has them (an ACP agent
     /// chooses its own).
-    public var offersModelChoice: Bool { hasConfiguredAgent && backend == .api }
+    public var offersModelChoice: Bool { hasConfiguredAgent && backend == .api && isAgentRunning }
 
     /// The models of the provider that is selected.
     public var modelOptions: [ModelOption] {

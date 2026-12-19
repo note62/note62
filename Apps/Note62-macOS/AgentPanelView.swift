@@ -57,18 +57,9 @@ private struct AgentEmptyState: View {
             Spacer()
             AppIconView(.agent, size: 28.5).foregroundStyle(chrome.accent)
                 .accessibilityHidden(true)
-            switch model.availability {
-            case .needsAPIKey:
-                Text("Add an API key").chromeFont(14, .semibold).foregroundStyle(chrome.text)
-                Text(
-                    """
-                    The agent talks to \(model.provider.displayName) through its API. Your key is kept in the \
-                    Keychain and is never written to a file.
-                    """
-                )
-                .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
-                Button("Open Settings…", action: openSettings)
-                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+            switch model.emptyPanel {
+            case .notStarted:
+                AgentStartState(model: model, openSettings: openSettings)
             case .needsIndex:
                 Text("Indexing the vault…").chromeFont(14, .semibold).foregroundStyle(chrome.text)
                 Text("The agent can search the notes as soon as the index is ready.")
@@ -92,11 +83,7 @@ private struct AgentEmptyState: View {
                 Button("Open Settings…", action: openSettings)
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             case .acpAgentMissing:
-                Text("This agent is not set up").chromeFont(14, .semibold).foregroundStyle(chrome.text)
-                Text("Add an agent in the settings or choose another one.")
-                    .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
-                Button("Open Settings…", action: openSettings)
-                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                AgentMissingState(openSettings: openSettings)
             case .ready:
                 Text(readyTitle).chromeFont(14, .semibold).foregroundStyle(chrome.text)
                 Text(introText)

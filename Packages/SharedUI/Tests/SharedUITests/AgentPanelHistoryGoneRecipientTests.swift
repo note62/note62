@@ -135,7 +135,7 @@ extension AgentPanelHistoryTests {
         // The provider is the one of the conversation, not the one of the panel, and without its key nothing goes out.
         #expect(setup.panel.backend == .api)
         #expect(setup.panel.provider == .openAI)
-        #expect(setup.panel.availability == .needsAPIKey)
+        #expect(setup.panel.availability == .notStarted)
         let shown = setup.panel.entries.count
         setup.panel.draft = "Next question"
         setup.panel.send()

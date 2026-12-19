@@ -87,11 +87,10 @@ extension AgentPanelModel {
         if let stored, let target = usableTarget(of: stored) {
             select(target)
         } else if !isUsable(backend, provider: provider) {
-            if let choice = providerChoices.first {
-                selectProvider(choice)
-            } else if let first = (acpChoices + remoteChoices).first {
-                selectBackend(first)
-            }
+            // A fallback is no choice of the person: the panel takes the default of the settings (or the only agent),
+            // and among more agents without a default it waits for the person to choose one (#902).
+            agentPicked = false
+            alignIdleAgent()
         }
     }
 
@@ -123,7 +122,7 @@ extension AgentPanelModel {
         }
     }
 
-    private func isUsable(_ backend: AgentBackend, provider: ProviderChoice) -> Bool {
+    func isUsable(_ backend: AgentBackend, provider: ProviderChoice) -> Bool {
         switch backend {
         case .api: providerChoices.contains(provider)
         case .acp, .remote: choices.contains(backend)
