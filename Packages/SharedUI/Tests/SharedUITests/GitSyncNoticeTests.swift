@@ -10,6 +10,29 @@ private final class MemoryNoticeStore: GitSyncNoticeStore {
     func markShown(vault: UUID) { shown.insert(vault) }
 }
 
+/// Holds a background job until the test lets it go, and tells the test when the job has started.
+private final class DetectGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private let semaphore = DispatchSemaphore(value: 0)
+    private var entered = false
+
+    var hasEntered: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return entered
+    }
+
+    /// Called on the background thread: reports it is in, then waits for `release()`.
+    func enter() {
+        lock.lock()
+        entered = true
+        lock.unlock()
+        semaphore.wait()
+    }
+
+    func release() { semaphore.signal() }
+}
+
 @MainActor @Suite struct GitSyncNoticeTests {
     private let root = URL(fileURLWithPath: "/vault")
 
@@ -76,15 +99,19 @@ private final class MemoryNoticeStore: GitSyncNoticeStore {
 
     @Test func aCancelledCheckDoesNotUseUpTheNotice() async {
         let store = MemoryNoticeStore()
+        // The look into the folders waits for the test to release it, so the cancellation always lands while the
+        // look is running, however slow the machine is.
+        let gate = DetectGate()
         let notice = GitSyncNotice(
             vault: UUID(), root: root, store: store,
             detect: { _ in
-                Thread.sleep(forTimeInterval: 0.2)
+                gate.enter()
                 return true
             })
         let task = Task { await notice.evaluate(syncEnabled: true) }
-        try? await Task.sleep(for: .milliseconds(50))
+        while !gate.hasEntered { await Task.yield() }
         task.cancel()
+        gate.release()
         await task.value
         #expect(!notice.isShown)
         #expect(store.shown.isEmpty)
