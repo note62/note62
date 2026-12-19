@@ -28,6 +28,7 @@ enum HistoryMoves {
 
     static func apply(_ moves: [(from: String, to: String)], to history: StoredVersionHistory) async {
         guard !moves.isEmpty else { return }
+        await SaveVersionRecorder.drain(history)  // a save on its way would land under the old path
         _ = try? await history.movePaths(newPath(after: moves))
     }
 }

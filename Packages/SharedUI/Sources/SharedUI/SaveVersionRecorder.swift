@@ -11,6 +11,8 @@ import VaultKit
 /// of the history is dropped (the file is already safe).
 public struct SaveVersionRecorder: Sendable {
     private let history: StoredVersionHistory
+    /// How long the write waits before it starts (tests make a save that is late; zero otherwise).
+    var startDelay = Duration.zero
 
     public init(history: StoredVersionHistory) {
         self.history = history
@@ -27,9 +29,16 @@ public struct SaveVersionRecorder: Sendable {
     public func record(path: String, text: String) -> Task<Void, Never> {
         let history = history
         let data = Data(text.utf8)
+        let delay = startDelay
         return PendingRecords.shared.start(for: history) {
+            if delay > .zero { try? await Task.sleep(for: delay) }
             _ = try? await history.recordSave(path: path, data: data)
         }
+    }
+
+    /// Waits for the saves of the history that were handed over and have not ended (before its paths are moved).
+    static func drain(_ history: StoredVersionHistory) async {
+        await PendingRecords.shared.drain(history)
     }
 
     /// Forgets the versions this recorder kept of notes that are being locked with a password: their plain text must
