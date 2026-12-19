@@ -14,7 +14,7 @@ struct QuickTaskView: View {
     let chrome: ChromePalette
     var close: () -> Void
     /// Shows the note a task went to in the app (a window of its vault, which opens when there is none).
-    var openNote: (String) -> Void = { _ in }
+    var openNote: (String, VaultSession) -> Void = { _, _ in }
     @State private var text = ""
     @State private var failure: String?
     @State private var confirmation: String?
@@ -247,6 +247,7 @@ struct QuickTaskView: View {
         isSaving = true
         failure = nil
         let sent = text
+        let session = model.writingSession
         let result = await model.addTask(line, to: target)
         // Only the write is guarded: the confirmation below runs on its own timer.
         isSaving = false
@@ -256,7 +257,7 @@ struct QuickTaskView: View {
             let left = QuickCapture.draft(after: sent, current: text)
             text = left.text
             confirmation = String(localized: "Added to \(QuickTaskFormat.noteName(path))")
-            if key.opensNote { openNote(path) }
+            if key.opensNote, let session { openNote(path, session) }
             let closes = key.closesWindow && left.close
             // A newer add replaces the timer, so it can neither clear its confirmation nor close the window.
             confirmationTimer?.cancel()

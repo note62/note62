@@ -10,7 +10,7 @@ struct CaptureDeskView: View {
     let model: CaptureDeskModel
     var openInApp: () -> Void
     var close: () -> Void
-    var openTaskNote: (String) -> Void = { _ in }
+    var openTaskNote: (String, VaultSession) -> Void = { _, _ in }
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast

@@ -105,7 +105,7 @@ final class MenuBarController: NSObject {
                 close: { [weak self, weak panel] in
                     if let self, let panel, panel === self.panel { self.closeDesk() }
                 },
-                openTaskNote: { [weak self] path in self?.openTaskNote(path) }
+                openTaskNote: { [weak self] path, session in self?.openInDeskVault(path, in: session) }
             ).environment(appearance))
         panel.place(under: button, size: CaptureDesk.size(for: mode))
         self.panel = panel
@@ -167,12 +167,6 @@ final class MenuBarController: NSObject {
         guard panel != nil else { return }
         let target = CaptureDesk.storedTarget()
         Task { await deskModel.load(from: await deskSession(), target: target) }
-    }
-
-    /// Shows the note a quick task went to: in the active window of its vault, else in a window that opens the vault.
-    private func openTaskNote(_ path: String) {
-        guard let session = deskSessionNow() else { return }
-        openInDeskVault(path, in: session)
     }
 
     private func openCaptureInApp() {

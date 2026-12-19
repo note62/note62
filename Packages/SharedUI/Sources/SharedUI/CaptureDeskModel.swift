@@ -172,6 +172,10 @@ public final class CaptureDeskModel {
         }
     }
 
+    /// The session a task added now is written to; read before the write, so the note it went to is opened in that
+    /// vault even when the user switches windows meanwhile.
+    public var writingSession: VaultSession? { session }
+
     /// Adds a task to the note `target` names: the path of the note, or why not (`.empty` is not an error to show).
     public func addTask(_ text: String, to target: QuickTaskTarget) async -> Result<String, QuickCaptureError> {
         guard let session else { return .failure(.failed(message: "")) }
