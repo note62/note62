@@ -272,19 +272,39 @@ func benchmarkSemantic(vault: Vault, index: VaultIndex, seconds: Double) async t
         let enricher = IndexEnricher(vault: vault, index: index, embedder: model, extractor: nil)
         let started = clock.now
         let task = Task { try await enricher.run() }
-        try? await Task.sleep(for: .seconds(seconds))
+        // Until the whole vault is done, or the time is up.
+        let deadline = clock.now + .seconds(seconds)
+        // Meanwhile the full text search answers (docs/17): the slowest search while the vectors are made.
+        var slowestSearch = Duration.zero
+        while clock.now < deadline, try await !index.embeddingStatus().isComplete {
+            try? await Task.sleep(for: .milliseconds(200))
+            let searched = clock.now
+            _ = try await index.search("servis kola", limit: 50)
+            slowestSearch = max(slowestSearch, searched.duration(to: clock.now))
+        }
         task.cancel()
         _ = try? await task.value
-        let elapsed = Double((started.duration(to: clock.now)).components.seconds)
+        let duration = started.duration(to: clock.now)
+        let elapsed = Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
         let status = try await index.embeddingStatus()
         let rate = Double(status.embedded) / max(elapsed, 1)
         print(
             String(
-                format: "system model %@: %d of %d chunks in %.0f s = %.1f chunks/s, whole vault in about %.0f min",
+                format: "system model %@: %d of %d chunks in %.1f s = %.1f chunks/s, whole vault in about %.1f min",
                 model.modelID as NSString, status.embedded, status.chunks, elapsed, rate,
                 Double(status.chunks) / max(rate, 0.001) / 60))
+        let slowest = slowestSearch.formatted(.units(allowed: [.milliseconds]))
+        print("full text search while the vectors are made: at most \(slowest)")
     } else {
         print("the system model is not available on this machine")
+    }
+    #endif
+    #if canImport(Vision)
+    // The text of the attachments comes after the vectors and is measured on its own.
+    if let extractor = SystemServices.makeAttachmentExtractor() {
+        let reading = IndexEnricher(vault: vault, index: index, embedder: nil, extractor: extractor)
+        let report = try await measure("text of attachments (OCR, PDF)") { try await reading.run() }
+        print("attachments read: \(report.attachmentsRead)")
     }
     #endif
     let fake = RandomEmbedder()

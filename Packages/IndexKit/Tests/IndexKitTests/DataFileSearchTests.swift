@@ -92,19 +92,27 @@ import VaultKit
     @Test func searchInABigJSONWithARepeatedKeyIsFast() async throws {
         let item = "{\"name\": \"polozka\", \"value\": 1234567},\n"
         let body = "[" + String(repeating: item, count: 1_500_000 / item.utf8.count) + "{\"name\": \"konec\"}]"
-        try env.write("data/zaloha.json", body)
+        try env.write("big/zaloha.json", body)
+        try env.write("small/zaloha.json", "[" + item + "{\"name\": \"konec\"}]")
         try await indexer.sync()
-        // The best of three runs: the other suites run at the same time and a busy machine slows a single run.
-        var best = Double.infinity
+        // The big file is compared with a small one of the same shape, measured in turns in the same run: the speed
+        // of the machine and the load of the other suites (CI runs them at once) cancel out, and what is left is
+        // whether the time depends on the size of the file (SQLite's `snippet()` takes seconds on 1.5 MB). The best
+        // of several runs, because a busy machine slows a single one.
+        var bigBest = Double.infinity
+        var smallBest = Double.infinity
         var hits: [RankedHit] = []
-        for _ in 0..<3 {
-            let start = Date()
-            hits = try await index.hybridSearch("name")
-            best = min(best, Date().timeIntervalSince(start))
+        for _ in 0..<7 {
+            var start = Date()
+            hits = try await index.hybridSearch("name", folder: "big")
+            bigBest = min(bigBest, Date().timeIntervalSince(start))
+            start = Date()
+            _ = try await index.hybridSearch("name", folder: "small")
+            smallBest = min(smallBest, Date().timeIntervalSince(start))
         }
-        #expect(hits.first?.note.path == "data/zaloha.json")
+        #expect(hits.first?.note.path == "big/zaloha.json")
         #expect(hits.first?.snippet.highlights.isEmpty == false)
-        #expect(best < 1, "took \(best) s")
+        #expect(bigBest < smallBest * 20 + 0.05, "big \(bigBest) s, small \(smallBest) s")
     }
 
     @Test func aFullSyncAfterChangeAndDeleteAgrees() async throws {

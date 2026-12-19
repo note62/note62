@@ -22,13 +22,17 @@ extension DataSyntaxError {
         case .unterminatedString: String(localized: "Unterminated string")
         case .invalidEscape: String(localized: "Invalid escape sequence in a string")
         case .tooDeep: String(localized: "The value is nested too deeply")
+        case .xmlNoRoot: String(localized: "The file has no root element")
+        case .xmlDocumentEnd: String(localized: "The document ends too early or has content after the root element")
+        case .xmlTagMismatch: String(localized: "The closing tag does not match the opening tag")
+        case .xmlInvalid: String(localized: "The XML is not well formed")
         case .parser(let text): text
         }
     }
 }
 
-/// The preview of a JSON or YAML file (#832): a collapsible, colored tree; a file that cannot be read gets a strip
-/// "Error on line N: …" above its source (shown as a block of code, like before).
+/// The preview of a JSON or YAML file (#832): a collapsible, colored tree; XML is shown as its colored source. A file
+/// that cannot be read gets a strip "Error on line N: …" above its source (shown as a block of code, like before).
 enum DataPreview {
     static let labels = DataTreeLabels(
         syntaxError: { $0.localizedSummary },
@@ -78,10 +82,14 @@ enum DataPreview {
             let notice = String(localized: "The file is too large for the tree, the source is shown")
             return withSource(text, language: language, strip: DataTreeHTML.noticeStrip(notice))
         }
-        let breaks = text.utf8.reduce(into: 0) { count, byte in if byte == 0x0A { count += 1 } }
-        let lineCount = breaks + (text.hasSuffix("\n") ? 0 : 1)
+        let lineCount = Self.lineCount(of: text)
         do {
             switch language {
+            case .xml:
+                if let error = DataXML.syntaxError(in: text) { throw error }
+                // the page colors no blocks of code: the source of XML is HTML of its own, as the tree of JSON
+                guard text.utf8.count <= DataTreeHTML.maxColoredBytes else { return source }
+                return Result(markdown: DataXMLHTML.source(text, lineCount: lineCount, firstLine: 0), lineOffset: 0)
             case .json:
                 let value = try DataTree.parseJSON(text)
                 let tree = DataTreeHTML.tree(of: value, lines: 0..<max(lineCount, 1), labels: labels)
@@ -99,10 +107,23 @@ enum DataPreview {
         }
     }
 
+    private static func lineCount(of text: String) -> Int {
+        let breaks = text.utf8.reduce(into: 0) { count, byte in if byte == 0x0A { count += 1 } }
+        return breaks + (text.hasSuffix("\n") ? 0 : 1)
+    }
+
     /// A strip above the source of the file (#876): colored by its language, or a plain block of code when it is too
     /// big for that. The strip and the blank line after it are two lines in front of the source.
     private static func withSource(_ text: String, language: DataFile, strip: String) -> Result {
-        let colored = DataTreeHTML.source(text, language: language == .json ? .json : .yaml, firstLine: stripLines)
+        let colored: String?
+        switch language {
+        case .json: colored = DataTreeHTML.source(text, language: .json, firstLine: stripLines)
+        case .yaml: colored = DataTreeHTML.source(text, language: .yaml, firstLine: stripLines)
+        case .xml:
+            colored =
+                text.utf8.count <= DataTreeHTML.maxColoredBytes
+                ? DataXMLHTML.source(text, lineCount: lineCount(of: text), firstLine: stripLines) : nil
+        }
         return Result(
             markdown: strip + "\n\n" + (colored ?? language.previewMarkdown(for: text)), lineOffset: stripLines)
     }
