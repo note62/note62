@@ -1,0 +1,60 @@
+import SharedUI
+import SwiftUI
+import TasksKit
+
+/// The summary of the board or calendar of tasks that is open, in the status bar (docs/09): the numbers of the tasks
+/// of the lanes, or of the month, and what narrows the view. "Overdue" and "without a date" are buttons that open the
+/// view of tasks that lists them. Nothing for a table and until the index is ready.
+struct ViewStatusItems: View {
+    let session: VaultSession
+    let model: ViewPanelModel
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        if session.index != nil, let summary = ViewSummary.make(for: model) {
+            switch summary {
+            case .board(let board): boardItems(board)
+            case .calendar(let calendar): calendarItems(calendar)
+            }
+        }
+    }
+
+    @ViewBuilder private func boardItems(_ board: BoardSummary) -> some View {
+        if board.isTasks {
+            Text("\(board.open) open")
+            Text("\(board.inProgress) in progress")
+            Text("\(board.done) done")
+        } else {
+            Text("\(board.cards) cards")
+        }
+        filter(board.filter)
+    }
+
+    @ViewBuilder private func calendarItems(_ calendar: CalendarSummary) -> some View {
+        Text(verbatim: Self.monthName(calendar.month) + ":")
+        Text("\(calendar.tasks) tasks")
+        if calendar.overdue > 0 {
+            StatusItemButton(
+                help: "Show the overdue tasks", action: { session.showTaskView(.overdue) },
+                label: { Text("\(calendar.overdue) overdue").foregroundStyle(chrome.danger) })
+        }
+        if calendar.undated > 0 {
+            StatusItemButton(
+                help: "Show the tasks without a due date", action: { session.showTaskView(.noDate) },
+                label: { Text("\(calendar.undated) without a date") })
+        }
+        if calendar.hiddenFinished > 0 {
+            Text("Done hidden (\(calendar.hiddenFinished))")
+        }
+        filter(calendar.filter)
+    }
+
+    @ViewBuilder private func filter(_ text: String?) -> some View {
+        if let text { Text("Filter: \(text)") }
+    }
+
+    /// The name of the month alone, in the nominative ("prosinec" becomes "Prosinec").
+    static func monthName(_ month: TaskDate) -> String {
+        ViewText.date(month, style: .dateTime.month(.wide)).localizedCapitalized
+    }
+}

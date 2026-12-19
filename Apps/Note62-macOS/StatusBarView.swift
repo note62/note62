@@ -108,6 +108,8 @@ struct WindowStatusBar: View {
     @ViewBuilder private var statistics: some View {
         if session.taskView != nil {
             TaskStatisticsItems(session: session)
+        } else if let view = session.openView, session.openAttachmentPath == nil {
+            ViewStatusItems(session: session, model: view)
         } else if section == .tags && session.openAttachmentPath == nil && session.openView == nil {
             if note != nil { chrome.hairline.frame(width: 1, height: 12) }
             TagStatisticsItems(session: session, openTag: openTag)
