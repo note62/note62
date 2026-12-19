@@ -64,7 +64,7 @@ extension AgentPanelHistoryTests {
         #expect(!request.messages.map(\.text).joined().contains(secret))
         #expect(!request.messages.map(\.text).joined().contains("Tell me about this note"))
         // Not even when the person switches to another agent.
-        setup.panel.selectBackend(.onDevice)
+        setup.panel.selectProvider(.openAI)
         #expect(!setup.panel.handoff.contains { $0.text.contains(secret) })
         #expect(filesContaining("And more", below: setup.history).isEmpty)
         #expect(filesContaining(secret, below: setup.history).isEmpty)
@@ -89,7 +89,7 @@ extension AgentPanelHistoryTests {
         let request = try #require(setup.provider.requests.last)
         #expect(request.messages.count == 1)
         #expect(!request.messages.map(\.text).joined().contains(secret))
-        setup.panel.selectBackend(.onDevice)
+        setup.panel.selectProvider(.openAI)
         #expect(!setup.panel.handoff.contains { $0.text.contains(secret) || $0.text.contains("Tell me about") })
         #expect(filesContaining(secret, below: setup.history).isEmpty)
     }
@@ -107,7 +107,7 @@ extension AgentPanelHistoryTests {
         #expect(await ask(setup, "And more"))
         let request = try #require(setup.provider.requests.last)
         #expect(!request.messages.map(\.text).joined().contains("Tell me about this note"))
-        setup.panel.selectBackend(.onDevice)
+        setup.panel.selectProvider(.openAI)
         #expect(!setup.panel.handoff.contains { $0.text.contains("Tell me about this note") })
     }
 
@@ -317,7 +317,7 @@ extension AgentPanelHistoryTests {
     /// A quick action leaves a conversation that is only shown first: it neither adds to its transcript nor carries its
     /// (decrypted) messages into the new, readable record.
     @Test func aQuickActionLeavesAnEncryptedConversationShownForReadingOnly() async throws {
-        let setup = try await setup([[.text("It says \(secret).")]], lock: true, onDevice: "# Public\n\nfixed\n")
+        let setup = try await setup([[.text("It says \(secret).")], [.text("# Public\n\nfixed\n")]], lock: true)
         defer { finish(setup) }
         #expect(await conversation(about: "Secret.md", setup))
         setup.panel.newConversation()

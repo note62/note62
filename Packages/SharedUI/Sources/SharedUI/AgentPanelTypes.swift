@@ -23,8 +23,6 @@ public enum AgentFailure: Equatable, Sendable {
     case remoteLink(RemoteAgentIssue)
     /// A quick action could not make a proposal (nothing selected in the note, no change, text too long).
     case quickAction(QuickActionError)
-    /// The model of the device failed or cannot be used.
-    case onDevice(OnDeviceError)
     /// The note is locked, excluded from the agent or cannot be read.
     case noteNotAvailable
     /// An attachment cannot go to the agent (a limit, a protected file, a type it does not take); the text is the reason
@@ -36,7 +34,7 @@ public enum AgentFailure: Equatable, Sendable {
     /// message fixes, and not for the failures of quick actions (they have no message to send again).
     var allowsRetry: Bool {
         switch self {
-        case .missingAPIKey, .network, .api, .acpLaunch, .acpDisconnected, .onDevice, .other: true
+        case .missingAPIKey, .network, .api, .acpLaunch, .acpDisconnected, .other: true
         case .remoteLink(let issue): issue.allowsRetry
         case .contextTooLarge, .toolRoundLimit, .acpSandboxed, .acpAgentMissing, .quickAction, .noteNotAvailable,
             .attachment:
@@ -47,10 +45,6 @@ public enum AgentFailure: Equatable, Sendable {
     init(_ error: any Error) {
         if let error = error as? QuickActionError {
             self = .quickAction(error)
-            return
-        }
-        if let error = error as? OnDeviceError {
-            self = .onDevice(error)
             return
         }
         if case .notAllowed? = error as? ProposalError {
@@ -92,8 +86,6 @@ public enum AgentNotice: Equatable, Sendable {
     case noteNotSaved
     /// The agent stopped because it reached its limit of requests in one turn.
     case turnLimit
-    /// A quick action did not run on the device; the provider of the settings did (docs/17).
-    case onDeviceFallback(QuickActionFallback)
     /// A conversation of the history was opened for reading only: the excluded folders changed since it was saved, so
     /// the agent does not get it. The next message starts a new conversation.
     case readOnlyHistory
@@ -207,6 +199,4 @@ public enum AgentAvailability: Equatable, Sendable {
     case needsAPIKey
     /// The search index of the vault is not ready (the tools need it).
     case needsIndex
-    /// The model of the device is chosen but cannot be used (docs/17); the panel says why.
-    case onDeviceUnavailable(OnDeviceUnavailableReason)
 }

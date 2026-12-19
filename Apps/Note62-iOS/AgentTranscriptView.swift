@@ -1,5 +1,4 @@
 import AgentKit
-import IntelligenceKit
 import SharedUI
 import SwiftUI
 
@@ -192,27 +191,12 @@ enum AgentTexts {
             String(localized: "The conversation is too long. Start a new one or attach less.")
         case .toolRoundLimit(let rounds):
             String(localized: "The agent used more than \(rounds) rounds of tools and was stopped.")
-        case .acpSandboxed, .acpAgentMissing, .acpLaunch, .acpDisconnected, .quickAction, .onDevice:
+        case .acpSandboxed, .acpAgentMissing, .acpLaunch, .acpDisconnected, .quickAction:
             String(localized: "This agent is not available on this device.")
         case .remoteLink(let issue): RemoteAgentText.issue(issue)
         case .noteNotAvailable: String(localized: "This note is locked or excluded from the agent.")
         case .attachment(let reason): reason
         case .other(let detail): detail
-        }
-    }
-
-    /// Why the model of the device cannot be used.
-    static func reason(_ reason: OnDeviceUnavailableReason) -> String {
-        switch reason {
-        case .systemTooOld: String(localized: "AI on this device needs iOS 26 or later.")
-        case .frameworkMissing:
-            String(localized: "This build of Note62 was made without support for AI on this device.")
-        case .deviceNotEligible: String(localized: "This device does not support Apple Intelligence.")
-        case .appleIntelligenceNotEnabled:
-            String(localized: "Apple Intelligence is turned off. Turn it on in Settings.")
-        case .modelNotReady:
-            String(localized: "The Apple Intelligence model is still downloading. Try again in a while.")
-        case .unknown: String(localized: "AI on this device is not available.")
         }
     }
 
@@ -245,7 +229,7 @@ enum AgentTexts {
                     This conversation was held with \(name), which is no longer in the settings. It is shown for \
                     reading. Choose an agent to continue: only then does it get the earlier messages.
                     """)
-        case .turnLimit, .conversationDeleted, .onDeviceFallback:
+        case .turnLimit, .conversationDeleted:
             String(localized: "A new conversation started.")
         }
     }

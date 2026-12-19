@@ -12,11 +12,10 @@ extension AgentPanelModel {
     /// context window.
     static let handoffLimit = 30_000
 
-    /// The same for the backend the person switched to: the model of the device and a local Ollama model have a small
-    /// context window (the model of the device gets the whole history in one prompt), so they get much less.
+    /// The same for the backend the person switched to: a local Ollama model has a small context window, so it gets
+    /// less.
     static func handoffLimit(backend: AgentBackend, provider: ProviderChoice) -> Int {
         switch backend {
-        case .onDevice: 3_000
         case .api where provider == .ollama: 8_000
         default: handoffLimit
         }
@@ -215,7 +214,6 @@ extension AgentPanelModel {
         case .api:
             return provider == .anthropic
                 ? AgentSettingsModel.displayName(ofModel: effective.model) : provider.displayName
-        case .onDevice: return QuickActionText.onDeviceName
         case .acp(let id): return acpAgent(id)?.name ?? id
         case .remote(let id): return remoteAgent(id)?.name ?? id
         }

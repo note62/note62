@@ -7,20 +7,6 @@ import VaultKit
 
 @testable import SharedUI
 
-/// A model of the device that answers with a fixed text.
-private struct FixedAnswerModel: OnDeviceModel {
-    let answer: String
-    var availability: OnDeviceAvailability { .available }
-
-    func respond(instructions: String, prompt: String) -> AsyncThrowingStream<String, any Error> {
-        let answer = answer
-        return AsyncThrowingStream { continuation in
-            continuation.yield(answer)
-            continuation.finish()
-        }
-    }
-}
-
 /// The history of conversations in the panel (docs/08): saving, opening, deleting, the retention, and the conversations
 /// that held a note protected later (docs/16). Every agent here is a script.
 @MainActor
@@ -53,7 +39,7 @@ private struct FixedAnswerModel: OnDeviceModel {
 
     func setup(
         _ answers: [[ScriptedAgentProvider.Step]], lock: Bool = false, hooks: Bool = true,
-        history reusedHistory: URL? = nil, folder reusedFolder: TempFolder? = nil, onDevice: String? = nil,
+        history reusedHistory: URL? = nil, folder reusedFolder: TempFolder? = nil,
         withoutKey: Bool = false
     ) async throws -> Setup {
         let folder = try reusedFolder ?? lockNotesFolder()
@@ -81,7 +67,7 @@ private struct FixedAnswerModel: OnDeviceModel {
                     note: note.path,
                     selection: note.selection.flatMap { text in note.path.map { .init(path: $0, text: text) } })
             },
-            providerFactory: { _, _ in provider }, onDevice: FixedAnswerModel(answer: onDevice ?? "Done."),
+            providerFactory: { _, _ in provider },
             protectedPaths: { [weak session] in box.override ?? session?.protectedPaths ?? [] },
             history: configuration)
         return Setup(
@@ -462,7 +448,7 @@ private struct FixedAnswerModel: OnDeviceModel {
     }
 
     @Test func aQuickActionOnANoteIsEvidenceAndASealedConversationHoldsNoReadableText() async throws {
-        let setup = try await setup([], lock: true, onDevice: "# Secret\n\nTranslated \(secret)\n")
+        let setup = try await setup([[.text("# Secret\n\nTranslated \(secret)\n")]], lock: true)
         defer { finish(setup) }
         setup.note.path = "Secret.md"
         setup.panel.runQuickAction(.fixSpelling, on: .note)

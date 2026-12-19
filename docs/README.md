@@ -29,7 +29,7 @@ Tento adresář je podrobný návrh aplikace. Číslované dokumenty níže jsou
 | [14 – Témata](14-temata.md) | Témata vzhledu: tokeny, volby, vestavěná témata, vlastní CSS pro náhled |
 | [15 – Plán prací](15-plan-praci.md) | Pořadí fází, prototypy, čím se začne |
 | [16 – Zamčené poznámky](16-zamcene-poznamky.md) | Šifrované poznámky a složky, Face ID / Touch ID, klíče |
-| [17 – Hledání a AI v zařízení](17-hledani-a-ai.md) | Apple Foundation Models, sémantické hledání, OCR, hlasové poznámky |
+| [17 – Hledání a AI v zařízení](17-hledani-a-ai.md) | rychlé akce AI přes poskytovatele z nastavení, sémantické hledání, OCR, hlasové poznámky |
 | [18 – Pohledy](18-pohledy.md) | Tabulka podle frontmatteru, kanban, kalendář úkolů |
 | [19 – Nápady do budoucna](19-napady.md) | Mimo realizaci: sdílený vault, import, zálohy, publikace |
 | [20 – Plán vývoje](20-plan-vyvoje.md) | Role, průběh úkolu, paralelizace, review a merge, backlog |

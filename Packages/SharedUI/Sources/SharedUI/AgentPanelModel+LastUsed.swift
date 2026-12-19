@@ -17,13 +17,10 @@ struct LastUsedState: Codable, Equatable, Sendable {
 
 extension AgentPanelModel {
     /// Whether anything is set up that the panel can talk to: a provider of the direct API with a key (or one that
-    /// needs none), an ACP agent, or the model of the device when the settings chose it as the default (it is on in
-    /// every vault that existed before, so on its own it does not mean the person set an agent up). Without any, the
-    /// panel asks to set one up instead of asking for the key of a provider the person never chose.
+    /// needs none), or an ACP agent. Without any, the panel asks to set one up instead of asking for the key of a
+    /// provider the person never chose.
     public var hasConfiguredAgent: Bool {
-        let device = providerChoices.contains(.appleOnDevice) && effective.provider == .appleOnDevice
-        return providerChoices.contains { $0 != .appleOnDevice } || device || !acpChoices.isEmpty
-            || !remoteChoices.isEmpty
+        !providerChoices.isEmpty || !acpChoices.isEmpty || !remoteChoices.isEmpty
     }
 
     /// Opens the panel as it was left: with the agent used last and its last conversation, when something is set up.
@@ -90,12 +87,10 @@ extension AgentPanelModel {
         if let stored, let target = usableTarget(of: stored) {
             select(target)
         } else if !isUsable(backend, provider: provider) {
-            if let choice = providerChoices.first(where: { $0 != .appleOnDevice }) {
+            if let choice = providerChoices.first {
                 selectProvider(choice)
             } else if let first = (acpChoices + remoteChoices).first {
                 selectBackend(first)
-            } else if providerChoices.contains(.appleOnDevice) {
-                selectProvider(.appleOnDevice)
             }
         }
     }
@@ -114,8 +109,6 @@ extension AgentPanelModel {
 
     private func usableTarget(of stored: StoredAgent) -> Target? {
         switch stored.backend {
-        case "device":
-            return providerChoices.contains(.appleOnDevice) ? .provider(.appleOnDevice) : nil
         case "acp":
             guard let id = stored.acpID, acpChoices.contains(.acp(id)) else { return nil }
             return .backend(.acp(id))
@@ -123,7 +116,7 @@ extension AgentPanelModel {
             guard let id = stored.acpID, remoteChoices.contains(.remote(id)) else { return nil }
             return .backend(.remote(id))
         default:
-            guard let choice = stored.provider.flatMap({ ProviderChoice(rawValue: $0) }), choice != .appleOnDevice,
+            guard let choice = stored.provider.flatMap({ ProviderChoice(rawValue: $0) }),
                 providerChoices.contains(choice)
             else { return nil }
             return .provider(choice)
@@ -132,8 +125,7 @@ extension AgentPanelModel {
 
     private func isUsable(_ backend: AgentBackend, provider: ProviderChoice) -> Bool {
         switch backend {
-        case .api: providerChoices.contains { $0 != .appleOnDevice && $0 == provider }
-        case .onDevice: providerChoices.contains(.appleOnDevice)
+        case .api: providerChoices.contains(provider)
         case .acp, .remote: choices.contains(backend)
         }
     }

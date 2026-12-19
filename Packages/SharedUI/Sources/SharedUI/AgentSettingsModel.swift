@@ -29,7 +29,7 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     public var acpOffers: [String: [ACPConfigOption]] = [:]
     /// The address of Ollama; `nil` is the default one. Only a loopback address is stored.
     public var ollamaURL: URL?
-    /// Agents the person switched off for the panel, by `AgentChoiceKey` (`acp:<id>`, `api:<provider>`, `device`).
+    /// Agents the person switched off for the panel, by `AgentChoiceKey` (`acp:<id>`, `api:<provider>`).
     public var disabledAgents: [String] = []
     /// After how many days a saved conversation is deleted (docs/08, "Historie konverzací"); `0` keeps them for ever.
     public var historyRetentionDays = AgentSettings.defaultRetentionDays
@@ -42,12 +42,11 @@ public struct AgentSettings: Sendable, Codable, Equatable {
 
     public static let defaultRetentionDays = 90
 
-    /// What a vault starts with (docs/09): no agent, no provider (every provider and the model of the device are off in
+    /// What a vault starts with (docs/09): no agent, no provider (every provider is off in
     /// the panel), API keys are kept for the whole device, so they are not part of it.
     public static var forNewVault: AgentSettings {
         var settings = AgentSettings()
-        settings.disabledAgents =
-            ProviderChoice.allCases.map { $0 == .appleOnDevice ? AgentChoiceKey.device : AgentChoiceKey.api($0) }
+        settings.disabledAgents = ProviderChoice.allCases.map { AgentChoiceKey.api($0) }
         return settings
     }
     /// What the settings offer (`0`: never).
@@ -63,11 +62,14 @@ public struct AgentSettings: Sendable, Codable, Equatable {
         acpAgents = (try? container.decodeIfPresent([ACPAgentSetting].self, forKey: .acpAgents)) ?? []
         remoteAgents = (try? container.decodeIfPresent([RemoteACPAgentSetting].self, forKey: .remoteAgents)) ?? []
         defaultAgentID = try? container.decodeIfPresent(String.self, forKey: .defaultAgentID)
+        // A stored `apple` (the model of the device, removed in #823) does not decode, so the default provider applies.
         provider = (try? container.decodeIfPresent(ProviderChoice.self, forKey: .provider)) ?? defaults.provider
         providerModels =
-            (try? container.decodeIfPresent([String: String].self, forKey: .providerModels)) ?? [:]
+            ((try? container.decodeIfPresent([String: String].self, forKey: .providerModels)) ?? [:])
+            .filter { $0.key != "apple" }
         providerEfforts =
-            (try? container.decodeIfPresent([String: String].self, forKey: .providerEfforts)) ?? [:]
+            ((try? container.decodeIfPresent([String: String].self, forKey: .providerEfforts)) ?? [:])
+            .filter { $0.key != "apple" }
         acpChoices =
             (try? container.decodeIfPresent([String: [String: String]].self, forKey: .acpChoices)) ?? [:]
         acpOffers =
@@ -76,7 +78,10 @@ public struct AgentSettings: Sendable, Codable, Equatable {
             .flatMap { ProviderCatalog.isValidOllamaEndpoint($0) ? $0 : nil }
         // The basic instructions an older version stored (`instructions`) are not read: the rules of the agent live in
         // `AGENTS.md` of the vault (#752). Settings of an older version have none of the other keys: the defaults apply.
-        disabledAgents = (try? container.decodeIfPresent([String].self, forKey: .disabledAgents)) ?? []
+        // The model of the device (`device`, `api:apple`) is gone (#823): what the settings keep of it is dropped.
+        disabledAgents =
+            ((try? container.decodeIfPresent([String].self, forKey: .disabledAgents)) ?? [])
+            .filter { $0 != "device" && $0 != "api:apple" }
         historyRetentionDays =
             ((try? container.decodeIfPresent(Int.self, forKey: .historyRetentionDays)) ?? nil)
             .flatMap { $0 >= 0 ? $0 : nil } ?? AgentSettings.defaultRetentionDays
@@ -392,14 +397,14 @@ public final class AgentSettingsModel {
     /// The provider of a choice with the model and the address of the settings. The key is not part of it: the
     /// provider reads it from the secret store for every request.
     public func selection(for choice: ProviderChoice) -> ProviderSelection {
-        guard let kind = choice.kind else { return ProviderSelection(choice: choice) }
+        let kind = choice.kind
         return ProviderSelection(
             choice: choice, model: model(for: kind), baseURL: kind == .ollama ? ollamaURL : nil)
     }
 
     /// The provider of a choice with the model and the address of the settings that apply to a vault.
     public func selection(for choice: ProviderChoice, vault: UUID?) -> ProviderSelection {
-        guard let kind = choice.kind else { return ProviderSelection(choice: choice) }
+        let kind = choice.kind
         let current = settings(for: vault)
         let model =
             kind == .anthropic
@@ -412,8 +417,7 @@ public final class AgentSettingsModel {
             choice: choice, model: model, baseURL: kind == .ollama ? address : nil, effort: effort)
     }
 
-    /// The provider of the direct API for the choice, `nil` for the model of the device (the app builds that one).
-    /// Whoever needs "the selected provider" (the quick actions, for example) asks for `settings.provider`.
+    /// The provider of the direct API for the choice.
     public func makeProvider(for choice: ProviderChoice) -> (any AgentProvider)? {
         selection(for: choice).makeRemoteProvider(secrets: secrets)
     }

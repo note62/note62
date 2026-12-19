@@ -7,8 +7,6 @@ public enum AgentChoiceKey {
     public static func acp(_ id: String) -> String { "acp:\(id)" }
     /// A provider of the direct API.
     public static func api(_ choice: ProviderChoice) -> String { "api:\(choice.rawValue)" }
-    /// The model of the device.
-    public static let device = "device"
 }
 
 extension AgentSettings {

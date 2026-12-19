@@ -6,7 +6,7 @@ import VaultKit
 public enum AgentImageSupport: Equatable, Sendable {
     /// The agent announced it takes images.
     case accepted
-    /// The agent announced it does not, or the backend cannot (the direct API and the device model here).
+    /// The agent announced it does not, or the backend cannot (the direct API here).
     case refused
     /// An ACP agent that was not started yet: it announces its capabilities when the first message starts it.
     case unknown
@@ -26,7 +26,7 @@ extension AgentPanelModel {
             } ?? ""
         case .remote:
             currentRemoteTarget().map { "\($0.address)|\($0.agentID ?? "")" } ?? ""
-        case .api, .onDevice: ""
+        case .api: ""
         }
     }
 
@@ -34,7 +34,7 @@ extension AgentPanelModel {
     /// message that carries it fails with a clear text when the agent turns out not to take images.
     public var imageSupport: AgentImageSupport {
         switch backend {
-        case .api, .onDevice: .refused
+        case .api: .refused
         case .acp, .remote:
             // What an agent announced holds for the program or the address it was learned from: another one is unknown.
             switch learnedImageSupport[backend] {

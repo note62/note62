@@ -132,10 +132,9 @@ import Testing
         #expect(start.excludedFolders.isEmpty)
         #expect(start.historyRetentionDays == AgentSettings.defaultRetentionDays)
         #expect(start.model == ClaudeConfiguration.defaultModel)
-        // Every provider and the model of the device are off in the panel.
+        // Every provider is off in the panel.
         for choice in ProviderChoice.allCases {
-            let key = choice == .appleOnDevice ? AgentChoiceKey.device : AgentChoiceKey.api(choice)
-            #expect(!start.isAgentEnabled(key))
+            #expect(!start.isAgentEnabled(AgentChoiceKey.api(choice)))
         }
         // The first change gives the vault its settings, on top of the empty start and not of the shared ones.
         model.setHistoryRetention(days: 7, for: fresh)
