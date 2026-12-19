@@ -19,6 +19,32 @@ public protocol TextEmbedder: Sendable {
     /// A vector of unit length (so that the dot product of two vectors is their cosine). Called from background
     /// tasks and for a query; it may block for some milliseconds. Throws when the text cannot be embedded.
     func embed(_ text: String) throws -> [Float]
+    /// How many calls of ``embed(_:)`` may run at the same time and gain speed from it (the ``IndexEnricher`` runs
+    /// that many). One for a model that serializes its calls.
+    var concurrency: Int { get }
+    /// The vectors of several texts, in their order; nil for a text that cannot be embedded. An embedder may do
+    /// them together (``SystemTextEmbedder`` puts several in one call of the model, docs/17). Throws only
+    /// `CancellationError`.
+    func embed(batch texts: [String]) throws -> [[Float]?]
+    /// How many texts the ``IndexEnricher`` gives one call of ``embed(batch:)``.
+    var batchSize: Int { get }
+}
+
+extension TextEmbedder {
+    public var concurrency: Int { 1 }
+    public var batchSize: Int { 1 }
+
+    public func embed(batch texts: [String]) throws -> [[Float]?] {
+        try texts.map { text in
+            do {
+                return try embed(text)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                return nil
+            }
+        }
+    }
 }
 
 /// A failure of an embedder.
