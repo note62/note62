@@ -1,18 +1,16 @@
 import IconKit
-import SharedUI
+import IconKitUI
 import SwiftUI
 import ThemeKit
 
 /// The window of the Share extension "Add to WebClips" (docs/10): the title (editable), the tags, the address as a
-/// preview, and Cancel / Save. The colors are the palette of the theme (`ThemePalette`), like the windows of the app.
+/// preview, and Cancel / Save. The colors are the palette of the theme (`SharePalette`), like the windows of the app.
 struct ShareView: View {
     @Bindable var model: ShareModel
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
-    @State private var appearance = AppearanceModel(store: MemoryAppearanceStore())
     @FocusState private var titleFocused: Bool
 
-    private var palette: ThemePalette { ThemePalette(appearance.active(scheme, contrast)) }
+    private var palette: SharePalette { SharePalette(scheme) }
 
     var body: some View {
         let palette = palette
@@ -42,14 +40,14 @@ struct ShareView: View {
         .task { titleFocused = true }
     }
 
-    private func header(_ palette: ThemePalette) -> some View {
+    private func header(_ palette: SharePalette) -> some View {
         HStack(spacing: 8) {
             AppIconView(.link, size: 16).foregroundStyle(palette.accent)
             Text("Add to WebClips").font(palette.font(15, .semibold))
         }
     }
 
-    private func form(_ palette: ThemePalette) -> some View {
+    private func form(_ palette: SharePalette) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             field("Title", icon: .edit, palette) {
                 TextField("Title", text: $model.draft.title)
@@ -82,7 +80,7 @@ struct ShareView: View {
     }
 
     private func field<Content: View>(
-        _ label: LocalizedStringKey, icon: AppIcon, _ palette: ThemePalette, @ViewBuilder content: () -> Content
+        _ label: LocalizedStringKey, icon: AppIcon, _ palette: SharePalette, @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Label {
@@ -96,7 +94,7 @@ struct ShareView: View {
         }
     }
 
-    private func message(_ text: Text, _ palette: ThemePalette) -> some View {
+    private func message(_ text: Text, _ palette: SharePalette) -> some View {
         HStack(alignment: .top, spacing: 6) {
             AppIconView(.alert, size: 12)
             text
@@ -105,7 +103,7 @@ struct ShareView: View {
         .foregroundStyle(palette.muted)
     }
 
-    private func buttons(_ palette: ThemePalette) -> some View {
+    private func buttons(_ palette: SharePalette) -> some View {
         HStack {
             Spacer()
             Button("Cancel") { model.cancel() }.keyboardShortcut(.cancelAction)
