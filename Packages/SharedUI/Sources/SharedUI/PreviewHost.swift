@@ -125,13 +125,20 @@ public final class PreviewHost: PreviewControllerDelegate {
     /// notes, links, task and view blocks), so a reference never lands on an unrelated file of the vault.
     public private(set) var isIsolated = false
 
+    /// The page forgets what it rendered (images of the other folder). A page that was never given a document has
+    /// nothing to forget: loading it again would only race the first render of the first file (issue #820).
+    private func discardRenderedPage() {
+        guard controller.documentRevision > 0 else { return }
+        controller.discardRenderedResources()
+    }
+
     /// Switches the isolation for the next ``show(text:path:)``. `folder` is the folder of the file the preview shows:
     /// relative images of the text are read from it (read only, nothing above it, as the vault is served), nothing else.
     public func isolate(_ on: Bool, readingFrom folder: URL? = nil) {
         if on, isIsolated, controller.vaultRoot != folder {
             controller.vaultRoot = folder
             // The page keeps an image whose URL is the same: the new folder must be asked again.
-            controller.discardRenderedResources()
+            discardRenderedPage()
         }
         guard on != isIsolated else { return }
         isIsolated = on
@@ -143,7 +150,7 @@ public final class PreviewHost: PreviewControllerDelegate {
             diagramLinks = [:]
             viewBlockSources = [:]
             controller.vaultRoot = folder
-            controller.discardRenderedResources()
+            discardRenderedPage()
             // A file of the vault with the same relative path must never be decrypted into the page of the card.
             controller.protectedResourceLoader = nil
             var environment = controller.environment
@@ -155,7 +162,7 @@ public final class PreviewHost: PreviewControllerDelegate {
             controller.environment = environment
         } else {
             controller.vaultRoot = session?.vault.rootURL
-            controller.discardRenderedResources()
+            discardRenderedPage()
             if session != nil { installProtectedLoader() }
         }
     }

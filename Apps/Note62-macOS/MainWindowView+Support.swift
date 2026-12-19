@@ -2,6 +2,7 @@ import AgentKit
 import AppKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 /// What the middle column shows, for closing the sidebar layer when it changes.
 struct SidebarContentKey: Equatable {
@@ -9,6 +10,8 @@ struct SidebarContentKey: Equatable {
     let path: String?
     let view: ViewTarget?
     let attachment: String?
+    /// The card of a file from outside the vault (it lies over the tab, so the fields above do not change).
+    let externalFile: UUID?
 }
 
 extension EnvironmentValues {
@@ -28,5 +31,15 @@ struct ShutdownOnQuit: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                 agent?.shutdown()
             }
+    }
+}
+
+extension MainWindowView {
+    static func modeTitle(_ mode: AppearanceMode) -> String {
+        switch mode {
+        case .system: String(localized: "Appearance: Follow System")
+        case .light: String(localized: "Appearance: Light")
+        case .dark: String(localized: "Appearance: Dark")
+        }
     }
 }

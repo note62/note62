@@ -158,6 +158,8 @@ struct MainWindowView: View {
         .onChange(of: contentKey) {
             changeSidebar { $0.contentChanged() }
             followContent(afterClick: false)
+            // A file from outside the vault shows the tree of notes, a hidden panel opens its layer (#820).
+            if session.externalFile != nil { revealFiles() }
         }
         .onChange(of: ObjectIdentifier(session)) { changeSidebar(restoresFocus: false) { $0.closeLayer() } }
         .overlay { overlayPanel }
@@ -528,14 +530,6 @@ extension MainWindowView {
         case .missingTag: String(localized: "`view: tag` needs a `tag` key")
         }
     }
-
-    static func modeTitle(_ mode: AppearanceMode) -> String {
-        switch mode {
-        case .system: String(localized: "Appearance: Follow System")
-        case .light: String(localized: "Appearance: Light")
-        case .dark: String(localized: "Appearance: Dark")
-        }
-    }
 }
 
 extension MainWindowView {
@@ -565,6 +559,9 @@ extension MainWindowView {
         if area == .files { session.revealActiveFileInTree() }
     }
 
+    /// A docked panel switches to the tree of notes, a hidden one opens its layer with it.
+    fileprivate func revealFiles() { changeSidebar(restoresFocus: false) { $0.reveal(.files) } }
+
     /// What the menu item and ⌃⌘S see: any change of it toggles the docked state (and drops the layer).
     private var dockedBinding: Binding<Bool> {
         Binding(get: { sidebarVisible }, set: { _ in changeSidebar { $0.toggleDocked() } })
@@ -575,7 +572,8 @@ extension MainWindowView {
     private var contentKey: SidebarContentKey {
         let tab = session.tabs.first { $0.id == session.activeTabID }
         return SidebarContentKey(
-            tab: session.activeTabID, path: tab?.path, view: tab?.view, attachment: session.openAttachmentPath)
+            tab: session.activeTabID, path: tab?.path, view: tab?.view, attachment: session.openAttachmentPath,
+            externalFile: session.externalFile?.id)
     }
 
     /// The floating layer of the hidden sidebar, over the note column and to the right of the ribbon.

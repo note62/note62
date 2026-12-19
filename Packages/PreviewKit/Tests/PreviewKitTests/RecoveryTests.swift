@@ -86,4 +86,24 @@ import Testing
         }
         await harness.controller.waitUntilReady()
     }
+
+    /// The page that is loaded again keeps the scroll position of the note it showed, but another note shown right
+    /// after the reload (a file from outside the vault, issue #820) starts at the top.
+    @Test func anotherNoteAfterTheReloadIsNotScrolledToTheLineOfTheOldOne() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        let text = (0..<300).map { "Paragraph \($0)\n" }.joined(separator: "\n")
+        _ = try await harness.render(text, note: "a.md")
+        harness.controller.scroll(toLine: 400)
+        await harness.sleep(0.5)
+        let before = harness.number(await harness.js("return window.scrollY"))
+        #expect(before > 0)
+        let loads = harness.controller.pageLoads
+        harness.controller.discardRenderedResources()
+        harness.controller.setDocument(text: text, notePath: "b.md")
+        await harness.wait { harness.controller.pageLoads > loads }
+        await harness.controller.waitUntilRendered()
+        await harness.sleep(0.5)
+        #expect(harness.number(await harness.js("return window.scrollY")) == 0)
+    }
 }
