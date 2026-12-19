@@ -188,7 +188,7 @@ public final class AppModel {
                 gitSyncNoticeStore: gitSyncNoticeStore, lockServices: lockServices, sync: syncServices,
                 versionHistoryDirectory: applicationSupport.map {
                     VaultSupportFolders.history(applicationSupport: $0, vaultID: vault.id)
-                })
+                }, preferences: .standard)
             session.setEnrichment(enrichment)
             phase = .vault(session)
             await session.start()

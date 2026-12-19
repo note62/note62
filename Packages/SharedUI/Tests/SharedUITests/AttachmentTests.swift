@@ -318,6 +318,43 @@ private let moment: Date = {
         #expect(rowIDs(session).contains("Projects/attachments"))
     }
 
+    @Test func showingAttachmentFoldersIsOffByDefaultAndKeptPerVault() async throws {
+        let suite = "AttachmentFoldersTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let folder = try makeFolder()
+        try folder.write("Projects/attachments/pic.png")
+        let other = try makeFolder()
+
+        func open(_ folder: TempFolder) async throws -> VaultSession {
+            let session = VaultSession(
+                vault: try Vault.open(at: folder.url), watcherBackend: .polling(interval: 0.1),
+                preferences: defaults)
+            await session.start()
+            return session
+        }
+
+        let first = try await open(folder)
+        #expect(!first.showsAttachmentFolders)
+        first.showsAttachmentFolders = true
+        first.stop()
+
+        let reopened = try await open(folder)
+        defer { reopened.stop() }
+        #expect(reopened.showsAttachmentFolders)
+        reopened.setExpanded("Projects", true)
+        #expect(rowIDs(reopened).contains("Projects/attachments"))
+
+        let unrelated = try await open(other)
+        defer { unrelated.stop() }
+        #expect(!unrelated.showsAttachmentFolders)
+
+        reopened.showsAttachmentFolders = false
+        let again = try await open(folder)
+        defer { again.stop() }
+        #expect(!again.showsAttachmentFolders)
+    }
+
     @Test func aFolderWithOnlyAttachmentFoldersHasNothingToExpand() async throws {
         let folder = try TempFolder()
         try folder.write("Sub/attachments/pic.png")
