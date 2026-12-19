@@ -84,6 +84,12 @@ public enum TaskLineMarkdown {
         }
         while i < chars.count {
             let ch = chars[i]
+            if ch == "\\", i + 1 < chars.count, isEscapable(chars[i + 1]) {
+                // An escaped character is text: no marker, no link, and the backslash is not shown.
+                literal.append(chars[i + 1])
+                i += 2
+                continue
+            }
             if ch == "[", i + 1 < chars.count, chars[i + 1] == "[", let end = find("]]", in: chars, from: i + 2) {
                 let inner = String(chars[(i + 2)..<end])
                 if !inner.isEmpty, !inner.contains("[") {
@@ -160,6 +166,10 @@ public enum TaskLineMarkdown {
         guard start >= 0, chars.count >= pattern.count else { return nil }
         var i = start
         while i + pattern.count <= chars.count {
+            if let next = skip(chars, at: i) {
+                i = next
+                continue
+            }
             if Array(chars[i..<(i + pattern.count)]) == pattern { return i }
             i += 1
         }
@@ -171,6 +181,10 @@ public enum TaskLineMarkdown {
         guard start < chars.count, !chars[start].isWhitespace else { return nil }
         var i = start
         while i < chars.count {
+            if let next = skip(chars, at: i) {
+                i = next
+                continue
+            }
             guard chars[i] == "*" else {
                 i += 1
                 continue
@@ -187,6 +201,10 @@ public enum TaskLineMarkdown {
         guard start < chars.count, !chars[start].isWhitespace, chars[start] != "*" else { return nil }
         var i = start
         while i < chars.count {
+            if let next = skip(chars, at: i) {
+                i = next
+                continue
+            }
             if chars[i] == "*" {
                 let run = runLength(chars, at: i)
                 if run == 1, !chars[i - 1].isWhitespace { return i }
@@ -233,13 +251,32 @@ public enum TaskLineMarkdown {
 
     private static func matchingBracket(_ chars: [Character], from start: Int) -> Int? {
         var depth = 0
-        for i in start..<chars.count {
+        var i = start
+        while i < chars.count {
+            if let next = skip(chars, at: i) {
+                i = next
+                continue
+            }
             if chars[i] == "[" { depth += 1 }
             if chars[i] == "]" {
                 depth -= 1
                 if depth == 0 { return i }
             }
+            i += 1
         }
+        return nil
+    }
+
+    /// Whether a backslash before `char` makes it literal (ASCII punctuation, as in Markdown).
+    private static func isEscapable(_ char: Character) -> Bool {
+        char.isASCII && (char.isPunctuation || char.isSymbol)
+    }
+
+    /// Where the scan for a closing marker goes on after an escaped character (`\*`) or a whole code span, whose
+    /// content never closes anything; `nil` when `index` starts neither.
+    private static func skip(_ chars: [Character], at index: Int) -> Int? {
+        if chars[index] == "\\", index + 1 < chars.count, isEscapable(chars[index + 1]) { return index + 2 }
+        if chars[index] == "`", let end = chars[(index + 1)...].firstIndex(of: "`"), end > index + 1 { return end + 1 }
         return nil
     }
 }

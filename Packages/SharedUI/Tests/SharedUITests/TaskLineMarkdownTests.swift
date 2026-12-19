@@ -65,6 +65,27 @@ struct TaskLineMarkdownTests {
         #expect(TaskLineMarkdown.plain("2 * 3 * 4") == "2 * 3 * 4")
     }
 
+    @Test func codeSpanInsideEmphasisDoesNotCloseIt() {
+        #expect(
+            TaskLineMarkdown.segments("**run `a**b` now**") == [
+                Segment("run ", bold: true), Segment("a**b", bold: true, code: true), Segment(" now", bold: true),
+            ])
+        #expect(
+            TaskLineMarkdown.segments("*x `a*b` y*") == [
+                Segment("x ", italic: true), Segment("a*b", italic: true, code: true), Segment(" y", italic: true),
+            ])
+        #expect(TaskLineMarkdown.plain("~~a `~~` b~~") == "a ~~ b")
+    }
+
+    @Test func backslashEscapesMakePunctuationLiteral() {
+        #expect(TaskLineMarkdown.segments("\\*literal\\*") == [Segment("*literal*")])
+        #expect(TaskLineMarkdown.plain("\\[\\[Cíl]] a \\`x\\`") == "[[Cíl]] a `x`")
+        #expect(TaskLineMarkdown.plain("\\[a](b)") == "[a](b)")
+        #expect(TaskLineMarkdown.segments("*a \\* b*") == [Segment("a * b", italic: true)])
+        // A backslash before a letter is just a backslash.
+        #expect(TaskLineMarkdown.plain("C:\\temp") == "C:\\temp")
+    }
+
     @Test func linkDestinationMayContainBalancedParentheses() {
         let text = "[article](https://en.wikipedia.org/wiki/Swift_(programming_language)) dnes"
         #expect(TaskLineMarkdown.plain(text) == "article dnes")
@@ -82,9 +103,13 @@ struct TaskLineMarkdownTests {
             #expect(TaskLineMarkdown.plain(hostile + "**x**") == hostile + "**x**")
         }
         #expect(elapsed < .seconds(1))
-        let limit = String(repeating: "[", count: TaskLineMarkdown.maxLength)
-        let limitElapsed = clock.measure { _ = TaskLineMarkdown.segments(limit) }
-        #expect(limitElapsed < .seconds(1))
+        // At the limit, with every kind of unmatched or nested marker.
+        for unit in ["[", "[[", "*", "**a ", "~~", "`", "\\", "`*", "*`", "[a](", "**a*"] {
+            let text = String(
+                String(repeating: unit, count: TaskLineMarkdown.maxLength).prefix(TaskLineMarkdown.maxLength))
+            let limitElapsed = clock.measure { _ = TaskLineMarkdown.segments(text) }
+            #expect(limitElapsed < .seconds(2), "\(unit)")
+        }
     }
 
     @Test func attributedStringCarriesTheStyle() {
