@@ -199,6 +199,13 @@ private struct TaskViewListRow: View {
     @State private var hovering = false
 
     var body: some View {
+        Button(action: choose) { rowLabel }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var rowLabel: some View {
         HStack(spacing: 8) {
             if let symbol {
                 AppIconView(symbol, size: 13)
@@ -223,11 +230,7 @@ private struct TaskViewListRow: View {
             RoundedRectangle(cornerRadius: 6).fill(isSelected ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
         )
         .contentShape(Rectangle())
-        .onTapGesture(perform: choose)
-        .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction(.default, choose)
     }
 }
 
