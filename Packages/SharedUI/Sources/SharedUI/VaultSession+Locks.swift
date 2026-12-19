@@ -400,7 +400,7 @@ extension VaultSession {
         let attachmentEditor: String?
         do {
             try settleClosedNotes(in: plan.exclusive)
-            attachmentEditor = try closeOpenNote(in: plan.exclusive)
+            attachmentEditor = try await closeAndProtectHistory(ofAttachments: plan.exclusive)
         } catch {
             vault.lockGate.end(locking)
             if let reopened { startOpening(reopened) }  // nothing was changed
@@ -485,7 +485,7 @@ extension VaultSession {
 
     /// Closes the open note when it is one of `paths` (its unsaved changes are written first). Returns it, to be
     /// opened again after the change.
-    private func closeOpenNote(in paths: [String]) throws -> String? {
+    func closeOpenNote(in paths: [String]) throws -> String? {
         guard let open = openNote,
             paths.contains(where: { VaultPath.normalized($0) == VaultPath.normalized(open.path) })
         else { return nil }
