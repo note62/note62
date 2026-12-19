@@ -22,13 +22,17 @@ extension DataSyntaxError {
         case .unterminatedString: String(localized: "Unterminated string")
         case .invalidEscape: String(localized: "Invalid escape sequence in a string")
         case .tooDeep: String(localized: "The value is nested too deeply")
+        case .xmlNoRoot: String(localized: "The file has no root element")
+        case .xmlDocumentEnd: String(localized: "The document ends too early or has content after the root element")
+        case .xmlTagMismatch: String(localized: "The closing tag does not match the opening tag")
+        case .xmlInvalid: String(localized: "The XML is not well formed")
         case .parser(let text): text
         }
     }
 }
 
-/// The preview of a JSON or YAML file (#832): a collapsible, colored tree; a file that cannot be read gets a strip
-/// "Error on line N: …" above its source (shown as a block of code, like before).
+/// The preview of a JSON or YAML file (#832): a collapsible, colored tree; XML is shown as its colored source. A file
+/// that cannot be read gets a strip "Error on line N: …" above its source (shown as a block of code, like before).
 enum DataPreview {
     static let labels = DataTreeLabels(
         syntaxError: { $0.localizedSummary },
@@ -79,6 +83,9 @@ enum DataPreview {
         let lineCount = breaks + (text.hasSuffix("\n") ? 0 : 1)
         do {
             switch language {
+            case .xml:
+                guard let error = DataXML.syntaxError(in: text) else { return source }
+                return errorResult(error, source: source)
             case .json:
                 let value = try DataTree.parseJSON(text)
                 let tree = DataTreeHTML.tree(of: value, lines: 0..<max(lineCount, 1), labels: labels)
@@ -90,12 +97,15 @@ enum DataPreview {
                     markdown: DataTreeHTML.documents(documents, lineCount: lineCount, labels: labels), lineOffset: 0)
             }
         } catch let error as DataSyntaxError {
-            // the strip and the blank line after it are two lines in front of the source
-            return Result(
-                markdown: DataTreeHTML.errorStrip(error, labels: labels) + "\n\n" + source.markdown, lineOffset: 2)
+            return errorResult(error, source: source)
         } catch {
             return source
         }
+    }
+
+    /// The strip of the error and the blank line after it are two lines in front of the source.
+    private static func errorResult(_ error: DataSyntaxError, source: Result) -> Result {
+        Result(markdown: DataTreeHTML.errorStrip(error, labels: labels) + "\n\n" + source.markdown, lineOffset: 2)
     }
 
     /// The last result: the property that holds the preview is read on every change of the note, and the file is

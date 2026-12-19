@@ -486,6 +486,7 @@ struct SidebarRow: View {
         switch item.dataFile {
         case .json: return .fileJson
         case .yaml: return .fileCode
+        case .xml: return .codeXml
         case nil: return .file
         }
     }

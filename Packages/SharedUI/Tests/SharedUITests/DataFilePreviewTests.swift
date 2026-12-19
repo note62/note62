@@ -39,6 +39,22 @@ import VaultKit
         #expect(DataPreview.jsonError(in: note.text)?.line == 4)
     }
 
+    @Test func anXMLFileIsShownAsItsColoredSource() throws {
+        let note = try open("a.xml", "<a>\n  <b/>\n</a>\n", in: try TempFolder())
+        #expect(note.previewSource == "```xml\n<a>\n  <b/>\n</a>\n```\n")
+        #expect(note.sourceLine(ofPreviewLine: 2) == 2)
+        #expect(note.dataFile == .xml)
+        #expect(!note.canFormatJSON)
+    }
+
+    @Test func aBrokenXMLFileGetsAStripWithTheLineAndItsSource() throws {
+        let note = try open("a.xml", "<a>\n  <b>\n  </c>\n</a>\n", in: try TempFolder())
+        #expect(note.previewSource.contains("n62-data-error"))
+        #expect(note.previewSource.contains("Error on line 3"))
+        #expect(note.previewSource.contains("```xml\n"))
+        #expect(note.sourceLine(ofPreviewLine: 4) == 2)
+    }
+
     @Test func theScrollOfTheTwoSidesIsShiftedByTheStripOfAnError() throws {
         let broken = try open("a.json", "{\n\"a\": ,\n}\n", in: try TempFolder())
         #expect(broken.previewScrollLine(ofSourceLine: 1.5) == 3.5)

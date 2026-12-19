@@ -4,12 +4,14 @@ import Foundation
 public enum CodeFileLanguage: Sendable, Hashable, CaseIterable {
     case json
     case yaml
+    case xml
 
-    /// The language of the info string of a fence (`json`, `yaml`, `yml`), `nil` for any other.
+    /// The language of the info string of a fence (`json`, `yaml`, `yml`, `xml`), `nil` for any other.
     public init?(info: String) {
         switch info.lowercased() {
         case "json": self = .json
         case "yaml", "yml": self = .yaml
+        case "xml": self = .xml
         default: return nil
         }
     }
@@ -18,6 +20,8 @@ public enum CodeFileLanguage: Sendable, Hashable, CaseIterable {
         switch self {
         case .json: .json
         case .yaml: .yaml
+        // XML is scanned as markup, like HTML
+        case .xml: .html
         }
     }
 }

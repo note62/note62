@@ -39,6 +39,14 @@ public struct DataSyntaxError: Error, Equatable, Sendable {
         case unterminatedString
         case invalidEscape
         case tooDeep
+        /// XML: there is no root element (the file is empty).
+        case xmlNoRoot
+        /// XML: the document ends before the root element is closed, or something follows it.
+        case xmlDocumentEnd
+        /// XML: a closing tag is not the one of the element that is open.
+        case xmlTagMismatch
+        /// XML: any other error of syntax.
+        case xmlInvalid
         /// What the parser of the YAML library says (English).
         case parser(String)
     }
@@ -66,6 +74,10 @@ public struct DataSyntaxError: Error, Equatable, Sendable {
         case .unterminatedString: "Unterminated string"
         case .invalidEscape: "Invalid escape sequence in a string"
         case .tooDeep: "The value is nested too deeply"
+        case .xmlNoRoot: "The file has no root element"
+        case .xmlDocumentEnd: "The document ends too early or has content after the root element"
+        case .xmlTagMismatch: "The closing tag does not match the opening tag"
+        case .xmlInvalid: "The XML is not well formed"
         case .parser(let text): text
         }
     }

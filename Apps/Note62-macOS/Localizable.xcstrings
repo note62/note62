@@ -30680,6 +30680,70 @@
           }
         }
       }
+    },
+    "The file has no root element": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor nemá kořenový prvek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has no root element"
+          }
+        }
+      }
+    },
+    "The closing tag does not match the opening tag": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koncová značka neodpovídá počáteční"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The closing tag does not match the opening tag"
+          }
+        }
+      }
+    },
+    "The XML is not well formed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "XML není správně utvořené"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The XML is not well formed"
+          }
+        }
+      }
+    },
+    "The document ends too early or has content after the root element": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dokument končí příliš brzy nebo má obsah za kořenovým prvkem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The document ends too early or has content after the root element"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
