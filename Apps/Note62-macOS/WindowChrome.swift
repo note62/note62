@@ -1,4 +1,5 @@
 import AppKit
+import SharedUI
 import SwiftUI
 
 /// Turns the title bar of the window into the bars of the columns (docs/09): no title, no system toolbar, the
@@ -8,7 +9,7 @@ struct WindowChrome: NSViewRepresentable {
     static let barHeight: CGFloat = 40
     /// The top bar of the Settings window: as high as the title bar of a system window, so the traffic lights have
     /// the same margin above and below.
-    static let settingsBarHeight: CGFloat = 52
+    static let settingsBarHeight: CGFloat = SettingsWindowLayout.barHeight
 
     /// Height of the bar the traffic lights are centred in.
     var height: CGFloat = WindowChrome.barHeight
@@ -101,7 +102,8 @@ struct WindowChrome: NSViewRepresentable {
             // Only the buttons move; the title bar itself keeps its place and size.
             let middle = titlebar.bounds.height - barHeight / 2
             for (index, button) in [close, minimize, zoom].enumerated() {
-                button.setFrameOrigin(NSPoint(x: 18 + CGFloat(index) * 20, y: middle - button.frame.height / 2))
+                let x = SettingsWindowLayout.buttonsLeading + CGFloat(index) * SettingsWindowLayout.buttonsPitch
+                button.setFrameOrigin(NSPoint(x: x, y: middle - button.frame.height / 2))
             }
         }
     }
