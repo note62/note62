@@ -68,16 +68,9 @@ struct ImageAttachmentChip: View {
             .frame(width: 56, height: 56)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(chrome.border))
-            Button(action: remove) {
-                AppIconView(.close, size: 9)
-                    .foregroundStyle(chrome.accentText)
-                    .frame(width: 16, height: 16)
-                    .background(chrome.accentSoft, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .padding(3)
-            .help(Text("Remove the image"))
-            .accessibilityLabel(Text("Remove the image"))
+            AppIconButton(.close, label: "Remove the image", size: .small, action: remove)
+                .background(chrome.accentSoft, in: Circle())
+                .padding(3)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(image.name))

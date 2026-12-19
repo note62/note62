@@ -12,24 +12,20 @@ struct AgentRulesStrip: View {
     var body: some View {
         if session.hasAgentInstructions {
             VStack(spacing: 0) {
-                Button {
-                    session.open(VaultSession.agentInstructionsPath)
-                } label: {
-                    HStack(spacing: 6) {
-                        AppIconView(.agentInstructions, size: 12).foregroundStyle(chrome.muted)
-                            .accessibilityHidden(true)
-                        Text("The vault has rules for agents").chromeFont(11).foregroundStyle(chrome.muted)
-                        Text(verbatim: VaultSession.agentInstructionsPath).chromeFont(11, .medium)
-                            .foregroundStyle(chrome.accent)
-                        Spacer(minLength: 0)
+                HStack(spacing: 6) {
+                    AppIconView(.agentInstructions, size: 12).foregroundStyle(chrome.muted)
+                        .accessibilityHidden(true)
+                    Text("The vault has rules for agents").chromeFont(11).foregroundStyle(chrome.muted)
+                    Button(VaultSession.agentInstructionsPath) {
+                        session.open(VaultSession.agentInstructionsPath)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
+                    .buttonStyle(AppButtonStyle(.text, palette: chrome))
+                    .help("Open AGENTS.md")
+                    .accessibilityLabel(Text("The vault has rules for agents: open AGENTS.md"))
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.plain)
-                .help("Open AGENTS.md")
-                .accessibilityLabel(Text("The vault has rules for agents: open AGENTS.md"))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
                 chrome.hairline.frame(height: 1)
             }
         }

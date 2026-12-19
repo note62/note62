@@ -1,6 +1,7 @@
 import AgentKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 // MARK: - Proposals
 
@@ -56,18 +57,12 @@ struct ProposalCard: View {
             switch proposal.status {
             case .pending:
                 HStack(spacing: 8) {
-                    Button {
-                        Task { await model.reject(proposal.id) }
-                    } label: {
-                        Text("Reject").chromeFont(11.5, .semibold).frame(maxWidth: .infinity, minHeight: 32)
-                    }
-                    .buttonStyle(CardButtonStyle(prominent: false))
-                    Button {
-                        Task { await model.approve(proposal.id) }
-                    } label: {
-                        Text("Approve and Write").chromeFont(11.5, .semibold).frame(maxWidth: .infinity, minHeight: 32)
-                    }
-                    .buttonStyle(CardButtonStyle(prominent: true))
+                    Button("Reject") { Task { await model.reject(proposal.id) } }
+                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                        .frame(maxWidth: .infinity)
+                    Button("Approve and Write") { Task { await model.approve(proposal.id) } }
+                        .buttonStyle(AppButtonStyle(.primary, palette: chrome))
+                        .frame(maxWidth: .infinity)
                 }
                 .disabled(isBusy)
             case .applied:
@@ -75,7 +70,8 @@ struct ProposalCard: View {
                     Label("Written to the note", icon: .checkCircle)
                         .chromeFont(11.5, .medium).foregroundStyle(chrome.success)
                     Spacer()
-                    Button("Open Note") { session.open(proposal.path) }.controlSize(.small)
+                    Button("Open Note") { session.open(proposal.path) }
+                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                 }
             case .rejected:
                 Label("Rejected", icon: .closeCircle).chromeFont(11.5, .medium).foregroundStyle(chrome.muted)
@@ -106,26 +102,6 @@ struct ProposalCard: View {
         case .writeFailed(let detail): String(localized: "The note could not be written: \(detail)")
         case .noteNotSaved: String(localized: "The note is open with changes that could not be saved. Save it first.")
         }
-    }
-}
-
-private struct CardButtonStyle: ButtonStyle {
-    let prominent: Bool
-    @Environment(\.chrome) private var chrome
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(prominent ? Color.white : chrome.text)
-            .background(
-                prominent ? chrome.accent : chrome.background,
-                in: RoundedRectangle(cornerRadius: 8)
-            )
-            .overlay {
-                if !prominent { RoundedRectangle(cornerRadius: 8).strokeBorder(chrome.border) }
-            }
-            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
-            .contentShape(RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -166,11 +142,8 @@ struct DiffView: View {
                     showsAll = true
                 } label: {
                     Text("\(summary.omitted) more lines")
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(chrome.accentText)
-                        .frame(minHeight: 20)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(AppButtonStyle(.text, palette: chrome))
                 .padding(.horizontal, 12)
                 .help("Show all changed lines")
             }
