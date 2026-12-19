@@ -77,10 +77,14 @@ enum DataPreview {
     }
 
     private static func build(_ text: String, language: DataFile) -> Result {
-        let source = Result(markdown: language.previewMarkdown(for: text), lineOffset: 0)
-        guard text.utf8.count <= DataTreeHTML.maxBytes else { return source }
         let breaks = text.utf8.reduce(into: 0) { count, byte in if byte == 0x0A { count += 1 } }
         let lineCount = breaks + (text.hasSuffix("\n") ? 0 : 1)
+        // the page colors no blocks of code: XML is HTML of its own (a file that is too big stays a plain block)
+        let isColored = language == .xml && text.utf8.count <= DataTreeHTML.maxBytes
+        let source = Result(
+            markdown: isColored ? DataXMLHTML.source(text, lineCount: lineCount) : language.previewMarkdown(for: text),
+            lineOffset: 0)
+        guard text.utf8.count <= DataTreeHTML.maxBytes else { return source }
         do {
             switch language {
             case .xml:

@@ -10,10 +10,14 @@ public enum DataXML {
         parser.shouldResolveExternalEntities = false
         let delegate = Delegate()
         parser.delegate = delegate
-        if parser.parse() { return nil }
-        let code = (delegate.error as NSError?)?.code ?? parser.parserError.map { ($0 as NSError).code } ?? 0
+        // a parser may report an error through the delegate and still return true: both count
+        let parsed = parser.parse()
+        let failure = delegate.error ?? parser.parserError
+        if parsed, failure == nil { return nil }
+        let code = (failure as NSError?)?.code ?? 0
         // the parser has read the line of the error when it stops; a position of 0 is "before the first line"
-        return DataSyntaxError(line: max(delegate.line, 1), reason: reason(ofCode: code))
+        let line = delegate.error == nil ? parser.lineNumber : delegate.line
+        return DataSyntaxError(line: max(line, 1), reason: reason(ofCode: code))
     }
 
     /// The codes of `XMLParser.ErrorCode` (libxml2) that get a text of their own; any other is "not well formed".

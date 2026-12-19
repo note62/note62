@@ -41,7 +41,11 @@ import VaultKit
 
     @Test func anXMLFileIsShownAsItsColoredSource() throws {
         let note = try open("a.xml", "<a>\n  <b/>\n</a>\n", in: try TempFolder())
-        #expect(note.previewSource == "```xml\n<a>\n  <b/>\n</a>\n```\n")
+        #expect(note.previewSource.hasPrefix("<div class=\"n62-data-xml\" data-line=\"0\" data-line-end=\"3\""))
+        #expect(note.previewSource.contains("<span style=\"color:var(--n62-accent);font-weight:600;\">&lt;b</span>"))
+        #expect(!note.previewSource.contains("```"))
+        // one physical line: an empty line of the file must not end the HTML block
+        #expect(!note.previewSource.contains("\n"))
         #expect(note.sourceLine(ofPreviewLine: 2) == 2)
         #expect(note.dataFile == .xml)
         #expect(!note.canFormatJSON)
@@ -51,7 +55,7 @@ import VaultKit
         let note = try open("a.xml", "<a>\n  <b>\n  </c>\n</a>\n", in: try TempFolder())
         #expect(note.previewSource.contains("n62-data-error"))
         #expect(note.previewSource.contains("Error on line 3"))
-        #expect(note.previewSource.contains("```xml\n"))
+        #expect(note.previewSource.contains("n62-data-xml"))
         #expect(note.sourceLine(ofPreviewLine: 4) == 2)
     }
 

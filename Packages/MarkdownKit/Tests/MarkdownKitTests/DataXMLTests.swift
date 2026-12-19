@@ -33,6 +33,22 @@ import Testing
         #expect(error?.reason == .xmlDocumentEnd)
     }
 
+    @Test func theColoredSourceKeepsTheTextAndIsOnePhysicalLine() {
+        let html = DataXMLHTML.source("<a x=\"1 > 0\">\n\n  t &amp; <!-- c -->\n</a>\n", lineCount: 4)
+        #expect(!html.contains("\n"))
+        #expect(html.contains("data-line-end=\"4\""))
+        #expect(html.contains("&#10;&#10;  t &amp;amp; "))
+        #expect(html.contains("var(--n62-danger);\">\"1 &gt; 0\"</span>"))
+        #expect(html.contains("var(--n62-text-muted);\">&lt;!-- c --&gt;</span>"))
+    }
+
+    @Test func theColoredSourceIsEscapedAndSurvivesBrokenMarkup() {
+        let html = DataXMLHTML.source("<a <script>alert(1)</script>", lineCount: 1)
+        #expect(!html.contains("<script"))
+        _ = DataXMLHTML.source("<!-- open", lineCount: 1)
+        _ = DataXMLHTML.source("<a b=\"x", lineCount: 1)
+    }
+
     @Test func anyOtherErrorHasALine() {
         let error = DataXML.syntaxError(in: "<a>\n<b x=1/>\n</a>")
         #expect(error?.line == 2)
