@@ -27,7 +27,7 @@ struct CalendarFinishedTasksTests {
     }
 
     private func isolatedDefaults() -> UserDefaults {
-        UserDefaults(suiteName: "CalendarFinishedTasksTests-\(UUID().uuidString)")!
+        TestDefaults("CalendarFinishedTasksTests").defaults
     }
 
     private func texts(_ calendar: CalendarModel) -> [String] {

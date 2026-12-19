@@ -65,6 +65,28 @@ struct TaskLineMarkdownTests {
         #expect(TaskLineMarkdown.plain("2 * 3 * 4") == "2 * 3 * 4")
     }
 
+    @Test func linkDestinationMayContainBalancedParentheses() {
+        let text = "[article](https://en.wikipedia.org/wiki/Swift_(programming_language)) dnes"
+        #expect(TaskLineMarkdown.plain(text) == "article dnes")
+        #expect(TaskLineMarkdown.plain("[a](x\\)y) b") == "a b")
+        #expect(TaskLineMarkdown.plain("[a](x(y) b") == "[a](x(y) b")
+    }
+
+    /// Unmatched markers rescan the rest of the text; a long text is not parsed, so one pasted task cannot freeze
+    /// the calendar (measured with 10 000 opening brackets: 3.8 s before the limit).
+    @Test func longTextIsNotParsedAndStaysFast() {
+        let hostile = String(repeating: "[", count: 10_000)
+        let clock = ContinuousClock()
+        let elapsed = clock.measure {
+            #expect(TaskLineMarkdown.plain(hostile) == hostile)
+            #expect(TaskLineMarkdown.plain(hostile + "**x**") == hostile + "**x**")
+        }
+        #expect(elapsed < .seconds(1))
+        let limit = String(repeating: "[", count: TaskLineMarkdown.maxLength)
+        let limitElapsed = clock.measure { _ = TaskLineMarkdown.segments(limit) }
+        #expect(limitElapsed < .seconds(1))
+    }
+
     @Test func attributedStringCarriesTheStyle() {
         let text = TaskLineMarkdown.attributed("a **b** ~~c~~")
         #expect(String(text.characters) == "a b c")

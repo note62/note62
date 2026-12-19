@@ -26,8 +26,14 @@ public enum TaskLineMarkdown {
         }
     }
 
+    /// The longest text that is parsed for markup (characters).
+    public static let maxLength = 1000
+
     /// The text cut into pieces of one style (neighbours with the same style are merged).
     public static func segments(_ source: String) -> [Segment] {
+        // The scan of a failed marker walks the rest of the text, so unmatched markers make it quadratic. A task
+        // line is short; a longer one (a pasted text) is shown as it is written, which bounds the work.
+        guard source.count <= maxLength else { return source.isEmpty ? [] : [Segment(source)] }
         var result: [Segment] = []
         parse(Array(source), Segment(""), into: &result)
         var merged: [Segment] = []
@@ -201,9 +207,28 @@ public enum TaskLineMarkdown {
     /// `[text](url)` at `start`: where the text ends and where the text after the link goes on.
     private static func markdownLink(_ chars: [Character], at start: Int) -> (textEnd: Int, next: Int)? {
         guard let close = matchingBracket(chars, from: start), close + 1 < chars.count, chars[close + 1] == "(",
-            let paren = chars[(close + 2)...].firstIndex(of: ")")
+            let paren = destinationEnd(chars, after: close + 2)
         else { return nil }
         return (close, paren + 1)
+    }
+
+    /// The `)` that closes the destination of a link: parentheses inside it must be balanced
+    /// (`…/Swift_(language)`) unless escaped with a backslash.
+    private static func destinationEnd(_ chars: [Character], after start: Int) -> Int? {
+        var depth = 0
+        var i = start
+        while i < chars.count {
+            switch chars[i] {
+            case "\\": i += 1
+            case "(": depth += 1
+            case ")":
+                if depth == 0 { return i }
+                depth -= 1
+            default: break
+            }
+            i += 1
+        }
+        return nil
     }
 
     private static func matchingBracket(_ chars: [Character], from start: Int) -> Int? {
