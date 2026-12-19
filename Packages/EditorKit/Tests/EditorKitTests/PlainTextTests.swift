@@ -22,6 +22,25 @@ import ThemeKit
         return (controller, session)
     }
 
+    @Test func tabInADataFileTypesSpacesAndInOtherPlainTextItDoesNothing() {
+        var data = plainConfiguration()
+        data.codeLanguage = .yaml
+        let core = EditorCore(
+            storage: NSTextStorage(string: "a:\n"), session: EditorSession(text: "a:\n", clock: ManualClock()),
+            configuration: data, appearance: .light)
+        let edit = core.edit(for: .indent, selection: NSRange(location: 3, length: 0))
+        #expect(
+            edit
+                == TextEdit(
+                    range: NSRange(location: 3, length: 0), replacement: "  ",
+                    selection: NSRange(location: 5, length: 0)))
+        #expect(core.edit(for: .newline, selection: NSRange(location: 3, length: 0)) == nil)
+        let diagram = EditorCore(
+            storage: NSTextStorage(string: "a\n"), session: EditorSession(text: "a\n", clock: ManualClock()),
+            configuration: plainConfiguration(), appearance: .light)
+        #expect(diagram.edit(for: .indent, selection: NSRange(location: 1, length: 0)) == nil)
+    }
+
     @Test func theHighlighterLeavesPlainTextInTheBaseStyle() {
         let storage = NSTextStorage()
         let controller = HighlightController(storage: storage, style: makeStyle())

@@ -178,6 +178,13 @@ final class EditorCore {
 
     func edit(for command: EditorCommand, selection: NSRange) -> TextEdit? {
         // Plain text has no commands: Return, Tab and the other keys do what the text view does.
+        // Except Tab in a data file: it types spaces, because YAML does not allow a tab in the indentation.
+        if configuration.isPlainText, configuration.codeLanguage != nil, command == .indent {
+            let indent = "  "
+            return TextEdit(
+                range: selection, replacement: indent,
+                selection: NSRange(location: selection.location + indent.utf16.count, length: 0))
+        }
         guard !configuration.isPlainText else { return nil }
         let text = highlight.storage.string as NSString
         if command == .toggleTask, let custom = customToggle(text, at: selection.location) { return custom }
