@@ -71,14 +71,8 @@ struct AgentHeader: View {
     }
 
     private var saveButton: some View {
-        Button(action: save) {
-            AgentHeaderIcon(icon: .save)
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(chrome.muted)
-        .disabled(!model.canSaveConversation || isSaving)
-        .help("Save the Conversation as a Note")
-        .accessibilityLabel(Text("Save the Conversation as a Note"))
+        AppIconButton(.save, label: "Save the Conversation as a Note", action: save)
+            .disabled(!model.canSaveConversation || isSaving)
     }
 
     private var moreMenu: some View {
@@ -178,16 +172,10 @@ struct AgentNewConversationButton: View {
         Group {
             switch plan {
             case .needsSetup:
-                Button(action: openSettings) { AgentHeaderIcon(icon: .add) }
-                    .buttonStyle(.plain)
+                AppIconButton(.add, label: "New Conversation", action: openSettings)
             case .startWith(let choice):
-                Button {
-                    model.startConversation(with: choice)
-                } label: {
-                    AgentHeaderIcon(icon: .add)
-                }
-                .buttonStyle(.plain)
-                .disabled(model.entries.isEmpty && !model.isRunning && model.isCurrent(choice))
+                AppIconButton(.add, label: "New Conversation") { model.startConversation(with: choice) }
+                    .disabled(model.entries.isEmpty && !model.isRunning && model.isCurrent(choice))
             case .choose(let choices):
                 Menu {
                     ForEach(choices, id: \.self) { choice in
