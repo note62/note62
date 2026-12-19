@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Merged into the generated Info.plist of Note62-ShareExtension (GENERATE_INFOPLIST_FILE). The name in the menu Share
+<!-- Merged into the generated Info.plist of Note62-ShareExtension (GENERATE_INFOPLIST_FILE). The name in the menu Share (just "Note62", like other apps; the window title stays "Add to WebClips")
      is CFBundleDisplayName (localized in InfoPlist.xcstrings). The extension appears for a shared web address only. -->
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>Add to WebClips</string>
+	<string>Note62</string>
 	<!-- App Group of the mailbox (docs/10), from NOTE62_APP_GROUP (Config/Local.xcconfig). Empty = no mailbox: the
 	     window says that sharing is not set up. -->
 	<key>Note62AppGroup</key>
