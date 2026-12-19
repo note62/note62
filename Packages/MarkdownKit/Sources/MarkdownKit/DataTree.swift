@@ -134,15 +134,20 @@ public enum DataTree {
         case .scalar(let scalar):
             let name = node.tag.rawValue
             if name == Yams.Tag.Name.null.rawValue { return .null }
-            if name == Yams.Tag.Name.bool.rawValue { return .bool(["true", "yes", "on", "y"].contains(scalar.string.lowercased())) }
-            if name == Yams.Tag.Name.int.rawValue || name == Yams.Tag.Name.float.rawValue { return .number(scalar.string) }
+            if name == Yams.Tag.Name.bool.rawValue {
+                return .bool(["true", "yes", "on", "y"].contains(scalar.string.lowercased()))
+            }
+            if name == Yams.Tag.Name.int.rawValue || name == Yams.Tag.Name.float.rawValue {
+                return .number(scalar.string)
+            }
             return .string(scalar.string)
         case .sequence(let sequence):
             return .array(sequence.map { convert($0, depth: depth + 1, budget: &budget) })
         case .mapping(let mapping):
             return .object(
                 mapping.map { pair in
-                    DataValue.Member(key: keyText(pair.key), value: convert(pair.value, depth: depth + 1, budget: &budget))
+                    DataValue.Member(
+                        key: keyText(pair.key), value: convert(pair.value, depth: depth + 1, budget: &budget))
                 })
         case .alias(let alias):
             return .string("*" + alias.anchor.rawValue)
@@ -176,7 +181,9 @@ struct JSONReader {
         return value
     }
 
-    private func fail(_ reason: DataSyntaxError.Reason) -> DataSyntaxError { DataSyntaxError(line: line, reason: reason) }
+    private func fail(_ reason: DataSyntaxError.Reason) -> DataSyntaxError {
+        DataSyntaxError(line: line, reason: reason)
+    }
 
     private mutating func skipSpace() {
         while index < bytes.count {
@@ -288,7 +295,9 @@ struct JSONReader {
         }
         if index < bytes.count, bytes[index] == UInt8(ascii: "e") || bytes[index] == UInt8(ascii: "E") {
             index += 1
-            if index < bytes.count, bytes[index] == UInt8(ascii: "+") || bytes[index] == UInt8(ascii: "-") { index += 1 }
+            if index < bytes.count, bytes[index] == UInt8(ascii: "+") || bytes[index] == UInt8(ascii: "-") {
+                index += 1
+            }
             guard index < bytes.count, isDigit(bytes[index]) else { throw fail(.invalidNumber) }
             while index < bytes.count, isDigit(bytes[index]) { index += 1 }
         }

@@ -5,7 +5,8 @@ import Testing
 /// JSON and YAML trees, errors with a line, formatting of JSON and the HTML of the preview (#832).
 @Suite struct DataTreeTests {
     private let labels = DataTreeLabels(
-        syntaxError: { "Error on line \($0.line): \($0.message)" }, more: { "… and \($0) more" }, document: { "Document \($0)" })
+        syntaxError: { "Error on line \($0.line): \($0.message)" }, more: { "… and \($0) more" },
+        document: { "Document \($0)" })
 
     // MARK: JSON
 
@@ -31,7 +32,10 @@ import Testing
     }
 
     @Test func jsonRejectsWhatIsNotJSON() {
-        for text in ["", "{", "[1,]", "{\"a\":1,}", "01", "1.", "'a'", "{\"a\" 1}", "[1] x", "\"a\nb\"", "[\"\\x\"]", "nul"] {
+        let invalid = [
+            "", "{", "[1,]", "{\"a\":1,}", "01", "1.", "'a'", "{\"a\" 1}", "[1] x", "\"a\nb\"", "[\"\\x\"]", "nul",
+        ]
+        for text in invalid {
             #expect(throws: DataSyntaxError.self, "\(text)") { try DataTree.parseJSON(text) }
         }
     }
@@ -49,7 +53,8 @@ import Testing
     // MARK: YAML
 
     @Test func yamlKeepsOrderAndTypes() throws {
-        let documents = try DataTree.parseYAML("name: Note\nversion: 2\nratio: 1.5\nok: true\nnothing: null\nlist:\n  - a\n  - b\n")
+        let documents = try DataTree.parseYAML(
+            "name: Note\nversion: 2\nratio: 1.5\nok: true\nnothing: null\nlist:\n  - a\n  - b\n")
         #expect(
             documents.map(\.value) == [
                 .object([
@@ -79,13 +84,17 @@ import Testing
     @Test func yamlAliasIsShownByName() throws {
         let documents = try DataTree.parseYAML("base: &b 1\ncopy: *b\n")
         // the composer expands the alias
-        #expect(documents.first?.value == .object([.init(key: "base", value: .number("1")), .init(key: "copy", value: .number("1"))]))
+        let expected = DataValue.object([
+            .init(key: "base", value: .number("1")), .init(key: "copy", value: .number("1")),
+        ])
+        #expect(documents.first?.value == expected)
     }
 
     @Test func yamlAliasesOfAliasesDoNotGrowWithoutLimit() throws {
         var text = "l0: &l0 [x, x, x, x, x, x, x, x, x, x]\n"
         for level in 1..<10 {
-            text += "l\(level): &l\(level) [" + Array(repeating: "*l\(level - 1)", count: 10).joined(separator: ", ") + "]\n"
+            let items = Array(repeating: "*l\(level - 1)", count: 10).joined(separator: ", ")
+            text += "l\(level): &l\(level) [\(items)]\n"
         }
         #expect(try DataTree.parseYAML(text).count == 1)
     }

@@ -21,7 +21,9 @@ extension NoteText {
         stored(text, normalized: normalized(text, at: path), like: original, keepsEnd: DataFile.isDataFile(path))
     }
 
-    private static func stored(_ text: String, normalized: String, like original: Data?, keepsEnd: Bool = false) -> Data {
+    private static func stored(
+        _ text: String, normalized: String, like original: Data?, keepsEnd: Bool = false
+    ) -> Data {
         guard let original, !original.isEmpty else { return Data(normalized.utf8) }
         let hasBOM = original.starts(with: bomBytes)
         let omitFinal =

@@ -44,10 +44,14 @@ enum DataPreview {
     }
 
     /// What the page of the preview gets for the text of a data file.
-    static func markdown(for text: String, language: DataFile) -> String { result(for: text, language: language).markdown }
+    static func markdown(for text: String, language: DataFile) -> String {
+        result(for: text, language: language).markdown
+    }
 
     /// The preview line is `lineOffset` lines after the line of the file it shows.
-    static func lineOffset(for text: String, language: DataFile) -> Int { result(for: text, language: language).lineOffset }
+    static func lineOffset(for text: String, language: DataFile) -> Int {
+        result(for: text, language: language).lineOffset
+    }
 
     private static func result(for text: String, language: DataFile) -> Result {
         if let cached = cache.value(for: text, language: language) { return cached }
@@ -71,11 +75,13 @@ enum DataPreview {
     private static func build(_ text: String, language: DataFile) -> Result {
         let source = Result(markdown: language.previewMarkdown(for: text), lineOffset: 0)
         guard text.utf8.count <= DataTreeHTML.maxBytes else { return source }
-        let lineCount = text.utf8.reduce(into: 1) { count, byte in if byte == 0x0A { count += 1 } } - (text.hasSuffix("\n") ? 1 : 0)
+        let breaks = text.utf8.reduce(into: 0) { count, byte in if byte == 0x0A { count += 1 } }
+        let lineCount = breaks + (text.hasSuffix("\n") ? 0 : 1)
         do {
             switch language {
             case .json:
-                let tree = DataTreeHTML.tree(of: try DataTree.parseJSON(text), lines: 0..<max(lineCount, 1), labels: labels)
+                let value = try DataTree.parseJSON(text)
+                let tree = DataTreeHTML.tree(of: value, lines: 0..<max(lineCount, 1), labels: labels)
                 return Result(markdown: tree, lineOffset: 0)
             case .yaml:
                 let documents = try DataTree.parseYAML(text)

@@ -29,7 +29,8 @@ extension Vault {
                     in: target,
                     matches: { data in
                         data == wantedData
-                            || NoteText.decode(data).map { Array(NoteText.normalized($0, at: path).utf8) } == wantedBytes
+                            || NoteText.decode(data).map { Array(NoteText.normalized($0, at: path).utf8) }
+                                == wantedBytes
                     },
                     replacement: { NoteText.stored(text, like: $0, at: path) })
                 break

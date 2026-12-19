@@ -8,7 +8,8 @@ enum JSONFormatAction {
     /// The command of the palette, enabled while a JSON file is open.
     static func paletteCommand(_ session: VaultSession) -> PaletteCommand {
         PaletteCommand(
-            id: "formatJSON", title: String(localized: "Format JSON"), isEnabled: session.openNote?.canFormatJSON == true
+            id: "formatJSON", title: String(localized: "Format JSON"),
+            isEnabled: session.openNote?.canFormatJSON == true
         ) {
             run(session.openNote)
         }

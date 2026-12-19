@@ -44,7 +44,9 @@ public enum DataTreeHTML {
     }
 
     /// tree(of:lines:labels:) that counts its rows in , so several trees share one limit.
-    private static func tree(of value: DataValue, lines: Range<Int>?, labels: DataTreeLabels, rows: inout Int) -> String {
+    private static func tree(
+        of value: DataValue, lines: Range<Int>?, labels: DataTreeLabels, rows: inout Int
+    ) -> String {
         var renderer = Renderer(labels: labels)
         renderer.rows = rows
         defer { rows = renderer.rows }
