@@ -16,7 +16,18 @@ import Testing
         session.stop()
     }
 
-    @Test func aPlainOpenDoesNotAskForTheEditor() async throws {
+    @Test func aNoteThatIsOpenAlreadyLeavesNoRequestForTheNextNote() async throws {
+        let folder = try TempFolder()
+        try folder.write("AGENTS.md", "Rules\n")
+        let session = try await makeSession(folder)
+        session.open("AGENTS.md")
+        #expect(await eventually { session.openNotePath == "AGENTS.md" })
+        session.openForEditing("AGENTS.md")
+        #expect(session.editorRequestCount == 0)
+        session.stop()
+    }
+
+    @Test func aPlainOpenDoesNotAskForTheEditor()async throws {
         let folder = try TempFolder()
         try folder.write("AGENTS.md", "Rules\n")
         let session = try await makeSession(folder)
