@@ -34,9 +34,9 @@ import Testing
     }
 
     @Test func theUserDefaultsKeyOfTheOldVersionIsTheGlobalSettings() throws {
-        let suite = "note62.tests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let scratch = TestDefaults("note62.tests")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         let legacy = #"{"model":"claude-opus-5-5","excludedFolders":["Personal"]}"#
         defaults.set(Data(legacy.utf8), forKey: "agentSettings")
 
@@ -49,9 +49,9 @@ import Testing
     }
 
     @Test func settingsOfAVaultSurviveARestartAndNeverTouchTheGlobalOnes() throws {
-        let suite = "note62.tests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let scratch = TestDefaults("note62.tests")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
 
         let first = model(UserDefaultsAgentSettingsStore(defaults: defaults))
         first.setModel("claude-opus-5-5")

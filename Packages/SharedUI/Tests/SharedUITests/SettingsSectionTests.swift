@@ -48,9 +48,9 @@ import Testing
 
     /// A throwaway suite of defaults with the given values; its domain is removed after the check.
     private func withDefaults(_ values: [String: String], _ check: (UserDefaults) -> Void) {
-        let name = "SettingsSectionTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
+        let scratch = TestDefaults("SettingsSectionTests")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         for (key, value) in values { defaults.set(value, forKey: key) }
         check(defaults)
     }

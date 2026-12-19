@@ -154,8 +154,9 @@ import VaultKit
     }
 
     @Test func theSettingsCountTheRunningSessions() {
-        let model = McpServerModel(
-            store: InMemoryMCPTokenStore(), defaults: UserDefaults(suiteName: "mcp-stale-\(UUID().uuidString)")!)
+        let scratch = TestDefaults("mcp-stale")
+        defer { scratch.cleanup() }
+        let model = McpServerModel(store: InMemoryMCPTokenStore(), defaults: scratch.defaults)
         #expect(model.agentSessions == 0)
         model.noteAgentSession(started: true)
         model.noteAgentSession(started: true)

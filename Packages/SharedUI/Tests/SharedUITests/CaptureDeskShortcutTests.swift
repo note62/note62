@@ -5,19 +5,14 @@ import VaultKit
 @testable import SharedUI
 
 @Suite struct CaptureDeskShortcutTests {
-    private func defaults() -> UserDefaults {
-        let name = "CaptureDeskShortcutTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defaults.removePersistentDomain(forName: name)
-        return defaults
-    }
-
     @Test func theDefaultIsOptionCommandN() {
         let standard = CaptureDesk.Shortcut.standard
         #expect(standard.keyCode == 45)
         #expect(standard.modifiers == CaptureDesk.Shortcut.command | CaptureDesk.Shortcut.option)
         #expect(standard.isValid)
-        #expect(CaptureDesk.storedShortcut(defaults()) == standard)
+        let scratch = TestDefaults("CaptureDeskShortcutTests")
+        defer { scratch.cleanup() }
+        #expect(CaptureDesk.storedShortcut(scratch.defaults) == standard)
     }
 
     @Test func aShortcutSurvivesStoring() {
@@ -64,7 +59,9 @@ import VaultKit
     }
 
     @Test func anEmptyOrBrokenValueMeansOff() {
-        let defaults = defaults()
+        let scratch = TestDefaults("CaptureDeskShortcutTests")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         defaults.set("", forKey: CaptureDesk.shortcutKey)
         #expect(CaptureDesk.storedShortcut(defaults) == nil)
         defaults.set("nonsense", forKey: CaptureDesk.shortcutKey)

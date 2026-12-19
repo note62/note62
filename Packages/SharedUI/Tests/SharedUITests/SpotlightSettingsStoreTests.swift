@@ -4,14 +4,12 @@ import Testing
 @testable import SharedUI
 
 @Suite struct SpotlightSettingsStoreTests {
-    private func defaults() -> (UserDefaults, String) {
-        let name = "spotlight-settings-test-" + UUID().uuidString
-        return (UserDefaults(suiteName: name)!, name)
-    }
+    private func defaults() -> TestDefaults { TestDefaults("spotlight-settings-test") }
 
     @Test func settingsRoundTripThroughTheDefaultsAndStartWithEverythingIndexed() {
-        let (defaults, name) = defaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let scratch = defaults()
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         #expect(SpotlightSettingsStore.load(defaults) == SpotlightSettings())
         let chosen = SpotlightSettings(isEnabled: false, excludedFolders: ["Archive", "Work/Private"])
         SpotlightSettingsStore.save(chosen, to: defaults)
@@ -19,8 +17,9 @@ import Testing
     }
 
     @Test func unreadableStoredSettingsFallBackToTheDefaults() {
-        let (defaults, name) = defaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let scratch = defaults()
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         defaults.set(Data("nonsense".utf8), forKey: SpotlightSettingsStore.key)
         #expect(SpotlightSettingsStore.load(defaults) == SpotlightSettings())
     }
@@ -55,8 +54,9 @@ import Testing
     }
 
     @Test func aChangeIsAppliedToWhatIsStoredNowNotToAStaleCopy() {
-        let (defaults, name) = defaults()
-        defer { defaults.removePersistentDomain(forName: name) }
+        let scratch = defaults()
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         // Two windows load the same settings; each then changes a different thing.
         let windowA = SpotlightSettingsStore.load(defaults)
         let windowB = SpotlightSettingsStore.load(defaults)

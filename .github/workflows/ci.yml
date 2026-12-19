@@ -257,6 +257,7 @@ jobs:
           scripts/test-packages.sh $LINUX_PACKAGES
           scripts/test-release-lib.sh
           scripts/check-document-types.sh
+          scripts/check-test-defaults.sh
 
       - name: Save cache
         if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'

@@ -44,6 +44,7 @@ test: $(if $(findstring GitKit,$(TEST_PACKAGES)),libgit2)
 test-scripts:
 	@scripts/test-release-lib.sh
 	@scripts/check-document-types.sh
+	@scripts/check-test-defaults.sh
 	@PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-packages-changed.py
 
 # Notarized DMG + Sparkle appcast of the direct version into .build/release/ (docs/11-distribuce.md). Uploads nothing.

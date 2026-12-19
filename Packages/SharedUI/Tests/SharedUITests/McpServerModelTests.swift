@@ -11,12 +11,8 @@ private typealias JSONValue = MCPKit.JSONValue
 
 @MainActor
 @Suite(.serialized) struct McpServerModelTests {
-    private let defaults: UserDefaults
-    private let suite = "note62-mcp-tests-" + UUID().uuidString
-
-    init() {
-        defaults = UserDefaults(suiteName: suite)!
-    }
+    private let scratch = TestDefaults("note62-mcp-tests")
+    private var defaults: UserDefaults { scratch.defaults }
 
     /// A free port: the system picks one, the probe server gives it back.
     private func freePort() throws -> UInt16 {
