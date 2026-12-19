@@ -375,16 +375,11 @@ private struct ChipsEditor: View {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 HStack(spacing: 3) {
                     Text(verbatim: isTags ? "#\(item)" : item).lineLimit(1)
-                    Button {
+                    AppIconButton(.close, label: "Remove \(item)", size: .small) {
                         var rest = items
                         rest.remove(at: index)
                         change(rest)
-                    } label: {
-                        AppIconView(.close, size: 9)
-                            .frame(width: 12, height: 12).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text("Remove \(item)"))
                 }
                 .chromeFont(11.5)
                 .foregroundStyle(isTags ? chrome.accentText : chrome.text)

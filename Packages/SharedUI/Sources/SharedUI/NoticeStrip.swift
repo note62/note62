@@ -1,6 +1,7 @@
 import IconKit
 import IconKitUI
 import SwiftUI
+import ThemeKit
 
 /// A strip above the note with a message, an optional detail and buttons (docs/09): the conflict markers of Git in
 /// the open note, the notice about Git and synchronization. It uses the colors of the surface of the note.
@@ -30,8 +31,7 @@ struct NoticeStrip: View {
             Spacer(minLength: 8)
             ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
                 Button(action.title, action: action.perform)
-                    .buttonStyle(.plain)
-                    .foregroundStyle(palette.accentText)
+                    .buttonStyle(AppButtonStyle(.secondary, palette: palette))
             }
         }
         .font(.callout)

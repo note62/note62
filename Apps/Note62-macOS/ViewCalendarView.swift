@@ -1,6 +1,7 @@
 import SharedUI
 import SwiftUI
 import TasksKit
+import ThemeKit
 import ViewsKit
 
 /// The calendar of tasks (docs/18): a month in whole weeks and the tasks without a date. A task dropped on a day
@@ -46,24 +47,11 @@ struct ViewCalendarView: View {
             Text(ViewText.date(model.month, style: .dateTime.month(.wide).year()))
                 .chromeFont(16, .semibold)
             Spacer(minLength: 0)
-            Button {
-                Task { await model.showMonth(offset: -1) }
-            } label: {
-                AppIconView(.chevronLeft)
-            }
-            .help("Previous Month")
-            .accessibilityLabel(Text("Previous Month"))
+            AppIconButton(.chevronLeft, label: "Previous Month") { Task { await model.showMonth(offset: -1) } }
             Button("Today") { Task { await model.showCurrentMonth() } }
-            Button {
-                Task { await model.showMonth(offset: 1) }
-            } label: {
-                AppIconView(.chevronRight)
-            }
-            .help("Next Month")
-            .accessibilityLabel(Text("Next Month"))
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+            AppIconButton(.chevronRight, label: "Next Month") { Task { await model.showMonth(offset: 1) } }
         }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
     }
@@ -180,12 +168,17 @@ private struct EntryChip: View {
             (entry.isPreview || finished ? Color.primary : chrome.accent).opacity(0.1),
             in: RoundedRectangle(cornerRadius: 5)
         )
-        .onTapGesture { session.open(entry.notePath, line: entry.line) }
+        let button = Button {
+            session.open(entry.notePath, line: entry.line)
+        } label: {
+            chip
+        }
+        .buttonStyle(.plain)
         .help(entry.text)
         if entry.isPreview {
-            chip
+            button
         } else {
-            chip.draggable(ViewDragItem(id: entry.id, vault: model.vaultIdentity, snapshot: model.dragSnapshot()))
+            button.draggable(ViewDragItem(id: entry.id, vault: model.vaultIdentity, snapshot: model.dragSnapshot()))
         }
     }
 }

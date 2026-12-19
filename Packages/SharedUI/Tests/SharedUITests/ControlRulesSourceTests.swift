@@ -22,18 +22,10 @@ struct ControlRulesSourceTests {
 
     /// Known deviations, fixed by area in #849 (part 2). Shrink it with every fix, never grow it.
     static let exceptions: [String: Int] = [
-        "Apps/Note62-macOS/AttachmentView.swift": 1,
-        "Apps/Note62-macOS/NoteHistoryView.swift": 1,
         "Apps/Note62-macOS/PanelDivider.swift": 1,
         "Apps/Note62-macOS/SidebarView.swift": 1,
         "Apps/Note62-macOS/TabBarView.swift": 1,
         "Apps/Note62-macOS/TaskRowView.swift": 1,
-        "Apps/Note62-macOS/TaskViewPanel.swift": 1,
-        "Apps/Note62-macOS/ViewCalendarView.swift": 2,
-        "Apps/Note62-macOS/ViewKanbanView.swift": 1,
-        "Apps/Note62-macOS/ViewPanel.swift": 1,
-        "Packages/EditorKit/Sources/EditorKit/Platform/CompletionPopup+macOS.swift": 1,
-        "Packages/EditorKit/Sources/EditorKit/Platform/DatePopup+macOS.swift": 1,
     ]
 
     static var repositoryRoot: URL {

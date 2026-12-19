@@ -54,12 +54,7 @@ struct QueryIconButton: View {
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        Button(action: action) {
-            AppIconView(symbol, size: 11)
-        }
-        .buttonStyle(AppButtonStyle(.text, palette: chrome))
-        .help(Text(label))
-        .accessibilityLabel(Text(label))
+        AppIconButton(symbol, label: label, size: .small, action: action)
     }
 }
 
