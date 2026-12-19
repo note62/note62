@@ -26,6 +26,15 @@ public protocol AttachmentTextExtractor: Sendable {
     ///     between pages and throws `CancellationError` when cancelled.
     /// - Returns: nil for a file that cannot be read as that kind.
     func extractText(from url: URL, kind: String, control: ExtractionControl) throws -> ExtractedText?
+
+    /// Loads what the first ``extractText(from:kind:control:)`` would load (the models of the system), so that the
+    /// first file does not wait for it. Called on a thread of its own while the notes are embedded; the default
+    /// does nothing.
+    func prepare()
+}
+
+extension AttachmentTextExtractor {
+    public func prepare() {}
 }
 
 /// The way to stop an extraction that is running on another thread.
@@ -83,6 +92,9 @@ public actor IndexEnricher {
         /// Seconds an extractor that ignores its ``ExtractionControl`` gets after the timeout; then the file is
         /// given up (recorded as an error) and the run goes on.
         public var attachmentGrace: TimeInterval = 15
+        /// The priority of the threads that read attachments (and of their watchdogs). `utility` gets almost no
+        /// processor on a busy machine: the first image then waited minutes for the model of Vision (#892).
+        public var attachmentQoS: DispatchQoS.QoSClass = .userInitiated
 
         public init() {}
     }
@@ -94,6 +106,8 @@ public actor IndexEnricher {
     private let configuration: Configuration
     private var running = false
     private var rerun = false
+    /// Whether the extractor was asked to load its models (once for the life of the enricher).
+    private var prepared = false
 
     /// A nil `embedder` or `extractor` switches that part off.
     public init(
@@ -121,8 +135,10 @@ public actor IndexEnricher {
         var report = EnrichmentReport()
         repeat {
             rerun = false
+            if let extractor { try await prepareIfNeeded(extractor) }
             if let embedder { try await embed(with: embedder, report: &report) }
-            if let extractor { try await readAttachments(with: extractor, report: &report) }
+            // The notes go first: reading stops between files when new chunks wait, and goes on after them.
+            if let extractor, try await readAttachments(with: extractor, report: &report) { rerun = true }
         } while rerun
         report.duration = Date().timeIntervalSince(started)
         return report
@@ -288,9 +304,37 @@ public actor IndexEnricher {
         }
     }
 
+    /// Starts loading the models of the extractor on a thread of its own when there are files to read, so that it
+    /// runs while the notes are embedded and the first file does not wait for it (on a busy machine the first
+    /// recognition took minutes, #892).
+    private func prepareIfNeeded(_ extractor: any AttachmentTextExtractor) async throws {
+        guard !prepared, try await index.enrichmentBacklog(chunks: false).attachments > 0 else { return }
+        prepared = true
+        let thread = Thread { extractor.prepare() }
+        thread.name = "note62.index.extraction.prepare"
+        thread.qualityOfService = QualityOfService(configuration.attachmentQoS)
+        thread.start()
+    }
+
+    /// Whether chunks wait for a vector (a note changed while attachments are read).
+    private func chunksWaiting() async throws -> Bool {
+        guard embedder != nil else { return false }
+        return try await index.read { db in
+            try Bool.fetchOne(
+                db,
+                sql: """
+                    SELECT EXISTS (SELECT 1 FROM chunks c
+                    WHERE NOT EXISTS (SELECT 1 FROM chunk_vectors v WHERE v.chunk_id = c.id)
+                      AND NOT EXISTS (SELECT 1 FROM chunk_failures f WHERE f.chunk_id = c.id))
+                    """) ?? false
+        }
+    }
+
+    /// Reads the files that have no text yet. Returns true when it stopped early because chunks wait for a vector
+    /// (after one file at least, so every call gets further): the run embeds them and comes back.
     private func readAttachments(
         with extractor: any AttachmentTextExtractor, report: inout EnrichmentReport
-    ) async throws {
+    ) async throws -> Bool {
         let removed = try await index.write { db -> Int in
             try Self.settleMarks(db: db)
             return try IndexWriter.removeUnusedAttachmentText(db: db)
@@ -330,9 +374,11 @@ public actor IndexEnricher {
                 try Task.checkCancellation()
                 try await readOne(item, with: extractor)
                 report.attachmentsRead += 1
+                if try await chunksWaiting() { return true }
             }
             await Task.yield()
         }
+        return false
     }
 
     /// Reads one file: a `pending` mark first (so that a file that takes the process down is not tried again and
@@ -392,6 +438,7 @@ public actor IndexEnricher {
         let kind = item.kind
         let timeout = configuration.attachmentTimeout
         let hardLimit = timeout + configuration.attachmentGrace
+        let qos = configuration.attachmentQoS
         let outcome = ExtractionOutcome()
         let result: ExtractedText? = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -403,7 +450,7 @@ public actor IndexEnricher {
                     let control = ExtractionControl(timeout: timeout)
                     guard outcome.start(control) else { return }  // cancelled before it started
                     // Weak: a watchdog of a file that was read long ago must not keep its outcome for the whole limit.
-                    DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + hardLimit) { [weak outcome] in
+                    DispatchQueue.global(qos: qos).asyncAfter(deadline: .now() + hardLimit) { [weak outcome] in
                         outcome?.giveUp()
                     }
                     do {
@@ -415,7 +462,7 @@ public actor IndexEnricher {
                     }
                 }
                 thread.name = "note62.index.extraction"
-                thread.qualityOfService = .utility
+                thread.qualityOfService = QualityOfService(qos)
                 thread.start()
             }
         } onCancel: {
@@ -469,83 +516,4 @@ private final class ConcurrentEmbedding: @unchecked Sendable {
     var isCancelled: Bool { lock.withLock { cancelled } }
 
     var results: [Data?] { lock.withLock { stored } }
-}
-
-/// The answer of one extraction, given once by whoever comes first: the extractor, the hard limit or a cancellation.
-/// The answer is kept until the continuation is registered, so one that comes before it is not lost.
-final class ExtractionOutcome: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<ExtractedText?, Error>?
-    /// The answer that is waiting for a continuation; gone once it is delivered (the text of a file is not kept).
-    private var answer: Result<ExtractedText?, Error>?
-    private var done = false
-    private var control: ExtractionControl?
-    private var gaveUp = false
-
-    /// True when the file could not be read (the extractor threw, or did not come back in time).
-    var failed: Bool { lock.withLock { gaveUp } }
-
-    /// Whether an answer (the text of a file) is still kept; false once it was delivered.
-    var holdsAnswer: Bool { lock.withLock { answer != nil } }
-
-    /// Whether a continuation waits for the answer.
-    var isWaiting: Bool { lock.withLock { continuation != nil } }
-
-    func begin(_ continuation: CheckedContinuation<ExtractedText?, Error>) {
-        let ready = lock.withLock { () -> Result<ExtractedText?, Error>? in
-            guard let ready = answer else {
-                self.continuation = continuation
-                return nil
-            }
-            answer = nil
-            return ready
-        }
-        if let ready { continuation.resume(with: ready) }
-    }
-
-    /// Called by the thread of the extraction when it starts. False when the answer is already given (the job was
-    /// cancelled before the thread ran): the extractor is not called then.
-    func start(_ control: ExtractionControl) -> Bool {
-        lock.withLock {
-            guard !done else { return false }
-            self.control = control
-            return true
-        }
-    }
-
-    func finish(returning value: ExtractedText?, failed: Bool = false) {
-        settle(.success(value), failed: failed)
-    }
-
-    func finish(throwing error: Error) {
-        settle(.failure(error), failed: false)
-    }
-
-    /// The job was cancelled: the answer is given first and only then is the extractor told to stop, so what it
-    /// does on being told (it throws `CancellationError`) cannot change the answer.
-    func cancel() {
-        finish(throwing: CancellationError())
-        lock.withLock { control }?.cancel()
-    }
-
-    /// The hard limit passed: the answer is "failed" first, then the extractor is told to stop (see ``cancel()``).
-    func giveUp() {
-        finish(returning: nil, failed: true)
-        lock.withLock { control }?.cancel()
-    }
-
-    private func settle(_ new: Result<ExtractedText?, Error>, failed: Bool) {
-        let waiting = lock.withLock { () -> CheckedContinuation<ExtractedText?, Error>? in
-            guard !done else { return nil }
-            done = true
-            gaveUp = failed
-            guard let waiting = continuation else {
-                answer = new  // delivered by `begin`
-                return nil
-            }
-            continuation = nil
-            return waiting
-        }
-        waiting?.resume(with: new)
-    }
 }

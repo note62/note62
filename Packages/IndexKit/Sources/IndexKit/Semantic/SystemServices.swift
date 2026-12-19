@@ -12,7 +12,7 @@ public enum SystemServices {
 
     /// ``SystemAttachmentTextExtractor``, or nil without Vision and PDFKit.
     public static func makeAttachmentExtractor() -> (any AttachmentTextExtractor)? {
-        #if canImport(Vision) && canImport(PDFKit) && canImport(ImageIO) && canImport(CoreGraphics)
+        #if canImport(Vision) && canImport(PDFKit) && canImport(ImageIO) && canImport(CoreGraphics) && canImport(CoreText)
         return SystemAttachmentTextExtractor()
         #else
         return nil

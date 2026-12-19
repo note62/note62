@@ -41,6 +41,10 @@ struct IndexingStatus: View {
         }
         if session.indexState == .building { return IndexWork(kind: .scanning, done: 0, total: 0) }
         if let enrichment = session.enrichmentProgress {
+            if enrichment.isReadingAttachments {
+                return IndexWork(
+                    kind: .readingAttachments, done: enrichment.attachmentsDone, total: enrichment.attachmentsTotal)
+            }
             return IndexWork(kind: .preparing, done: enrichment.done, total: enrichment.total)
         }
         if session.isEnriching { return IndexWork(kind: .preparing, done: 0, total: 0) }
@@ -49,7 +53,7 @@ struct IndexingStatus: View {
 }
 
 struct IndexWork: Equatable {
-    enum Kind { case scanning, indexing, preparing }
+    enum Kind { case scanning, indexing, preparing, readingAttachments }
     var kind: Kind
     var done: Int
     var total: Int
@@ -90,6 +94,7 @@ private struct IndexWorkBadge: View {
             } else {
                 Text("Preparing search…")
             }
+        case .readingAttachments: Text("Reading images and PDFs \(done) of \(total)")
         }
     }
 
@@ -98,6 +103,7 @@ private struct IndexWorkBadge: View {
         case .scanning, .indexing:
             Text("The vault is being indexed. Tasks, links and search fill in as the notes are done.")
         case .preparing: Text("Notes and attachments are being prepared for the search")
+        case .readingAttachments: Text("The notes are ready. The text of images and PDFs is being read for the search.")
         }
     }
 }
