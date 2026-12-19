@@ -90,8 +90,9 @@ extension VaultIndex {
             try db.run("DELETE FROM chunk_vectors")
             try db.run("DELETE FROM chunk_failures")
             try db.run("DELETE FROM meta WHERE key = ?", [Self.embeddingModelKey])
-            try db.run("DELETE FROM attachment_fts")
-            try db.run("DELETE FROM attachment_text")
+            try db.run(
+                "DELETE FROM attachment_fts WHERE rowid IN (SELECT id FROM attachment_text WHERE source != 'text')")
+            try db.run("DELETE FROM attachment_text WHERE source != 'text'")
         }
     }
 
@@ -100,7 +101,7 @@ extension VaultIndex {
         try await read { db in
             let sql = """
                 SELECT EXISTS (SELECT 1 FROM meta WHERE key = ?) OR EXISTS (SELECT 1 FROM chunk_vectors)
-                  OR EXISTS (SELECT 1 FROM attachment_text)
+                  OR EXISTS (SELECT 1 FROM attachment_text WHERE source != 'text')
                 """
             return try Bool.fetchOne(db, sql: sql, arguments: [Self.embeddingModelKey]) ?? false
         }
@@ -246,8 +247,7 @@ extension VaultIndex {
             let cursor = try Row.fetchCursor(
                 db,
                 sql: """
-                    SELECT a.path, a.name, a.size, a.mtime, bm25(attachment_fts) AS rank,
-                      snippet(attachment_fts, 0, char(2), char(3), '…', 16) AS snippet
+                    SELECT a.path, a.name, a.size, a.mtime, t.id AS text_id, bm25(attachment_fts) AS rank
                     FROM attachment_fts JOIN attachment_text t ON t.id = attachment_fts.rowid
                     JOIN attachments a ON a.path_key = t.path_key
                     WHERE attachment_fts MATCH ? AND a.kind = 'data' AND \(condition) ORDER BY rank, a.path_key
@@ -256,12 +256,19 @@ extension VaultIndex {
             while hits.count < limit, let row = try cursor.next() {
                 let path: String = row["path"]
                 if let allow, !allow(path) { continue }
+                // `snippet()` is costly: it is made for the accepted rows only, not for every match.
+                let snippet =
+                    try String.fetchOne(
+                        db,
+                        sql: """
+                            SELECT snippet(attachment_fts, 0, char(2), char(3), '…', 16) FROM attachment_fts
+                            WHERE attachment_fts MATCH ? AND rowid = ?
+                            """, arguments: [match, row["text_id"] as Int64]) ?? ""
                 let note = IndexedNote(
                     id: Self.standInID(for: path), path: path, title: row["name"],
                     modified: Date(timeIntervalSince1970: row["mtime"]), size: row["size"], hash: "",
                     frontmatterJSON: nil)
-                hits.append(
-                    SearchHit(note: note, snippet: FTSQuery.snippet(row["snippet"] ?? ""), rank: row["rank"]))
+                hits.append(SearchHit(note: note, snippet: FTSQuery.snippet(snippet), rank: row["rank"]))
             }
             return hits
         }
@@ -270,7 +277,7 @@ extension VaultIndex {
     /// A stable identity for the stand-in note of a data file (FNV-1a over the path, twice with other seeds).
     private static func standInID(for path: String) -> UUID {
         func fnv(_ seed: UInt64) -> UInt64 {
-            path.lowercased().utf8.reduce(seed) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
+            path.utf8.reduce(seed) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
         }
         var bytes = [UInt8](repeating: 0, count: 16)
         for (offset, value) in [fnv(0xcbf2_9ce4_8422_2325), fnv(0x8422_2325_cbf2_9ce4)].enumerated() {

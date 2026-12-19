@@ -76,6 +76,19 @@ import VaultKit
         #expect(try await index.count("attachment_text") == 5)
     }
 
+    @Test func clearingEnrichmentKeepsTheTextOfDataFiles() async throws {
+        try await index.clearEnrichment()
+        #expect(try await index.hybridSearch("zelenina").map(\.note.path) == ["data/config.json"])
+        #expect(try await index.hasEnrichment() == false)
+    }
+
+    @Test func standInIdentitiesDifferByPath() async throws {
+        let first = try await index.searchDataFiles("ovoce")
+        let second = try await index.searchDataFiles("houba")
+        #expect(first.count == 1 && second.count == 1)
+        #expect(first.first?.note.id != second.first?.note.id)
+    }
+
     @Test func aFullSyncAfterChangeAndDeleteAgrees() async throws {
         try env.write("data/app.yaml", "name: meloun\n")
         try env.remove("web/page.html")

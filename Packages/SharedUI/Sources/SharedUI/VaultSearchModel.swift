@@ -219,7 +219,11 @@ public final class VaultSearchModel {
             return query.paths.allSatisfy { folded.contains(FuzzyMatcher.fold($0)) }
         }
         func keep(_ note: IndexedNote) -> Bool {
-            (allowed?.contains(VaultPath.normalized(note.path)) ?? true) && matchesPaths(note.path)
+            // The content of a data file is found too (#832), but only where the file opens in a tab: JSON and YAML
+            // on the Mac (XML and HTML follow with their own parts).
+            let isNote = (note.path as NSString).pathExtension.lowercased() == "md"
+            if !isNote && !(TreeItem.editsDiagrams && DataFile.isDataFile(note.path)) { return false }
+            return (allowed?.contains(VaultPath.normalized(note.path)) ?? true) && matchesPaths(note.path)
         }
 
         if !query.text.isEmpty {
