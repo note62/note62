@@ -393,6 +393,9 @@ extension VaultSession {
 extension VaultSession {
     /// What the middle column shows now, for the left panel that follows it (`SidebarFollow`).
     public var activeContent: ActiveContent {
+        // A file from outside the vault is shown over the tab (which may hold a view of tasks): the tree of notes
+        // is what the user picks the folder of a copy in (#820).
+        if externalFile != nil { return .note }
         if openAttachmentPath != nil { return .attachment }
         switch activeTab?.view {
         case .tasks?: return .taskView

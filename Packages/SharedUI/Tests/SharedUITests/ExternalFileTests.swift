@@ -182,6 +182,26 @@ import VaultKit
         #expect(session.previewIsHidden == false)
     }
 
+    /// #820: the tab under the card still holds a view of tasks, and the left panel followed that: it stayed in Tasks.
+    @Test func theCardMakesTheLeftPanelShowTheTreeOfNotes() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "# A\n")
+        let outside = try TempFolder()
+        try outside.write("README.md", "# Readme\n")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        session.showTaskView(.today)
+        #expect(session.activeContent == .taskView)
+
+        await session.showExternalFile(outside.url.appendingPathComponent("README.md"))
+        #expect(session.activeContent.area(current: .tasks) == .files)
+        #expect(SidebarFollow().areaAfterContentChange(session.activeContent, current: .tasks, at: Date()) == .files)
+
+        session.closeExternalFile()
+        #expect(session.activeContent == .taskView)
+    }
+
     /// #809: the tab keeps the note it had before, so its title was the title of that note.
     @Test func theTabOfTheCardIsNamedAfterTheFile() async throws {
         let folder = try TempFolder()

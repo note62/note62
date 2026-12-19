@@ -165,12 +165,18 @@ public final class PreviewController {
 
     /// Source line at the top before the page was reloaded; scrolled back to once the document is shown again.
     private var restoreLine: Double?
+    /// The note the page showed when `restoreLine` was taken: another note does not start at that line.
+    private var restoreNote = ""
 
     func reloadPage() {
         let wasReady = isReady
+        let shownNote = documentNote
         Task { [weak self] in
             guard let self else { return }
-            if wasReady { self.restoreLine = await self.firstVisibleLine() }
+            if wasReady {
+                self.restoreLine = await self.firstVisibleLine()
+                self.restoreNote = shownNote
+            }
             self.load()
         }
     }
@@ -331,7 +337,7 @@ public final class PreviewController {
         // Only the render of the document that is shown now uses what was queued while it was on its way: a line
         // queued for the next note stays for the render of that note. It is newer than the line to restore.
         if update.notePath == documentNote {
-            let restore = restoreLine
+            let restore = restoreNote == update.notePath ? restoreLine : nil
             restoreLine = nil
             if let line = pendingScrollLine {
                 pendingScrollLine = nil
