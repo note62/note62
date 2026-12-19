@@ -78,6 +78,36 @@ private struct Fixture {
         #expect(await fixture.versions("data.json").count == 1)
     }
 
+    @Test func closingADirtyNoteBeforeTheAutosaveLeavesAVersion() async throws {
+        let fixture = try Fixture()
+        fixture.buffer.type("typed fast", in: fixture.note)
+        #expect(fixture.note.status == .unsaved)
+        #expect(fixture.note.close())  // the synchronous save of the closing editor
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(await fixture.versions().count == 1)
+    }
+
+    @Test func lockingForgetsTheSavedVersionsButNotTheOthers() async throws {
+        let fixture = try Fixture()
+        await fixture.save("one")
+        try await fixture.history.preserve(path: "A.md", data: Data("before sync\n".utf8), reason: .replacedByRemote)
+        try await fixture.history.preserve(path: "B.md", data: Data("other\n".utf8), reason: .saved)
+        let recorder = SaveVersionRecorder(history: fixture.history)
+        try await recorder.forgetVersions(of: ["A.md"])
+        let left = await fixture.versions()
+        #expect(left.map(\.reason) == [.replacedByRemote])  // the synchronization seals its own versions
+        #expect(await fixture.versions("B.md").count == 1)
+    }
+
+    @Test func notesLockedSinceLoseTheirSavedVersions() async throws {
+        let fixture = try Fixture()
+        await fixture.save("one")
+        try fixture.folder.write("A.md.n62lock", "locked")
+        try FileManager.default.removeItem(at: fixture.folder.url.appendingPathComponent("A.md"))
+        await SaveVersionRecorder(history: fixture.history).forgetVersionsOfLockedNotes(in: fixture.folder.url)
+        #expect(await fixture.versions().isEmpty)
+    }
+
     @Test func lockedNoteWritesNothingReadableToHistory() async throws {
         let fixture = try Fixture(path: "S.md.n62lock") { vault in
             // Stands in for the encrypting access of a locked note: the history must not see the text anyway.

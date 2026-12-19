@@ -1,5 +1,7 @@
 import Foundation
+import MCPKit
 import SyncKit
+import VaultKit
 
 /// Keeps a version of a note when the editor saves it (docs/06, "Historie verzí"): the history decides by its own
 /// interval (10 minutes per file) whether the save leaves a version. It works with or without synchronization, since
@@ -8,9 +10,9 @@ import SyncKit
 /// Never in the way of the save: the version is written off the main thread after the file was written, and a failure
 /// of the history is dropped (the file is already safe).
 public struct SaveVersionRecorder: Sendable {
-    private let history: any VersionHistory
+    private let history: StoredVersionHistory
 
-    public init(history: any VersionHistory) {
+    public init(history: StoredVersionHistory) {
         self.history = history
     }
 
@@ -27,5 +29,30 @@ public struct SaveVersionRecorder: Sendable {
         return Task.detached(priority: .utility) {
             _ = try? await history.recordSave(path: path, data: data)
         }
+    }
+
+    /// Forgets the versions this recorder kept of notes that are being locked with a password: their plain text must
+    /// not stay in the history (docs/16), also in a vault without synchronization (which would seal the others
+    /// itself, `SyncEngine.sealOwnLock`). Throws when it cannot be done, so the locking is refused.
+    func forgetVersions(of paths: [String]) async throws {
+        let keys = Set(paths.map(NoteAccess.key))
+        try await forgetSaved { keys.contains(NoteAccess.key($0)) }
+    }
+
+    /// Forgets the versions of notes that were locked since (the plain file is gone, the locked one is there).
+    func forgetVersionsOfLockedNotes(in root: URL) async {
+        try? await forgetSaved { path in
+            guard !path.lowercased().hasSuffix(Vault.lockedSuffix) else { return false }
+            return FileManager.default.fileExists(atPath: root.appendingPathComponent(path + Vault.lockedSuffix).path)
+        }
+    }
+
+    private func forgetSaved(where matches: @Sendable (String) -> Bool) async throws {
+        var doomed: Set<String> = []
+        for path in try await history.paths() where matches(path) {
+            doomed.formUnion(try await history.versions(of: path).filter { $0.reason == .saved }.map(\.id))
+        }
+        guard !doomed.isEmpty else { return }
+        _ = try await history.forget(versionIDs: doomed)
     }
 }

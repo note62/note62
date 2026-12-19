@@ -68,8 +68,6 @@ public final class OpenNote {
     @ObservationIgnored private let vault: Vault
     /// Whether the text goes to the disk as it is (a locked note is encrypted, so it never gets a plain copy).
     @ObservationIgnored private let isPlain: Bool
-    /// Keeps a version of the text after a save (never set for a locked note).
-    @ObservationIgnored private let versions: SaveVersionRecorder?
     /// Writes of one note never overlap, and a write at closing waits for the ones that started before.
     @ObservationIgnored private let queue = SerialWriter()
     /// What the writes of this editor stored (by hash, a short while): the watcher reports a write more than once, and
@@ -111,7 +109,6 @@ public final class OpenNote {
         versions: SaveVersionRecorder? = nil
     ) {
         self.lockedCopy = lockedCopy
-        self.versions = access == nil ? versions : nil  // a locked note never leaves readable text in the history
         saves = OwnWrites(lifetime: echoLifetime)
         editorSaves = OwnWrites(lifetime: vault.ownWrites.lifetime)
         if let access {
@@ -122,7 +119,11 @@ public final class OpenNote {
             self.writer = { text, _ in try writer(text) }
             diskReader = { DiskRead(try vault.readNote(at: path)) }
         } else {
-            self.writer = { text, expected in try vault.writeNote(text, to: path, ifUnchangedFrom: expected) }
+            self.writer = { text, expected in  // only a plain note keeps versions, never a locked one
+                let written = try vault.writeNote(text, to: path, ifUnchangedFrom: expected)
+                versions?.record(path: path, text: written)
+                return written
+            }
             diskReader = { DiskRead(try vault.readNote(at: path)) }
             copyWriter = { text, copyPath in try vault.createFile(Data(text.utf8), at: copyPath) }
         }
@@ -220,7 +221,6 @@ public final class OpenNote {
             // Already expected (see `save`); only a writer that stores something else adds an entry.
             if written != normalizedText(request.text) { expectEcho(of: written) }
             writeFinished(normalizedText(request.text), stored: true)
-            versions?.record(path: path, text: written)
             editor.didSave(request)
             status = editor.isDirty ? .unsaved : .saved
         case .failure(let failure) where failure.isConflict:

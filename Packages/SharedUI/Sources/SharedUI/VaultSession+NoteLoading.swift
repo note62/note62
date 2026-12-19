@@ -42,6 +42,15 @@ extension VaultSession {
         return SaveVersionRecorder(directory: directory, deviceName: SyncServices.deviceName())
     }
 
+    /// The versions the editor keeps are plain text: they go when a note is locked (docs/16), also without synchronization.
+    func keepVersionsWhenSaving() {
+        guard let directory = versionHistoryDirectory else { return }
+        let recorder = SaveVersionRecorder(directory: directory, deviceName: SyncServices.deviceName())
+        _ = addProtectionStep { paths in try await recorder.forgetVersions(of: paths) }
+        let root = vault.rootURL
+        Task { await recorder.forgetVersionsOfLockedNotes(in: root) }
+    }
+
     /// Shows the text of a note that was read (or decrypted); `readStartedAt` is when the read began (no default).
     func present(_ text: String, at path: String, access: OpenNote.Access?, readStartedAt: Date) {
         note = .loaded(path: path, text: text)
