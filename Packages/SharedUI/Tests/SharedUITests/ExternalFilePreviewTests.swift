@@ -75,6 +75,35 @@ import Testing
         #expect(await waitForText("ExternalMarker", in: host))
     }
 
+    /// Issue #858: the isolation reloads the page, and the new file is sent to the old page meanwhile. When the old
+    /// page answers the render together with the line the reload asked for, both answers are handled before the
+    /// reload goes on: the render must not count for the new page, which would then stay empty.
+    @Test func aFileAnsweredByThePageThatIsReplacedIsShownByTheNewPage() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("n62-858-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let host = PreviewHost()
+        host.isolate(true, readingFrom: folder)
+        host.show(text: "First\n", path: "A.md")
+        #expect(await waitForText("First", in: host))
+        // Another file of another folder, until the line asked for by the reload and the render of the file are both
+        // on their way to the old page together (almost always at the first attempt).
+        var arranged = false
+        for attempt in 1...5 where !arranged {
+            host.isolate(true, readingFrom: folder.appendingPathComponent("sub\(attempt)"))
+            host.show(text: "Marker\(attempt)\n", path: "B\(attempt).md")
+            let deadline = Date().addingTimeInterval(2)
+            while host.controller.resultWaiters.count < 2, Date() < deadline { await Task.yield() }
+            if host.controller.resultWaiters.count == 2 {
+                arranged = true
+                // Both answers arrive while the main thread is busy, as on a loaded machine.
+                usleep(500_000)
+            }
+            #expect(await waitForText("Marker\(attempt)", in: host))
+        }
+        #expect(arranged)
+    }
+
     @Test func isolatedPreviewShowsANewTextAfterAnotherFile() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("n62-820-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

@@ -100,6 +100,8 @@ public final class PreviewController {
 
     /// What the page holds: the text (UTF-16) and the revision it was rendered at.
     private var page: (units: [UInt16], revision: Int)?
+    /// The note of the text the page holds (with `page`).
+    private var pageNote = ""
     private var environmentVersion = 1
     private var sentEnvironmentVersion = 0
     /// The day and the minute the page was last given (`yyyy-MM-dd HH:mm`).
@@ -186,6 +188,7 @@ public final class PreviewController {
 
     func load() {
         loadCount += 1
+        logLoad(loadCount)
         loadStarted = Date()
         isReady = false
         page = nil
@@ -326,13 +329,26 @@ public final class PreviewController {
         } else {
             payload["text"] = update.text
         }
+        let sentToLoad = loadCount
+        let isNewToPage = page == nil || pageNote != update.notePath
+        logDocumentSent(revision: update.revision, load: sentToLoad, isNewToPage: isNewToPage)
         let value = try await callJS("return await window.note62.update(payload)", arguments: ["payload": payload])
+        // The page that answered was replaced after its answer came and before this went on (the reload of an
+        // isolation asked for the line at the top in the same moment): what it rendered is gone with it. Counting it
+        // for the new page would keep that page empty, since a page that seems to hold the document is not given it
+        // again when it is ready (issue #858).
+        guard loadCount == sentToLoad else {
+            logAnswerOfAReplacedPage(revision: update.revision, load: sentToLoad)
+            throw URLError(.networkConnectionLost)
+        }
         let result = value as? [String: Any] ?? [:]
         page = (update.units, update.revision)
+        pageNote = update.notePath
         reportNoteChangeTiming(update.notePath)
         // a render of another note (the note changed while it was drawn) must not show the page: the newer one
         // follows; a newer render of the same note (the environment changed) only refines this one
         if update.notePath == documentNote, update.generation == discardGeneration { reveal() }
+        logDocumentRendered(revision: update.revision, load: sentToLoad, isNewToPage: isNewToPage)
         sentEnvironmentVersion = version
         // Only the render of the document that is shown now uses what was queued while it was on its way: a line
         // queued for the next note stays for the render of that note. It is newer than the line to restore.
@@ -509,7 +525,9 @@ public final class PreviewController {
         if lastText == nil { reveal() }
         applyTheme()
         // the page was reloaded: show the document again
-        if let text = lastText, page == nil, pendingText == nil { setDocument(text: text, notePath: documentNote) }
+        let sendsAgain = lastText != nil && page == nil && pendingText == nil
+        logReady(hasDocument: page != nil, sendsAgain: sendsAgain)
+        if sendsAgain, let text = lastText { setDocument(text: text, notePath: documentNote) }
     }
 
     private func receiveResult(id: Int, value: Any?, error: String?) {

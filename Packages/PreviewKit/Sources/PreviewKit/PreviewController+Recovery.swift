@@ -61,6 +61,7 @@ extension PreviewController {
     public func discardRenderedResources() {
         // Renders that are on their way began before the lock: they must not show the page again.
         discardGeneration += 1
+        logDiscard()
         hide()
         reloadPage()
     }

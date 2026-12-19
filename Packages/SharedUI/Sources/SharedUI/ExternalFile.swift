@@ -146,6 +146,18 @@ public final class ExternalFileCard: Identifiable {
     public var folderPath: String { url.deletingLastPathComponent().path(percentEncoded: false) }
 }
 
+/// The reads of files from outside the vault (``VaultSession/showExternalFile(_:)``).
+struct ExternalFileReads {
+    /// Counts the assignments of ``VaultSession/externalFile`` (each navigation makes one): a file still being read
+    /// is dropped.
+    var request = 0
+    /// How many files are being read: a copy that ends meanwhile does not navigate away from the file that is about
+    /// to be shown (issue #858).
+    var inProgress = 0
+    /// Awaited before a file is read; tests hold the read to end a copy meanwhile.
+    var gate: (@MainActor () async -> Void)?
+}
+
 extension VaultSession {
     /// The largest file shown in a card.
     nonisolated static let externalFileLimit = 5_000_000
@@ -153,10 +165,13 @@ extension VaultSession {
     /// Reads the file and shows it in a card (replaces the one shown). Returns the failure when it cannot be shown.
     @discardableResult
     public func showExternalFile(_ url: URL) async -> ExternalFileFailure? {
+        externalReads.inProgress += 1
+        defer { externalReads.inProgress -= 1 }
         let name = url.lastPathComponent
         let scope = SecurityScope(url: url)
-        let request = externalFileRequest
+        let request = externalReads.request
         let limit = Self.externalFileLimit
+        await externalReads.gate?()
         let result = await OffMain.job { () -> Result<(text: String, data: Data), ExternalFileFailure> in
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
             guard let size else { return .failure(.unreadable(name: name)) }
@@ -170,7 +185,7 @@ extension VaultSession {
             return failure
         case .success(let (text, data)):
             // The user went elsewhere (or another file was opened) while the file was read: nothing is shown.
-            guard request == externalFileRequest else { return nil }
+            guard request == externalReads.request else { return nil }
             // Like a view, the card takes the place of the note: the note of the tab is closed (its changes written),
             // so nothing that works on the open note (the preview, the palette, the inspector, the agent) can reach
             // it while the card is shown; closing the card opens it again. The task view would cover the card.

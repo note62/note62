@@ -2,6 +2,7 @@ import EditorKit
 import Foundation
 import LockKit
 import MarkdownKit
+import OSLog
 import PreviewKit
 import TasksKit
 import ThemeKit
@@ -125,6 +126,9 @@ public final class PreviewHost: PreviewControllerDelegate {
     /// notes, links, task and view blocks), so a reference never lands on an unrelated file of the vault.
     public private(set) var isIsolated = false
 
+    /// The same category as the page of the preview (`PreviewController`), to read the switch next to the loads.
+    static let lifecycleLog = Logger(subsystem: "com.note62.PreviewKit", category: "preview-lifecycle")
+
     /// The page forgets what it rendered (images of the other folder). A page that was never given a document has
     /// nothing to forget: loading it again would only race the first render of the first file (issue #820).
     private func discardRenderedPage() {
@@ -135,6 +139,13 @@ public final class PreviewHost: PreviewControllerDelegate {
     /// Switches the isolation for the next ``show(text:path:)``. `folder` is the folder of the file the preview shows:
     /// relative images of the text are read from it (read only, nothing above it, as the vault is served), nothing else.
     public func isolate(_ on: Bool, readingFrom folder: URL? = nil) {
+        if on != isIsolated || (on && controller.vaultRoot != folder) {
+            // The switch to (or from) the card of a file outside the vault, without the path (issue #858).
+            let hadDocument = controller.documentRevision > 0
+            Self.lifecycleLog.notice(
+                "isolation \(on ? "on" : "off", privacy: .public), page had a document: \(hadDocument, privacy: .public)"
+            )
+        }
         if on, isIsolated, controller.vaultRoot != folder {
             controller.vaultRoot = folder
             // The page keeps an image whose URL is the same: the new folder must be asked again.

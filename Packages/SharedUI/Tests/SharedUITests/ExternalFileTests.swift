@@ -269,14 +269,43 @@ import VaultKit
         await model.open(folder: folder.url)
         let session = try #require(model.session)
         await session.showExternalFile(outside.url.appendingPathComponent("First.md"))
+        let first = try #require(session.externalFile)
 
-        async let copy = session.copyExternalFileToInbox()
+        // The copy of the first card is under way when the newer file is opened (it could start only after it).
+        let copy = Task { await session.copyExternalFileToInbox() }
+        while !first.isCopying, session.externalFile === first { await Task.yield() }
         await session.showExternalFile(outside.url.appendingPathComponent("Second.md"))
-        let result = await copy
+        let result = await copy.value
         #expect(session.externalFile?.name == "Second.md")
         if case .success(let path) = result {
             #expect(FileManager.default.fileExists(atPath: folder.url.appendingPathComponent(path).path))
         }
+    }
+
+    /// Issue #858 (seen in CI): the newer file is still being read when the copy ends. The copy must not navigate away
+    /// from it (which dropped the newer file as if the user had gone elsewhere).
+    @Test func aCopyThatEndsWhileANewerFileIsReadLeavesTheNewerCard() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "# A\n")
+        let outside = try TempFolder()
+        try outside.write("First.md", "# First\n")
+        try outside.write("Second.md", "# Second\n")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        await session.showExternalFile(outside.url.appendingPathComponent("First.md"))
+
+        // The read of the newer file is held until the copy has ended.
+        let gate = ReadGate()
+        session.externalReads.gate = { await gate.wait() }
+        let opening = Task { await session.showExternalFile(outside.url.appendingPathComponent("Second.md")) }
+        while !gate.isWaiting { await Task.yield() }
+        let result = await session.copyExternalFileToInbox()
+        gate.open()
+        #expect(await opening.value == nil)
+        #expect(session.externalFile?.name == "Second.md")
+        let path = try result.get()
+        #expect(FileManager.default.fileExists(atPath: folder.url.appendingPathComponent(path).path))
     }
 
     @Test func aCSVIsCopiedByteForByte() async throws {
@@ -483,5 +512,19 @@ import VaultKit
         let failure = await opener.openFile(outside.url.appendingPathComponent("Loose.md"))
         #expect(failure == .noVault)
         #expect(model.fileFailure == .noVault)
+    }
+}
+
+/// Holds a read until the test opens it.
+@MainActor
+private final class ReadGate {
+    private var waiter: CheckedContinuation<Void, Never>?
+    var isWaiting: Bool { waiter != nil }
+
+    func wait() async { await withCheckedContinuation { waiter = $0 } }
+
+    func open() {
+        waiter?.resume()
+        waiter = nil
     }
 }
