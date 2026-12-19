@@ -365,7 +365,7 @@ enum IndexWriter {
     // MARK: Attachments and issues
 
     static func upsertAttachment(
-        path: String, size: Int, mtime: Double, db: Database, state: inout WriteState
+        path: String, size: Int, mtime: Double, text: String? = nil, db: Database, state: inout WriteState
     ) throws {
         let name = VaultPath.name(of: path)
         let key = Keys.fileName(of: path)
@@ -377,6 +377,12 @@ enum IndexWriter {
             VALUES (?,?,?,?,?,?,?,NULL,?)
             """,
             [path, Keys.path(path), VaultPath.folded(path), name, key, size, mtime, Keys.attachmentKind(path)])
+        // The text of a data file (JSON, YAML, XML, HTML) is read together with the file: no note has to use it.
+        if let text {
+            try storeAttachmentText(
+                pathKey: Keys.path(path), version: (mtime, size), found: ExtractedText(source: "text", text: text),
+                db: db)
+        }
         state.affectedKeys.insert(key)
         state.report.attachmentsChanged += 1
     }

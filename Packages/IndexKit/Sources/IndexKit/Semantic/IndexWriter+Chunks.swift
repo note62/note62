@@ -44,7 +44,8 @@ extension IndexWriter {
             db,
             sql: """
                 SELECT t.id FROM attachment_text t LEFT JOIN attachments a ON a.path_key = t.path_key
-                WHERE a.path IS NULL OR NOT EXISTS (SELECT 1 FROM links l WHERE l.target_attachment = a.path)
+                WHERE a.path IS NULL
+                   OR (a.kind != 'data' AND NOT EXISTS (SELECT 1 FROM links l WHERE l.target_attachment = a.path))
                 """)
         for id in unused {
             try db.run("DELETE FROM attachment_fts WHERE rowid = ?", [id])
