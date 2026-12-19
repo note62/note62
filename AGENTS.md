@@ -49,7 +49,7 @@ Před PR musí projít build dotčených targetů, testy dotčených balíčků 
 - Dělej jen to, co je v issue. Nápady navíc zapiš do popisu PR (sekce „Mimo rozsah“).
 - Dotýkej se jen souborů uvedených v issue.
 - Testy jsou součástí každé změny jádra. Žádné `TODO` bez odkazu na issue.
-- Testy si dočasné `UserDefaults` berou jen z `TestDefaults` (SharedUI testy) a po sobě volají `cleanup()` v `defer`; vlastní `UserDefaults(suiteName:)` v testech hlídá `scripts/check-test-defaults.sh`.
+- Testy si dočasné `UserDefaults` berou jen z `TestDefaults` (SharedUI testy); jsou v paměti, takže po nich není co uklízet (`cleanup()` hodnoty jen zapomene). Vlastní `UserDefaults(suiteName:)` v testech hlídá `scripts/check-test-defaults.sh`.
 - Když změna mění chování popsané v `docs/`, uprav dokument ve stejném PR.
 - Nepřidávej závislosti mimo ty v návrhu (`docs/11-distribuce.md`) bez zmínky v PR. Neměň pravidla repa.
 - Nevíš-li (nejasné zadání, rozpor s návrhem), skonči a popiš otázku místo hádání.

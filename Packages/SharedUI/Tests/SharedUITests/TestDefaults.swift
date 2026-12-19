@@ -15,8 +15,8 @@ final class TestDefaults: @unchecked Sendable {
         defaults = MemoryDefaults(name: prefix)
     }
 
-    /// Forgets the values. Tests call it in a `defer`, as they did with `removePersistentDomain`; there is no file
-    /// to delete.
+    /// Forgets the values. Not needed for tidiness: the values are in memory and go away with the object, there is
+    /// no file to delete. Tests that reuse one object for several checks may call it to start over.
     func cleanup() {
         (defaults as? MemoryDefaults)?.clear()
     }
