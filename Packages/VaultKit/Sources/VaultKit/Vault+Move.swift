@@ -21,7 +21,11 @@ extension Vault {
             let actualDestination = actualSpelling(of: destination)
             followFolderRoles(from: actualSource, to: actualDestination, locked: locked)
             // The home page follows every move, also one of an agent through the server (no window sees it).
-            if locked { try? applyHomePageChange { $0.following([(from: actualSource, to: actualDestination)]) } }
+            if locked {
+                let moves = [(from: actualSource, to: actualDestination)]
+                try? applyHomePageChange { $0.following(moves) }
+                try? applyQuickNoteChange { QuickNote.following($0, moves) }
+            }
         }
     }
 
@@ -142,13 +146,13 @@ extension Vault {
                     noteTrashed($0, at: moment, identity: $1, origin: actualPath, locked: held)
                 }
             }
-            let wantedBytes = Array(NoteText.normalized(expected).utf8)
+            let wantedBytes = Array(NoteText.normalized(expected, at: path).utf8)
             let trashed = rootURL.path + "/" + target
             let matches =
                 FileKind.of(path: trashed) == .file
                 && (try? Data(contentsOf: URL(fileURLWithPath: trashed))).map { data in
                     data == Data(wantedBytes)
-                        || NoteText.decode(data).map { Array(NoteText.normalized($0).utf8) } == wantedBytes
+                        || NoteText.decode(data).map { Array(NoteText.normalized($0, at: path).utf8) } == wantedBytes
                 } == true
             guard matches else {
                 try? performRestoreFromTrash(target, to: path)

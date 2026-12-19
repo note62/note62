@@ -47,4 +47,9 @@ extension EditorSession {
         buffer.applyAppEdit(edit)
         return true
     }
+
+    /// The same for a change the app makes on its own (Format JSON, #832): it also lands while the editor is only
+    /// covered by the preview (the buffer takes it as an app edit), never in a note that is read-only for real.
+    @discardableResult
+    public func applyAppTextChange(to updated: String) -> Bool { replaceText(with: updated, byApp: true) }
 }

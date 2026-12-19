@@ -4,7 +4,7 @@ import IndexKit
 import Observation
 import VaultKit
 
-/// What the desk under the icon in the menu bar shows (docs/09, "Ikona v menubaru"): the editor of `Capture.md`, or
+/// What the desk under the icon in the menu bar shows (docs/09, "Ikona v menubaru"): the editor of the quick note, or
 /// the field of a task. The rules are in ``CaptureDesk``; this holds the state and no view, so it is tested without
 /// windows.
 @MainActor @Observable
@@ -151,7 +151,7 @@ public final class CaptureDeskModel {
         return lost
     }
 
-    /// Shows a change of `Capture.md` from outside (synchronization, the main window, another app) in the open
+    /// Shows a change of the quick note from outside (synchronization, the main window, another app) in the open
     /// editor: the text is read again and handed to the editor like a change of the file in a window (a note without
     /// unsaved changes shows the new text, otherwise it is merged or the user is asked).
     private func watchDisk(of note: OpenNote, in session: VaultSession) {

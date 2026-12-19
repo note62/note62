@@ -19,15 +19,15 @@ enum AgentInstructionsAction {
     }
 
     /// The command of the palette: the wizard, then `AGENTS.md` opens in the window.
-    static func paletteCommand(_ session: VaultSession) -> PaletteCommand {
+    static func paletteCommand(_ session: VaultSession, appearance: AppearanceModel) -> PaletteCommand {
         PaletteCommand(id: "createAgentInstructions", title: String(localized: "Set Up Agent Instructions…")) {
-            runWizard(vault: session.vault, session: session)
+            Task { await runWizard(vault: session.vault, session: session, appearance: appearance) }
         }
     }
 
     /// The optional last step of creating a new vault (#824): offers the wizard; "Skip" leaves the vault as it is (the
     /// agent panel then shows a closable strip with the same offer).
-    static func offerForNewVault(_ session: VaultSession) {
+    static func offerForNewVault(_ session: VaultSession, appearance: AppearanceModel) async {
         guard !hasInstructions(session.vault) else { return }
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
@@ -42,30 +42,43 @@ enum AgentInstructionsAction {
         alert.addButton(withTitle: String(localized: "Set Up Assistant"))
         alert.addButton(withTitle: String(localized: "Skip"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        runWizard(vault: session.vault, session: session)
+        await runWizard(vault: session.vault, session: session, appearance: appearance)
     }
 
     /// "Edit Agent Instructions" (Settings › Agent, #752): opens `AGENTS.md` of the vault in the editor, or starts the
-    /// wizard when the vault has none.
-    static func edit(vault: Vault, session: VaultSession?) {
+    /// wizard when the vault has none. The file opens in the editing mode, not in the preview, and the Settings window
+    /// that the button lives in (`settingsWindow`) closes, so that the note is in front (#848). The result is true when
+    /// the existing file was opened.
+    @discardableResult
+    static func edit(
+        vault: Vault, session: VaultSession?, appearance: AppearanceModel, settingsWindow: NSWindow? = nil
+    ) async -> Bool {
+        var opened = false
         switch AgentInstructionsFile.editAction(in: vault) {
         case .open(let path):
-            session?.open(path)
+            // The mode is kept by the window; the request covers a note that is not open yet, the stored mode one that
+            // already is.
+            UserDefaults.standard.set(ViewMode.editor.rawValue, forKey: ViewMode.storageKey)
+            session?.openForEditing(path)
+            opened = session != nil
+            if opened { settingsWindow?.close() }
         case .create:
-            runWizard(vault: vault, session: session)
+            await runWizard(vault: vault, session: session, appearance: appearance)
         }
         NSApp.activate(ignoringOtherApps: true)
+        return opened
     }
 
     /// The wizard: asks, writes the block of `AGENTS.md` and shows the file. A file without the block of the wizard
     /// gets it at its end only after a confirmation.
-    static func runWizard(vault: Vault, session: VaultSession?) {
+    static func runWizard(vault: Vault, session: VaultSession?, appearance: AppearanceModel) async {
         NSApp.activate(ignoringOtherApps: true)
         let current = AgentWizard.currentAnswers(in: vault)
         let folders = session?.allFolders.filter { !$0.hasPrefix(".") } ?? []
         guard
-            let answers = AgentWizardPanel.ask(
-                initial: current.answers ?? AgentWizardAnswers(), folders: folders, updatesExisting: current.hasFile)
+            let answers = await AgentWizardPanel.ask(
+                vault: vault, initial: current.answers ?? AgentWizardAnswers(), folders: folders,
+                updatesExisting: current.hasFile, appearance: appearance)
         else { return }
         let language = AgentWizardLanguage(code: Bundle.main.preferredLocalizations.first)
         let layout = AgentInstructionsFile.Folders(vault: vault)
@@ -134,36 +147,78 @@ enum AgentInstructionsAction {
     }
 }
 
-/// The window of the wizard, run modally; the result is the answers or `nil` when the person cancels or closes it.
+/// The window of the wizard (#848). It is an ordinary window that is not run modally: `ask` returns when the person
+/// finishes, with the answers or `nil` when they cancel or close it. A nested modal loop started from the action of a
+/// SwiftUI button left the controls of the new window dead (only the AppKit text field worked), so nothing here runs
+/// one; the callers wait for the result with `await`.
 @MainActor
 final class AgentWizardPanel: NSObject, NSWindowDelegate {
-    private var result: AgentWizardAnswers?
-    private var finished = false
+    /// The windows that are open, by the root of the vault they were opened for. A second request for the same vault
+    /// brings its window to the front; a request for another vault opens a window of its own, so the answers always
+    /// go to the vault the wizard was invoked for (#853).
+    private static var open: [String: AgentWizardPanel] = [:]
 
-    static func ask(initial: AgentWizardAnswers, folders: [String], updatesExisting: Bool) -> AgentWizardAnswers? {
-        let owner = AgentWizardPanel()
-        let panel = NSPanel(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        panel.title = String(localized: "Agent Instructions")
-        panel.delegate = owner
-        let view = AgentWizardView(answers: initial, folders: folders, updatesExisting: updatesExisting) { answers in
-            owner.result = answers
-            owner.stop()
+    /// The key of the window in `open`; set while the window is registered.
+    private var vaultKey: String?
+
+    private let panel = NSPanel(
+        contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    private var continuation: CheckedContinuation<AgentWizardAnswers?, Never>?
+
+    static func ask(
+        vault: Vault, initial: AgentWizardAnswers, folders: [String], updatesExisting: Bool,
+        appearance: AppearanceModel
+    ) async -> AgentWizardAnswers? {
+        let key = vault.rootURL.standardizedFileURL.path
+        if let existing = open[key] {
+            existing.panel.makeKeyAndOrderFront(nil)
+            return nil
         }
-        .environment(\.chrome, ChromePalette.fallback)
-        panel.contentViewController = NSHostingController(rootView: view)
-        panel.center()
-        NSApp.runModal(for: panel)
-        panel.delegate = nil
-        panel.close()
-        return owner.result
+        let owner = AgentWizardPanel()
+        owner.vaultKey = key
+        open[key] = owner
+        return await withCheckedContinuation { continuation in
+            owner.continuation = continuation
+            owner.show(
+                vaultName: vault.rootURL.lastPathComponent, initial: initial, folders: folders,
+                updatesExisting: updatesExisting, appearance: appearance)
+        }
     }
 
-    private func stop() {
-        guard !finished else { return }
-        finished = true
-        NSApp.stopModal()
+    private func show(
+        vaultName: String, initial: AgentWizardAnswers, folders: [String], updatesExisting: Bool,
+        appearance: AppearanceModel
+    ) {
+        // The vault in the title tells the windows of several vaults apart.
+        panel.title = String(localized: "Agent Instructions") + " – " + vaultName
+        panel.delegate = self
+        panel.isReleasedWhenClosed = false
+        // The window follows the look chosen in the app, not only the one of the system; the content takes its
+        // colors from the theme (`AgentWizardHost`).
+        switch appearance.preferredColorScheme {
+        case .dark?: panel.appearance = NSAppearance(named: .darkAqua)
+        case .light?: panel.appearance = NSAppearance(named: .aqua)
+        default: panel.appearance = nil
+        }
+        let view = AgentWizardHost(
+            appearance: appearance, answers: initial, folders: folders, updatesExisting: updatesExisting
+        ) { [weak self] answers in
+            self?.finish(answers)
+        }
+        panel.contentViewController = NSHostingController(rootView: view)
+        panel.center()
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    private func finish(_ answers: AgentWizardAnswers?) {
+        guard let continuation else { return }
+        self.continuation = nil
+        if let vaultKey, Self.open[vaultKey] === self { Self.open[vaultKey] = nil }
+        panel.delegate = nil
+        panel.close()
+        continuation.resume(returning: answers)
     }
 
     /// The close button of the title bar cancels, like "Cancel".
-    func windowWillClose(_ notification: Notification) { stop() }
+    func windowWillClose(_ notification: Notification) { finish(nil) }
 }

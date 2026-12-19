@@ -189,9 +189,9 @@ public struct NoteWorkspace: View {
             host.onScrollLine = nil
             return
         }
-        host.onScrollLine = { line in editor.scroll(toTopLine: line) }
+        host.onScrollLine = { [note] line in editor.scroll(toTopLine: note.sourceScrollLine(ofPreviewLine: line)) }
         // The preview starts where the editor is: it is scrolled with its next render, before it is shown.
-        host.controller.scrollWithNextRender(toLine: editor.topLine())
+        host.controller.scrollWithNextRender(toLine: note.previewScrollLine(ofSourceLine: editor.topLine()))
     }
 
     /// The editor reports its scroll (it works out the top line each time, so only when it is needed): side by side
@@ -203,8 +203,8 @@ public struct NoteWorkspace: View {
             return
         }
         let controller = sync ? host.controller : nil
-        note.editor.onScroll = { [weak host] line in
-            controller?.scroll(toLine: line)
+        note.editor.onScroll = { [weak host, note] line in
+            controller?.scroll(toLine: note.previewScrollLine(ofSourceLine: line))
             host?.onEditorScroll?(line)
         }
     }

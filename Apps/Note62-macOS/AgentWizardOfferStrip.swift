@@ -8,6 +8,7 @@ import ThemeKit
 struct AgentWizardOfferStrip: View {
     let session: VaultSession
     @Environment(\.chrome) private var chrome
+    @Environment(AppearanceModel.self) private var appearance
     /// Set when the cross is pressed, so the line disappears at once; the choice itself is stored per vault.
     @State private var closed = false
 
@@ -19,7 +20,10 @@ struct AgentWizardOfferStrip: View {
                         .accessibilityHidden(true)
                     Text("Tell the agent how to behave in this vault").chromeFont(11).foregroundStyle(chrome.muted)
                     Button("Set Up…") {
-                        AgentInstructionsAction.runWizard(vault: session.vault, session: session)
+                        Task {
+                            await AgentInstructionsAction.runWizard(
+                                vault: session.vault, session: session, appearance: appearance)
+                        }
                     }
                     .buttonStyle(.plain).chromeFont(11, .medium).foregroundStyle(chrome.accent)
                     Spacer(minLength: 0)
