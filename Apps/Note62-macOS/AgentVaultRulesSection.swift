@@ -1,4 +1,7 @@
+import AppKit
+import SharedUI
 import SwiftUI
+import ThemeKit
 import VaultKit
 
 /// "Vault Rules" in Settings › Agent: creates `AGENTS.md` with the conventions of Note62 (docs/08, "Pravidla vaultu
@@ -6,6 +9,8 @@ import VaultKit
 struct AgentVaultRulesSection: View {
     let vault: Vault
     @Environment(ActiveSync.self) private var activeSync
+    @Environment(AppearanceModel.self) private var appearance
+    @Environment(\.chrome) private var chrome
     @State private var exists = false
 
     var body: some View {
@@ -13,14 +18,24 @@ struct AgentVaultRulesSection: View {
             LabeledContent("Agent instructions") {
                 HStack {
                     Button("Set Up Agent Instructions…") {
-                        AgentInstructionsAction.runWizard(vault: vault, session: activeSync.session)
-                        exists = AgentInstructionsAction.hasInstructions(vault)
+                        Task {
+                            await AgentInstructionsAction.runWizard(
+                                vault: vault, session: activeSync.session, appearance: appearance)
+                            exists = AgentInstructionsAction.hasInstructions(vault)
+                        }
                     }
                     Button("Edit Agent Instructions") {
-                        AgentInstructionsAction.edit(vault: vault, session: activeSync.session)
-                        exists = AgentInstructionsAction.hasInstructions(vault)
+                        // The window of the button: it closes when the file opens in the editor.
+                        let settingsWindow = NSApp.keyWindow
+                        Task {
+                            await AgentInstructionsAction.edit(
+                                vault: vault, session: activeSync.session, appearance: appearance,
+                                settingsWindow: settingsWindow)
+                            exists = AgentInstructionsAction.hasInstructions(vault)
+                        }
                     }
                 }
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             }
         } header: {
             Text("Vault Rules")

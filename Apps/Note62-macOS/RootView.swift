@@ -17,7 +17,7 @@ struct RootView: View {
     /// The tab the panel was left on; a vault with an agent set up opens it on the agent (`MainWindowView.makeAgent`).
     @AppStorage("inspectorTab") private var inspectorTab = InspectorTab.outline
     @State private var overlay: WindowOverlay?
-    @AppStorage("viewMode") private var viewMode = ViewMode.editor
+    @AppStorage(ViewMode.storageKey) private var viewMode = ViewMode.editor
     @AppStorage(SearchSettings.enrichmentKey) private var searchByMeaning = true
     @Environment(AppearanceModel.self) private var appearance
     @Environment(ActiveSync.self) private var activeSync

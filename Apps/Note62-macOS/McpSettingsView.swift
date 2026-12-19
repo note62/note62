@@ -2,6 +2,7 @@ import AppKit
 import MCPKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 /// The switch, the address, the configuration for the clients and the token of the MCP server. The logic is in
 /// `McpServerModel` and MCPKit; this only shows it.
@@ -123,6 +124,7 @@ struct McpSettingsSection: View {
                 Spacer()
                 Button("New Token…", role: .destructive) { confirmsNewToken = true }
             }
+            .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
         } header: {
             Text("Client Configuration")
         } footer: {

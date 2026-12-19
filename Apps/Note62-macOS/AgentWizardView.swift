@@ -97,3 +97,25 @@ struct AgentWizardView: View {
             })
     }
 }
+
+/// The wizard in the colors of the app theme (light or dark), #848: the window lives outside the SwiftUI scenes, so it
+/// gets the model of the look from the caller and builds the palette itself, like the main window.
+struct AgentWizardHost: View {
+    let appearance: AppearanceModel
+    let answers: AgentWizardAnswers
+    let folders: [String]
+    let updatesExisting: Bool
+    let finish: (AgentWizardAnswers?) -> Void
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let active = appearance.active(colorScheme, contrast)
+        let chrome = ChromePalette(active)
+        AgentWizardView(answers: answers, folders: folders, updatesExisting: updatesExisting, finish: finish)
+            .environment(\.chrome, chrome)
+            .background(chrome.background)
+            .preferredColorScheme(appearance.preferredColorScheme)
+            .tint(active.tint)
+    }
+}
