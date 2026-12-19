@@ -154,7 +154,10 @@ struct SettingsView: View {
         case .search: SearchSettingsForm()
         case .security: SecuritySettingsView()
         case .sync: SyncSettingsView()
-        case .agent: AgentSettingsView()
+        case .agents: AgentSettingsView()
+        case .agentRules: AgentRulesSettingsView()
+        case .mcp: AgentMcpSettingsView()
+        case .agentHistory: AgentHistorySettingsView()
         case .diagnostics: DiagnosticsSettingsView()
         }
     }
@@ -185,7 +188,10 @@ extension SettingsSection {
         case .search: "Search"
         case .security: "Security"
         case .sync: "Synchronization"
-        case .agent: "Agent"
+        case .agents: "Agents"
+        case .agentRules: "Rules"
+        case .mcp: "MCP"
+        case .agentHistory: "History and Privacy"
         case .diagnostics: "Diagnostics"
         }
     }
@@ -202,7 +208,10 @@ extension SettingsSection {
         case .search: .search
         case .security: .lock
         case .sync: .sync
-        case .agent: .agent
+        case .agents: .agent
+        case .agentRules: .agentInstructions
+        case .mcp: .network
+        case .agentHistory: .history
         case .diagnostics: .tools
         }
     }
