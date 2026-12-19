@@ -301,10 +301,12 @@ struct SnippetBuilder {
     /// Walks over the words of a text: runs of letters, digits and the marks that belong to them.
     struct Scanner {
         let scalars: String.UnicodeScalarView
+        private let bytes: String.UTF8View
         var position: String.Index
 
         init(_ text: String) {
             scalars = text.unicodeScalars
+            bytes = text.utf8
             position = scalars.startIndex
         }
 
@@ -325,15 +327,37 @@ struct SnippetBuilder {
             }
         }
 
-        /// The next word as a range of the text.
+        /// Whether the byte is an ASCII letter or digit (a table is faster than a `switch` in a debug build).
+        private static let asciiToken: [Bool] = (0..<128).map {
+            ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x41 && $0 <= 0x5A) || ($0 >= 0x61 && $0 <= 0x7A)
+        }
+
+        /// The next word as a range of the text. The ASCII part, most of any text, is walked over the UTF-8 bytes
+        /// (decoding a scalar for each is about ten times slower, and a long file is read whole when the match is
+        /// at its end); other scalars are decoded one by one.
         mutating func next() -> Range<String.Index>? {
-            while position < scalars.endIndex, !Self.isTokenScalar(scalars[position]) {
-                position = scalars.index(after: position)
+            let end = scalars.endIndex
+            while position < end {
+                let byte = bytes[position]
+                if byte < 0x80 {
+                    if Self.asciiToken[Int(byte)] { break }
+                    position = bytes.index(after: position)
+                } else {
+                    if Self.isTokenScalar(scalars[position]) { break }
+                    position = scalars.index(after: position)
+                }
             }
-            guard position < scalars.endIndex else { return nil }
+            guard position < end else { return nil }
             let start = position
-            while position < scalars.endIndex, Self.isTokenScalar(scalars[position]) {
-                position = scalars.index(after: position)
+            while position < end {
+                let byte = bytes[position]
+                if byte < 0x80 {
+                    if !Self.asciiToken[Int(byte)] { break }
+                    position = bytes.index(after: position)
+                } else {
+                    if !Self.isTokenScalar(scalars[position]) { break }
+                    position = scalars.index(after: position)
+                }
             }
             return start..<position
         }
