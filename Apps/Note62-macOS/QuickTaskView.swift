@@ -81,9 +81,9 @@ struct QuickTaskView: View {
                         text = TagCompletion.completing(text, with: name)
                         focused = true
                     } label: {
-                        chip(.tag, name, active: false)
+                        chip(.tag, name)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(chipStyle(active: false))
                 }
             }
         }
@@ -102,17 +102,16 @@ struct QuickTaskView: View {
 
     // MARK: Chips
 
-    private func chip(_ icon: AppIcon, _ title: String, active: Bool) -> some View {
+    /// The content of a chip: the icon and the text; the look (outline, accent when on) is `AppButtonStyle`.
+    private func chip(_ icon: AppIcon, _ title: String) -> some View {
         HStack(spacing: 4) {
             AppIconView(icon, size: 12)
             Text(verbatim: title).lineLimit(1)
         }
-        .chromeFont(11.5)
-        .foregroundStyle(active ? chrome.accentText : chrome.muted)
-        .padding(.horizontal, 8).frame(height: 24)
-        .background(chrome.control, in: RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? chrome.accent : chrome.border, lineWidth: 1))
-        .contentShape(Rectangle())
+    }
+
+    private func chipStyle(active: Bool) -> AppButtonStyle {
+        AppButtonStyle(active ? .selected : .secondary, palette: chrome)
     }
 
     private func dueChip(_ draft: QuickTaskDraft) -> some View {
@@ -124,10 +123,9 @@ struct QuickTaskView: View {
         } label: {
             chip(
                 .calendar,
-                shown.map { QuickTaskFormat.dueLabel($0, locale: locale) } ?? String(localized: "Due Date"),
-                active: shown != nil)
+                shown.map { QuickTaskFormat.dueLabel($0, locale: locale) } ?? String(localized: "Due Date"))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(chipStyle(active: shown != nil))
         .help(understood == nil ? Text(verbatim: "") : Text("Understood from the text"))
         .popover(isPresented: $showsDue, arrowEdge: .bottom) {
             DuePopover(due: shown) { due in
@@ -153,9 +151,9 @@ struct QuickTaskView: View {
                         get: { self.draft.priority == priority }, set: { _ in change { $0.setPriority(priority) } }))
             }
         } label: {
-            chip(.priority, draft.priority?.token ?? String(localized: "Priority"), active: draft.priority != nil)
+            chip(.priority, draft.priority?.token ?? String(localized: "Priority"))
         }
-        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
+        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(chipStyle(active: draft.priority != nil)).fixedSize()
     }
 
     private func recurrenceChip(_ draft: QuickTaskDraft) -> some View {
@@ -174,11 +172,9 @@ struct QuickTaskView: View {
                 Toggle(RecurrenceLabel.text(for: current), isOn: .constant(true))
             }
         } label: {
-            chip(
-                .recurrence, draft.recurrence.map { RecurrenceLabel.text(for: $0) } ?? String(localized: "Repeat"),
-                active: draft.recurrence != nil)
+            chip(.recurrence, draft.recurrence.map { RecurrenceLabel.text(for: $0) } ?? String(localized: "Repeat"))
         }
-        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
+        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(chipStyle(active: draft.recurrence != nil)).fixedSize()
     }
 
     private func tagsChip(_ draft: QuickTaskDraft) -> some View {
@@ -187,10 +183,9 @@ struct QuickTaskView: View {
         } label: {
             chip(
                 .tag,
-                draft.tags.isEmpty ? String(localized: "Tags") : draft.tags.map { "#" + $0 }.joined(separator: " "),
-                active: !draft.tags.isEmpty)
+                draft.tags.isEmpty ? String(localized: "Tags") : draft.tags.map { "#" + $0 }.joined(separator: " "))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(chipStyle(active: !draft.tags.isEmpty))
         .popover(isPresented: $showsTags, arrowEdge: .bottom) {
             QuickTaskTagsPopover(tags: draft.tags) { name, adds in
                 change { adds ? $0.addTag(name) : $0.removeTag(name) }
@@ -208,9 +203,9 @@ struct QuickTaskView: View {
                 )
             }
         } label: {
-            chip(Self.icon(target), Self.title(target), active: false)
+            chip(Self.icon(target), Self.title(target))
         }
-        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
+        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(chipStyle(active: false)).fixedSize()
         .help("Where the task goes")
     }
 
@@ -292,13 +287,7 @@ private struct QuickTaskTagsPopover: View {
                 HStack {
                     Text(verbatim: "#" + tag).chromeFont(12).foregroundStyle(chrome.text)
                     Spacer()
-                    Button {
-                        change(tag, false)
-                    } label: {
-                        AppIconView(.close, size: 12).foregroundStyle(chrome.muted)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text("Remove Tag"))
+                    AppIconButton(.close, label: "Remove Tag", size: .small) { change(tag, false) }
                 }
             }
             TextField("Add tag", text: $name)

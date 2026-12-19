@@ -38,15 +38,10 @@ struct CaptureDeskView: View {
 
     private var topBar: some View {
         HStack {
-            Button(action: close) {
-                AppIconView(.closeCircle, size: 16).foregroundStyle(chrome.muted)
-            }
-            .buttonStyle(.plain)
-            .help("Close")
-            .accessibilityLabel(Text("Close"))
+            AppIconButton(.closeCircle, label: "Close", action: close)
             Spacer()
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 8)
         .frame(height: 36)
         .background(chrome.chrome)
     }
@@ -117,23 +112,21 @@ private struct StatusLine: View {
             }
             Spacer()
             if CaptureDesk.canShare(note.text) {
+                // `ShareLink` is no `Button`, so it gets the frame of `AppIconButton` by hand.
                 ShareLink(item: note.text) {
-                    AppIconView(.share, size: 15)
+                    AppIconView(.share, size: 15.5)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("Share")
                 .accessibilityLabel(Text("Share"))
             }
-            Button(action: openInApp) {
-                AppIconView(.openWindow, size: 15)
-            }
-            .buttonStyle(.plain)
-            .help("Open in Note62")
-            .accessibilityLabel(Text("Open in Note62"))
+            AppIconButton(.openWindow, label: "Open in Note62", action: openInApp)
         }
         .chromeFont(12)
         .foregroundStyle(chrome.muted)
-        .padding(.horizontal, 14)
+        .padding(.leading, 14).padding(.trailing, 8)
         .frame(height: 32)
         .background(chrome.chrome)
     }
