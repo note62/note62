@@ -123,7 +123,7 @@ extension AgentPanelModel {
         }
     }
 
-    private func isUsable(_ backend: AgentBackend, provider: ProviderChoice) -> Bool {
+    func isUsable(_ backend: AgentBackend, provider: ProviderChoice) -> Bool {
         switch backend {
         case .api: providerChoices.contains(provider)
         case .acp, .remote: choices.contains(backend)

@@ -149,6 +149,10 @@ enum AgentDemo {
     /// Sends the message of `-N62AgentAsk` (the panel has to be ready first: the index of the vault is built).
     static func ask(_ panel: AgentPanelModel, vault: Vault) async {
         guard let text = UserDefaults.standard.string(forKey: "N62AgentAsk") else { return }
+        // The demo asks at once: the agent the panel shows is started first (#902).
+        if !panel.isAgentRunning, case .start(let choice) = panel.startOffer(isFound: { _ in true }) {
+            panel.startConversation(with: choice)
+        }
         for _ in 0..<200 where panel.availability != .ready { try? await Task.sleep(for: .milliseconds(100)) }
         panel.draft = text
         panel.send()

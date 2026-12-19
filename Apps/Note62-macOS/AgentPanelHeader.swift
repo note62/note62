@@ -179,7 +179,8 @@ struct AgentNewConversationButton: View {
                 AppIconButton(.add, label: "New Conversation", action: openSettings)
             case .startWith(let choice):
                 AppIconButton(.add, label: "New Conversation") { model.startConversation(with: choice) }
-                    .disabled(model.entries.isEmpty && !model.isRunning && model.isCurrent(choice))
+                    .disabled(
+                        model.isAgentRunning && model.entries.isEmpty && !model.isRunning && model.isCurrent(choice))
             case .choose(let choices):
                 Menu {
                     ForEach(choices, id: \.self) { choice in

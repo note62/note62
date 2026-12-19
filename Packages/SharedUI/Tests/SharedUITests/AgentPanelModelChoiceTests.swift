@@ -14,6 +14,9 @@ extension AgentPanelChoicesTests {
         // The panel starts with the ACP agent of the settings.
         #expect(!setup.panel.offersModelChoice)
         setup.panel.selectBackend(.api)
+        // Only for a session that runs (#902): here, a conversation on screen.
+        #expect(!setup.panel.offersModelChoice)
+        setup.panel.append(.user(text: "Hello", note: nil, selectionCharacters: nil))
         #expect(setup.panel.offersModelChoice)
         setup.panel.selectBackend(.acp("fake"))
         #expect(!setup.panel.offersModelChoice)

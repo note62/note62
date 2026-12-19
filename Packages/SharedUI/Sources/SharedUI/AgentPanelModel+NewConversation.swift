@@ -48,8 +48,14 @@ extension AgentPanelModel {
 
     /// Ends the conversation and starts a new one with `choice`. A conversation never goes on with another agent or
     /// provider: the one that was open stays in the history, and the new one starts empty.
+    /// It is also what the start button of the empty panel does: the agent runs from here (#902).
     public func startConversation(with choice: AgentStartChoice) {
         resetConversation(notice: nil)
+        select(choice)
+        agentStarted = true
+    }
+
+    private func select(_ choice: AgentStartChoice) {
         switch choice {
         case .provider(let provider): selectProvider(provider)
         case .acp(let id): selectBackend(.acp(id))
@@ -69,11 +75,8 @@ extension AgentPanelModel {
             startConversation(with: choice)
             return
         }
-        switch choice {
-        case .provider(let provider): selectProvider(provider)
-        case .acp(let id): selectBackend(.acp(id))
-        case .remote(let id): selectBackend(.remote(id))
-        }
+        select(choice)
+        agentStarted = true
     }
 
     /// Whether the conversation runs with this agent (a new conversation with it would change nothing).
