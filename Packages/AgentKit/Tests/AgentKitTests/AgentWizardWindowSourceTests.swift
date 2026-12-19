@@ -43,6 +43,20 @@ struct AgentWizardWindowSourceTests {
         }
     }
 
+    /// #853: the window is remembered per vault, so a request for another vault never brings the window of the first
+    /// one forward (its answers would be written to the wrong vault).
+    @Test func theWindowIsRememberedPerVault() throws {
+        let panel = try Self.panelSource()
+        #expect(!panel.contains("static var current"))
+        #expect(panel.contains("private static var open: [String: AgentWizardPanel]"))
+        #expect(panel.contains("static func ask(\n        vault: Vault,"))
+        #expect(panel.contains("let key = vault.rootURL.standardizedFileURL.path"))
+        #expect(panel.contains("if let existing = open[key]"))
+        #expect(panel.contains("Self.open[vaultKey] === self"))
+        let action = try Self.macSource("AgentInstructionsAction.swift")
+        #expect(action.contains("AgentWizardPanel.ask(\n                vault: vault,"))
+    }
+
     @Test func theWindowTakesTheColorsOfTheAppTheme() throws {
         let text = try Self.macSource("AgentInstructionsAction.swift")
         #expect(!text.contains("ChromePalette.fallback"))

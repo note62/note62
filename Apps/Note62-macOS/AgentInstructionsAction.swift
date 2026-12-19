@@ -77,8 +77,8 @@ enum AgentInstructionsAction {
         let folders = session?.allFolders.filter { !$0.hasPrefix(".") } ?? []
         guard
             let answers = await AgentWizardPanel.ask(
-                initial: current.answers ?? AgentWizardAnswers(), folders: folders, updatesExisting: current.hasFile,
-                appearance: appearance)
+                vault: vault, initial: current.answers ?? AgentWizardAnswers(), folders: folders,
+                updatesExisting: current.hasFile, appearance: appearance)
         else { return }
         let language = AgentWizardLanguage(code: Bundle.main.preferredLocalizations.first)
         let layout = AgentInstructionsFile.Folders(vault: vault)
@@ -153,32 +153,44 @@ enum AgentInstructionsAction {
 /// one; the callers wait for the result with `await`.
 @MainActor
 final class AgentWizardPanel: NSObject, NSWindowDelegate {
-    /// The window that is open now; a second request brings it to the front instead of opening another.
-    private static var current: AgentWizardPanel?
+    /// The windows that are open, by the root of the vault they were opened for. A second request for the same vault
+    /// brings its window to the front; a request for another vault opens a window of its own, so the answers always
+    /// go to the vault the wizard was invoked for (#853).
+    private static var open: [String: AgentWizardPanel] = [:]
+
+    /// The key of the window in `open`; set while the window is registered.
+    private var vaultKey: String?
 
     private let panel = NSPanel(
         contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
     private var continuation: CheckedContinuation<AgentWizardAnswers?, Never>?
 
     static func ask(
-        initial: AgentWizardAnswers, folders: [String], updatesExisting: Bool, appearance: AppearanceModel
+        vault: Vault, initial: AgentWizardAnswers, folders: [String], updatesExisting: Bool,
+        appearance: AppearanceModel
     ) async -> AgentWizardAnswers? {
-        if let open = current {
-            open.panel.makeKeyAndOrderFront(nil)
+        let key = vault.rootURL.standardizedFileURL.path
+        if let existing = open[key] {
+            existing.panel.makeKeyAndOrderFront(nil)
             return nil
         }
         let owner = AgentWizardPanel()
-        current = owner
+        owner.vaultKey = key
+        open[key] = owner
         return await withCheckedContinuation { continuation in
             owner.continuation = continuation
-            owner.show(initial: initial, folders: folders, updatesExisting: updatesExisting, appearance: appearance)
+            owner.show(
+                vaultName: vault.rootURL.lastPathComponent, initial: initial, folders: folders,
+                updatesExisting: updatesExisting, appearance: appearance)
         }
     }
 
     private func show(
-        initial: AgentWizardAnswers, folders: [String], updatesExisting: Bool, appearance: AppearanceModel
+        vaultName: String, initial: AgentWizardAnswers, folders: [String], updatesExisting: Bool,
+        appearance: AppearanceModel
     ) {
-        panel.title = String(localized: "Agent Instructions")
+        // The vault in the title tells the windows of several vaults apart.
+        panel.title = String(localized: "Agent Instructions") + " – " + vaultName
         panel.delegate = self
         panel.isReleasedWhenClosed = false
         // The window follows the look chosen in the app, not only the one of the system; the content takes its
@@ -201,7 +213,7 @@ final class AgentWizardPanel: NSObject, NSWindowDelegate {
     private func finish(_ answers: AgentWizardAnswers?) {
         guard let continuation else { return }
         self.continuation = nil
-        if Self.current === self { Self.current = nil }
+        if let vaultKey, Self.open[vaultKey] === self { Self.open[vaultKey] = nil }
         panel.delegate = nil
         panel.close()
         continuation.resume(returning: answers)
