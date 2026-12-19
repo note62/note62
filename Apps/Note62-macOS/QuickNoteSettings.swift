@@ -14,7 +14,8 @@ struct QuickNoteSection: View {
     @State private var renaming: RefactorModel?
     @State private var failure: String?
 
-    private var exists: Bool { session.root.item(at: path) != nil }
+    private var treePath: String? { session.quickNoteTreePath(path) }
+    private var exists: Bool { treePath != nil }
 
     /// A note that only has the role by default (`Capture.md`, a name not stored yet) is stored first, or the role
     /// would stay behind when the note is renamed.
@@ -25,7 +26,7 @@ struct QuickNoteSection: View {
         }
         failure = nil
         path = stored
-        renaming = session.renameModel(for: stored)
+        renaming = session.quickNoteTreePath(stored).flatMap { session.renameModel(for: $0) }
     }
 
     var body: some View {

@@ -307,14 +307,20 @@ extension VaultSession {
         return true
     }
 
-    /// The quick note, given to the vault as a role when it has none yet (the file is still made by the first save),
-    /// so that the name stays when the language of the app changes and a rename is followed.
+    /// The item of the tree that is the quick note `path` (the role is the logical path): the note itself, or the file
+    /// of the locked note beside the name (`Ideas.md.n62lock`). `nil` when the note does not exist.
+    public func quickNoteTreePath(_ path: String) -> String? {
+        [path, path + "." + LockedFile.pathExtension].first { root.item(at: $0) != nil }
+    }
+
     /// Gives the vault the implicit quick note as its role (see ``captureDeskPath``) before something that only follows
     /// a stored role happens to it, such as a rename in Settings. `nil` when `vault.json` could not be written.
     public func adoptedQuickNotePath() -> String? {
         try? vault.adoptQuickNote(captureDeskPath)
     }
 
+    /// The quick note, given to the vault as a role when it has none yet (the file is still made by the first save),
+    /// so that the name stays when the language of the app changes and a rename is followed.
     private func resolvedQuickNote() -> String {
         let path = captureDeskPath
         return (try? vault.adoptQuickNote(path)) ?? path

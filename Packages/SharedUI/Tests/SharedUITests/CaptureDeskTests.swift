@@ -188,6 +188,21 @@ import VaultKit
         #expect(session.captureDeskPath == "Inbox/Moje.md")
     }
 
+    @Test func aLockedQuickNoteIsFoundInTheTreeByItsFile() async throws {
+        let folder = try TempFolder()
+        try folder.write("Areas/Ideas.md.n62lock", "locked")
+        try folder.write("Areas/Plain.md", "plain\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        #expect(session.quickNoteTreePath("Areas/Ideas.md") == "Areas/Ideas.md.n62lock")
+        #expect(session.quickNoteTreePath("Areas/Plain.md") == "Areas/Plain.md")
+        #expect(session.quickNoteTreePath("Areas/Gone.md") == nil)
+        // The rename of the file of a locked note keeps the role, which names the logical path.
+        try session.vault.setQuickNote("Areas/Ideas.md.n62lock")
+        try session.vault.move(from: "Areas/Ideas.md.n62lock", to: "Areas/Moje.md.n62lock")
+        #expect(session.vault.loadQuickNote() == "Areas/Moje.md")
+    }
+
     @Test func aNewNoteGetsTheNameOnceAndKeepsItAfterwards() async throws {
         let folder = try TempFolder()
         let session = try await makeSession(folder)
