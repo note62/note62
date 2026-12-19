@@ -30153,6 +30153,118 @@
         }
       }
     },
+    "Set up the assistant?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavit asistenta?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up the assistant?"
+          }
+        }
+      }
+    },
+    "Answer a few questions and Note62 writes AGENTS.md for this vault: how the agent should address you, in which language it replies and what it must not touch. You can skip it and do it later.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odpovězte na pár otázek a Note62 napíše AGENTS.md pro tento vault: jak vás má agent oslovovat, jakým jazykem odpovídat a čeho se nemá dotýkat. Můžete to přeskočit a udělat později."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer a few questions and Note62 writes AGENTS.md for this vault: how the agent should address you, in which language it replies and what it must not touch. You can skip it and do it later."
+          }
+        }
+      }
+    },
+    "Set Up Assistant": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavit asistenta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Up Assistant"
+          }
+        }
+      }
+    },
+    "Skip": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přeskočit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip"
+          }
+        }
+      }
+    },
+    "Tell the agent how to behave in this vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Řekněte agentovi, jak se má v tomto vaultu chovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tell the agent how to behave in this vault"
+          }
+        }
+      }
+    },
+    "Set Up…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavit…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Up…"
+          }
+        }
+      }
+    },
+    "Do not offer again for this vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro tento vault už nenabízet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do not offer again for this vault"
+          }
+        }
+      }
+    },
     "Agents": {
       "localizations": {
         "cs": {
