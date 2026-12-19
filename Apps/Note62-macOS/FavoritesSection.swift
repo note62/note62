@@ -130,7 +130,7 @@ private struct FavoriteRow: View {
     private var item: TreeItem? { session.root.item(at: path) }
     private var folder: String { VaultPath.parent(of: path) }
 
-    var body: some View {
+    private var rowLabel: some View {
         HStack(spacing: 6) {
             // As tall as the two lines of text (name and folder), centered against them.
             AppIconView(item.map(SidebarRow.symbol(for:)) ?? .note, size: 20)
@@ -161,7 +161,16 @@ private struct FavoriteRow: View {
             RoundedRectangle(cornerRadius: 6).fill(isSelected ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
         )
         .contentShape(Rectangle())
-        .onTapGesture { choose(NSEvent.modifierFlags.contains(.command)) }
+        .accessibilityElement(children: .combine)
+    }
+
+    var body: some View {
+        Button {
+            choose(NSEvent.modifierFlags.contains(.command))
+        } label: {
+            rowLabel
+        }
+        .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .contextMenu {
             Button("Open") { choose(false) }
@@ -171,8 +180,6 @@ private struct FavoriteRow: View {
             Button("Remove from Favorites") { session.setFavorite(path, false) }
                 .disabled(!session.canChangeFavorites)
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction(.default) { choose(false) }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
