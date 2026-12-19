@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Info.plist of the Debug build of Note62-macOS (#827): the same as Note62-macOS-Info.plist, but without
+     CFBundleDocumentTypes. A development build in a working folder must not register itself with Launch Services as an
+     app that opens .md (Finder "Open With" would list every copy). The installed app is the direct build.
+     Keep the other keys in sync with Note62-macOS-Info.plist (scripts/check-document-types.sh checks the types). -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.note62.note-link</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>note62</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.note62.app.favorite-row</string>
+			<key>UTTypeDescription</key>
+			<string>Note62 favorite</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>
