@@ -76,7 +76,7 @@ import VaultKit
     }
 
     @Test func existingCaptureNoteOpens() async throws {
-        check(try await openFromDesk(target: .capture, existing: ["Inbox/Capture.md": "old\n"], typed: nil))
+        check(try await openFromDesk(target: .capture, existing: [defaultDeskNote: "old\n"], typed: nil))
     }
 
     @Test func aQuickNoteWithAnotherNameOpensEmptyOrWithText() async throws {
@@ -89,13 +89,13 @@ import VaultKit
 
     @Test func aRenamedQuickNoteOpens() async throws {
         let opened = try await openFromDesk(
-            target: .capture, existing: ["Inbox/Capture.md": "old\n"], typed: nil,
+            target: .capture, existing: [defaultDeskNote: "old\n"], typed: nil,
             prepare: {
-                try $0.setQuickNote("Inbox/Capture.md")
-                try $0.move(from: "Inbox/Capture.md", to: "Inbox/Zápisník.md")
+                try $0.setQuickNote(defaultDeskNote)
+                try $0.move(from: defaultDeskNote, to: "Inbox/Moje.md")
             })
-        check(opened, expecting: "Inbox/Zápisník.md")
-        #expect(opened.folder.exists("Inbox/Zápisník.md") && !opened.folder.exists("Inbox/Capture.md"))
+        check(opened, expecting: "Inbox/Moje.md")
+        #expect(opened.folder.exists("Inbox/Moje.md") && !opened.folder.exists(defaultDeskNote))
     }
 
     @Test func aQuickNoteThatWasDeletedIsMadeAgainUnderItsName() async throws {

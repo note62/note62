@@ -123,6 +123,6 @@ Rozšíření pro Raycast, aby šla hlavní práce s vaultem z klávesnice bez p
 
 ## Ostatní (pozdější verze)
 
-- Quick Note na Macu: hotové jako ikona v horní liště s plochou poznámky rychlé poznámky (dřív `Capture.md` v Inboxu, od #846 role vaultu) (#718, [09](09-gui.md#ikona-v-menubaru-mac-718)); zkratka odkudkoli je další část téhož issue.
+- Quick Note na Macu: hotové jako ikona v horní liště s plochou poznámky rychlé poznámky (#718, [09](09-gui.md#ikona-v-menubaru-mac-718)); zkratka odkudkoli je další část téhož issue.
 - Služba macOS „Nová poznámka z výběru“ v kontextovém menu jiných aplikací.
 - Apple Watch: seznam úkolů na dnes a diktování do Inboxu – otevřená otázka.

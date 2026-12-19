@@ -22,7 +22,7 @@ import VaultKit
 
     @Test func aLoadThatFinishesAfterANewerOneIsDropped() async throws {
         let folder = try TempFolder()
-        try folder.write("Inbox/Capture.md", "old\n")
+        try folder.write(defaultDeskNote, "old\n")
         let session = try await makeSession(folder)
         defer { session.stop() }
         let model = CaptureDeskModel()
@@ -36,7 +36,7 @@ import VaultKit
         await model.load(from: session)
         // Reopened: the typed text was written on close, not dropped by a stale load.
         #expect(
-            try String(contentsOf: folder.url.appendingPathComponent("Inbox/Capture.md"), encoding: .utf8)
+            try String(contentsOf: folder.url.appendingPathComponent(defaultDeskNote), encoding: .utf8)
                 == "old\ntyped\n")
     }
 
@@ -55,7 +55,7 @@ import VaultKit
 
     @Test func aRetainedNoteIsNotShownAgainAfterItWasClosedForGood() async throws {
         let folder = try TempFolder()
-        try folder.write("Inbox/Capture.md", "a\n")
+        try folder.write(defaultDeskNote, "a\n")
         let other = try TempFolder()
         let session = try await makeSession(folder)
         let elsewhere = try await makeSession(other)
@@ -104,8 +104,8 @@ import VaultKit
         #expect(note.editor.applyTextChange(to: "first\n"))
         model.close()
         // The file is new: the tree of the session does not have it yet, `open` alone would do nothing.
-        await session.openAfterRefresh("Inbox/Capture.md")
-        #expect(session.openNotePath == "Inbox/Capture.md")
+        await session.openAfterRefresh(defaultDeskNote)
+        #expect(session.openNotePath == defaultDeskNote)
     }
 
     @Test func theTextTypedIsWrittenBeforeTheWindowOpensTheNote() async throws {
@@ -132,15 +132,15 @@ import VaultKit
 
     @Test func anExternalChangeOfTheNoteShowsInTheOpenDesk() async throws {
         let folder = try TempFolder()
-        try folder.write("Inbox/Capture.md", "old\n")
+        try folder.write(defaultDeskNote, "old\n")
         let session = try await makeSession(folder)
         defer { session.stop() }
         let model = CaptureDeskModel()
         await model.load(from: session)
         let note = try #require(readyNote(model))
         #expect(note.text == "old\n")
-        try folder.write("Inbox/Capture.md", "old\nfrom sync\n")
-        await session.handle([.changed("Inbox/Capture.md")])
+        try folder.write(defaultDeskNote, "old\nfrom sync\n")
+        await session.handle([.changed(defaultDeskNote)])
         for _ in 0..<100 where note.text != "old\nfrom sync\n" {
             try await Task.sleep(for: .milliseconds(50))
         }
@@ -149,7 +149,7 @@ import VaultKit
 
     @Test func aChangeOfAnotherNoteLeavesTheOpenDeskAlone() async throws {
         let folder = try TempFolder()
-        try folder.write("Inbox/Capture.md", "old\n")
+        try folder.write(defaultDeskNote, "old\n")
         try folder.write("Inbox/Other.md", "x\n")
         let session = try await makeSession(folder)
         defer { session.stop() }
@@ -165,7 +165,7 @@ import VaultKit
 
     @Test func quittingWritesTheTypedText() async throws {
         let folder = try TempFolder()
-        try folder.write("Inbox/Capture.md", "old\n")
+        try folder.write(defaultDeskNote, "old\n")
         let session = try await makeSession(folder)
         defer { session.stop() }
         let model = CaptureDeskModel()
@@ -174,15 +174,15 @@ import VaultKit
         #expect(note.editor.applyTextChange(to: "old\nquit\n"))
         model.flushForQuit()
         #expect(
-            try String(contentsOf: folder.url.appendingPathComponent("Inbox/Capture.md"), encoding: .utf8)
+            try String(contentsOf: folder.url.appendingPathComponent(defaultDeskNote), encoding: .utf8)
                 == "old\nquit\n")
     }
 
     @Test func aNoteThatCouldNotBeWrittenIsKeptPerVault() async throws {
         let folderA = try TempFolder()
-        try folderA.write("Inbox/Capture.md", "a\n")
+        try folderA.write(defaultDeskNote, "a\n")
         let folderB = try TempFolder()
-        try folderB.write("Inbox/Capture.md", "b\n")
+        try folderB.write(defaultDeskNote, "b\n")
         let a = try await makeSession(folderA)
         let b = try await makeSession(folderB)
         defer {

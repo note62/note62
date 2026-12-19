@@ -17,7 +17,7 @@ struct QuickNoteSection: View {
     private var treePath: String? { session.quickNoteTreePath(path) }
     private var exists: Bool { treePath != nil }
 
-    /// A note that only has the role by default (`Capture.md`, a name not stored yet) is stored first, or the role
+    /// A note that only has the role by default (the default name, not stored yet) is stored first, or the role
     /// would stay behind when the note is renamed.
     private func rename() {
         guard let stored = session.adoptedQuickNotePath() else {

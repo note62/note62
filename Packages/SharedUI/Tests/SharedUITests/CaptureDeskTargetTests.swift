@@ -84,7 +84,7 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
 
     @Test func textThatIsWrittenIsNotLostOnQuit() async throws {
         let folder = try TempFolder()
-        try folder.write("Inbox/Capture.md", "a")
+        try folder.write(defaultDeskNote, "a")
         let session = try await makeSession(folder)
         defer { session.stop() }
         let model = CaptureDeskModel()
@@ -92,12 +92,12 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
         guard case .ready(let note) = model.state else { throw CancellationError() }
         #expect(note.editor.applyTextChange(to: "a\ntyped"))
         #expect(model.flushForQuit().isEmpty)
-        #expect(try disk(folder, "Inbox/Capture.md") == "a\ntyped")
+        #expect(try disk(folder, defaultDeskNote) == "a\ntyped")
     }
 
     @Test func textThatCanBeKeptNowhereIsReportedOnQuit() async throws {
         let folder = try TempFolder()
-        try folder.write("Inbox/Capture.md", "a")
+        try folder.write(defaultDeskNote, "a")
         let session = try await makeSession(folder)
         defer { session.stop() }
         let model = CaptureDeskModel()
@@ -108,7 +108,7 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: inbox)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: inbox) }
         #expect(note.editor.applyTextChange(to: "a\ntyped"))
-        #expect(model.flushForQuit() == ["Capture"])
+        #expect(model.flushForQuit() == [String(CaptureDesk.defaultNoteName().dropLast(3))])
         // Nothing was closed: the text is still in the editor when the user decides not to quit.
         #expect(note.isDirty)
         guard case .ready = model.state else { throw CancellationError() }
@@ -126,7 +126,7 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
 
     @Test func theDeskOpensAgainWithItsTextWhenTheQuitIsCancelled() async throws {
         let folder = try TempFolder()
-        try folder.write("Inbox/Capture.md", "a")
+        try folder.write(defaultDeskNote, "a")
         let session = try await makeSession(folder)
         defer { session.stop() }
         let model = CaptureDeskModel()

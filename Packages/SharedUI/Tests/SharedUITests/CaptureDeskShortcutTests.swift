@@ -74,8 +74,8 @@ import VaultKit
     }
 
     @Test func aChangeOfTheNoteOrAFolderAboveItOrALostEventMayAffectIt() {
-        let path = "Inbox/Capture.md"
-        #expect(CaptureDesk.affects([.changed("Inbox/Capture.md")], note: path))
+        let path = defaultDeskNote
+        #expect(CaptureDesk.affects([.changed(defaultDeskNote)], note: path))
         #expect(CaptureDesk.affects([.subtreeChanged("Inbox")], note: path))
         #expect(CaptureDesk.affects([.rescan], note: path))
         #expect(!CaptureDesk.affects([.changed("Inbox/Other.md"), .subtreeChanged("Notes")], note: path))

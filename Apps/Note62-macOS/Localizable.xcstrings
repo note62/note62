@@ -30718,13 +30718,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Poznámka pro rychlé zápisky: do ní píše okno z ikony v liště menu. Nová se jmenuje Zápisník (v angličtině Scratchpad) a leží ve složce Inbox; název se podle jazyka už nemění. Zvolit můžeš jinou existující poznámku nebo ji přejmenovat, poznámka zůstane rolí i po přesunu a přejmenování. Dřívější Capture.md zůstává rolí, dokud nevybereš jinou."
+            "value": "Poznámka pro rychlé zápisky: do ní píše okno z ikony v liště menu. Nová se jmenuje Zápisník (v angličtině Scratchpad) a leží ve složce Inbox; název se podle jazyka už nemění. Zvolit můžeš jinou existující poznámku nebo ji přejmenovat, poznámka zůstane rolí i po přesunu a přejmenování."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The note for quick jottings: the window under the icon in the menu bar writes to it. A new one is called Scratchpad (Zápisník in Czech) and lives in the Inbox folder; its name is not changed by the language afterwards. You can choose another existing note or rename it, and the note keeps the role when it is moved or renamed. An earlier Capture.md keeps the role until you choose another note."
+            "value": "The note for quick jottings: the window under the icon in the menu bar writes to it. A new one is called Scratchpad (Zápisník in Czech) and lives in the Inbox folder; its name is not changed by the language afterwards. You can choose another existing note or rename it, and the note keeps the role when it is moved or renamed."
           }
         }
       }
