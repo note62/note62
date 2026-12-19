@@ -6,12 +6,19 @@ import SwiftUI
 /// draws nothing and takes no clicks; the bars drag the window with `WindowDragArea`.
 struct WindowChrome: NSViewRepresentable {
     static let barHeight: CGFloat = 40
+    /// The top bar of the Settings window: as high as the title bar of a system window, so the traffic lights have
+    /// the same margin above and below.
+    static let settingsBarHeight: CGFloat = 52
+
+    /// Height of the bar the traffic lights are centred in.
+    var height: CGFloat = WindowChrome.barHeight
 
     /// Whether the window that holds this top bar is in full screen (the traffic lights are gone then).
     @Binding var isFullScreen: Bool
 
     func makeNSView(context: Context) -> ChromeView {
         let view = ChromeView()
+        view.barHeight = height
         view.fullScreenChanged = { value in
             if isFullScreen != value { isFullScreen = value }
         }
@@ -19,6 +26,7 @@ struct WindowChrome: NSViewRepresentable {
     }
 
     func updateNSView(_ view: ChromeView, context: Context) {
+        view.barHeight = height
         view.fullScreenChanged = { value in
             if isFullScreen != value { isFullScreen = value }
         }
@@ -40,6 +48,9 @@ struct WindowChrome: NSViewRepresentable {
     final class ChromeView: NSView {
         private var observers: [any NSObjectProtocol] = []
         var fullScreenChanged: (Bool) -> Void = { _ in }
+        var barHeight: CGFloat = WindowChrome.barHeight {
+            didSet { if oldValue != barHeight { placeTrafficLights() } }
+        }
 
         override var mouseDownCanMoveWindow: Bool { false }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -88,7 +99,7 @@ struct WindowChrome: NSViewRepresentable {
                 let titlebar = close.superview
             else { return }
             // Only the buttons move; the title bar itself keeps its place and size.
-            let middle = titlebar.bounds.height - WindowChrome.barHeight / 2
+            let middle = titlebar.bounds.height - barHeight / 2
             for (index, button) in [close, minimize, zoom].enumerated() {
                 button.setFrameOrigin(NSPoint(x: 18 + CGFloat(index) * 20, y: middle - button.frame.height / 2))
             }

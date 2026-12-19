@@ -38,9 +38,14 @@ struct SettingsView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background { WindowChrome(isFullScreen: .constant(false)).allowsHitTesting(false) }
+        .background {
+            WindowChrome(height: WindowChrome.settingsBarHeight, isFullScreen: .constant(false))
+                .allowsHitTesting(false)
+        }
         .background(chrome.background)
         .ignoresSafeArea(.container, edges: .top)
+        // The toolbar background of the window (glass with the scroll edge effect) blurred the title in the top bar.
+        .withoutWindowToolbarChrome()
         .environment(\.chrome, chrome)
         .frame(minWidth: Self.minWidth, idealWidth: Self.defaultWidth, maxWidth: .infinity)
         .frame(minHeight: Self.minHeight, idealHeight: Self.defaultHeight, maxHeight: .infinity)
@@ -61,7 +66,7 @@ struct SettingsView: View {
     private var sidebar: some View {
         VStack(spacing: 0) {
             // The traffic lights hang over the top of the list, like over the first bar of the main window.
-            WindowDragArea().frame(height: WindowChrome.barHeight)
+            WindowDragArea().frame(height: WindowChrome.settingsBarHeight)
             sectionList
         }
         .frame(width: Self.sidebarWidth)
@@ -116,7 +121,7 @@ struct SettingsView: View {
                 .allowsHitTesting(false)
                 .accessibilityAddTraits(.isHeader)
         }
-        .frame(height: WindowChrome.barHeight)
+        .frame(height: WindowChrome.settingsBarHeight)
     }
 
     /// The panes that belong to a vault say which one it is: a quiet first row above the form, on the background of
