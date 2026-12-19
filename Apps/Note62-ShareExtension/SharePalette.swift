@@ -2,8 +2,9 @@ import SwiftUI
 import ThemeKit
 
 /// The few colors and the font of the Share window, taken from the tokens of the built-in Note62 theme in the
-/// appearance of the system. The extension does not depend on `SharedUI` (its `ThemePalette` pulls in nearly the
-/// whole app, #869), so the window keeps the look of the app without it.
+/// appearance of the system (the High Contrast theme while "Increase contrast" is on, as in the app). The extension
+/// does not depend on `SharedUI` (its `ThemePalette` pulls in nearly the whole app, #869), so the window keeps the
+/// look of the app without it.
 struct SharePalette {
     let background: Color
     let text: Color
@@ -11,9 +12,9 @@ struct SharePalette {
     let accent: Color
     private let uiFont: String
 
-    init(_ scheme: ColorScheme) {
+    init(_ scheme: ColorScheme, _ contrast: ColorSchemeContrast) {
         let appearance: Appearance = scheme == .dark ? .dark : .light
-        let theme = Theme.note62
+        let theme = contrast == .increased ? Theme.highContrast : Theme.note62
         let tokens =
             theme.resolved(appearance) ?? theme.resolved(.light)
             ?? { preconditionFailure("The built-in theme has no light appearance") }()

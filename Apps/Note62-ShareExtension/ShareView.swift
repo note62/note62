@@ -8,9 +8,10 @@ import ThemeKit
 struct ShareView: View {
     @Bindable var model: ShareModel
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @FocusState private var titleFocused: Bool
 
-    private var palette: SharePalette { SharePalette(scheme) }
+    private var palette: SharePalette { SharePalette(scheme, contrast) }
 
     var body: some View {
         let palette = palette
