@@ -352,6 +352,8 @@ public final class AgentPanelModel {
     /// servers a new session would get differ from what the running one got, the panel marks it out of date. Nothing is
     /// ended or restarted (#872).
     public func mcpConfigurationChanged() {
+        // A remote agent never gets the local servers (docs/08): there is nothing a new conversation would change.
+        if case .remote = backend { return }
         guard let started = sessionMCP, hasNoteTools != nil else { return }
         mcpConfigurationStale = acpMCPServers(started.capabilities) != started.servers
     }

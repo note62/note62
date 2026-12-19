@@ -122,6 +122,28 @@ import VaultKit
         #expect(setup.panel.mcpConfigurationStale == false)
     }
 
+    @Test func aChangeWhileTheSessionIsBeingCreatedIsNoticedWhenItStarts() async throws {
+        let setup = try await setup(servers: [Self.first])
+        defer { finish(setup) }
+        // The configuration changes after the servers were taken for `session/new` and before the session exists:
+        // the first call hands out the old list, the check after the start sees the new one.
+        let calls = Servers()
+        calls.list = [Self.first]
+        let panel = AgentPanelModel(
+            session: setup.session, settings: setup.panel.settings,
+            acpLauncher: ScriptedACPAgent([[.text("Hi.")]]).launcher,
+            isSandboxed: false,
+            mcpServers: { [calls] _ in
+                defer { calls.list = [Self.second] }
+                return calls.list
+            })
+        defer { panel.shutdown() }
+        panel.draft = "Hello"
+        panel.send()
+        #expect(await eventually { !panel.isRunning })
+        #expect(panel.mcpConfigurationStale)
+    }
+
     @Test func theObserverHearsTheSessionStartAndEnd() async throws {
         let setup = try await setup(servers: [Self.first])
         defer { finish(setup) }
