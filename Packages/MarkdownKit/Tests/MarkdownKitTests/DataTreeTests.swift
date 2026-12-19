@@ -165,6 +165,14 @@ import Testing
         #expect(html.components(separatedBy: "\n").count < DataTreeHTML.maxRows + 300)
     }
 
+    @Test func severalDocumentsShareTheLimitOfRows() {
+        let big = DataValue.array((0..<100).map { _ in DataValue.array((0..<100).map { _ in DataValue.number("1") }) })
+        let documents = (0..<3).map { DataTree.Document(value: big, line: $0 * 10) }
+        let html = DataTreeHTML.documents(documents, lineCount: 30, labels: labels)
+        #expect(html.components(separatedBy: "\n").count < DataTreeHTML.maxRows + 400)
+        #expect(html.contains("… and 2 more"))
+    }
+
     @Test func stringWithLineBreaksStaysInOneRow() {
         let html = DataTreeHTML.tree(of: .object([.init(key: "k\n\nk", value: .string("a\n\nb"))]), labels: labels)
         #expect(!html.contains("\n\n"))

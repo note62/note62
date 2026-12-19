@@ -39,7 +39,15 @@ public enum DataTreeHTML {
     /// lines of the file that the tree shows (from 0, the end is exclusive): the page takes them for Option-click and
     /// for the scrolling that follows the editor, as for the lines of any other block.
     public static func tree(of value: DataValue, lines: Range<Int>? = nil, labels: DataTreeLabels) -> String {
+        var rows = 0
+        return tree(of: value, lines: lines, labels: labels, rows: &rows)
+    }
+
+    /// tree(of:lines:labels:) that counts its rows in , so several trees share one limit.
+    private static func tree(of value: DataValue, lines: Range<Int>?, labels: DataTreeLabels, rows: inout Int) -> String {
         var renderer = Renderer(labels: labels)
+        renderer.rows = rows
+        defer { rows = renderer.rows }
         let source = lines.map { " data-line=\"\($0.lowerBound)\" data-line-end=\"\($0.upperBound)\"" } ?? ""
         renderer.lines.append("<div class=\"n62-data-tree\"\(source) style=\"\(rootStyle)\">")
         renderer.render(value, key: nil, level: 0)
@@ -51,15 +59,18 @@ public enum DataTreeHTML {
     public static func documents(_ documents: [DataTree.Document], lineCount: Int, labels: DataTreeLabels) -> String {
         if documents.count == 1 { return tree(of: documents[0].value, lines: 0..<max(lineCount, 1), labels: labels) }
         var blocks: [String] = []
-        for (number, document) in documents.prefix(maxItems).enumerated() {
+        var rows = 0
+        var shown = 0
+        for (number, document) in documents.prefix(maxItems).enumerated() where rows < maxRows {
             let start = number == 0 ? 0 : document.line
             let end = number + 1 < documents.count ? documents[number + 1].line : max(lineCount, start + 1)
             blocks.append(
                 "<div style=\"\(headingStyle)\">\(escape(labels.document(number + 1)))</div>\n\n"
-                    + tree(of: document.value, lines: start..<max(end, start + 1), labels: labels))
+                    + tree(of: document.value, lines: start..<max(end, start + 1), labels: labels, rows: &rows))
+            shown += 1
         }
-        if documents.count > maxItems {
-            blocks.append("<div style=\"\(mutedStyle)\">\(escape(labels.more(documents.count - maxItems)))</div>")
+        if shown < documents.count {
+            blocks.append("<div style=\"\(mutedStyle)\">\(escape(labels.more(documents.count - shown)))</div>")
         }
         return blocks.joined(separator: "\n\n")
     }

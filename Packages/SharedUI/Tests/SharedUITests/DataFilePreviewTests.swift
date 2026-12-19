@@ -39,6 +39,16 @@ import VaultKit
         #expect(DataPreview.jsonError(in: note.text)?.line == 4)
     }
 
+    @Test func theScrollOfTheTwoSidesIsShiftedByTheStripOfAnError() throws {
+        let broken = try open("a.json", "{\n\"a\": ,\n}\n", in: try TempFolder())
+        #expect(broken.previewScrollLine(ofSourceLine: 1.5) == 3.5)
+        #expect(broken.sourceScrollLine(ofPreviewLine: 3.5) == 1.5)
+        #expect(broken.sourceScrollLine(ofPreviewLine: 1) == 0)
+        let valid = try open("b.json", "{\n\"a\": 1\n}\n", in: try TempFolder())
+        #expect(valid.previewScrollLine(ofSourceLine: 1.5) == 1.5)
+        #expect(valid.sourceScrollLine(ofPreviewLine: 1.5) == 1.5)
+    }
+
     @Test func aYAMLFileWithSeveralDocumentsShowsEachOne() throws {
         let note = try open("a.yml", "---\na: 1\n---\nb: 2\n", in: try TempFolder())
         #expect(note.previewSource.components(separatedBy: "<div class=\"n62-data-tree\"").count - 1 == 2)
