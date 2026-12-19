@@ -76,7 +76,9 @@ struct AgentWizardTests {
             #expect(outcome == .created)
             let created = try text(root)
             #expect(created.hasPrefix(AgentWizard.startMarker))
-            #expect(created.contains(AgentInstructionsFile.template(folders: folders)))
+            #expect(created.contains("## Markdown conventions") && created.contains("## Tasks"))
+            #expect(!created.contains("Change only what you were asked to change"))
+            #expect(created.contains("Keep the rest of a note exactly as it is when you edit it."))
             #expect(AgentWizard.answers(in: created) == sample)
         }
     }
@@ -129,6 +131,19 @@ struct AgentWizardTests {
                 try AgentWizard.write(in: vault, answers: sample, language: .czech, folders: folders, allowAppend: true)
                     == .untouched)
             #expect(try text(root) == damaged)
+        }
+    }
+
+    @Test func duplicateMarkersAreDamagedAndNothingIsDeleted() throws {
+        try withVault { vault, root in
+            let one = AgentWizard.block(answers: sample, language: .czech)
+            let text = one + "\n\nRuční text mezi bloky\n\n" + one + "\n"
+            try put(text, root)
+            #expect(AgentWizard.replacingBlock(in: text, answers: sample, language: .czech) == nil)
+            #expect(
+                try AgentWizard.write(in: vault, answers: sample, language: .czech, folders: folders, allowAppend: true)
+                    == .untouched)
+            #expect(try self.text(root) == text)
         }
     }
 

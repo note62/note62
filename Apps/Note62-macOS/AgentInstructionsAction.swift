@@ -63,7 +63,10 @@ enum AgentInstructionsAction {
                     String(localized: "Agent instructions were not changed"),
                     String(
                         localized:
-                            "The file AGENTS.md is locked, changed meanwhile or the markers of the wizard in it are damaged. It was left as it is."
+                            """
+                            The file AGENTS.md is locked, changed meanwhile or the markers of the wizard in it are damaged. \
+                            It was left as it is.
+                            """
                     ))
             case .created, .updated:
                 if AgentInstructionsFile.claudeFileIsMissing(in: vault), offersClaudeFile() {
@@ -111,23 +114,36 @@ enum AgentInstructionsAction {
     }
 }
 
-/// The window of the wizard, run modally; the result is the answers or `nil` when the person cancels.
+/// The window of the wizard, run modally; the result is the answers or `nil` when the person cancels or closes it.
 @MainActor
-enum AgentWizardPanel {
+final class AgentWizardPanel: NSObject, NSWindowDelegate {
+    private var result: AgentWizardAnswers?
+    private var finished = false
+
     static func ask(initial: AgentWizardAnswers, folders: [String], updatesExisting: Bool) -> AgentWizardAnswers? {
-        var result: AgentWizardAnswers?
-        let panel = NSPanel(
-            contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        let owner = AgentWizardPanel()
+        let panel = NSPanel(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         panel.title = String(localized: "Agent Instructions")
+        panel.delegate = owner
         let view = AgentWizardView(answers: initial, folders: folders, updatesExisting: updatesExisting) { answers in
-            result = answers
-            NSApp.stopModal()
+            owner.result = answers
+            owner.stop()
         }
         .environment(\.chrome, ChromePalette.fallback)
         panel.contentViewController = NSHostingController(rootView: view)
         panel.center()
         NSApp.runModal(for: panel)
+        panel.delegate = nil
         panel.close()
-        return result
+        return owner.result
     }
+
+    private func stop() {
+        guard !finished else { return }
+        finished = true
+        NSApp.stopModal()
+    }
+
+    /// The close button of the title bar cancels, like "Cancel".
+    func windowWillClose(_ notification: Notification) { stop() }
 }

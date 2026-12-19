@@ -111,6 +111,19 @@ public enum AgentWizard {
         if !name.isEmpty {
             lines.append(cs ? "- Jmenuješ se „\(name)“." : "- Your name is \u{201C}\(name)\u{201D}.")
         }
+        lines += styleLines(a, cs)
+        lines += cautionLines(a, cs)
+        lines.append("")
+        lines.append(
+            cs
+                ? "_Tyto pokyny jsou prosba k agentovi, ne technický zámek. Agent je může porušit._"
+                : "_These are instructions to the agent, not a technical lock. An agent can break them._")
+        return lines
+    }
+
+    /// How the agent speaks: gender, tone, address and language.
+    private static func styleLines(_ a: AgentWizardAnswers, _ cs: Bool) -> [String] {
+        var lines: [String] = []
         switch (a.selfReference, cs) {
         case (.feminine, true): lines.append("- O sobě mluv v ženském rodě.")
         case (.masculine, true): lines.append("- O sobě mluv v mužském rodě.")
@@ -140,6 +153,12 @@ public enum AgentWizard {
         case (.user, true): lines.append("- Odpovídej jazykem, kterým píšu.")
         case (.user, false): lines.append("- Answer in the language I write in.")
         }
+        return lines
+    }
+
+    /// What the agent must ask for or leave alone.
+    private static func cautionLines(_ a: AgentWizardAnswers, _ cs: Bool) -> [String] {
+        var lines: [String] = []
         if a.confirmDestructive {
             lines.append(
                 cs
@@ -166,11 +185,6 @@ public enum AgentWizard {
                     : "- Do not touch these folders (do not read or write them):")
             lines += folders.map { "  - " + ExcludedFoldersBlock.codeSpan($0) }
         }
-        lines.append("")
-        lines.append(
-            cs
-                ? "_Tyto pokyny jsou prosba k agentovi, ne technický zámek. Agent je může porušit._"
-                : "_These are instructions to the agent, not a technical lock. An agent can break them._")
         return lines
     }
 
@@ -194,8 +208,13 @@ public enum AgentWizard {
     }
 
     private static func markerRange(in text: String) -> Markers {
-        guard let start = text.range(of: startMarker) else { return .none }
-        guard let end = text.range(of: endMarker, range: start.upperBound..<text.endIndex) else { return .damaged }
+        let starts = text.ranges(of: startMarker)
+        let ends = text.ranges(of: endMarker)
+        if starts.isEmpty && ends.isEmpty { return .none }
+        // Exactly one start followed by exactly one end; anything else could swallow text of the owner.
+        guard starts.count == 1, ends.count == 1, let start = starts.first, let end = ends.first,
+            start.upperBound <= end.lowerBound
+        else { return .damaged }
         return .found(start.lowerBound..<end.upperBound)
     }
 
@@ -223,7 +242,11 @@ public enum AgentWizard {
     public static func newFile(
         answers: AgentWizardAnswers, language: AgentWizardLanguage, folders: AgentInstructionsFile.Folders
     ) -> String {
-        block(answers: answers, language: language) + "\n\n" + AgentInstructionsFile.template(folders: folders)
+        // The wizard block says whether the agent changes notes unasked, so the template must not say it too.
+        let template = AgentInstructionsFile.template(folders: folders).replacingOccurrences(
+            of: "- Change only what you were asked to change. Keep the rest of a note exactly as it is.",
+            with: "- Keep the rest of a note exactly as it is when you edit it.")
+        return block(answers: answers, language: language) + "\n\n" + template
     }
 
     // MARK: Vault
@@ -264,9 +287,7 @@ public enum AgentWizard {
             return try save(replaced, over: existing, in: vault, success: .updated)
         }
         // The file Note62 made for the excluded folders (nothing else in it): the rules go before the block.
-        if let withoutBlock = ExcludedFoldersBlock.updated(existing, folders: []),
-            withoutBlock.allSatisfy(\.isWhitespace), !existing.allSatisfy(\.isWhitespace)
-        {
+        if isOnlyExcludedBlock(existing) {
             let eol = existing.contains("\r\n") ? "\r\n" : "\n"
             let text = newFile(answers: answers, language: language, folders: folders)
                 .replacingOccurrences(of: "\n", with: eol)
@@ -278,8 +299,15 @@ public enum AgentWizard {
             success: .updated)
     }
 
-    private static func save(_ text: String, over existing: String, in vault: Vault, success: Outcome) throws -> Outcome
-    {
+    /// The file Note62 made for the excluded folders: nothing else in it.
+    private static func isOnlyExcludedBlock(_ text: String) -> Bool {
+        guard let withoutBlock = ExcludedFoldersBlock.updated(text, folders: []) else { return false }
+        return withoutBlock.allSatisfy(\.isWhitespace) && !text.allSatisfy(\.isWhitespace)
+    }
+
+    private static func save(
+        _ text: String, over existing: String, in vault: Vault, success: Outcome
+    ) throws -> Outcome {
         do {
             try vault.writeNote(text, to: AgentInstructionsFile.agentsName, ifUnchangedFrom: existing)
             return success
