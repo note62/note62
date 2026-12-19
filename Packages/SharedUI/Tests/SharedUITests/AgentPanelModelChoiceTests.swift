@@ -15,7 +15,7 @@ extension AgentPanelChoicesTests {
         #expect(!setup.panel.offersModelChoice)
         setup.panel.selectBackend(.api)
         #expect(setup.panel.offersModelChoice)
-        setup.panel.selectBackend(.onDevice)
+        setup.panel.selectBackend(.acp("fake"))
         #expect(!setup.panel.offersModelChoice)
     }
 

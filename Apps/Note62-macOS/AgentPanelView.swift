@@ -81,11 +81,6 @@ private struct AgentEmptyState: View {
                 )
                 .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
                 Button("Use the API") { model.selectBackend(.api) }.controlSize(.regular)
-            case .onDeviceUnavailable(let reason):
-                Text("AI on this device is not available").chromeFont(14, .semibold).foregroundStyle(chrome.text)
-                Text(QuickActionText.reason(reason))
-                    .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
-                Button("Use the API") { model.selectBackend(.api) }.controlSize(.regular)
             case .noAgent:
                 Text("No agent is set up for this vault").chromeFont(14, .semibold).foregroundStyle(chrome.text)
                 Text("Choose an agent or add an API key in the settings. They are kept for each vault separately.")
@@ -110,9 +105,11 @@ private struct AgentEmptyState: View {
                     }
                 }
                 .padding(.top, 4)
-                Text(writeNote)
-                    .chromeFont(10.5).foregroundStyle(chrome.faint).multilineTextAlignment(.center)
-                    .padding(.top, 4)
+                if let writeNote {
+                    Text(writeNote)
+                        .chromeFont(10.5).foregroundStyle(chrome.faint).multilineTextAlignment(.center)
+                        .padding(.top, 4)
+                }
             }
             Spacer()
         }
@@ -123,30 +120,22 @@ private struct AgentEmptyState: View {
     private var introText: String {
         switch model.emptyIntro {
         case .askSearchDraft: String(localized: "Ask about your notes, search them, or have the agent draft a change.")
-        case .askOpenNote: String(localized: "Ask about the open note or the text you selected.")
         }
     }
 
-    /// The promise of approval holds for the direct API; a local ACP agent works with full rights.
-    private var writeNote: String {
+    private var writeNote: String? {
         switch model.emptyNote {
-        case .ownTools:
-            String(
-                localized:
-                    "This agent works with full rights: it reads and changes the files of your vault by itself, without asking."
-            )
         case .writesDirectly:
             String(
                 localized:
                     "The agent changes your notes by itself, without asking. You see each change in the conversation."
             )
-        case .answersOnly: String(localized: "This model only answers: it does not change your notes.")
+        case nil: nil
         }
     }
 
     private var readyTitle: String {
         if let name = model.acpAgentName ?? model.remoteAgentName { return String(localized: "Ask \(name)") }
-        if model.backend == .onDevice { return String(localized: "Ask Apple Intelligence") }
         return String(localized: "Ask about your notes")
     }
 
@@ -391,7 +380,6 @@ private struct EntryView: View {
         case .turnLimit: String(localized: "The agent stopped at its limit of requests in one turn.")
         case .conversationDeleted:
             String(localized: "The conversation was deleted in another window, so a new one started.")
-        case .onDeviceFallback(let fallback): QuickActionText.fallback(fallback)
         }
     }
 }
@@ -448,7 +436,6 @@ private struct FailureView: View {
         case .acpDisconnected(let detail): String(localized: "The agent stopped: \(detail)")
         case .remoteLink(let issue): RemoteAgentText.issue(issue)
         case .quickAction(let error): QuickActionText.failure(error)
-        case .onDevice(let error): QuickActionText.failure(error)
         case .noteNotAvailable: String(localized: "This note is locked or excluded from the agent.")
         case .attachment(let reason): reason
         case .other(let detail): detail

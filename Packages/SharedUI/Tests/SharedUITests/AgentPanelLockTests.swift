@@ -30,7 +30,7 @@ import VaultKit
         try await session.lockNote("Secret.md")
         panel.applySettings()
         #expect(panel.entries.map(\.kind) == [.notice(.notesProtected)])
-        panel.selectBackend(.onDevice)
+        panel.selectProvider(.openAI)
         #expect(panel.handoff.isEmpty)
     }
 

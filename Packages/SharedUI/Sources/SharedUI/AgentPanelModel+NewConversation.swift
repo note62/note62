@@ -4,7 +4,7 @@ import Foundation
 // starts a new conversation with the agent the person picks. This file holds that rule, and the export of the
 // conversation into a note.
 
-/// An agent a new conversation can start with: a provider of the direct API (the model of the device is one) or an
+/// An agent a new conversation can start with: a provider of the direct API or an
 /// ACP agent of the settings, or a remote agent (it needs the network, not a program on this device).
 public enum AgentStartChoice: Hashable, Sendable {
     case provider(ProviderChoice)

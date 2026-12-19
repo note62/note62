@@ -25,8 +25,7 @@ extension AgentPanelModel {
     /// Runs a quick action on the selection or on the open note and shows the result in the panel as an edit
     /// proposal with a diff (docs/08). Nothing is written until the user approves it.
     ///
-    /// The model of the device does the work; when it cannot (system, device, Apple Intelligence, the language of the
-    /// app or the length of the text), the provider of the settings does, and the panel says why.
+    /// The provider of the settings does the work.
     ///
     /// "Suggest title" makes no proposal of text, because it renames the note: the checked name goes to `onTitle`
     /// (the app opens its rename dialog with it, so nothing is renamed before the person confirms, and answers
@@ -50,12 +49,10 @@ extension AgentPanelModel {
         let store = quickProposals ?? ProposalStore(vault: vault, excludedFolders: effective.excludedFolders)
         if quickProposals == nil { quickExcludedFolders = effective.excludedFolders }
         quickProposals = store
-        // The fallback is the provider selected in the settings (none when that is the device model itself).
         let make = makeProvider
         let fallbackSelection = settings.selection(for: effective.provider, vault: vault.id)
         let secrets = settings.secrets
-        let runner = QuickActionRunner(
-            onDevice: onDevice, fallback: { make(fallbackSelection, secrets) }, locale: .current)
+        let runner = QuickActionRunner(provider: { make(fallbackSelection, secrets) })
         let title = QuickActionText.title(action, target)
         let baseRequest = QuickActionRequest(
             action: action, scope: scope, path: path, targetLanguage: Self.languageName(), summary: title)
@@ -65,8 +62,6 @@ extension AgentPanelModel {
             .user(
                 text: title, note: access.canUse(path) ? path : nil,
                 selectionCharacters: target == .selection ? context.selection?.text.count : nil))
-        let announced = runner.fallbackReason()
-        if let announced { append(.notice(.onDeviceFallback(announced))) }
         isRunning = true
         let turn = generation
         runTask = Task { [weak self] in
@@ -75,16 +70,13 @@ extension AgentPanelModel {
                 if action == .suggestTitle {
                     let suggestion = try await runner.suggestTitle(request, proposals: store)
                     guard let self, turn == generation else { return }
-                    show(suggestion, announced: announced, path: path, onTitle: onTitle)
+                    show(suggestion, path: path, onTitle: onTitle)
                 } else {
                     let outcome = try await runner.run(request, proposals: store)
                     guard let self else { return }
                     guard turn == generation else {
                         try? await store.reject(id: outcome.proposal.id)
                         return
-                    }
-                    if announced == nil, let late = outcome.fallback {
-                        append(.notice(.onDeviceFallback(late)))
                     }
                     append(.proposal(outcome.proposal, problem: nil, isBusy: false))
                 }
@@ -118,10 +110,9 @@ extension AgentPanelModel {
 
     /// Says what was suggested and hands the name to the app, which asks before it renames the note.
     private func show(
-        _ suggestion: TitleSuggestion, announced: QuickActionFallback?, path: String,
+        _ suggestion: TitleSuggestion, path: String,
         onTitle: (@MainActor (_ path: String, _ name: String) -> Bool)?
     ) {
-        if announced == nil, let late = suggestion.fallback { append(.notice(.onDeviceFallback(late))) }
         // The dialog opens before the panel says so; when it cannot (a locked note), the panel does not promise it.
         let opened = onTitle?(path, suggestion.name) ?? false
         append(
@@ -132,8 +123,7 @@ extension AgentPanelModel {
     }
 
     /// The tags of the vault the agent may see, the most used first. A tag counts only when a note that the agent may
-    /// use has it: the names of tags go to the model, and to the provider of the settings when the device cannot
-    /// work, so the tags of locked notes and of folders excluded from the agent stay out.
+    /// use has it: the names of tags go to the provider of the settings, so the tags of locked notes and of folders excluded from the agent stay out.
     private func knownTags(access: AgentNoteAccess) async -> [String] {
         guard let index = indexProvider(), let uses = try? await index.tagUses() else { return [] }
         // One row for each note and tag. The index lags behind the disk, so a note that was locked meanwhile may still

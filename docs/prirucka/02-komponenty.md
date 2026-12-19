@@ -220,23 +220,21 @@ CloudKit ani adaptér na místní složku neexistují.
 
 ## IntelligenceKit
 
-**Účel.** Apple Foundation Models v zařízení a rychlé akce AI nad poznámkou.
+**Účel.** Rychlé akce AI nad poznámkou přes poskytovatele z nastavení agenta (model Apple Intelligence v zařízení byl odstraněn v #823).
 
 **Hlavní typy** (`Packages/IntelligenceKit/Sources/IntelligenceKit/`):
 
 | Typ | Popis |
 | --- | --- |
-| `OnDeviceModel`, `SystemOnDeviceModel` | Abstrakce modelu v zařízení; systémová implementace za `#if canImport(FoundationModels)` a `#available(macOS 26, iOS 26)`. Vstup do 4000 znaků. |
-| `OnDeviceProvider` | `AgentProvider` s id `apple-on-device`, jen text bez nástrojů. |
-| `QuickAction`, `QuickActionRunner` | Akce `summarize`, `translate`, `fixSpelling`, `convertToTasks`, `explain`, `suggestTags`, `suggestTitle`. Nejdřív model v zařízení, při nedostupnosti, nepodporovaném jazyce nebo dlouhém vstupu poskytovatel z nastavení. Výsledek je vždy návrh úpravy ke schválení (kromě návrhu názvu). |
-| `GeneratedTask`, `SystemTaskGeneration` | Řízené generování úkolů (`@Generable`, nejvýš 30 v schématu, validátor do 50). |
+| `QuickAction`, `QuickActionRunner` | Akce `summarize`, `translate`, `fixSpelling`, `convertToTasks`, `explain`, `suggestTags`, `suggestTitle`. Odpoví poskytovatel z nastavení (bez něj chyba `noProvider`, vstup do 100 000 znaků). Výsledek je vždy návrh úpravy ke schválení (kromě návrhu názvu). |
+| `GeneratedTasks` | Validace úkolů z textové odpovědi (nejvýš 50, text do 300 znaků). |
 | `NoteSuggestions`, `NoteTagEditor` | Validace navržených tagů a názvu, minimální úprava frontmatteru. |
 
 Sémantické hledání a OCR nejsou tady, ale v IndexKit.
 
 **Závislosti.** AgentKit, MarkdownKit, TasksKit.
 
-**Testy.** `Packages/IntelligenceKit/Tests/IntelligenceKitTests/`: `QuickActionTests`, `SuggestionTests` (proti falešnému modelu).
+**Testy.** `Packages/IntelligenceKit/Tests/IntelligenceKitTests/`: `QuickActionTests`, `SuggestionTests` (proti skriptovanému poskytovateli).
 
 ## EditorKit
 

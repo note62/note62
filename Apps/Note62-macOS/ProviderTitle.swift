@@ -6,7 +6,6 @@ import SwiftUI
 /// for what runs on this machine (`ProviderKind.isLocal`).
 enum ProviderTitle {
     static func text(_ choice: ProviderChoice) -> String {
-        if choice == .appleOnDevice { return String(localized: "Apple (on this device)") }
         if choice.isLocal { return String(localized: "\(choice.displayName) · local") }
         return choice.displayName
     }
