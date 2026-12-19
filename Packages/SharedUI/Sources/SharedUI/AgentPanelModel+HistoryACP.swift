@@ -22,11 +22,17 @@ extension AgentPanelModel {
         let servers = acpMCPServers(capabilities)
         do {
             try await client.loadSession(id, mcpServers: servers)
+            sessionMCP = (servers, capabilities)
             hasNoteTools = !servers.isEmpty
+            mcpConfigurationChanged()
             return true
         } catch ACPError.unsupported {
             let loaded = (try? await client.loadSession(id, mcpServers: [])) != nil
-            if loaded { hasNoteTools = false }
+            if loaded {
+                sessionMCP = ([], capabilities)
+                hasNoteTools = false
+                mcpConfigurationChanged()
+            }
             return loaded
         } catch {
             return false

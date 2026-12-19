@@ -32,7 +32,7 @@ import VaultKit
         let preview = note.previewSource
         #expect(preview.contains("n62-data-error"))
         #expect(preview.contains("Error on line 4"))
-        #expect(preview.contains("```json\n"))
+        #expect(preview.contains("<pre class=\"n62-data-source\" data-line=\"2\" data-line-end=\"6\">"))
         // two lines of the strip are in front of the source: the line of the preview is moved back to the file
         #expect(note.sourceLine(ofPreviewLine: 3) == 1)
         #expect(note.sourceLine(ofPreviewLine: 0) == 0)
@@ -56,9 +56,10 @@ import VaultKit
         #expect(note.previewSource.contains("n62-data-error"))
         #expect(note.previewSource.contains("Error on line 3"))
         #expect(note.previewSource.contains("n62-data-xml"))
-        // the colored block carries the lines of the file itself: the strip shifts nothing
-        #expect(note.sourceLine(ofPreviewLine: 2) == 2)
-        #expect(note.previewScrollLine(ofSourceLine: 1.5) == 1.5)
+        // the colored block stands on the line of the preview after the strip and the blank line, as the source of JSON
+        #expect(note.previewSource.contains("data-line=\"2\" data-line-end=\"6\""))
+        #expect(note.sourceLine(ofPreviewLine: 4) == 2)
+        #expect(note.previewScrollLine(ofSourceLine: 1.5) == 3.5)
     }
 
     @Test func theScrollOfTheTwoSidesIsShiftedByTheStripOfAnError() throws {
@@ -110,13 +111,63 @@ import VaultKit
     @Test func aBrokenYAMLFileGetsAStrip() throws {
         let note = try open("a.yaml", "a: [1, 2\nb: 3\n", in: try TempFolder())
         #expect(note.previewSource.contains("n62-data-error"))
-        #expect(note.previewSource.contains("```yaml\n"))
+        #expect(note.previewSource.contains("<pre class=\"n62-data-source\""))
     }
 
-    @Test func aHugeFileIsShownAsSourceOnly() throws {
+    @Test func aFileOverTheOldLimitIsStillATree() throws {
+        // 900 KB, over the 512 KB that was the limit before (#876)
+        let text = "[" + String(repeating: "1,", count: 450_000) + "1]\n"
+        let note = try open("big.json", text, in: try TempFolder())
+        #expect(note.previewSource.contains("n62-data-tree"))
+        #expect(!note.previewSource.contains("n62-data-notice"))
+    }
+
+    @Test func aFileOverTheLimitGetsAStripAndItsSource() throws {
         let text = "[" + String(repeating: "1,", count: DataTreeHTMLLimit.bytes) + "1]\n"
         let note = try open("big.json", text, in: try TempFolder())
-        #expect(note.previewSource.hasPrefix("```json\n"))
+        let preview = note.previewSource
+        #expect(preview.contains("n62-data-notice"))
+        #expect(!preview.contains("n62-data-tree"))
+        // too big to be colored: a plain block of code after the strip and its blank line
+        #expect(preview.contains("\n\n```json\n[1,1,"))
+        #expect(note.sourceLine(ofPreviewLine: 3) == 1)
+    }
+
+    @Test func theSourceOfAFileThatIsNotATreeKeepsTheIndentOfEveryLine() throws {
+        // a broken file small enough to be colored: many levels, every line indented, a U+2028 inside a string
+        var lines = ["{", "  \"items\": ["]
+        for index in 0..<9 {
+            lines += ["    {", "      \"id\": \(index),", "      \"text\": \"x\u{2028}y\"", "    },"]
+        }
+        lines += ["    {}", "  ]", "}"]
+        let broken = lines.joined(separator: "\n") + "\n,\n"
+        let note = try open("a.json", broken, in: try TempFolder())
+        let preview = note.previewSource
+        #expect(preview.contains("n62-data-error"))
+        let start = try #require(preview.range(of: "<code>"))
+        let end = try #require(preview.range(of: "</code>"))
+        let html = String(preview[start.upperBound..<end.lowerBound])
+        let text = html.replacingOccurrences(of: "<[^>]*>", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "&quot;", with: "\"")
+        let shown = text.components(separatedBy: "\n")
+        let source = broken.replacingOccurrences(of: "\u{2028}", with: "⏎").components(separatedBy: "\n").dropLast()
+        #expect(Array(shown) == Array(source))
+        #expect(shown.contains("      \"id\": 3,"))
+        #expect(!preview.contains("\u{2028}"))
+        // colored: keys, numbers, and the strings are their own elements
+        #expect(html.contains("<span style=\"color:var(--n62-text);font-weight:600;\">&quot;id&quot;</span>"))
+    }
+
+    @Test func theSourceOfAYAMLFileIsColoredAndKeepsItsIndent() throws {
+        let broken = "# note\nroot:\n  list:\n    - name: \"a\" # why\n      size: 12\n  flag: true\n  bad: [1\n"
+        let preview = try open("a.yaml", broken, in: try TempFolder()).previewSource
+        let start = try #require(preview.range(of: "<code>"))
+        let end = try #require(preview.range(of: "</code>"))
+        let text = preview[start.upperBound..<end.lowerBound]
+            .replacingOccurrences(of: "<[^>]*>", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "&quot;", with: "\"")
+        #expect(text == broken.dropLast())
+        #expect(preview.contains("color:var(--n62-accent);\">&quot;a&quot;</span>"))
     }
 
     @Test func formatJSONRewritesAValidFileAndKeepsTheOrder() throws {
@@ -157,7 +208,7 @@ import VaultKit
 }
 
 private enum DataTreeHTMLLimit {
-    static let bytes = 300_000
+    static let bytes = 2_700_000
 }
 
 /// An editor that is only covered by the preview: it refuses what the user would type, and takes the edits of the app.

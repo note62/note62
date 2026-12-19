@@ -37,6 +37,13 @@ import Testing
         #expect(DataFile.yaml.previewMarkdown(for: "a: 1\n") == "```yaml\na: 1\n```\n")
     }
 
+    @Test func theLineSeparatorsInsideAStringDoNotBreakALineOfTheBlock() {
+        // U+2028, U+2029 and U+0085 are valid in a JSON string, but a browser breaks the line there (#876)
+        let source = "{\n  \"a\": \"x\u{2028}y\u{2029}z\u{85}w\"\n}\n"
+        let preview = DataFile.json.previewMarkdown(for: source)
+        #expect(preview == "```json\n{\n  \"a\": \"x⏎y⏎z⏎w\"\n}\n```\n")
+    }
+
     @Test func theFenceIsLongerThanTheBackticksInTheSource() {
         let preview = DataFile.yaml.previewMarkdown(for: "text: |\n  ```\n  code\n  ```\n")
         #expect(preview.hasPrefix("````yaml\n"))

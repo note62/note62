@@ -4,11 +4,11 @@ import Foundation
 /// of the theme. The page of the preview colors no code blocks, so this is HTML of its own, like the tree of JSON.
 /// It is a `<pre>` (an HTML block that the Markdown parser ends only at `</pre>`, so an empty line of the file does not
 /// end it), without `data-fence`: its first line of code is the first line of the file, and Option-click and the
-/// scrolling find the lines of the file in it. Its `data-line` is the line of the file whatever stands above it.
+/// scrolling find the lines of the file in it. Its `data-line` is the line of the preview the first line of the file stands on.
 public enum DataXMLHTML {
     /// The HTML block of `source`; `lineCount` lines of the file for Option-click and the scrolling that follows the
-    /// editor.
-    public static func source(_ source: String, lineCount: Int) -> String {
+    /// editor. `firstLine` is the line of the preview its first line stands on (a strip in front of it takes lines).
+    public static func source(_ source: String, lineCount: Int, firstLine: Int) -> String {
         let scalars = Array(source.unicodeScalars)
         var output = ""
         var index = 0
@@ -67,7 +67,7 @@ public enum DataXMLHTML {
             }
         }
         flushPlain()
-        let lines = "data-line=\"0\" data-line-end=\"\(max(lineCount, 1))\""
+        let lines = "data-line=\"\(firstLine)\" data-line-end=\"\(firstLine + max(lineCount, 1))\""
         return "<pre class=\"n62-data-xml\" \(lines) style=\"\(rootStyle)\"><code>\(output)</code></pre>"
     }
 
@@ -126,6 +126,8 @@ public enum DataXMLHTML {
             case "<": output += "&lt;"
             case ">": output += "&gt;"
             case "\r": break
+            // the separators that a browser breaks a line at (#876): shown as a mark, as in the source of JSON
+            case "\u{2028}", "\u{2029}", "\u{85}": output += "⏎"
             default: output.unicodeScalars.append(character)
             }
         }

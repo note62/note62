@@ -34,7 +34,7 @@ import Testing
     }
 
     @Test func theColoredSourceKeepsTheTextAndItsLinesInAPre() {
-        let html = DataXMLHTML.source("<a x=\"1 > 0\">\n\n  t &amp; <!-- c -->\n</a>\n", lineCount: 4)
+        let html = DataXMLHTML.source("<a x=\"1 > 0\">\n\n  t &amp; <!-- c -->\n</a>\n", lineCount: 4, firstLine: 0)
         #expect(html.hasPrefix("<pre class=\"n62-data-xml\" data-line=\"0\""))
         #expect(html.hasSuffix("</code></pre>"))
         #expect(!html.contains("data-fence"))
@@ -45,10 +45,10 @@ import Testing
     }
 
     @Test func theColoredSourceIsEscapedAndSurvivesBrokenMarkup() {
-        let html = DataXMLHTML.source("<a <script>alert(1)</script>", lineCount: 1)
+        let html = DataXMLHTML.source("<a <script>alert(1)</script>", lineCount: 1, firstLine: 0)
         #expect(!html.contains("<script"))
-        _ = DataXMLHTML.source("<!-- open", lineCount: 1)
-        _ = DataXMLHTML.source("<a b=\"x", lineCount: 1)
+        _ = DataXMLHTML.source("<!-- open", lineCount: 1, firstLine: 0)
+        _ = DataXMLHTML.source("<a b=\"x", lineCount: 1, firstLine: 0)
     }
 
     @Test func anyOtherErrorHasALine() {

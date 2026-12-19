@@ -13965,6 +13965,22 @@
         }
       }
     },
+    "The file is too large for the tree, the source is shown": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor je příliš velký pro strom, zobrazuje se zdroj"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is too large for the tree, the source is shown"
+          }
+        }
+      }
+    },
     "Unexpected end of the file": {
       "localizations": {
         "cs": {
@@ -28805,6 +28821,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ · %@"
+          }
+        }
+      }
+    },
+    "MCP settings changed – applies in a new conversation": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení MCP se změnilo – projeví se v nové konverzaci"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP settings changed – applies in a new conversation"
+          }
+        }
+      }
+    },
+    "The change applies in a new conversation with the agent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změna se projeví v nové konverzaci s agentem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The change applies in a new conversation with the agent."
           }
         }
       }

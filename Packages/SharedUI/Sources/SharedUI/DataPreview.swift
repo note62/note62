@@ -77,20 +77,19 @@ enum DataPreview {
     }
 
     private static func build(_ text: String, language: DataFile) -> Result {
-        let breaks = text.utf8.reduce(into: 0) { count, byte in if byte == 0x0A { count += 1 } }
-        let lineCount = breaks + (text.hasSuffix("\n") ? 0 : 1)
-        // the page colors no blocks of code: XML is HTML of its own (a file that is too big stays a plain block)
-        let isColored = language == .xml && text.utf8.count <= DataTreeHTML.maxBytes
-        let source = Result(
-            markdown: isColored ? DataXMLHTML.source(text, lineCount: lineCount) : language.previewMarkdown(for: text),
-            lineOffset: 0)
-        guard text.utf8.count <= DataTreeHTML.maxBytes else { return source }
+        let source = Result(markdown: language.previewMarkdown(for: text), lineOffset: 0)
+        guard text.utf8.count <= DataTreeHTML.maxBytes else {
+            let notice = String(localized: "The file is too large for the tree, the source is shown")
+            return withSource(text, language: language, strip: DataTreeHTML.noticeStrip(notice))
+        }
+        let lineCount = Self.lineCount(of: text)
         do {
             switch language {
             case .xml:
-                guard let error = DataXML.syntaxError(in: text) else { return source }
-                // the lines of the colored source are the lines of the file, the strip does not shift them
-                return errorResult(error, source: source, offset: isColored ? 0 : 2)
+                if let error = DataXML.syntaxError(in: text) { throw error }
+                // the page colors no blocks of code: the source of XML is HTML of its own, as the tree of JSON
+                guard text.utf8.count <= DataTreeHTML.maxColoredBytes else { return source }
+                return Result(markdown: DataXMLHTML.source(text, lineCount: lineCount, firstLine: 0), lineOffset: 0)
             case .json:
                 let value = try DataTree.parseJSON(text)
                 let tree = DataTreeHTML.tree(of: value, lines: 0..<max(lineCount, 1), labels: labels)
@@ -102,16 +101,34 @@ enum DataPreview {
                     markdown: DataTreeHTML.documents(documents, lineCount: lineCount, labels: labels), lineOffset: 0)
             }
         } catch let error as DataSyntaxError {
-            return errorResult(error, source: source, offset: 2)
+            return withSource(text, language: language, strip: DataTreeHTML.errorStrip(error, labels: labels))
         } catch {
             return source
         }
     }
 
-    /// The strip of the error and the blank line after it are two lines in front of a source block of code (offset 2).
-    private static func errorResult(_ error: DataSyntaxError, source: Result, offset: Int) -> Result {
-        Result(markdown: DataTreeHTML.errorStrip(error, labels: labels) + "\n\n" + source.markdown, lineOffset: offset)
+    private static func lineCount(of text: String) -> Int {
+        let breaks = text.utf8.reduce(into: 0) { count, byte in if byte == 0x0A { count += 1 } }
+        return breaks + (text.hasSuffix("\n") ? 0 : 1)
     }
+
+    /// A strip above the source of the file (#876): colored by its language, or a plain block of code when it is too
+    /// big for that. The strip and the blank line after it are two lines in front of the source.
+    private static func withSource(_ text: String, language: DataFile, strip: String) -> Result {
+        let colored: String?
+        switch language {
+        case .json: colored = DataTreeHTML.source(text, language: .json, firstLine: stripLines)
+        case .yaml: colored = DataTreeHTML.source(text, language: .yaml, firstLine: stripLines)
+        case .xml:
+            colored =
+                text.utf8.count <= DataTreeHTML.maxColoredBytes
+                ? DataXMLHTML.source(text, lineCount: lineCount(of: text), firstLine: stripLines) : nil
+        }
+        return Result(
+            markdown: strip + "\n\n" + (colored ?? language.previewMarkdown(for: text)), lineOffset: stripLines)
+    }
+
+    private static let stripLines = 2
 
     /// The last result: the property that holds the preview is read on every change of the note, and the file is
     /// not read again while its text stays the same.
