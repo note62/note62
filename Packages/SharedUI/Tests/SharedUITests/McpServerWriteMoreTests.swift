@@ -12,7 +12,8 @@ private typealias JSONValue = MCPKit.JSONValue
 /// The switch for writing while the server runs, the tokens of the agents, a move and the shared history.
 @MainActor
 @Suite(.serialized) struct McpServerWriteMoreTests {
-    private let defaults = UserDefaults(suiteName: "note62-mcp-write-more-" + UUID().uuidString)!
+    private let scratch = TestDefaults("note62-mcp-write-more")
+    private var defaults: UserDefaults { scratch.defaults }
 
     private func makeModel(support: TempFolder) throws -> McpServerModel {
         let probe = LocalMCPServer(token: "probe", port: 0)

@@ -17,14 +17,14 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
 
 @MainActor @Suite struct CaptureDeskTargetTests {
     @Test func theTargetIsCaptureUntilTheUserChoosesTodaysNote() throws {
-        let defaults = try #require(UserDefaults(suiteName: "CaptureDeskTargetTests"))
-        defaults.removePersistentDomain(forName: "CaptureDeskTargetTests")
+        let scratch = TestDefaults("CaptureDeskTargetTests")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         #expect(CaptureDesk.storedTarget(defaults) == .capture)
         defaults.set("dailyNote", forKey: CaptureDesk.targetKey)
         #expect(CaptureDesk.storedTarget(defaults) == .dailyNote)
         defaults.set("nonsense", forKey: CaptureDesk.targetKey)
         #expect(CaptureDesk.storedTarget(defaults) == .capture)
-        defaults.removePersistentDomain(forName: "CaptureDeskTargetTests")
     }
 
     @Test func aDailyNoteThatCannotBeMadeIsAFailureNotAnotherTarget() async throws {

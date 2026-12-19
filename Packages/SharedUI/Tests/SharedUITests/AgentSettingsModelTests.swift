@@ -101,9 +101,9 @@ import Testing
     }
 
     @Test func userDefaultsStoreRoundTripsAndToleratesBrokenData() throws {
-        let suite = "note62-agent-settings-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let scratch = TestDefaults("note62-agent-settings")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         let store = UserDefaultsAgentSettingsStore(defaults: defaults)
         #expect(store.load() == AgentSettings())
         var settings = AgentSettings()

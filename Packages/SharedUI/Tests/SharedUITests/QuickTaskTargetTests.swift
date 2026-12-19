@@ -6,15 +6,10 @@ import VaultKit
 @testable import SharedUI
 
 @MainActor @Suite struct QuickTaskTargetTests {
-    private func defaults() -> UserDefaults {
-        let name = "QuickTaskTargetTests-" + UUID().uuidString
-        let defaults = UserDefaults(suiteName: name)!
-        defaults.removePersistentDomain(forName: name)
-        return defaults
-    }
-
     @Test func choiceIsRememberedAndDefaultsToToday() {
-        let defaults = defaults()
+        let scratch = TestDefaults("QuickTaskTargetTests")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         #expect(QuickTaskTarget.stored(defaults) == .today)
         QuickTaskTarget.inbox.store(defaults)
         #expect(QuickTaskTarget.stored(defaults) == .inbox)

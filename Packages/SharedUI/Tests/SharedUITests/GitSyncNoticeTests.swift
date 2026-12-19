@@ -122,9 +122,9 @@ private final class DetectGate: @unchecked Sendable {
     }
 
     @Test func userDefaultsKeepTheFlagPerVault() {
-        let suite = "git-notice-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let scratch = TestDefaults("git-notice")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         let store = UserDefaultsGitSyncNoticeStore(defaults: defaults)
         let vault = UUID()
         #expect(!store.wasShown(vault: vault))

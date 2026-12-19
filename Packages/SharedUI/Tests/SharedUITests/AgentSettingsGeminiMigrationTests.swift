@@ -83,9 +83,9 @@ import Testing
 
     @MainActor
     @Test func globalAndVaultSettingsAreBothConverted() throws {
-        let suite = "n62-gemini-migration-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let scratch = TestDefaults("n62-gemini-migration")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         let vault = UUID()
         let json = "{\"acpAgents\":[\(oldPresetJSON)],\"defaultAgentID\":\"gemini\"}"
         defaults.set(Data(json.utf8), forKey: "agentSettings")

@@ -155,9 +155,9 @@ import Testing
     }
 
     @Test func theConversionRunsOnceAndSurvivesARestart() async throws {
-        let suite = "note62.tests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let scratch = TestDefaults("note62.tests")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         let store = UserDefaultsAgentSettingsStore(defaults: defaults)
         let first = AgentSettingsModel(store: store, secrets: InMemorySecretStore())
         first.setHistoryRetention(days: 30)
