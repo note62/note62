@@ -29,9 +29,36 @@ import ThemeKit
         #expect(palettes.palette(for: .frame) == palettes.frame)
     }
 
+    /// Table, Kanban and calendar (#897) take the palette of the note surface, as the editor and the preview do:
+    /// background, text, cards and grid; the frame (bars, sidebar) keeps the one of the app.
+    @Test func savedViewsUseThePageNotTheFrame() throws {
+        let palettes = darkFrameLightPage()
+        #expect(palettes.page != palettes.frame)
+        #expect(palettes.palette(for: .viewPanel) == palettes.page)
+        #expect(palettes.palette(for: .viewPanel).background != palettes.frame.background)
+        #expect(palettes.palette(for: .activeTab(.view)) == palettes.palette(for: .activeTab(.note)))
+        #expect(palettes.palette(for: .frame) == palettes.frame)
+        // The window really gives the panel of a view that palette, and the Kanban and the calendar read it.
+        let detail = try String(
+            contentsOf: Self.repoRoot.appendingPathComponent("Apps/Note62-macOS/NoteDetailView.swift"),
+            encoding: .utf8)
+        #expect(detail.contains(".environment(\\.chrome, palettes.palette(for: .viewPanel))"))
+        for file in ["ViewKanbanView.swift", "ViewCalendarView.swift"] {
+            let source = try String(
+                contentsOf: Self.repoRoot.appendingPathComponent("Apps/Note62-macOS/" + file), encoding: .utf8)
+            #expect(source.contains("@Environment(\\.chrome)"), "\(file)")
+            #expect(source.contains("chrome.background"), "\(file)")
+        }
+    }
+
+    private static var repoRoot: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    }
+
     @Test func contentThatFollowsTheAppKeepsItsTabInTheFrame() {
         let palettes = darkFrameLightPage()
-        for content in [ColumnContent.view, .attachment] {
+        for content in [ColumnContent.attachment] {
             #expect(palettes.palette(for: .activeTab(content)) == palettes.frame)
             #expect(palettes.palette(for: .noteBar(content)) == palettes.frame)
         }

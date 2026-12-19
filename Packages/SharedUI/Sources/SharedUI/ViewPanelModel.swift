@@ -36,6 +36,18 @@ public final class ViewPanelModel: Identifiable {
     public private(set) var isLoading = false
     /// The first day of the month the calendar shows.
     public private(set) var month: TaskDate
+    /// Whether the calendar shows done and cancelled tasks; off by default and kept for the whole app.
+    public var showsFinishedTasks: Bool {
+        didSet { defaults.set(showsFinishedTasks, forKey: Self.showsFinishedKey) }
+    }
+    public static let showsFinishedKey = "calendarShowsFinished"
+    @ObservationIgnored private let defaults: UserDefaults
+
+    /// The calendar of the result as the person sees it: without finished tasks unless they are switched on.
+    public var displayedCalendar: CalendarModel? {
+        guard case .calendar(let calendar)? = result else { return nil }
+        return showsFinishedTasks ? calendar : calendar.hidingFinished()
+    }
 
     public enum LoadFailure: Equatable, Sendable {
         case noIndex
@@ -55,8 +67,10 @@ public final class ViewPanelModel: Identifiable {
 
     public init(
         vault: Vault, index: VaultIndex?, definition: ViewDefinition, name: String? = nil, sourceText: String? = nil,
-        now: @escaping @MainActor () -> Date = { Date() }
+        now: @escaping @MainActor () -> Date = { Date() }, defaults: UserDefaults = .standard
     ) {
+        self.defaults = defaults
+        self.showsFinishedTasks = defaults.bool(forKey: Self.showsFinishedKey)
         self.vault = vault
         self.index = index
         self.definition = definition

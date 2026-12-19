@@ -47,6 +47,22 @@ public struct CalendarModel: Sendable, Hashable {
 
     public func day(_ date: TaskDate) -> CalendarDay? { days.first { $0.date == date } }
 
+    /// The calendar without done and cancelled tasks (the default of the calendar, docs/18).
+    public func hidingFinished() -> CalendarModel {
+        func open(_ entries: [CalendarEntry]) -> [CalendarEntry] {
+            entries.filter { $0.state != .done && $0.state != .cancelled }
+        }
+        var result = self
+        result.days = days.map { day in
+            var day = day
+            day.allDay = open(day.allDay)
+            day.timed = open(day.timed)
+            return day
+        }
+        result.undated = open(undated)
+        return result
+    }
+
     private var allEntries: [CalendarEntry] { days.flatMap(\.entries) + undated }
 
     /// The edit that gives a task a due date (a task from "Bez termínu" gets one) or changes it; `nil` removes it.
