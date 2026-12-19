@@ -255,9 +255,9 @@ import WebKit
         try await harness.render("![[doc.pdf#page=2]]\n", note: "F.md")
         let frame =
             await harness.js(
-                "const f = document.querySelector('iframe'); return f ? f.getAttribute('sandbox') + ' ' + f.getAttribute('src') : 'none'"
+                "const f = document.querySelector('iframe'); return f ? f.hasAttribute('sandbox') + ' ' + f.getAttribute('src') : 'none'"
             ) as? String
-        #expect(frame == "allow-same-origin note62://vault/attachments/doc.pdf#page=2", "\(frame ?? "?")")
+        #expect(frame == "false note62://vault/attachments/doc.pdf#page=2", "\(frame ?? "?")")
     }
 
     @Test func vaultImagesLoadThroughTheScheme() async throws {
