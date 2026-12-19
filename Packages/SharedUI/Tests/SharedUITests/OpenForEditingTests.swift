@@ -27,7 +27,7 @@ import Testing
         session.stop()
     }
 
-    @Test func aPlainOpenDoesNotAskForTheEditor()async throws {
+    @Test func aPlainOpenDoesNotAskForTheEditor() async throws {
         let folder = try TempFolder()
         try folder.write("AGENTS.md", "Rules\n")
         let session = try await makeSession(folder)
