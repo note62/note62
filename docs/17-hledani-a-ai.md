@@ -70,6 +70,17 @@ Hrubá síla je pro osobní vault dost rychlá, rozšíření pro vektorové hle
 - První použití Vision na stroji může trvat desítky vteřin (systém připravuje model); další rozpoznání obrázku nebo stránky trvá desetiny sekundy. Testy skutečných modelů proto běží jen s `NOTE62_SYSTEM_TESTS=1` (a jeden po druhém), CI je přeskočí.
 - Rozpoznaný text se nepíše do souborů (vault zůstává čistý), jen do indexu.
 
+## Obsah souborů JSON, YAML, XML a HTML
+
+Fulltextové hledání bere i obsah souborů `.json`, `.yaml`, `.yml`, `.xml`, `.html` a `.htm` ([05](05-prilohy.md), #832). Jsou to data, ne poznámky: do indexu odkazů, úkolů, štítků a vlastností nepatří a v `notes` nejsou.
+
+- Rozpoznání podle přípony (`Keys.isDataFile`: přípony `DataFile` z VaultKit a navíc `xml`, `html`, `htm`; prázdný název s příponou, třeba `.json`, není datový soubor). Soubor je v `attachments` s druhem `data`. Indexer jeho text přečte sám při indexaci (ne na pozadí jako OCR) a uloží do `attachment_text` (`source = text`) a `attachment_fts`. Čte se jen UTF-8 soubor do 2 MB (`VaultIndexer.maxDataFileBytes`); větší nebo binární soubor zůstane v indexu jen jako příloha, bez textu.
+- Změna souboru (mtime, velikost) ho přečte znovu, smazání nebo přesun text zahodí stejně jako u ostatních příloh. Text datového souboru nezávisí na tom, zda ho používá nějaká poznámka (na rozdíl od OCR).
+- `VaultIndex.searchDataFiles` vrací soubor jako `SearchHit` se zástupnou `IndexedNote` (cesta, název souboru, stabilní id z cesty, bez frontmatteru). `hybridSearch` je řadí mezi výsledky poznámek jako textovou shodu (`folder` a `allowNote` platí i pro ně), takže výsledek se otevře stejně jako poznámka, v záložce svého souboru. `searchAttachments` je nevrací.
+- Text datových souborů přežije vypnutí sémantického hledání (`clearEnrichment` maže jen text z OCR; `hasEnrichment` ho nepočítá). Snippet se počítá jen pro přijaté řádky (jako u `search`). Obsah se při indexaci čte po jednom souboru uvnitř zápisu, takže paměť neroste s velikostí importu.
+- Aplikace ukáže výsledek jen u souboru, který se otevře v záložce: zatím JSON a YAML na Macu (`VaultSearchModel`); XML a HTML přibudou s částmi B a C.
+- Změnil se způsob ukládání, proto stoupla `contentVersion` na 13 (index se přestaví ze souborů); schéma tabulek se nemění, migrace není potřeba.
+
 ## Hlasové poznámky
 
 - **Nahrání:** tlačítko v liště nad klávesnicí (iOS), v menu (Mac), widget a ovládací prvek v Control Center, Akční tlačítko na iPhonu → nahrávání do Inboxu.
