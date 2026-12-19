@@ -37,7 +37,16 @@ public enum DataFile: String, Sendable, Hashable, CaseIterable {
 
     /// What the preview shows for `source`: the fenced code block of the language, so the code of a note and of a
     /// data file is drawn by the same renderer.
+    ///
+    /// The line separators U+2028, U+2029 and U+0085 (valid inside a JSON string) are shown as "⏎": a browser breaks
+    /// a line of a block of code there, and the rest of the line would start at the first column, as if the
+    /// indentation were lost (#876). The file itself is not changed.
     public func previewMarkdown(for source: String) -> String {
-        DiagramFile.fencedBlock(language: fenceLanguage, source: source)
+        let shown = source.contains(where: { Self.lineSeparators.contains($0) })
+            ? String(source.map { Self.lineSeparators.contains($0) ? "⏎" : $0 })
+            : source
+        return DiagramFile.fencedBlock(language: fenceLanguage, source: shown)
     }
+
+    private static let lineSeparators: Set<Character> = ["\u{2028}", "\u{2029}", "\u{85}"]
 }
