@@ -133,7 +133,6 @@ targets:
       - package: ThemeKit
       - package: IconKit
         product: IconKitUI
-      - package: SharedUI
     settings:
       base:
         INFOPLIST_FILE: Apps/Note62-ShareExtension/Info.plist
