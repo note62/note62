@@ -25,6 +25,14 @@ import Testing
         #expect(described.contains("keyword:name"))
     }
 
+    @Test func xmlTagsAttributesAndComments() {
+        let text = "<!-- c -->\n<a href=\"x\">1</a>\n"
+        let described = described(CodeSyntaxModel(text, language: .xml), text)
+        #expect(described.contains { $0.hasPrefix("comment:<!--") })
+        #expect(described.contains { $0.hasPrefix("string:") })
+        #expect(CodeFileLanguage(info: "xml") == .xml)
+    }
+
     @Test func tokensOfARangeAreOnlyThoseThatTouchIt() {
         let text = "a: 1\nb: 2\nc: 3\n"
         let model = CodeSyntaxModel(text, language: .yaml)

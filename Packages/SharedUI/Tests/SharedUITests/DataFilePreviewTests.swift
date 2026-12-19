@@ -39,6 +39,29 @@ import VaultKit
         #expect(DataPreview.jsonError(in: note.text)?.line == 4)
     }
 
+    @Test func anXMLFileIsShownAsItsColoredSource() throws {
+        let note = try open("a.xml", "<a>\n  <b/>\n</a>\n", in: try TempFolder())
+        #expect(note.previewSource.hasPrefix("<pre class=\"n62-data-xml\" data-line=\"0\" data-line-end=\"3\""))
+        #expect(note.previewSource.contains("<span style=\"color:var(--n62-accent);font-weight:600;\">&lt;b</span>"))
+        #expect(!note.previewSource.contains("```"))
+        // the lines of the page are the lines of the file (no data-fence: no fence line in front of the code)
+        #expect(!note.previewSource.contains("data-fence"))
+        #expect(note.sourceLine(ofPreviewLine: 2) == 2)
+        #expect(note.dataFile == .xml)
+        #expect(!note.canFormatJSON)
+    }
+
+    @Test func aBrokenXMLFileGetsAStripWithTheLineAndItsSource() throws {
+        let note = try open("a.xml", "<a>\n  <b>\n  </c>\n</a>\n", in: try TempFolder())
+        #expect(note.previewSource.contains("n62-data-error"))
+        #expect(note.previewSource.contains("Error on line 3"))
+        #expect(note.previewSource.contains("n62-data-xml"))
+        // the colored block stands on the line of the preview after the strip and the blank line, as the source of JSON
+        #expect(note.previewSource.contains("data-line=\"2\" data-line-end=\"6\""))
+        #expect(note.sourceLine(ofPreviewLine: 4) == 2)
+        #expect(note.previewScrollLine(ofSourceLine: 1.5) == 3.5)
+    }
+
     @Test func theScrollOfTheTwoSidesIsShiftedByTheStripOfAnError() throws {
         let broken = try open("a.json", "{\n\"a\": ,\n}\n", in: try TempFolder())
         #expect(broken.previewScrollLine(ofSourceLine: 1.5) == 3.5)
