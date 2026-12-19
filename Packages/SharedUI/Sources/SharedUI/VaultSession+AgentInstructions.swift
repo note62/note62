@@ -12,11 +12,14 @@ extension VaultSession {
 
     /// Opens a note in the editor, even when the window shows previews (#848: "Edit Agent Instructions").
     public func openForEditing(_ path: String) {
-        // The window shows the editor (not the preview) whatever the default mode is, as for a new daily note. Only a
-        // note that is not open yet raises the request: an open one does not count as newly opened, so the window
-        // would keep the request for the next, unrelated note. The caller sets the mode of the window itself.
-        if tabShowing(path) == nil { openRequests.editorCount += 1 }
+        // The window shows the editor (not the preview) whatever the default mode is, as for a new daily note. The
+        // window reads the request when `noteOpenCount` goes up (a note newly shown, also from another tab); when the
+        // shown note stays the same nothing reads it, so it is taken back, or it would wait for the next, unrelated
+        // note. The caller sets the mode of the window itself for that case.
+        let opened = noteOpenCount
+        openRequests.editorCount += 1
         open(path)
+        if noteOpenCount == opened { openRequests.editorCount -= 1 }
     }
 
     /// Opens a file the app has just written (`AGENTS.md` from the settings): the tree takes the change first, so the
