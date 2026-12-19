@@ -80,7 +80,7 @@ import VaultKit
         #expect(stored)
         setup.panel.conform(to: .iOS)
         #expect(setup.panel.provider == .gemini)
-        #expect(setup.panel.availability != .needsAPIKey)
+        #expect(setup.panel.availability != .notStarted)
     }
 
     @Test func aPanelThatAlreadyFitsIsLeftAlone() async throws {

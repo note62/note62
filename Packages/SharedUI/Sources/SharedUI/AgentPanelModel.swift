@@ -120,6 +120,12 @@ public final class AgentPanelModel {
     @ObservationIgnored let selectionBox: SelectionBox
     /// The user picked a provider in this panel, so a change of the default in the settings does not move it.
     @ObservationIgnored var providerChosenHere = false
+    /// The agent of the panel was picked (here, from the history or as the one used last), not only followed from the
+    /// settings: while it can be used, an idle panel stays with it (see `alignIdleAgent()`).
+    @ObservationIgnored var agentPicked = false
+    /// The person started the agent (the start button of the empty panel, "+"): the panel names it from then on
+    /// (see `isAgentRunning`, #902).
+    var agentStarted = false
 
     @ObservationIgnored let historyConfig: AgentHistoryConfiguration?
     /// The files of the history; `nil` without a history or when its folder cannot be made.
@@ -261,6 +267,7 @@ public final class AgentPanelModel {
         acpMCPServers = mcpServers
         backend = AgentBackend.initial(start)
         watchSettings()
+        alignIdleAgent()
         syncExcludedFoldersFile()
         if let vaultChanges { forwardVaultChanges(vaultChanges) }
         startHistory()
@@ -365,6 +372,8 @@ public final class AgentPanelModel {
     /// Makes the settings take effect: a changed list of excluded folders starts a new conversation, because the
     /// old one may hold text from folders that are excluded now. The model and the key apply to the next request.
     public func applySettings() {
+        // Whatever ends below, an idle panel follows the default agent when its own cannot be used (#902).
+        defer { alignIdleAgent() }
         protectedCache = nil
         syncExcludedFoldersFile()
         shownIDs.retentionDays = effective.historyRetentionDays
@@ -376,11 +385,14 @@ public final class AgentPanelModel {
             resetConversation(notice: nil)
             provider = effective.provider
             backend = .api
+            agentStarted = false
         }
         selectionBox.value = settings.selection(for: provider, vault: vault.id)
         if isMissingAgent(backend), !recipientGone {
-            // The agent was removed: its conversation is gone with it, the panel is back at the direct provider.
+            // The agent was removed: its conversation is gone with it, and with it the agent that ran.
             backend = .api
+            agentStarted = false
+            agentPicked = false
             resetConversation(notice: nil)
             return
         }

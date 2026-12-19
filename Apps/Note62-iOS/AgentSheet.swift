@@ -31,7 +31,7 @@ struct AgentSheet: View {
     @State private var showsHistory = false
 
     private var needsSetup: Bool {
-        !model.hasConfiguredAgent(.iOS) || model.availability == .needsAPIKey
+        !model.hasConfiguredAgent(.iOS) || model.availability == .notStarted
     }
 
     var body: some View {

@@ -49,6 +49,7 @@ extension AgentPanelModel {
     /// share it) and the next message starts a new one.
     public func selectProvider(_ choice: ProviderChoice) {
         providerChosenHere = true
+        agentPicked = true
         guard choice != provider || backend != .api || recipientGone else { return }
         backend = .api
         provider = choice
@@ -61,8 +62,12 @@ extension AgentPanelModel {
     /// Switches to another agent. The conversation ends (the agents do not share it) and the next message starts a
     /// new one with the chosen agent.
     public func selectBackend(_ new: AgentBackend) {
-        guard new != backend || recipientGone else { return }
+        guard new != backend || recipientGone else {
+            agentPicked = true
+            return
+        }
         if isMissingAgent(new) { return }
+        agentPicked = true
         backend = new
         handOver()
         rememberLastUsed()

@@ -195,8 +195,9 @@ public enum AgentAvailability: Equatable, Sendable {
     case acpSandboxed
     /// The chosen ACP agent was removed from the settings.
     case acpAgentMissing
-    /// There is no usable API key: the panel asks for one in the settings.
-    case needsAPIKey
+    /// An agent is set up, but the panel has none it can talk to now (more agents and no default, or the provider of
+    /// the panel lost its key): the panel offers to start one (#902). It never asks for an API key here.
+    case notStarted
     /// The search index of the vault is not ready (the tools need it).
     case needsIndex
 }

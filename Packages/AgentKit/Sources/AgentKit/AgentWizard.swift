@@ -253,13 +253,16 @@ public enum AgentWizard {
 
     /// The text of a new `AGENTS.md`: the block of the wizard, then the conventions of Note62.
     public static func newFile(
-        answers: AgentWizardAnswers, language: AgentWizardLanguage, folders: AgentInstructionsFile.Folders
+        answers: AgentWizardAnswers, language: AgentWizardLanguage, folders: AgentInstructionsFile.Folders,
+        structure: AgentVaultStructure.Layout = AgentVaultStructure.Layout()
     ) -> String {
         // The wizard block says whether the agent changes notes unasked, so the template must not say it too.
         let template = AgentInstructionsFile.template(folders: folders).replacingOccurrences(
             of: "- Change only what you were asked to change. Keep the rest of a note exactly as it is.",
             with: "- Keep the rest of a note exactly as it is when you edit it.")
-        return block(answers: answers, language: language) + "\n\n" + template
+        let structureBlock =
+            structure.hasRoles ? AgentVaultStructure.block(layout: structure, language: language) + "\n\n" : ""
+        return block(answers: answers, language: language) + "\n\n" + structureBlock + template
     }
 
     // MARK: Vault
@@ -276,7 +279,8 @@ public enum AgentWizard {
     @discardableResult
     public static func write(
         in vault: Vault, answers: AgentWizardAnswers, language: AgentWizardLanguage,
-        folders: AgentInstructionsFile.Folders, allowAppend: Bool
+        folders: AgentInstructionsFile.Folders, structure: AgentVaultStructure.Layout = AgentVaultStructure.Layout(),
+        allowAppend: Bool
     ) throws -> Outcome {
         let name = AgentInstructionsFile.agentsName
         if let lock = try? vault.url(for: name + ".n62lock"), FileManager.default.fileExists(atPath: lock.path) {
@@ -288,7 +292,9 @@ public enum AgentWizard {
         } catch VaultError.notFound {
             do {
                 try vault.createFile(
-                    Data(newFile(answers: answers, language: language, folders: folders).utf8), at: name)
+                    Data(
+                        newFile(answers: answers, language: language, folders: folders, structure: structure).utf8),
+                    at: name)
                 return .created
             } catch VaultError.alreadyExists {
                 return .untouched
@@ -296,20 +302,31 @@ public enum AgentWizard {
         }
         if existing.drop(while: { $0 == "\u{FEFF}" }).hasPrefix("N62LOCK ") { return .untouched }
         if case .damaged = markerRange(in: existing) { return .untouched }
-        if let replaced = replacingBlock(in: existing, answers: answers, language: language) {
-            return try save(replaced, over: existing, in: vault, success: .updated)
-        }
-        // The file Note62 made for the excluded folders (nothing else in it): the rules go before the block.
-        if isOnlyExcludedBlock(existing) {
+        if case .damaged = AgentVaultStructure.markerRange(in: existing) { return .untouched }
+        var text = existing
+        // Adding a block to text of the owner needs a confirmation; replacing a block of ours does not.
+        var adds = false
+        if let replaced = replacingBlock(in: text, answers: answers, language: language) {
+            text = replaced
+        } else if isOnlyExcludedBlock(existing) {
+            // The file Note62 made for the excluded folders (nothing else in it): the rules go before the block.
             let eol = existing.contains("\r\n") ? "\r\n" : "\n"
-            let text = newFile(answers: answers, language: language, folders: folders)
+            let text = newFile(answers: answers, language: language, folders: folders, structure: structure)
                 .replacingOccurrences(of: "\n", with: eol)
             return try save(text + eol + existing, over: existing, in: vault, success: .created)
+        } else {
+            adds = true
+            text = appendingBlock(to: text, answers: answers, language: language)
         }
-        guard allowAppend else { return .needsConfirmation }
-        return try save(
-            appendingBlock(to: existing, answers: answers, language: language), over: existing, in: vault,
-            success: .updated)
+        // The structure block follows the roles of the folders, in the language of the wizard block.
+        if let replaced = AgentVaultStructure.replacingBlock(in: text, layout: structure, language: language) {
+            text = replaced
+        } else if structure.hasRoles {
+            adds = true
+            text = AgentVaultStructure.appendingBlock(to: text, layout: structure, language: language)
+        }
+        if adds && !allowAppend { return .needsConfirmation }
+        return try save(text, over: existing, in: vault, success: .updated)
     }
 
     /// The file Note62 made for the excluded folders: nothing else in it.

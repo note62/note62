@@ -1,3 +1,4 @@
+import AgentKit
 import SharedUI
 import SwiftUI
 import ThemeKit
@@ -79,6 +80,8 @@ private struct VaultRolesForm: View {
     @State private var roles: FolderRoles
     @State private var folders: [String]
     @State private var failure: String?
+    /// True when the structure block of AGENTS.md no longer matches the roles (#901): an offer, nothing is written alone.
+    @State private var structureOutdated = false
 
     init(vault: Vault, session: VaultSession, didChange: @escaping () -> Void) {
         self.vault = vault
@@ -103,6 +106,17 @@ private struct VaultRolesForm: View {
             } footer: {
                 Text("Folder roles hint")
             }
+            if structureOutdated {
+                Section {
+                    HStack {
+                        Button("Update AGENTS.md") { refreshStructureBlock() }
+                            .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                        Spacer()
+                    }
+                } footer: {
+                    Text("Structure block outdated hint")
+                }
+            }
             QuickNoteSection(session: session)
             Section {
                 Toggle(
@@ -126,6 +140,18 @@ private struct VaultRolesForm: View {
             }
         }
         .padding(.vertical, 4)
+        .onAppear { structureOutdated = AgentVaultStructure.status(in: vault) == .outdated }
+    }
+
+    /// Rewrites the structure block after the owner agreed by pressing the button.
+    private func refreshStructureBlock() {
+        do {
+            try AgentVaultStructure.refresh(in: vault)
+            failure = nil
+        } catch {
+            failure = String(localized: "AGENTS.md could not be updated: \(error.localizedDescription)")
+        }
+        structureOutdated = AgentVaultStructure.status(in: vault) == .outdated
     }
 
     private static func title(_ role: FolderRole) -> LocalizedStringKey {
@@ -165,6 +191,7 @@ private struct VaultRolesForm: View {
                     failure = String(localized: "The role could not be set: \(error.localizedDescription)")
                 }
                 roles = vault.folderRoles
+                structureOutdated = AgentVaultStructure.status(in: vault) == .outdated
                 didChange()
             })
     }
@@ -178,6 +205,7 @@ private struct VaultRolesForm: View {
         }
         roles = vault.folderRoles
         folders = Self.topLevelFolders(of: vault)
+        structureOutdated = AgentVaultStructure.status(in: vault) == .outdated
         didChange()
     }
 

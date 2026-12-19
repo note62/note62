@@ -7461,22 +7461,6 @@
         }
       }
     },
-    "Add an API key": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Přidejte klíč API"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add an API key"
-          }
-        }
-      }
-    },
     "Add an agent in the settings or choose another one.": {
       "localizations": {
         "cs": {
@@ -10521,6 +10505,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Folder Roles"
+          }
+        }
+      }
+    },
+    "Update AGENTS.md": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovit AGENTS.md"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update AGENTS.md"
+          }
+        }
+      }
+    },
+    "Structure block outdated hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Role složek se změnily od zápisu bloku „Struktura vaultu“ v AGENTS.md. Tlačítko blok přepíše podle nových rolí; text mimo blok zůstane. Samo se nic nezapíše."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder roles changed since the “Vault structure” block in AGENTS.md was written. The button rewrites the block from the new roles; text outside it stays. Nothing is written on its own."
+          }
+        }
+      }
+    },
+    "AGENTS.md could not be updated: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AGENTS.md se nepodařilo obnovit: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AGENTS.md could not be updated: %@"
           }
         }
       }
@@ -18605,22 +18637,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The agent sees the notes it reads with its tools, and the note and the selection you attach in the panel. With the direct API they go to the provider you chose; an agent program and its provider get what the agent reads. Locked notes and the folders below are never sent."
-          }
-        }
-      }
-    },
-    "The agent talks to %@ through its API. Your key is kept in the Keychain and is never written to a file.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent komunikuje s poskytovatelem %@ přes jeho API. Klíč zůstává v Klíčence a nikdy se nezapisuje do souboru."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent talks to %@ through its API. Your key is kept in the Keychain and is never written to a file."
           }
         }
       }
@@ -27589,6 +27605,38 @@
         }
       }
     },
+    "Reading images and PDFs %@ of %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čtu obrázky a PDF %@ z %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading images and PDFs %@ of %@"
+          }
+        }
+      }
+    },
+    "The notes are ready. The text of images and PDFs is being read for the search.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky jsou hotové. Pro hledání se čte text obrázků a PDF."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notes are ready. The text of images and PDFs is being read for the search."
+          }
+        }
+      }
+    },
     "The vault is being indexed. Tasks, links and search fill in as the notes are done.": {
       "localizations": {
         "cs": {
@@ -30821,6 +30869,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Render"
+          }
+        }
+      }
+    },
+    "The agent is not running": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent není spuštěný"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent is not running"
+          }
+        }
+      }
+    },
+    "Start it to ask about your notes, search them, or have it draft a change.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spusťte ho a ptejte se na poznámky, hledejte v nich nebo si nechte navrhnout změnu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start it to ask about your notes, search them, or have it draft a change."
+          }
+        }
+      }
+    },
+    "Start %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spustit %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start %@"
+          }
+        }
+      }
+    },
+    "Start an Agent…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spustit agenta…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start an Agent…"
           }
         }
       }

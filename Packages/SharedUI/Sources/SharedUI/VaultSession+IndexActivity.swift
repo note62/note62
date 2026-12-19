@@ -12,8 +12,25 @@ public struct EnrichmentProgress: Sendable, Hashable {
     public var remaining: Int
     /// The most there was to do during this run of the work, so `remaining` of `total` is a fraction.
     public var total: Int
+    /// The attachments of `remaining` (images and PDFs whose text was not read yet).
+    public var attachmentsRemaining: Int
+    /// The most attachments there were to read during this run of the work.
+    public var attachmentsTotal: Int
+
+    public init(remaining: Int, total: Int, attachmentsRemaining: Int = 0, attachmentsTotal: Int = 0) {
+        self.remaining = remaining
+        self.total = total
+        self.attachmentsRemaining = attachmentsRemaining
+        self.attachmentsTotal = max(attachmentsTotal, attachmentsRemaining)
+    }
 
     public var done: Int { max(0, total - remaining) }
+
+    /// Only attachments are left (the notes are done): reading them can take minutes, and the status bar says so.
+    public var isReadingAttachments: Bool { attachmentsRemaining > 0 && remaining == attachmentsRemaining }
+
+    /// Attachments read during this run, of ``attachmentsTotal``.
+    public var attachmentsDone: Int { max(0, attachmentsTotal - attachmentsRemaining) }
 }
 
 /// Hands the progress of the indexer over to the main actor: the newest value only (older ones that were not read

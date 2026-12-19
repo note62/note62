@@ -21,9 +21,18 @@ struct AgentChoiceCatalog {
         }
     }
 
+    /// The name of an agent on its own, for a button that starts it.
+    func name(_ choice: AgentStartChoice) -> String {
+        switch choice {
+        case .provider(let provider): ProviderTitle.text(provider)
+        case .acp(let id): model.acpAgentTitle(id)
+        case .remote(let id): model.remoteAgentTitle(id)
+        }
+    }
+
     /// Whether the program of an ACP agent is on this Mac, by the policy of the launcher: the PATH of the login shell,
     /// or the PATH of the app with the usual directories.
-    private func isFound(_ id: String) -> Bool {
+    func isFound(_ id: String) -> Bool {
         guard let executable = model.acpExecutable(id) else { return false }
         let path =
             searchPath

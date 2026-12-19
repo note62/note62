@@ -192,7 +192,12 @@ extension VaultSession {
         else { return }
         let remaining = backlog.chunks + backlog.attachments
         let total = reset ? remaining : max(remaining, activity.enrichment?.total ?? 0)
-        let next = remaining > 0 ? EnrichmentProgress(remaining: remaining, total: total) : nil
+        let attachmentsTotal = reset ? backlog.attachments : (activity.enrichment?.attachmentsTotal ?? 0)
+        let next =
+            remaining > 0
+            ? EnrichmentProgress(
+                remaining: remaining, total: total, attachmentsRemaining: backlog.attachments,
+                attachmentsTotal: attachmentsTotal) : nil
         if next != activity.enrichment { activity.enrichment = next }
     }
 
