@@ -72,8 +72,9 @@ public final class EditorSession {
     public var onTextChange: (() -> Void)?
     /// Turns something pasted or dropped into the editor (files, an image) into the text to insert: the app
     /// stores it as an attachment and answers with the link. `nil` means it was not handled (the text view then
-    /// does what it always does). Without a provider the editor takes no attachments.
+    /// does what it always does); without it no attachments. The picker opens for "Attachment…" (``insertAtSelection(_:)``).
     public var attachmentProvider: ((EditorAttachment) -> String?)?
+    public var attachmentPicker: (() -> Void)?
     /// Opens the link that was ⌘-clicked (the second argument: in a new tab, ⌘⌥-click). Returns `false` when
     /// the link points nowhere, so the click is left to the text view. Without it ⌘-click does nothing special.
     public var linkOpener: ((EditorLink, Bool) -> Bool)?

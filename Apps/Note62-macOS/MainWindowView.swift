@@ -237,6 +237,7 @@ struct MainWindowView: View {
     /// suggestion that creates a note.
     private func connectLinks() {
         session.attachmentOpener = { path in AttachmentOpener.open(path, in: session) }
+        session.attachmentPicker = { path in AttachmentPicker.present(for: path, in: session) }
         session.createNoteSuggestionTitle = { String(localized: "Create note “\($0)”") }
         var texts = TaskTexts()
         texts.overdue = String(localized: "Overdue")
@@ -381,7 +382,7 @@ extension MainWindowView {
             PaletteCommand(id: "newNote", title: String(localized: "New Note"), shortcut: "⌘N") {
                 newItem = session.newItemModel(.note)
             },
-            insertBadgeCommand, alignTableCommand,
+            insertBadgeCommand, insertAttachmentCommand, alignTableCommand,
             newDiagramCommand(.mermaid),
             newDiagramCommand(.plantuml),
             PaletteCommand(id: "newWindow", title: String(localized: "New Window"), shortcut: "⇧⌘N") {

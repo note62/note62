@@ -32,6 +32,23 @@ extension EditorSession {
         let edit = SlashMenu.edit(accepting: item, in: slash, templateText: template)
         buffer.applyCommand(edit)
         if item.followUp == .badge { buffer.showBadgeMenu(at: edit.selection.location) }
+        if item.followUp == .attachment { requestAttachmentPicker() }
+    }
+
+    /// The command "Attachment…" (slash menu, menu, palette): asks the app to pick the files.
+    public func requestAttachmentPicker() { attachmentPicker?() }
+
+    /// Inserts `text` over the selection (at the caret) as one step of undo; the caret goes behind it.
+    public func insertAtSelection(_ text: String) {
+        guard let buffer, !text.isEmpty else { return }
+        let selection = buffer.currentSelection() ?? NSRange(location: (buffer.text as NSString).length, length: 0)
+        buffer.applyCommand(Self.insertion(of: text, over: selection))
+    }
+
+    /// The edit that puts `text` over `selection`, with the caret behind it.
+    static func insertion(of text: String, over selection: NSRange) -> TextEdit {
+        let end = selection.location + (text as NSString).length
+        return TextEdit(range: selection, replacement: text, selection: NSRange(location: end, length: 0))
     }
 
     func templateItem(_ id: String) -> SlashItem? {

@@ -179,6 +179,45 @@ private let moment: Date = {
                 == "![[a-2026-12-10-1530.pdf]]\n![[b-2026-12-10-1530.pdf]]")
     }
 
+    @Test func pickedFilesAreShownInThePageOrLinked() async throws {
+        let folder = try makeFolder()
+        let outside = try TempFolder()
+        for name in ["a.png", "b.pdf", "c.zip"] { try outside.write(name, "x") }
+        let session = try await session(folder)
+        defer { session.stop() }
+        let urls = ["a.png", "b.pdf", "c.zip"].map { outside.url.appendingPathComponent($0) }
+        // in the page: images and PDFs are embedded, the archive is only a link
+        #expect(
+            session.attachmentLinks(forPicked: urls, inNote: "Inbox.md", mode: .embed)
+                == "![[a-2026-12-10-1530.png]]\n![[b-2026-12-10-1530.pdf]]\n[[c-2026-12-10-1530.zip]]")
+        // as links: all three, nothing embedded
+        #expect(
+            session.attachmentLinks(forPicked: urls, inNote: "Inbox.md", mode: .link)
+                == "[[a-2026-12-10-1530-2.png]]\n[[b-2026-12-10-1530-2.pdf]]\n[[c-2026-12-10-1530-2.zip]]")
+        session.attachmentLinkStyle = .markdown
+        #expect(
+            session.attachmentLinks(forPicked: urls, inNote: "Inbox.md", mode: .link)
+                == "[a-2026-12-10-1530-3.png](attachments/a-2026-12-10-1530-3.png)\n"
+                + "[b-2026-12-10-1530-3.pdf](attachments/b-2026-12-10-1530-3.pdf)\n"
+                + "[c-2026-12-10-1530-3.zip](attachments/c-2026-12-10-1530-3.zip)")
+    }
+
+    @Test func theChoiceIsOnlyOfferedForImagesAndPDFs() {
+        #expect(AttachmentInsertMode.isOffered(forFileNames: ["a.zip", "b.PNG"]))
+        #expect(AttachmentInsertMode.isOffered(forFileNames: ["a.pdf"]))
+        #expect(!AttachmentInsertMode.isOffered(forFileNames: ["a.zip", "b.docx"]))
+        #expect(!AttachmentInsertMode.isOffered(forFileNames: []))
+    }
+
+    @Test func theChoiceIsRememberedAsTheDefault() throws {
+        let defaults = try #require(UserDefaults(suiteName: "AttachmentInsertModeTests"))
+        defaults.removePersistentDomain(forName: "AttachmentInsertModeTests")
+        defer { defaults.removePersistentDomain(forName: "AttachmentInsertModeTests") }
+        #expect(AttachmentInsertMode.remembered(in: defaults) == .embed)
+        AttachmentInsertMode.link.remember(in: defaults)
+        #expect(AttachmentInsertMode.remembered(in: defaults) == .link)
+    }
+
     @Test func aFolderIsAFailureAndNothingIsStored() async throws {
         let folder = try makeFolder()
         let outside = try TempFolder()

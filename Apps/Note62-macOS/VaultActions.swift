@@ -299,6 +299,12 @@ struct Note62Commands: Commands {
             .keyboardShortcut("i", modifiers: [.command, .option])
             .disabled(agentPanelVisible == nil || inspectorTab == nil || model?.session?.openNote == nil)
         }
+        CommandMenu("Insert") {
+            // ⇧⌘U (⇧⌘A is the right panel); only where the editor is shown, not in the preview or a plain text file.
+            Button("Attachment…") { model?.session?.openNote?.editor.requestAttachmentPicker() }
+                .keyboardShortcut("u", modifiers: [.command, .shift])
+                .disabled(!AttachmentPicker.isAvailable(in: model?.session, viewMode: viewMode?.wrappedValue))
+        }
         CommandMenu("Go") {
             // Without daily notes (the role Journal is "Don't use") the commands and their shortcuts are gone.
             if model?.session?.dailyNoteCommands.isEmpty != true {
