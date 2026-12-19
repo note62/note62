@@ -219,11 +219,7 @@ public final class VaultSearchModel {
             return query.paths.allSatisfy { folded.contains(FuzzyMatcher.fold($0)) }
         }
         func keep(_ note: IndexedNote) -> Bool {
-            // The content of a data file is found too (#832), but only where the file opens in a tab: JSON and YAML
-            // on the Mac (XML and HTML follow with their own parts).
-            let isNote = (note.path as NSString).pathExtension.lowercased() == "md"
-            if !isNote && !(TreeItem.editsDiagrams && DataFile.isDataFile(note.path)) { return false }
-            return (allowed?.contains(VaultPath.normalized(note.path)) ?? true) && matchesPaths(note.path)
+            (allowed?.contains(VaultPath.normalized(note.path)) ?? true) && matchesPaths(note.path)
         }
 
         if !query.text.isEmpty {
@@ -235,7 +231,8 @@ public final class VaultSearchModel {
             if !attachments { allowAttachment = { _ in false } }
             while true {
                 let hits = try await index.hybridSearch(
-                    query.text, embedder: embedder, mode: mode, limit: fetch, allowAttachment: allowAttachment)
+                    query.text, embedder: embedder, mode: mode, limit: fetch, allowNote: Self.opensInTab,
+                    allowAttachment: allowAttachment)
                 var results: [SearchResult] = []
                 for hit in hits where keep(hit.note) {
                     results.append(
@@ -254,6 +251,14 @@ public final class VaultSearchModel {
             SearchResult(
                 path: $0.path, title: $0.title, folder: VaultPath.parent(of: $0.path), snippet: "", highlights: [])
         }
+    }
+
+    /// Whether a found file opens in a tab: a note, and the content of a data file (#832) only where the file opens
+    /// (JSON and YAML on the Mac; XML and HTML follow with their own parts). Refused files are dropped before the
+    /// limit counts, so they do not take the places of the notes.
+    private nonisolated static let opensInTab: @Sendable (String) -> Bool = { path in
+        (path as NSString).pathExtension.lowercased() == "md"
+            || (TreeItem.editsDiagrams && DataFile.isDataFile(path))
     }
 
     /// The most matches that are fetched to apply `tag:` and `path:` to.
