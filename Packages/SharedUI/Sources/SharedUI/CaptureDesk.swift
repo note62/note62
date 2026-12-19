@@ -283,20 +283,51 @@ extension VaultSession {
         // The folder too: a note in a folder that is new to the tree is not found by its own change alone.
         let folder = VaultPath.parent(of: path)
         await handle(folder.isEmpty ? [.changed(path)] : [.changed(path), .subtreeChanged(folder)])
-        let found = root.item(at: path)
+        var found = root.item(at: path)
         let log = CaptureDesk.log
+        // A new note the desk showed empty was never written (an editor without changes writes nothing), so the
+        // window has no file to open. The note is made empty, like a new note made in the window.
+        var created = false
+        if found == nil, await makeEmptyNoteIfMissing(path) {
+            created = true
+            await handle([.changed(path), .subtreeChanged(VaultPath.parent(of: path))])
+            found = root.item(at: path)
+        }
         let editable = found?.opensInEditor == true
+        let onDisk = FileManager.default.fileExists(atPath: vault.rootURL.appendingPathComponent(path).path)
+        let excluded = vault.isExcluded(path, isDirectory: false)
+        let parentFound = root.item(at: VaultPath.parent(of: path)) != nil
         log.info(
             """
             open after refresh: item found \(found != nil, privacy: .public), editable \(editable, privacy: .public), \
             tabs \(self.tabs.count, privacy: .public), task view \(self.taskView != nil, privacy: .public), \
-            outside file \(self.externalFile != nil, privacy: .public)
+            outside file \(self.externalFile != nil, privacy: .public), on disk \(onDisk, privacy: .public), \
+            excluded \(excluded, privacy: .public), created \(created, privacy: .public), \
+            components \(VaultPath.components(path).count, privacy: .public), \
+            parent in tree \(parentFound, privacy: .public)
             """)
         open(path)
         if openNotePath.map(VaultPath.normalized) != VaultPath.normalized(path) {
             let reason = found == nil ? "not in the tree" : "refused or parked"
             log.error("open after refresh: the note is not open afterwards, reason \(reason, privacy: .public)")
         }
+    }
+
+    /// Makes `path` an empty note when nothing is there (never over a file that exists or appeared meanwhile).
+    /// - Returns: whether the note was made.
+    private func makeEmptyNoteIfMissing(_ path: String) async -> Bool {
+        let vault = vault
+        return await OffMain.job { () -> Bool in
+            guard !vault.isExcluded(path, isDirectory: false) else { return false }
+            do {
+                _ = try vault.readNote(at: path)
+                return false
+            } catch VaultError.notFound {
+                return (try? vault.writeNote("", to: path, ifUnchangedFrom: "")) != nil
+            } catch {
+                return false
+            }
+        }.value
     }
 
     /// Opens the editor of the desk. Its text is the text of `Capture.md`, empty while the note does not exist yet;
