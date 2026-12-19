@@ -130,6 +130,24 @@ import VaultKit
         #expect(setup.panel.isAgentRunning)
     }
 
+    @Test func aSecondAgentWithoutADefaultStopsTheFirstFromReceivingMessages() async throws {
+        let setup = try await setup()
+        defer { finish(setup) }
+        let first = setup.settings.addACPAgent(preset: Self.codex)
+        await settle()
+        #expect(setup.panel.backend == .acp(first))
+        let second = setup.settings.addACPAgent(
+            preset: ACPAgentCommand(id: "other", name: "Other", executable: "other-acp"))
+        await settle()
+        #expect(setup.panel.startOffer(isFound: { _ in true }) == .choose([.acp(first), .acp(second)]))
+        #expect(setup.panel.availability == .notStarted)
+        setup.panel.draft = "Hello"
+        #expect(!setup.panel.canSend)
+        setup.panel.startConversation(with: .acp(first))
+        #expect(setup.panel.availability == .ready)
+        #expect(setup.panel.canSend)
+    }
+
     @Test func anAgentThatIsNotFoundIsReportedAsNotSetUp() async throws {
         let setup = try await setup()
         defer { finish(setup) }

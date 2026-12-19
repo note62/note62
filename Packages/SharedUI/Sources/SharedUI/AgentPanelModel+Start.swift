@@ -63,6 +63,13 @@ extension AgentPanelModel {
         return found.isEmpty ? .missing : .choose(found)
     }
 
+    /// Nothing runs, nobody picked an agent and the settings name no default among more agents: the agent the panel
+    /// holds from before (the only one, until a second was added) is no recipient, so nothing is sent until the person
+    /// chooses one.
+    var awaitsChoiceOfAgent: Bool {
+        !agentPicked && !isAgentRunning && defaultStartChoice(among: startChoices(isFound: { _ in true })) == nil
+    }
+
     /// The agent the panel talks to, when it can be used.
     var currentStartChoice: AgentStartChoice? {
         guard !recipientGone, isUsable(backend, provider: provider) else { return nil }

@@ -34,10 +34,11 @@ extension AgentPanelModel {
     /// What the panel needs before it can send: an agent, an agent it can talk to, the index, or nothing.
     public var availability: AgentAvailability {
         if choices.isEmpty { return .noAgent }
-        if let acp = acpAvailability { return acp }
+        if let acp = acpAvailability { return acp == .ready && awaitsChoiceOfAgent ? .notStarted : acp }
         // With nothing set up the panel asks to set an agent up; a provider without a key while something else is set up
         // is no agent to talk to, and the panel offers to start one instead of asking for the key (#902).
         if !hasConfiguredAgent { return .noAgent }
+        if awaitsChoiceOfAgent { return .notStarted }
         if provider.kind.requiresAPIKey {
             switch settings.keyState(for: provider.kind) {
             case .missing, .unavailable: return .notStarted
