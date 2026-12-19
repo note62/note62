@@ -30809,6 +30809,22 @@
         }
       }
     },
+    "Render": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vykreslit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render"
+          }
+        }
+      }
+    },
     "Show Done": {
       "localizations": {
         "cs": {

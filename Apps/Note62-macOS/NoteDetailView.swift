@@ -108,6 +108,8 @@ struct NoteDetailView: View {
         } else if let note = session.openNote {
             NoteWorkspace(session: session, note: note, mode: mode, host: host) { theme in
                 editorSettings(theme, note: note)
+            } htmlPreview: { note, source in
+                AnyView(HTMLPreviewPane(session: session, note: note, source: source))
             }
             .id(note.path)
             .focusedSceneValue(

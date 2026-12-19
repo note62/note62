@@ -17,6 +17,9 @@ public struct NoteWorkspace: View {
     let host: PreviewHost
     let configuration: (ActiveTheme) -> EditorConfiguration
     let minimumSplitWidth: CGFloat
+    /// The preview of an HTML file with the switch "Source / Render" (#832): gets the source preview and wraps it. The
+    /// app that has no such switch leaves it out, and the file is shown as its source.
+    let htmlPreview: ((OpenNote, PreviewView) -> AnyView)?
 
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
@@ -32,13 +35,15 @@ public struct NoteWorkspace: View {
     ///     that narrow cannot be read (and a preview over the editor would take its touches).
     public init(
         session: VaultSession, note: OpenNote, mode: ViewMode, host: PreviewHost, minimumSplitWidth: CGFloat = 0,
-        configuration: @escaping (ActiveTheme) -> EditorConfiguration
+        configuration: @escaping (ActiveTheme) -> EditorConfiguration,
+        htmlPreview: ((OpenNote, PreviewView) -> AnyView)? = nil
     ) {
         self.session = session
         self.note = note
         self.mode = mode
         self.host = host
         self.minimumSplitWidth = minimumSplitWidth
+        self.htmlPreview = htmlPreview
         self.configuration = configuration
     }
 
@@ -63,7 +68,11 @@ public struct NoteWorkspace: View {
                     if shown != .editor {
                         HStack(spacing: 0) {
                             if split { Divider() }
-                            PreviewView(controller: host.controller)
+                            if note.dataFile == .html, let htmlPreview {
+                                htmlPreview(note, PreviewView(controller: host.controller))
+                            } else {
+                                PreviewView(controller: host.controller)
+                            }
                         }
                         .frame(width: split ? half : geometry.size.width)
                         .frame(maxWidth: .infinity, alignment: .trailing)

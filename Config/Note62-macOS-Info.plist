@@ -34,6 +34,12 @@
 				<string>plantuml</string>
 				<string>mmd</string>
 				<string>csv</string>
+				<string>json</string>
+				<string>yaml</string>
+				<string>yml</string>
+				<string>xml</string>
+				<string>html</string>
+				<string>htm</string>
 			</array>
 		</dict>
 	</array>
