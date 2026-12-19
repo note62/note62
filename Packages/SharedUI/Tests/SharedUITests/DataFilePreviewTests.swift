@@ -49,6 +49,36 @@ import VaultKit
         #expect(valid.sourceScrollLine(ofPreviewLine: 1.5) == 1.5)
     }
 
+    @Test func formatJSONLandsAlsoWhileTheEditorIsOnlyCoveredByThePreview() throws {
+        let folder = try TempFolder()
+        try folder.write("a.json", "{\"a\":1}\n")
+        let vault = try Vault.open(at: folder.url)
+        let note = OpenNote(vault: vault, path: "a.json", text: "{\"a\":1}\n", autosaveDelay: .milliseconds(40))
+        let buffer = CoveredBuffer()
+        buffer.text = note.text
+        note.editor.attach(buffer)
+        #expect(note.formatJSON() == nil)
+        #expect(note.editor.text == "{\n  \"a\": 1\n}\n")
+    }
+
+    @Test func theLandingOfTheModeSwitchShiftsTheLinesByTheStripOfAnError() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.json", "{\n\"a\": ,\n}\n")
+        try folder.write("b.json", "{\n\"a\": 1\n}\n")
+        let session = try await scenarioSession(folder)
+        defer { session.stop() }
+        let host = PreviewHost()
+        host.attach(session)
+        session.open("a.json")
+        #expect(await eventually { session.openNote?.path == "a.json" })
+        #expect(host.editorTopLine(forPreviewLine: 3.5) == 1.5)
+        #expect(host.previewLine(forEditorLine: 1.5) == 3.5)
+        session.open("b.json")
+        #expect(await eventually { session.openNote?.path == "b.json" })
+        #expect(host.editorTopLine(forPreviewLine: 3.5) == 3.5)
+        #expect(host.previewLine(forEditorLine: 1.5) == 1.5)
+    }
+
     @Test func aYAMLFileWithSeveralDocumentsShowsEachOne() throws {
         let note = try open("a.yml", "---\na: 1\n---\nb: 2\n", in: try TempFolder())
         #expect(note.previewSource.components(separatedBy: "<div class=\"n62-data-tree\"").count - 1 == 2)
@@ -106,4 +136,20 @@ import VaultKit
 
 private enum DataTreeHTMLLimit {
     static let bytes = 300_000
+}
+
+/// An editor that is only covered by the preview: it refuses what the user would type, and takes the edits of the app.
+@MainActor
+private final class CoveredBuffer: EditorBuffer {
+    var text = ""
+
+    func replace(_ range: NSRange, with replacement: String) {
+        text = (text as NSString).replacingCharacters(in: range, with: replacement)
+    }
+
+    func load(_ text: String) { self.text = text }
+
+    func applyUserEdit(_ edit: TextEdit) {}
+
+    func applyAppEdit(_ edit: TextEdit) { replace(edit.range, with: edit.replacement) }
 }

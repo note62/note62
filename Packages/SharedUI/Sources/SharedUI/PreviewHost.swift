@@ -450,6 +450,16 @@ public final class PreviewHost: PreviewControllerDelegate {
     #endif
 
     /// The editor lands where the preview was (⌘E and the mode switch): see ``ViewTransition``.
+    /// The line of the editor that a line of the preview shows (the strip of an error shifts the lines of a data file).
+    func editorTopLine(forPreviewLine line: Double) -> Double {
+        session?.displayedNote?.sourceScrollLine(ofPreviewLine: line) ?? line
+    }
+
+    /// The line of the preview that shows a line of the editor.
+    func previewLine(forEditorLine line: Double) -> Double {
+        session?.displayedNote?.previewScrollLine(ofSourceLine: line) ?? line
+    }
+
     func land(from old: ViewMode, to new: ViewMode, editor: EditorSession) {
         guard !takeExplicitJump() else { return }
         let landing = ViewTransition.landing(
@@ -471,10 +481,10 @@ public final class PreviewHost: PreviewControllerDelegate {
             Task { [weak self, weak editor] in
                 guard let line = await self?.controller.firstVisibleLine() else { return }
                 try? await Task.sleep(for: Self.landingDelay)
-                editor?.place(atTopLine: line)
+                editor?.place(atTopLine: self?.editorTopLine(forPreviewLine: line) ?? line)
             }
         case .scrollPreview(let line):
-            controller.scrollWithNextRender(toLine: line)
+            controller.scrollWithNextRender(toLine: previewLine(forEditorLine: line))
         }
     }
 

@@ -30,7 +30,7 @@ extension OpenNote {
         guard canFormatJSON else { return nil }
         do {
             let formatted = try JSONFormat.format(editor.text)
-            editor.applyTextChange(to: formatted)
+            editor.applyAppTextChange(to: formatted)
             return nil
         } catch let error as DataSyntaxError {
             return error
