@@ -2,6 +2,9 @@ import MarkdownKit
 import VaultKit
 
 extension OpenNote {
+    /// The language of the file when it is a diagram source (docs/03): plain text that is drawn as one diagram.
+    public var diagram: DiagramFile? { DiagramFile(fileName: path) }
+
     /// A CSV file (docs/22): plain text that is drawn as one table.
     public var isCSV: Bool { CSVFile.isCSV(path) }
 

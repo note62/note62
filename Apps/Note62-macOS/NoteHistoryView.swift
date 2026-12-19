@@ -46,9 +46,14 @@ private struct NoteHistoryView: View {
             if model.isLoading {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.sources.isEmpty {
-                Text("There are no earlier versions of this note.")
-                    .foregroundStyle(chrome.muted)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 6) {
+                    Text("There are no earlier versions of this note.")
+                    Text("A version is kept when you save the note in the editor (at most once in 10 minutes).")
+                }
+                .foregroundStyle(chrome.muted)
+                .multilineTextAlignment(.center)
+                .padding()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 HSplitView {
                     list.frame(minWidth: 200, idealWidth: 220, maxWidth: 280)

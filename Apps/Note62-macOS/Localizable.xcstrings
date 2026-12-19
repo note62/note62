@@ -3317,6 +3317,22 @@
         }
       }
     },
+    "A version is kept when you save the note in the editor (at most once in 10 minutes).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verze vznikne při uložení poznámky v editoru (nejvýš jednou za 10 minut)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A version is kept when you save the note in the editor (at most once in 10 minutes)."
+          }
+        }
+      }
+    },
     "There are no earlier versions of this note.": {
       "localizations": {
         "cs": {

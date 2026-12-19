@@ -35,6 +35,13 @@ extension VaultSession {
         }
     }
 
+    /// Keeps the versions of what the editor saves, with or without synchronization (docs/06). Not for a locked note
+    /// (the editor also refuses it for any note that has an encrypting access).
+    private func saveVersionRecorder(for path: String) -> SaveVersionRecorder? {
+        guard let directory = versionHistoryDirectory, !isLockedPath(path) else { return nil }
+        return SaveVersionRecorder(directory: directory, deviceName: SyncServices.deviceName())
+    }
+
     /// Shows the text of a note that was read (or decrypted); `readStartedAt` is when the read began (no default).
     func present(_ text: String, at path: String, access: OpenNote.Access?, readStartedAt: Date) {
         note = .loaded(path: path, text: text)
@@ -44,7 +51,7 @@ extension VaultSession {
             closeOpenNote()
             let opened = OpenNote(
                 vault: vault, path: path, text: text, autosaveDelay: autosaveDelay, access: access,
-                lockedCopy: { [weak self] in self?.lockedCopyWriter() })
+                lockedCopy: { [weak self] in self?.lockedCopyWriter() }, versions: saveVersionRecorder(for: path))
             openNote = opened
             // Attachments of a locked note would have to be encrypted too (docs/16): not yet.
             // A diagram source is plain text: no attachments, links, tags or templates (docs/03).
