@@ -203,6 +203,21 @@ import VaultKit
         #expect(session.vault.loadQuickNote() == "Areas/Moje.md")
     }
 
+    @Test func theQuickNoteCanOnlyBeChosenFromNotes() async throws {
+        let folder = try TempFolder()
+        try folder.write("Areas/Ideas.md", "ideas\n")
+        try folder.write("Areas/Locked.md.n62lock", "locked")
+        try folder.write("Data/config.json", "{}")
+        try folder.write("Data/config.yaml", "a: 1\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let all = await session.quickOpenCandidates().map(\.path)
+        #expect(all.contains("Data/config.json"))
+        let paths = await session.quickNoteCandidates().map(\.path)
+        #expect(paths.contains("Areas/Ideas.md"))
+        #expect(!paths.contains { $0.hasSuffix(".json") || $0.hasSuffix(".yaml") })
+    }
+
     @Test func aNewNoteGetsTheNameOnceAndKeepsItAfterwards() async throws {
         let folder = try TempFolder()
         let session = try await makeSession(folder)

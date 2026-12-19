@@ -313,6 +313,12 @@ extension VaultSession {
         [path, path + "." + LockedFile.pathExtension].first { root.item(at: $0) != nil }
     }
 
+    /// The notes the quick note can be chosen from: Markdown notes (locked ones too), not the editable attachments
+    /// (JSON, YAML, diagrams) that quick open lists, because the desk is a Markdown editor and would write into them.
+    public func quickNoteCandidates() async -> [QuickOpenCandidate] {
+        await quickOpenCandidates().filter { root.item(at: $0.path)?.kind == .note }
+    }
+
     /// Gives the vault the implicit quick note as its role (see ``captureDeskPath``) before something that only follows
     /// a stored role happens to it, such as a rename in Settings. `nil` when `vault.json` could not be written.
     public func adoptedQuickNotePath() -> String? {

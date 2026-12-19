@@ -75,6 +75,8 @@ struct HomePageSection: View {
 /// The choice of a note of the vault (the home page, the quick note): a search in the notes.
 struct HomePageNoteSheet: View {
     var title: LocalizedStringKey = "Choose Home Page Note"
+    /// Only Markdown notes are offered (the quick note), not editable attachments.
+    var notesOnly = false
     let session: VaultSession
     let choose: (String) -> Void
     @Environment(\.chrome) private var chrome
@@ -111,7 +113,9 @@ struct HomePageNoteSheet: View {
         }
         .padding(20)
         .background(chrome.chrome)
-        .task { model.setCandidates(await session.quickOpenCandidates()) }
+        .task {
+            model.setCandidates(await (notesOnly ? session.quickNoteCandidates() : session.quickOpenCandidates()))
+        }
     }
 
     /// The note Return and Choose both take: the highlighted row while the results still list it, else the first

@@ -56,7 +56,7 @@ struct QuickNoteSection: View {
         }
         .onAppear { path = session.captureDeskPath }
         .sheet(isPresented: $choosing) {
-            HomePageNoteSheet(title: "Choose Quick Note", session: session) { chosen in
+            HomePageNoteSheet(title: "Choose Quick Note", notesOnly: true, session: session) { chosen in
                 failure =
                     session.setQuickNote(chosen) ? nil : String(localized: "The quick note could not be saved.")
                 path = session.captureDeskPath
