@@ -7,9 +7,6 @@ import SwiftUI
 /// draws nothing and takes no clicks; the bars drag the window with `WindowDragArea`.
 struct WindowChrome: NSViewRepresentable {
     static let barHeight: CGFloat = 40
-    /// The top bar of the Settings window: as high as the title bar of a system window, so the traffic lights have
-    /// the same margin above and below.
-    static let settingsBarHeight: CGFloat = SettingsWindowLayout.barHeight
 
     /// Height of the bar the traffic lights are centred in.
     var height: CGFloat = WindowChrome.barHeight

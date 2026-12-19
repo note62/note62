@@ -38,20 +38,15 @@ struct SettingsView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background {
-            WindowChrome(height: WindowChrome.settingsBarHeight, isFullScreen: .constant(false))
-                .allowsHitTesting(false)
-        }
         .background(chrome.background)
-        .ignoresSafeArea(.container, edges: .top)
-        // The toolbar background of the window (glass with the scroll edge effect) blurred the title in the top bar.
-        .withoutWindowToolbarChrome()
         .environment(\.chrome, chrome)
         .frame(minWidth: Self.minWidth, idealWidth: Self.defaultWidth, maxWidth: .infinity)
         .frame(minHeight: Self.minHeight, idealHeight: Self.defaultHeight, maxHeight: .infinity)
+        // An ordinary window: the system title "Settings" in its title bar, the bar in the background of the theme.
         .background(
             SettingsWindowSizing(
-                minWidth: Self.minWidth, minHeight: Self.minHeight, title: String(localized: "Settings"))
+                minWidth: Self.minWidth, minHeight: Self.minHeight, title: String(localized: "Settings"),
+                background: NSColor(chrome.background))
         )
         .preferredColorScheme(appearance.preferredColorScheme)
         .tint(appearance.active(colorScheme, contrast).tint)
@@ -64,14 +59,12 @@ struct SettingsView: View {
     }
 
     private var sidebar: some View {
-        VStack(spacing: 0) {
-            titleRow
-            sectionList
-        }
-        .frame(width: Self.sidebarWidth)
-        .frame(maxHeight: .infinity)
-        // No vertical hairline: the colour of the background divides.
-        .background(chrome.chrome)
+        sectionList
+            .padding(.top, SettingsWindowLayout.paneTopInset)
+            .frame(width: Self.sidebarWidth)
+            .frame(maxHeight: .infinity)
+            // No vertical hairline: the colour of the background divides.
+            .background(chrome.chrome)
     }
 
     private var sectionList: some View {
@@ -108,27 +101,10 @@ struct SettingsView: View {
         }
     }
 
-    /// The top row of the list: as high as the bar the window buttons are centred in, so the title is in their line
-    /// (vertically centred on them, `SettingsWindowLayout.titleLeading` from the left edge, right behind the green
-    /// one). It sits in the list, not in the pane, so neither resizing nor the selected section moves it. The row
-    /// drags the window. The window title (`NSWindow.title`) stays "Settings" for the Window menu, it is only hidden.
-    private var titleRow: some View {
-        ZStack(alignment: .leading) {
-            WindowDragArea()
-            Text("Settings")
-                .font(chrome.font(SettingsWindowLayout.titleSize, .semibold))
-                .foregroundStyle(chrome.text)
-                .lineLimit(1)
-                .padding(.leading, SettingsWindowLayout.titleLeading)
-                .allowsHitTesting(false)
-                .accessibilityAddTraits(.isHeader)
-        }
-        .frame(height: SettingsWindowLayout.barHeight)
-    }
-
-    /// The pane has no title and no bar: only the gap above the first section, which drags the window.
+    /// The pane has no title of its own (the title is the system one, in the title bar): only the gap above the
+    /// first section.
     private var paneTopEdge: some View {
-        WindowDragArea().frame(height: SettingsWindowLayout.paneTopInset)
+        Color.clear.frame(height: SettingsWindowLayout.paneTopInset)
     }
 
     /// The panes that belong to a vault say which one it is: a quiet first row above the form, on the background of
