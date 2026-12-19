@@ -9,12 +9,12 @@ import SharedUI
 enum AttachmentPicker {
     /// Whether the command can run: an editor with Markdown text is open and shown (not the preview alone).
     static func isAvailable(in session: VaultSession?, viewMode: ViewMode?) -> Bool {
-        session?.openNote?.isPlainText == false && viewMode != .preview
+        session?.canInsertAttachment == true && viewMode != .preview
     }
 
     /// Opens the file picker for the note at `path` (the open one).
     static func present(for path: String, in session: VaultSession) {
-        guard let note = session.openNote, note.path == path else { return }
+        guard session.canInsertAttachment, let note = session.openNote, note.path == path else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false

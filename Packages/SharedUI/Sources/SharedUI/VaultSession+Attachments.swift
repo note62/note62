@@ -90,6 +90,14 @@ extension VaultSession {
             .joined(separator: "\n")
     }
 
+    /// Whether the command "Attachment…" can insert now: the editor of an unprotected Markdown note is what the
+    /// window shows (no attachment, view, task view or outside file covers it). Protected notes take no attachments
+    /// (as with paste), so the picker is not connected for them.
+    public var canInsertAttachment: Bool {
+        guard let note = openNote, !note.isPlainText, !isLockedPath(note.path) else { return false }
+        return openAttachmentPath == nil && openView == nil && taskView == nil && externalFile == nil
+    }
+
     /// Makes the editor of the open note take pasted and dropped files and images.
     func connectAttachments(of note: OpenNote) {
         let path = note.path
