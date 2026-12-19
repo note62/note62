@@ -210,9 +210,9 @@ private let moment: Date = {
     }
 
     @Test func theChoiceIsRememberedAsTheDefault() throws {
-        let defaults = try #require(UserDefaults(suiteName: "AttachmentInsertModeTests"))
-        defaults.removePersistentDomain(forName: "AttachmentInsertModeTests")
-        defer { defaults.removePersistentDomain(forName: "AttachmentInsertModeTests") }
+        let scratch = TestDefaults("AttachmentInsertModeTests")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         #expect(AttachmentInsertMode.remembered(in: defaults) == .embed)
         AttachmentInsertMode.link.remember(in: defaults)
         #expect(AttachmentInsertMode.remembered(in: defaults) == .link)
@@ -358,9 +358,9 @@ private let moment: Date = {
     }
 
     @Test func showingAttachmentFoldersIsOffByDefaultAndKeptPerVault() async throws {
-        let suite = "AttachmentFoldersTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let scratch = TestDefaults("AttachmentFoldersTests")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         let folder = try makeFolder()
         try folder.write("Projects/attachments/pic.png")
         let other = try makeFolder()

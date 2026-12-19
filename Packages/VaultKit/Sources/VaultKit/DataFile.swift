@@ -1,12 +1,14 @@
 import Foundation
 
-/// A data file in the vault (docs/05, #832): JSON (`.json`), YAML (`.yaml`, `.yml`) or XML (`.xml`). It is plain text that the app
+/// A data file in the vault (docs/05, #832): JSON (`.json`), YAML (`.yaml`, `.yml`), XML (`.xml`) or HTML (`.html`,
+/// `.htm`). It is plain text that the app
 /// edits as code and shows with the colors of its language. It is not a note: nothing is indexed from it (no tags,
 /// properties, links or tasks), and for renaming, moving and the trash it is a file like any other.
 public enum DataFile: String, Sendable, Hashable, CaseIterable {
     case json
     case yaml
     case xml
+    case html
 
     /// The extensions of the files of this language (lowercase, without the dot).
     public var fileExtensions: [String] {
@@ -14,6 +16,7 @@ public enum DataFile: String, Sendable, Hashable, CaseIterable {
         case .json: ["json"]
         case .yaml: ["yaml", "yml"]
         case .xml: ["xml"]
+        case .html: ["html", "htm"]
         }
     }
 
@@ -23,6 +26,7 @@ public enum DataFile: String, Sendable, Hashable, CaseIterable {
         case .json: "JSON"
         case .yaml: "YAML"
         case .xml: "XML"
+        case .html: "HTML"
         }
     }
 

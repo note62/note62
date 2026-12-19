@@ -6,25 +6,21 @@ import VaultKit
 
 /// #824, part C: when the agent panel offers the wizard of `AGENTS.md`.
 @Suite struct AgentWizardOfferTests {
-    private func scratchDefaults() throws -> (UserDefaults, String) {
-        let suite = "agent-wizard-offer-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        return (defaults, suite)
-    }
-
     @Test func isShownOnlyWhileTheVaultHasNoRules() throws {
-        let (defaults, suite) = try scratchDefaults()
+        let scratch = TestDefaults("agent-wizard-offer")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         let offer = AgentWizardOffer(defaults: defaults)
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         let id = UUID()
         #expect(offer.isShown(vaultID: id, hasRules: false))
         #expect(!offer.isShown(vaultID: id, hasRules: true))
     }
 
     @Test func closingIsRememberedForThatVaultOnly() throws {
-        let (defaults, suite) = try scratchDefaults()
+        let scratch = TestDefaults("agent-wizard-offer")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         let offer = AgentWizardOffer(defaults: defaults)
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         let first = UUID()
         let second = UUID()
         offer.dismiss(vaultID: first)
@@ -36,9 +32,10 @@ import VaultKit
     }
 
     @Test func closingTwiceKeepsOneEntry() throws {
-        let (defaults, suite) = try scratchDefaults()
+        let scratch = TestDefaults("agent-wizard-offer")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         let offer = AgentWizardOffer(defaults: defaults)
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         let id = UUID()
         offer.dismiss(vaultID: id)
         offer.dismiss(vaultID: id)

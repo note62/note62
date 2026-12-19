@@ -487,6 +487,7 @@ struct SidebarRow: View {
         case .json: return .fileJson
         case .yaml: return .fileCode
         case .xml: return .codeXml
+        case .html: return .globe
         case nil: return .file
         }
     }

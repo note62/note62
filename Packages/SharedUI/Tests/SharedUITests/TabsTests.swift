@@ -552,9 +552,9 @@ private func waitFor(_ session: VaultSession, _ path: String) async -> Bool {
 
 @Suite struct WorkspaceStoreTests {
     @MainActor @Test func userDefaultsStoreRoundTrips() throws {
-        let suite = "note62-tests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let scratch = TestDefaults("note62-tests")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         let store = UserDefaultsWorkspaceStore(defaults: defaults)
         let vault = UUID()
         #expect(store.load(vault: vault) == nil)

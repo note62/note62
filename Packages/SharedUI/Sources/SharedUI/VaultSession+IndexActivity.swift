@@ -42,8 +42,11 @@ final class IndexProgressSink: @unchecked Sendable {
     private let continuation: AsyncStream<Entry>.Continuation
     private let lock = NSLock()
     private var counter = 0
+    /// Sees every value that is sent, before the sink drops the older ones (tests only; nil in the app).
+    private let tap: (@Sendable (IndexProgress?) -> Void)?
 
-    init() {
+    init(tap: (@Sendable (IndexProgress?) -> Void)? = nil) {
+        self.tap = tap
         (stream, continuation) = AsyncStream.makeStream(of: Entry.self, bufferingPolicy: .bufferingNewest(1))
     }
 
@@ -55,6 +58,7 @@ final class IndexProgressSink: @unchecked Sendable {
             return counter
         }
         continuation.yield((number, progress))
+        tap?(progress)
         return number
     }
 
@@ -74,6 +78,7 @@ final class IndexActivity {
     @ObservationIgnored var refreshInterval: TimeInterval = 3
     @ObservationIgnored var lastRefresh = Date.distantPast
     @ObservationIgnored var appliedNumber = 0
+    @ObservationIgnored var progressTap: (@Sendable (IndexProgress?) -> Void)?
     @ObservationIgnored var sink: IndexProgressSink?
     @ObservationIgnored var consumer: Task<Void, Never>?
 }
@@ -112,7 +117,7 @@ extension VaultSession {
 
     func startProgressConsumer() -> IndexProgressSink {
         stopProgressConsumer()
-        let sink = IndexProgressSink()
+        let sink = IndexProgressSink(tap: activity.progressTap)
         // A new sink counts from one again; the numbering and the progress of the one it replaces would reject
         // everything it sends (the run would look unfinished for good).
         activity.appliedNumber = 0

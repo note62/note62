@@ -14,7 +14,8 @@ private typealias JSONValue = MCPKit.JSONValue
 /// that gets locked, and what is typed in a note that is moved.
 @MainActor
 @Suite(.serialized) struct McpServerWriteGuardTests {
-    private let defaults = UserDefaults(suiteName: "note62-mcp-write-guard-" + UUID().uuidString)!
+    private let scratch = TestDefaults("note62-mcp-write-guard")
+    private var defaults: UserDefaults { scratch.defaults }
 
     private func makeModel(support: TempFolder) throws -> McpServerModel {
         let probe = LocalMCPServer(token: "probe", port: 0)

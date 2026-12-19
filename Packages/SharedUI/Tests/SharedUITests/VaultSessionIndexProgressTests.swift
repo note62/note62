@@ -5,6 +5,32 @@ import VaultKit
 
 @testable import SharedUI
 
+/// Holds the indexer at the first progress value that matches, until the test lets it go (the way the indexer is
+/// stopped at a point where the test can look at the status bar, however slow the machine is). Gives up after
+/// 120 seconds so a failing test never hangs.
+private final class ProgressGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private let semaphore = DispatchSemaphore(value: 0)
+    private let matches: @Sendable (IndexProgress) -> Bool
+    private var held = false
+
+    init(matches: @escaping @Sendable (IndexProgress) -> Bool) { self.matches = matches }
+
+    var hasHeld: Bool { lock.withLock { held } }
+
+    /// Called from the indexer's tasks for every value it reports.
+    func receive(_ progress: IndexProgress?) {
+        guard let progress, matches(progress) else { return }
+        let first = lock.withLock {
+            defer { held = true }
+            return !held
+        }
+        if first { _ = semaphore.wait(timeout: .now() + 120) }
+    }
+
+    func release() { semaphore.signal() }
+}
+
 /// What the status bar shows of the index work (issue #534): progress of the first run and of the runs for changes
 /// on the disk, failures and the files that could not be indexed.
 @MainActor
@@ -19,14 +45,11 @@ import VaultKit
         return session
     }
 
-    /// Samples `indexProgress` until `done` says stop; returns what was seen.
-    private func watch(_ session: VaultSession, until done: () -> Bool) async -> [IndexProgress] {
-        var seen: [IndexProgress] = []
-        while !done() {
-            if let progress = session.indexProgress, seen.last != progress { seen.append(progress) }
-            try? await Task.sleep(for: .milliseconds(1))
-        }
-        return seen
+    /// Waits until `condition` holds (120 seconds at most) instead of sampling a state that may be gone already.
+    private func waitUntil(_ condition: () -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(120)
+        while !condition(), Date() < deadline { try? await Task.sleep(for: .milliseconds(1)) }
+        return condition()
     }
 
     @Test func theFirstRunShowsProgressAndTheFilesItCouldNotRead() async throws {
@@ -35,11 +58,16 @@ import VaultKit
         try folder.writeBytes("Notes/Broken.md", [0xFF, 0xFE, 0x00, 0xC3, 0x28])
         let session = try session(folder)
         defer { session.stop() }
+        // The indexer waits at the progress of the writing until the test has seen it in the status bar.
+        let gate = ProgressGate { $0.phase == .writing && $0.total == 701 }
+        session.activity.progressTap = gate.receive
         let starting = Task { await session.start() }
-        let seen = await watch(session) { session.indexState == .ready }
+        #expect(await waitUntil { gate.hasHeld })
+        #expect(await waitUntil { session.indexProgress?.phase == .writing && session.indexProgress?.total == 701 })
+        #expect(session.isIndexing)
+        gate.release()
         await starting.value
         await session.waitForIndex()
-        #expect(seen.contains { $0.phase == .writing && $0.total == 701 })
         #expect(session.indexProgress == nil)
         #expect(!session.isIndexing)
         #expect(session.indexProblems.map(\.path) == ["Notes/Broken.md"])
@@ -51,23 +79,28 @@ import VaultKit
         try await folder.writeMany(700, path: { "Notes/Note \($0).md" }, text: "# Note\n- [ ] task\n")
         let session = try session(folder)
         defer { session.stop() }
+        // The indexer waits after the first notes were written until the lists have been refreshed.
+        let gate = ProgressGate { $0.phase == .writing && $0.processed > 0 }
+        session.activity.progressTap = gate.receive
+        let before = session.indexRevision
         let starting = Task { await session.start() }
-        var revisions = Set<Int>()
-        _ = await watch(session) {
-            revisions.insert(session.indexRevision)
-            return session.indexState == .ready
-        }
+        #expect(await waitUntil { gate.hasHeld })
+        // The revision grew while the run was going on, not only once at its end.
+        #expect(await waitUntil { session.indexRevision > before })
+        #expect(session.indexState == .building)
+        gate.release()
         await starting.value
         await session.waitForIndex()
-        // The revision grew while the run was going on, not only once at its end.
-        #expect(revisions.count > 2)
     }
 
     @Test func aBatchOfChangesFromTheWatcherIsWorkInProgress() async throws {
         let folder = try TempFolder()
         try folder.write("First.md", "# First\n")
+        // The first run has one note, so only the run for the copied folder (900 notes) is held.
+        let gate = ProgressGate { $0.phase == .writing && $0.total == 900 }
         let session = try session(folder)
         defer { session.stop() }
+        session.activity.progressTap = gate.receive
         await session.start()
         await session.waitForIndex()
         #expect(session.indexState == .ready)
@@ -76,21 +109,20 @@ import VaultKit
         try await folder.writeMany(900, path: { "Copied/Note \($0).md" }, text: "# Copied\n- [ ] task\n")
         await session.handle([.rescan])
         let index = try #require(session.index)
-        var seen: [IndexProgress] = []
-        var sawWorking = false
-        let deadline = Date().addingTimeInterval(30)
+        #expect(await waitUntil { gate.hasHeld })
+        #expect(await waitUntil { session.indexProgress?.phase == .writing && session.indexProgress?.total == 900 })
+        #expect(session.isIndexing)
+        #expect(session.indexState == .ready)
+        gate.release()
+        var notes = 0
+        let deadline = Date().addingTimeInterval(120)
         while Date() < deadline {
-            if let progress = session.indexProgress {
-                if seen.last != progress { seen.append(progress) }
-                if session.isIndexing, session.indexState == .ready { sawWorking = true }
-            }
-            if (try? await index.stats().notes) == 901, session.indexProgress == nil { break }
+            notes = (try? await index.stats().notes) ?? 0
+            if notes == 901, session.indexProgress == nil { break }
             try? await Task.sleep(for: .milliseconds(1))
         }
-        #expect(sawWorking)
-        #expect(seen.contains { $0.phase == .writing && $0.total == 900 })
         #expect(session.indexProgress == nil)
-        #expect(try await index.stats().notes == 901)
+        #expect(notes == 901)
     }
 
     @Test func aLateValueNeverReplacesANewerOne() async throws {
