@@ -25,6 +25,26 @@ enum AgentInstructionsAction {
         }
     }
 
+    /// The optional last step of creating a new vault (#824): offers the wizard; "Skip" leaves the vault as it is (the
+    /// agent panel then shows a closable strip with the same offer).
+    static func offerForNewVault(_ session: VaultSession) {
+        guard !hasInstructions(session.vault) else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Set up the assistant?")
+        alert.informativeText = String(
+            localized:
+                """
+                Answer a few questions and Note62 writes AGENTS.md for this vault: how the agent should address you, \
+                in which language it replies and what it must not touch. You can skip it and do it later.
+                """
+        )
+        alert.addButton(withTitle: String(localized: "Set Up Assistant"))
+        alert.addButton(withTitle: String(localized: "Skip"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        runWizard(vault: session.vault, session: session)
+    }
+
     /// "Edit Agent Instructions" (Settings › Agent, #752): opens `AGENTS.md` of the vault in the editor, or starts the
     /// wizard when the vault has none.
     static func edit(vault: Vault, session: VaultSession?) {

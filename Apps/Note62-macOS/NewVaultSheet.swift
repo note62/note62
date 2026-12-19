@@ -127,6 +127,8 @@ struct NewVaultSheet: View {
         Task {
             await appModel.open(folder: folder, createWelcomeNote: request.isNew)
             if request.createsPara { try? appModel.session?.vault.applyParaTemplate(names: .forApp) }
+            // The last, optional step of a new vault (#824): the wizard of the agent instructions.
+            if request.isNew, let session = appModel.session { AgentInstructionsAction.offerForNewVault(session) }
             withExtendedLifetime(keepAccess) {}
         }
     }
