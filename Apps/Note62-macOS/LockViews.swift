@@ -135,12 +135,13 @@ struct LockFlowSheet: View {
                     "Attachments used by other notes too (\(model.plan.shared.count)): \(Self.names(model.plan.shared.map(\.path)))"
                 )
                 .font(.callout).fixedSize(horizontal: false, vertical: true)
-                Picker("Shared attachments", selection: $model.sharedChoice) {
-                    Text("Encrypt a copy for the protected notes").tag(SharedAttachmentChoice.copy)
-                    Text("Keep them readable").tag(SharedAttachmentChoice.keepReadable)
-                }
-                .pickerStyle(.radioGroup)
-                .labelsHidden()
+                AppPopup(
+                    options: [
+                        (SharedAttachmentChoice.copy, Text("Encrypt a copy for the protected notes")),
+                        (SharedAttachmentChoice.keepReadable, Text("Keep them readable")),
+                    ], selection: $model.sharedChoice
+                )
+                .accessibilityLabel("Shared attachments")
             }
         }
         if !model.plan.tooLarge.isEmpty {
@@ -179,6 +180,7 @@ private struct RecoveryKeyView: View {
     let key: RecoveryKey
     let summary: String?
     let onDone: () -> Void
+    @Environment(\.chrome) private var chrome
 
     var body: some View {
         Text("Your recovery key").font(.headline)
@@ -196,8 +198,11 @@ private struct RecoveryKeyView: View {
         }
         HStack {
             Button("Copy") { copy() }
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             Spacer()
-            Button("I Have Saved It", action: onDone).keyboardShortcut(.defaultAction)
+            Button("I Have Saved It", action: onDone)
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(AppButtonStyle(.primary, palette: chrome))
         }
     }
 

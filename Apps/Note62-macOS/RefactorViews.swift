@@ -52,6 +52,7 @@ struct RefactorSheet: View {
     let model: RefactorModel
     let onUnlock: () -> Void
     let onClose: () -> Void
+    @Environment(\.chrome) private var chrome
     @FocusState private var nameFocused: Bool
 
     var body: some View {
@@ -113,18 +114,21 @@ struct RefactorSheet: View {
                 .onAppear { nameFocused = true }
         } else {
             @Bindable var model = model
-            Picker("Into folder", selection: $model.destinationFolder) {
-                Text(session.vault.name).tag("")
-                ForEach(session.allFolders.filter { !VaultPath.isDescendant($0, of: model.path) }, id: \.self) {
-                    Text($0).tag($0)
-                }
+            LabeledContent("Into folder") {
+                AppPopup(
+                    options: [("", Text(verbatim: session.vault.name))]
+                        + session.allFolders.filter { !VaultPath.isDescendant($0, of: model.path) }
+                        .map { ($0, Text(verbatim: $0)) },
+                    selection: $model.destinationFolder)
             }
         }
         HStack {
             Spacer()
             Button("Cancel", role: .cancel, action: onClose).keyboardShortcut(.cancelAction)
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             Button(model.kind == .rename ? "Rename" : "Move", action: submit)
                 .keyboardShortcut(.defaultAction)
+                .buttonStyle(AppButtonStyle(.primary, palette: chrome))
                 .disabled(!model.canSubmit)
         }
     }
@@ -170,11 +174,16 @@ struct RefactorSheet: View {
                 .foregroundStyle(.secondary)
             }
             HStack {
-                if model.hasInputStep { Button("Back") { model.back() } }
+                if model.hasInputStep {
+                    Button("Back") { model.back() }
+                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                }
                 Spacer()
                 Button("Cancel", role: .cancel, action: onClose).keyboardShortcut(.cancelAction)
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                 Button(confirmTitle) { Task { await model.confirm() } }
                     .keyboardShortcut(.defaultAction)
+                    .buttonStyle(AppButtonStyle(.primary, palette: chrome))
             }
         }
     }
@@ -186,6 +195,7 @@ struct RefactorSheet: View {
             HStack {
                 Spacer()
                 Button("Close", role: .cancel, action: onClose).keyboardShortcut(.cancelAction)
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                 // The notes locked meanwhile (the key left the memory): the unlocking is offered.
                 if error == .lockedNote {
                     Button("Unlock…") {
@@ -193,8 +203,13 @@ struct RefactorSheet: View {
                         onUnlock()
                         onClose()
                     }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                 }
-                if model.hasInputStep { Button("Back") { model.back() }.keyboardShortcut(.defaultAction) }
+                if model.hasInputStep {
+                    Button("Back") { model.back() }
+                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(AppButtonStyle(.primary, palette: chrome))
+                }
             }
         }
     }
@@ -224,13 +239,7 @@ struct RefactorUndoBar: View {
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                     .disabled(session.openNote?.isDirty == true)
                     .help("Put everything back (⌘Z in the sidebar)")
-                Button {
-                    session.dismissLastRefactor()
-                } label: {
-                    AppIconView(.close)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Dismiss")
+                AppIconButton(.close, label: "Dismiss") { session.dismissLastRefactor() }
             }
             .undoToast()
             .alert(

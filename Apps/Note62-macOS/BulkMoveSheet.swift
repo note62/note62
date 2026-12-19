@@ -1,5 +1,6 @@
 import SharedUI
 import SwiftUI
+import ThemeKit
 import VaultKit
 
 // The dialog of a move of several selected items into a folder (docs/09, "Soubory"). The model decides what moves
@@ -10,6 +11,7 @@ struct BulkMoveSheet: View {
     let session: VaultSession
     /// Closes the dialog; the items that could not be moved are passed on to be told to the user.
     let onClose: ([BulkFailure]) -> Void
+    @Environment(\.chrome) private var chrome
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -35,15 +37,18 @@ struct BulkMoveSheet: View {
 
     @ViewBuilder private var input: some View {
         @Bindable var model = model
-        Picker("Into folder", selection: $model.destinationFolder) {
-            Text(session.vault.name).tag("")
-            ForEach(model.folders, id: \.self) { Text($0).tag($0) }
+        LabeledContent("Into folder") {
+            AppPopup(
+                options: [("", Text(verbatim: session.vault.name))] + model.folders.map { ($0, Text(verbatim: $0)) },
+                selection: $model.destinationFolder)
         }
         HStack {
             Spacer()
             Button("Cancel", role: .cancel) { onClose([]) }.keyboardShortcut(.cancelAction)
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             Button("Move") { Task { await model.submit() } }
                 .keyboardShortcut(.defaultAction)
+                .buttonStyle(AppButtonStyle(.primary, palette: chrome))
                 .disabled(!model.canSubmit)
         }
     }

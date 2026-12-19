@@ -26,10 +26,8 @@ struct ControlRulesSourceTests {
         "Apps/Note62-macOS/AgentModelPopover.swift": 2,
         "Apps/Note62-macOS/AttachmentView.swift": 1,
         "Apps/Note62-macOS/FavoritesSection.swift": 1,
-        "Apps/Note62-macOS/LockViews.swift": 1,
         "Apps/Note62-macOS/McpSettingsView.swift": 1,
         "Apps/Note62-macOS/NoteHistoryView.swift": 1,
-        "Apps/Note62-macOS/PalettePanel.swift": 2,
         "Apps/Note62-macOS/PanelDivider.swift": 1,
         "Apps/Note62-macOS/SavedViewsSection.swift": 1,
         "Apps/Note62-macOS/SidebarSections.swift": 1,
@@ -41,7 +39,6 @@ struct ControlRulesSourceTests {
         "Apps/Note62-macOS/ViewCalendarView.swift": 2,
         "Apps/Note62-macOS/ViewKanbanView.swift": 1,
         "Apps/Note62-macOS/ViewPanel.swift": 1,
-        "Apps/Note62-macOS/WelcomeView.swift": 2,
         "Packages/EditorKit/Sources/EditorKit/Platform/CompletionPopup+macOS.swift": 1,
         "Packages/EditorKit/Sources/EditorKit/Platform/DatePopup+macOS.swift": 1,
     ]

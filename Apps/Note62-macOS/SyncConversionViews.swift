@@ -88,9 +88,10 @@ struct SyncConversionSheet: View {
         Text(intro).fixedSize(horizontal: false, vertical: true)
         Form {
             Section("The new place (it must be empty)") {
-                Picker("Server Type", selection: $model.kind) {
-                    Text("WebDAV").tag(SyncAdapterKind.webDAV)
-                    Text("S3").tag(SyncAdapterKind.s3)
+                LabeledContent("Server Type") {
+                    AppSegmentedControl(
+                        options: [(SyncAdapterKind.webDAV, Text("WebDAV")), (SyncAdapterKind.s3, Text("S3"))],
+                        selection: $model.kind)
                 }
                 switch model.kind {
                 case .webDAV:
