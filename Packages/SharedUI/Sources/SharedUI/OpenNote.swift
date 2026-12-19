@@ -179,7 +179,7 @@ public final class OpenNote {
         // The echo is expected before the write starts: the watcher can report the file, and the session can read
         // it, while this write is still waiting for its result to come back to the main thread. The text that is
         // stored is the normalized request, so it is known now.
-        let predicted = NoteText.normalized(request.text)
+        let predicted = normalizedText(request.text)
         // The file is expected to be what the editor knows, or what the write before this one stores.
         let start = activeWrites > 0 ? nil : editor.baseline
         writeStarted(predicted)
@@ -217,14 +217,14 @@ public final class OpenNote {
             // to adopt when the user chooses.
             if generation == stateGeneration { stateChanged() }
             // Already expected (see `save`); only a writer that stores something else adds an entry.
-            if written != NoteText.normalized(request.text) { expectEcho(of: written) }
-            writeFinished(NoteText.normalized(request.text), stored: true)
+            if written != normalizedText(request.text) { expectEcho(of: written) }
+            writeFinished(normalizedText(request.text), stored: true)
             editor.didSave(request)
             status = editor.isDirty ? .unsaved : .saved
         case .failure(let failure) where failure.isConflict:
             // The file is not what the editor knew: somebody else changed it and the watcher has not said so yet.
             // Nothing was written. The request stays out until the file is read, so no other save slips in.
-            writeFinished(NoteText.normalized(request.text), stored: false)
+            writeFinished(normalizedText(request.text), stored: false)
             if generation == stateGeneration {
                 status = .unsaved
                 readDiskAfterConflict(of: request)
@@ -235,7 +235,7 @@ public final class OpenNote {
             }
         case .failure(let failure):
             // Nothing was stored; an echo that is reported anyway is a read of the file as it was.
-            writeFinished(NoteText.normalized(request.text), stored: false)
+            writeFinished(normalizedText(request.text), stored: false)
             editor.saveFailed(request)
             status = .failed(failure.message)
         }
@@ -338,7 +338,7 @@ public final class OpenNote {
         let original = String(path.dropLast(Self.lockedSuffix(of: path).count))
         let stem = (original as NSString).deletingPathExtension
         let fileExtension = !isPlainText ? "md" : (original as NSString).pathExtension
-        let text = NoteText.normalized(editor.text)
+        let text = normalizedText(editor.text)
         for number in 1..<100 {
             let copy = stem + (number == 1 ? " (local copy)" : " (local copy \(number))") + "." + fileExtension + suffix
             do {
@@ -370,10 +370,13 @@ public final class OpenNote {
         LockedNoteName.isLocked(VaultPath.name(of: path)) ? String(path.suffix(Vault.lockedSuffix.count)) : ""
     }
 
+    /// The text as the vault stores it for this file: a data file (#832) keeps the lines at its end.
+    private func normalizedText(_ text: String) -> String { NoteText.normalized(text, at: path) }
+
     private func expectEcho(of written: String) {
         saves.record(written, at: path)
         editorSaves.record(written, at: path)
-        newestSave = Array(NoteText.normalized(written).utf8)
+        newestSave = Array(normalizedText(written).utf8)
     }
 
     private func writeStarted(_ predicted: String) {
@@ -495,7 +498,7 @@ public final class OpenNote {
     public func diskDidChange(_ disk: String, readStartedAt: Date = Date()) -> Bool {
         guard !closed else { return false }
         let disk = NoteText.withLineFeeds(disk)
-        let bytes = Array(NoteText.normalized(disk).utf8)
+        let bytes = Array(normalizedText(disk).utf8)
         let mayBeOlder = activeWrites > 0 || readStartedAt < lastWriteFinished
         let isOwnSave = pendingSaves.contains(bytes) || saves.contains(disk, at: path)
         // A read that began before the newest write finished can show any earlier save of this editor, also one that a
@@ -505,7 +508,7 @@ public final class OpenNote {
             // The echo of a write of this editor (the newest one, or an older one that was read late): nothing
             // changed. The disk has the text of the editor only normalized (the final newline): that is the
             // baseline, and loading it would only add the newline to the text the user is typing in.
-            if editor.conflict == nil, disk != editor.text, disk == NoteText.normalized(editor.text) {
+            if editor.conflict == nil, disk != editor.text, disk == normalizedText(editor.text) {
                 editor.acknowledgeDisk(disk)
             }
             return false
@@ -529,7 +532,7 @@ public final class OpenNote {
     /// The file has content that is not a write of this editor: the editor takes it, merges it or asks the user.
     private func settleChangedDisk(_ disk: String) {
         stateChanged()
-        if editor.conflict == nil, disk != editor.text, disk == NoteText.normalized(editor.text) {
+        if editor.conflict == nil, disk != editor.text, disk == normalizedText(editor.text) {
             // A newer state of the file is taken in: the finished writes before it are over, their text restored later
             // is a change of somebody else (writes that are still running keep their prediction).
             forgetFinishedWrites()
@@ -569,13 +572,13 @@ public final class OpenNote {
         }
         // `vault.ownWrites` holds the saves of this editor too. An older one that somebody restored is a change of
         // somebody else, not an edit of another part of the app.
-        guard !editorSaves.contains(disk, at: path), !pendingSaves.contains(Array(NoteText.normalized(disk).utf8))
+        guard !editorSaves.contains(disk, at: path), !pendingSaves.contains(Array(normalizedText(disk).utf8))
         else { return false }
         let local = editor.text
-        let base = NoteText.normalized(editor.baseline)
-        let ours = NoteText.normalized(local)
+        let base = normalizedText(editor.baseline)
+        let ours = normalizedText(local)
         let merge = Diff3.merge(
-            base: Data(base.utf8), local: Data(ours.utf8), remote: Data(NoteText.normalized(disk).utf8))
+            base: Data(base.utf8), local: Data(ours.utf8), remote: Data(normalizedText(disk).utf8))
         guard case .merged(let data) = merge, var merged = String(data: data, encoding: .utf8) else { return false }
         // The trailing newlines are the editor's own (none, or blank lines the user is typing on), not the file's.
         while merged.hasSuffix("\n") { merged.removeLast() }

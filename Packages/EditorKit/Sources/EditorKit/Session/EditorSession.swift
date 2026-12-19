@@ -164,12 +164,12 @@ public final class EditorSession {
     /// The text as it is now: the buffer's, or what the last buffer had when it went away.
     public var text: String { buffer?.text ?? detachedText ?? initialText }
 
-    /// Replaces the text by `updated`, which somebody else computed from the current text (a task changed in a
-    /// view, docs/07): the change is one edit of the user, so it is saved and can be undone. Without a text view
-    /// the retained text changes (and is saved as an edit of the user), so a note with unsaved edits never gets
-    /// a second writer. Returns `false`, and changes nothing, when the text is the same.
+    /// Replaces the text by `updated` (computed by somebody else from the current text, docs/07): one edit of the
+    /// user, saved and undoable. Returns `false`, and changes nothing, when the text is the same.
     @discardableResult
-    public func applyTextChange(to updated: String) -> Bool {
+    public func applyTextChange(to updated: String) -> Bool { replaceText(with: updated, byApp: false) }
+
+    func replaceText(with updated: String, byApp: Bool) -> Bool {
         guard let buffer else {
             guard currentText != updated else { return false }
             detachedText = updated
@@ -178,8 +178,8 @@ public final class EditorSession {
         }
         guard buffer.text != updated else { return false }
         let caret = min(selection.location, (updated as NSString).length)
-        buffer.applyUserEdit(
-            TextEdit.replacing(buffer.text, with: updated, selection: NSRange(location: caret, length: 0)))
+        let edit = TextEdit.replacing(buffer.text, with: updated, selection: NSRange(location: caret, length: 0))
+        if byApp { buffer.applyAppEdit(edit) } else { buffer.applyUserEdit(edit) }
         return true
     }
 

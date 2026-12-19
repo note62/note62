@@ -334,6 +334,18 @@ public enum NoteText {
         return String(output)
     }
 
+    /// ``normalized(_:)`` for the file at `path`: a data file (JSON, YAML, #832) keeps every line at the end as it is,
+    /// because the lines can mean something there (`|+` in YAML); only the BOM and the line endings are normalized.
+    public static func normalized(_ text: String, at path: String) -> String {
+        DataFile.isDataFile(path) ? normalizedKeepingEnd(text) : normalized(text)
+    }
+
+    /// The BOM and the line endings normalized, the end of the text untouched.
+    static func normalizedKeepingEnd(_ text: String) -> String {
+        if !text.utf8.contains(0x0D), text.unicodeScalars.first != "\u{FEFF}" { return text }
+        return withLineFeeds(text)
+    }
+
     /// Whether ``normalized(_:)`` would return `text` as it is.
     private static func isNormalized(_ text: String) -> Bool {
         var text = text
@@ -405,10 +417,10 @@ extension Vault {
         let parts = try VaultPath.validatedComponents(path)
         let directory = try openDirectory(Array(parts.dropLast()), create: true, path: path)
         defer { close(directory) }
-        let normalized = NoteText.normalized(text)
+        let normalized = NoteText.normalized(text, at: path)
         // An existing note keeps its BOM and line endings (``NoteText/stored(_:like:)``).
         let existing = kind == .file ? try? readFileData(components: parts, path: path) : nil
-        let stored = NoteText.stored(text, like: existing)
+        let stored = NoteText.stored(text, like: existing, at: path)
         // A note that already has exactly these bytes is not rewritten (no new modification time, no event). No own
         // write is recorded either: nothing is written, so no event comes that it would have to recognize.
         if let existing, existing == stored { return normalized }
@@ -435,7 +447,7 @@ extension Vault {
 
     func writeNoteUngated(_ text: String, to path: String, ifUnchangedFrom expected: String) throws -> String {
         let url = try url(for: path)
-        let normalized = NoteText.normalized(text)
+        let normalized = NoteText.normalized(text, at: path)
         // A note can disappear between the two cases; the second round then creates it.
         for _ in 0..<3 {
             switch FileKind.of(path: url.path) {
@@ -529,7 +541,7 @@ extension Vault {
         let parts = try VaultPath.validatedComponents(path)
         let directory = try openDirectory(Array(parts.dropLast()), create: false, path: path)
         defer { close(directory) }
-        let wantedBytes = Array(NoteText.normalized(expected).utf8)
+        let wantedBytes = Array(NoteText.normalized(expected, at: path).utf8)
         let wantedData = Data(wantedBytes)
         let target = AtomicFile.ReplaceTarget(
             directory: directory, name: parts[parts.count - 1], path: path, hookKey: url.path)
