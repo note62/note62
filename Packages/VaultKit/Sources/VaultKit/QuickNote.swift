@@ -10,14 +10,23 @@ public enum QuickNote {
         path.flatMap(HomePage.usable)
     }
 
-    /// The path after the items moved (`from` to `to`).
+    /// The path after the items moved (`from` to `to`). The path of the role is the logical one of a note (`A.md`), a
+    /// locked note is the file `A.md.n62lock`: a move of that file moves the note, and locking or unlocking (the same
+    /// note under the other name) moves nothing.
     static func following(_ path: String?, _ moves: [(from: String, to: String)]) -> String? {
         guard let path else { return nil }
-        for move in moves where VaultPath.isDescendant(path, of: move.from) {
-            let rest = VaultPath.components(path).dropFirst(VaultPath.components(move.from).count)
-            return ([move.to] + rest).joined(separator: "/")
+        for move in moves {
+            let from = logical(move.from)
+            let to = logical(move.to)
+            guard from != to, VaultPath.isDescendant(path, of: from) else { continue }
+            let rest = VaultPath.components(path).dropFirst(VaultPath.components(from).count)
+            return ([to] + rest).joined(separator: "/")
         }
         return path
+    }
+
+    private static func logical(_ path: String) -> String {
+        path.hasSuffix(Vault.lockedSuffix) ? String(path.dropLast(Vault.lockedSuffix.count)) : path
     }
 }
 

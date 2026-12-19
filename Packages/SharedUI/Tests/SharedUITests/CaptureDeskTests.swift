@@ -176,6 +176,18 @@ import VaultKit
         #expect(!folder.exists("Inbox/Capture.md"))
     }
 
+    @Test func theImplicitCaptureNoteIsStoredBeforeItIsRenamed() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox/Capture.md", "old\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        // Nothing stored yet: the role is only implicit, as when Settings shows the note before the desk was used.
+        #expect(session.vault.loadQuickNote() == nil)
+        #expect(session.adoptedQuickNotePath() == "Inbox/Capture.md")
+        try session.vault.move(from: "Inbox/Capture.md", to: "Inbox/Moje.md")
+        #expect(session.captureDeskPath == "Inbox/Moje.md")
+    }
+
     @Test func aNewNoteGetsTheNameOnceAndKeepsItAfterwards() async throws {
         let folder = try TempFolder()
         let session = try await makeSession(folder)

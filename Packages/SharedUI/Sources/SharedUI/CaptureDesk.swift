@@ -309,6 +309,12 @@ extension VaultSession {
 
     /// The quick note, given to the vault as a role when it has none yet (the file is still made by the first save),
     /// so that the name stays when the language of the app changes and a rename is followed.
+    /// Gives the vault the implicit quick note as its role (see ``captureDeskPath``) before something that only follows
+    /// a stored role happens to it, such as a rename in Settings. `nil` when `vault.json` could not be written.
+    public func adoptedQuickNotePath() -> String? {
+        try? vault.adoptQuickNote(captureDeskPath)
+    }
+
     private func resolvedQuickNote() -> String {
         let path = captureDeskPath
         return (try? vault.adoptQuickNote(path)) ?? path

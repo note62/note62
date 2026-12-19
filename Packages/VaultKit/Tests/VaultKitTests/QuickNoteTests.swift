@@ -50,6 +50,16 @@ import Testing
         #expect(vault.loadQuickNote() == "Areas/Inbox/Zápisník.md")
     }
 
+    @Test func aLockedNoteIsFollowedByItsLogicalPath() {
+        let move = [(from: "Inbox/Capture.md.n62lock", to: "Areas/Zápisník.md.n62lock")]
+        #expect(QuickNote.following("Inbox/Capture.md", move) == "Areas/Zápisník.md")
+        // Locking and unlocking is the same note under another name: nothing moves.
+        let lock = [(from: "Inbox/Capture.md", to: "Inbox/Capture.md.n62lock")]
+        #expect(QuickNote.following("Inbox/Capture.md", lock) == "Inbox/Capture.md")
+        let unlock = [(from: "Inbox/Capture.md.n62lock", to: "Inbox/Capture.md")]
+        #expect(QuickNote.following("Inbox/Capture.md", unlock) == "Inbox/Capture.md")
+    }
+
     @Test func aNoteInTheTrashStaysNamed() throws {
         let vault = try makeVault()
         _ = try vault.writeNote("a\n", to: "Inbox/Zápisník.md")

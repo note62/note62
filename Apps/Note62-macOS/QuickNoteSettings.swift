@@ -16,6 +16,18 @@ struct QuickNoteSection: View {
 
     private var exists: Bool { session.root.item(at: path) != nil }
 
+    /// A note that only has the role by default (`Capture.md`, a name not stored yet) is stored first, or the role
+    /// would stay behind when the note is renamed.
+    private func rename() {
+        guard let stored = session.adoptedQuickNotePath() else {
+            failure = String(localized: "The quick note could not be saved.")
+            return
+        }
+        failure = nil
+        path = stored
+        renaming = session.renameModel(for: stored)
+    }
+
     var body: some View {
         Section {
             LabeledContent("Quick Note") {
@@ -29,7 +41,7 @@ struct QuickNoteSection: View {
                 Spacer()
                 Button("Choose Another Note…") { choosing = true }
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                Button("Rename…") { renaming = session.renameModel(for: path) }
+                Button("Rename…") { rename() }
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                     .disabled(!exists)
             }
