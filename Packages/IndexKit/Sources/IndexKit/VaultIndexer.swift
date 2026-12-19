@@ -343,6 +343,8 @@ public actor VaultIndexer {
         _ difference: Difference, listings: [Listing], now: Double
     ) async throws -> WriteState {
         let lifetime = configuration.identityLifetime
+        let vault = self.vault
+        let upserts = difference.upsertAttachments
         return try await index.write { db -> WriteState in
             var state = WriteState()
             try IndexWriter.purge(db: db, olderThan: now - lifetime)
@@ -353,9 +355,11 @@ public actor VaultIndexer {
             for key in difference.removeAttachments {
                 try IndexWriter.removeAttachment(pathKey: key, db: db, state: &state)
             }
-            for item in difference.upsertAttachments {
+            for item in upserts {
+                // Read here, one file at a time, so the texts of a big import are not all held at once.
+                let text = Self.dataText(of: item, vault: vault)
                 try IndexWriter.upsertAttachment(
-                    path: item.path, size: item.size, mtime: item.mtime, db: db, state: &state)
+                    path: item.path, size: item.size, mtime: item.mtime, text: text, db: db, state: &state)
             }
             for key in difference.staleIssues {
                 try db.run("DELETE FROM issues WHERE path_key = ? AND mtime IS NOT NULL", [key])
@@ -450,6 +454,19 @@ public actor VaultIndexer {
         result.staleIssues = issues.keys.filter { disk[$0] == nil }
         result.work.sort { Keys.path($0.item.path) < Keys.path($1.item.path) }
         return result
+    }
+
+    /// The largest data file whose text is indexed (bytes); a bigger one is a dump, not something to search in.
+    static let maxDataFileBytes = 2_000_000
+
+    /// The text of a data file (JSON, YAML, XML, HTML), nil for any other file, one that is too big, or one that
+    /// cannot be read as UTF-8.
+    private static func dataText(of item: DiskItem, vault: Vault) -> String? {
+        guard Keys.isDataFile(item.path), item.size <= Self.maxDataFileBytes,
+            let url = try? vault.url(for: item.path), let data = try? Data(contentsOf: url),
+            data.count <= Self.maxDataFileBytes
+        else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
     private func merge(_ total: inout IndexReport, _ part: IndexReport) {
