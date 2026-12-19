@@ -13,6 +13,8 @@ struct QuickTaskView: View {
     let model: CaptureDeskModel
     let chrome: ChromePalette
     var close: () -> Void
+    /// Shows the note a task went to in the app (a window of its vault, which opens when there is none).
+    var openNote: (String) -> Void = { _ in }
     @State private var text = ""
     @State private var failure: String?
     @State private var confirmation: String?
@@ -153,7 +155,7 @@ struct QuickTaskView: View {
         } label: {
             chip(.priority, draft.priority?.token ?? String(localized: "Priority"), active: draft.priority != nil)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
     }
 
     private func recurrenceChip(_ draft: QuickTaskDraft) -> some View {
@@ -176,7 +178,7 @@ struct QuickTaskView: View {
                 .recurrence, draft.recurrence.map { RecurrenceLabel.text(for: $0) } ?? String(localized: "Repeat"),
                 active: draft.recurrence != nil)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
     }
 
     private func tagsChip(_ draft: QuickTaskDraft) -> some View {
@@ -208,7 +210,7 @@ struct QuickTaskView: View {
         } label: {
             chip(Self.icon(target), Self.title(target), active: false)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
         .help("Where the task goes")
     }
 
@@ -254,6 +256,7 @@ struct QuickTaskView: View {
             let left = QuickCapture.draft(after: sent, current: text)
             text = left.text
             confirmation = String(localized: "Added to \(QuickTaskFormat.noteName(path))")
+            if key.opensNote { openNote(path) }
             let closes = key.closesWindow && left.close
             // A newer add replaces the timer, so it can neither clear its confirmation nor close the window.
             confirmationTimer?.cancel()
