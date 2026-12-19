@@ -16,16 +16,11 @@ struct HistorySection: View {
     var body: some View {
         Section {
             LabeledContent("Keep conversations") {
-                Picker(
-                    "Keep conversations",
+                AppPopup(
+                    options: AgentSettings.retentionChoices.map { (value: $0, title: Text(label($0))) },
                     selection: Binding(get: { days }, set: { settings.setHistoryRetention(days: $0, for: vaultID) })
-                ) {
-                    ForEach(AgentSettings.retentionChoices, id: \.self) { choice in
-                        Text(label(choice)).tag(choice)
-                    }
-                }
-                .labelsHidden()
-                .fixedSize()
+                )
+                .accessibilityLabel(Text("Keep conversations"))
             }
         } header: {
             Text("Conversation History")
@@ -71,14 +66,9 @@ struct PrivacySection: View {
                 HStack {
                     Label(folder, icon: .folder).chromeFont(12.5)
                     Spacer()
-                    Button {
+                    AppIconButton(.minusCircle, label: "Remove the folder “\(folder)”") {
                         settings.updateSettings(for: vaultID) { $0.excludedFolders.removeAll { $0 == folder } }
-                    } label: {
-                        AppIconView(.minusCircle).foregroundStyle(chrome.faint)
                     }
-                    .buttonStyle(.plain)
-                    .help("Remove Folder")
-                    .accessibilityLabel(Text("Remove the folder “\(folder)”"))
                 }
             }
             LabeledContent("Folder") {

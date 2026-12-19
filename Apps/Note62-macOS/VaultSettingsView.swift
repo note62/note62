@@ -202,20 +202,12 @@ struct RoleFolderPopup: View {
 
     var body: some View {
         Menu {
-            Picker("", selection: $selection) {
-                Text("Not assigned").italic().tag(RoleChoice.notAssigned)
-                if allowsDontUse { Text("Don’t use").italic().tag(RoleChoice.dontUse) }
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
+            choice(.notAssigned) { Text("Not assigned").italic() }
+            if allowsDontUse { choice(.dontUse) { Text("Don’t use").italic() } }
             Divider()
-            Picker("", selection: $selection) {
-                ForEach(folders, id: \.self) { name in
-                    Label(name, icon: .folder).tag(RoleChoice.folder(name))
-                }
+            ForEach(folders, id: \.self) { name in
+                choice(.folder(name)) { Label(name, icon: .folder) }
             }
-            .pickerStyle(.inline)
-            .labelsHidden()
         } label: {
             HStack(spacing: 6) {
                 current.lineLimit(1)
@@ -226,6 +218,11 @@ struct RoleFolderPopup: View {
         .menuIndicator(.hidden)
         .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
         .fixedSize()
+    }
+
+    /// An item of the menu: a toggle, so the system draws the check in the column all the items share (as `AppPopup`).
+    private func choice<Content: View>(_ value: RoleChoice, @ViewBuilder label: () -> Content) -> some View {
+        Toggle(isOn: Binding(get: { selection == value }, set: { _ in selection = value }), label: label)
     }
 
     @ViewBuilder private var current: some View {

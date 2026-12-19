@@ -1,6 +1,7 @@
 import AgentKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 // The cards of a conversation with an ACP agent (docs/08, docs/09): the plan and the tool calls, and what a remote agent
 // changed. The logic is in `AgentPanelModel`.
@@ -237,7 +238,8 @@ struct AgentExternalChangesCard: View {
                     Text(path).chromeFont(11).foregroundStyle(chrome.text).lineLimit(2).truncationMode(.middle)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if isNote(path) {
-                        Button("Open") { session.open(path) }.controlSize(.small)
+                        Button("Open") { session.open(path) }
+                            .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                     }
                 }
             }
@@ -288,7 +290,8 @@ struct AgentRemoteConflictsCard: View {
                             .foregroundStyle(chrome.muted).accessibilityHidden(true)
                         Text(conflict.path).chromeFont(11).foregroundStyle(chrome.text).lineLimit(2)
                             .truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
-                        Button("Open") { session.open(conflict.path) }.controlSize(.small)
+                        Button("Open") { session.open(conflict.path) }
+                            .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                     }
                     if let copy = conflict.copy {
                         Text("Agent's version, saved when the session ends: \(copy)")

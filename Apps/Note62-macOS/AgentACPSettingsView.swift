@@ -91,15 +91,9 @@ struct AgentEditor: View {
                     } else {
                         Text("No value").foregroundStyle(.secondary).font(.caption)
                     }
-                    Button {
+                    AppIconButton(.minusCircle, label: "Remove the variable “\(variable)”") {
                         Task { await settings.removeACPSecret(agent: agent.id, variable: variable, for: vaultID) }
-                    } label: {
-                        AppIconView(.minusCircle)
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(chrome.faint)
-                    .help("Remove Variable")
-                    .accessibilityLabel(Text("Remove the variable “\(variable)”"))
                 }
             }
             HStack {

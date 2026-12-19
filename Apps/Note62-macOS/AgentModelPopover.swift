@@ -10,28 +10,18 @@ struct AgentModelButton: View {
 
     var body: some View {
         Menu {
-            Picker(
-                "Model",
-                selection: Binding(get: { model.selectedModel }, set: { model.selectModel($0) })
-            ) {
-                ForEach(model.modelOptions) { option in
-                    Text(verbatim: AgentModelText.name(option.id)).tag(option.id)
+            ForEach(model.modelOptions) { option in
+                Toggle(isOn: choice(option.id == model.selectedModel, { model.selectModel(option.id) })) {
+                    Text(verbatim: AgentModelText.name(option.id))
                 }
             }
-            .pickerStyle(.inline)
-            .labelsHidden()
             if model.effortLevels.count > 1, let effort = model.selectedEffort {
                 Divider()
-                Picker(
-                    "Effort",
-                    selection: Binding(get: { effort }, set: { model.selectEffort($0) })
-                ) {
-                    ForEach(model.effortLevels, id: \.self) { level in
-                        Text(verbatim: AgentModelText.name(level)).tag(level)
+                ForEach(model.effortLevels, id: \.self) { level in
+                    Toggle(isOn: choice(level == effort, { model.selectEffort(level) })) {
+                        Text(verbatim: AgentModelText.name(level))
                     }
                 }
-                .pickerStyle(.inline)
-                .labelsHidden()
             }
         } label: {
             AgentModelChipLabel(title: title)
@@ -42,6 +32,11 @@ struct AgentModelButton: View {
         .fixedSize(horizontal: false, vertical: true)
         .help("Choose the model and the effort")
         .accessibilityLabel(Text("Model and effort \(title)"))
+    }
+
+    /// A menu item that is the one chosen option of its group: checked when chosen, choosing it selects it.
+    private func choice(_ isChosen: Bool, _ select: @escaping () -> Void) -> Binding<Bool> {
+        Binding(get: { isChosen }, set: { if $0 { select() } })
     }
 
     private var title: String {
