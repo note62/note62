@@ -110,8 +110,7 @@ public final class VaultSession {
     public internal(set) var savedViews: [SavedViewItem] = []
     /// Counts the finished reads of `.note62/views`, also when a view changed but not the list (previews refresh).
     public internal(set) var savedViewsRevision = 0
-    /// Counts the batches of changes of the vault that touched a diagram file (or may have): a note that embeds one
-    /// reads it again.
+    /// Counts the batches of changes that touched a diagram file (or may have): a note that embeds one reads it again.
     public internal(set) var diagramRevision = 0
     /// Why an attachment could not be stored (the app shows it once and clears it).
     public var attachmentFailure: AttachmentFailure?
@@ -121,8 +120,7 @@ public final class VaultSession {
     public internal(set) var settings = VaultSettings()
     /// The settings as `settings.json` has them, before the role Journal decides the daily folder.
     var loadedSettings = VaultSettings()
-    /// False when the user chose "Don't use" for the role Journal: the daily notes are off (no ribbon icon, menu
-    /// items, palette commands), the existing files stay as they are.
+    /// False when the role Journal is "Don't use": the daily notes are off (no ribbon icon, menu items, commands).
     public internal(set) var dailyNotesEnabled = true
     /// What the window shows when the vault is opened and when its last tab is closed (``VaultSession/homePage``).
     public internal(set) var homePage = HomePage.none
@@ -130,8 +128,7 @@ public final class VaultSession {
     public let locks: VaultLockModel
     /// The folders marked as locked (docs/16): notes created in or moved into them are locked right away.
     public internal(set) var lockedFolders: Set<String> = []
-    /// Notes that were moved into a locked folder and could not be locked: they are plain files. The app tells
-    /// the user and clears it.
+    /// Notes moved into a locked folder that could not be locked (plain files); the app tells the user and clears it.
     public var unprotectedMovedNotes: [String] = []
     /// Folders that were renamed or moved and whose protection mark could not be written at the new place.
     public var unmarkedFolders: [String] = []
@@ -143,16 +140,16 @@ public final class VaultSession {
     public var sortOrder = TreeSortOrder.nameAscending {
         didSet { if sortOrder != oldValue { rebuildRows() } }
     }
-    /// The `attachments` folders are hidden in the tree unless this is on (docs/05).
+    /// The `attachments` folders are hidden in the tree unless this is on (docs/05); kept per vault in `preferences`.
     public var showsAttachmentFolders = false {
-        didSet { if showsAttachmentFolders != oldValue { rebuildRows() } }
+        didSet { if showsAttachmentFolders != oldValue { attachmentFoldersDidChange() } }
     }
+    @ObservationIgnored let preferences: UserDefaults?
     public internal(set) var note: NoteState = .none
     /// The note in the editor (text, saving, conflicts); `nil` while no note is loaded.
     public internal(set) var openNote: OpenNote?
     /// Counts the notes opened by the person (a click, a link, a tab, a history step, a view that gave way to a
-    /// note). A note that stays the same under a new path (rename, move, lock, unlock) and a read again do not
-    /// count, so this is what a default view mode (Settings › General) follows.
+    /// note); a rename, move, lock or unlock and a read again do not count (Settings › General follows it).
     public internal(set) var noteOpenCount = 0
     /// Notes that were closed in the editor while their last write failed: they keep trying to save (the text is
     /// not lost) until it is written; quitting and `saveOpenNote()` write them too.
@@ -286,9 +283,11 @@ public final class VaultSession {
         trashSweepStore: (any TrashSweepStore)? = nil, gitSyncNoticeStore: (any GitSyncNoticeStore)? = nil,
         lockServices: LockServices = LockServices(),
         sync: SyncServices? = nil, versionHistoryDirectory: URL? = nil,
-        dayNotifications: NotificationCenter = .default
+        dayNotifications: NotificationCenter = .default, preferences: UserDefaults? = nil
     ) {
         self.vault = vault
+        self.preferences = preferences
+        self.showsAttachmentFolders = Self.storedShowsAttachmentFolders(preferences, vault: vault.id)
         self.dayNotifications = dayNotifications
         self.sync = sync.map { SyncService.shared(vault: vault, services: $0) }
         self.locks = VaultLockModel(vaultRoot: vault.rootURL, services: lockServices)
@@ -319,6 +318,7 @@ public final class VaultSession {
         vault.adoptJournalRole(from: loaded)
         applyFolderRoles(to: loaded)
         homePage = vault.loadHomePage()
+        observeAttachmentFolders()
         var stream: AsyncStream<[VaultChange]>?
         let watcher = vault.makeWatcher(backend: backend)
         do {
