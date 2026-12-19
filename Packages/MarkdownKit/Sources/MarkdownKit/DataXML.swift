@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(FoundationXML)
+import FoundationXML  // XMLParser lives here on Linux
+#endif
+
 /// Checks the syntax of an XML file (docs/04, #832): the preview of XML is its colored source, and this tells whether
 /// it is well formed and, when it is not, on which line the parser stopped.
 public enum DataXML {
