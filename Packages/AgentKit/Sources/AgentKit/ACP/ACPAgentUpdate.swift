@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(os)
+import os
+#endif
+
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -36,11 +40,75 @@ public struct ACPSemanticVersion: Sendable, Equatable, Comparable {
 /// (#813). Only the presets that are an npm package are known; a custom command, an absolute path or a remote agent
 /// has no package and is never checked.
 public enum ACPAgentPackages {
-    /// The package of `command`, or `nil` when it is not a preset installed from npm. The command must be the
-    /// preset as it is (the name, no other arguments), a changed command is the user's own.
+    /// The package of `command`, or `nil` when it is not a preset installed from npm. The preset is recognised by the
+    /// name of its program, whether it is the bare name, an absolute path (the application may not have the PATH of
+    /// the shell: `/opt/homebrew/bin/codex-acp`), `node` with the script of the package or `npx` with its name; any
+    /// other arguments make the command the user's own.
     public static func package(for command: ACPAgentCommand) -> String? {
-        guard command.arguments.isEmpty, !command.executable.contains("/") else { return nil }
-        return packages[command.executable]
+        let program = (command.executable as NSString).lastPathComponent
+        if command.arguments.isEmpty { return packages[program] }
+        switch program {
+        case "node": return nodeScriptPackage(command.arguments)
+        case "npx": return npxPackage(command.arguments)
+        default: return nil
+        }
+    }
+
+    /// `node …/node_modules/@scope/name/dist/index.js`, nothing else.
+    private static func nodeScriptPackage(_ arguments: [String]) -> String? {
+        guard arguments.count == 1 else { return nil }
+        let components = arguments[0].split(separator: "/").map(String.init)
+        guard let start = components.firstIndex(of: "node_modules") else { return nil }
+        let inside = Array(components[(start + 1)...])
+        return packages.values.first { package in
+            let parts = package.split(separator: "/").map(String.init)
+            return inside.count > parts.count && Array(inside.prefix(parts.count)) == parts
+        }
+    }
+
+    /// `npx [-y] @scope/name[@latest]`; a pinned version is a choice of the user.
+    private static func npxPackage(_ arguments: [String]) -> String? {
+        let rest = arguments.filter { !$0.hasPrefix("-") }
+        guard rest.count == 1, arguments.count - rest.count <= 1 else { return nil }
+        let name = rest[0].hasSuffix("@latest") ? String(rest[0].dropLast("@latest".count)) : rest[0]
+        return packages.values.contains(name) ? name : nil
+    }
+
+    /// The version in the `package.json` of the installed package, for an agent that does not say it in `initialize`:
+    /// the program is followed through its links (`bin/codex-acp` points into `node_modules/<package>`) up to the
+    /// directory of the package. `nil` for `npx`, or when nothing is found.
+    public static func installedVersion(
+        of command: ACPAgentCommand, searchPath: String, workingDirectory: URL? = nil
+    ) -> String? {
+        guard let package = package(for: command) else { return nil }
+        let program = (command.executable as NSString).lastPathComponent
+        let start: URL?
+        switch program {
+        case "node":
+            // A relative script is taken against the working directory of the agent (the vault).
+            start =
+                command.arguments.first.map { script in
+                    if script.hasPrefix("/") { return URL(fileURLWithPath: script) }
+                    return workingDirectory?.appendingPathComponent(script)
+                } ?? nil
+        case "npx": start = nil
+        default: start = LoginShellPath.resolve(command.executable, searchPath: searchPath)
+        }
+        guard var directory = start?.resolvingSymlinksInPath() else { return nil }
+        for _ in 0..<8 {
+            directory = directory.deletingLastPathComponent()
+            let manifest = directory.appendingPathComponent("package.json")
+            if let object = Self.manifest(at: manifest), object["name"] as? String == package {
+                return object["version"] as? String
+            }
+            if directory.path == "/" { break }
+        }
+        return nil
+    }
+
+    private static func manifest(at url: URL) -> [String: Any]? {
+        guard let data = try? Data(contentsOf: url), data.count < 1_000_000 else { return nil }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
 
     /// Gemini (Antigravity, `agy`) and Copilot are not npm packages of an ACP adapter, so they are not here.
@@ -148,16 +216,46 @@ public struct ACPAgentUpdateChecker: Sendable {
 
     private func key(_ package: String, _ field: String) -> String { "agentUpdate.\(package).\(field)" }
 
+    /// Why a check showed nothing. The names are the entries of the diagnostic log; no path, command or version is in
+    /// it.
+    public enum Skip: String, Sendable, Equatable {
+        case notNpmPreset, noInstalledVersion, registryUnavailable, upToDate, dismissed
+    }
+
+    public enum Outcome: Sendable, Equatable {
+        case notice(ACPAgentUpdateNotice)
+        case skipped(Skip)
+    }
+
     /// The notice for `command` whose agent reported `installedVersion`; `nil` when there is nothing to show (not an
     /// npm preset, not older, closed, no answer). Asks the registry only when the last answer is a day old.
     public func notice(for command: ACPAgentCommand, installedVersion: String?) async -> ACPAgentUpdateNotice? {
-        guard let package = ACPAgentPackages.package(for: command), let installedVersion,
-            let installed = ACPSemanticVersion(installedVersion)
-        else { return nil }
-        guard let latestText = await latestVersion(of: package), let latest = ACPSemanticVersion(latestText),
-            installed < latest, storage.string(forKey: key(package, "dismissed")) != latestText
-        else { return nil }
-        return ACPAgentUpdateNotice(package: package, installed: installedVersion, latest: latestText)
+        switch await outcome(for: command, installedVersion: installedVersion) {
+        case .notice(let notice): return notice
+        case .skipped(let reason):
+            Self.log(reason)
+            return nil
+        }
+    }
+
+    /// Like `notice`, with the reason when there is none.
+    public func outcome(for command: ACPAgentCommand, installedVersion: String?) async -> Outcome {
+        guard let package = ACPAgentPackages.package(for: command) else { return .skipped(.notNpmPreset) }
+        guard let installedVersion, let installed = ACPSemanticVersion(installedVersion) else {
+            return .skipped(.noInstalledVersion)
+        }
+        guard let latestText = await latestVersion(of: package), let latest = ACPSemanticVersion(latestText) else {
+            return .skipped(.registryUnavailable)
+        }
+        guard installed < latest else { return .skipped(.upToDate) }
+        guard storage.string(forKey: key(package, "dismissed")) != latestText else { return .skipped(.dismissed) }
+        return .notice(ACPAgentUpdateNotice(package: package, installed: installedVersion, latest: latestText))
+    }
+
+    private static func log(_ reason: Skip) {
+        #if canImport(os)
+        Logger(subsystem: "app.note62", category: "agent-update").info("Update check skipped: \(reason.rawValue)")
+        #endif
     }
 
     /// Remembers that the user closed the card for this newest version.

@@ -75,15 +75,87 @@ private final class FakeClock: @unchecked Sendable {
         #expect(ACPAgentPackages.package(for: presets["copilot"]!) == nil)
     }
 
-    @Test func customCommandsAndPathsAreNotChecked() {
+    @Test func customCommandsAreNotChecked() {
         var custom = claude
-        custom.executable = "/opt/tools/claude-agent-acp"
-        #expect(ACPAgentPackages.package(for: custom) == nil)
         custom.executable = "my-acp"
         #expect(ACPAgentPackages.package(for: custom) == nil)
         custom = claude
         custom.arguments = ["--flag"]
         #expect(ACPAgentPackages.package(for: custom) == nil)
+        custom = ACPAgentCommand(
+            id: "n", name: "n", executable: "npx", arguments: ["-y", "@agentclientprotocol/codex-acp@2.0.0"])
+        #expect(ACPAgentPackages.package(for: custom) == nil)
+        custom = ACPAgentCommand(id: "n", name: "n", executable: "node", arguments: ["/opt/tools/other.js"])
+        #expect(ACPAgentPackages.package(for: custom) == nil)
+    }
+
+    /// The shapes in which the application can hold the command of a preset: the Finder gives no PATH of the shell,
+    /// so the program may be an absolute path (Homebrew, npm prefix) or run through `node` and `npx` (#855).
+    @Test func presetsAreRecognisedInEveryShapeOfTheCommand() {
+        let codex = "@agentclientprotocol/codex-acp"
+        func command(_ executable: String, _ arguments: [String] = []) -> ACPAgentCommand {
+            ACPAgentCommand(id: "c", name: "c", executable: executable, arguments: arguments)
+        }
+        #expect(ACPAgentPackages.package(for: command("codex-acp")) == codex)
+        #expect(ACPAgentPackages.package(for: command("/opt/homebrew/bin/codex-acp")) == codex)
+        #expect(ACPAgentPackages.package(for: command("/usr/local/lib/node_modules/.bin/codex-acp")) == codex)
+        let script = "/opt/homebrew/lib/node_modules/@agentclientprotocol/codex-acp/dist/index.js"
+        #expect(ACPAgentPackages.package(for: command("/opt/homebrew/bin/node", [script])) == codex)
+        #expect(ACPAgentPackages.package(for: command("npx", ["-y", codex])) == codex)
+        #expect(ACPAgentPackages.package(for: command("/opt/homebrew/bin/npx", [codex + "@latest"])) == codex)
+        #expect(
+            ACPAgentPackages.package(for: command("/opt/homebrew/bin/claude-agent-acp"))
+                == "@agentclientprotocol/claude-agent-acp")
+    }
+
+    @Test func theInstalledVersionComesFromThePackageBehindTheLink() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("n62-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let package = root.appendingPathComponent("lib/node_modules/@agentclientprotocol/codex-acp")
+        try FileManager.default.createDirectory(
+            at: package.appendingPathComponent("dist"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("bin"), withIntermediateDirectories: true)
+        try Data(#"{"name":"@agentclientprotocol/codex-acp","version":"2.12.0"}"#.utf8).write(
+            to: package.appendingPathComponent("package.json"))
+        let script = package.appendingPathComponent("dist/index.js")
+        try Data("#!/usr/bin/env node\n".utf8).write(to: script)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        let link = root.appendingPathComponent("bin/codex-acp")
+        try FileManager.default.createSymbolicLink(
+            atPath: link.path, withDestinationPath: "../lib/node_modules/@agentclientprotocol/codex-acp/dist/index.js")
+
+        let bare = ACPAgentCommand(id: "codex", name: "ChatGPT", executable: "codex-acp")
+        let absolute = ACPAgentCommand(id: "codex", name: "ChatGPT", executable: link.path)
+        let viaNode = ACPAgentCommand(id: "codex", name: "ChatGPT", executable: "node", arguments: [script.path])
+        #expect(
+            ACPAgentPackages.installedVersion(of: bare, searchPath: root.appendingPathComponent("bin").path) == "2.12.0"
+        )
+        #expect(ACPAgentPackages.installedVersion(of: absolute, searchPath: "/nonexistent") == "2.12.0")
+        #expect(ACPAgentPackages.installedVersion(of: viaNode, searchPath: "/nonexistent") == "2.12.0")
+        #expect(ACPAgentPackages.installedVersion(of: bare, searchPath: "/nonexistent") == nil)
+        let relative = ACPAgentCommand(
+            id: "codex", name: "ChatGPT", executable: "node",
+            arguments: ["lib/node_modules/@agentclientprotocol/codex-acp/dist/index.js"])
+        #expect(ACPAgentPackages.installedVersion(of: relative, searchPath: "/nonexistent") == nil)
+        #expect(
+            ACPAgentPackages.installedVersion(of: relative, searchPath: "/nonexistent", workingDirectory: root)
+                == "2.12.0")
+    }
+
+    @Test func anAbsolutePathGetsTheNoticeAndTheSkipsHaveReasons() async {
+        let registry = FakeRegistry("2.16.1")
+        let checker = ACPAgentUpdateChecker(registry: registry, storage: MemoryStorage())
+        let absolute = ACPAgentCommand(id: "codex", name: "ChatGPT", executable: "/opt/homebrew/bin/codex-acp")
+        let notice = await checker.notice(for: absolute, installedVersion: "2.12.0")
+        #expect(notice?.latest == "2.16.1")
+        let mine = ACPAgentCommand(id: "x", name: "x", executable: "my-acp")
+        #expect(await checker.outcome(for: mine, installedVersion: "1.0.0") == .skipped(.notNpmPreset))
+        #expect(await checker.outcome(for: absolute, installedVersion: nil) == .skipped(.noInstalledVersion))
+        #expect(await checker.outcome(for: absolute, installedVersion: "2.16.1") == .skipped(.upToDate))
+        registry.reply(nil)
+        let other = ACPAgentUpdateChecker(registry: registry, storage: MemoryStorage())
+        #expect(await other.outcome(for: absolute, installedVersion: "2.12.0") == .skipped(.registryUnavailable))
     }
 
     @Test func installCommandNamesThePackage() {
@@ -132,7 +204,7 @@ private final class FakeClock: @unchecked Sendable {
         let checker = checker(registry)
         #expect(await checker.notice(for: claude, installedVersion: nil) == nil)
         var custom = claude
-        custom.executable = "/usr/local/bin/claude-agent-acp"
+        custom.executable = "/usr/local/bin/my-acp"
         #expect(await checker.notice(for: custom, installedVersion: "0.1.0") == nil)
         #expect(registry.requests.isEmpty)
     }
