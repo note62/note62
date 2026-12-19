@@ -21,16 +21,17 @@ struct TaskRowView: View {
     private var isMuted: Bool { isClosed || task.state == .postponed }
 
     var body: some View {
-        // One line per task: the marker, the text (it gives way first), the date, tags and repeat, and the note at
-        // the right end. The note link is never hidden: when the row is narrow the text gives way, then the folder
-        // of the link; the name of the note stays.
-        HStack(alignment: .center, spacing: 8) {
+        // One line per task: the marker, the text, the date, tags and repeat, and the note at the right end. The
+        // text takes all the room the note link does not need; when the row is narrow the folder of the link is cut
+        // first, then the text; the name of the note stays.
+        TaskRowLayout(spacing: 8) {
             TaskCircle(state: task.state, label: stateLabel) { model.toggle(row) }
-            textLine.layoutPriority(-1)
+            textLine
             details
-            Spacer(minLength: 0)
             NoteLink(link: row.noteLink) { model.open(row) }
-                .layoutPriority(1)
+                .layoutValue(
+                    key: TaskRowLinkMinimum.self,
+                    value: TaskRowWidths.linkMinimum(iconWidth: 16, nameLength: row.noteLink.name.count))
         }
         .frame(minHeight: 26)
         .padding(.horizontal, 8)
@@ -258,6 +259,43 @@ struct TaskRowView: View {
         if let priority = task.priority { parts.append(priority.token) }
         parts.append(row.noteLink.fullPath)
         return Text(verbatim: parts.joined(separator: ", "))
+    }
+}
+
+private struct TaskRowLinkMinimum: LayoutValueKey {
+    static let defaultValue: CGFloat = 0
+}
+
+/// The row of a task: marker, text, details and note link. The marker and the details keep their size, the text and
+/// the link share the rest by `TaskRowWidths`; the text is laid out over the whole of its share.
+private struct TaskRowLayout: Layout {
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+        return CGSize(width: proposal.width ?? 400, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 4 else { return }
+        let marker = subviews[0].sizeThatFits(.unspecified)
+        let details = subviews[2].sizeThatFits(.unspecified)
+        let share = TaskRowWidths.widths(
+            available: bounds.width - marker.width - details.width - 3 * spacing,
+            textIdeal: subviews[1].sizeThatFits(.unspecified).width,
+            linkIdeal: subviews[3].sizeThatFits(.unspecified).width,
+            linkMinimum: subviews[3][TaskRowLinkMinimum.self])
+        func put(_ view: LayoutSubview, at x: CGFloat, width: CGFloat) {
+            view.place(
+                at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
+                proposal: ProposedViewSize(width: width, height: bounds.height))
+        }
+        // The details follow the text; the link stays at the right end.
+        let textWidth = min(share.text, subviews[1].sizeThatFits(.unspecified).width)
+        put(subviews[0], at: bounds.minX, width: marker.width)
+        put(subviews[1], at: bounds.minX + marker.width + spacing, width: textWidth)
+        put(subviews[2], at: bounds.minX + marker.width + textWidth + 2 * spacing, width: details.width)
+        put(subviews[3], at: bounds.maxX - share.link, width: share.link)
     }
 }
 
