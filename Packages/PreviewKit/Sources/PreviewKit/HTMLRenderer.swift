@@ -107,7 +107,7 @@ public final class HTMLRenderer: NSObject {
         guard let url = Self.documentURL(for: path) else { return }
         loadedHTML = html
         documentURL = url
-        handler.document = (url, Data(html.utf8), protections.contains(.policy))
+        handler.document = .init(url: url, body: Data(html.utf8), appliesPolicy: protections.contains(.policy))
         expectedLoads += 1
         webView.load(URLRequest(url: url))
     }
@@ -170,9 +170,8 @@ extension HTMLRenderer {
             return .openExternally(url)
         }
         // an anchor inside the document
-        if isMainFrame, isLinkClick, let documentURL, url.fragment != nil,
-            Self.withoutFragment(url) == Self.withoutFragment(documentURL)
-        {
+        let sameDocument = documentURL.map { Self.withoutFragment(url) == Self.withoutFragment($0) } ?? false
+        if isMainFrame, isLinkClick, url.fragment != nil, sameDocument {
             return .allow
         }
         return .cancel
@@ -216,9 +215,9 @@ extension HTMLRenderer: WKNavigationDelegate, WKUIDelegate {
         _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
         for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        if navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url,
-            let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https"
-        {
+        let scheme = navigationAction.request.url?.scheme?.lowercased()
+        let isWeb = scheme == "http" || scheme == "https"
+        if navigationAction.navigationType == .linkActivated, isWeb, let url = navigationAction.request.url {
             openExternally(url)
         }
         return nil
@@ -232,7 +231,13 @@ extension HTMLRenderer: WKNavigationDelegate, WKUIDelegate {
 @MainActor
 private final class RenderSchemeHandler: NSObject, WKURLSchemeHandler {
     private let vault: PreviewSchemeHandler
-    var document: (url: URL, body: Data, appliesPolicy: Bool)?
+    struct Document {
+        var url: URL
+        var body: Data
+        var appliesPolicy: Bool
+    }
+
+    var document: Document?
 
     init(vaultRoot: URL?) {
         // The folder of the app files is empty: nothing of `note62://app/…` is ever served.

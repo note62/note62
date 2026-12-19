@@ -6,7 +6,8 @@ import VaultKit
 /// same list is in the `Info.plist` of the apps.
 public enum ExternalFileTypes {
     /// Lowercase, without the dot.
-    public static let extensions: [String] = ["md", "markdown", "puml", "plantuml", "mmd", "csv"] + DataFile.allCases.flatMap(\.fileExtensions)
+    public static let extensions: [String] =
+        ["md", "markdown", "puml", "plantuml", "mmd", "csv"] + DataFile.allCases.flatMap(\.fileExtensions)
 
     public static func isSupported(_ url: URL) -> Bool {
         extensions.contains(url.pathExtension.lowercased())

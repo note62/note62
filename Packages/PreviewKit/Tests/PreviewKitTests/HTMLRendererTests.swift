@@ -167,7 +167,8 @@ private final class LoopbackServer: @unchecked Sendable {
 
     @Test func scriptSwitchAloneStopsTheScript() async throws {
         let renderer = HTMLRenderer(vaultRoot: nil, protections: [.noScript])
-        await settled(renderer, html: "<title>start</title><script>window.ranScript = true; document.title = 'ran'</script>")
+        await settled(
+            renderer, html: "<title>start</title><script>window.ranScript = true; document.title = 'ran'</script>")
         #expect(await string(renderer, "String(window.ranScript)") == "undefined")
         #expect(await string(renderer, "document.title") == "start")
     }
@@ -236,8 +237,9 @@ private final class LoopbackServer: @unchecked Sendable {
             HTMLRenderer.decide(
                 url: document, isLinkClick: false, isMainFrame: true, documentURL: document,
                 isExpectedLoad: false) == .cancel)
-        #expect(HTMLRenderer.decide(
-            url: nil, isLinkClick: true, isMainFrame: true, documentURL: document, isExpectedLoad: true) == .cancel)
+        #expect(
+            HTMLRenderer.decide(
+                url: nil, isLinkClick: true, isMainFrame: true, documentURL: document, isExpectedLoad: true) == .cancel)
     }
 
     @Test func theLoadOfTheDocumentAndItsAnchorsPass() throws {
@@ -268,7 +270,8 @@ private final class LoopbackServer: @unchecked Sendable {
         await settled(renderer, html: page)
         // JavaScript is off in the page, so the form and the links are driven the way a click would
         let evaluated = try? await renderer.webView.evaluateJavaScript(
-            "document.getElementById('f').requestSubmit(); document.getElementById('l').click(); document.getElementById('m').click(); 1")
+            "document.getElementById('f').requestSubmit(); document.getElementById('l').click(); document.getElementById('m').click(); 1"
+        )
         try? await Task.sleep(for: .milliseconds(500))
         #expect(server.requests.isEmpty, "the page sent: \(server.requests)")
         #expect(evaluated as? Int == 1, "the script of the app ran in the page")
