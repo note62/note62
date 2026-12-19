@@ -148,7 +148,8 @@ public enum AgentVaultStructure {
             cs
                 ? "Úkol zapiš ve formátu ze sekce „Tasks“ tohoto souboru (nástroj `add_task` drží řádek platný). "
                     + "Nevíš-li, kam patří, zeptej se."
-                : "Write the task in the format of the section \u{201C}Tasks\u{201D} of this file (the tool `add_task` keeps the line valid). "
+                : "Write the task in the format of the section \u{201C}Tasks\u{201D} of this file "
+                    + "(the tool `add_task` keeps the line valid). "
                     + "If you cannot tell where it belongs, ask."
         )
         return lines + [""]
@@ -165,9 +166,11 @@ public enum AgentVaultStructure {
         lines.append(
             cs
                 ? "- Projekt je poznámka \(ExcludedFoldersBlock.codeSpan(projects + "/Název projektu.md")) "
-                    + "(větší projekt může mít složku se stejnou poznámkou uvnitř). Název je krátký a výstižný; cíl a termín patří na začátek textu."
+                    + "(větší projekt může mít složku se stejnou poznámkou uvnitř). "
+                    + "Název je krátký a výstižný; cíl a termín patří na začátek textu."
                 : "- A project is a note \(ExcludedFoldersBlock.codeSpan(projects + "/Project name.md")) "
-                    + "(a bigger project may have a folder with a note of the same name inside). The name is short and clear; the goal and the deadline go at the top of the text."
+                    + "(a bigger project may have a folder with a note of the same name inside). "
+                    + "The name is short and clear; the goal and the deadline go at the top of the text."
         )
         lines.append(
             cs
