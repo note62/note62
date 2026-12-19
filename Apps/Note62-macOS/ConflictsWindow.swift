@@ -374,10 +374,7 @@ private struct Notice: View {
             AppIconView(symbol).foregroundStyle(tint)
             Text(text).font(.callout).foregroundStyle(chrome.text).frame(maxWidth: .infinity, alignment: .leading)
             if let dismiss {
-                Button(action: dismiss) { AppIconView(.close) }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(chrome.muted)
-                    .accessibilityLabel("Dismiss")
+                AppIconButton(.close, label: "Dismiss", size: .small, action: dismiss)
             }
         }
         .padding(.horizontal, 12)

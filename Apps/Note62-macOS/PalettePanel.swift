@@ -102,18 +102,25 @@ struct PaletteList<Row: View>: View {
             ScrollView {
                 LazyVStack(spacing: 2) {
                     ForEach(0..<count, id: \.self) { index in
-                        row(index)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .fill(index == selected ? Color.accentColor.opacity(0.22) : .clear)
-                            )
-                            .contentShape(Rectangle())
-                            .onTapGesture { onSelect(index) }
-                            .id(index)
-                            .accessibilityAddTraits(index == selected ? .isSelected : [])
+                        // The keyboard stays in the search field (arrows and Return choose), so the row is a button
+                        // for a click and for VoiceOver only.
+                        Button {
+                            onSelect(index)
+                        } label: {
+                            row(index)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .fill(index == selected ? Color.accentColor.opacity(0.22) : .clear)
+                                )
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .focusable(false)
+                        .id(index)
+                        .accessibilityAddTraits(index == selected ? .isSelected : [])
                     }
                 }
                 .padding(6)
@@ -149,10 +156,12 @@ struct OverlayBackdrop<Panel: View>: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            Color.black.opacity(0.12)
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onClose)
-                .accessibilityHidden(true)
+            Button(action: onClose) {
+                Color.black.opacity(0.12).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .accessibilityHidden(true)
             panel().padding(.top, 70)
         }
         .transition(.opacity)

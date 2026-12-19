@@ -1,5 +1,6 @@
 import SharedUI
 import SwiftUI
+import ThemeKit
 import VaultKit
 
 /// The dialog of "Copy to…" (docs/09): the vault (from the list of vaults, this one first) and the folder in it
@@ -10,6 +11,7 @@ struct ExternalCopySheet: View {
     let card: ExternalFileCard
     let dismiss: () -> Void
 
+    @Environment(\.chrome) private var chrome
     @State private var vaults: [(id: UUID, name: String)] = []
     @State private var vaultID: UUID
     @State private var folder: String
@@ -44,6 +46,7 @@ struct ExternalCopySheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                 Button("Copy") {
                     let target = (vaultID, folder)
                     dismiss()
@@ -53,6 +56,7 @@ struct ExternalCopySheet: View {
                     }
                 }
                 .keyboardShortcut(.defaultAction)
+                .buttonStyle(AppButtonStyle(.primary, palette: chrome))
             }
         }
         .padding(20)

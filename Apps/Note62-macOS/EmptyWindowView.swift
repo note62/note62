@@ -1,5 +1,6 @@
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 /// The middle of a window without a tab (docs/09): the surface in the color of the frame and a muted hint with the
 /// ways to start. Nothing opens by itself; the rows can be clicked, their shortcuts are those of the menu.
@@ -35,7 +36,6 @@ private struct EmptyWindowRow: View {
     let shortcut: String
     let action: () -> Void
     @Environment(\.chrome) private var chrome
-    @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
@@ -43,11 +43,7 @@ private struct EmptyWindowRow: View {
                 Text(title).frame(width: 170, alignment: .trailing)
                 Text(verbatim: shortcut).foregroundStyle(chrome.faint).frame(width: 40, alignment: .leading)
             }
-            .chromeFont(13)
-            .foregroundStyle(hovering ? chrome.text : chrome.muted)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
+        .buttonStyle(AppButtonStyle(.text, palette: chrome))
     }
 }
