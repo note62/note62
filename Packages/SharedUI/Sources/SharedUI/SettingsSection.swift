@@ -17,7 +17,15 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
     case security
     case sync
     // Agent
-    case agent
+    /// The agents of the panel, the direct API and the remote agents. Before the group was split this was the one
+    /// section `agent`, so the stored name `agent` opens it (`init(stored:)`).
+    case agents
+    /// `AGENTS.md`, the rules of the vault for agents.
+    case agentRules
+    /// The MCP server for an external agent.
+    case mcp
+    /// The history of conversations, the output folder and the privacy.
+    case agentHistory
     // Advanced
     case diagnostics
 
@@ -40,7 +48,7 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .general, .appearance, .editor, .tasks: .application
         case .folders, .homePage, .search, .security, .sync: .vault
-        case .agent: .agent
+        case .agents, .agentRules, .mcp, .agentHistory: .agent
         case .diagnostics: .advanced
         }
     }
@@ -63,11 +71,17 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
     /// The section shown when nothing (or something unknown) was stored.
     public static let `default`: SettingsSection = .general
 
-    /// The section in a stored value. The tab of the old window named `vault` was split: it is the folders.
-    /// Anything unknown is General.
+    /// The one `agent` section of the earlier window, which is the first page of the group now (other code that
+    /// opens "the agent settings" keeps using it).
+    public static let agent: SettingsSection = .agents
+
+    /// The section in a stored value. The tab of the old window named `vault` was split: it is the folders. The
+    /// section `agent` was split too: it is the agents. Anything unknown is General.
     public init(stored: String?) {
         if stored == "vault" {
             self = .folders
+        } else if stored == "agent" {
+            self = .agents
         } else {
             self = stored.flatMap(SettingsSection.init(rawValue:)) ?? .default
         }
@@ -80,6 +94,9 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         if defaults.string(forKey: storageKey) == "vault" {
             let part = defaults.string(forKey: legacyVaultPartKey)
             defaults.set((part == "search" ? SettingsSection.search : .folders).rawValue, forKey: storageKey)
+        }
+        if defaults.string(forKey: storageKey) == "agent" {
+            defaults.set(SettingsSection.agents.rawValue, forKey: storageKey)
         }
         defaults.removeObject(forKey: legacyVaultPartKey)
     }

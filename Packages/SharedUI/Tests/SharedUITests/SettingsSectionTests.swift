@@ -7,7 +7,7 @@ import Testing
     @Test func theSectionsAreGroupedInTheOrderOfTheList() {
         #expect(SettingsSection.Group.application.sections == [.general, .appearance, .editor, .tasks])
         #expect(SettingsSection.Group.vault.sections == [.folders, .homePage, .search, .security, .sync])
-        #expect(SettingsSection.Group.agent.sections == [.agent])
+        #expect(SettingsSection.Group.agent.sections == [.agents, .agentRules, .mcp, .agentHistory])
         #expect(SettingsSection.Group.advanced.sections == [.diagnostics])
         let listed = SettingsSection.Group.allCases.flatMap(\.sections)
         #expect(listed == SettingsSection.allCases)
@@ -21,9 +21,24 @@ import Testing
 
     @Test func theNamesOfTheOldTabsStillOpenTheirSections() {
         // The values the old window stored (and the app and the debug arguments still set).
-        let old = ["general", "appearance", "editor", "tasks", "security", "sync", "agent", "diagnostics"]
+        let old = ["general", "appearance", "editor", "tasks", "security", "sync", "diagnostics"]
         for name in old {
             #expect(SettingsSection(stored: name).rawValue == name)
+        }
+    }
+
+    @Test func theOldAgentSectionOpensTheAgentsPage() {
+        #expect(SettingsSection(stored: "agent") == .agents)
+        #expect(SettingsSection.agent == .agents)
+        #expect(SettingsSection(stored: "agentRules") == .agentRules)
+        #expect(SettingsSection(stored: "mcp") == .mcp)
+        #expect(SettingsSection(stored: "agentHistory") == .agentHistory)
+    }
+
+    @Test func aStoredOldAgentSectionIsRewrittenToTheAgentsPage() {
+        withDefaults(["settingsTab": "agent"]) { defaults in
+            SettingsSection.migrateLegacyStorage(in: defaults)
+            #expect(defaults.string(forKey: "settingsTab") == "agents")
         }
     }
 
@@ -78,7 +93,11 @@ import Testing
 
     @Test func theSectionsOfTheVaultAreTheOnesThatNameTheVault() {
         let ofVault = SettingsSection.allCases.filter(\.appliesToVault)
-        #expect(ofVault == [.folders, .homePage, .search, .security, .sync, .agent, .diagnostics])
+        #expect(
+            ofVault == [
+                .folders, .homePage, .search, .security, .sync, .agents, .agentRules, .mcp, .agentHistory,
+                .diagnostics,
+            ])
     }
 
     @Test func theStorageKeysAreStable() {

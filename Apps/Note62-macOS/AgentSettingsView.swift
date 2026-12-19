@@ -4,50 +4,96 @@ import SwiftUI
 import ThemeKit
 import VaultKit
 
-/// The Agent pane of the settings (docs/09, "Nastavení > Agent"), in sections: the agent of the panel, the rules of the vault (`AGENTS.md`),
-/// the permission level, the connection of an external agent (MCP), the history of conversations and the privacy. The settings are
-/// kept on this device, separately for each vault. The API keys live only in the Keychain.
+/// The Agent group of the settings (docs/09, "Nastavení > Agent") has four pages: the agents (this view), the rules of
+/// the vault (`AGENTS.md`), the MCP server, and the history with the privacy. The settings are kept on this device,
+/// separately for each vault. The API keys live only in the Keychain.
+///
+/// The page of the agents: the agent of the panel, the direct API and the remote agents.
 struct AgentSettingsView: View {
     @Environment(AgentSettingsModel.self) private var settings
-    @Environment(ActiveSync.self) private var activeSync
     /// The PATH of the login shell, where the agent programs are looked for. It is read for the whole pane here, as a
     /// task on a row of the form would wait until the row is scrolled to.
     @State private var searchPath: String?
     @State private var detecting = true
 
-    /// The vault whose settings the pane edits: the one of the window the user was in last (the Settings window is a scene of its own, `ActiveVaultPolicy`).
-    private var vault: Vault? { activeSync.service?.vault }
-    private var vaultID: UUID? { vault?.id }
-    /// The settings the pane shows: of the vault when it has its own, otherwise the global ones.
-    var current: AgentSettings { settings.settings(for: vaultID) }
-
     var body: some View {
-        SettingsForm {
-            if vault != nil {
-                AgentListSection(vaultID: vaultID, searchPath: searchPath, detecting: detecting)
-                RemoteAgentsSection(vaultID: vaultID)
-                if let vault { AgentVaultRulesSection(vault: vault) }
-                McpSettingsSection(vaultID: vaultID)
-                HistorySection(vaultID: vaultID)
-                if let vault { OutputFolderSection(vault: vault) }
-                PrivacySection(vaultID: vaultID)
+        AgentSettingsPage { vault in
+            if let vault {
+                AgentListSection(vaultID: vault.id, searchPath: searchPath, detecting: detecting)
+                RemoteAgentsSection(vaultID: vault.id)
             } else {
-                // The settings belong to a vault: without one there is nothing to edit.
-                Section { Text("Open a vault to set up its agent.").foregroundStyle(.secondary) }
-                McpSettingsSection(vaultID: vaultID)
+                AgentOpenVaultNote()
             }
         }
-        .padding(.vertical, 4)
-        .frame(maxHeight: .infinity)
-        .task { await settings.refreshAllKeys() }
         .task {
             if !BuildFlavor.isSandboxed { searchPath = await LoginShellPath.read() }
             detecting = false
         }
-        .task(id: vaultID) {
-            // A vault that has no settings of its own yet gets them (a copy of the earlier shared ones, or an empty start).
-            if let vaultID { settings.ensureOwnSettings(for: vaultID) }
-            await settings.refreshACPSecrets(for: vaultID)
+    }
+}
+
+/// The frame of every page of the Agent group: the form, and the loading of the keys and the settings of the vault
+/// the pages edit (the one of the window the user was in last; the Settings window is a scene of its own, `ActiveVaultPolicy`).
+struct AgentSettingsPage<Content: View>: View {
+    @Environment(AgentSettingsModel.self) private var settings
+    @Environment(ActiveSync.self) private var activeSync
+    private let content: (Vault?) -> Content
+
+    init(@ViewBuilder content: @escaping (Vault?) -> Content) { self.content = content }
+
+    private var vault: Vault? { activeSync.service?.vault }
+
+    var body: some View {
+        let vaultID = vault?.id
+        SettingsForm { content(vault) }
+            .padding(.vertical, 4)
+            .frame(maxHeight: .infinity)
+            .task { await settings.refreshAllKeys() }
+            .task(id: vaultID) {
+                // A vault that has no settings of its own yet gets them (a copy of the earlier shared ones, or an empty start).
+                if let vaultID { settings.ensureOwnSettings(for: vaultID) }
+                await settings.refreshACPSecrets(for: vaultID)
+            }
+    }
+}
+
+/// What a page shows when no vault is open: the settings belong to a vault, so there is nothing to edit.
+struct AgentOpenVaultNote: View {
+    var body: some View {
+        Section { Text("Open a vault to set up its agent.").foregroundStyle(.secondary) }
+    }
+}
+
+/// The page of the rules:  of the vault.
+struct AgentRulesSettingsView: View {
+    var body: some View {
+        AgentSettingsPage { vault in
+            if let vault { AgentVaultRulesSection(vault: vault) } else { AgentOpenVaultNote() }
+        }
+    }
+}
+
+/// The page of the MCP server (it needs no vault: the server is of the app).
+struct AgentMcpSettingsView: View {
+    var body: some View {
+        AgentSettingsPage { vault in
+            if vault == nil { AgentOpenVaultNote() }
+            McpSettingsSection(vaultID: vault?.id)
+        }
+    }
+}
+
+/// The page of the history of conversations, the output folder and the privacy.
+struct AgentHistorySettingsView: View {
+    var body: some View {
+        AgentSettingsPage { vault in
+            if let vault {
+                HistorySection(vaultID: vault.id)
+                OutputFolderSection(vault: vault)
+                PrivacySection(vaultID: vault.id)
+            } else {
+                AgentOpenVaultNote()
+            }
         }
     }
 }
