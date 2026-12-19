@@ -14,7 +14,7 @@ enum AttachmentOpener {
         guard let item = session.root.item(at: path), item.isAttachment else { return }
         session.select(path)
         // A diagram source opens in the editor like a note.
-        if item.isDiagram || item.isCSV { return }
+        if item.isDiagram || item.isCSV || item.isDataFile { return }
         if !item.attachmentKind.hasPreview { openInSystem(path, in: session) }
     }
 

@@ -337,7 +337,7 @@ public final class OpenNote {
         guard let writer else { return false }
         let original = String(path.dropLast(Self.lockedSuffix(of: path).count))
         let stem = (original as NSString).deletingPathExtension
-        let fileExtension = diagram == nil && !isCSV ? "md" : (original as NSString).pathExtension
+        let fileExtension = !isPlainText ? "md" : (original as NSString).pathExtension
         let text = NoteText.normalized(editor.text)
         for number in 1..<100 {
             let copy = stem + (number == 1 ? " (local copy)" : " (local copy \(number))") + "." + fileExtension + suffix

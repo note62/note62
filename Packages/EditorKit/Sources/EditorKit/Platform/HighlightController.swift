@@ -54,8 +54,16 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
             restyleAll()
         }
     }
-    /// The tokens of the diagram source, `nil` for a note and for a plain text without a diagram language.
-    private(set) var fileModel: DiagramSyntaxModel?
+    /// The language of a plain text that is a data file (JSON, YAML): highlighted as code, through `fileModel`.
+    var codeLanguage: CodeFileLanguage? {
+        didSet {
+            guard codeLanguage != oldValue, isPlainText else { return }
+            fileModel = makeFileModel()
+            restyleAll()
+        }
+    }
+    /// The tokens of the diagram source or of the data file, `nil` for a note and for a plain text without a diagram language.
+    private(set) var fileModel: (any FileTokenModel)?
     /// The tokens of the diagram code blocks of the note, by the start of the block; dropped with every edit (see
     /// `HighlightController+Diagrams`). The scans count is for the tests.
     var diagramBlockCache: [Int: DiagramBlockTokens] = [:]

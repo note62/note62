@@ -34,7 +34,7 @@ extension VaultSession {
 
     /// Notes and files of diagrams can be favorites; folders, attachments and views cannot (yet).
     nonisolated static func canBeFavorite(_ item: TreeItem) -> Bool {
-        item.kind == .note || item.isDiagram || item.isCSV
+        item.kind == .note || item.isDiagram || item.isCSV || item.isDataFile
     }
 
     public func canFavorite(_ path: String) -> Bool {

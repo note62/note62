@@ -12,8 +12,10 @@ import UIKit
 /// whose language is `mermaid`, `plantuml`, `dot` / `graphviz` or `markmap`, and the formulas of the note. Colors
 /// only; the layout stays that of the base style or of the code block.
 extension HighlightController {
-    func makeFileModel() -> DiagramSyntaxModel? {
-        guard isPlainText, let diagramLanguage else { return nil }
+    func makeFileModel() -> (any FileTokenModel)? {
+        guard isPlainText else { return nil }
+        if let codeLanguage { return CodeSyntaxModel(storage.string, language: codeLanguage) }
+        guard let diagramLanguage else { return nil }
         return DiagramSyntaxModel(storage.string, language: diagramLanguage)
     }
 

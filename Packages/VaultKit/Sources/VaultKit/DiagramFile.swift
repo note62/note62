@@ -69,6 +69,11 @@ public enum DiagramFile: String, Sendable, Hashable, CaseIterable {
     /// the same block that a note holds, so the same renderer (and its message for a source that is not valid) is
     /// used. The fence is longer than any run of backticks inside the source, so nothing in it can end the block.
     public func previewMarkdown(for source: String) -> String {
+        Self.fencedBlock(language: fenceLanguage, source: source)
+    }
+
+    /// A fenced code block of `language` around `source` (also the preview of a data file, see ``DataFile``).
+    static func fencedBlock(language: String, source: String) -> String {
         var longest = 0
         var run = 0
         for character in source {
@@ -77,6 +82,6 @@ public enum DiagramFile: String, Sendable, Hashable, CaseIterable {
         }
         let fence = String(repeating: "`", count: max(3, longest + 1))
         let body = source.hasSuffix("\n") || source.isEmpty ? source : source + "\n"
-        return "\(fence)\(fenceLanguage)\n\(body)\(fence)\n"
+        return "\(fence)\(language)\n\(body)\(fence)\n"
     }
 }

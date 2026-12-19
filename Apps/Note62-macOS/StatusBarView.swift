@@ -36,6 +36,7 @@ struct WindowStatusBar: View {
     /// The name of the format of the open file: the language of a diagram file, Markdown otherwise.
     static func format(of path: String) -> String {
         if CSVFile.isCSV(path) { return "CSV" }
+        if let data = DataFile(fileName: path) { return data == .json ? "JSON" : "YAML" }
         return switch DiagramFile(fileName: path) {
         case .mermaid: "Mermaid"
         case .plantuml: "PlantUML"
