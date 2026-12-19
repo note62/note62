@@ -37,7 +37,7 @@ extension DataTreeHTML {
         }
         let head =
             "<pre class=\"n62-data-source\" data-line=\"\(firstLine)\" data-line-end=\"\(firstLine + max(lines.count, 1))\">"
-        return head + "<code>" + String(decoding: body, as: UTF8.self) + "</code></pre>"
+        return head + "<code>" + string(of: body) + "</code></pre>"
     }
 
     // MARK: Tokens
@@ -65,8 +65,7 @@ extension DataTreeHTML {
             case 0x3C: out.append(contentsOf: "&lt;".utf8)
             case 0x3E: out.append(contentsOf: "&gt;".utf8)
             case 0x22: out.append(contentsOf: "&quot;".utf8)
-            case 0xE2 where index + 2 < bytes.endIndex && bytes[index + 1] == 0x80
-                && (bytes[index + 2] == 0xA8 || bytes[index + 2] == 0xA9):
+            case 0xE2 where isParagraphSeparator(bytes, at: index):
                 out.append(contentsOf: lineBreakMark.utf8)
                 index += 2
             case 0xC2 where index + 1 < bytes.endIndex && bytes[index + 1] == 0x85:
@@ -76,6 +75,12 @@ extension DataTreeHTML {
             }
             index += 1
         }
+    }
+
+    /// U+2028 or U+2029 (E2 80 A8, E2 80 A9) at `index`.
+    private static func isParagraphSeparator(_ bytes: ArraySlice<UInt8>, at index: Int) -> Bool {
+        guard index + 2 < bytes.endIndex, bytes[index + 1] == 0x80 else { return false }
+        return bytes[index + 2] == 0xA8 || bytes[index + 2] == 0xA9
     }
 
     static let lineBreakMark = "⏎"
@@ -90,6 +95,14 @@ extension DataTreeHTML {
             index += 1
         }
         return line.endIndex
+    }
+
+    private static func string(of bytes: some Sequence<UInt8>) -> String { String(bytes: bytes, encoding: .utf8) ?? "" }
+
+    /// A number of YAML: digits with a sign, a point, an exponent or an underscore.
+    private static func isNumber(_ bytes: ArraySlice<UInt8>) -> Bool {
+        let allowed: [UInt8] = [0x2E, 0x2B, 0x2D, 0x65, 0x45, 0x5F]
+        return bytes.contains(where: isDigit) && bytes.allSatisfy { isDigit($0) || allowed.contains($0) }
     }
 
     private static func isDigit(_ byte: UInt8) -> Bool { byte >= 0x30 && byte <= 0x39 }
@@ -127,7 +140,7 @@ extension DataTreeHTML {
             } else if isLetter(byte) {
                 var end = index + 1
                 while end < line.endIndex, isLetter(line[end]) { end += 1 }
-                if ["true", "false", "null"].contains(String(decoding: line[index..<end], as: UTF8.self)) {
+                if ["true", "false", "null"].contains(string(of: line[index..<end])) {
                     flush(to: index)
                     span(literalStyle, line[index..<end], into: &out)
                     plainStart = end
@@ -144,11 +157,12 @@ extension DataTreeHTML {
 
     private static func colorYAML(_ line: ArraySlice<UInt8>, into out: inout [UInt8]) {
         var index = line.startIndex
-        while index < line.endIndex, line[index] == 0x20 || line[index] == 0x09 || line[index] == 0x2D,
-            line[index] != 0x2D || index + 1 == line.endIndex || line[index + 1] == 0x20
-        {
-            index += 1
+        func isPrefix(_ position: Int) -> Bool {
+            let byte = line[position]
+            if byte == 0x20 || byte == 0x09 { return true }
+            return byte == 0x2D && (position + 1 == line.endIndex || line[position + 1] == 0x20)
         }
+        while index < line.endIndex, isPrefix(index) { index += 1 }
         let trimmed = line[index...]
         if trimmed.first == 0x23 {
             appendEscaped(line[line.startIndex..<index], into: &out)
@@ -165,7 +179,9 @@ extension DataTreeHTML {
         if index < line.endIndex, line[index] == 0x22 || line[index] == 0x27 {
             keyEnd = stringEnd(line, from: index)
         } else {
-            while keyEnd < line.endIndex, line[keyEnd] != 0x3A, !(line[keyEnd] == 0x23 && keyEnd > index) { keyEnd += 1 }
+            while keyEnd < line.endIndex, line[keyEnd] != 0x3A, !(line[keyEnd] == 0x23 && keyEnd > index) {
+                keyEnd += 1
+            }
         }
         if keyEnd < line.endIndex, line[keyEnd] == 0x3A, keyEnd + 1 == line.endIndex || line[keyEnd + 1] == 0x20 {
             span(keyStyle, line[index..<keyEnd], into: &out)
@@ -195,14 +211,12 @@ extension DataTreeHTML {
         }
         let scalar = value[start..<end]
         if !scalar.isEmpty {
-            let word = String(decoding: scalar, as: UTF8.self).lowercased()
+            let word = string(of: scalar).lowercased()
             if value[start] == 0x22 || value[start] == 0x27 {
                 span(stringStyle, scalar, into: &out)
             } else if ["true", "false", "null", "~", "yes", "no"].contains(word) {
                 span(literalStyle, scalar, into: &out)
-            } else if scalar.contains(where: isDigit),
-                scalar.allSatisfy({ isDigit($0) || [0x2E, 0x2B, 0x2D, 0x65, 0x45, 0x5F].contains($0) })
-            {
+            } else if isNumber(scalar) {
                 span(numberStyle, scalar, into: &out)
             } else {
                 appendEscaped(scalar, into: &out)
@@ -212,7 +226,11 @@ extension DataTreeHTML {
         while tail < value.endIndex, value[tail] == 0x20 { tail += 1 }
         appendEscaped(value[end..<tail], into: &out)
         if tail < value.endIndex {
-            if value[tail] == 0x23 { span(commentStyle, value[tail...], into: &out) } else { appendEscaped(value[tail...], into: &out) }
+            if value[tail] == 0x23 {
+                span(commentStyle, value[tail...], into: &out)
+            } else {
+                appendEscaped(value[tail...], into: &out)
+            }
         }
     }
 

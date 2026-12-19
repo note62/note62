@@ -113,7 +113,9 @@ import VaultKit
     @Test func theSourceOfAFileThatIsNotATreeKeepsTheIndentOfEveryLine() throws {
         // a broken file small enough to be colored: many levels, every line indented, a U+2028 inside a string
         var lines = ["{", "  \"items\": ["]
-        for index in 0..<9 { lines += ["    {", "      \"id\": \(index),", "      \"text\": \"x\u{2028}y\"", "    },"] }
+        for index in 0..<9 {
+            lines += ["    {", "      \"id\": \(index),", "      \"text\": \"x\u{2028}y\"", "    },"]
+        }
         lines += ["    {}", "  ]", "}"]
         let broken = lines.joined(separator: "\n") + "\n,\n"
         let note = try open("a.json", broken, in: try TempFolder())

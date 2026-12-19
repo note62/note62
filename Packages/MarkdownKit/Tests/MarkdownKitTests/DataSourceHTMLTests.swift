@@ -19,7 +19,8 @@ import Testing
     }
 
     @Test func jsonTokensGetTheirOwnColors() throws {
-        let html = try #require(DataTreeHTML.source("{\"k\": [\"s\", -1.5e3, true, null]}", language: .json, firstLine: 2))
+        let source = "{\"k\": [\"s\", -1.5e3, true, null]}"
+        let html = try #require(DataTreeHTML.source(source, language: .json, firstLine: 2))
         #expect(html.contains("<span style=\"color:var(--n62-text);font-weight:600;\">&quot;k&quot;</span>"))
         #expect(html.contains("<span style=\"color:var(--n62-accent);\">&quot;s&quot;</span>"))
         #expect(html.contains("<span style=\"color:var(--n62-danger);\">-1.5e3</span>"))
@@ -36,7 +37,8 @@ import Testing
     }
 
     @Test func lineSeparatorsInAStringAreMarksNotLineBreaks() throws {
-        let html = try #require(DataTreeHTML.source("{\n  \"a\": \"x\u{2028}y\u{2029}z\u{85}w\"\n}\n", language: .json, firstLine: 0))
+        let source = "{\n  \"a\": \"x\u{2028}y\u{2029}z\u{85}w\"\n}\n"
+        let html = try #require(DataTreeHTML.source(source, language: .json, firstLine: 0))
         #expect(!html.contains("\u{2028}") && !html.contains("\u{2029}") && !html.contains("\u{85}"))
         #expect(plain(html).contains("x⏎y⏎z⏎w"))
     }
@@ -48,8 +50,8 @@ import Testing
     }
 
     @Test func yamlKeysCommentsAndValuesAreColored() throws {
-        let html = try #require(
-            DataTreeHTML.source("# top\nroot:\n  - name: \"a\" # why\n    size: 12\n    on: true\n", language: .yaml, firstLine: 0))
+        let source = "# top\nroot:\n  - name: \"a\" # why\n    size: 12\n    on: true\n"
+        let html = try #require(DataTreeHTML.source(source, language: .yaml, firstLine: 0))
         #expect(html.contains("font-style:italic;\"># top</span>"))
         #expect(html.contains("font-weight:600;\">name</span>:"))
         #expect(html.contains("color:var(--n62-accent);\">&quot;a&quot;</span>"))

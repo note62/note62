@@ -42,9 +42,10 @@ public enum DataFile: String, Sendable, Hashable, CaseIterable {
     /// a line of a block of code there, and the rest of the line would start at the first column, as if the
     /// indentation were lost (#876). The file itself is not changed.
     public func previewMarkdown(for source: String) -> String {
-        let shown = source.contains(where: { Self.lineSeparators.contains($0) })
-            ? String(source.map { Self.lineSeparators.contains($0) ? "⏎" : $0 })
-            : source
+        var shown = source
+        if source.contains(where: { Self.lineSeparators.contains($0) }) {
+            shown = String(source.map { Self.lineSeparators.contains($0) ? "⏎" : $0 })
+        }
         return DiagramFile.fencedBlock(language: fenceLanguage, source: shown)
     }
 
