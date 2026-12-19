@@ -69,7 +69,7 @@ import VaultKit
         #expect(!folder.exists(path))
     }
 
-    @Test func newCaptureNoteWithTextOpens()async throws {
+    @Test func newCaptureNoteWithTextOpens() async throws {
         check(try await openFromDesk(target: .capture, typed: "typed\n"))
     }
 
