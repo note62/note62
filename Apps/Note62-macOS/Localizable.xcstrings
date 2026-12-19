@@ -13885,6 +13885,86 @@
         }
       }
     },
+    "Format JSON": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zformátovat JSON"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Format JSON"
+          }
+        }
+      }
+    },
+    "The JSON could not be formatted": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON se nepodařilo zformátovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The JSON could not be formatted"
+          }
+        }
+      }
+    },
+    "Error on line %lld: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chyba na řádku %lld: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Error on line %lld: %@"
+          }
+        }
+      }
+    },
+    "… and %lld more": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "… a dalších %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "… and %lld more"
+          }
+        }
+      }
+    },
+    "Document %lld": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dokument %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Document %lld"
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "cs": {

@@ -195,6 +195,8 @@ struct Note62Commands: Commands {
             }
             .keyboardShortcut("c", modifiers: [.command, .shift])
             .disabled(noteActions == nil)
+            Button("Format JSON") { JSONFormatAction.run(model?.session?.openNote) }
+                .disabled(model?.session?.openNote?.canFormatJSON != true)
             Menu("Find") {
                 Button("Find…") { editorFind?.open() }
                     .keyboardShortcut("f")

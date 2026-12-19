@@ -460,6 +460,7 @@ extension MainWindowView {
                 note?.exportPDF()
             },
             NoteExport.wordCommand(note), AgentInstructionsAction.paletteCommand(session),
+            JSONFormatAction.paletteCommand(session),
             PaletteCommand(id: "print", title: String(localized: "Print…"), shortcut: "⌘P", isEnabled: note != nil) {
                 note?.printNote()
             },

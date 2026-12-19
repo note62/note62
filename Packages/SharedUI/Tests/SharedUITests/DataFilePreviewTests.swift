@@ -1,0 +1,92 @@
+import EditorKit
+import Foundation
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+/// JSON and YAML files in the editor (#832): the preview is a tree, a broken file gets a strip with the line above
+/// its source, "Format JSON" rewrites a valid file, and the lines at the end of a file are saved as they are.
+@MainActor
+@Suite struct DataFilePreviewTests {
+    private func open(_ path: String, _ text: String, in folder: TempFolder) throws -> OpenNote {
+        try folder.write(path, text)
+        let vault = try Vault.open(at: folder.url)
+        let note = OpenNote(vault: vault, path: path, text: text, autosaveDelay: .milliseconds(40))
+        note.editor.attach(FakeBuffer())
+        return note
+    }
+
+    @Test func aJSONFileIsShownAsATree() throws {
+        let note = try open("a.json", "{\"name\": \"Note\", \"tags\": [1, 2]}\n", in: try TempFolder())
+        #expect(note.previewSource.contains("<details open"))
+        #expect(note.previewSource.contains("name"))
+        #expect(!note.previewSource.contains("```"))
+    }
+
+    @Test func aBrokenJSONFileGetsAStripWithTheLineAndItsSource() throws {
+        let note = try open("a.json", "{\n  \"a\": 1,\n  \"b\": \n}\n", in: try TempFolder())
+        let preview = note.previewSource
+        #expect(preview.contains("n62-data-error"))
+        #expect(preview.contains("Error on line 4"))
+        #expect(preview.contains("```json\n"))
+        #expect(DataPreview.jsonError(in: note.text)?.line == 4)
+    }
+
+    @Test func aYAMLFileWithSeveralDocumentsShowsEachOne() throws {
+        let note = try open("a.yml", "---\na: 1\n---\nb: 2\n", in: try TempFolder())
+        #expect(note.previewSource.components(separatedBy: "<div class=\"n62-data-tree\"").count - 1 == 2)
+    }
+
+    @Test func aBrokenYAMLFileGetsAStrip() throws {
+        let note = try open("a.yaml", "a: [1, 2\nb: 3\n", in: try TempFolder())
+        #expect(note.previewSource.contains("n62-data-error"))
+        #expect(note.previewSource.contains("```yaml\n"))
+    }
+
+    @Test func aHugeFileIsShownAsSourceOnly() throws {
+        let text = "[" + String(repeating: "1,", count: DataTreeHTMLLimit.bytes) + "1]\n"
+        let note = try open("big.json", text, in: try TempFolder())
+        #expect(note.previewSource.hasPrefix("```json\n"))
+    }
+
+    @Test func formatJSONRewritesAValidFileAndKeepsTheOrder() throws {
+        let note = try open("a.json", "{\"b\":1,\"a\":[true,null]}\n", in: try TempFolder())
+        #expect(note.canFormatJSON)
+        #expect(note.formatJSON() == nil)
+        #expect(note.text == "{\n  \"b\": 1,\n  \"a\": [\n    true,\n    null\n  ]\n}\n")
+    }
+
+    @Test func formatJSONLeavesABrokenFileAloneAndReportsTheError() throws {
+        let broken = "{\n\"a\": 1,\n}\n"
+        let note = try open("a.json", broken, in: try TempFolder())
+        let error = note.formatJSON()
+        #expect(error?.line == 3)
+        #expect(note.text == broken)
+    }
+
+    @Test func formatJSONDoesNotApplyToYAMLOrNotes() throws {
+        let yaml = try open("a.yaml", "a: 1\n", in: try TempFolder())
+        #expect(!yaml.canFormatJSON)
+        #expect(yaml.formatJSON() == nil)
+        #expect(yaml.text == "a: 1\n")
+    }
+
+    @Test func theLinesAtTheEndOfAYAMLFileAreSavedAsTheyAre() throws {
+        let folder = try TempFolder()
+        let note = try open("a.yaml", "t: |+\n  x\n\n", in: folder)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("\n", in: note)
+        note.flushNow()
+        let onDisk = try String(contentsOf: folder.url.appendingPathComponent("a.yaml"), encoding: .utf8)
+        #expect(onDisk == note.text)
+        #expect(onDisk == "t: |+\n  x\n\n\n")
+        // the file that was saved is not taken for a change from outside
+        #expect(note.editor.conflict == nil)
+    }
+}
+
+private enum DataTreeHTMLLimit {
+    static let bytes = 300_000
+}

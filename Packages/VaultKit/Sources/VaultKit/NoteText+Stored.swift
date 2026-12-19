@@ -13,11 +13,19 @@ extension NoteText {
     /// The end of the file: a non-empty note ends with exactly one line ending, except that a file whose last line
     /// had none stays without one as long as `text` does not end with a newline either (the typed text decides).
     public static func stored(_ text: String, like original: Data?) -> Data {
-        let normalized = Self.normalized(text)
+        stored(text, normalized: Self.normalized(text), like: original)
+    }
+
+    /// ``stored(_:like:)`` for the file at `path`: a data file keeps its end as it is (``normalized(_:at:)``).
+    public static func stored(_ text: String, like original: Data?, at path: String) -> Data {
+        stored(text, normalized: normalized(text, at: path), like: original, keepsEnd: DataFile.isDataFile(path))
+    }
+
+    private static func stored(_ text: String, normalized: String, like original: Data?, keepsEnd: Bool = false) -> Data {
         guard let original, !original.isEmpty else { return Data(normalized.utf8) }
         let hasBOM = original.starts(with: bomBytes)
         let omitFinal =
-            text.utf8.last.map { $0 != 0x0A && $0 != 0x0D } == true && original.last != 0x0A
+            !keepsEnd && text.utf8.last.map { $0 != 0x0A && $0 != 0x0D } == true && original.last != 0x0A
             && original.last != 0x0D && original.count > (hasBOM ? bomBytes.count : 0)
         var output = Data(hasBOM ? bomBytes : [])
         var body = Array(normalized.utf8)

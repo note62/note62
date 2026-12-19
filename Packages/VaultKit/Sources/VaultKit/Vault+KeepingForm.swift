@@ -15,8 +15,8 @@ extension Vault {
         let parts = try VaultPath.validatedComponents(path)
         let directory = try openDirectory(Array(parts.dropLast()), create: false, path: path)
         defer { close(directory) }
-        let normalized = NoteText.normalized(text)
-        let wantedBytes = Array(NoteText.normalized(expected).utf8)
+        let normalized = NoteText.normalized(text, at: path)
+        let wantedBytes = Array(NoteText.normalized(expected, at: path).utf8)
         let wantedData = Data(wantedBytes)
         let target = AtomicFile.ReplaceTarget(
             directory: directory, name: parts[parts.count - 1], path: path, hookKey: url.path)
@@ -29,9 +29,9 @@ extension Vault {
                     in: target,
                     matches: { data in
                         data == wantedData
-                            || NoteText.decode(data).map { Array(NoteText.normalized($0).utf8) } == wantedBytes
+                            || NoteText.decode(data).map { Array(NoteText.normalized($0, at: path).utf8) } == wantedBytes
                     },
-                    replacement: { NoteText.stored(text, like: $0) })
+                    replacement: { NoteText.stored(text, like: $0, at: path) })
                 break
             } catch VaultError.conflict where attempt < 2 {
                 attempt += 1
