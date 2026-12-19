@@ -11,9 +11,15 @@ struct AgentVaultRulesSection: View {
     var body: some View {
         Section {
             LabeledContent("Agent instructions") {
-                Button("Edit Agent Instructions") {
-                    AgentInstructionsAction.edit(vault: vault, session: activeSync.session)
-                    exists = AgentInstructionsAction.hasInstructions(vault)
+                HStack {
+                    Button("Set Up Agent Instructions…") {
+                        AgentInstructionsAction.runWizard(vault: vault, session: activeSync.session)
+                        exists = AgentInstructionsAction.hasInstructions(vault)
+                    }
+                    Button("Edit Agent Instructions") {
+                        AgentInstructionsAction.edit(vault: vault, session: activeSync.session)
+                        exists = AgentInstructionsAction.hasInstructions(vault)
+                    }
                 }
             }
         } header: {
