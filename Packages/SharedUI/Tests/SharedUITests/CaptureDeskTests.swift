@@ -39,7 +39,9 @@ import VaultKit
     // MARK: Settings
 
     @Test func theIconIsOnByDefaultAndTheAppStaysOpenOnlyWithIt() throws {
-        let defaults = try #require(UserDefaults(suiteName: "CaptureDeskTests-\(UUID().uuidString)"))
+        let scratch = TestDefaults("CaptureDeskTests")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         #expect(CaptureDesk.isIconEnabled(defaults))
         defaults.set(false, forKey: CaptureDesk.iconEnabledKey)
         #expect(!CaptureDesk.isIconEnabled(defaults))

@@ -52,7 +52,8 @@ final class Harness {
     let center = FakeNotificationCenter()
     let service: TaskNotificationService
     let clock: ClockBox
-    let defaults: UserDefaults
+    let scratch = TestDefaults("note62-notification-tests")
+    var defaults: UserDefaults { scratch.defaults }
     let notifications = NotificationCenter()
 
     final class ClockBox {
@@ -74,10 +75,9 @@ final class Harness {
         session = try await makeIndexedSession(folder)
         let box = ClockBox(now: moment(now, in: zone), zone: zone)
         clock = box
-        defaults = UserDefaults(suiteName: "note62-notification-tests-" + UUID().uuidString)!
         let center = center
         service = TaskNotificationService(
-            center: center, defaults: defaults,
+            center: center, defaults: scratch.defaults,
             strings: { TaskNotificationStrings(done: "Done", snooze: "Snooze", tomorrow: "Tomorrow") },
             notifications: notifications, now: { box.now }, timeZone: { box.zone }, debounce: .seconds(3600))
     }
@@ -494,8 +494,10 @@ final class Harness {
             vault: vault, watcherBackend: .polling(interval: 0.1), indexLocation: .directory(indexFolder))
         defer { session.stop() }
         let center = FakeNotificationCenter()
+        let scratch = TestDefaults("note62-notification-tests")
+        defer { scratch.cleanup() }
         let service = TaskNotificationService(
-            center: center, defaults: UserDefaults(suiteName: "note62-notification-tests-" + UUID().uuidString)!,
+            center: center, defaults: scratch.defaults,
             strings: { TaskNotificationStrings(done: "Done", snooze: "Snooze", tomorrow: "Tomorrow") },
             notifications: NotificationCenter(), debounce: .seconds(3600))
         service.attach(session)
@@ -556,7 +558,9 @@ final class Harness {
     }
 
     @Test func theyAreStoredAndRead() throws {
-        let defaults = try #require(UserDefaults(suiteName: "note62-preferences-" + UUID().uuidString))
+        let scratch = TestDefaults("note62-preferences")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         var preferences = TaskNotificationPreferences()
         preferences.enabled = false
         preferences.notifyWithoutTime = false
@@ -568,7 +572,9 @@ final class Harness {
     }
 
     @Test func nonsenseInTheStoreGivesTheDefaults() throws {
-        let defaults = try #require(UserDefaults(suiteName: "note62-preferences-" + UUID().uuidString))
+        let scratch = TestDefaults("note62-preferences")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         defaults.set(99_999, forKey: "taskNotifications.defaultTime")
         defaults.set(0, forKey: "taskNotifications.snoozeMinutes")
         #expect(TaskNotificationPreferences.load(from: defaults) == TaskNotificationPreferences())

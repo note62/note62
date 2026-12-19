@@ -14,7 +14,8 @@ private typealias JSONValue = MCPKit.JSONValue
 /// the audit log outside the vault. Only temporary vaults, no agent and no model.
 @MainActor
 @Suite(.serialized) struct McpServerWriteTests {
-    private let defaults = UserDefaults(suiteName: "note62-mcp-write-tests-" + UUID().uuidString)!
+    private let scratch = TestDefaults("note62-mcp-write-tests")
+    private var defaults: UserDefaults { scratch.defaults }
 
     private func makeModel(support: TempFolder, writes: Bool = true) throws -> McpServerModel {
         let probe = LocalMCPServer(token: "probe", port: 0)

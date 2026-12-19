@@ -98,9 +98,9 @@ private func directory(themes: [String: String]) throws -> URL {
     }
 
     @Test func userDefaultsStoreRoundTripsAndSurvivesGarbage() throws {
-        let suite = "appearance-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let scratch = TestDefaults("appearance")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         let store = UserDefaultsAppearanceStore(defaults: defaults)
         var settings = AppearanceSettings()
         settings.mode = .light

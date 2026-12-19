@@ -71,7 +71,9 @@ import VaultKit
     }
 
     @Test func groupingIsRememberedPerKindOfView() {
-        let defaults = UserDefaults(suiteName: "TaskAreaViewTests-\(UUID().uuidString)")!
+        let scratch = TestDefaults("TaskAreaViewTests")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
         #expect(TaskViewModel.storedGrouping(for: .byArea, defaults: defaults) == .area)
         #expect(TaskViewModel.storedGrouping(for: .today, defaults: defaults) == nil)
         TaskViewModel.storeGrouping(.project, for: .today, defaults: defaults)
