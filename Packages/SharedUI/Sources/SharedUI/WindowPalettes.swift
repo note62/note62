@@ -8,7 +8,7 @@ public enum ColumnContent: Equatable, Sendable {
     case note
     /// A view of tasks (Today, By Area, …): its list has the background of the note surface.
     case tasks
-    /// A saved view (table, Kanban, calendar): it follows the appearance of the app.
+    /// A saved view (table, Kanban, calendar): drawn on the note surface like a note and a list of tasks (#897).
     case view
     /// An attachment: it follows the appearance of the app.
     case attachment
@@ -16,8 +16,8 @@ public enum ColumnContent: Equatable, Sendable {
     /// Whether the content is drawn in the colors of the note surface (the page) and not in those of the window.
     public var isOnPage: Bool {
         switch self {
-        case .note, .tasks: true
-        case .view, .attachment: false
+        case .note, .tasks, .view: true
+        case .attachment: false
         }
     }
 }
@@ -37,6 +37,8 @@ public struct WindowPalettes: Equatable, Sendable {
         case noteBar(ColumnContent)
         /// A list of tasks.
         case taskList
+        /// A saved view (table, Kanban, calendar): the background, the texts, the cards and the grid.
+        case viewPanel
     }
 
     public var frame: ThemePalette
@@ -56,7 +58,7 @@ public struct WindowPalettes: Equatable, Sendable {
     public func palette(for part: Part) -> ThemePalette {
         switch part {
         case .frame: frame
-        case .taskList: page
+        case .taskList, .viewPanel: page
         case .activeTab(let content): (content.isOnPage ? page : frame).scoped(to: .activeTab, over: frame)
         case .noteBar(let content): (content.isOnPage ? page : frame).scoped(to: .noteBar, over: frame)
         }

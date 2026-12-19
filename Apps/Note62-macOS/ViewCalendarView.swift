@@ -9,7 +9,7 @@ import ViewsKit
 struct ViewCalendarView: View {
     @Environment(\.chrome) private var chrome
     let session: VaultSession
-    let model: ViewPanelModel
+    @Bindable var model: ViewPanelModel
     let calendar: CalendarModel
 
     private var weeks: [[CalendarDay]] {
@@ -36,8 +36,7 @@ struct ViewCalendarView: View {
                     }
                 }
             }
-            Hairline(vertical: true)
-            UndatedList(session: session, model: model, entries: calendar.undated)
+            UndatedColumnView(session: session, model: model, entries: calendar.undated)
         }
         .background(chrome.background)
     }
@@ -47,6 +46,11 @@ struct ViewCalendarView: View {
             Text(ViewText.date(model.month, style: .dateTime.month(.wide).year()))
                 .chromeFont(16, .semibold)
             Spacer(minLength: 0)
+            Toggle("Show Done", isOn: $model.showsFinishedTasks)
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .chromeFont(12)
+                .help("Show done and cancelled tasks in the calendar")
             AppIconButton(.chevronLeft, label: "Previous Month") { Task { await model.showMonth(offset: -1) } }
             Button("Today") { Task { await model.showCurrentMonth() } }
                 .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
@@ -152,51 +156,127 @@ private struct EntryChip: View {
     let entry: CalendarEntry
 
     var body: some View {
-        let finished = entry.state == .done || entry.state == .cancelled
+        let look = TaskEntryAppearance(state: entry.state, isPreview: entry.isPreview)
+        let shape = RoundedRectangle(cornerRadius: 5)
         let chip = HStack(spacing: 4) {
+            if look.showsRepeatIcon {
+                AppIconView(.recurrence, size: 10).foregroundStyle(chrome.muted)
+            }
             if let time = entry.due?.time {
                 Text(time.formatted(locale: model.locale)).chromeFont(10).monospacedDigit()
             }
-            Text(entry.text).lineLimit(1).strikethrough(finished)
+            TaskLineText(text: entry.text, look: look).lineLimit(1)
         }
         .chromeFont(11)
-        .foregroundStyle(entry.isPreview || finished ? Color.secondary : chrome.accent)
-        .padding(.horizontal, 6)
+        .foregroundStyle(look.isMuted ? chrome.muted : Color.primary)
+        .padding(.leading, look.showsStripe ? 8 : 6)
+        .padding(.trailing, 6)
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            (entry.isPreview || finished ? Color.primary : chrome.accent).opacity(0.1),
-            in: RoundedRectangle(cornerRadius: 5)
-        )
+        .background(Color.primary.opacity(0.06), in: shape)
+        .overlay(alignment: .leading) {
+            if look.showsStripe { Rectangle().fill(chrome.accent).frame(width: 3) }
+        }
+        .clipShape(shape)
+        .overlay {
+            if look.hasDashedBorder {
+                shape.strokeBorder(chrome.muted, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+            }
+        }
         let button = Button {
             session.open(entry.notePath, line: entry.line)
         } label: {
             chip
         }
         .buttonStyle(.plain)
-        .help(entry.text)
-        if entry.isPreview {
-            button
-        } else {
+        .help(TaskLineMarkdown.plain(entry.text))
+        if look.isDraggable {
             button.draggable(ViewDragItem(id: entry.id, vault: model.vaultIdentity, snapshot: model.dragSnapshot()))
+        } else {
+            button
         }
     }
 }
 
-/// Open tasks that have no date: dragged to a day they get one.
-private struct UndatedList: View {
+/// The text of a task as it looks in a note (docs/18): in the normal colour, struck through when finished.
+struct TaskLineText: View {
+    let text: String
+    let look: TaskEntryAppearance
+
+    var body: some View {
+        Text(TaskLineMarkdown.attributed(text)).strikethrough(look.isStruckThrough)
+    }
+}
+
+/// The column of open tasks that have no date: dragged to a day they get one. Its left edge is dragged to change
+/// the width, a button collapses it; both are kept.
+private struct UndatedColumnView: View {
     @Environment(\.chrome) private var chrome
     let session: VaultSession
     let model: ViewPanelModel
     let entries: [CalendarEntry]
 
+    @AppStorage(UndatedColumn.widthKey) private var storedWidth = UndatedColumn.defaultWidth
+    @AppStorage(UndatedColumn.collapsedKey) private var collapsed = false
+    @State private var dragStart: Double?
+
+    private var width: Double { UndatedColumn.clamped(storedWidth) }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Hairline(vertical: true)
+            if collapsed {
+                AppIconButton(.chevronLeft, label: "Show the tasks without a due date") { collapsed = false }
+                    .padding(.horizontal, 4)
+                    .padding(.top, 8)
+                    .frame(maxHeight: .infinity, alignment: .top)
+            } else {
+                resizeHandle
+                UndatedList(session: session, model: model, entries: entries) { collapsed = true }
+                    .frame(width: width)
+            }
+        }
+    }
+
+    /// The edge between the grid and the column: dragged left the column grows.
+    private var resizeHandle: some View {
+        Color.clear
+            .frame(width: 6)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .pointerStyle(.columnResize)
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { value in
+                        let start = dragStart ?? width
+                        dragStart = start
+                        storedWidth = UndatedColumn.clamped(start - value.translation.width)
+                    }
+                    .onEnded { _ in dragStart = nil }
+            )
+            .accessibilityLabel(Text("Resize the column of tasks without a due date"))
+    }
+}
+
+private struct UndatedList: View {
+    @Environment(\.chrome) private var chrome
+    let session: VaultSession
+    let model: ViewPanelModel
+    let entries: [CalendarEntry]
+    let collapse: () -> Void
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("No due date")
-                .chromeFont(11, .semibold)
-                .textCase(.uppercase)
-                .tracking(0.66)
-                .foregroundStyle(chrome.muted)
+            HStack(spacing: 4) {
+                Text("No due date")
+                    .chromeFont(11, .semibold)
+                    .textCase(.uppercase)
+                    .tracking(0.66)
+                    .foregroundStyle(chrome.muted)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                AppIconButton(.chevronRight, label: "Hide the tasks without a due date", action: collapse)
+            }
             ScrollView {
                 LazyVStack(spacing: 6) {
                     ForEach(entries, id: \.id) { entry in
@@ -209,7 +289,6 @@ private struct UndatedList: View {
             }
         }
         .padding(12)
-        .frame(width: 220)
         .frame(maxHeight: .infinity, alignment: .top)
     }
 }

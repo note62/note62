@@ -30936,6 +30936,86 @@
           }
         }
       }
+    },
+    "Show Done": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit hotové"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Done"
+          }
+        }
+      }
+    },
+    "Show done and cancelled tasks in the calendar": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit v kalendáři hotové a zrušené úkoly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show done and cancelled tasks in the calendar"
+          }
+        }
+      }
+    },
+    "Show the tasks without a due date": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit úkoly bez termínu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the tasks without a due date"
+          }
+        }
+      }
+    },
+    "Hide the tasks without a due date": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skrýt úkoly bez termínu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide the tasks without a due date"
+          }
+        }
+      }
+    },
+    "Resize the column of tasks without a due date": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změnit šířku sloupce úkolů bez termínu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resize the column of tasks without a due date"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

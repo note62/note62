@@ -266,7 +266,10 @@ struct ViewPanel: View {
             switch model.result {
             case .table(let table)?: ViewTableView(session: session, model: model, table: table)
             case .kanban(let board)?: ViewKanbanView(session: session, model: model, board: board)
-            case .calendar(let calendar)?: ViewCalendarView(session: session, model: model, calendar: calendar)
+            case .calendar?:
+                if let calendar = model.displayedCalendar {
+                    ViewCalendarView(session: session, model: model, calendar: calendar)
+                }
             case nil: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }

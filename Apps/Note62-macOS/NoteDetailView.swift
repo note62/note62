@@ -100,6 +100,9 @@ struct NoteDetailView: View {
         } else if let view = session.openView {
             ViewPanel(session: session, model: view)
                 .id(view.id)
+                // Table, Kanban and calendar are on the page too: in the colors of the note surface (#897).
+                .environment(\.chrome, palettes.palette(for: .viewPanel))
+                .environment(\.colorScheme, surfaceScheme)
         } else if let attachment = session.openAttachmentPath {
             AttachmentView(session: session, path: attachment)
         } else if let note = session.openNote {

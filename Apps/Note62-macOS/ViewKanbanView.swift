@@ -101,10 +101,16 @@ private struct CardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(card.title)
-                .chromeFont(13, .medium)
-                .strikethrough(card.taskState == .done || card.taskState == .cancelled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                if card.line != nil {
+                    TaskLineText(text: card.title, look: look)
+                } else {
+                    Text(card.title)
+                }
+            }
+            .chromeFont(13, .medium)
+            .foregroundStyle(look.isMuted ? chrome.muted : Color.primary)
+            .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) {
                 if let due = card.due { TaskDueChip(due: due.taskDue, isOverdue: Self.isOverdue(due, card)) }
                 if let priority = card.priority {
@@ -119,11 +125,22 @@ private struct CardView: View {
             }
         }
         .padding(10)
+        .padding(.leading, showsStripe ? 3 : 0)
         .background(chrome.background, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(alignment: .leading) {
+            if showsStripe { Rectangle().fill(chrome.accent).frame(width: 3) }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(chrome.border))
         .contentShape(RoundedRectangle(cornerRadius: 8))
+        .help(card.line != nil ? TaskLineMarkdown.plain(card.title) : card.title)
         .accessibilityElement(children: .combine)
     }
+
+    /// The state of a task card; a note card has none and gets no stripe.
+    private var look: TaskEntryAppearance { TaskEntryAppearance(state: card.taskState) }
+
+    private var showsStripe: Bool { card.line != nil && look.showsStripe }
 
     /// A task that is open and past its date (a time that has come counts today), like the list of tasks.
     private static func isOverdue(_ due: ViewDate, _ card: KanbanCard, now: Date = Date()) -> Bool {
