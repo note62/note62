@@ -60,6 +60,12 @@ import Testing
         #expect(QuickNote.following("Inbox/Capture.md", unlock) == "Inbox/Capture.md")
     }
 
+    @Test func aLockedNoteIsStoredByItsLogicalPath() throws {
+        let vault = try makeVault()
+        try vault.setQuickNote("Ideas.md.n62lock")
+        #expect(vault.loadQuickNote() == "Ideas.md")
+    }
+
     @Test func aNoteInTheTrashStaysNamed() throws {
         let vault = try makeVault()
         _ = try vault.writeNote("a\n", to: "Inbox/Zápisník.md")

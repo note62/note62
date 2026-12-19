@@ -5,9 +5,10 @@ import Foundation
 /// with it. The path follows a rename or a move of the note or of a folder above it. A note that is gone (deleted,
 /// in the trash) stays named: the desk makes it again under that name.
 public enum QuickNote {
-    /// A relative path of a note without `.`, `..` and hidden components, or `nil` for anything else.
+    /// A relative path of a note without `.`, `..` and hidden components, or `nil` for anything else. A locked note is
+    /// named by its logical path (`A.md`, not the file `A.md.n62lock`), so the role survives unlocking it.
     static func usable(_ path: String?) -> String? {
-        path.flatMap(HomePage.usable)
+        path.flatMap(HomePage.usable).map(logical)
     }
 
     /// The path after the items moved (`from` to `to`). The path of the role is the logical one of a note (`A.md`), a
