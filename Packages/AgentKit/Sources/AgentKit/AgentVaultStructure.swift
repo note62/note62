@@ -75,7 +75,7 @@ public enum AgentVaultStructure {
         ExcludedFoldersBlock.codeSpan(path + "/").replacingOccurrences(of: "|", with: "\\|")
     }
 
-    private static func table(_ l: Layout, _ cs: Bool) -> [String] {
+    private static func table(_ layout: Layout, _ cs: Bool) -> [String] {
         var lines = [
             cs
                 ? "| Složka | Role | Co do ní patří | Co v ní smíš |"
@@ -86,87 +86,94 @@ public enum AgentVaultStructure {
             if let path { lines.append("| \(folderCell(path)) | \(role) | \(what) | \(may) |") }
         }
         row(
-            l.inbox, "Inbox", cs ? "nezpracované věci" : "unprocessed things",
+            layout.inbox, "Inbox", cs ? "nezpracované věci" : "unprocessed things",
             cs
                 ? "zapisovat, když nevíš kam; nic odtud nemazat"
                 : "write here when you do not know where; delete nothing")
         row(
-            l.projects, cs ? "Projekty" : "Projects",
+            layout.projects, cs ? "Projekty" : "Projects",
             cs
                 ? "jedna poznámka (nebo složka) na projekt s cílem a termínem"
                 : "one note (or folder) per project with a goal and a deadline",
             cs ? "zakládat a měnit jen na pokyn" : "create and change only when asked")
         row(
-            l.areas, cs ? "Oblasti" : "Areas",
+            layout.areas, cs ? "Oblasti" : "Areas",
             cs ? "dlouhodobé oblasti, v každé rozcestník oblasti" : "long-term areas, each with an index note",
             cs ? "číst, doplňovat rozcestník na pokyn" : "read; extend the index note when asked")
         row(
-            l.resources, cs ? "Zdroje" : "Resources", cs ? "referenční materiál" : "reference material",
+            layout.resources, cs ? "Zdroje" : "Resources", cs ? "referenční materiál" : "reference material",
             cs ? "jen číst" : "read only")
         row(
-            l.archive, cs ? "Archiv" : "Archive",
+            layout.archive, cs ? "Archiv" : "Archive",
             cs ? "dokončené projekty a neaktivní věci" : "finished projects and inactive things",
             cs ? "přesouvat sem jen na pokyn nebo po potvrzení" : "move things here only when asked or after I confirm")
         row(
-            l.journal, cs ? "Deník" : "Journal",
+            layout.journal, cs ? "Deník" : "Journal",
             cs
                 ? "denní poznámky, pojmenované podle formátu z nastavení"
                 : "daily notes, named by the format in the settings",
             cs ? "psát do dnešní poznámky, když o to požádám" : "write to today's note when I ask")
-        if l.hasRoles {
+        if layout.hasRoles {
             row(
-                l.templates, cs ? "Šablony" : "Templates", cs ? "šablony poznámek" : "note templates",
+                layout.templates, cs ? "Šablony" : "Templates", cs ? "šablony poznámek" : "note templates",
                 cs ? "jen číst" : "read only")
         }
         return lines + [""]
     }
 
-    private static func taskLines(_ l: Layout, _ cs: Bool) -> [String] {
+    private static func taskLines(_ layout: Layout, _ cs: Bool) -> [String] {
         var lines = [cs ? "### Kam zapsat nový úkol" : "### Where to put a new task", ""]
         var steps = [cs ? "poznámka, ke které úkol patří" : "the note the task belongs to"]
-        switch (l.projects, l.areas) {
-        case (let p?, let a?):
+        switch (layout.projects, layout.areas) {
+        case (let proj?, let area?):
             steps.append(
                 cs
-                    ? "poznámka projektu (\(folderCell(p))) nebo rozcestník oblasti (\(folderCell(a)))"
-                    : "the note of the project (\(folderCell(p))) or the index note of the area (\(folderCell(a)))")
-        case (let p?, nil):
-            steps.append(cs ? "poznámka projektu (\(folderCell(p)))" : "the note of the project (\(folderCell(p)))")
-        case (nil, let a?):
-            steps.append(cs ? "rozcestník oblasti (\(folderCell(a)))" : "the index note of the area (\(folderCell(a)))")
+                    ? "poznámka projektu (\(folderCell(proj))) nebo rozcestník oblasti (\(folderCell(area)))"
+                    : "the note of the project (\(folderCell(proj))) or the index note of the area (\(folderCell(area)))"
+            )
+        case (let proj?, nil):
+            steps.append(
+                cs ? "poznámka projektu (\(folderCell(proj)))" : "the note of the project (\(folderCell(proj)))")
+        case (nil, let area?):
+            steps.append(
+                cs ? "rozcestník oblasti (\(folderCell(area)))" : "the index note of the area (\(folderCell(area)))")
         case (nil, nil): break
         }
-        if let inbox = l.inbox {
+        if let inbox = layout.inbox {
             steps.append(cs ? "Inbox (\(folderCell(inbox)))" : "the inbox (\(folderCell(inbox)))")
         }
         lines += steps.enumerated().map { "\($0.offset + 1). \($0.element)" }
         lines.append("")
         lines.append(
             cs
-                ? "Úkol zapiš ve formátu ze sekce „Tasks“ tohoto souboru (nástroj `add_task` drží řádek platný). Nevíš-li, kam patří, zeptej se."
-                : "Write the task in the format of the section \u{201C}Tasks\u{201D} of this file (the tool `add_task` keeps the line valid). If you cannot tell where it belongs, ask."
+                ? "Úkol zapiš ve formátu ze sekce „Tasks“ tohoto souboru (nástroj `add_task` drží řádek platný). "
+                    + "Nevíš-li, kam patří, zeptej se."
+                : "Write the task in the format of the section \u{201C}Tasks\u{201D} of this file (the tool `add_task` keeps the line valid). "
+                    + "If you cannot tell where it belongs, ask."
         )
         return lines + [""]
     }
 
-    private static func projectLines(_ l: Layout, _ cs: Bool) -> [String] {
-        guard let projects = l.projects else { return [] }
+    private static func projectLines(_ layout: Layout, _ cs: Bool) -> [String] {
+        guard let projects = layout.projects else { return [] }
         var lines = [cs ? "### Projekt" : "### Projects", ""]
-        let area = l.areas != nil
+        let area = layout.areas != nil
         let keys =
             area
             ? "`type: project`, `status: active`, `area: <\(cs ? "oblast" : "area")>`"
             : "`type: project`, `status: active`"
         lines.append(
             cs
-                ? "- Projekt je poznámka \(ExcludedFoldersBlock.codeSpan(projects + "/Název projektu.md")) (větší projekt může mít složku se stejnou poznámkou uvnitř). Název je krátký a výstižný; cíl a termín patří na začátek textu."
-                : "- A project is a note \(ExcludedFoldersBlock.codeSpan(projects + "/Project name.md")) (a bigger project may have a folder with a note of the same name inside). The name is short and clear; the goal and the deadline go at the top of the text."
+                ? "- Projekt je poznámka \(ExcludedFoldersBlock.codeSpan(projects + "/Název projektu.md")) "
+                    + "(větší projekt může mít složku se stejnou poznámkou uvnitř). Název je krátký a výstižný; cíl a termín patří na začátek textu."
+                : "- A project is a note \(ExcludedFoldersBlock.codeSpan(projects + "/Project name.md")) "
+                    + "(a bigger project may have a folder with a note of the same name inside). The name is short and clear; the goal and the deadline go at the top of the text."
         )
         lines.append(
             cs
                 ? "- Frontmatter: \(keys); po dokončení `status: done`."
                 : "- Frontmatter: \(keys); `status: done` when finished.")
-        if let archive = l.archive {
+        if let archive = layout.archive {
             lines.append(
                 cs
                     ? "- Dokončený nebo opuštěný projekt přesuň do \(folderCell(archive)), ale až po mém potvrzení."
@@ -175,12 +182,12 @@ public enum AgentVaultStructure {
         return lines + [""]
     }
 
-    private static func reviewLines(_ l: Layout, _ cs: Bool) -> [String] {
+    private static func reviewLines(_ layout: Layout, _ cs: Bool) -> [String] {
         var items: [String] = []
-        if let inbox = l.inbox {
+        if let inbox = layout.inbox {
             items.append(cs ? "nezpracované věci v \(folderCell(inbox))" : "unprocessed things in \(folderCell(inbox))")
         }
-        if l.projects != nil {
+        if layout.projects != nil {
             items.append(cs ? "rozpracované projekty (`status: active`)" : "projects in progress (`status: active`)")
         }
         items.append(cs ? "úkoly po termínu" : "tasks past their due date")
