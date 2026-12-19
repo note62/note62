@@ -333,11 +333,13 @@ extension AgentPanelModel {
         let servers = acpMCPServers(capabilities)
         do {
             let id = try await client.newSession(mcpServers: servers)
+            sessionMCP = (servers, capabilities)
             hasNoteTools = !servers.isEmpty
             return id
         } catch ACPError.unsupported {
             // The agent cannot connect to this kind of MCP server: it works without it.
             let id = try await client.newSession(mcpServers: [])
+            sessionMCP = ([], capabilities)
             hasNoteTools = false
             return id
         }
@@ -351,6 +353,7 @@ extension AgentPanelModel {
         endRemoteConversation()
         resetACPOptions()
         hasNoteTools = nil
+        sessionMCP = nil
         acp.configTask = nil
         guard let run = acp.run else { return }
         acp.run = nil
