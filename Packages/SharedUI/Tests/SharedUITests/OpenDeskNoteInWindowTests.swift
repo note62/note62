@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import Testing
 import VaultKit
 
@@ -51,7 +52,24 @@ import VaultKit
         check(try await openFromDesk(target: .capture, typed: nil), expecting: "Inbox/Capture.md")
     }
 
-    @Test func newCaptureNoteWithTextOpens() async throws {
+    @Test func anInboxProtectedMeanwhileGetsNoPlainNote() async throws {
+        let folder = try TempFolder()
+        let deskSession = try await makeSession(folder)
+        let window = try await makeSession(folder)
+        defer {
+            deskSession.stop()
+            window.stop()
+        }
+        let model = CaptureDeskModel()
+        await model.load(from: deskSession)
+        // Another device protects the Inbox while the desk shows its new, empty note.
+        try LockedFolderStorage(vaultRoot: folder.url).mark("Inbox")
+        let path = try #require(model.finishForOpening())
+        await window.openAfterRefresh(path)
+        #expect(!folder.exists(path))
+    }
+
+    @Test func newCaptureNoteWithTextOpens()async throws {
         check(try await openFromDesk(target: .capture, typed: "typed\n"))
     }
 

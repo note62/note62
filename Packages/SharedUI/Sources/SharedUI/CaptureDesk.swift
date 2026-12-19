@@ -316,6 +316,9 @@ extension VaultSession {
     /// Makes `path` an empty note when nothing is there (never over a file that exists or appeared meanwhile).
     /// - Returns: whether the note was made.
     private func makeEmptyNoteIfMissing(_ path: String) async -> Bool {
+        // The protection may have changed since the desk loaded (another device): nothing plain goes into it.
+        refreshLockedFolders()
+        guard !isInLockedFolder(VaultPath.parent(of: path)), !isLockedPath(path) else { return false }
         let vault = vault
         return await OffMain.job { () -> Bool in
             guard !vault.isExcluded(path, isDirectory: false) else { return false }
