@@ -90,18 +90,10 @@ public enum TaskLineMarkdown {
                 i += 2
                 continue
             }
-            if ch == "[", i + 1 < chars.count, chars[i + 1] == "[", let end = find("]]", in: chars, from: i + 2) {
-                let inner = String(chars[(i + 2)..<end])
-                if !inner.isEmpty, !inner.contains("[") {
-                    let parts = inner.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
-                    let label = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
-                    let shown = label.isEmpty ? parts[0].trimmingCharacters(in: .whitespaces) : label
-                    if !shown.isEmpty {
-                        literal += shown
-                        i = end + 2
-                        continue
-                    }
-                }
+            if ch == "[", let link = wikiLink(chars, at: i) {
+                literal += link.shown
+                i = link.next
+                continue
             }
             if ch == "[", let link = markdownLink(chars, at: i) {
                 flush()
@@ -109,13 +101,20 @@ public enum TaskLineMarkdown {
                 i = link.next
                 continue
             }
-            if ch == "`", let end = chars[(i + 1)...].firstIndex(of: "`"), end > i + 1 {
-                flush()
-                var piece = style
-                piece.code = true
-                piece.text = String(chars[(i + 1)..<end])
-                out.append(piece)
-                i = end + 1
+            if ch == "`" {
+                if let span = codeSpan(chars, at: i) {
+                    flush()
+                    var piece = style
+                    piece.code = true
+                    piece.text = span.content
+                    out.append(piece)
+                    i = span.next
+                } else {
+                    // No closing run of the same length: the whole run is text, not an opener of a shorter span.
+                    let run = runLength(chars, at: i)
+                    literal += String(repeating: ch, count: run)
+                    i += run
+                }
                 continue
             }
             if ch == "*" || ch == "~" {
@@ -200,18 +199,30 @@ public enum TaskLineMarkdown {
     private static func singleStar(_ chars: [Character], after start: Int) -> Int? {
         guard start < chars.count, !chars[start].isWhitespace, chars[start] != "*" else { return nil }
         var i = start
+        // How many `**` inside the italic text are still open: a closing run `***` ends the bold first and then the
+        // italic, so `*a **b***` is italic with a bold word.
+        var openBold = 0
         while i < chars.count {
             if let next = skip(chars, at: i) {
                 i = next
                 continue
             }
-            if chars[i] == "*" {
-                let run = runLength(chars, at: i)
-                if run == 1, !chars[i - 1].isWhitespace { return i }
-                i += run
-            } else {
+            guard chars[i] == "*" else {
                 i += 1
+                continue
             }
+            let run = runLength(chars, at: i)
+            if chars[i - 1].isWhitespace {
+                if run >= 2 { openBold += 1 }
+            } else {
+                var remaining = run
+                while remaining >= 2, openBold > 0 {
+                    openBold -= 1
+                    remaining -= 2
+                }
+                if remaining == 1, openBold == 0 { return i + run - 1 }
+            }
+            i += run
         }
         return nil
     }
@@ -220,6 +231,19 @@ public enum TaskLineMarkdown {
     private static func strikeEnd(_ chars: [Character], after start: Int) -> Int? {
         guard let end = find("~~", in: chars, from: start), end > start else { return nil }
         return chars[start].isWhitespace || chars[end - 1].isWhitespace ? nil : end
+    }
+
+    /// `[[target]]` or `[[target|label]]` at `start`: the text to show (the label, else the target) and where the text
+    /// after it goes on; `nil` for an unclosed, empty or nested one.
+    private static func wikiLink(_ chars: [Character], at start: Int) -> (shown: String, next: Int)? {
+        guard start + 1 < chars.count, chars[start + 1] == "[", let end = find("]]", in: chars, from: start + 2)
+        else { return nil }
+        let inner = String(chars[(start + 2)..<end])
+        guard !inner.isEmpty, !inner.contains("[") else { return nil }
+        let parts = inner.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+        let label = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
+        let shown = label.isEmpty ? parts[0].trimmingCharacters(in: .whitespaces) : label
+        return shown.isEmpty ? nil : (shown, end + 2)
     }
 
     /// `[text](url)` at `start`: where the text ends and where the text after the link goes on.
@@ -276,7 +300,35 @@ public enum TaskLineMarkdown {
     /// content never closes anything; `nil` when `index` starts neither.
     private static func skip(_ chars: [Character], at index: Int) -> Int? {
         if chars[index] == "\\", index + 1 < chars.count, isEscapable(chars[index + 1]) { return index + 2 }
-        if chars[index] == "`", let end = chars[(index + 1)...].firstIndex(of: "`"), end > index + 1 { return end + 1 }
+        if chars[index] == "`" {
+            if let span = codeSpan(chars, at: index) { return span.next }
+            // An unmatched run is text: the scan goes on after all of it.
+            return index + runLength(chars, at: index)
+        }
+        return nil
+    }
+
+    /// The code span that starts at `start` (a run of `n` backticks): it ends at the next run of exactly `n`
+    /// backticks, so ``` `` a`b `` ``` holds a backtick. One space inside both ends is dropped, as in Markdown.
+    private static func codeSpan(_ chars: [Character], at start: Int) -> (content: String, next: Int)? {
+        let width = runLength(chars, at: start)
+        var i = start + width
+        while i < chars.count {
+            guard chars[i] == "`" else {
+                i += 1
+                continue
+            }
+            let run = runLength(chars, at: i)
+            if run == width {
+                var content = Array(chars[(start + width)..<i])
+                let padded = content.count >= 2 && content.first == " " && content.last == " "
+                if padded, content.contains(where: { $0 != " " }) {
+                    content = Array(content.dropFirst().dropLast())
+                }
+                return (String(content), i + run)
+            }
+            i += run
+        }
         return nil
     }
 }

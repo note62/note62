@@ -77,6 +77,32 @@ struct TaskLineMarkdownTests {
         #expect(TaskLineMarkdown.plain("~~a `~~` b~~") == "a ~~ b")
     }
 
+    @Test func italicCloserMayShareARunWithBoldCloser() {
+        #expect(
+            TaskLineMarkdown.segments("*a **b***") == [
+                Segment("a ", italic: true), Segment("b", bold: true, italic: true),
+            ])
+        #expect(
+            TaskLineMarkdown.segments("*a **b** c*") == [
+                Segment("a ", italic: true), Segment("b", bold: true, italic: true), Segment(" c", italic: true),
+            ])
+        #expect(TaskLineMarkdown.plain("*a **b* c") == "*a **b* c")
+    }
+
+    @Test func codeSpanIsMatchedByTheLengthOfItsBacktickRun() {
+        #expect(TaskLineMarkdown.segments("``a`b``") == [Segment("a`b", code: true)])
+        #expect(TaskLineMarkdown.segments("`` `x` ``") == [Segment("`x`", code: true)])
+        #expect(TaskLineMarkdown.plain("`a``b` c") == "a``b c")
+        // Markup in a double-backtick span does not close the emphasis around it.
+        #expect(
+            TaskLineMarkdown.segments("**a ``b`**`` c**") == [
+                Segment("a ", bold: true), Segment("b`**", bold: true, code: true), Segment(" c", bold: true),
+            ])
+        // A run with no partner of the same length is text.
+        #expect(TaskLineMarkdown.plain("``a` b") == "``a` b")
+        #expect(TaskLineMarkdown.plain("``` a ``") == "``` a ``")
+    }
+
     @Test func backslashEscapesMakePunctuationLiteral() {
         #expect(TaskLineMarkdown.segments("\\*literal\\*") == [Segment("*literal*")])
         #expect(TaskLineMarkdown.plain("\\[\\[Cíl]] a \\`x\\`") == "[[Cíl]] a `x`")
