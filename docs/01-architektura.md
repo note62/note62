@@ -143,7 +143,7 @@ SQLite přes GRDB, jedna databáze na vault (`Application Support/Note62/<vaultI
 | `tasks` | task_id (identita úkolu, viz [07](07-ukoly.md)), note_id, line, status, text, due, has_time, priority, recurrence, done_date, tags, block_id, source (řádek), parent_line |
 | `attachments` | path, name, size, mtime, hash (zatím NULL), kind |
 | `chunks`, `chunk_vectors` | úseky poznámek pro sémantické hledání (note_id, ordinal, line, heading, text, text_hash) a jejich vektory (BLOB, `chunk_id`); bez vektoru úsek čeká na práci na pozadí. Model vektorů je v `meta.embeddingModel`. Viz [17](17-hledani-a-ai.md) |
-| `attachment_text`, `attachment_fts` | text rozpoznaný v obrázcích a přečtený z PDF (path_key přílohy, mtime, size, source, text) a FTS5 nad ním. Viz [17](17-hledani-a-ai.md) |
+| `attachment_text`, `attachment_fts` | text rozpoznaný v obrázcích a přečtený z PDF a obsah souborů JSON, YAML, XML a HTML (path_key přílohy, mtime, size, source, text) a FTS5 nad ním. Viz [17](17-hledani-a-ai.md) |
 | `issues` | path, kind (symbolicLink / unreadable / notUTF8 / duplicateDirectory / invalidFrontmatter), message |
 | `orphan_tasks`, `pending_tasks`, `pending_hints`, `removed_notes` | krátkodobá paměť identit smazaných úkolů a poznámek (1 hodina) a úkolů s novým ID čekajících na sladění na konci běhu (přežijí zrušený běh), aby přesun, který přijde jako smazání a pozdější vytvoření, zachoval identitu (klíč pro shodu je otisk SHA-256 textu a značek úkolu, ne text); `pending_hints` drží nápovědy identity od aplikace (ID, které ještě vlastní jiná poznámka) do konce běhu |
 

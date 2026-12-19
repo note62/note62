@@ -200,7 +200,7 @@ extension VaultIndex {
                       snippet(attachment_fts, 0, char(2), char(3), '…', 16) AS snippet
                     FROM attachment_fts JOIN attachment_text t ON t.id = attachment_fts.rowid
                     JOIN attachments a ON a.path_key = t.path_key
-                    WHERE attachment_fts MATCH ? ORDER BY rank, a.path_key LIMIT ?
+                    WHERE attachment_fts MATCH ? AND a.kind != 'data' ORDER BY rank, a.path_key LIMIT ?
                     """, arguments: [match, filtering ? Self.attachmentScanLimit : limit])
             let (condition, arguments) = region.sqlCondition(column: "n.path_key")
             var hits: [AttachmentHit] = []
@@ -227,6 +227,60 @@ extension VaultIndex {
             }
             return hits
         }
+    }
+
+    /// Full text search in the content of data files (JSON, YAML, XML, HTML; docs/17). A data file is not a note, but
+    /// it is opened like one, so a hit carries a stand-in ``IndexedNote`` with its path and name (and no frontmatter).
+    ///
+    /// - Parameter allow: asked for the path of a file; one it refuses is skipped before `limit` counts.
+    public func searchDataFiles(
+        _ query: String, limit: Int = 50, folder: String? = nil, prefixLast: Bool = true,
+        allow: (@Sendable (String) -> Bool)? = nil
+    ) async throws -> [SearchHit] {
+        guard let match = FTSQuery.match(query, prefixLast: prefixLast), limit > 0 else { return [] }
+        let region = Region(path: folder ?? "", subtree: true)
+        return try await read { db in
+            let (condition, arguments) = region.sqlCondition(column: "a.path_key")
+            var all: StatementArguments = [match]
+            all += arguments
+            let cursor = try Row.fetchCursor(
+                db,
+                sql: """
+                    SELECT a.path, a.name, a.size, a.mtime, bm25(attachment_fts) AS rank,
+                      snippet(attachment_fts, 0, char(2), char(3), '…', 16) AS snippet
+                    FROM attachment_fts JOIN attachment_text t ON t.id = attachment_fts.rowid
+                    JOIN attachments a ON a.path_key = t.path_key
+                    WHERE attachment_fts MATCH ? AND a.kind = 'data' AND \(condition) ORDER BY rank, a.path_key
+                    """, arguments: all)
+            var hits: [SearchHit] = []
+            while hits.count < limit, let row = try cursor.next() {
+                let path: String = row["path"]
+                if let allow, !allow(path) { continue }
+                let note = IndexedNote(
+                    id: Self.standInID(for: path), path: path, title: row["name"],
+                    modified: Date(timeIntervalSince1970: row["mtime"]), size: row["size"], hash: "",
+                    frontmatterJSON: nil)
+                hits.append(
+                    SearchHit(note: note, snippet: FTSQuery.snippet(row["snippet"] ?? ""), rank: row["rank"]))
+            }
+            return hits
+        }
+    }
+
+    /// A stable identity for the stand-in note of a data file (FNV-1a over the path, twice with other seeds).
+    private static func standInID(for path: String) -> UUID {
+        func fnv(_ seed: UInt64) -> UInt64 {
+            path.lowercased().utf8.reduce(seed) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
+        }
+        var bytes = [UInt8](repeating: 0, count: 16)
+        for (offset, value) in [fnv(0xcbf2_9ce4_8422_2325), fnv(0x8422_2325_cbf2_9ce4)].enumerated() {
+            for index in 0..<8 { bytes[offset * 8 + index] = UInt8(truncatingIfNeeded: value >> (8 * UInt64(index))) }
+        }
+        return UUID(
+            uuid: (
+                bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+            ))
     }
 
     /// A number that changes when the background work adds vectors or text of attachments (to see whether a search
@@ -312,6 +366,10 @@ extension VaultIndex {
                 query, limit: depth, folder: folder, prefixLast: prefixLast, allow: allowNote)
             attachments = try await searchAttachments(
                 query, limit: depth, folder: folder, prefixLast: prefixLast, allow: allowAttachment)
+            // The content of JSON, YAML, XML and HTML files counts as the text of a note.
+            fulltext += try await searchDataFiles(
+                query, limit: depth, folder: folder, prefixLast: prefixLast, allow: allowNote)
+            fulltext.sort { $0.rank != $1.rank ? $0.rank < $1.rank : $0.note.path < $1.note.path }
         }
         if mode != .exact, let embedder {
             do {
