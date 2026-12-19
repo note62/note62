@@ -25,6 +25,14 @@ import Testing
         #expect(described.contains("keyword:name"))
     }
 
+    @Test func htmlIsScannedAsMarkup() {
+        let text = "<!-- c -->\n<p class=\"x\">1</p>\n"
+        let described = described(CodeSyntaxModel(text, language: .html), text)
+        #expect(described.contains { $0.hasPrefix("comment:<!--") })
+        #expect(CodeFileLanguage(info: "html") == .html)
+        #expect(CodeFileLanguage(info: "HTM") == .html)
+    }
+
     @Test func xmlTagsAttributesAndComments() {
         let text = "<!-- c -->\n<a href=\"x\">1</a>\n"
         let described = described(CodeSyntaxModel(text, language: .xml), text)

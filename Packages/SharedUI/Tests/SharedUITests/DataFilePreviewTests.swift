@@ -39,6 +39,16 @@ import VaultKit
         #expect(DataPreview.jsonError(in: note.text)?.line == 4)
     }
 
+    @Test func anHTMLFileIsShownAsItsColoredSourceWithoutAnError() throws {
+        let note = try open("a.html", "<p>\n  <b class=\"x\">1</b>\n</div>\n", in: try TempFolder())
+        // HTML is read leniently: a stray closing tag is no error
+        #expect(!note.previewSource.contains("n62-data-error"))
+        #expect(note.previewSource.hasPrefix("<pre class=\"n62-data-xml\" data-line=\"0\" data-line-end=\"3\""))
+        #expect(note.previewSource.contains("<span style=\"color:var(--n62-accent);font-weight:600;\">&lt;b</span>"))
+        #expect(note.dataFile == .html)
+        #expect(!note.canFormatJSON)
+    }
+
     @Test func anXMLFileIsShownAsItsColoredSource() throws {
         let note = try open("a.xml", "<a>\n  <b/>\n</a>\n", in: try TempFolder())
         #expect(note.previewSource.hasPrefix("<pre class=\"n62-data-xml\" data-line=\"0\" data-line-end=\"3\""))

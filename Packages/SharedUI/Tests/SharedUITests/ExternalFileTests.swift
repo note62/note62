@@ -9,7 +9,8 @@ import VaultKit
 
 @Suite struct ExternalFilePlacementTests {
     @Test func supportsTheRegisteredTypesOnly() {
-        for name in ["a.md", "a.MARKDOWN", "a.puml", "a.plantuml", "a.mmd", "a.CSV"] {
+        let names = ["a.md", "a.MARKDOWN", "a.puml", "a.plantuml", "a.mmd", "a.CSV"]
+        for name in names + ["a.json", "a.YAML", "a.yml", "a.xml", "a.html", "a.HTM"] {
             #expect(ExternalFileTypes.isSupported(URL(fileURLWithPath: "/tmp/\(name)")), "\(name)")
         }
         for name in ["a.txt", "a.png", "a", "a.md.bak"] {

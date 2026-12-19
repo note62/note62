@@ -22,14 +22,22 @@ import Testing
     }
 
     @Test func allExtensionsAreListed() {
-        #expect(DataFile.allExtensions == ["json", "yaml", "yml", "xml"])
+        #expect(DataFile.allExtensions == ["json", "yaml", "yml", "xml", "html", "htm"])
     }
 
     @Test func anXMLFileIsRecognizedAndShownAsABlockOfXML() {
         #expect(DataFile(fileName: "feed/Atom.XML") == .xml)
         #expect(DataFile.xml.formatName == "XML")
         #expect(DataFile.xml.previewMarkdown(for: "<a/>") == "```xml\n<a/>\n```\n")
-        #expect(DataFile(fileName: "page.html") == nil)
+        #expect(DataFile(fileName: "js/main.js") == nil)
+    }
+
+    @Test func anHTMLFileIsRecognizedAndShownAsABlockOfHTML() {
+        #expect(DataFile(fileName: "site/Index.HTML") == .html)
+        #expect(DataFile(fileName: "old.htm") == .html)
+        #expect(DataFile.html.formatName == "HTML")
+        #expect(DataFile.html.previewMarkdown(for: "<p>a</p>") == "```html\n<p>a</p>\n```\n")
+        #expect(DataFile(fileName: ".html") == nil)
     }
 
     @Test func thePreviewIsABlockOfCodeOfTheLanguage() {
