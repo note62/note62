@@ -21,11 +21,13 @@ import VaultKit
 
     /// Runs the whole flow for `target`; `typed` is the text typed in the desk (`nil`: nothing typed).
     private func openFromDesk(
-        target: CaptureDesk.Target, existing: [String: String] = [:], typed: String?
+        target: CaptureDesk.Target, existing: [String: String] = [:], typed: String?,
+        prepare: (Vault) throws -> Void = { _ in }
     ) async throws -> Opened {
         let folder = try TempFolder()
         try folder.write("Other.md", "other\n")
         for (path, text) in existing { try folder.write(path, text) }
+        try prepare(try Vault.open(at: folder.url))
         let deskSession = try await makeSession(folder)
         let window = try await makeSession(folder)
         window.open("Other.md")
@@ -49,7 +51,7 @@ import VaultKit
     }
 
     @Test func newCaptureNoteWithoutAnyTextOpens() async throws {
-        check(try await openFromDesk(target: .capture, typed: nil), expecting: "Inbox/Capture.md")
+        check(try await openFromDesk(target: .capture, typed: nil), expecting: "Inbox/" + CaptureDesk.defaultNoteName())
     }
 
     @Test func anInboxProtectedMeanwhileGetsNoPlainNote() async throws {
@@ -69,12 +71,42 @@ import VaultKit
         #expect(!folder.exists(path))
     }
 
-    @Test func newCaptureNoteWithTextOpens()async throws {
+    @Test func newCaptureNoteWithTextOpens() async throws {
         check(try await openFromDesk(target: .capture, typed: "typed\n"))
     }
 
     @Test func existingCaptureNoteOpens() async throws {
         check(try await openFromDesk(target: .capture, existing: ["Inbox/Capture.md": "old\n"], typed: nil))
+    }
+
+    @Test func aQuickNoteWithAnotherNameOpensEmptyOrWithText() async throws {
+        for typed in [nil, "typed\n"] {
+            let opened = try await openFromDesk(
+                target: .capture, typed: typed, prepare: { try $0.setQuickNote("Inbox/Moje poznámka.md") })
+            check(opened, expecting: "Inbox/Moje poznámka.md")
+        }
+    }
+
+    @Test func aRenamedQuickNoteOpens() async throws {
+        let opened = try await openFromDesk(
+            target: .capture, existing: ["Inbox/Capture.md": "old\n"], typed: nil,
+            prepare: {
+                try $0.setQuickNote("Inbox/Capture.md")
+                try $0.move(from: "Inbox/Capture.md", to: "Inbox/Zápisník.md")
+            })
+        check(opened, expecting: "Inbox/Zápisník.md")
+        #expect(opened.folder.exists("Inbox/Zápisník.md") && !opened.folder.exists("Inbox/Capture.md"))
+    }
+
+    @Test func aQuickNoteThatWasDeletedIsMadeAgainUnderItsName() async throws {
+        let opened = try await openFromDesk(
+            target: .capture, typed: nil,
+            prepare: {
+                _ = try $0.writeNote("x\n", to: "Inbox/Zápisník.md")
+                try $0.setQuickNote("Inbox/Zápisník.md")
+                try $0.moveToTrash("Inbox/Zápisník.md")
+            })
+        check(opened, expecting: "Inbox/Zápisník.md")
     }
 
     @Test func newDailyNoteWithoutAnyTextOpens() async throws {

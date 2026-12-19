@@ -103,6 +103,7 @@ private struct VaultRolesForm: View {
             } footer: {
                 Text("Folder roles hint")
             }
+            QuickNoteSection(session: session)
             Section {
                 Toggle(
                     "Show attachment folders in the tree",

@@ -72,8 +72,11 @@ struct HomePageSection: View {
     }
 }
 
-/// The choice of the note of the home page: a search in the notes of the vault.
-private struct HomePageNoteSheet: View {
+/// The choice of a note of the vault (the home page, the quick note): a search in the notes.
+struct HomePageNoteSheet: View {
+    var title: LocalizedStringKey = "Choose Home Page Note"
+    /// Only Markdown notes are offered (the quick note), not editable attachments.
+    var notesOnly = false
     let session: VaultSession
     let choose: (String) -> Void
     @Environment(\.chrome) private var chrome
@@ -83,7 +86,7 @@ private struct HomePageNoteSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Choose Home Page Note").chromeFont(14, .semibold)
+            Text(title).chromeFont(14, .semibold)
             TextField("Search notes", text: $model.query, prompt: Text(verbatim: ""))
                 .modifier(QueryFieldStyle(width: 360))
                 .onSubmit { accept(chosen) }
@@ -110,7 +113,9 @@ private struct HomePageNoteSheet: View {
         }
         .padding(20)
         .background(chrome.chrome)
-        .task { model.setCandidates(await session.quickOpenCandidates()) }
+        .task {
+            model.setCandidates(await (notesOnly ? session.quickNoteCandidates() : session.quickOpenCandidates()))
+        }
     }
 
     /// The note Return and Choose both take: the highlighted row while the results still list it, else the first

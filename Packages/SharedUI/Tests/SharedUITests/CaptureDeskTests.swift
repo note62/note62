@@ -136,10 +136,10 @@ import VaultKit
         try folder.write("Quick/x.md")
         let session = try await makeSession(folder)
         defer { session.stop() }
-        #expect(session.captureDeskPath == "Inbox/Capture.md")
+        #expect(session.captureDeskPath == "Inbox/" + CaptureDesk.defaultNoteName())
         try session.vault.setFolderRole(.inbox, to: "Quick")
         session.vault.refreshFolderRoles(replayingMoves: false)
-        #expect(session.captureDeskPath == "Quick/Capture.md")
+        #expect(session.captureDeskPath == "Quick/" + CaptureDesk.defaultNoteName())
     }
 
     @Test func openingTheDeskWritesNothingAndTheFirstSaveCreatesTheFile() async throws {
@@ -147,12 +147,99 @@ import VaultKit
         let session = try await makeSession(folder)
         defer { session.stop() }
         let note = try await session.openCaptureDeskNote()
-        #expect(note.path == "Inbox/Capture.md")
+        #expect(note.path == "Inbox/" + CaptureDesk.defaultNoteName())
         #expect(note.text.isEmpty)
         #expect(!folder.exists("Inbox"))
         #expect(note.editor.applyTextChange(to: "first\n"))
         note.flushNow()
-        #expect(try text(folder, "Inbox/Capture.md") == "first\n")
+        #expect(try text(folder, "Inbox/" + CaptureDesk.defaultNoteName()) == "first\n")
+    }
+
+    // MARK: The note as a role of the vault (#846)
+
+    @Test func theDefaultNameFollowsTheLanguageOfTheApp() {
+        #expect(CaptureDesk.defaultNoteName(localization: "cs") == "Zápisník.md")
+        #expect(CaptureDesk.defaultNoteName(localization: "en") == "Scratchpad.md")
+        #expect(CaptureDesk.defaultNoteName(localization: "de") == "Scratchpad.md")
+    }
+
+    @Test func anExistingCaptureNoteKeepsTheRoleAndIsRememberedByTheVault() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox/Capture.md", "old\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        #expect(try await session.deskNotePath(for: .capture) == "Inbox/Capture.md")
+        #expect(session.vault.loadQuickNote() == "Inbox/Capture.md")
+        // Renamed in the tree: the role goes with the note, no second note appears.
+        try session.vault.move(from: "Inbox/Capture.md", to: "Inbox/Zápisník.md")
+        #expect(try await session.deskNotePath(for: .capture) == "Inbox/Zápisník.md")
+        #expect(!folder.exists("Inbox/Capture.md"))
+    }
+
+    @Test func theImplicitCaptureNoteIsStoredBeforeItIsRenamed() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox/Capture.md", "old\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        // The vault stores the role of an existing Capture.md when it is opened.
+        #expect(session.vault.loadQuickNote() == "Inbox/Capture.md")
+        #expect(session.adoptedQuickNotePath() == "Inbox/Capture.md")
+        try session.vault.move(from: "Inbox/Capture.md", to: "Inbox/Moje.md")
+        #expect(session.captureDeskPath == "Inbox/Moje.md")
+    }
+
+    @Test func aLockedQuickNoteIsFoundInTheTreeByItsFile() async throws {
+        let folder = try TempFolder()
+        try folder.write("Areas/Ideas.md.n62lock", "locked")
+        try folder.write("Areas/Plain.md", "plain\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        #expect(session.quickNoteTreePath("Areas/Ideas.md") == "Areas/Ideas.md.n62lock")
+        #expect(session.quickNoteTreePath("Areas/Plain.md") == "Areas/Plain.md")
+        #expect(session.quickNoteTreePath("Areas/Gone.md") == nil)
+        // The rename of the file of a locked note keeps the role, which names the logical path.
+        try session.vault.setQuickNote("Areas/Ideas.md.n62lock")
+        try session.vault.move(from: "Areas/Ideas.md.n62lock", to: "Areas/Moje.md.n62lock")
+        #expect(session.vault.loadQuickNote() == "Areas/Moje.md")
+    }
+
+    @Test func theQuickNoteCanOnlyBeChosenFromNotes() async throws {
+        let folder = try TempFolder()
+        try folder.write("Areas/Ideas.md", "ideas\n")
+        try folder.write("Areas/Locked.md.n62lock", "locked")
+        try folder.write("Data/config.json", "{}")
+        try folder.write("Data/config.yaml", "a: 1\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let all = await session.quickOpenCandidates().map(\.path)
+        #expect(all.contains("Data/config.json"))
+        let paths = await session.quickNoteCandidates().map(\.path)
+        #expect(paths.contains("Areas/Ideas.md"))
+        #expect(!paths.contains { $0.hasSuffix(".json") || $0.hasSuffix(".yaml") })
+    }
+
+    @Test func aNewNoteGetsTheNameOnceAndKeepsItAfterwards() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let first = try await session.deskNotePath(for: .capture)
+        #expect(first == "Inbox/" + CaptureDesk.defaultNoteName())
+        // Another device (another language) has chosen the name already: this one follows it.
+        try session.vault.setQuickNote("Inbox/Zápisník.md")
+        #expect(try await session.deskNotePath(for: .capture) == "Inbox/Zápisník.md")
+        #expect(!folder.exists("Inbox"))
+    }
+
+    @Test func anotherNoteOfTheVaultCanBeChosen() async throws {
+        let folder = try TempFolder()
+        try folder.write("Areas/Ideas.md", "ideas\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        #expect(session.setQuickNote("Areas/Ideas.md"))
+        let note = try await session.openCaptureDeskNote()
+        #expect(note.path == "Areas/Ideas.md")
+        #expect(note.text == "ideas\n")
+        #expect(!session.setQuickNote("../outside.md"))
     }
 
     @Test func existingTextIsLoadedAndAppendedTo() async throws {

@@ -21,7 +21,11 @@ extension Vault {
             let actualDestination = actualSpelling(of: destination)
             followFolderRoles(from: actualSource, to: actualDestination, locked: locked)
             // The home page follows every move, also one of an agent through the server (no window sees it).
-            if locked { try? applyHomePageChange { $0.following([(from: actualSource, to: actualDestination)]) } }
+            if locked {
+                let moves = [(from: actualSource, to: actualDestination)]
+                try? applyHomePageChange { $0.following(moves) }
+                try? applyQuickNoteChange { QuickNote.following($0, moves) }
+            }
         }
     }
 
