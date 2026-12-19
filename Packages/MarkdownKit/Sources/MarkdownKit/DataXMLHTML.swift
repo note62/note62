@@ -2,8 +2,9 @@ import Foundation
 
 /// The preview of an XML file (docs/04, #832): its source with the indentation of the file, colored with the colors
 /// of the theme. The page of the preview colors no code blocks, so this is HTML of its own, like the tree of JSON.
-/// The whole block is one physical line (the line breaks of the file are `&#10;` in a `white-space:pre` element):
-/// an empty line of the file would otherwise end the HTML block of the Markdown parser.
+/// It is a `<pre>` (an HTML block that the Markdown parser ends only at `</pre>`, so an empty line of the file does not
+/// end it), without `data-fence`: its first line of code is the first line of the file, and Option-click and the
+/// scrolling find the lines of the file in it. Its `data-line` is the line of the file whatever stands above it.
 public enum DataXMLHTML {
     /// The HTML block of `source`; `lineCount` lines of the file for Option-click and the scrolling that follows the
     /// editor.
@@ -67,7 +68,7 @@ public enum DataXMLHTML {
         }
         flushPlain()
         let lines = "data-line=\"0\" data-line-end=\"\(max(lineCount, 1))\""
-        return "<div class=\"n62-data-xml\" \(lines) style=\"\(rootStyle)\">\(output)</div>"
+        return "<pre class=\"n62-data-xml\" \(lines) style=\"\(rootStyle)\"><code>\(output)</code></pre>"
     }
 
     /// A start, end or empty tag from `start`; returns the index after it. Quoted values may hold `>`.
@@ -124,7 +125,6 @@ public enum DataXMLHTML {
             case "&": output += "&amp;"
             case "<": output += "&lt;"
             case ">": output += "&gt;"
-            case "\n": output += "&#10;"
             case "\r": break
             default: output.unicodeScalars.append(character)
             }
@@ -133,7 +133,7 @@ public enum DataXMLHTML {
     }
 
     private static let rootStyle =
-        "font-family:var(--n62-mono);font-size:0.9em;line-height:1.55;white-space:pre;overflow-x:auto;tab-size:4;"
+        "font-family:var(--n62-mono);font-size:0.9em;line-height:1.55;overflow-x:auto;tab-size:4;margin:0;"
     private static let muted = "color:var(--n62-text-muted);"
     private static let tagStyle = "color:var(--n62-accent);font-weight:600;"
     private static let attributeStyle = "color:var(--n62-text);"

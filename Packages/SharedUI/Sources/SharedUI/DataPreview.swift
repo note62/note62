@@ -89,7 +89,8 @@ enum DataPreview {
             switch language {
             case .xml:
                 guard let error = DataXML.syntaxError(in: text) else { return source }
-                return errorResult(error, source: source)
+                // the lines of the colored source are the lines of the file, the strip does not shift them
+                return errorResult(error, source: source, offset: isColored ? 0 : 2)
             case .json:
                 let value = try DataTree.parseJSON(text)
                 let tree = DataTreeHTML.tree(of: value, lines: 0..<max(lineCount, 1), labels: labels)
@@ -101,15 +102,15 @@ enum DataPreview {
                     markdown: DataTreeHTML.documents(documents, lineCount: lineCount, labels: labels), lineOffset: 0)
             }
         } catch let error as DataSyntaxError {
-            return errorResult(error, source: source)
+            return errorResult(error, source: source, offset: 2)
         } catch {
             return source
         }
     }
 
-    /// The strip of the error and the blank line after it are two lines in front of the source.
-    private static func errorResult(_ error: DataSyntaxError, source: Result) -> Result {
-        Result(markdown: DataTreeHTML.errorStrip(error, labels: labels) + "\n\n" + source.markdown, lineOffset: 2)
+    /// The strip of the error and the blank line after it are two lines in front of a source block of code (offset 2).
+    private static func errorResult(_ error: DataSyntaxError, source: Result, offset: Int) -> Result {
+        Result(markdown: DataTreeHTML.errorStrip(error, labels: labels) + "\n\n" + source.markdown, lineOffset: offset)
     }
 
     /// The last result: the property that holds the preview is read on every change of the note, and the file is

@@ -33,11 +33,13 @@ import Testing
         #expect(error?.reason == .xmlDocumentEnd)
     }
 
-    @Test func theColoredSourceKeepsTheTextAndIsOnePhysicalLine() {
+    @Test func theColoredSourceKeepsTheTextAndItsLinesInAPre() {
         let html = DataXMLHTML.source("<a x=\"1 > 0\">\n\n  t &amp; <!-- c -->\n</a>\n", lineCount: 4)
-        #expect(!html.contains("\n"))
+        #expect(html.hasPrefix("<pre class=\"n62-data-xml\" data-line=\"0\""))
+        #expect(html.hasSuffix("</code></pre>"))
+        #expect(!html.contains("data-fence"))
         #expect(html.contains("data-line-end=\"4\""))
-        #expect(html.contains("&#10;&#10;  t &amp;amp; "))
+        #expect(html.contains("\n\n  t &amp;amp; "))
         #expect(html.contains("var(--n62-danger);\">\"1 &gt; 0\"</span>"))
         #expect(html.contains("var(--n62-text-muted);\">&lt;!-- c --&gt;</span>"))
     }
