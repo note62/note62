@@ -73,6 +73,7 @@
 "slash.date" = "Dnešní datum";
 "slash.badge" = "Štítek";
 "slash.link" = "Odkaz na poznámku";
+"slash.attachment" = "Příloha…";
 "slash.template" = "Šablona: %@";
 "recurrence.weekday.mon" = "po";
 "recurrence.weekday.tue" = "út";

@@ -78,9 +78,30 @@ extension VaultSession {
             .joined(separator: "\n")
     }
 
+    /// The text for the files picked by the command "Attachment…" (docs/03): they are stored the way pasted and
+    /// dropped ones are, and one link per file, one per line, is returned (see ``AttachmentLink``). `nil` when
+    /// nothing could be stored.
+    public func attachmentLinks(
+        forPicked urls: [URL], inNote note: String, mode: AttachmentInsertMode
+    ) -> String? {
+        let paths = storeAttachments(urls.map { .file($0) }, forNote: note)
+        guard !paths.isEmpty else { return nil }
+        return paths.map { AttachmentLink.text(for: $0, from: note, style: attachmentLinkStyle, mode: mode) }
+            .joined(separator: "\n")
+    }
+
+    /// Whether the command "Attachment…" can insert now: the editor of an unprotected Markdown note is what the
+    /// window shows (no attachment, view, task view or outside file covers it). Protected notes take no attachments
+    /// (as with paste), so the picker is not connected for them.
+    public var canInsertAttachment: Bool {
+        guard let note = openNote, !note.isPlainText, !isLockedPath(note.path) else { return false }
+        return openAttachmentPath == nil && openView == nil && taskView == nil && externalFile == nil
+    }
+
     /// Makes the editor of the open note take pasted and dropped files and images.
     func connectAttachments(of note: OpenNote) {
         let path = note.path
+        note.editor.attachmentPicker = { [weak self] in self?.attachmentPicker?(path) }
         note.editor.attachmentProvider = { [weak self] attachment in
             guard let self else { return nil }
             switch attachment {

@@ -59,6 +59,33 @@ private func separators(_ query: String, lineStart: Bool = true, templates: [Sla
         #expect(groups["date"] == .inserts && groups["badge"] == .inserts && groups["link"] == .inserts)
     }
 
+    @Test func theAttachmentCommandIsFoundByItsKeywordsInBothLanguages() {
+        for query in ["priloha", "příloha", "soubor", "obrazek", "obrázek", "pdf", "attachment", "file", "image"] {
+            #expect(ids(query).contains("attachment"), "\(query)")
+        }
+        // inline: it is offered behind text too
+        #expect(ids("attach", lineStart: false) == ["attachment"])
+    }
+
+    @Test func theAttachmentCommandOpensThePickerAndInsertsNothing() throws {
+        let item = try #require(SlashMenu.items.first { $0.id == "attachment" })
+        #expect(item.followUp == .attachment)
+        #expect(item.symbol == .attachment)
+        #expect(item.group == .inserts)
+        let context = try #require(slash("a /pri‸"))
+        let edit = SlashMenu.edit(accepting: item, in: context)
+        #expect(edit.range == context.range)
+        #expect(edit.replacement.isEmpty)
+        #expect(edit.selection == NSRange(location: 2, length: 0))
+    }
+
+    @MainActor @Test func pickedAttachmentsAreInsertedAtTheCaret() {
+        let edit = EditorSession.insertion(of: "![[a.png]]\n[[b.zip]]", over: NSRange(location: 3, length: 0))
+        #expect(edit.range == NSRange(location: 3, length: 0))
+        #expect(edit.replacement == "![[a.png]]\n[[b.zip]]")
+        #expect(edit.selection == NSRange(location: 3 + 20, length: 0))
+    }
+
     @Test func theMenuIsOrderedByGroup() {
         let groups = SlashMenu.items.map(\.group)
         #expect(groups == groups.sorted())
@@ -153,7 +180,7 @@ private func separators(_ query: String, lineStart: Bool = true, templates: [Sla
     }
 
     @Test func behindTextOnlyInlineCommandsAreOffered() {
-        #expect(Set(ids("", lineStart: false)) == ["date", "badge", "link"])
+        #expect(Set(ids("", lineStart: false)) == ["date", "badge", "link", "attachment"])
         #expect(ids("nadpis", lineStart: false).isEmpty)
     }
 

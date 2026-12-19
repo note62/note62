@@ -93,8 +93,52 @@ public enum AttachmentNaming {
     }
 }
 
+/// How a file chosen by the command "Attachment…" is put into the note (docs/03): shown in the page (`![[…]]`) or
+/// as a link (`[[…]]`). Only images and PDFs can be shown; every other file is a link whatever the choice.
+public enum AttachmentInsertMode: String, Sendable, Equatable {
+    case embed
+    case link
+
+    /// The key of the choice that is the default next time.
+    static let defaultsKey = "attachmentInsertMode"
+
+    /// The choice the user made last time (shown in the page at first).
+    public static func remembered(in defaults: UserDefaults = .standard) -> AttachmentInsertMode {
+        defaults.string(forKey: defaultsKey).flatMap(AttachmentInsertMode.init(rawValue:)) ?? .embed
+    }
+
+    public func remember(in defaults: UserDefaults = .standard) {
+        defaults.set(rawValue, forKey: Self.defaultsKey)
+    }
+
+    /// Whether the choice matters for the files: at least one is an image or a PDF. For other files the command
+    /// does not ask.
+    public static func isOffered(forFileNames names: [String]) -> Bool {
+        names.contains { AttachmentKind(fileName: $0).hasPreview }
+    }
+}
+
 /// The text that links a stored attachment from a note.
 public enum AttachmentLink {
+    /// The link the command "Attachment…" writes: a file that has a preview (image, PDF) is shown in the page or
+    /// linked as `mode` says; any other file is only linked (`[[name]]`, `[name](path)`).
+    public static func text(
+        for path: String, from note: String, style: AttachmentLinkStyle, mode: AttachmentInsertMode
+    ) -> String {
+        let name = VaultPath.name(of: path)
+        let kind = AttachmentKind(fileName: name)
+        if mode == .embed, kind.hasPreview { return text(for: path, from: note, style: style) }
+        switch style {
+        case .wikilink: return "[[\(name)]]"
+        case .markdown:
+            let target = relativePath(from: note, to: path)
+                .split(separator: "/", omittingEmptySubsequences: false)
+                .map { encodedSegment(String($0)) }
+                .joined(separator: "/")
+            return "[\(name)](\(target))"
+        }
+    }
+
     /// - Parameters:
     ///   - path: vault path of the attachment.
     ///   - note: vault path of the note the link is written in.

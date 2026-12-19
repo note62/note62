@@ -29513,6 +29513,134 @@
         }
       }
     },
+    "Insert": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vložit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert"
+          }
+        }
+      }
+    },
+    "Attachment…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Příloha…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attachment…"
+          }
+        }
+      }
+    },
+    "Insert Attachment…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vložit přílohu…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Attachment…"
+          }
+        }
+      }
+    },
+    "Choose the files to attach to the note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyberte soubory, které se přiloží k poznámce"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the files to attach to the note"
+          }
+        }
+      }
+    },
+    "How should the files be inserted?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jak se mají soubory vložit?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How should the files be inserted?"
+          }
+        }
+      }
+    },
+    "Images and PDFs can be shown in the page or linked. Other files are always linked.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obrázky a PDF se mohou zobrazit ve stránce, nebo vložit jako odkaz. Ostatní soubory se vloží vždy jako odkaz."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Images and PDFs can be shown in the page or linked. Other files are always linked."
+          }
+        }
+      }
+    },
+    "Insert into page": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vložit do stránky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert into page"
+          }
+        }
+      }
+    },
+    "As link": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jako odkaz"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As link"
+          }
+        }
+      }
+    },
     "No provider is set up for the quick actions. Set one up in the settings.": {
       "localizations": {
         "cs": {
