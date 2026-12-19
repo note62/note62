@@ -4,6 +4,7 @@ import VaultKit
 
 @testable import IndexKit
 
+#if canImport(NaturalLanguage)
 /// Notes on distinct topics and queries that say the same in other words (docs/17, "Sémantické hledání").
 private let qualityNotes: [(title: String, text: String)] = [
     (
@@ -201,3 +202,4 @@ struct SemanticQualityTests {
         #expect(seconds < 45)  // measured 22 to 26 s (release, index-bench), the tests run as debug
     }
 }
+#endif
