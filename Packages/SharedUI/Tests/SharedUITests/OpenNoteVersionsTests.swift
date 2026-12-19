@@ -18,6 +18,7 @@ private final class SaveTestClock: @unchecked Sendable {
 private struct Fixture {
     let folder: TempFolder
     let history: StoredVersionHistory
+    let storage = InMemoryVersionHistoryStorage()
     let clock = SaveTestClock()
     let note: OpenNote
     let buffer = FakeBuffer()
@@ -27,7 +28,7 @@ private struct Fixture {
         try folder.write(path, "# A\n")
         let clock = clock
         history = StoredVersionHistory(
-            storage: InMemoryVersionHistoryStorage(), deviceName: "Test", clock: { clock.date() })
+            storage: storage, deviceName: "Test", clock: { clock.date() })
         let vault = try Vault.open(at: folder.url)
         note = OpenNote(
             vault: vault, path: path, text: try vault.readNote(at: path), autosaveDelay: .milliseconds(30),
@@ -106,6 +107,13 @@ private struct Fixture {
         try await SaveVersionRecorder(history: fixture.history).forgetVersions(of: ["A.md"])
         try? await Task.sleep(for: .milliseconds(300))
         #expect(await fixture.versions().isEmpty)
+    }
+
+    @Test func lockingAlsoRemovesAnOrphanedReadableBlob() async throws {
+        let fixture = try Fixture()
+        try await fixture.storage.saveBlob(Data("left by a failed write\n".utf8), hash: "orphan")
+        try await SaveVersionRecorder(history: fixture.history).forgetVersions(of: ["A.md"])
+        #expect(try await fixture.storage.blobHashes().isEmpty)
     }
 
     @Test func notesLockedSinceLoseTheirSavedVersions() async throws {

@@ -54,8 +54,7 @@ public struct SaveVersionRecorder: Sendable {
         for path in try await history.paths() where matches(path) {
             doomed.formUnion(try await history.versions(of: path).filter { $0.reason == .saved }.map(\.id))
         }
-        guard !doomed.isEmpty else { return }
-        _ = try await history.forget(versionIDs: doomed)
+        _ = try await history.forget(versionIDs: doomed)  // also when empty: it removes blobs no version refers to
     }
 }
 
