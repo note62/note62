@@ -93,6 +93,10 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_APP_SANDBOX: YES
         ENABLE_HARDENED_RUNTIME: YES
+      configs:
+        # Development builds do not declare document types, so they stay out of Finder's "Open With" (#827).
+        Debug:
+          INFOPLIST_FILE: Config/Note62-macOS-Info-Debug.plist
   # The bridge of the MCP server of the app for agents that start MCP servers as commands (docs/08): bundled in the
   # direct version only, the one that starts agents (ADR 0004).
   Note62-MCPBridge:
