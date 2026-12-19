@@ -182,8 +182,10 @@ extension NoteText {
     /// `new` (normalized, `\n`) with the endings of the lines that `old` has and the dominant ending for new lines.
     private static func mixed(_ new: [UInt8], _ old: SourceLines) -> [UInt8] {
         var newLines = new.split(separator: 0x0A, omittingEmptySubsequences: false).map { Array($0) }
-        // A normalized text ends with a newline (or is empty): the piece after the last one is not a line.
-        if !newLines.isEmpty { newLines.removeLast() }
+        // A normalized text ends with a newline (or is empty): the piece after the last one is not a line. The text of
+        // a data file keeps its end as it is (#832): without a final newline the last piece is a line without ending.
+        let unterminated = new.last.map { $0 != 0x0A } ?? false
+        if !newLines.isEmpty, !unterminated { newLines.removeLast() }
 
         // The first and last lines that are the same keep their endings by position; the middle is matched by a diff.
         var head = 0
@@ -219,6 +221,7 @@ extension NoteText {
         result.reserveCapacity(new.count + new.count / 20)
         for (index, line) in newLines.enumerated() {
             result.append(contentsOf: line)
+            if unterminated, index == newLines.count - 1 { break }
             result.append(contentsOf: endings[index].bytes)
         }
         return result

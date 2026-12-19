@@ -13965,6 +13965,198 @@
         }
       }
     },
+    "Unexpected end of the file": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neočekávaný konec souboru"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unexpected end of the file"
+          }
+        }
+      }
+    },
+    "Unexpected character after the end of the value": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Za koncem hodnoty je nečekaný znak"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unexpected character after the end of the value"
+          }
+        }
+      }
+    },
+    "Unexpected character “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nečekaný znak „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unexpected character “%@”"
+          }
+        }
+      }
+    },
+    "Unknown value, expected “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neznámá hodnota, čekalo se „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown value, expected “%@”"
+          }
+        }
+      }
+    },
+    "Expected a key in quotes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čekal se klíč v uvozovkách"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expected a key in quotes"
+          }
+        }
+      }
+    },
+    "Expected “:” after the key": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Za klíčem se čekalo „:“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expected “:” after the key"
+          }
+        }
+      }
+    },
+    "Expected “,” or “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čekala se „,“ nebo „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expected “,” or “%@”"
+          }
+        }
+      }
+    },
+    "Invalid number": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neplatné číslo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid number"
+          }
+        }
+      }
+    },
+    "A line break or control character inside a string": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V řetězci je zalomení řádku nebo řídicí znak"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A line break or control character inside a string"
+          }
+        }
+      }
+    },
+    "Unterminated string": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Řetězec nemá konec"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unterminated string"
+          }
+        }
+      }
+    },
+    "Invalid escape sequence in a string": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neplatná escape sekvence v řetězci"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid escape sequence in a string"
+          }
+        }
+      }
+    },
+    "The value is nested too deeply": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hodnota je vnořená příliš hluboko"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The value is nested too deeply"
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "cs": {

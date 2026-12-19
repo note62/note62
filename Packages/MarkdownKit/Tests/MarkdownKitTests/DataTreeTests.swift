@@ -5,7 +5,7 @@ import Testing
 /// JSON and YAML trees, errors with a line, formatting of JSON and the HTML of the preview (#832).
 @Suite struct DataTreeTests {
     private let labels = DataTreeLabels(
-        syntaxError: { "Error on line \($0): \($1)" }, more: { "… and \($0) more" }, document: { "Document \($0)" })
+        syntaxError: { "Error on line \($0.line): \($0.message)" }, more: { "… and \($0) more" }, document: { "Document \($0)" })
 
     // MARK: JSON
 
@@ -51,7 +51,7 @@ import Testing
     @Test func yamlKeepsOrderAndTypes() throws {
         let documents = try DataTree.parseYAML("name: Note\nversion: 2\nratio: 1.5\nok: true\nnothing: null\nlist:\n  - a\n  - b\n")
         #expect(
-            documents == [
+            documents.map(\.value) == [
                 .object([
                     .init(key: "name", value: .string("Note")),
                     .init(key: "version", value: .number("2")),
@@ -66,8 +66,9 @@ import Testing
     @Test func yamlWithSeveralDocumentsGivesEachOne() throws {
         let documents = try DataTree.parseYAML("---\na: 1\n---\n- x\n- y\n---\nplain\n")
         #expect(documents.count == 3)
-        #expect(documents[1] == .array([.string("x"), .string("y")]))
-        #expect(documents[2] == .string("plain"))
+        #expect(documents[1].value == .array([.string("x"), .string("y")]))
+        #expect(documents[2].value == .string("plain"))
+        #expect(documents.map(\.line) == [1, 3, 6])  // where the content of each starts
     }
 
     @Test func yamlErrorHasLine() {
@@ -78,7 +79,7 @@ import Testing
     @Test func yamlAliasIsShownByName() throws {
         let documents = try DataTree.parseYAML("base: &b 1\ncopy: *b\n")
         // the composer expands the alias
-        #expect(documents.first == .object([.init(key: "base", value: .number("1")), .init(key: "copy", value: .number("1"))]))
+        #expect(documents.first?.value == .object([.init(key: "base", value: .number("1")), .init(key: "copy", value: .number("1"))]))
     }
 
     @Test func yamlAliasesOfAliasesDoNotGrowWithoutLimit() throws {
@@ -137,6 +138,19 @@ import Testing
         #expect(!html.contains("\n\n"))
     }
 
+    @Test func treeCarriesTheLinesOfTheFile() {
+        let html = DataTreeHTML.tree(of: .number("1"), lines: 0..<4, labels: labels)
+        #expect(html.contains("data-line=\"0\" data-line-end=\"4\""))
+    }
+
+    @Test func everyReasonOfAJSONErrorHasAnEnglishText() {
+        let errors = ["{", "[1] x", "[x]", "tru", "{1:2}", "{\"a\" 1}", "[1 2]", "-", "\"a\u{1}\"", "\"a", "\"\\q\""]
+        for text in errors {
+            let error = #expect(throws: DataSyntaxError.self) { try DataTree.parseJSON(text) }
+            #expect(error?.message.isEmpty == false, "\(text)")
+        }
+    }
+
     @Test func treeCutsLongContainersAndStrings() {
         let items = (0..<250).map { DataValue.number(String($0)) }
         let html = DataTreeHTML.tree(of: .array([.string(String(repeating: "x", count: 1000))] + items), labels: labels)
@@ -157,13 +171,17 @@ import Testing
     }
 
     @Test func severalDocumentsGetHeadings() {
-        let html = DataTreeHTML.documents([.number("1"), .number("2")], labels: labels)
+        let documents = [DataTree.Document(value: .number("1"), line: 0), .init(value: .number("2"), line: 3)]
+        let html = DataTreeHTML.documents(documents, lineCount: 5, labels: labels)
         #expect(html.contains("Document 1"))
         #expect(html.contains("Document 2"))
+        // every document carries the lines of the file that it comes from
+        #expect(html.contains("data-line=\"0\" data-line-end=\"3\""))
+        #expect(html.contains("data-line=\"3\" data-line-end=\"5\""))
     }
 
     @Test func errorStripShowsLineAndMessage() {
-        let html = DataTreeHTML.errorStrip(DataSyntaxError(line: 7, message: "Bad <value>"), labels: labels)
+        let html = DataTreeHTML.errorStrip(DataSyntaxError(line: 7, reason: .parser("Bad <value>")), labels: labels)
         #expect(html.contains("Error on line 7: Bad &lt;value&gt;"))
     }
 }

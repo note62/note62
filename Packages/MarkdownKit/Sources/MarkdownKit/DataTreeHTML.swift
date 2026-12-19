@@ -2,15 +2,15 @@ import Foundation
 
 /// The texts of the tree of a data file that the host localizes.
 public struct DataTreeLabels: Sendable {
-    /// "Error on line N: message".
-    public var syntaxError: @Sendable (_ line: Int, _ message: String) -> String
+    /// "Error on line N: reason".
+    public var syntaxError: @Sendable (_ error: DataSyntaxError) -> String
     /// "… and N more" for the items that are not shown.
     public var more: @Sendable (_ count: Int) -> String
     /// The heading of the n-th document of a YAML file (from 1).
     public var document: @Sendable (_ number: Int) -> String
 
     public init(
-        syntaxError: @escaping @Sendable (Int, String) -> String, more: @escaping @Sendable (Int) -> String,
+        syntaxError: @escaping @Sendable (DataSyntaxError) -> String, more: @escaping @Sendable (Int) -> String,
         document: @escaping @Sendable (Int) -> String
     ) {
         self.syntaxError = syntaxError
@@ -35,33 +35,38 @@ public enum DataTreeHTML {
     /// The container levels that start open.
     static let openLevels = 2
 
-    /// The HTML block of a tree (one block, no blank line in it, so a Markdown parser keeps it whole).
-    public static func tree(of value: DataValue, labels: DataTreeLabels) -> String {
+    /// The HTML block of a tree (one block, no blank line in it, so a Markdown parser keeps it whole). `lines` are the
+    /// lines of the file that the tree shows (from 0, the end is exclusive): the page takes them for Option-click and
+    /// for the scrolling that follows the editor, as for the lines of any other block.
+    public static func tree(of value: DataValue, lines: Range<Int>? = nil, labels: DataTreeLabels) -> String {
         var renderer = Renderer(labels: labels)
-        renderer.lines.append("<div class=\"n62-data-tree\" style=\"\(rootStyle)\">")
+        let source = lines.map { " data-line=\"\($0.lowerBound)\" data-line-end=\"\($0.upperBound)\"" } ?? ""
+        renderer.lines.append("<div class=\"n62-data-tree\"\(source) style=\"\(rootStyle)\">")
         renderer.render(value, key: nil, level: 0)
         renderer.lines.append("</div>")
         return renderer.lines.joined(separator: "\n")
     }
 
-    /// The tree of every document of a YAML file; several documents each get a heading.
-    public static func documents(_ values: [DataValue], labels: DataTreeLabels) -> String {
-        if values.count == 1 { return tree(of: values[0], labels: labels) }
+    /// The tree of every document of a YAML file (`lineCount` lines); several documents each get a heading.
+    public static func documents(_ documents: [DataTree.Document], lineCount: Int, labels: DataTreeLabels) -> String {
+        if documents.count == 1 { return tree(of: documents[0].value, lines: 0..<max(lineCount, 1), labels: labels) }
         var blocks: [String] = []
-        for (number, value) in values.prefix(maxItems).enumerated() {
+        for (number, document) in documents.prefix(maxItems).enumerated() {
+            let start = number == 0 ? 0 : document.line
+            let end = number + 1 < documents.count ? documents[number + 1].line : max(lineCount, start + 1)
             blocks.append(
                 "<div style=\"\(headingStyle)\">\(escape(labels.document(number + 1)))</div>\n\n"
-                    + tree(of: value, labels: labels))
+                    + tree(of: document.value, lines: start..<max(end, start + 1), labels: labels))
         }
-        if values.count > maxItems {
-            blocks.append("<div style=\"\(mutedStyle)\">\(escape(labels.more(values.count - maxItems)))</div>")
+        if documents.count > maxItems {
+            blocks.append("<div style=\"\(mutedStyle)\">\(escape(labels.more(documents.count - maxItems)))</div>")
         }
         return blocks.joined(separator: "\n\n")
     }
 
     /// The strip above the source of a file that cannot be read.
     public static func errorStrip(_ error: DataSyntaxError, labels: DataTreeLabels) -> String {
-        let text = escape(labels.syntaxError(error.line, error.message))
+        let text = escape(labels.syntaxError(error))
         return "<div class=\"n62-data-error\" style=\"\(errorStyle)\">\(text)</div>"
     }
 

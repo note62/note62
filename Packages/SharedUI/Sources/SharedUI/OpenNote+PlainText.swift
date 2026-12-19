@@ -35,13 +35,15 @@ extension OpenNote {
         } catch let error as DataSyntaxError {
             return error
         } catch {
-            return DataSyntaxError(line: 1, message: error.localizedDescription)
+            return DataSyntaxError(line: 1, reason: .parser(error.localizedDescription))
         }
     }
 
     /// The line of the file that a line of the preview comes from: the table of a CSV file has one line per record,
-    /// not per line of the file; the preview of a note and of a diagram file is read line by line.
+    /// not per line of the file; the strip of an error in front of the source of a data file shifts its lines (the tree of a
+    /// data file carries the lines of the file itself); the preview of a note and of a diagram file is read line by line.
     func sourceLine(ofPreviewLine line: Int) -> Int {
-        isCSV ? CSVFile.sourceLine(ofPreviewLine: line, in: text) : line
+        if let dataFile { return max(line - DataPreview.lineOffset(for: text, language: dataFile), 0) }
+        return isCSV ? CSVFile.sourceLine(ofPreviewLine: line, in: text) : line
     }
 }

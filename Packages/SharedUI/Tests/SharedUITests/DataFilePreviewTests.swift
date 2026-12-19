@@ -22,6 +22,9 @@ import VaultKit
         #expect(note.previewSource.contains("<details open"))
         #expect(note.previewSource.contains("name"))
         #expect(!note.previewSource.contains("```"))
+        // the page needs the lines of the file for Option-click and the scrolling that follows the editor
+        #expect(note.previewSource.contains("data-line=\"0\" data-line-end=\"1\""))
+        #expect(note.sourceLine(ofPreviewLine: 0) == 0)
     }
 
     @Test func aBrokenJSONFileGetsAStripWithTheLineAndItsSource() throws {
@@ -30,12 +33,16 @@ import VaultKit
         #expect(preview.contains("n62-data-error"))
         #expect(preview.contains("Error on line 4"))
         #expect(preview.contains("```json\n"))
+        // two lines of the strip are in front of the source: the line of the preview is moved back to the file
+        #expect(note.sourceLine(ofPreviewLine: 3) == 1)
+        #expect(note.sourceLine(ofPreviewLine: 0) == 0)
         #expect(DataPreview.jsonError(in: note.text)?.line == 4)
     }
 
     @Test func aYAMLFileWithSeveralDocumentsShowsEachOne() throws {
         let note = try open("a.yml", "---\na: 1\n---\nb: 2\n", in: try TempFolder())
         #expect(note.previewSource.components(separatedBy: "<div class=\"n62-data-tree\"").count - 1 == 2)
+        #expect(note.previewSource.contains("data-line=\"3\" data-line-end=\"4\""))
     }
 
     @Test func aBrokenYAMLFileGetsAStrip() throws {

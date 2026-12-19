@@ -19,7 +19,7 @@ enum JSONFormatAction {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = String(localized: "The JSON could not be formatted")
-        alert.informativeText = String(localized: "Error on line \(error.line): \(error.message)")
+        alert.informativeText = error.localizedSummary
         alert.addButton(withTitle: String(localized: "OK"))
         alert.runModal()
     }

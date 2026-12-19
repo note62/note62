@@ -22,14 +22,52 @@ public indirect enum DataValue: Equatable, Sendable {
     }
 }
 
-/// Why a data file cannot be read: the line (from 1) where the parser stopped and what it says.
+/// Why a data file cannot be read: the line (from 1) where the parser stopped and the reason. The host turns the
+/// reason into a localized text; ``message`` is the English one (for logs and tests).
 public struct DataSyntaxError: Error, Equatable, Sendable {
-    public let line: Int
-    public let message: String
+    public enum Reason: Equatable, Sendable {
+        case unexpectedEnd
+        case trailingCharacters
+        case unexpectedCharacter(String)
+        case unknownValue(String)
+        case expectedKey
+        case expectedColon
+        /// A separator or the end of the container was expected: `}` or `]`.
+        case expectedCommaOr(String)
+        case invalidNumber
+        case controlCharacterInString
+        case unterminatedString
+        case invalidEscape
+        case tooDeep
+        /// What the parser of the YAML library says (English).
+        case parser(String)
+    }
 
-    public init(line: Int, message: String) {
+    public let line: Int
+    public let reason: Reason
+
+    public init(line: Int, reason: Reason) {
         self.line = line
-        self.message = message
+        self.reason = reason
+    }
+
+    /// The reason in English.
+    public var message: String {
+        switch reason {
+        case .unexpectedEnd: "Unexpected end of the file"
+        case .trailingCharacters: "Unexpected character after the end of the value"
+        case .unexpectedCharacter(let character): "Unexpected character “\(character)”"
+        case .unknownValue(let word): "Unknown value, expected “\(word)”"
+        case .expectedKey: "Expected a key in quotes"
+        case .expectedColon: "Expected “:” after the key"
+        case .expectedCommaOr(let closing): "Expected “,” or “\(closing)”"
+        case .invalidNumber: "Invalid number"
+        case .controlCharacterInString: "A line break or control character inside a string"
+        case .unterminatedString: "Unterminated string"
+        case .invalidEscape: "Invalid escape sequence in a string"
+        case .tooDeep: "The value is nested too deeply"
+        case .parser(let text): text
+        }
     }
 }
 
@@ -47,13 +85,27 @@ public enum DataTree {
         return try reader.document()
     }
 
+    /// A document of a YAML file: its value and the line (from 0) where it starts.
+    public struct Document: Equatable, Sendable {
+        public var value: DataValue
+        public var line: Int
+
+        public init(value: DataValue, line: Int) {
+            self.value = value
+            self.line = line
+        }
+    }
+
     /// The documents of a YAML text (`---` starts the next one); empty for a text without any.
-    public static func parseYAML(_ text: String) throws -> [DataValue] {
+    public static func parseYAML(_ text: String) throws -> [Document] {
         do {
             var nodes = try compose_all(yaml: text)
-            var documents: [DataValue] = []
+            var documents: [Document] = []
             var budget = maxNodes
-            while let node = nodes.next() { documents.append(convert(node, depth: 0, budget: &budget)) }
+            while let node = nodes.next() {
+                let line = max((node.mark?.line ?? 1) - 1, 0)
+                documents.append(Document(value: convert(node, depth: 0, budget: &budget), line: line))
+            }
             if let error = nodes.error { throw error }
             return documents
         } catch let error as YamlError {
@@ -66,11 +118,11 @@ public enum DataTree {
         case .scanner(let context, let problem, let mark, _), .parser(let context, let problem, let mark, _),
             .composer(let context, let problem, let mark, _):
             let detail = context.map { "\($0.description) – \(problem)" } ?? problem
-            return DataSyntaxError(line: max(mark.line, 1), message: detail)
+            return DataSyntaxError(line: max(mark.line, 1), reason: .parser(detail))
         case .reader(let problem, _, _, _):
-            return DataSyntaxError(line: 1, message: problem)
+            return DataSyntaxError(line: 1, reason: .parser(problem))
         default:
-            return DataSyntaxError(line: 1, message: error.description)
+            return DataSyntaxError(line: 1, reason: .parser(error.description))
         }
     }
 
@@ -117,14 +169,14 @@ struct JSONReader {
 
     mutating func document() throws -> DataValue {
         skipSpace()
-        guard index < bytes.count else { throw fail("Unexpected end of the file") }
+        guard index < bytes.count else { throw fail(.unexpectedEnd) }
         let value = try read(depth: 0)
         skipSpace()
-        if index < bytes.count { throw fail("Unexpected character after the end of the value") }
+        if index < bytes.count { throw fail(.trailingCharacters) }
         return value
     }
 
-    private func fail(_ message: String) -> DataSyntaxError { DataSyntaxError(line: line, message: message) }
+    private func fail(_ reason: DataSyntaxError.Reason) -> DataSyntaxError { DataSyntaxError(line: line, reason: reason) }
 
     private mutating func skipSpace() {
         while index < bytes.count {
@@ -139,8 +191,8 @@ struct JSONReader {
     }
 
     private mutating func read(depth: Int) throws -> DataValue {
-        guard depth <= DataTree.maxDepth else { throw fail("The value is nested too deeply") }
-        guard index < bytes.count else { throw fail("Unexpected end of the file") }
+        guard depth <= DataTree.maxDepth else { throw fail(.tooDeep) }
+        guard index < bytes.count else { throw fail(.unexpectedEnd) }
         switch bytes[index] {
         case UInt8(ascii: "{"): return try object(depth: depth)
         case UInt8(ascii: "["): return try array(depth: depth)
@@ -149,7 +201,7 @@ struct JSONReader {
         case UInt8(ascii: "f"): return try literal("false", .bool(false))
         case UInt8(ascii: "n"): return try literal("null", .null)
         case UInt8(ascii: "-"), UInt8(ascii: "0")...UInt8(ascii: "9"): return try number()
-        default: throw fail("Unexpected character “\(describe(bytes[index]))”")
+        default: throw fail(.unexpectedCharacter(describe(bytes[index])))
         }
     }
 
@@ -160,7 +212,7 @@ struct JSONReader {
     private mutating func literal(_ word: String, _ value: DataValue) throws -> DataValue {
         let expected = Array(word.utf8)
         guard bytes.count - index >= expected.count, Array(bytes[index..<index + expected.count]) == expected else {
-            throw fail("Unknown value, expected “\(word)”")
+            throw fail(.unknownValue(word))
         }
         index += expected.count
         return value
@@ -176,22 +228,22 @@ struct JSONReader {
         }
         while true {
             skipSpace()
-            guard index < bytes.count, bytes[index] == UInt8(ascii: "\"") else { throw fail("Expected a key in quotes") }
+            guard index < bytes.count, bytes[index] == UInt8(ascii: "\"") else { throw fail(.expectedKey) }
             let key = try string()
             skipSpace()
-            guard index < bytes.count, bytes[index] == UInt8(ascii: ":") else { throw fail("Expected “:” after the key") }
+            guard index < bytes.count, bytes[index] == UInt8(ascii: ":") else { throw fail(.expectedColon) }
             index += 1
             skipSpace()
             members.append(DataValue.Member(key: key, value: try read(depth: depth + 1)))
             skipSpace()
-            guard index < bytes.count else { throw fail("Unexpected end of the file inside an object") }
+            guard index < bytes.count else { throw fail(.unexpectedEnd) }
             if bytes[index] == UInt8(ascii: ",") {
                 index += 1
             } else if bytes[index] == UInt8(ascii: "}") {
                 index += 1
                 return .object(members)
             } else {
-                throw fail("Expected “,” or “}”")
+                throw fail(.expectedCommaOr("}"))
             }
         }
     }
@@ -208,14 +260,14 @@ struct JSONReader {
             skipSpace()
             items.append(try read(depth: depth + 1))
             skipSpace()
-            guard index < bytes.count else { throw fail("Unexpected end of the file inside an array") }
+            guard index < bytes.count else { throw fail(.unexpectedEnd) }
             if bytes[index] == UInt8(ascii: ",") {
                 index += 1
             } else if bytes[index] == UInt8(ascii: "]") {
                 index += 1
                 return .array(items)
             } else {
-                throw fail("Expected “,” or “]”")
+                throw fail(.expectedCommaOr("]"))
             }
         }
     }
@@ -223,7 +275,7 @@ struct JSONReader {
     private mutating func number() throws -> DataValue {
         let start = index
         if bytes[index] == UInt8(ascii: "-") { index += 1 }
-        guard index < bytes.count, isDigit(bytes[index]) else { throw fail("Invalid number") }
+        guard index < bytes.count, isDigit(bytes[index]) else { throw fail(.invalidNumber) }
         if bytes[index] == UInt8(ascii: "0") {
             index += 1
         } else {
@@ -231,13 +283,13 @@ struct JSONReader {
         }
         if index < bytes.count, bytes[index] == UInt8(ascii: ".") {
             index += 1
-            guard index < bytes.count, isDigit(bytes[index]) else { throw fail("Invalid number") }
+            guard index < bytes.count, isDigit(bytes[index]) else { throw fail(.invalidNumber) }
             while index < bytes.count, isDigit(bytes[index]) { index += 1 }
         }
         if index < bytes.count, bytes[index] == UInt8(ascii: "e") || bytes[index] == UInt8(ascii: "E") {
             index += 1
             if index < bytes.count, bytes[index] == UInt8(ascii: "+") || bytes[index] == UInt8(ascii: "-") { index += 1 }
-            guard index < bytes.count, isDigit(bytes[index]) else { throw fail("Invalid number") }
+            guard index < bytes.count, isDigit(bytes[index]) else { throw fail(.invalidNumber) }
             while index < bytes.count, isDigit(bytes[index]) { index += 1 }
         }
         return .number(String(bytes: bytes[start..<index], encoding: .utf8) ?? "")
@@ -255,17 +307,17 @@ struct JSONReader {
                 index += 1
                 return String(bytes: output, encoding: .utf8) ?? ""
             case 0x00..<0x20:
-                throw fail("A line break or control character inside a string")
+                throw fail(.controlCharacterInString)
             case UInt8(ascii: "\\"):
                 index += 1
-                guard index < bytes.count else { throw fail("Unterminated string") }
+                guard index < bytes.count else { throw fail(.unterminatedString) }
                 try escape(into: &output)
             default:
                 output.append(byte)
                 index += 1
             }
         }
-        throw fail("Unterminated string")
+        throw fail(.unterminatedString)
     }
 
     private mutating func escape(into output: inout [UInt8]) throws {
@@ -282,27 +334,27 @@ struct JSONReader {
             var unit = try hex4()
             if (0xD800..<0xDC00).contains(unit) {
                 guard index + 1 < bytes.count, bytes[index] == UInt8(ascii: "\\"), bytes[index + 1] == UInt8(ascii: "u")
-                else { throw fail("A lone surrogate in a string") }
+                else { throw fail(.invalidEscape) }
                 index += 2
                 let low = try hex4()
-                guard (0xDC00..<0xE000).contains(low) else { throw fail("A lone surrogate in a string") }
+                guard (0xDC00..<0xE000).contains(low) else { throw fail(.invalidEscape) }
                 unit = 0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00)
             } else if (0xDC00..<0xE000).contains(unit) {
-                throw fail("A lone surrogate in a string")
+                throw fail(.invalidEscape)
             }
-            guard let scalar = UnicodeScalar(unit) else { throw fail("Invalid character code") }
+            guard let scalar = UnicodeScalar(unit) else { throw fail(.invalidEscape) }
             output.append(contentsOf: Array(String(Character(scalar)).utf8))
         default:
-            throw fail("Unknown escape sequence in a string")
+            throw fail(.invalidEscape)
         }
     }
 
     private mutating func hex4() throws -> UInt32 {
-        guard index + 4 <= bytes.count else { throw fail("Invalid \\u escape") }
+        guard index + 4 <= bytes.count else { throw fail(.invalidEscape) }
         var value: UInt32 = 0
         for _ in 0..<4 {
             guard let digit = Character(UnicodeScalar(bytes[index])).hexDigitValue else {
-                throw fail("Invalid \\u escape")
+                throw fail(.invalidEscape)
             }
             value = value * 16 + UInt32(digit)
             index += 1

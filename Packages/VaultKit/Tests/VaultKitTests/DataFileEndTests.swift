@@ -44,6 +44,15 @@ import Testing
         #expect(try bytes(vault, "c.yml") == Array("a: 1\r\n\r\n\r\n".utf8))
     }
 
+    @Test func mixedLineEndingsAreRestoredAlsoForALastLineWithoutABreak() throws {
+        let vault = try makeVault()
+        try vault.createFile(Data("a: 1\r\nb: 2\nc: 3".utf8), at: "m.yaml")
+        try vault.writeNote("a: 1\nb: 2\nc: 4", to: "m.yaml")
+        #expect(try bytes(vault, "m.yaml") == Array("a: 1\r\nb: 2\nc: 4".utf8))
+        try vault.writeNote("a: 1\nb: 2\nc: 4\nd: 5", to: "m.yaml")
+        #expect(try bytes(vault, "m.yaml") == Array("a: 1\r\nb: 2\nc: 4\r\nd: 5".utf8))
+    }
+
     @Test func aNoteStillEndsWithOneLineBreak() throws {
         let vault = try makeVault()
         try vault.writeNote("# A\n\n\n", to: "n.md")
