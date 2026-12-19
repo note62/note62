@@ -104,6 +104,11 @@ public final class VaultSession {
     public internal(set) var externalFile: ExternalFileCard? { didSet { externalFileRequest &+= 1 } }
     /// Counts the assignments of ``externalFile`` (each navigation makes one): a file still being read is dropped.
     var externalFileRequest = 0
+    /// How many files from outside are being read (``showExternalFile(_:)``): a copy that ends meanwhile does not
+    /// navigate away from the file that is about to be shown (issue #858).
+    var externalFileReads = 0
+    /// Awaited before a file from outside is read; tests hold the read to end a copy meanwhile.
+    var externalFileReadGate: (@MainActor () async -> Void)?
     /// The view (table, kanban, calendar; docs/18) shown in the middle column instead of the note.
     public internal(set) var openView: ViewPanelModel?
     /// The saved views of the vault (`.note62/views`), by name.

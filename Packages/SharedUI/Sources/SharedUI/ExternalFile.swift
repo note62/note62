@@ -153,10 +153,13 @@ extension VaultSession {
     /// Reads the file and shows it in a card (replaces the one shown). Returns the failure when it cannot be shown.
     @discardableResult
     public func showExternalFile(_ url: URL) async -> ExternalFileFailure? {
+        externalFileReads += 1
+        defer { externalFileReads -= 1 }
         let name = url.lastPathComponent
         let scope = SecurityScope(url: url)
         let request = externalFileRequest
         let limit = Self.externalFileLimit
+        await externalFileReadGate?()
         let result = await OffMain.job { () -> Result<(text: String, data: Data), ExternalFileFailure> in
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
             guard let size else { return .failure(.unreadable(name: name)) }
