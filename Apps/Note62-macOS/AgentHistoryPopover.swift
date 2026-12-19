@@ -10,18 +10,10 @@ struct AgentHistoryButton: View {
     @State private var open = Self.opensAtStart
 
     var body: some View {
-        Button {
+        AppIconButton(.historyRestore, label: "Conversation History") {
             Task { await model.refreshHistory() }
             open.toggle()
-        } label: {
-            AppIconView(.historyRestore, size: 15.5)
-                .frame(width: 28, height: 28)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(chrome.muted)
-        .help("Conversation History")
-        .accessibilityLabel(Text("Conversation History"))
         .popover(isPresented: $open, arrowEdge: .bottom) {
             AgentHistoryPopover(model: model) { open = false }.solidPopover()
         }
@@ -128,15 +120,9 @@ private struct AgentHistoryPopover: View {
             .buttonStyle(.plain)
             .opacity(isDimmed(item) ? 0.55 : 1)
             .accessibilityLabel(Text("\(title(item)), \(caption(item))"))
-            Button {
+            AppIconButton(.trash, label: "Delete the conversation “\(title(item))”") {
                 model.deleteConversation(item.id)
-            } label: {
-                AppIconView(.trash, size: 12).foregroundStyle(chrome.faint)
-                    .frame(width: 26, height: 26).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .help("Delete Conversation")
-            .accessibilityLabel(Text("Delete the conversation “\(title(item))”"))
             .padding(.trailing, 8)
         }
     }

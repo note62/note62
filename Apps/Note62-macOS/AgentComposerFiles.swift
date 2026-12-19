@@ -40,10 +40,7 @@ struct FileAttachmentChip: View {
             AppIconView(.file, size: 11).accessibilityHidden(true)
             Text(file.name).chromeFont(10.5, .semibold).lineLimit(1).truncationMode(.middle)
             Text(sizeText(file.data.count)).chromeFont(10).foregroundStyle(chrome.muted)
-            Button(action: remove) { AppIconView(.close, size: 9) }
-                .buttonStyle(.plain)
-                .help(Text("Remove the file"))
-                .accessibilityLabel(Text("Remove the file"))
+            AppIconButton(.close, label: "Remove the file", size: .small, action: remove)
         }
         .foregroundStyle(chrome.accentText)
         .padding(.horizontal, 8)

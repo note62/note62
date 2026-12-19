@@ -25,17 +25,12 @@ struct AgentWizardOfferStrip: View {
                                 vault: session.vault, session: session, appearance: appearance)
                         }
                     }
-                    .buttonStyle(.plain).chromeFont(11, .medium).foregroundStyle(chrome.accent)
+                    .buttonStyle(AppButtonStyle(.text, palette: chrome))
                     Spacer(minLength: 0)
-                    Button {
+                    AppIconButton(.close, label: "Do not offer again for this vault") {
                         AgentWizardOffer().dismiss(vaultID: session.vault.manifest.vaultID)
                         closed = true
-                    } label: {
-                        AppIconView(.close, size: 11).foregroundStyle(chrome.muted)
                     }
-                    .buttonStyle(.plain)
-                    .help("Do not offer again for this vault")
-                    .accessibilityLabel(Text("Do not offer again for this vault"))
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 6)

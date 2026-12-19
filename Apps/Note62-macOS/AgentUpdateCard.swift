@@ -24,30 +24,18 @@ struct AgentUpdateCard: View {
                                 .chromeFont(11).foregroundStyle(chrome.muted).textSelection(.enabled)
                         }
                         Spacer(minLength: 0)
-                        Button {
-                            model.dismissAgentUpdate()
-                        } label: {
-                            AppIconView(.close, size: 12).foregroundStyle(chrome.muted)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Dismiss")
-                        .accessibilityLabel(Text("Dismiss"))
+                        AppIconButton(.close, label: "Dismiss") { model.dismissAgentUpdate() }
                     }
                     HStack(spacing: 6) {
                         Text(verbatim: notice.installCommand)
                             .font(.system(size: 11, design: .monospaced)).foregroundStyle(chrome.text)
                             .textSelection(.enabled).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 0)
-                        Button {
+                        AppIconButton(copied ? .check : .copy, label: "Copy command") {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(notice.installCommand, forType: .string)
                             copied = true
-                        } label: {
-                            AppIconView(copied ? .check : .copy, size: 12).foregroundStyle(chrome.muted)
                         }
-                        .buttonStyle(.plain)
-                        .help("Copy command")
-                        .accessibilityLabel(Text("Copy command"))
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
