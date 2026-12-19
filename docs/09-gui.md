@@ -416,6 +416,31 @@ Logika je v `SharedUI` (`VaultSession+Links`, `VaultSession+Refactor`, `Refactor
 ![Našeptávání odkazů a podtržení nevyřešeného odkazu](screenshots/f2-5-nasepavani-odkazu.jpg)
 ![Náhled přejmenování s úpravou odkazů](screenshots/f2-5-prejmenovani-nahled.jpg)
 
+## Ovládací prvky (Mac, #849)
+
+Pravidla pro všechny ovládací prvky na Macu; platí pro nový i upravovaný kód. Aplikace nepoužívá systémové styly (`.bordered`, `.borderedProminent`), ale jeden vlastní, tematický styl `AppButtonStyle` (balíček `ThemeKit`, barvy z motivu, plné pozadí, výška 24 pt, poloměr 6 pt), a k němu `AppSegmentedControl` a `AppPopup` (`AppControls.swift`). Pravidla popisují to, co v aplikaci převládá (přes 100 míst s `AppButtonStyle`, jen ojedinělá systémová tlačítka) a co s tématy funguje v obou režimech; systémový vzhled je u stejné akce vždy odchylka. Vzor: tlačítko „Use Theme Accent“ u barvy zvýraznění v Nastavení.
+
+| Účel | Prvek a styl |
+| --- | --- |
+| Akce s textem (Nastavení, dialogy, pruhy, karty, popovery) | `Button` + `.buttonStyle(AppButtonStyle(.secondary, palette: chrome))`, např. `Button("Use Theme Accent") { … }.buttonStyle(AppButtonStyle(.secondary, palette: chrome))` |
+| Hlavní akce dialogu nebo karty (jedna) | `AppButtonStyle(.primary, …)` a `.keyboardShortcut(.defaultAction)`; zrušení `.keyboardShortcut(.cancelAction)`, styl `.secondary` nebo `.text` |
+| Vedlejší akce bez rámečku (např. „Zavřít“, „Další řádky“) | `AppButtonStyle(.text, …)` |
+| Zapnutý filtr nebo volba | `AppButtonStyle(.selected, …)` |
+| Ikonové tlačítko v liště, panelu, řádku | `Button` + `AppIconView` (jen `AppIcon`), `.buttonStyle(.plain)`, pevný čtvercový rámeček a `.contentShape(Rectangle())`, vždy `.help("…")` i `.accessibilityLabel("…")` |
+| Odkaz | `Link` (nebo `.link`) jen tam, kde vede ven (web, dokumentace) nebo je odkazem na poznámku uprostřed textu |
+| Volba z 2 až 4 krátkých možností | `AppSegmentedControl` |
+| Volba z více možností | `AppPopup` (tlačítko s menu); systémový `Picker` (`.menu`, `.segmented`, `.inline`) se nepoužívá |
+| Zapnout / vypnout | `Toggle` jako přepínač (switch) v Nastavení: ve `SettingsForm` (`Form` `.grouped`) je to výchozí, mimo formulář `.toggleStyle(.switch)`; zaškrtávátko (`.toggleStyle(.checkbox)`) jen v dialozích, seznamech a tabulkách |
+| Menu a kontextová menu | viz níže |
+
+- **Co je zakázáno místo tlačítka:** `onTapGesture` na textu, ikoně nebo řádku (použij `Button` + `.buttonStyle(.plain)`, aby šlo ovládat klávesnicí a VoiceOverem), `Text` v barvě zvýraznění jako klikací odkaz, `.plain`, `.borderless` nebo `.link` s ručně nakresleným pozadím a rámečkem, vlastní `ButtonStyle` napodobující tlačítko. Chybí-li druh stylu, přidá se do `AppButtonStyle`, ne vedle něj.
+- **`.plain` je v pořádku** u ikonového tlačítka podle řádku výše, u řádků seznamů a stromů (celý řádek je `Button` s `.plain`) a u prvků, které si styl kreslí samy z tématu (`AppSegmentedControl`, záložky); nesmí být u textové akce.
+- **Ikony:** ikona tlačítka má 14 až 15,5 pt v rámečku 28 × 28 pt (vzor `AgentHeaderIcon`; jiné lišty mají dnes 26 × 26 pt, sjednocení je součástí oprav v #849); ve stejné liště jsou všechna ikonová tlačítka stejně velká. Malé „odebrat“ (×) u chipu je 16 × 16 pt se `.contentShape`. Stav (zapnuto) se ukazuje barvou ikony nebo podkladem z motivu, ne jiným tvarem.
+- **Přístupnost:** každé ikonové tlačítko má `.help` (nápověda při najetí) a `accessibilityLabel` ve stejném znění, lokalizované; textové tlačítko má popisek samo.
+- **Nabídky (`Menu`, kontextová menu):** pořadí od nejčastější a nejméně rizikové akce; logické skupiny odděluje `Divider`; destruktivní akce (Přesunout do koše, Smazat) jsou poslední v samostatné skupině a mají `role: .destructive`; položka, která otevře dialog nebo potřebuje další vstup, končí „…“; položky, které volí jednu z možností (řazení, zobrazení), jsou `Toggle` se zaškrtnutím v jednom sloupci; zkratka u položky je ta z nabídky aplikace. Nabídky v Nastavení a formulářích jsou `AppPopup`.
+- **Chipy a štítky** (štítky v rychlém úkolu, filtr pohledu) jsou `AppButtonStyle` (`.secondary` / `.selected`); samostatný ručně kreslený chip se nezavádí.
+- **Ověření:** vzhled ověřuje vlastník v testovacím buildu, agenti aplikaci nespouštějí. Audit odchylek od těchto pravidel a jeho oprava po oblastech je v #849.
+
 ## Přístupnost
 
 - VoiceOver popisky u chipů a čtverečků úkolů (v náhledu) („Úkol otevřený, termín zítra 9:30, priorita vysoká“).
