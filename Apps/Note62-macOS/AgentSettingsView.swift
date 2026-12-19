@@ -1,5 +1,4 @@
 import AgentKit
-import IntelligenceKit
 import SharedUI
 import SwiftUI
 import ThemeKit
@@ -56,7 +55,7 @@ struct AgentSettingsView: View {
 // MARK: - Agent of the panel
 
 /// The agents of the panel as rows: the programs that speak ACP (found or not found on this Mac), the direct API
-/// of the providers and the model of the device. A radio chooses the one a new conversation starts with, a switch
+/// of the providers. A radio chooses the one a new conversation starts with, a switch
 /// the ones the panel offers.
 private struct AgentListSection: View {
     let vaultID: UUID?
@@ -66,8 +65,6 @@ private struct AgentListSection: View {
     @Environment(AgentSettingsModel.self) private var settings
     @Environment(\.chrome) private var chrome
     @State private var customCommand = ""
-    /// The state of the model of the system, read when the pane opens (the download may finish meanwhile).
-    @State private var onDeviceAvailability: OnDeviceAvailability = .available
 
     private var current: AgentSettings { settings.settings(for: vaultID) }
     /// Changes with the vault, so the editors below start over with the settings of the new vault.
@@ -95,7 +92,6 @@ private struct AgentListSection: View {
         } footer: {
             Text(footer)
         }
-        .task { onDeviceAvailability = SystemOnDeviceModel.make().availability }
         Section {
             ForEach(ProviderChoice.allCases, id: \.self) { choice in apiRow(choice) }
         } header: {
@@ -153,10 +149,6 @@ private struct AgentListSection: View {
                 Text(verbatim: agent.name)
                 detectionLine(for: agent.executable)
                 if let note { Text(note).chromeFont(11.5).foregroundStyle(chrome.muted) }
-                if agent.id == "codex" {
-                    Text("Codex may run commands without asking. Use it only in a vault you trust.")
-                        .chromeFont(11.5).foregroundStyle(chrome.danger)
-                }
             }
         }
     }
@@ -202,7 +194,7 @@ private struct AgentListSection: View {
     }
 
     private func apiRow(_ choice: ProviderChoice) -> some View {
-        let key = choice == .appleOnDevice ? AgentChoiceKey.device : AgentChoiceKey.api(choice)
+        let key = AgentChoiceKey.api(choice)
         return Group {
             LabeledContent {
                 HStack(spacing: 12) {
@@ -218,30 +210,23 @@ private struct AgentListSection: View {
                     apiStatus(choice)
                 }
             }
-            if let kind = choice.kind, current.defaultAgentID == nil, current.provider == choice {
-                ProviderDetails(kind: kind, vaultID: vaultID).id(scopeID)
+            if current.defaultAgentID == nil, current.provider == choice {
+                ProviderDetails(kind: choice.kind, vaultID: vaultID).id(scopeID)
             }
         }
     }
 
     @ViewBuilder private func apiStatus(_ choice: ProviderChoice) -> some View {
-        if let kind = choice.kind {
-            switch settings.keyState(for: kind) {
-            case .stored:
-                Label("Key in the Keychain", icon: .checkCircle).foregroundStyle(chrome.accentText)
-                    .chromeFont(11.5)
-            case .unavailable:
-                Text("The Keychain is not available").chromeFont(11.5).foregroundStyle(chrome.danger)
-            default:
-                Text(kind.requiresAPIKey ? "No key" : "Runs on this Mac").chromeFont(11.5)
-                    .foregroundStyle(chrome.muted)
-            }
-        } else {
-            if let status = QuickActionText.onDeviceStatus(onDeviceAvailability) {
-                Text(verbatim: status).chromeFont(11.5).foregroundStyle(chrome.muted)
-            } else {
-                Text("Runs on this device, no key").chromeFont(11.5).foregroundStyle(chrome.muted)
-            }
+        let kind = choice.kind
+        switch settings.keyState(for: kind) {
+        case .stored:
+            Label("Key in the Keychain", icon: .checkCircle).foregroundStyle(chrome.accentText)
+                .chromeFont(11.5)
+        case .unavailable:
+            Text("The Keychain is not available").chromeFont(11.5).foregroundStyle(chrome.danger)
+        default:
+            Text(kind.requiresAPIKey ? "No key" : "Runs on this Mac").chromeFont(11.5)
+                .foregroundStyle(chrome.muted)
         }
     }
 

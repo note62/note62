@@ -5,49 +5,25 @@ import VaultKit
 
 @testable import IntelligenceKit
 
-/// A model that answers with a script and records what it was asked.
-final class FakeOnDeviceModel: OnDeviceModel, @unchecked Sendable {
+/// A provider that answers with a script and records what it was asked.
+final class ScriptedProvider: AgentProvider, @unchecked Sendable {
     private let lock = NSLock()
     private var recorded: [(instructions: String, prompt: String)] = []
-    var availability: OnDeviceAvailability
-    var maxInputCharacters: Int
-    var supportsLocale: Bool
     var answer: String
     var failure: (any Error)?
     /// The stream never yields or finishes (until the consumer stops listening).
     var hangs = false
-    /// What guided generation returns; `nil` is a model without it.
-    var tasks: [GeneratedTask]?
-    var guidedFailure: (any Error)?
-    private var guidedCount = 0
 
-    init(
-        availability: OnDeviceAvailability = .available, answer: String = "", maxInputCharacters: Int = 4000,
-        supportsLocale: Bool = true
-    ) {
-        self.availability = availability
+    init(answer: String = "") {
         self.answer = answer
-        self.maxInputCharacters = maxInputCharacters
-        self.supportsLocale = supportsLocale
     }
+
+    var id: String { "scripted" }
 
     var requests: [(instructions: String, prompt: String)] { lock.withLock { recorded } }
 
-    func supports(locale: Locale) -> Bool { supportsLocale }
-
-    var guidedCalls: Int { lock.withLock { guidedCount } }
-
-    func generateTasks(instructions: String, prompt: String) async throws -> [GeneratedTask]? {
-        lock.withLock {
-            guidedCount += 1
-            recorded.append((instructions, prompt))
-        }
-        if let guidedFailure { throw guidedFailure }
-        return tasks
-    }
-
-    func respond(instructions: String, prompt: String) -> AsyncThrowingStream<String, any Error> {
-        lock.withLock { recorded.append((instructions, prompt)) }
+    func respond(to request: ProviderRequest) -> AsyncThrowingStream<ProviderEvent, any Error> {
+        lock.withLock { recorded.append((request.system, request.messages.last?.text ?? "")) }
         let answer = answer
         let failure = failure
         let hangs = hangs
@@ -57,12 +33,10 @@ final class FakeOnDeviceModel: OnDeviceModel, @unchecked Sendable {
                 continuation.finish(throwing: failure)
                 return
             }
-            // Snapshots that grow, like the framework's.
-            var shown = ""
-            for word in answer.split(separator: " ", omittingEmptySubsequences: false) {
-                shown += shown.isEmpty ? String(word) : " " + word
-                continuation.yield(shown)
-            }
+            let message = AgentMessage(role: .assistant, text: answer)
+            continuation.yield(.textDelta(answer))
+            continuation.yield(
+                .completed(ProviderResponse(message: message, stopReason: .endTurn, usage: TokenUsage())))
             continuation.finish()
         }
     }
@@ -123,10 +97,8 @@ final class QuickEnv: @unchecked Sendable {
 
 @Suite("Quick actions")
 struct QuickActionTests {
-    private let english = Locale(identifier: "en")
-
-    private func runner(_ model: FakeOnDeviceModel, fallback: FixedProvider? = nil) -> QuickActionRunner {
-        QuickActionRunner(onDevice: model, fallback: { fallback }, locale: english)
+    private func runner(_ provider: (any AgentProvider)?) -> QuickActionRunner {
+        QuickActionRunner(provider: { provider })
     }
 
     private func request(
@@ -137,13 +109,11 @@ struct QuickActionTests {
 
     @Test func fixSpellingOfSelectionReplacesOnlyTheSelectionAsProposal() async throws {
         let env = try QuickEnv(files: ["Note.md": "# T\n\nThis is a tset of it.\n\nEnd.\n"])
-        let model = FakeOnDeviceModel(answer: "This is a test of it.")
+        let model = ScriptedProvider(answer: "This is a test of it.")
 
         let outcome = try await runner(model).run(
             request(.fixSpelling, .selection("This is a tset of it.")), proposals: env.proposals)
 
-        #expect(outcome.usedOnDevice)
-        #expect(outcome.fallback == nil)
         #expect(outcome.proposal.status == .pending)
         #expect(outcome.proposal.proposedText == "# T\n\nThis is a test of it.\n\nEnd.\n")
         #expect(outcome.proposal.diff.contains { $0.kind == .added && $0.text == "This is a test of it." })
@@ -155,7 +125,7 @@ struct QuickActionTests {
 
     @Test func approvalWritesTheProposal() async throws {
         let env = try QuickEnv(files: ["Note.md": "Hello wrold\n"])
-        let outcome = try await runner(FakeOnDeviceModel(answer: "Hello world"))
+        let outcome = try await runner(ScriptedProvider(answer: "Hello world"))
             .run(request(.fixSpelling, .note), proposals: env.proposals)
 
         try await env.proposals.approve(id: outcome.proposal.id)
@@ -165,7 +135,7 @@ struct QuickActionTests {
 
     @Test func summarizeOfNoteGoesAboveTheBodyAndKeepsFrontMatter() async throws {
         let env = try QuickEnv(files: ["Note.md": "---\ntitle: X\n---\n# Body\n\nText.\n"])
-        let model = FakeOnDeviceModel(answer: "Short.")
+        let model = ScriptedProvider(answer: "Short.")
 
         let outcome = try await runner(model).run(request(.summarize, .note), proposals: env.proposals)
 
@@ -176,7 +146,7 @@ struct QuickActionTests {
 
     @Test func explainSelectionIsQuotedAfterItsLine() async throws {
         let env = try QuickEnv(files: ["Note.md": "First line with jargon here.\nSecond line.\n"])
-        let outcome = try await runner(FakeOnDeviceModel(answer: "It means X."))
+        let outcome = try await runner(ScriptedProvider(answer: "It means X."))
             .run(request(.explain, .selection("jargon")), proposals: env.proposals)
 
         #expect(
@@ -185,7 +155,7 @@ struct QuickActionTests {
 
     @Test func convertToTasksNormalizesBulletsAndReplacesTheSelection() async throws {
         let env = try QuickEnv(files: ["Note.md": "Call Anna, buy milk\n"])
-        let outcome = try await runner(FakeOnDeviceModel(answer: "1. Call Anna\n* buy milk\n- [ ] done already"))
+        let outcome = try await runner(ScriptedProvider(answer: "1. Call Anna\n* buy milk\n- [ ] done already"))
             .run(request(.convertToTasks, .selection("Call Anna, buy milk")), proposals: env.proposals)
 
         #expect(outcome.proposal.proposedText == "- [ ] Call Anna\n- [ ] buy milk\n- [ ] done already\n")
@@ -193,7 +163,7 @@ struct QuickActionTests {
 
     @Test func convertToTasksOfNoteAppendsAtTheEnd() async throws {
         let env = try QuickEnv(files: ["Note.md": "Call Anna\n"])
-        let outcome = try await runner(FakeOnDeviceModel(answer: "- [ ] Call Anna"))
+        let outcome = try await runner(ScriptedProvider(answer: "- [ ] Call Anna"))
             .run(request(.convertToTasks, .note), proposals: env.proposals)
 
         #expect(outcome.proposal.proposedText == "Call Anna\n\n- [ ] Call Anna\n")
@@ -201,7 +171,7 @@ struct QuickActionTests {
 
     @Test func translateStripsACodeFenceAndAsksForTheTargetLanguage() async throws {
         let env = try QuickEnv(files: ["Note.md": "Hello\n"])
-        let model = FakeOnDeviceModel(answer: "```\nAhoj\n```")
+        let model = ScriptedProvider(answer: "```\nAhoj\n```")
 
         let outcome = try await runner(model).run(request(.translate, .note), proposals: env.proposals)
 
@@ -217,65 +187,24 @@ struct QuickActionTests {
         #expect(QuickAction.translate.placement(for: .note) == .replace)
     }
 
-    // MARK: Fallback
+    // MARK: Provider
 
-    @Test(arguments: OnDeviceUnavailableReason.allCases)
-    func unavailableModelFallsBack(_ reason: OnDeviceUnavailableReason) async throws {
-        let env = try QuickEnv(files: ["Note.md": "Hello wrold\n"])
-        let model = FakeOnDeviceModel(availability: .unavailable(reason), answer: "never")
-        let provider = FixedProvider(text: "Hello world")
-
-        let outcome = try await runner(model, fallback: provider)
-            .run(request(.fixSpelling, .note), proposals: env.proposals)
-
-        #expect(!outcome.usedOnDevice)
-        #expect(outcome.fallback == .onDeviceUnavailable(reason))
-        #expect(outcome.proposal.proposedText == "Hello world\n")
-        #expect(model.requests.isEmpty)
-        #expect(provider.calls.count == 1)
-    }
-
-    @Test func unsupportedLanguageFallsBack() async throws {
-        let env = try QuickEnv(files: ["Note.md": "Hello wrold\n"])
-        let model = FakeOnDeviceModel(answer: "never", supportsLocale: false)
-
-        let outcome = try await runner(model, fallback: FixedProvider(text: "Hello world"))
-            .run(request(.fixSpelling, .note), proposals: env.proposals)
-
-        #expect(outcome.fallback == .languageNotSupported)
-        #expect(model.requests.isEmpty)
-    }
-
-    @Test func tooLongTextFallsBack() async throws {
-        let env = try QuickEnv(files: ["Note.md": String(repeating: "word ", count: 50) + "\n"])
-        let model = FakeOnDeviceModel(answer: "never", maxInputCharacters: 100)
-
-        let outcome = try await runner(model, fallback: FixedProvider(text: "Short."))
-            .run(request(.summarize, .note), proposals: env.proposals)
-
-        #expect(outcome.fallback == .inputTooLong(limit: 100))
-        #expect(!outcome.usedOnDevice)
-    }
-
-    @Test func contextOverflowInTheModelFallsBack() async throws {
-        let env = try QuickEnv(files: ["Note.md": "Hello wrold\n"])
-        let model = FakeOnDeviceModel(answer: "")
-        model.failure = OnDeviceError.contextTooLarge
-
-        let outcome = try await runner(model, fallback: FixedProvider(text: "Hello world"))
-            .run(request(.fixSpelling, .note), proposals: env.proposals)
-
-        #expect(outcome.fallback == .inputTooLong(limit: 4000))
-    }
-
-    @Test func withoutAFallbackAnUnavailableModelIsAnError() async throws {
+    @Test func withoutAProviderTheActionIsAnError() async throws {
         let env = try QuickEnv(files: ["Note.md": "Hello\n"])
-        let model = FakeOnDeviceModel(availability: .unavailable(.appleIntelligenceNotEnabled))
-
-        await #expect(throws: OnDeviceError.unavailable(.appleIntelligenceNotEnabled)) {
-            try await runner(model).run(request(.fixSpelling, .note), proposals: env.proposals)
+        await #expect(throws: QuickActionError.noProvider) {
+            try await runner(nil).run(request(.fixSpelling, .note), proposals: env.proposals)
         }
         #expect(await env.proposals.proposals.isEmpty)
+    }
+
+    @Test func tooLongTextIsRefusedBeforeTheProviderIsAsked() async throws {
+        let limit = QuickActionRunner.inputLimit
+        let env = try QuickEnv(files: ["Note.md": String(repeating: "a", count: limit + 1) + "\n"])
+        let provider = ScriptedProvider(answer: "never")
+        await #expect(throws: QuickActionError.inputTooLong(limit: limit)) {
+            try await runner(provider).run(request(.summarize, .note), proposals: env.proposals)
+        }
+        #expect(provider.requests.isEmpty)
     }
 
     // MARK: Errors
@@ -283,7 +212,7 @@ struct QuickActionTests {
     @Test func answerEqualToTheNoteIsNoChange() async throws {
         let env = try QuickEnv(files: ["Note.md": "Fine text.\n"])
         await #expect(throws: QuickActionError.noChange) {
-            try await runner(FakeOnDeviceModel(answer: "Fine text.")).run(
+            try await runner(ScriptedProvider(answer: "Fine text.")).run(
                 request(.fixSpelling, .note), proposals: env.proposals)
         }
     }
@@ -291,14 +220,14 @@ struct QuickActionTests {
     @Test func emptyAnswerIsAnError() async throws {
         let env = try QuickEnv(files: ["Note.md": "Text\n"])
         await #expect(throws: QuickActionError.emptyAnswer) {
-            try await runner(FakeOnDeviceModel(answer: "  \n ")).run(
+            try await runner(ScriptedProvider(answer: "  \n ")).run(
                 request(.summarize, .note), proposals: env.proposals)
         }
     }
 
     @Test func selectionThatIsMissingOrRepeatedIsRefused() async throws {
         let env = try QuickEnv(files: ["Note.md": "ab ab\n"])
-        let model = FakeOnDeviceModel(answer: "x")
+        let model = ScriptedProvider(answer: "x")
         await #expect(throws: QuickActionError.selectionNotFound) {
             try await runner(model).run(request(.fixSpelling, .selection("zz")), proposals: env.proposals)
         }
@@ -310,14 +239,14 @@ struct QuickActionTests {
     @Test func overlappingRepeatsOfTheSelectionAreAmbiguous() async throws {
         let env = try QuickEnv(files: ["Note.md": "aaa\n"])
         await #expect(throws: QuickActionError.selectionAmbiguous) {
-            try await runner(FakeOnDeviceModel(answer: "b")).run(
+            try await runner(ScriptedProvider(answer: "b")).run(
                 request(.fixSpelling, .selection("aa")), proposals: env.proposals)
         }
     }
 
     @Test func aCodeFenceIsKeptWhenTheTextIsACodeBlock() async throws {
         let env = try QuickEnv(files: ["Note.md": "```\nlet x = 1\n```\n"])
-        let model = FakeOnDeviceModel(answer: "```\nlet y = 1\n```")
+        let model = ScriptedProvider(answer: "```\nlet y = 1\n```")
 
         let outcome = try await runner(model).run(request(.fixSpelling, .note), proposals: env.proposals)
 
@@ -330,17 +259,9 @@ struct QuickActionTests {
         }
     }
 
-    @Test func unsupportedLanguageWithoutAFallbackIsAnError() async throws {
-        let env = try QuickEnv(files: ["Note.md": "Text\n"])
-        let model = FakeOnDeviceModel(answer: "x", supportsLocale: false)
-        await #expect(throws: QuickActionError.languageNotSupported) {
-            try await runner(model).run(request(.summarize, .note), proposals: env.proposals)
-        }
-    }
-
     @Test func aCancelledRunIsACancellationAndLeavesNoProposal() async throws {
         let env = try QuickEnv(files: ["Note.md": "Text\n"])
-        let model = FakeOnDeviceModel()
+        let model = ScriptedProvider()
         model.hangs = true
         let runner = runner(model)
         let request = request(.summarize, .note)
@@ -355,9 +276,8 @@ struct QuickActionTests {
         let env = try QuickEnv(files: ["Note.md": "Text\n"])
         var provider = FixedProvider(text: "Te")
         provider.stopReason = .maxTokens
-        let model = FakeOnDeviceModel(availability: .unavailable(.modelNotReady))
         await #expect(throws: QuickActionError.outputTooLong) {
-            try await runner(model, fallback: provider).run(request(.translate, .note), proposals: env.proposals)
+            try await runner(provider).run(request(.translate, .note), proposals: env.proposals)
         }
         #expect(await env.proposals.proposals.isEmpty)
     }
@@ -371,14 +291,14 @@ struct QuickActionTests {
         #expect(NoteParts.split("--- x\na: 1\n---\nB\n").front.isEmpty)
 
         let env = try QuickEnv(files: ["Note.md": text])
-        let outcome = try await runner(FakeOnDeviceModel(answer: "Telo")).run(
+        let outcome = try await runner(ScriptedProvider(answer: "Telo")).run(
             request(.translate, .note), proposals: env.proposals)
         #expect(outcome.proposal.proposedText == "---  \ntitle: A\n---\t\nTelo\n")
     }
 
     @Test func aQuotationStaysNextToASelectionThatEndsWithItsLineBreak() async throws {
         let env = try QuickEnv(files: ["Note.md": "Selected paragraph.\nUnrelated paragraph.\n"])
-        let outcome = try await runner(FakeOnDeviceModel(answer: "Short.")).run(
+        let outcome = try await runner(ScriptedProvider(answer: "Short.")).run(
             request(.summarize, .selection("Selected paragraph.\n")), proposals: env.proposals)
         #expect(outcome.proposal.proposedText == "Selected paragraph.\n\n> Short.\n\nUnrelated paragraph.\n")
     }
@@ -387,69 +307,17 @@ struct QuickActionTests {
         let env = try QuickEnv(files: ["Secret/Note.md": "Text\n"])
         let store = ProposalStore(vault: env.vault, excludedFolders: ["Secret"])
         await #expect(throws: ProposalError.notAllowed("Secret/Note.md")) {
-            try await runner(FakeOnDeviceModel(answer: "x")).run(
+            try await runner(ScriptedProvider(answer: "x")).run(
                 request(.summarize, .note, path: "Secret/Note.md"), proposals: store)
         }
     }
 
     @Test func failureOfTheModelPropagates() async throws {
         let env = try QuickEnv(files: ["Note.md": "Text\n"])
-        let model = FakeOnDeviceModel()
-        model.failure = OnDeviceError.refused
-        await #expect(throws: OnDeviceError.refused) {
+        let model = ScriptedProvider()
+        model.failure = QuickActionError.refused
+        await #expect(throws: QuickActionError.refused) {
             try await runner(model).run(request(.summarize, .note), proposals: env.proposals)
         }
-    }
-}
-
-@Suite("On-device provider")
-struct OnDeviceProviderTests {
-    private func collect(_ provider: OnDeviceProvider, _ messages: [AgentMessage]) async throws -> (String, String) {
-        var deltas = ""
-        var final = ""
-        let request = ProviderRequest(system: "sys", messages: messages, tools: [], maxOutputTokens: 100)
-        for try await event in provider.respond(to: request) {
-            switch event {
-            case .textDelta(let delta): deltas += delta
-            case .completed(let response): final = response.message.text
-            case .toolUseStarted: break
-            }
-        }
-        return (deltas, final)
-    }
-
-    @Test func streamsTheGrowingSnapshotsAsDeltas() async throws {
-        let model = FakeOnDeviceModel(answer: "one two three")
-        let (deltas, final) = try await collect(
-            OnDeviceProvider(model: model), [AgentMessage(role: .user, text: "hi")])
-        #expect(deltas == "one two three")
-        #expect(final == "one two three")
-        #expect(model.requests[0].instructions == "sys")
-        #expect(model.requests[0].prompt == "hi")
-    }
-
-    @Test func aConversationIsOnePrompt() async throws {
-        let model = FakeOnDeviceModel(answer: "ok")
-        _ = try await collect(
-            OnDeviceProvider(model: model),
-            [
-                AgentMessage(role: .user, text: "a"), AgentMessage(role: .assistant, text: "b"),
-                AgentMessage(role: .user, text: "c"),
-            ])
-        #expect(model.requests[0].prompt == "User: a\n\nAssistant: b\n\nUser: c")
-    }
-
-    @Test func unavailableModelThrowsItsReason() async throws {
-        let provider = OnDeviceProvider(model: UnavailableOnDeviceModel(.deviceNotEligible))
-        await #expect(throws: OnDeviceError.unavailable(.deviceNotEligible)) {
-            try await collect(provider, [AgentMessage(role: .user, text: "hi")])
-        }
-    }
-
-    @Test func systemModelNeverCrashesAndHasAnAvailability() {
-        // The real model: whatever the machine is, asking is safe.
-        let model = SystemOnDeviceModel.make()
-        _ = model.availability
-        #expect(OnDeviceProvider(model: model).id == "apple-on-device")
     }
 }

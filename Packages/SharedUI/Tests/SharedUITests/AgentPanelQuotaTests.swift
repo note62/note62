@@ -63,7 +63,7 @@ extension AgentPanelACPTests {
         #expect(await ask(setup, "Hello"))
         #expect(await eventually { setup.panel.quota != nil })
 
-        setup.panel.selectBackend(.onDevice)
+        setup.panel.selectBackend(.api)
         #expect(setup.panel.quota == nil)
 
         setup.panel.selectBackend(.acp("fake"))

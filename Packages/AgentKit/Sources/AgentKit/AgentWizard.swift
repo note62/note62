@@ -123,37 +123,50 @@ public enum AgentWizard {
 
     /// How the agent speaks: gender, tone, address and language.
     private static func styleLines(_ a: AgentWizardAnswers, _ cs: Bool) -> [String] {
-        var lines: [String] = []
-        switch (a.selfReference, cs) {
-        case (.feminine, true): lines.append("- O sobě mluv v ženském rodě.")
-        case (.masculine, true): lines.append("- O sobě mluv v mužském rodě.")
-        case (.neutral, true):
-            lines.append("- O sobě mluv neutrálně, bez rodu (např. „Mám hotovo“ místo „Jsem hotový“).")
-        case (.feminine, false): lines.append("- Refer to yourself in the feminine.")
-        case (.masculine, false): lines.append("- Refer to yourself in the masculine.")
-        case (.neutral, false): lines.append("- Refer to yourself in a gender-neutral way.")
+        [
+            selfReferenceLine(a.selfReference, cs), toneLine(a.tone, cs), addressLine(a.address, cs),
+            replyLanguageLine(a.replyLanguage, cs),
+        ]
+    }
+
+    private static func selfReferenceLine(_ value: AgentWizardAnswers.SelfReference, _ cs: Bool) -> String {
+        switch (value, cs) {
+        case (.feminine, true): "- O sobě mluv v ženském rodě."
+        case (.masculine, true): "- O sobě mluv v mužském rodě."
+        case (.neutral, true): "- O sobě mluv neutrálně, bez rodu (např. „Mám hotovo“ místo „Jsem hotový“)."
+        case (.feminine, false): "- Refer to yourself in the feminine."
+        case (.masculine, false): "- Refer to yourself in the masculine."
+        case (.neutral, false): "- Refer to yourself in a gender-neutral way."
         }
-        switch (a.tone, cs) {
-        case (.concise, true): lines.append("- Odpovídej stručně a věcně.")
-        case (.friendly, true): lines.append("- Odpovídej přátelsky a uvolněně.")
-        case (.formal, true): lines.append("- Odpovídej formálně a uctivě.")
-        case (.concise, false): lines.append("- Answer briefly and to the point.")
-        case (.friendly, false): lines.append("- Answer in a friendly, relaxed tone.")
-        case (.formal, false): lines.append("- Answer in a formal, polite tone.")
+    }
+
+    private static func toneLine(_ value: AgentWizardAnswers.Tone, _ cs: Bool) -> String {
+        switch (value, cs) {
+        case (.concise, true): "- Odpovídej stručně a věcně."
+        case (.friendly, true): "- Odpovídej přátelsky a uvolněně."
+        case (.formal, true): "- Odpovídej formálně a uctivě."
+        case (.concise, false): "- Answer briefly and to the point."
+        case (.friendly, false): "- Answer in a friendly, relaxed tone."
+        case (.formal, false): "- Answer in a formal, polite tone."
         }
-        switch (a.address, cs) {
-        case (.informal, true): lines.append("- Mně tykej.")
-        case (.formal, true): lines.append("- Mně vykej.")
-        case (.informal, false): lines.append("- Address me informally.")
-        case (.formal, false): lines.append("- Address me formally.")
+    }
+
+    private static func addressLine(_ value: AgentWizardAnswers.Address, _ cs: Bool) -> String {
+        switch (value, cs) {
+        case (.informal, true): "- Mně tykej."
+        case (.formal, true): "- Mně vykej."
+        case (.informal, false): "- Address me informally."
+        case (.formal, false): "- Address me formally."
         }
-        switch (a.replyLanguage, cs) {
-        case (.app, true): lines.append("- Odpovídej česky.")
-        case (.app, false): lines.append("- Answer in English.")
-        case (.user, true): lines.append("- Odpovídej jazykem, kterým píšu.")
-        case (.user, false): lines.append("- Answer in the language I write in.")
+    }
+
+    private static func replyLanguageLine(_ value: AgentWizardAnswers.ReplyLanguage, _ cs: Bool) -> String {
+        switch (value, cs) {
+        case (.app, true): "- Odpovídej česky."
+        case (.app, false): "- Answer in English."
+        case (.user, true): "- Odpovídej jazykem, kterým píšu."
+        case (.user, false): "- Answer in the language I write in."
         }
-        return lines
     }
 
     /// What the agent must ask for or leave alone.

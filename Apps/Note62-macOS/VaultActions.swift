@@ -299,6 +299,11 @@ struct Note62Commands: Commands {
             .keyboardShortcut("i", modifiers: [.command, .option])
             .disabled(agentPanelVisible == nil || inspectorTab == nil || model?.session?.openNote == nil)
         }
+        insertAndGoMenus
+    }
+
+    /// The Insert and Go menus: one value, because a `Commands` body takes at most 10 elements.
+    @CommandsBuilder private var insertAndGoMenus: some Commands {
         CommandMenu("Insert") {
             // ⇧⌘U (⇧⌘A is the right panel); only where the editor is shown, not in the preview or a plain text file.
             Button("Attachment…") { model?.session?.openNote?.editor.requestAttachmentPicker() }

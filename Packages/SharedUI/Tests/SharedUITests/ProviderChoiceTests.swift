@@ -6,19 +6,6 @@ import VaultKit
 
 @testable import SharedUI
 
-/// A model of the device that answers with a fixed text.
-private final class FakeDeviceModel: OnDeviceModel, @unchecked Sendable {
-    var availability: OnDeviceAvailability
-    init(availability: OnDeviceAvailability = .available) { self.availability = availability }
-
-    func respond(instructions: String, prompt: String) -> AsyncThrowingStream<String, any Error> {
-        AsyncThrowingStream { continuation in
-            continuation.yield("Device answer.")
-            continuation.finish()
-        }
-    }
-}
-
 /// The choice of the AI provider in the settings and in the panel, over fake providers: nothing here opens a
 /// connection or reads a real key.
 @MainActor
@@ -127,8 +114,6 @@ private final class FakeDeviceModel: OnDeviceModel, @unchecked Sendable {
         #expect(ollama.model == "qwen3")
         #expect(ollama.baseURL == URL(string: "http://127.0.0.1:8080"))
         #expect(model.selection(for: .openAI).baseURL == nil)
-        #expect(model.selection(for: .appleOnDevice).providerSettings == nil)
-        #expect(model.makeProvider(for: .appleOnDevice) == nil)
         #expect(model.makeProvider(for: .gemini) != nil)
         model.setProvider(.openAI)
         #expect(model.makeSelectedProvider()?.id == model.makeProvider(for: .openAI)?.id)
@@ -136,12 +121,10 @@ private final class FakeDeviceModel: OnDeviceModel, @unchecked Sendable {
 
     @Test func ollamaIsLocalAndNeedsNoKeyWhileTheOthersDo() {
         #expect(ProviderChoice.ollama.isLocal)
-        #expect(ProviderChoice.appleOnDevice.isLocal)
         #expect(!ProviderChoice.openAI.isLocal)
         #expect(!ProviderChoice.ollama.requiresAPIKey)
-        #expect(!ProviderChoice.appleOnDevice.requiresAPIKey)
         #expect(ProviderChoice.gemini.requiresAPIKey)
-        #expect(ProviderChoice.allCases.count == 5)
+        #expect(ProviderChoice.allCases.count == 4)
     }
 
     // MARK: Panel
@@ -163,10 +146,9 @@ private final class FakeDeviceModel: OnDeviceModel, @unchecked Sendable {
         let providers: [ProviderChoice: ScriptedAgentProvider]
     }
 
-    /// A panel whose builder serves a fake provider per choice (none for the device unless `withDevice`).
+    /// A panel whose builder serves a fake provider per choice .
     private func setup(
-        defaultProvider: ProviderChoice = .anthropic, keys: [ProviderKind] = [.anthropic, .openAI, .gemini],
-        device: FakeDeviceModel = FakeDeviceModel()
+        defaultProvider: ProviderChoice = .anthropic, keys: [ProviderKind] = [.anthropic, .openAI, .gemini]
     ) async throws -> Setup {
         let folder = try TempFolder()
         try folder.write("Garden.md", "# Garden\n\n- [ ] Water the plants\n")
@@ -186,7 +168,7 @@ private final class FakeDeviceModel: OnDeviceModel, @unchecked Sendable {
             providerBuilder: { selection, _ in
                 log.record(selection)
                 return providers[selection.choice]
-            }, onDevice: device)
+            })
         return Setup(folder: folder, session: session, settings: settings, panel: panel, log: log, providers: providers)
     }
 
@@ -289,32 +271,25 @@ private final class FakeDeviceModel: OnDeviceModel, @unchecked Sendable {
         #expect(setup.log.selections.last?.baseURL == ProviderKind.ollama.defaultBaseURL)
     }
 
-    @Test func theDeviceModelIsItsOwnBackendAndSaysWhyItCannotBeUsed() async throws {
-        let device = FakeDeviceModel(availability: .unavailable(.modelNotReady))
-        let setup = try await setup(keys: [], device: device)
-        defer { finish(setup) }
-        setup.panel.selectProvider(.appleOnDevice)
-        #expect(setup.panel.backend == .onDevice)
-        #expect(setup.panel.isSelected(.appleOnDevice))
-        #expect(!setup.panel.isSelected(.openAI))
-        #expect(setup.panel.availability == .onDeviceUnavailable(.modelNotReady))
-        setup.panel.draft = "Hello"
-        #expect(!setup.panel.canSend)
-        device.availability = .available
-        #expect(setup.panel.availability == .ready)
-    }
-
-    @Test func aDefaultOfTheDeviceModelStartsThePanelOnTheDevice() async throws {
-        let setup = try await setup(defaultProvider: .appleOnDevice, keys: [])
-        defer { finish(setup) }
-        #expect(setup.panel.backend == .onDevice)
-        #expect(setup.panel.provider == .appleOnDevice)
-        // Back to the API: the provider is a remote one again.
-        setup.panel.selectBackend(.api)
-        #expect(setup.panel.provider == .anthropic)
-        setup.panel.selectProvider(.gemini)
-        #expect(setup.panel.backend == .api)
-        #expect(setup.panel.isSelected(.gemini))
+    @Test func aStoredChoiceOfTheRemovedDeviceModelFallsBackToTheDefaultProvider() async throws {
+        // The model of the device (#823) is gone: what an older version stored of it is dropped, the rest stays.
+        let store = MemoryAgentSettingsStore()
+        var stored = AgentSettings()
+        stored.model = "claude-opus-5-5"
+        let json = try JSONEncoder().encode(stored)
+        var object = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
+        object["provider"] = "apple"
+        object["providerModels"] = ["apple": "x", "openai": "gpt-4o"]
+        object["providerEfforts"] = ["apple": "high"]
+        object["disabledAgents"] = ["device", "api:apple", "api:gemini"]
+        store.save(
+            try JSONDecoder().decode(AgentSettings.self, from: JSONSerialization.data(withJSONObject: object)))
+        let settings = AgentSettingsModel(store: store, secrets: InMemorySecretStore())
+        #expect(settings.settings.provider == .anthropic)
+        #expect(settings.settings.model == "claude-opus-5-5")
+        #expect(settings.settings.providerModels == ["openai": "gpt-4o"])
+        #expect(settings.settings.providerEfforts.isEmpty)
+        #expect(settings.settings.disabledAgents == ["api:gemini"])
     }
 
     @Test func theQuickActionFallbackIsTheProviderSelectedInTheSettings() async throws {
@@ -338,7 +313,7 @@ private final class FakeDeviceModel: OnDeviceModel, @unchecked Sendable {
             providerBuilder: { selection, _ in
                 log.record(selection)
                 return fake
-            }, onDevice: FakeDeviceModel(availability: .unavailable(.deviceNotEligible)))
+            })
         defer { panel.shutdown() }
         panel.runQuickAction(.fixSpelling, on: .selection)
         #expect(await eventually { fake.requests.count == 1 && !panel.isRunning })

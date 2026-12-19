@@ -47,7 +47,7 @@ extension AgentBackend {
     var usesACP: Bool {
         switch self {
         case .acp, .remote: true
-        case .api, .onDevice: false
+        case .api: false
         }
     }
 }
@@ -84,7 +84,7 @@ extension AgentPanelModel {
         switch choice {
         case .acp(let id): acpAgent(id) == nil
         case .remote(let id): remoteAgent(id) == nil
-        case .api, .onDevice: false
+        case .api: false
         }
     }
 
@@ -97,7 +97,7 @@ extension AgentPanelModel {
             return isSandboxed ? .acpSandboxed : .ready
         case .remote(let id):
             return remoteAgent(id) == nil ? .acpAgentMissing : .ready
-        case .api, .onDevice:
+        case .api:
             return nil
         }
     }

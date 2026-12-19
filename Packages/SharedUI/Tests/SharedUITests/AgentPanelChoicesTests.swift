@@ -40,7 +40,6 @@ import VaultKit
         setup.settings.setAgent(AgentChoiceKey.acp("fake"), enabled: false)
         #expect(setup.panel.acpChoices.isEmpty)
         #expect(!setup.panel.choices.contains(.acp("fake")))
-        setup.settings.setAgent(AgentChoiceKey.device, enabled: false)
         #expect(setup.panel.choices == [.api])
     }
 
@@ -48,7 +47,7 @@ import VaultKit
         let setup = try await setup(sandboxed: true)
         defer { finish(setup) }
         #expect(setup.panel.acpChoices.isEmpty)
-        #expect(setup.panel.choices == [.api, .onDevice])
+        #expect(setup.panel.choices == [.api])
     }
 
     @Test func theSettingsOfTheVaultApplyToItsPanel() async throws {
@@ -119,26 +118,15 @@ import VaultKit
         #expect(setup.panel.providerChoices.contains(.ollama))
     }
 
-    @Test func theModelOfTheDeviceIsOfferedWhenItIsAvailable() async throws {
-        let setup = try await setup()
-        defer { finish(setup) }
-        #expect(setup.panel.isConfigured(.appleOnDevice) == setup.panel.onDevice.availability.isAvailable)
-    }
-
     @Test func theEmptyPanelPromisesWhatTheBackendCanDo() async throws {
         let setup = try await setup()
         defer { finish(setup) }
-        // A local ACP agent works with full rights.
-        #expect(setup.panel.emptyNote == .ownTools)
+        // A local ACP agent works with full rights and the panel adds no note about it.
+        #expect(setup.panel.emptyNote == nil)
         #expect(setup.panel.emptySuggestions.count == 3)
         setup.panel.selectBackend(.api)
         #expect(setup.panel.emptyIntro == .askSearchDraft)
         #expect(setup.panel.emptyNote == .writesDirectly)
-        // The model of the device has no tools: nothing about tasks and no promise to search.
-        setup.panel.selectBackend(.onDevice)
-        #expect(setup.panel.emptyIntro == .askOpenNote)
-        #expect(setup.panel.emptyNote == .answersOnly)
-        #expect(setup.panel.emptySuggestions == [.summarizeOpenNote])
     }
 
     @Test func aPathInTheCardOfAToolIsShownRelativeToTheVault() {

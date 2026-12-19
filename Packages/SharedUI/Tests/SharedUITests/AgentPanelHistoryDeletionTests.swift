@@ -151,7 +151,7 @@ extension AgentPanelHistoryTests {
         let first = try await setup([[.text("A.")]])
         defer { finish(first) }
         let second = try await setup(
-            [[.text("B.")]], history: first.history, folder: first.folder, onDevice: "# Garden\n\nFixed\n")
+            [[.text("B.")], [.text("# Garden\n\nFixed\n")]], history: first.history, folder: first.folder)
         defer {
             second.panel.shutdown()
             second.session.stop()

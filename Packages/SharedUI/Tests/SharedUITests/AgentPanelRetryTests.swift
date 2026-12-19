@@ -122,7 +122,7 @@ import VaultKit
         defer { finish(setup.panel, setup.session, setup.folder) }
         #expect(await ask(setup.panel, "Hi"))
         let failed = try #require(failureID(setup.panel))
-        setup.panel.selectBackend(.onDevice)
+        setup.panel.selectProvider(.openAI)
         #expect(!setup.panel.canRetry(failure: failed))
         setup.panel.retryLastMessage()
         #expect(!setup.panel.isRunning)

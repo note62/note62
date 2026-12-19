@@ -5,18 +5,17 @@ import Foundation
 /// the settings that apply to the vault, takes effect with the next message, and the conversation stays.
 extension AgentPanelModel {
     /// Whether the panel offers a model and an effort: only the direct API of a provider has them (an ACP agent
-    /// and the model of the device choose their own).
-    public var offersModelChoice: Bool { backend == .api && provider.kind != nil }
+    /// chooses its own).
+    public var offersModelChoice: Bool { backend == .api }
 
     /// The models of the provider that is selected.
     public var modelOptions: [ModelOption] {
-        guard let kind = provider.kind else { return [] }
-        return kind.modelOptions(including: selectedModel)
+        provider.kind.modelOptions(including: selectedModel)
     }
 
     /// The ID of the model the next message uses.
     public var selectedModel: String {
-        guard let kind = provider.kind else { return "" }
+        let kind = provider.kind
         if kind == .anthropic { return effective.model }
         let stored = effective.providerModels[provider.rawValue]
         return stored.flatMap { $0.isEmpty ? nil : $0 } ?? kind.defaultModel
@@ -24,19 +23,19 @@ extension AgentPanelModel {
 
     /// The effort levels of the selected model (empty when it has no such setting).
     public var effortLevels: [AgentEffort] {
-        provider.kind?.efforts(ofModel: selectedModel) ?? []
+        provider.kind.efforts(ofModel: selectedModel)
     }
 
     /// The effort the next message uses (the one that is shown is the one that is sent): the stored level or the
     /// default one of the provider, moved to the nearest level the model has.
     public var selectedEffort: AgentEffort? {
         let stored = effective.providerEfforts[provider.rawValue].flatMap(AgentEffort.init(rawValue:))
-        return provider.kind?.resolvedEffort(stored: stored, model: selectedModel)
+        return provider.kind.resolvedEffort(stored: stored, model: selectedModel)
     }
 
     /// Chooses the model. The effort follows the levels of the new model.
     public func selectModel(_ id: String) {
-        guard provider.kind != nil, !id.isEmpty else { return }
+        guard !id.isEmpty else { return }
         let key = provider.rawValue
         let anthropic = provider == .anthropic
         settings.updateSettings(for: vault.id) {

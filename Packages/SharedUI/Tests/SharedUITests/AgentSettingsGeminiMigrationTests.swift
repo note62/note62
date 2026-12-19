@@ -26,7 +26,7 @@ import Testing
         #expect(settings.acpAgents == [expected])
         #expect(expected.executable == "agy" && expected.arguments == ["acp"])
         #expect(settings.defaultAgentID == "antigravity")
-        #expect(settings.disabledAgents == ["device", "acp:antigravity"])
+        #expect(settings.disabledAgents == ["acp:antigravity"])
     }
 
     @Test func otherAgentsAndTheirPositionStay() throws {

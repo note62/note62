@@ -77,7 +77,7 @@ struct AgentSheet: View {
         .sheet(
             isPresented: $showsSettings, onDismiss: { model.conform(to: .iOS) },
             content: {
-                AgentSettingsSheet(settings: settings, offersDeviceModel: model.isConfigured(.appleOnDevice))
+                AgentSettingsSheet(settings: settings)
             }
         )
         .task {
@@ -152,12 +152,7 @@ private struct AgentEmptyView: View {
         ScrollView {
             VStack(spacing: 10) {
                 AppIconView(.agent, size: 39.5).foregroundStyle(.tint).accessibilityHidden(true)
-                if case .onDeviceUnavailable(let reason) = model.availability {
-                    Text("AI on this device is not available").font(.headline)
-                    Text(AgentTexts.reason(reason))
-                        .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    Button("Open Agent Settings", action: openSettings).buttonStyle(.borderedProminent)
-                } else if needsSetup {
+                if needsSetup {
                     Text("Set up an agent").font(.headline)
                     Text(
                         """
@@ -183,8 +178,10 @@ private struct AgentEmptyView: View {
                         .buttonStyle(.bordered)
                     }
                     if let latest = model.latestConversation { continueButton(latest) }
-                    Text(note).font(.footnote).foregroundStyle(.tertiary).multilineTextAlignment(.center)
-                        .padding(.top, 4)
+                    if let note {
+                        Text(note).font(.footnote).foregroundStyle(.tertiary).multilineTextAlignment(.center)
+                            .padding(.top, 4)
+                    }
                 }
             }
             .padding(24)
@@ -207,23 +204,17 @@ private struct AgentEmptyView: View {
     private var intro: String {
         switch model.emptyIntro {
         case .askSearchDraft: String(localized: "Ask about your notes, search them, or have the agent draft a change.")
-        case .askOpenNote: String(localized: "Ask about the open note or the text you selected.")
         }
     }
 
-    private var note: String {
+    private var note: String? {
         switch model.emptyNote {
         case .writesDirectly:
             String(
                 localized:
                     "The agent changes your notes by itself, without asking. You see each change in the conversation."
             )
-        case .answersOnly: String(localized: "This model only answers: it does not change your notes.")
-        case .ownTools:
-            String(
-                localized:
-                    "This agent works with full rights: it reads and changes the files of your vault by itself, without asking."
-            )
+        case nil: nil
         }
     }
 

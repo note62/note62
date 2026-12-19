@@ -5949,22 +5949,6 @@
         }
       }
     },
-    "%@ The provider from the settings is used instead.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Použije se poskytovatel z nastavení."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ The provider from the settings is used instead."
-          }
-        }
-      }
-    },
     "%@ · ACP": {
       "localizations": {
         "cs": {
@@ -7301,54 +7285,6 @@
         }
       }
     },
-    "AI on this device is not available": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI v zařízení není dostupná"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI on this device is not available"
-          }
-        }
-      }
-    },
-    "AI on this device is not available.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI v zařízení není dostupná."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI on this device is not available."
-          }
-        }
-      }
-    },
-    "AI on this device needs macOS 26 or later.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI v zařízení vyžaduje macOS 26 nebo novější."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI on this device needs macOS 26 or later."
-          }
-        }
-      }
-    },
     "AI Provider": {
       "localizations": {
         "cs": {
@@ -7813,38 +7749,6 @@
         }
       }
     },
-    "Apple (on this device)": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple (v zařízení)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple (on this device)"
-          }
-        }
-      }
-    },
-    "Apple Intelligence is turned off. Turn it on in System Settings.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple Intelligence je vypnutá. Zapněte ji v Nastavení systému."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple Intelligence is turned off. Turn it on in System Settings."
-          }
-        }
-      }
-    },
     "Apply": {
       "localizations": {
         "cs": {
@@ -7985,22 +7889,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ask about your notes"
-          }
-        }
-      }
-    },
-    "Ask Apple Intelligence": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zeptejte se Apple Intelligence"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ask Apple Intelligence"
           }
         }
       }
@@ -9041,22 +8929,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Close tab (⌘W)"
-          }
-        }
-      }
-    },
-    "Codex may run commands without asking. Use it only in a vault you trust.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codex může spouštět příkazy bez ptaní. Používej ho jen ve vaultu, kterému důvěřuješ."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codex may run commands without asking. Use it only in a vault you trust."
           }
         }
       }
@@ -16509,22 +16381,6 @@
         }
       }
     },
-    "Runs on this device, no key": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Běží v zařízení, bez klíče"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Runs on this device, no key"
-          }
-        }
-      }
-    },
     "Runs on this Mac": {
       "localizations": {
         "cs": {
@@ -18481,22 +18337,6 @@
         }
       }
     },
-    "The Apple Intelligence model is still downloading. Try again in a while.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Model Apple Intelligence se ještě stahuje. Zkuste to za chvíli."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The Apple Intelligence model is still downloading. Try again in a while."
-          }
-        }
-      }
-    },
     "The Conflicts Could Not Be Read": {
       "localizations": {
         "cs": {
@@ -19329,54 +19169,6 @@
         }
       }
     },
-    "The model on this device did not answer this request.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Model v tomto zařízení na tento požadavek neodpověděl."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The model on this device did not answer this request."
-          }
-        }
-      }
-    },
-    "The model on this device does not support the language of the app.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Model v tomto zařízení nepodporuje jazyk aplikace."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The model on this device does not support the language of the app."
-          }
-        }
-      }
-    },
-    "The model on this device does not support the language of the app. Set up another provider.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Model v tomto zařízení nepodporuje jazyk aplikace. Nastavte jiného poskytovatele."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The model on this device does not support the language of the app. Set up another provider."
-          }
-        }
-      }
-    },
     "The answer was cut off because the text is too long for the provider. Select a shorter passage.": {
       "localizations": {
         "cs": {
@@ -19389,22 +19181,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The answer was cut off because the text is too long for the provider. Select a shorter passage."
-          }
-        }
-      }
-    },
-    "The model on this device failed: %@": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Model v tomto zařízení selhal: %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The model on this device failed: %@"
           }
         }
       }
@@ -20433,22 +20209,6 @@
         }
       }
     },
-    "The text is longer than the model on this device takes (%lld characters).": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text je delší, než model v tomto zařízení zpracuje (%lld znaků)."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The text is longer than the model on this device takes (%lld characters)."
-          }
-        }
-      }
-    },
     "The text is too long (more than %lld characters).": {
       "localizations": {
         "cs": {
@@ -20461,22 +20221,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The text is too long (more than %lld characters)."
-          }
-        }
-      }
-    },
-    "The text is too long for the model on this device.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text je pro model v tomto zařízení příliš dlouhý."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The text is too long for the model on this device."
           }
         }
       }
@@ -20897,22 +20641,6 @@
         }
       }
     },
-    "This build of Note62 was made without support for AI on this device.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tato verze Note62 vznikla bez podpory AI v zařízení."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This build of Note62 was made without support for AI on this device."
-          }
-        }
-      }
-    },
     "This build runs in the App Sandbox of the Mac App Store and cannot start local agents. The version distributed outside the App Store can.": {
       "localizations": {
         "cs": {
@@ -21069,22 +20797,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "This link to a note is not valid."
-          }
-        }
-      }
-    },
-    "This Mac does not support Apple Intelligence.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tento Mac nepodporuje Apple Intelligence."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This Mac does not support Apple Intelligence."
           }
         }
       }
@@ -23297,38 +23009,6 @@
         }
       }
     },
-    "Ask about the open note or the text you selected.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zeptej se na otevřenou poznámku nebo vybraný text."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ask about the open note or the text you selected."
-          }
-        }
-      }
-    },
-    "This model only answers: it does not change your notes.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tento model jen odpovídá: poznámky nemění."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This model only answers: it does not change your notes."
-          }
-        }
-      }
-    },
     "A note was locked, so a new conversation started.": {
       "localizations": {
         "cs": {
@@ -25041,22 +24721,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Suggested title: “%@”. The note cannot be renamed from here now."
-          }
-        }
-      }
-    },
-    "The model on this device answered in a form that could not be read.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Model v tomto zařízení odpověděl ve tvaru, který nejde přečíst."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The model on this device answered in a form that could not be read."
           }
         }
       }
@@ -27553,22 +27217,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The home page opens as the active tab when the vault is opened (the other tabs stay) and when the last tab is closed. If it is open already, it is only activated. Without one, the note changed last opens when the last tab is closed. The path follows a rename or a move of the note. The setting belongs to the vault and applies to all its windows."
-          }
-        }
-      }
-    },
-    "This agent works with full rights: it reads and changes the files of your vault by itself, without asking.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tento agent pracuje s plnými právy: soubory tvého vaultu čte a mění sám, bez ptaní."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This agent works with full rights: it reads and changes the files of your vault by itself, without asking."
           }
         }
       }
@@ -30485,6 +30133,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The file AGENTS.md has text of its own. The part made by the wizard will be added at its end; the rest stays as it is."
+          }
+        }
+      }
+    },
+    "No provider is set up for the quick actions. Set one up in the settings.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro rychlé akce není nastaven žádný poskytovatel. Nastavte ho v nastavení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No provider is set up for the quick actions. Set one up in the settings."
           }
         }
       }

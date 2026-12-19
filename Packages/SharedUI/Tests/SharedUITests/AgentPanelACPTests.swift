@@ -86,7 +86,7 @@ private let gardenFile: JSONValue = ["file_path": "Garden.md"]
         let setup = try await setup([])
         defer { finish(setup) }
         #expect(setup.panel.backend == .acp("fake"))
-        #expect(setup.panel.choices == [.api, .onDevice, .acp("fake")])
+        #expect(setup.panel.choices == [.api, .acp("fake")])
         #expect(setup.panel.acpAgentName == "Fake Agent")
         #expect(setup.panel.availability == .ready)
     }
@@ -472,26 +472,25 @@ extension AgentPanelACPTests {
 }
 
 extension AgentPanelACPTests {
-    @Test func removingTheChosenAgentKeepsTheModelOfTheDevice() async throws {
+    @Test func removingTheChosenAgentFallsBackToTheProviderOfTheSettings() async throws {
         let setup = try await setup([])
         defer { finish(setup) }
-        setup.settings.setProvider(.appleOnDevice)
+        setup.settings.setProvider(.openAI)
         let panel = AgentPanelModel(
             session: setup.session, settings: setup.settings, acpLauncher: setup.agent.launcher, isSandboxed: false,
             mcpServers: { _ in [] })
         defer { panel.shutdown() }
         #expect(panel.backend == .acp("fake"))
-        #expect(panel.provider == .appleOnDevice)
+        #expect(panel.provider == .openAI)
         await setup.settings.removeACPAgent("fake")
         panel.applySettings()
-        #expect(panel.backend == .onDevice)
-        #expect(panel.provider == .appleOnDevice)
+        #expect(panel.backend == .api)
+        #expect(panel.provider == .openAI)
     }
 
-    @Test func theAPIChosenInsteadOfTheDeviceModelSurvivesTheNextSettingsCheck() async throws {
+    @Test func theAPIChosenInsteadOfTheAgentSurvivesTheNextSettingsCheck() async throws {
         let setup = try await setup([])
         defer { finish(setup) }
-        setup.settings.setProvider(.appleOnDevice)
         let panel = AgentPanelModel(
             session: setup.session, settings: setup.settings, acpLauncher: setup.agent.launcher, isSandboxed: false,
             mcpServers: { _ in [] })
@@ -499,7 +498,6 @@ extension AgentPanelACPTests {
         panel.selectBackend(.api)
         #expect(panel.backend == .api)
         let chosen = panel.provider
-        #expect(chosen != .appleOnDevice)
         // The settings are checked again when a message is sent.
         panel.applySettings()
         #expect(panel.backend == .api)

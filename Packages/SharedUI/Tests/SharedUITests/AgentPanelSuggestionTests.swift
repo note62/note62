@@ -6,28 +6,7 @@ import VaultKit
 
 @testable import SharedUI
 
-/// A model of the device that answers with a fixed text and keeps what it was told.
-private final class RecordingOnDeviceModel: OnDeviceModel, @unchecked Sendable {
-    let availability: OnDeviceAvailability = .available
-    let answer: String
-    private let lock = NSLock()
-    private var recorded: [String] = []
-
-    init(_ answer: String) { self.answer = answer }
-
-    var instructions: [String] { lock.withLock { recorded } }
-
-    func respond(instructions: String, prompt: String) -> AsyncThrowingStream<String, any Error> {
-        lock.withLock { recorded.append(instructions) }
-        let answer = answer
-        return AsyncThrowingStream { continuation in
-            continuation.yield(answer)
-            continuation.finish()
-        }
-    }
-}
-
-/// The suggestions of tags and of a title in the panel: what goes to the model, what is proposed, and that nothing
+/// The suggestions of tags and of a title in the panel: what goes to the provider, what is proposed, and that nothing
 /// is changed before the person agrees.
 @MainActor
 @Suite struct AgentPanelSuggestionTests {
@@ -38,7 +17,7 @@ private final class RecordingOnDeviceModel: OnDeviceModel, @unchecked Sendable {
         let panel: AgentPanelModel
     }
 
-    private func setup(onDevice: RecordingOnDeviceModel, selection: String? = nil) async throws -> Setup {
+    private func setup(provider: ScriptedAgentProvider, selection: String? = nil) async throws -> Setup {
         let folder = try TempFolder()
         try folder.write("Garden.md", "# Garden\n\nWater the plants.\n")
         try folder.write("Open.md", "Text #gardening #shared\n")
@@ -53,7 +32,7 @@ private final class RecordingOnDeviceModel: OnDeviceModel, @unchecked Sendable {
             note: "Garden.md", selection: selection.map { AgentContext.Selection(path: "Garden.md", text: $0) })
         let panel = AgentPanelModel(
             vault: session.vault, settings: settings, indexProvider: { session.index }, context: { context },
-            providerFactory: { _, _ in ScriptedAgentProvider([]) }, onDevice: onDevice)
+            providerFactory: { _, _ in provider })
         return Setup(folder: folder, session: session, settings: settings, panel: panel)
     }
 
@@ -71,8 +50,8 @@ private final class RecordingOnDeviceModel: OnDeviceModel, @unchecked Sendable {
     }
 
     @Test func suggestedTagsPreferTheTagsOfTheVaultButNotThoseOfExcludedFolders() async throws {
-        let model = RecordingOnDeviceModel("gardening\nwatering")
-        let setup = try await setup(onDevice: model)
+        let model = ScriptedAgentProvider([[.text("gardening\nwatering")]])
+        let setup = try await setup(provider: model)
         defer { finish(setup) }
 
         setup.panel.runQuickAction(.suggestTags, on: .note)
@@ -81,10 +60,10 @@ private final class RecordingOnDeviceModel: OnDeviceModel, @unchecked Sendable {
         let found = try #require(proposal(in: setup.panel))
         #expect(found.proposedText == "---\ntags: [gardening, watering]\n---\n# Garden\n\nWater the plants.\n")
         #expect(found.summary == QuickActionText.title(.suggestTags, .note))
-        let told = try #require(model.instructions.first)
+        let told = try #require(model.requests.first?.system)
         #expect(told.contains("gardening"))
         #expect(told.contains("shared"))
-        // The tag of a note in a folder excluded from the agent is not shown to the model.
+        // The tag of a note in a folder excluded from the agent is not shown to the provider.
         #expect(!told.contains("secret-plan"))
         // Nothing is written before the approval.
         let before = try setup.folder.text("Garden.md")
@@ -96,8 +75,8 @@ private final class RecordingOnDeviceModel: OnDeviceModel, @unchecked Sendable {
     }
 
     @Test func aNoteLockedAfterIndexingGivesNoTagsToTheModel() async throws {
-        let model = RecordingOnDeviceModel("gardening")
-        let setup = try await setup(onDevice: model)
+        let model = ScriptedAgentProvider([[.text("gardening")]])
+        let setup = try await setup(provider: model)
         defer { finish(setup) }
         // The index still has the plain record of Stale.md, but on the disk it has a locked twin now.
         try setup.folder.write("Stale.md.n62lock", "N62LOCK")
@@ -105,13 +84,13 @@ private final class RecordingOnDeviceModel: OnDeviceModel, @unchecked Sendable {
         setup.panel.runQuickAction(.suggestTags, on: .note)
         #expect(await eventually { !setup.panel.isRunning && proposal(in: setup.panel) != nil })
 
-        let told = try #require(model.instructions.first)
+        let told = try #require(model.requests.first?.system)
         #expect(told.contains("gardening"))
         #expect(!told.contains("stale-tag"))
     }
 
     @Test func aSuggestedTitleGoesToTheRenameDialogAndRenamesNothing() async throws {
-        let setup = try await setup(onDevice: RecordingOnDeviceModel("Garden Notes"))
+        let setup = try await setup(provider: ScriptedAgentProvider([[.text("Garden Notes")]]))
         defer { finish(setup) }
         var suggested: [(String, String)] = []
 
@@ -136,7 +115,7 @@ private final class RecordingOnDeviceModel: OnDeviceModel, @unchecked Sendable {
     }
 
     @Test func aLockedNameIsTakenToo() async throws {
-        let setup = try await setup(onDevice: RecordingOnDeviceModel("Locked Away"))
+        let setup = try await setup(provider: ScriptedAgentProvider([[.text("Locked Away")]]))
         defer { finish(setup) }
         var names: [String] = []
 
@@ -150,7 +129,7 @@ private final class RecordingOnDeviceModel: OnDeviceModel, @unchecked Sendable {
     }
 
     @Test func theReplyDoesNotPromiseADialogThatDidNotOpen() async throws {
-        let setup = try await setup(onDevice: RecordingOnDeviceModel("Fresh Name"))
+        let setup = try await setup(provider: ScriptedAgentProvider([[.text("Fresh Name")]]))
         defer { finish(setup) }
 
         setup.panel.runQuickAction(.suggestTitle, on: .note) { _, _ in false }
@@ -163,15 +142,15 @@ private final class RecordingOnDeviceModel: OnDeviceModel, @unchecked Sendable {
     }
 
     @Test func tagsAndTitleAreNeverRunOnASelection() async throws {
-        let model = RecordingOnDeviceModel("x")
-        let setup = try await setup(onDevice: model, selection: "Water")
+        let model = ScriptedAgentProvider([[.text("x")]])
+        let setup = try await setup(provider: model, selection: "Water")
         defer { finish(setup) }
 
         setup.panel.runQuickAction(.suggestTags, on: .selection)
         setup.panel.runQuickAction(.suggestTitle, on: .selection)
 
         #expect(setup.panel.entries.isEmpty)
-        #expect(model.instructions.isEmpty)
+        #expect(model.requests.isEmpty)
         #expect(!QuickAction.suggestTags.worksOnSelection)
         #expect(!QuickAction.suggestTitle.worksOnSelection)
     }

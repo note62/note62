@@ -14,8 +14,8 @@ public final class AgentPanelModel {
     /// Makes the provider for a model ID. It is asked for every request, so a model changed in the settings
     /// applies to the next message without ending the conversation.
     public typealias ProviderFactory = @Sendable (_ model: String, _ secrets: any SecretStore) -> any AgentProvider
-    /// Makes the provider of a choice (with the model and the address of the settings); `nil` when the build has
-    /// none (the model of the device without `IntelligenceKit`). It is asked for every request, like
+    /// Makes the provider of a choice (with the model and the address of the settings); `nil` when there is
+    /// none. It is asked for every request, like
     /// ``ProviderFactory``.
     public typealias ProviderBuilder =
         @Sendable (_ selection: ProviderSelection, _ secrets: any SecretStore) -> (any AgentProvider)?
@@ -81,8 +81,6 @@ public final class AgentPanelModel {
     @ObservationIgnored var protectedCache: Set<String>?
     /// How many times the tree was walked for `cachedProtectedPaths()` (tests check it stays small).
     @ObservationIgnored var protectedReads = 0
-    /// The language model of this device (a fake in tests).
-    @ObservationIgnored let onDevice: any OnDeviceModel
     /// Where the proposals of quick actions live (they need no index and no conversation with a model).
     @ObservationIgnored var quickProposals: ProposalStore?
     /// The excluded folders `quickProposals` was made with.
@@ -207,8 +205,7 @@ public final class AgentPanelModel {
     ///   - providerFactory: how the Claude provider is made; the default is the Claude API with the key of the
     ///     settings.
     ///   - providerBuilder: how the provider of any choice is made (it wins over `providerFactory`); the default
-    ///     builds the providers of the direct API and has none for the model of the device.
-    ///   - onDevice: the model of this device (Apple Foundation Models by default).
+    ///     builds the providers of the direct API.
     ///   - acpLauncher: how an ACP agent is started; the default starts a process (a Mac outside the sandbox).
     ///   - isSandboxed: the build runs in the App Sandbox and cannot start agents (ADR 0004).
     ///   - mcpServers: the MCP servers handed to the agent in `session/new` (the MCP server of Note62, docs/08); it gets the capabilities the agent
@@ -220,7 +217,6 @@ public final class AgentPanelModel {
         context: @escaping @MainActor () -> AgentComposerContext = { AgentComposerContext() },
         willSend: @escaping @MainActor (_ path: String?) -> Bool = { _ in true },
         providerFactory: ProviderFactory? = nil, providerBuilder: ProviderBuilder? = nil,
-        onDevice: any OnDeviceModel = SystemOnDeviceModel.make(),
         acpLauncher: @escaping ACPAgentLauncher = ACPLauncher.system,
         isSandboxed: Bool = ACPSupport.isSandboxed,
         mcpServers: @escaping @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { _ in [] },
@@ -232,7 +228,6 @@ public final class AgentPanelModel {
         historyConfig = history
         historyStore = history.map { AgentHistoryStore(directory: $0.directory) }
         historyQueue = AgentHistoryStore.queue(for: history?.directory, registering: shownIDs)
-        self.onDevice = onDevice
         self.vault = vault
         self.settings = settings
         self.indexProvider = indexProvider
@@ -353,17 +348,16 @@ public final class AgentPanelModel {
         reconcileHistory()
         adoptSealingByAnotherWindow()
         closeLockedConversationIfLocked()
-        if !providerChosenHere, provider != effective.provider, backend == .api || backend == .onDevice {
+        if !providerChosenHere, provider != effective.provider, backend == .api {
             // The default changed in the settings and nobody chose here: the panel follows it.
             resetConversation(notice: nil)
             provider = effective.provider
-            backend = provider == .appleOnDevice ? .onDevice : .api
+            backend = .api
         }
         selectionBox.value = settings.selection(for: provider, vault: vault.id)
         if isMissingAgent(backend), !recipientGone {
-            // The agent was removed: its conversation is gone with it, the panel is back at the direct provider
-            // (the model of the device is its own backend).
-            backend = provider == .appleOnDevice ? .onDevice : .api
+            // The agent was removed: its conversation is gone with it, the panel is back at the direct provider.
+            backend = .api
             resetConversation(notice: nil)
             return
         }
@@ -462,7 +456,7 @@ public final class AgentPanelModel {
             return
         }
         let failure = AgentFailure(error)
-        if failure == .missingAPIKey, let kind = provider.kind { Task { await settings.refreshKey(for: kind) } }
+        if failure == .missingAPIKey { Task { await settings.refreshKey(for: provider.kind) } }
         append(.failure(failure))
     }
 

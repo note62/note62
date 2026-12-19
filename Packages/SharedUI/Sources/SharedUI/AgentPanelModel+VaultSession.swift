@@ -8,7 +8,6 @@ extension AgentPanelModel {
     public convenience init(
         session: VaultSession, settings: AgentSettingsModel, providerFactory: ProviderFactory? = nil,
         providerBuilder: ProviderBuilder? = nil,
-        onDevice: any OnDeviceModel = SystemOnDeviceModel.make(),
         acpLauncher: @escaping ACPAgentLauncher = ACPLauncher.system, isSandboxed: Bool = ACPSupport.isSandboxed,
         mcpServers: @escaping @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { _ in [] },
         historyDirectory: URL? = nil
@@ -29,7 +28,7 @@ extension AgentPanelModel {
                 guard let note = session?.openNote, path == nil || note.path == path else { return true }
                 note.flushNow()
                 return !note.isDirty
-            }, providerFactory: providerFactory, providerBuilder: providerBuilder, onDevice: onDevice,
+            }, providerFactory: providerFactory, providerBuilder: providerBuilder,
             acpLauncher: acpLauncher, isSandboxed: isSandboxed, mcpServers: mcpServers,
             vaultChanges: session.changes(), protectedPaths: { [weak session] in session?.protectedPaths ?? [] },
             history: historyDirectory.map { AgentHistoryConfiguration(session: session, directory: $0) })

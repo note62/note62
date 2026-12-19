@@ -52,7 +52,7 @@ extension AgentPanelACPTests {
         #expect(setup.panel.entries.isEmpty)
     }
 
-    @Test func aSmallModelGetsLessOfTheEarlierConversation() async throws {
+    @Test func aLocalModelGetsLessOfTheEarlierConversation() async throws {
         let setup = try await setup([])
         defer { finish(setup) }
         setup.panel.selectBackend(.api)
@@ -63,15 +63,12 @@ extension AgentPanelACPTests {
                 ))
             setup.panel.append(.assistant(text: "Answer \(index) " + String(repeating: "a", count: 800)))
         }
-        setup.panel.selectBackend(.onDevice)
-        let device = setup.panel.handoff.reduce(0) { $0 + $1.text.count }
-        #expect(device > 0 && device <= 3_000)
+        setup.panel.selectProvider(.ollama)
+        let ollama = setup.panel.handoff.reduce(0) { $0 + $1.text.count }
+        #expect(ollama > 0 && ollama <= 8_000)
         #expect(setup.panel.handoff.first?.isUser == true)
         // The newest messages are the ones kept.
         #expect(setup.panel.handoff.last?.text.hasPrefix("Answer 19") == true)
-        setup.panel.selectProvider(.ollama)
-        let ollama = setup.panel.handoff.reduce(0) { $0 + $1.text.count }
-        #expect(ollama > device && ollama <= 8_000)
         #expect(AgentPanelModel.handoffLimit(backend: .api, provider: .anthropic) == 30_000)
     }
 

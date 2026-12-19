@@ -5,7 +5,6 @@ import Foundation
 /// message is never redirected to another provider or agent without the person choosing it.
 enum RetryRecipient: Equatable {
     case provider(ProviderChoice, baseURL: URL?)
-    case device
     case acp(id: String, command: ACPAgentCommand)
     /// A remote agent at its address: a changed address or agent of the server is another recipient.
     case remote(id: String, address: String, agentID: String?)
@@ -37,8 +36,6 @@ extension AgentPanelModel {
         case .remote(let id):
             guard enabled.isAgentEnabled(AgentChoiceKey.remote(id)), let agent = remoteAgent(id) else { return nil }
             return .remote(id: id, address: agent.address, agentID: agent.agentID)
-        case .onDevice:
-            return enabled.isAgentEnabled(AgentChoiceKey.device) ? .device : nil
         case .api:
             guard enabled.isAgentEnabled(AgentChoiceKey.api(provider)) else { return nil }
             return .provider(provider, baseURL: selectionBox.value.baseURL)
@@ -84,7 +81,7 @@ extension AgentPanelModel {
     /// Starts a turn with the current agent. A retry (`retrying`) reuses the message that is in the transcript.
     /// Returns whether the turn started.
     func beginTurn(_ text: String, attached: AgentContext, retrying: RetryableTurn?) -> Bool {
-        // An ACP agent has its own session (made in `runACP`); the direct API and the device model use `AgentSession`.
+        // An ACP agent has its own session (made in `runACP`); the direct API uses `AgentSession`.
         var session: AgentSession?
         if !backend.usesACP {
             guard let prepared = try? prepareSession() else { return false }

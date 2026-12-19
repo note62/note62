@@ -46,7 +46,7 @@ flowchart TB
 ```
 
 - **Jádro** pracuje se soubory a textem a nemá UI: vault na disku (`VaultKit`), Markdown (`MarkdownKit`), úkoly (`TasksKit`), kryptografie zamčených poznámek (`LockKit`).
-- **Služby** stojí nad jádrem: index a hledání (`IndexKit`), synchronizace a šifrování vaultu (`SyncKit`), pohledy (`ViewsKit`), MCP server (`MCPKit`), agenti (`AgentKit`), AI v zařízení (`IntelligenceKit`).
+- **Služby** stojí nad jádrem: index a hledání (`IndexKit`), synchronizace a šifrování vaultu (`SyncKit`), pohledy (`ViewsKit`), MCP server (`MCPKit`), agenti (`AgentKit`), rychlé akce AI (`IntelligenceKit`).
 - **UI**: editor (`EditorKit`), náhled ve `WKWebView` (`PreviewKit`), témata (`ThemeKit`) a sdílené modely obrazovek obou aplikací (`SharedUI`). Samotné obrazovky (SwiftUI `View`) jsou v `Apps/`; `SharedUI` obsahuje hlavně `@Observable` modely a jediný sdílený pohled `NoteWorkspace` (editor a náhled jedné poznámky).
 - **Nástroje** používají jen balíčky jádra a služeb, nikdy UI.
 
@@ -132,7 +132,7 @@ Všechny nástroje mají v manifestu `platforms: [.macOS(.v15)]` a na Linuxu se 
 | Náhled | `WKWebView` s vlastním schématem `note62://`, JS aplikace na markdown-it | `Packages/PreviewKit/`, `Web/` |
 | Databáze indexu | SQLite přes GRDB, režim WAL, FTS5 s `unicode61 remove_diacritics 2` | `Packages/IndexKit/Sources/IndexKit/Schema.swift` |
 | Sémantické hledání, OCR | NaturalLanguage (`NLContextualEmbedding`), Vision, PDFKit – jen v zařízení | `Packages/IndexKit/Sources/IndexKit/Semantic/` |
-| AI v zařízení | Apple Foundation Models (macOS 26 / iOS 26, za `#if canImport(FoundationModels)`) | `Packages/IntelligenceKit/` |
+| Rychlé akce AI | poskytovatel z nastavení agenta (Foundation Models se nepoužívají, #823) | `Packages/IntelligenceKit/` |
 | Kryptografie | CryptoKit na Applu, swift-crypto (`Crypto`, `_CryptoExtras`) | `Packages/LockKit/`, `Packages/SyncKit/Sources/SyncKit/Encryption/` |
 | Sledování souborů | FSEvents (macOS), inotify (Linux), dotazování po 2 s (iOS) | `Packages/VaultKit/Sources/VaultKit/Watching/` |
 | HTTP server | Hummingbird 2 + WebSocket (note62d), vlastní smyčkový HTTP listener (MCP v aplikaci) | `Tools/note62d/`, `Packages/MCPKit/Sources/MCPKit/LoopbackHTTPListener.swift` |
