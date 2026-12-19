@@ -304,6 +304,7 @@ public final class VaultSession {
         self.root = .emptyRoot(name: vault.name)
         locks.willLock = { [weak self] in self?.mayLockNotes() ?? true }
         locks.didUnlock = { [weak self] in self?.notesDidUnlock() }
+        keepVersionsWhenSaving()
         registerAsLive()
     }
 
@@ -461,23 +462,6 @@ public final class VaultSession {
 
     public func toggle(_ path: String) {
         setExpanded(path, !expanded.contains(path))
-    }
-
-    /// Right arrow: expands the selected folder.
-    public func expandSelection() {
-        guard let selection, root.item(at: selection)?.isFolder == true else { return }
-        setExpanded(selection, true)
-    }
-
-    /// Left arrow: collapses the selected folder, or moves the selection to its parent folder.
-    public func collapseSelection() {
-        guard let selection else { return }
-        if expanded.contains(selection) {
-            setExpanded(selection, false)
-        } else {
-            let parent = VaultPath.parent(of: selection)
-            if !parent.isEmpty { self.selection = parent }
-        }
     }
 
     // MARK: - Selection and the open note

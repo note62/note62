@@ -105,7 +105,8 @@ public final class OpenNote {
     public init(
         vault: Vault, path: String, text: String, autosaveDelay: Duration = .seconds(1),
         maxDelay: Duration = .seconds(10), echoLifetime: TimeInterval = 10, writer: Writer? = nil,
-        access: Access? = nil, lockedCopy: (@MainActor () -> CopyWriter?)? = nil
+        access: Access? = nil, lockedCopy: (@MainActor () -> CopyWriter?)? = nil,
+        versions: SaveVersionRecorder? = nil
     ) {
         self.lockedCopy = lockedCopy
         saves = OwnWrites(lifetime: echoLifetime)
@@ -118,7 +119,11 @@ public final class OpenNote {
             self.writer = { text, _ in try writer(text) }
             diskReader = { DiskRead(try vault.readNote(at: path)) }
         } else {
-            self.writer = { text, expected in try vault.writeNote(text, to: path, ifUnchangedFrom: expected) }
+            self.writer = { text, expected in  // only a plain note keeps versions, never a locked one
+                let written = try vault.writeNote(text, to: path, ifUnchangedFrom: expected)
+                versions?.record(path: path, text: written)
+                return written
+            }
             diskReader = { DiskRead(try vault.readNote(at: path)) }
             copyWriter = { text, copyPath in try vault.createFile(Data(text.utf8), at: copyPath) }
         }
@@ -137,9 +142,6 @@ public final class OpenNote {
     }
 
     public var isDirty: Bool { editor.isDirty }
-
-    /// The language of the file when it is a diagram source (docs/03): plain text that is drawn as one diagram.
-    public var diagram: DiagramFile? { DiagramFile(fileName: path) }
 
     /// The 0-based line the caret is on.
     public var caretLine: Int {

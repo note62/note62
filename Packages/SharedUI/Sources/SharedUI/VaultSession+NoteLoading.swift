@@ -35,6 +35,29 @@ extension VaultSession {
         }
     }
 
+    /// Keeps the versions of what the editor saves, with or without synchronization (docs/06). Not for a locked note
+    /// (the editor also refuses it for any note that has an encrypting access).
+    private func saveVersionRecorder(for path: String) -> SaveVersionRecorder? {
+        guard let directory = versionHistoryDirectory, !isLockedPath(path) else { return nil }
+        return SaveVersionRecorder(directory: directory, deviceName: SyncServices.deviceName())
+    }
+
+    /// The versions the editor keeps are plain text: they go when a note is locked (docs/16), also without synchronization.
+    func keepVersionsWhenSaving() {
+        guard let directory = versionHistoryDirectory else { return }
+        let recorder = SaveVersionRecorder(directory: directory, deviceName: SyncServices.deviceName())
+        _ = addProtectionStep { paths in try await recorder.forgetVersions(of: paths) }
+        Task { await recorder.forgetVersionsOfLockedNotes(in: vault.rootURL) }
+    }
+
+    /// After a locking: the editor of an attachment that was encrypted with its note is settled after the protection
+    /// step, so its last save is swept here (the plain file is gone and the locked one is there).
+    func forgetSavedVersionsOfLockedNotes() async {
+        guard let directory = versionHistoryDirectory else { return }
+        await SaveVersionRecorder(directory: directory, deviceName: SyncServices.deviceName())
+            .forgetVersionsOfLockedNotes(in: vault.rootURL)
+    }
+
     /// Shows the text of a note that was read (or decrypted); `readStartedAt` is when the read began (no default).
     func present(_ text: String, at path: String, access: OpenNote.Access?, readStartedAt: Date) {
         note = .loaded(path: path, text: text)
@@ -44,7 +67,7 @@ extension VaultSession {
             closeOpenNote()
             let opened = OpenNote(
                 vault: vault, path: path, text: text, autosaveDelay: autosaveDelay, access: access,
-                lockedCopy: { [weak self] in self?.lockedCopyWriter() })
+                lockedCopy: { [weak self] in self?.lockedCopyWriter() }, versions: saveVersionRecorder(for: path))
             openNote = opened
             // Attachments of a locked note would have to be encrypted too (docs/16): not yet.
             // A diagram source is plain text: no attachments, links, tags or templates (docs/03).
