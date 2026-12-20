@@ -116,7 +116,7 @@ elif ((DRY || LOCAL)); then
   VERSION=0.0.0
   echo "  no release tag (git describe: ${DESCRIBE:-none}); using $VERSION for this local run"
 else
-  problem "no release tag found. Tag the commit as vMAJOR.MINOR.PATCH (e.g. v0.1.0) first; git describe gave '${DESCRIBE:-nothing}'."
+  problem "no release tag found. Tag the commit as vN (a single number, e.g. v33) first; git describe gave '${DESCRIBE:-nothing}'."
 fi
 if ! ((DRY || LOCAL)) && ! rl_is_release_tag "$DESCRIBE"; then
   problem "HEAD must be exactly a release tag of a clean working tree (git describe gave '$DESCRIBE')."

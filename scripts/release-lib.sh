@@ -3,11 +3,12 @@
 # tested by scripts/test-release-lib.sh.
 
 # rl_marketing_version <git describe output>
-# Prints MAJOR.MINOR.PATCH from `vMAJOR.MINOR.PATCH`, `vMAJOR.MINOR.PATCH-N-gSHA` or the same with `-dirty`.
+# Prints N from `vN` (a positive integer without leading zeros), `vN-M-gSHA` or the same with `-dirty`.
+# The old `vMAJOR.MINOR.PATCH` forms are still accepted and print MAJOR.MINOR.PATCH.
 # Fails (prints nothing) for anything else, e.g. a bare commit hash when the repository has no tag yet.
 rl_marketing_version() {
   local d=$1
-  if [[ $d =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-[0-9]+-g[0-9a-f]+)?(-dirty)?$ ]]; then
+  if [[ $d =~ ^v([0-9]+\.[0-9]+\.[0-9]+|[1-9][0-9]*)(-[0-9]+-g[0-9a-f]+)?(-dirty)?$ ]]; then
     printf '%s\n' "${BASH_REMATCH[1]}"
   else
     return 1
@@ -15,9 +16,10 @@ rl_marketing_version() {
 }
 
 # rl_is_release_tag <git describe output>
-# Succeeds only when HEAD is exactly a release tag `vMAJOR.MINOR.PATCH` of a clean tree (no -N-gSHA, no -dirty).
+# Succeeds only when HEAD is exactly a release tag `vN` (or an old `vMAJOR.MINOR.PATCH`) of a clean tree
+# (no -M-gSHA, no -dirty).
 rl_is_release_tag() {
-  [[ $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+  [[ $1 =~ ^v([0-9]+\.[0-9]+\.[0-9]+|[1-9][0-9]*)$ ]]
 }
 
 # rl_build_number <commit count>
