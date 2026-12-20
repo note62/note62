@@ -160,26 +160,78 @@ import Testing
         }
     }
 
-    @Test func treeCutsLongContainersAndStrings() {
-        let items = (0..<250).map { DataValue.number(String($0)) }
-        let html = DataTreeHTML.tree(of: .array([.string(String(repeating: "x", count: 1000))] + items), labels: labels)
-        #expect(html.contains("… and 151 more"))
-        #expect(html.contains("…”"))
-        #expect(!html.contains(String(repeating: "x", count: 300)))
+    @Test func treeShowsWholeContainersAndUnfoldsLongStrings() {
+        let items = (0..<2500).map { DataValue.number(String($0)) }
+        let long = String(repeating: "x", count: 1000)
+        let html = DataTreeHTML.tree(of: .array([.string(long)] + items), labels: labels)
+        #expect(!html.contains("more"))
+        #expect(html.contains(">2499<"))
+        // the row shows the beginning, the click unfolds the whole text
+        #expect(html.contains(String(repeating: "x", count: 240) + "…”"))
+        #expect(html.contains(long))
+    }
+
+    @Test func treeCutsAContainerOnlyAboveTheGuard() {
+        let items = (0..<(DataTreeHTML.maxItems + 7)).map { DataValue.number(String($0)) }
+        let html = DataTreeHTML.tree(of: .array(items), labels: labels)
+        #expect(html.contains("… and 7 more"))
     }
 
     @Test func treeHasALimitOfRowsForTheWholeFile() {
-        let rows = DataValue.array((0..<100).map { _ in DataValue.array((0..<100).map { _ in DataValue.number("1") }) })
+        let rows = DataValue.array((0..<300).map { _ in DataValue.array((0..<300).map { _ in DataValue.number("1") }) })
         let html = DataTreeHTML.tree(of: rows, labels: labels)
-        #expect(html.components(separatedBy: "\n").count < DataTreeHTML.maxRows + 300)
+        #expect(html.components(separatedBy: "\n").count < DataTreeHTML.maxRows + 1000)
+        #expect(html.contains("more"))
     }
 
     @Test func severalDocumentsShareTheLimitOfRows() {
-        let big = DataValue.array((0..<100).map { _ in DataValue.array((0..<100).map { _ in DataValue.number("1") }) })
+        let big = DataValue.array((0..<300).map { _ in DataValue.array((0..<300).map { _ in DataValue.number("1") }) })
         let documents = (0..<3).map { DataTree.Document(value: big, line: $0 * 10) }
         let html = DataTreeHTML.documents(documents, lineCount: 30, labels: labels)
-        #expect(html.components(separatedBy: "\n").count < DataTreeHTML.maxRows + 400)
+        #expect(html.components(separatedBy: "\n").count < DataTreeHTML.maxRows + 1000)
         #expect(html.contains("… and 2 more"))
+    }
+
+    /// #966: a bridge backup (root with lights, groups, config and more keys; most of it folded) shown whole.
+    @Test func treeShowsAFileShapedLikeABridgeBackupCompletely() {
+        func member(_ key: String, _ value: DataValue) -> DataValue.Member { .init(key: key, value: value) }
+        func fields(_ count: Int, prefix: String) -> DataValue {
+            .object((0..<count).map { member("\(prefix)\($0)", .string("value \($0)")) })
+        }
+        let lights = DataValue.object(
+            (1...51).map { index in
+                member(
+                    String(index),
+                    .object(
+                        [
+                            member("state", fields(9, prefix: "s")), member("swupdate", fields(4, prefix: "u")),
+                            member("capabilities", .object([member("control", fields(5, prefix: "c"))])),
+                        ]
+                            + (0..<15).map { member("field\($0)", .string("light \(index) \($0)")) }))
+            })
+        let groups = DataValue.object(
+            (1...47).map { index in
+                member(
+                    String(index),
+                    .object(
+                        [
+                            member("action", fields(6, prefix: "a")),
+                            member("lights", .array((0..<8).map { .string(String($0)) })),
+                        ] + (0..<8).map { member("g\($0)", .string("group \(index)")) }))
+            })
+        let config = fields(28, prefix: "config_key_")
+        let root = DataValue.object([
+            member(
+                "v1",
+                .object(
+                    [member("lights", lights), member("groups", groups), member("config", config)]
+                        + (0..<5).map { member("extra\($0)", fields(3, prefix: "e")) }))
+        ])
+        let html = DataTreeHTML.tree(of: root, labels: labels)
+        #expect(!html.contains("more"))
+        for index in 0..<28 { #expect(html.contains("config_key_\(index)")) }
+        #expect(html.contains("light 51 14"))
+        #expect(html.contains("extra4"))
     }
 
     @Test func stringWithLineBreaksStaysInOneRow() {

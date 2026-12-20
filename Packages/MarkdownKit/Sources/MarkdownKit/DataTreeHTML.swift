@@ -26,12 +26,15 @@ public struct DataTreeLabels: Sendable {
 public enum DataTreeHTML {
     /// The largest text that is turned into a tree (5 MiB: about 0.1 s to read, see docs/05); a bigger file is shown as source.
     public static let maxBytes = 5 * 1024 * 1024
-    /// The items of one container that are shown.
-    static let maxItems = 100
-    /// The rows of the whole tree.
-    static let maxRows = 3000
-    /// The characters of a string that are shown.
+    /// The items of one container that are shown (a guard only: an ordinary container shows all of its items).
+    static let maxItems = 5000
+    /// The rows of the whole tree, folded containers included (a guard against a huge file; a file of a few
+    /// hundred KB fits).
+    static let maxRows = 40000
+    /// The characters of a string that are shown on its row; a longer string unfolds on a click to its full text.
     static let maxText = 240
+    /// The characters of a string that its unfolded text holds.
+    static let maxFullText = 100_000
     /// The container levels that start open.
     static let openLevels = 2
 
@@ -103,7 +106,7 @@ public enum DataTreeHTML {
                     renderer.render(items[index], key: String(index), level: level + 1)
                 }
             case .string(let text):
-                lines.append(DataTreeHTML.leaf(key, DataTreeHTML.shown(text), color: "var(--n62-accent)"))
+                lines.append(DataTreeHTML.stringRow(key, text))
             case .number(let text):
                 lines.append(DataTreeHTML.leaf(key, DataTreeHTML.escape(text), color: "var(--n62-danger)"))
             case .bool(let flag):
@@ -141,12 +144,25 @@ public enum DataTreeHTML {
         return "<div style=\"\(rowStyle)\">\(name)<span style=\"color:\(color);\(weight)\">\(text)</span></div>"
     }
 
-    /// A string as it is shown: cut when long, on one row, in quotes.
-    private static func shown(_ text: String) -> String {
-        var flat = text.replacingOccurrences(of: "\r\n", with: " ⏎ ")
+    /// The row of a string: on one row, in quotes. A long string is cut on its row and unfolds on a click to the whole
+    /// text (wrapped, line breaks kept as they are), up to `maxFullText` characters.
+    private static func stringRow(_ key: String?, _ text: String) -> String {
+        let color = "var(--n62-accent)"
+        guard text.count > maxText else { return leaf(key, "“" + escape(flat(text)) + "”", color: color) }
+        let name = key.map { "<span style=\"\(keyStyle)\">\(escape($0))</span>: " } ?? ""
+        let cut = "“" + escape(String(flat(text).prefix(maxText))) + "…”"
+        let full = text.count > maxFullText ? String(text.prefix(maxFullText)) + "…" : text
+        let body = full.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            .split(separator: "\n", omittingEmptySubsequences: false).map { escape(String($0)) }
+            .joined(separator: "<br>")
+        return "<details style=\"\(rowStyle)\"><summary style=\"cursor:pointer\">\(name)"
+            + "<span style=\"color:\(color);\">\(cut)</span></summary>"
+            + "<div style=\"\(rowStyle)color:\(color);\">\(body)</div></details>"
+    }
+
+    private static func flat(_ text: String) -> String {
+        text.replacingOccurrences(of: "\r\n", with: " ⏎ ")
             .replacingOccurrences(of: "\n", with: " ⏎ ").replacingOccurrences(of: "\r", with: " ⏎ ")
-        if flat.count > maxText { flat = String(flat.prefix(maxText)) + "…" }
-        return "“" + escape(flat) + "”"
     }
 
     static func escape(_ text: String) -> String {
