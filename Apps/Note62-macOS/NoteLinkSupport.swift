@@ -129,6 +129,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 private struct NoteLinkModifier: ViewModifier {
     let model: AppModel
     @Environment(\.controlActiveState) private var controlActiveState
+    @State private var themeImporter = ThemeImportModel()
+    @Environment(AppearanceModel.self) private var appearance
 
     /// A file from Finder that could not be shown, or whose copy failed.
     private var shownFileFailure: ExternalFileFailure? { model.fileFailure ?? model.session?.externalFile?.copyFailure }
@@ -138,12 +140,24 @@ private struct NoteLinkModifier: ViewModifier {
         model.session?.externalFile?.copyFailure = nil
     }
 
+    private func startNextTheme() {
+        guard themeImporter.stage == nil, !model.pendingThemeFiles.isEmpty else { return }
+        let file = model.pendingThemeFiles.removeFirst()
+        let scoped = file.startAccessingSecurityScopedResource()
+        defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+        themeImporter.begin(file: file, appearance: appearance)
+    }
+
     func body(content: Content) -> some View {
         content
             .onChange(of: controlActiveState, initial: true) {
                 if controlActiveState == .key { NoteLinkOpener.shared.markActive(model) }
             }
             .onDisappear { NoteLinkOpener.shared.unregister(model) }
+            // A `.note62theme` from Finder is installed after a confirmation, one file at a time (docs/14).
+            .themeImportDialogs(themeImporter)
+            .onChange(of: model.pendingThemeFiles, initial: true) { startNextTheme() }
+            .onChange(of: themeImporter.stage) { startNextTheme() }
             .alert(
                 NoteLinkFailureText.title,
                 isPresented: Binding(get: { model.linkFailure != nil }, set: { if !$0 { model.linkFailure = nil } }),
