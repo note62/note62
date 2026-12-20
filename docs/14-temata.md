@@ -98,7 +98,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
   }
   ```
 
-- **Velikost písma a výška řádku** editoru **nejsou** součástí tématu, jsou to nastavení aplikace (Nastavení → Editor). Téma určuje jen rodinu písma.
+- **Velikost písma a výška řádku** editoru **nejsou** součástí tématu, jsou to nastavení aplikace (velikost textu je v Nastavení → Vzhled › Poznámka, #928). Téma určuje jen rodinu písma.
 - **Písma:** `fonts.ui` (okno), `fonts.editor` (editor) a `fonts.preview` (náhled); kromě názvu rodiny jsou povolená klíčová slova `system`, `system-mono` a `system-serif`. Aplikace žádné písmo nepřibaluje, výchozí téma používá `system`, `system-mono` a `system`. Rodina, která v systému není, se nahradí výchozím písmem (editor systémovým monospace, okno systémovým písmem, v náhledu to dělá zásobník písem v CSS). Test: `theDefaultThemeUsesOnlySystemFonts` (ThemeKit) a `EditorFontTests` (EditorKit).
 - **Volby:** typy `toggle`, `slider` (`min`, `max`, volitelně `step`), `color`, `select` (`choices` s `id` a `label`), `folders`; `default` je povinný. Uložená hodnota jiného typu nebo mimo rozsah se ignoruje (slider se omezí na rozsah).
 - **Texty:** `name` a `label` uživatelského tématu jsou doslovné. Vestavěná témata mají názvy a popisky jako lokalizační klíče (`ThemeText.localized`, `Theme.localizedName`; cs a en v `Localizable.strings` balíčku).
@@ -130,20 +130,20 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 
 ## Výběr a světlý / tmavý režim
 
-- Téma se volí zvlášť pro světlý a tmavý režim (např. světlé Výchozí a tmavý Papír), přepíná se podle systému. Nebo pevně jedno téma a jeden režim.
-- Témata, která mají jen jeden vzhled (`"appearances": ["dark"]`), jdou vybrat jen pro daný režim.
+- **Jedno téma pro oba režimy (#928):** karta tématu v Nastavení › Vzhled nastaví stejné téma pro světlý i tmavý režim (`AppearanceModel.selectForBothModes`); režim (Systém, Světlý, Tmavý) se volí zvlášť. Téma, které má jen jeden vzhled (`"appearances": ["dark"]`), jde kartou vybrat taky: v chybějícím režimu se použije výchozí vzhled (Note62) a karta to ukazuje v příslušné půlce náhledu.
+- **Pokročilá volba „Jiné téma pro světlý a tmavý režim“** dovolí zvolit téma zvlášť (např. světlé Výchozí a tmavý Papír); nabízí jen témata, která daný vzhled mají. Uložené nastavení s odlišnými tématy (`AppearanceModel.usesSeparateThemes`, chybějící téma se počítá jako výchozí) otevře stránku s rozbalenou pokročilou volbou. Její vypnutí nastaví pro oba režimy téma, které okno právě ukazuje (`useOneTheme(from:)`).
 - Volba tématu je **na zařízení** (Mac může mít jiné než iPhone). „Použít stejné téma na všech zařízeních“ přes synchronizaci nastavení vaultu zatím není (návrh).
 - Téma pro konkrétní vault (např. pracovní vault jiný akcent, aby se nepletly) zatím není (návrh).
-- Akcent jde přepsat bez úpravy tématu (výběr barvy v Nastavení → Vzhled).
+- Akcent jde přepsat bez úpravy tématu (Nastavení → Vzhled › Poznámka › Barva akcentu): řada koleček, první je barva tématu (výchozí, uložený akcent `nil`), pak předvolby (`AccentPreset`: modrá, fialová, růžová, červená, oranžová, zelená, grafitová) a poslední otevře systémový panel barev pro libovolnou barvu. Které kolečko je vybrané, určuje `AccentChoice` (barva předvolby se pozná podle hex, jiná barva je vlastní).
 
 ## Vlastní témata a úpravy
 
 - **Uživatelské téma je soubor `.note62theme`** (#919). Aplikace ho instaluje do `Application Support/Note62/Themes/<id>/` (jen zařízení) a jiné zdroje nečte: `.note62/themes` ve vaultu se od #919 nenačítá (preprodukce, bez migrace) a v Nastavení už není „Zobrazit složku s tématy“. Složka s tématy je jen místo, kam aplikace instaluje.
-  - **Načíst téma…** (Nastavení › Vzhled › Vlastní témata) otevře výběr souboru omezený na `.note62theme`. **Dvojklik ve Finderu** otevře Note62 (typ dokumentu a exportovaný UTI `com.note62.theme-package`, zip, v `Info.plist` vydání a přímé verze; ladicí build typy nehlásí, #827); `NoteLinkOpener.handle` soubor odbočí na instalaci, ne na otevření poznámky (`ExternalFileTypes.isTheme`).
+  - **Načíst téma…** (Nastavení › Vzhled, poslední karta v mřížce témat) otevře výběr souboru omezený na `.note62theme`. **Dvojklik ve Finderu** otevře Note62 (typ dokumentu a exportovaný UTI `com.note62.theme-package`, zip, v `Info.plist` vydání a přímé verze; ladicí build typy nehlásí, #827); `NoteLinkOpener.handle` soubor odbočí na instalaci, ne na otevření poznámky (`ExternalFileTypes.isTheme`).
   - **Potvrzení** „Nainstalovat téma <název>?“ ukáže autora, verzi, podporu světlého a tmavého vzhledu a počet dvojic barev pod kontrastem AA (`contrastReport()`) pro každý vzhled. Balíček se ověří bez instalace (`AppearanceModel.previewTheme`, rozbalení do dočasné složky, která se smaže); instaluje se přesně ten archiv, který se ukázal.
   - **Kolize `id`:** téma se stejným `id` je už nainstalované → dotaz „Nahradit téma…?“ (volba tématu a hodnoty voleb zůstanou). `id` vestavěného tématu je chyba s hláškou z `ThemePackageError`; neplatný balíček se odmítne srozumitelnou chybou a nic se nezmění.
   - **Po instalaci** nabídka „Použít hned“: téma se nastaví pro každý vzhled, který definuje (jen tmavé téma jen pro tmavý vzhled). „Teď ne“ nechá volbu beze změny.
-  - **Odebrat…** u každého vlastního tématu (s potvrzením) smaže složku `<id>/`; používané téma nahradí výchozí a uložené hodnoty jeho voleb se zapomenou (`AppearanceModel.removeTheme`).
+  - **Odebrat…** v kontextové nabídce karty vlastního tématu (s potvrzením) smaže složku `<id>/`; používané téma nahradí výchozí a uložené hodnoty jeho voleb se zapomenou (`AppearanceModel.removeTheme`).
 - **Editor tématu v Nastavení** (zatím není): „Duplikovat a upravit“ u kteréhokoli tématu, živý náhled na ukázkové poznámce (všechny prvky formátu), výběr barev s kontrolou kontrastu (WCAG AA, varování pod 4,5 : 1).
 - **Vlastní CSS pro náhled** (`preview.css` v tématu nebo samostatné úryvky v `.note62/snippets/*.css`): jen pro náhled a export. Na nativní rozhraní nepůsobí. Zatím není: `preview.css` se načte (`LoadedTheme.previewCSS`), ale náhled ani export ho nepoužívají, složku `snippets/` aplikace nečte.
 - Třídy z frontmatteru `cssclasses` se v náhledu přidají na kořenový element (zatím není: náhled je nepřidává), takže úryvek může stylovat jen určité poznámky (např. finanční tabulky se zarovnanými čísly).
