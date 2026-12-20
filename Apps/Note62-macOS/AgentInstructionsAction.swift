@@ -6,9 +6,9 @@ import ThemeKit
 import VaultKit
 
 /// The wizard of agent instructions (Settings › Agent and the palette, #824): asks a few questions and writes the
-/// part of `AGENTS.md` that the wizard owns (with the conventions of Note62 into a new file), and offers `CLAUDE.md`
-/// with the line `@AGENTS.md`. Foreign content of an existing file is never replaced (docs/08, "Pravidla vaultu pro
-/// agenty").
+/// part of `AGENTS.md` that the wizard owns (with the conventions of Note62 into a new file). Agents read
+/// `AGENTS.md` themselves, so no `CLAUDE.md` is offered. Foreign content of an existing file is never replaced
+/// (docs/08, "Pravidla vaultu pro agenty").
 @MainActor
 enum AgentInstructionsAction {
     /// True when the vault has an `AGENTS.md` (a locked one too).
@@ -85,11 +85,13 @@ enum AgentInstructionsAction {
         let structure = AgentVaultStructure.Layout(vault: vault)
         do {
             var outcome = try AgentWizard.write(
-                in: vault, answers: answers, language: language, folders: layout, structure: structure, allowAppend: false)
+                in: vault, answers: answers, language: language, folders: layout, structure: structure,
+                allowAppend: false)
             if outcome == .needsConfirmation {
                 guard confirmAppend() else { return }
                 outcome = try AgentWizard.write(
-                    in: vault, answers: answers, language: language, folders: layout, structure: structure, allowAppend: true)
+                    in: vault, answers: answers, language: language, folders: layout, structure: structure,
+                    allowAppend: true)
             }
             switch outcome {
             case .untouched:
@@ -103,9 +105,6 @@ enum AgentInstructionsAction {
                             """
                     ))
             case .created, .updated:
-                if AgentInstructionsFile.claudeFileIsMissing(in: vault), offersClaudeFile() {
-                    try AgentInstructionsFile.createClaudeFile(in: vault)
-                }
                 if let session { Task { await session.openWritten(AgentInstructionsFile.agentsName) } }
             case .needsConfirmation:
                 break
@@ -124,18 +123,6 @@ enum AgentInstructionsAction {
         )
         alert.addButton(withTitle: String(localized: "Add"))
         alert.addButton(withTitle: String(localized: "Cancel"))
-        return alert.runModal() == .alertFirstButtonReturn
-    }
-
-    private static func offersClaudeFile() -> Bool {
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Create CLAUDE.md too?")
-        alert.informativeText = String(
-            localized:
-                "Claude Code reads CLAUDE.md. The file will only hold the line @AGENTS.md, so Claude Code follows the same rules."
-        )
-        alert.addButton(withTitle: String(localized: "Create CLAUDE.md"))
-        alert.addButton(withTitle: String(localized: "Not Now"))
         return alert.runModal() == .alertFirstButtonReturn
     }
 

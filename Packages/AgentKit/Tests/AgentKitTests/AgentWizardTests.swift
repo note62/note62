@@ -83,6 +83,19 @@ struct AgentWizardTests {
         }
     }
 
+    @Test func theWizardLeavesNoClaudeMdAndKeepsAnExistingOne() throws {
+        try withVault { vault, root in
+            let claude = root.appendingPathComponent("CLAUDE.md")
+            _ = try AgentWizard.write(
+                in: vault, answers: sample, language: .english, folders: folders, allowAppend: false)
+            #expect(!FileManager.default.fileExists(atPath: claude.path))
+            try put("Vlastní\n", root, "CLAUDE.md")
+            _ = try AgentWizard.write(
+                in: vault, answers: sample, language: .english, folders: folders, allowAppend: true)
+            #expect(try String(contentsOf: claude, encoding: .utf8) == "Vlastní\n")
+        }
+    }
+
     @Test func anExistingBlockIsReplacedAndTheRestStaysByteForByte() throws {
         try withVault { vault, root in
             let old =

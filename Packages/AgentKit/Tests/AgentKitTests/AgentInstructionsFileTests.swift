@@ -70,22 +70,12 @@ struct AgentInstructionsFileTests {
         }
     }
 
-    @Test func claudeMdHoldsOneLineAndIsOnlyCreatedWhenMissing() throws {
+    @Test func creatingTheFileDoesNotCreateClaudeMd() throws {
         try withVault { vault, root in
-            #expect(AgentInstructionsFile.claudeFileIsMissing(in: vault))
-            #expect(try AgentInstructionsFile.createClaudeFile(in: vault) == .created)
-            #expect(try text(root, "CLAUDE.md") == "@AGENTS.md\n")
-            #expect(!AgentInstructionsFile.claudeFileIsMissing(in: vault))
-            try "Vlastní\n".write(to: root.appendingPathComponent("CLAUDE.md"), atomically: true, encoding: .utf8)
-            #expect(try AgentInstructionsFile.createClaudeFile(in: vault) == .alreadyExists)
-            #expect(try text(root, "CLAUDE.md") == "Vlastní\n")
-        }
-    }
-
-    @Test func aLockedClaudeFileIsNotReplacedByAPlainOne() throws {
-        try withVault { vault, root in
-            try Data("N62LOCK 1\nx".utf8).write(to: root.appendingPathComponent("CLAUDE.md.n62lock"))
-            #expect(!AgentInstructionsFile.claudeFileIsMissing(in: vault))
+            let outcome = try AgentInstructionsFile.create(in: vault, folders: folders)
+            #expect(outcome == .created)
+            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("CLAUDE.md").path))
+            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("CLAUDE.md.n62lock").path))
         }
     }
 

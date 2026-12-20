@@ -270,6 +270,17 @@ func theModernThemeHasAGrayFrameABrightPageAndABlueStatusBar(appearance: Appeara
 }
 
 @Test(arguments: Appearance.allCases)
+func theModernThemeHasABlueLineOnTheActiveTabInTheColorOfTheStatusBar(appearance: Appearance) throws {
+    let colors = try #require(Theme.studio.resolved(appearance))
+    #expect(colors[.tabActiveIndicator] == colors[.statusBarBG])
+    #expect(colors[.tabActiveIndicator].hex == (appearance == .dark ? "#1F3A63" : "#D6E4F7"))
+    // The other built-in themes keep the transparent default.
+    for theme in Theme.builtIn where theme.id != "studio" {
+        #expect(try #require(theme.resolved(appearance))[.tabActiveIndicator].alpha == 0, "\(theme.id)")
+    }
+}
+
+@Test(arguments: Appearance.allCases)
 func theModernThemeKeepsTheContrastOfTheStatusBarAndTheCard(appearance: Appearance) throws {
     let colors = try #require(Theme.studio.resolved(appearance))
     for pair in [
