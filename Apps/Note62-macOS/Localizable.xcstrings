@@ -24529,6 +24529,22 @@
         }
       }
     },
+    "Resize the History": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změnit velikost historie"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resize the History"
+          }
+        }
+      }
+    },
     "Conversations are saved on this Mac only, outside the vault: they are not synchronized and not part of a copy of the vault. A conversation that held a note you protect with a password later is encrypted and shows as a locked conversation.": {
       "localizations": {
         "cs": {
