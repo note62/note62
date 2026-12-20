@@ -240,7 +240,7 @@ public actor S3Adapter: SyncAdapter {
     }
 
     /// `If-Match` uses strong comparison, so a weak validator is sent in its strong form.
-    private static func strong(_ version: String) -> String {
+    static func strong(_ version: String) -> String {
         S3Session.quoted(version.hasPrefix("W/") ? String(version.dropFirst(2)) : version)
     }
 }

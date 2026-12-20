@@ -52,6 +52,41 @@ import Testing
         #expect(server.keys().filter { !$0.hasPrefix("vault/.note62-probe") }.isEmpty)
     }
 
+    /// A service with conditional writes and one without them (the marker is looked at first).
+    static let s3Services: [FakeS3Server.Quirks] = [
+        FakeS3Server.Quirks(), FakeS3Server.Quirks(honorsPutConditions: false),
+    ]
+
+    /// An object with content under the marker's name is no marker: it is never overwritten, and the empty folder here
+    /// is not taken for synchronized (it would be read as deleted on the server in the next run).
+    @Test(arguments: s3Services)
+    func anObjectWithContentUnderTheMarkerNameIsNoFolder(quirks: FakeS3Server.Quirks) async throws {
+        let server = FakeS3Server(configuration: FakeS3Server.configuration(), quirks: quirks)
+        let endpoint = try await S3Endpoint.fake(server)
+        server.put("vault/Odd/", Data("not a marker".utf8))
+        await #expect(throws: SyncAdapterError.self) { try await endpoint.adapter().createFolder("Odd") }
+
+        let mac = s3Device("Mac", endpoint)
+        await mac.local.makeFolder("Odd")
+        let first = try await mac.sync()
+        #expect(first.foldersCreatedRemote.isEmpty && first.failed.map(\.path) == ["Odd"])
+        try await mac.sync()
+        #expect(await mac.local.folders == ["Odd"])
+        #expect(server.data("vault/Odd/") == Data("not a marker".utf8))
+    }
+
+    /// A marker replaced by an object with content after the listing is not deleted with the folder.
+    @Test(arguments: s3Services)
+    func aMarkerReplacedByAnObjectWithContentIsNotDeleted(quirks: FakeS3Server.Quirks) async throws {
+        let server = FakeS3Server(configuration: FakeS3Server.configuration(), quirks: quirks)
+        let adapter = try await S3Endpoint.fake(server).adapter()
+        try await adapter.createFolder("Projects")
+        server.put("vault/Projects/", Data("content".utf8))
+
+        await #expect(throws: SyncAdapterError.self) { try await adapter.deleteFolder("Projects") }
+        #expect(server.data("vault/Projects/") == Data("content".utf8))
+    }
+
     @Test func anS3MarkerNamedInNFDIsReportedNotSynchronized() async throws {
         let server = FakeS3Server(configuration: FakeS3Server.configuration())
         let adapter = try await S3Endpoint.fake(server).adapter()
