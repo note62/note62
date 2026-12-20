@@ -16,11 +16,13 @@ import UserNotifications
 enum DockBadgeController {
     private static let askedKey = "dockBadgePermissionAsked"
     private static var count = 0
+    private static var counts = TaskViewCounts()
     private static var running = false
     private static var dirty = false
 
     static func update(session: VaultSession?) {
-        count = session.map { $0.taskCounts.today + $0.taskCounts.overdue } ?? 0
+        counts = session?.taskCounts ?? TaskViewCounts()
+        count = counts.today + counts.overdue
         // One pass at a time; a change that arrives meanwhile makes the pass go once more with the newest count.
         dirty = true
         guard !running else { return }
@@ -37,14 +39,18 @@ enum DockBadgeController {
     private static func apply(count: Int) async {
         let center = UNUserNotificationCenter.current()
         let defaults = UserDefaults.standard
+        var current = await authorization(center)
         var actions = DockBadgePolicy.actions(
-            count: count, authorization: await authorization(center), alreadyAsked: defaults.bool(forKey: askedKey))
+            count: count, authorization: current, alreadyAsked: defaults.bool(forKey: askedKey))
         if actions == [.requestAuthorization] {
             defaults.set(true, forKey: askedKey)
             _ = try? await center.requestAuthorization(options: [.badge])
-            actions = DockBadgePolicy.actions(
-                count: count, authorization: await authorization(center), alreadyAsked: true)
+            current = await authorization(center)
+            actions = DockBadgePolicy.actions(count: count, authorization: current, alreadyAsked: true)
         }
+        // The icon in the menu bar shows the same number under the same switch (#930).
+        MenuBarController.shared.setBadge(
+            MenuBarTaskBadge.make(today: counts.today, overdue: counts.overdue, authorization: current))
         for action in actions {
             switch action {
             case .requestAuthorization: break

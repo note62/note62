@@ -31,4 +31,16 @@ enum MenuBarIcon {
         cache[style] = image
         return image
     }
+
+    /// The badge of the tasks over the icon (#930): an image of the size of the icon, transparent but for the badge
+    /// in the top right corner. Not a template, so it keeps its colors on any bar.
+    static func badgeImage(_ badge: MenuBarTaskBadge) -> NSImage {
+        let image = NSImage(size: size, flipped: false) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            badge.draw(in: context, canvas: rect.size)
+            return true
+        }
+        image.isTemplate = false
+        return image
+    }
 }
