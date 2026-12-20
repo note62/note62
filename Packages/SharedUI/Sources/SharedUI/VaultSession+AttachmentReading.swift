@@ -66,6 +66,8 @@ extension VaultSession {
         if enrichment != .system { embedder = nil }
         isEnriching = false
         activity.enrichment = nil  // the status bar must not keep showing work that was switched off
+        // An open search looks again at once: what was switched off is not used any more, even before it is removed.
+        job.searchRevision += 1
         if index != nil { removeEnrichment(after: running) }
         scheduleEnrichment()
         startModelWarmup()

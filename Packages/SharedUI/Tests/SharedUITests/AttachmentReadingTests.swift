@@ -80,7 +80,10 @@ final class CountingExtractor: AttachmentTextExtractor, @unchecked Sendable {
             await waitUntil(
                 watching: { _ = session.attachmentReading }, until: { session.attachmentReading == .done }))
 
+        let revision = session.searchRevision
         session.setReadsAttachments(false)
+        // An open search looks again at once (it stops using the text of attachments).
+        #expect(session.searchRevision > revision)
         await settle(session)
         #expect(try await index.searchAttachments("tajnaslovokolibrik").isEmpty)
         #expect(try await !index.hasEnrichment(vectors: false, attachments: true))
