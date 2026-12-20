@@ -78,6 +78,8 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
     case railIcon = "rail.icon"
     case railIconActive = "rail.iconActive"
     case railActiveBG = "rail.activeBg"
+    case toolbarBG = "toolbar.bg"
+    case toolbarFG = "toolbar.fg"
     case sidebarBG = "sidebar.bg"
     case sidebarFG = "sidebar.fg"
     case sidebarMuted = "sidebar.muted"
@@ -137,6 +139,8 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
         .railIcon,
         .railIconActive,
         .railActiveBG,
+        .toolbarBG,
+        .toolbarFG,
         .sidebarBG,
         .sidebarFG,
         .sidebarMuted,
@@ -188,6 +192,9 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
         }
         switch self {
         case .railBG, .sidebarBG, .tabBarBG, .statusBarBG: return .reference(.chrome)
+        // The top bar over the rail and the sidebar: without a color of its own it is the sidebar, as it always was.
+        case .toolbarBG: return .reference(.sidebarBG)
+        case .toolbarFG: return .reference(.sidebarMuted)
         case .railIcon: return .reference(.textMuted)
         case .railIconActive, .inspectorTabIconActive: return .reference(.treeSelectionFG)
         case .railActiveBG: return .reference(.treeSelectionBG)

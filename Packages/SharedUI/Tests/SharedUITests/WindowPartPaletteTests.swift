@@ -11,7 +11,7 @@ import ThemeKit
 // swiftlint:disable:next type_body_length
 @Suite struct WindowPartPaletteTests {
     private static let areas: [ThemePalette.Area] = [
-        .rail, .sidebar, .tabBar, .activeTab, .noteBar, .inspector, .statusBar,
+        .toolbar, .rail, .sidebar, .tabBar, .activeTab, .noteBar, .inspector, .statusBar,
     ]
 
     private func palette(
@@ -31,6 +31,44 @@ import ThemeKit
             #expect(base.scoped(to: area) == base, "\(id) \(appearance) \(area)")
         }
         #expect(base.parts.treeDimFolder == nil)
+    }
+
+    /// A purple rail with a pink sidebar: the top bar is one color across both (the sidebar's, unless the theme sets
+    /// `toolbar.bg`), never the rail's (issue #920).
+    @Test func theToolbarIsTheSidebarsColorOrItsOwnNeverTheRails() throws {
+        func theme(_ extra: String) throws -> ThemePalette {
+            let json = """
+                {"id": "bar", "name": "Bar", "version": "1.0.0", "appearances": ["light"],
+                 "tokens": {"light": {"rail": {"bg": "#7030A0", "icon": "#FFFFFF"},
+                                      "sidebar": {"bg": "#F8C8DC", "fg": "#222222"}\(extra)}}}
+                """
+            return palette(try Theme(json: Data(json.utf8)), .light)
+        }
+        let inherited = try theme("")
+        let bar = inherited.scoped(to: .toolbar)
+        #expect(bar.areaBackground == inherited.scoped(to: .sidebar).areaBackground)
+        #expect(bar.areaBackground != inherited.scoped(to: .rail).areaBackground)
+        #expect(bar.chrome == bar.areaBackground)
+        let own = try theme(##", "toolbar": {"bg": "#202020", "fg": "#EEEEEE"}"##)
+        #expect(own.scoped(to: .toolbar).areaBackground != own.scoped(to: .sidebar).areaBackground)
+        #expect(own.scoped(to: .toolbar).base == RGBA(hex: "#202020"))
+        #expect(own.scoped(to: .sidebar).areaBackground == inherited.scoped(to: .sidebar).areaBackground)
+    }
+
+    /// The line between the rail and the sidebar is a divider of the window, like the others (issue #920). In the
+    /// Modern theme the rail is colored, so its own hairline is darkened to stay visible on it; the edge of the rail
+    /// must not take that one but the `divider` of the window, as the line to the note does.
+    @Test(arguments: Appearance.allCases)
+    func theEdgeOfTheRailUsesTheDividerOfTheWindow(appearance: Appearance) throws {
+        let frame = palette(.studio, appearance)
+        #expect(frame.scoped(to: .rail).hairline != frame.hairline, "the premise: the hairline of the rail differs")
+        let ribbon = try appSource("RibbonView.swift")
+        #expect(ribbon.contains("palettes.frame.hairline.frame(width: 1)"))
+        #expect(
+            !ribbon.contains("chrome.hairline.frame(width: 1)"), "the edge is not drawn with the hairline of the rail")
+        // The other dividers: the line to the note (`PanelDivider`) and the one under the top bar are the frame's too.
+        #expect(try appSource("PanelDivider.swift").contains("chrome.hairline"))
+        #expect(frame.scoped(to: .toolbar).hairline == frame.hairline)
     }
 
     @Test func theTintedChromeFollowsTheBarsTheThemeDoesNotColorItself() {
@@ -122,6 +160,7 @@ import ThemeKit
     // MARK: - The rule of the parts the theme colors itself (docs/14)
 
     private static let coloredAreas: [(area: ThemePalette.Area, tokens: String)] = [
+        (.toolbar, ##""toolbar": {"bg": "BG", "fg": "FG"}"##),
         (.rail, ##""rail": {"bg": "BG", "icon": "FG"}"##),
         (.sidebar, ##""sidebar": {"bg": "BG", "fg": "FG"}"##),
         (.tabBar, ##""tabBar": {"bg": "BG", "fg": "FG"}"##),
@@ -340,7 +379,9 @@ import ThemeKit
             let base = palette(theme, .light)
             #expect(base.isColored(area), "\(area)")
             // The other parts stay as they were.
-            #expect(Self.areas.filter { base.isColored($0) }.count == 1, "only \(area)")
+            // The sidebar colors the top bar with it (the bar falls back to the sidebar).
+            let expected: Set<ThemePalette.Area> = area == .sidebar ? [.sidebar, .toolbar] : [area]
+            #expect(Set(Self.areas.filter { base.isColored($0) }) == expected, "only \(area)")
         }
     }
 
@@ -466,7 +507,7 @@ import ThemeKit
     /// The parent of every part (nil is the window), as the views draw them: the active tab lies in the bar of the
     /// tabs, everything else directly on the window.
     private static let parents: [ThemePalette.Area: ThemePalette.Area?] = [
-        .rail: nil, .sidebar: nil, .tabBar: nil, .activeTab: .tabBar, .noteBar: nil, .inspector: nil,
+        .toolbar: nil, .rail: nil, .sidebar: nil, .tabBar: nil, .activeTab: .tabBar, .noteBar: nil, .inspector: nil,
         .statusBar: nil, .page: nil,
     ]
 
@@ -487,6 +528,9 @@ import ThemeKit
             #expect(window.contains(".chromeArea(.\(area))"), "\(area) is a part of the window")
         }
         #expect(try appSource("NoteDetailView.swift").contains(".chromeArea(.tabBar)"))
+        // The top bar is one band over the rail and the header of the sidebar: both draw it.
+        #expect(try appSource("RibbonView.swift").contains(".chromeArea(.toolbar)"))
+        #expect(try appSource("SidebarView.swift").contains(".chromeArea(.toolbar)"))
         // The active tab is a tab of the bar: drawn in `TabBarView`, with the palette of the page over the frame.
         let tabs = try appSource("TabBarView.swift")
         #expect(tabs.contains("palettes.palette(for: .activeTab(") && tabs.contains("fill(chrome.areaBackground)"))
@@ -515,7 +559,8 @@ import ThemeKit
             let painted = base.scoped(to: area)
             #expect(painted.areaBackground == found.background.color, "painted \(area)")
             switch area {
-            case .rail, .sidebar, .tabBar, .statusBar: #expect(painted.chrome == painted.areaBackground, "\(area)")
+            case .toolbar, .rail, .sidebar, .tabBar, .statusBar:
+                #expect(painted.chrome == painted.areaBackground, "\(area)")
             case .activeTab, .noteBar: #expect(painted.background == painted.areaBackground, "\(area)")
             case .inspector, .page: break
             }
@@ -846,7 +891,8 @@ import ThemeKit
     /// panel. On the hostile theme it did not read: the test of the kinds above would fail for it.
     @Test func theHandMadeMixOfTheCardDidNotRead() throws {
         let hostile = try coloredTheme(
-            Self.coloredAreas[5].tokens, background: "#5B6270", foreground: "#FFFFFF", .light)
+            try #require(Self.coloredAreas.first { $0.area == .inspector }).tokens, background: "#5B6270",
+            foreground: "#FFFFFF", .light)
         let base = palette(hostile, .light)
         let panel = try #require(base.foregrounds(for: .inspector))
         let removed = try #require(RGBA(hex: "#FDECEC"))
