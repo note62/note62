@@ -384,10 +384,6 @@ private typealias JSONValue = MCPKit.JSONValue
         var http = ACPAgentCapabilities()
         http.mcpHTTP = true
 
-        // Off: nothing to hand over.
-        model.attach(session: sessionA, owner: NSObject())
-        #expect(model.acpServers(for: sessionA, capabilities: http).isEmpty)
-
         model.setEnabled(true)
         defer { model.setEnabled(false) }
         let ownerA = NSObject()
@@ -475,12 +471,12 @@ extension McpServerModelTests {
         #expect(token != model.token)
         #expect(try await status(model, token: token) == 200)
 
-        // An agent that does speak HTTP keeps getting HTTP, and the server off hands nothing over.
+        // An agent that does speak HTTP keeps getting HTTP; the switch for external programs changes nothing (#909).
         var http = ACPAgentCapabilities()
         http.mcpHTTP = true
         guard case .http? = model.acpServers(for: session, capabilities: http).first else { throw TestError.noServer }
         model.setEnabled(false)
-        #expect(model.acpServers(for: session, capabilities: ACPAgentCapabilities()).isEmpty)
+        #expect(model.acpServers(for: session, capabilities: ACPAgentCapabilities()) == servers)
         session.stop()
     }
 
@@ -514,11 +510,14 @@ extension McpServerModelTests {
         #expect(try await status(model, token: beforeRegenerate) == 401)
         let beforeRestart = try #require(try agentTokens(model, [session]).first)
         #expect(beforeRestart != beforeRegenerate)
-        model.setEnabled(false)
-        model.setEnabled(true)
-        model.attach(session: session, owner: NSObject())
+        // The server moves to another port: it restarts, the tokens of the agents end.
+        let oldPort = model.port
+        model.setPort(try freePort())
+        #expect(model.port != oldPort)
+        let afterRestart = try #require(try agentTokens(model, [session]).first)
+        #expect(afterRestart != beforeRestart)
         #expect(try await status(model, token: beforeRestart) == 401)
-        #expect(try #require(try agentTokens(model, [session]).first) != beforeRestart)
+        #expect(try await status(model, token: afterRestart) == 200)
         session.stop()
     }
 }
