@@ -234,6 +234,21 @@ import Testing
         #expect(html.contains("extra4"))
     }
 
+    @Test func fullTextOfLongStringsHasABudgetForTheWholeFile() {
+        let long = DataValue.string(String(repeating: "y", count: 100_000))
+        let html = DataTreeHTML.tree(of: .array(Array(repeating: long, count: 500)), labels: labels)
+        #expect(html.utf8.count < 2 * DataTreeHTML.maxExpandedText + 500 * 1000)
+        #expect(html.contains("…”"))
+    }
+
+    @Test func unfoldedStringKeepsItsWhitespace() {
+        let text = String(repeating: "a", count: 300) + "\n    indented\ttab"
+        let html = DataTreeHTML.tree(of: .string(text), labels: labels)
+        #expect(html.contains("white-space:pre-wrap"))
+        #expect(html.contains("<br>    indented\ttab"))
+        #expect(!html.contains("\n\n"))
+    }
+
     @Test func stringWithLineBreaksStaysInOneRow() {
         let html = DataTreeHTML.tree(of: .object([.init(key: "k\n\nk", value: .string("a\n\nb"))]), labels: labels)
         #expect(!html.contains("\n\n"))
