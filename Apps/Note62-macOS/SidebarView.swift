@@ -384,7 +384,7 @@ private struct FilesSidebar: View {
             Button("Show in Finder") { AttachmentOpener.showInFinder(row.id, in: session) }
             Divider()
         case .folder:
-            Button("New Note") { newItem?.wrappedValue = session.newItemModel(.note, in: row.id) }
+            Button("New Note…") { newItem?.wrappedValue = session.newItemModel(.note, in: row.id) }
             Button("New Folder") {
                 let name = String(localized: "New Folder")
                 Task { await session.createFolder(named: name, in: row.id) }

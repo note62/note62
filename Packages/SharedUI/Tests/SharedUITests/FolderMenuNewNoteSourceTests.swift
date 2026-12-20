@@ -18,7 +18,7 @@ struct FolderMenuNewNoteSourceTests {
     @Test("New Note comes before New Diagram and targets the clicked folder")
     func newNoteTargetsClickedFolder() throws {
         let text = try Self.folderCase()
-        let note = try #require(text.range(of: "Button(\"New Note\")"))
+        let note = try #require(text.range(of: "Button(\"New Note…\")"))
         let diagram = try #require(text.range(of: "Menu(\"New Diagram\")"))
         #expect(note.lowerBound < diagram.lowerBound)
         #expect(text.contains("session.newItemModel(.note, in: row.id)"))
@@ -27,7 +27,7 @@ struct FolderMenuNewNoteSourceTests {
     @Test("New Folder follows New Note and creates the folder inside the clicked one")
     func newFolderTargetsClickedFolder() throws {
         let text = try Self.folderCase()
-        let note = try #require(text.range(of: "Button(\"New Note\")"))
+        let note = try #require(text.range(of: "Button(\"New Note…\")"))
         let folder = try #require(text.range(of: "Button(\"New Folder\")"))
         let diagram = try #require(text.range(of: "Menu(\"New Diagram\")"))
         #expect(note.lowerBound < folder.lowerBound)
