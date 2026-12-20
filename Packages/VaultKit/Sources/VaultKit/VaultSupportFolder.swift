@@ -12,10 +12,12 @@ public enum VaultSupportFolder {
 
     /// `<applicationSupport>/Note62/<vault UUID in lowercase>`. A folder left by an older version under the
     /// uppercase name is renamed first, so its data is kept. On a file system that ignores case the lowercase
-    /// path already finds such a folder and nothing is renamed.
+    /// path already finds such a folder and nothing is renamed. The folder of a vault that took the ID `vaultID`
+    /// and whose adoption did not finish (``VaultIDAdoption``) is moved here first.
     public static func root(applicationSupport: URL, vaultID: UUID) -> URL {
         let parent = applicationSupport.appendingPathComponent("Note62", isDirectory: true)
         adoptLegacyFolder(in: parent, vaultID: vaultID)
+        VaultIDAdoption.moveFolders(adoptedAs: vaultID, in: parent)
         return parent.appendingPathComponent(name(for: vaultID), isDirectory: true)
     }
 
