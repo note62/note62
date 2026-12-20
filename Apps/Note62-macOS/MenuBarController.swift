@@ -59,6 +59,9 @@ final class MenuBarController: NSObject {
     }
 
     private func apply() {
+        // The session of the desk without a window follows the search settings like a window does (#907).
+        standalone?.setEnrichment(SearchSettings.enrichment)
+        standalone?.setReadsAttachments(SearchSettings.readsAttachments)
         // The shortcut opens the desk under the icon, so it needs the icon; a change of the setting counts at once.
         GlobalShortcut.shared.onPress = { [weak self] in self?.showDeskFromShortcut() }
         GlobalShortcut.shared.apply(CaptureDesk.isIconEnabled() ? CaptureDesk.storedShortcut() : nil)
