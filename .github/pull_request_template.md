@@ -1,13 +1,13 @@
-## Co a proč
+## What and why
 
-<!-- Stručně: co se mění a z jakého důvodu. -->
+<!-- Briefly: what changes and why. -->
 
-## Jak ověřeno
+## How verified
 
-<!-- Příkazy a jejich výsledek: make build-macos, make build-ios, make test, lint… -->
+<!-- Commands and their results: make build-macos, make build-ios, make test, lint… -->
 
-## Mimo rozsah
+## Out of scope
 
-<!-- Nápady a nalezené problémy, které tento PR neřeší. Orchestrátor z nich případně udělá issue. -->
+<!-- Ideas and problems found that this PR does not address. The orchestrator may turn them into issues. -->
 
 Closes #

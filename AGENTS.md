@@ -1,90 +1,93 @@
-# Pokyny pro vývojáře (lidi i agenty)
+# Instructions for developers (humans and agents)
 
-Note62 je nativní Markdown aplikace na poznámky pro macOS a iOS. Návrh je v `docs/` (začni v `docs/README.md`), plán vývoje a role v `docs/20-plan-vyvoje.md`.
+Note62 is a native Markdown note-taking app for macOS and iOS. The design is in `docs/` (start with `docs/README.md`); the development plan and roles are in `docs/20-plan-vyvoje.md`.
 
-## Jazyk
+## Language
 
-- Kód, identifikátory, názvy souborů a komentáře v kódu: **anglicky**.
-- Dokumentace v `docs/`, popisy issue a PR, commit zprávy: **česky**.
-- Texty uživatelského rozhraní jdou přes lokalizaci, ne natvrdo do kódu.
+English is the default language of the project.
 
-## Struktura repa
+- Code, identifiers, file names and code comments: **English**.
+- Issue and PR descriptions, commit messages, and new or substantially rewritten documentation: **English**.
+- Existing Czech text in `docs/` is not translated. Small edits to it may stay in Czech.
+- UI texts go through localization, not hardcoded in code. English is the source language.
 
-Podrobně v `docs/01-architektura.md`.
+## Repository structure
 
-- `Apps/` – aplikace `Note62-macOS`, `Note62-iOS` a rozšíření.
-- `Packages/` – Swift balíčky (`VaultKit`, `MarkdownKit`, `IndexKit`, `EditorKit`, `PreviewKit`, `SyncKit`, `TasksKit`, `AgentKit`, `ThemeKit`, `SharedUI`). Závislosti vedou jen dolů.
-- `project.yml` – definice Xcode projektu pro XcodeGen. `.xcodeproj` se necommituje.
-- `docs/` – návrh a rozhodnutí (`docs/adr/`).
+Details in `docs/01-architektura.md`.
 
-## Build a testy
+- `Apps/` – the `Note62-macOS` and `Note62-iOS` apps and extensions.
+- `Packages/` – Swift packages (`VaultKit`, `MarkdownKit`, `IndexKit`, `EditorKit`, `PreviewKit`, `SyncKit`, `TasksKit`, `AgentKit`, `ThemeKit`, `SharedUI`). Dependencies point only downwards.
+- `project.yml` – Xcode project definition for XcodeGen. The `.xcodeproj` is not committed.
+- `docs/` – design and decisions (`docs/adr/`).
 
-Xcode se vybírá proměnnou prostředí (`xcode-select` ukazuje na Command Line Tools, nepřepínej ho):
+## Build and tests
+
+Xcode is selected with an environment variable (`xcode-select` points to the Command Line Tools; do not switch it):
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 ```
 
-Přes `Makefile`:
+Via the `Makefile`:
 
-- `make generate` – vygeneruje Xcode projekt z `project.yml`.
-- `make build-macos`, `make build-ios` – build aplikací.
-- `make test` – testy balíčků.
+- `make generate` – generates the Xcode project from `project.yml`.
+- `make build-macos`, `make build-ios` – build the apps.
+- `make test` – package tests.
 
-Build je ve výchozím stavu nepodepsaný. Podepsaný build: zkopíruj `Config/Local.xcconfig.example` do `Config/Local.xcconfig` (necommituje se), doplň vlastní `DEVELOPMENT_TEAM` a spusť `make build-macos SIGNING=`. Team ID nikdy necommituj, repo je veřejné (viz `docs/11-distribuce.md`).
+The build is unsigned by default. Signed build: copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig` (not committed), fill in your own `DEVELOPMENT_TEAM` and run `make build-macos SIGNING=`. Never commit the Team ID; the repository is public (see `docs/11-distribuce.md`).
 
-Dotčený balíček jde testovat i přímo: `swift test --package-path Packages/<Balíček>`.
+An affected package can also be tested directly: `swift test --package-path Packages/<Package>`.
 
-Lint a formát (`brew install swiftlint swift-format`):
+Lint and format (`brew install swiftlint swift-format`):
 
 ```sh
 swiftlint lint
 swift-format lint -r Apps Packages
 ```
 
-Před PR musí projít build dotčených targetů, testy dotčených balíčků a lint. Výstup přilož do popisu PR.
+Before a PR, the build of affected targets, the tests of affected packages and lint must pass. Attach the output to the PR description.
 
-## Pravidla pro vývojáře
+## Rules for developers
 
-- Dělej jen to, co je v issue. Nápady navíc zapiš do popisu PR (sekce „Mimo rozsah“).
-- Dotýkej se jen souborů uvedených v issue.
-- Testy jsou součástí každé změny jádra. Žádné `TODO` bez odkazu na issue.
-- Testy si dočasné `UserDefaults` berou jen z `TestDefaults` (SharedUI testy); jsou v paměti, takže po nich není co uklízet (`cleanup()` hodnoty jen zapomene). Vlastní `UserDefaults(suiteName:)` v testech hlídá `scripts/check-test-defaults.sh`.
-- Když změna mění chování popsané v `docs/`, uprav dokument ve stejném PR.
-- Nepřidávej závislosti mimo ty v návrhu (`docs/11-distribuce.md`) bez zmínky v PR. Neměň pravidla repa.
-- Nevíš-li (nejasné zadání, rozpor s návrhem), skonči a popiš otázku místo hádání.
-- Kontejnery přes Podman (příkazy kompatibilní s Dockerem).
-- Ovládací prvky (tlačítka, nabídky, přepínače, menu, odkazy) jen podle pravidel v `docs/09-gui.md`, sekce „Ovládací prvky“; žádné vlastní styly ani odkazy místo tlačítek.
-- Ikony jen z Lucide přes výčet `AppIcon` (`IconKit`), žádné SF Symbols ani jiné sady (viz `docs/adr/0011-ikony-lucide.md`).
+- Do only what is in the issue. Write extra ideas into the PR description (section "Out of scope").
+- Touch only the files listed in the issue.
+- Tests are part of every core change. No `TODO` without a link to an issue.
+- Tests take temporary `UserDefaults` only from `TestDefaults` (SharedUI tests); they are in memory, so there is nothing to clean up (`cleanup()` only forgets the values). Custom `UserDefaults(suiteName:)` in tests is guarded by `scripts/check-test-defaults.sh`.
+- When a change alters behavior described in `docs/`, update the document in the same PR.
+- Do not add dependencies beyond those in the design (`docs/11-distribuce.md`) without mentioning it in the PR. Do not change the repository rules.
+- If you do not know (unclear task, conflict with the design), stop and describe the question instead of guessing.
+- Containers via Podman (Docker-compatible commands).
+- Controls (buttons, menus, toggles, links) only according to the rules in `docs/09-gui.md`, section "Ovládací prvky" (Controls); no custom styles and no links instead of buttons.
+- Icons only from Lucide via the `AppIcon` enum (`IconKit`), no SF Symbols or other sets (see `docs/adr/0011-ikony-lucide.md`).
 
-## Větve a PR
+## Branches and PRs
 
-- Nikdy necommituj přímo do `main`. Pracuj v izolovaném git worktree na větvi z aktuálního `origin/main`.
-- Před prvním review a před každým kolem Codexu domerguj `origin/main` (merge, ne rebase) a znovu ověř build a testy. Po schválení Codexem jen při konfliktu (viz `docs/20-plan-vyvoje.md`).
-- Název větve: `feat/<číslo-issue>-<popis>`, `infra/<číslo-issue>-<popis>`, `proto/<číslo-issue>-<popis>`.
-- Malé commity s českou zprávou v oznamovacím způsobu.
-- PR: název podle issue, popis podle šablony (`.github/pull_request_template.md`): co a proč, jak ověřeno, mimo rozsah, `Closes #N`.
+- Never commit directly to `main`. Work in an isolated git worktree on a branch from the current `origin/main`.
+- Before the first review and before every Codex round, merge `origin/main` (merge, not rebase) and re-verify the build and tests. After Codex approval only on a conflict (see `docs/20-plan-vyvoje.md`).
+- Branch name: `feat/<issue-number>-<description>`, `infra/<issue-number>-<description>`, `proto/<issue-number>-<description>`.
+- Small commits with an English message in the imperative mood.
+- PR: title after the issue, description following the template (`.github/pull_request_template.md`): what and why, how verified, out of scope, `Closes #N`.
 
-## Review a merge
+## Review and merge
 
-- Před otevřením PR projde změna prvním review (agent `agentic-dev:reviewer`). Codex dostane PR až po jeho schválení.
-- Codex review se vyžádá komentářem `@codex review` a hlídá ho agent `agentic-dev:codex-watcher` (limity níže). Připomínky oprav pushem do stejné větve a odpověz u komentáře. S připomínkou, se kterou nesouhlasíš, polemizuj odůvodněním u komentáře.
-- **Vývojář nemerguje.** Squash-merge a smazání větve dělá orchestrátor po schválení Codexem a zelené CI.
+- Before a PR is opened, the change goes through the first review (agent `agentic-dev:reviewer`). Codex gets the PR only after it approves.
+- Codex review is requested with the comment `@codex review` and watched by the agent `agentic-dev:codex-watcher` (limits below). Fix comments by pushing to the same branch and reply on the comment. If you disagree with a comment, argue your reasons in a reply to it.
+- **The developer does not merge.** Squash-merge and branch deletion are done by the orchestrator after Codex approval and green CI.
 
 ## Agentic dev
 
-Vývoj řídí plugin [`agentic-dev`](https://github.com/jvaclavovic/agentic-dev): orchestrátor postupuje podle skillu `agentic-dev:coordinator`, vývojáři podle `agentic-dev:feature-worker`. Postup a role jsou v `docs/20-plan-vyvoje.md`. Hodnoty pro tento projekt:
+Development is driven by the plugin [`agentic-dev`](https://github.com/jvaclavovic/agentic-dev): the orchestrator follows the skill `agentic-dev:coordinator`, developers follow `agentic-dev:feature-worker`. The process and roles are in `docs/20-plan-vyvoje.md`. Values for this project:
 
-| Nastavení | Hodnota |
+| Setting | Value |
 | --- | --- |
-| Build | `make generate`, pak `make build-macos` / `make build-ios` (jen dotčené targety) |
-| Testy | `swift test --package-path Packages/<Balíček>` pro dotčené balíčky; vše `make test` |
-| Lint | `swiftlint lint` a `swift-format lint -r Apps Packages` |
-| Časový limit lokálně | build 20 min, testy jednoho balíčku 15 min, lint 5 min |
+| Build | `make generate`, then `make build-macos` / `make build-ios` (affected targets only) |
+| Tests | `swift test --package-path Packages/<Package>` for affected packages; everything `make test` |
+| Lint | `swiftlint lint` and `swift-format lint -r Apps Packages` |
+| Local time limit | build 20 min, tests of one package 15 min, lint 5 min |
 | CI workflow | `CI` (`.github/workflows/ci.yml`) |
-| Souběžní vývojáři | nejvýš 4 |
-| Souběžné CI běhy s macOS | nejvýš 3 – jeden běh má jeden macOS job, GitHub Free pouští nejvýš 5 souběžných macOS jobů, jeden zůstává pro CI na `main` a při čtyřech souběžných bězích GitHub čekající macOS joby po 15 minutách ruší. PR CI se spouští samo při pushi, limit hlídá jen ruční běhy |
-| Strop velikosti PR | ~800 přidaných řádků, větší issue se rozdělí |
-| První review | nejvýš 2 kola oprav |
-| Codex | potvrzení do 5 min, výsledek do 20 min, nejvýš 3 kola s nálezy |
-| CI | fronta 15 min, běh 75 min (macOS job má `timeout-minutes: 60`) |
+| Concurrent developers | at most 4 |
+| Concurrent CI runs with macOS | at most 3 – one run has one macOS job, GitHub Free runs at most 5 concurrent macOS jobs, one stays for CI on `main`, and with four concurrent runs GitHub cancels waiting macOS jobs after 15 minutes. PR CI starts by itself on push; the limit applies only to manual runs |
+| PR size cap | ~800 added lines, larger issues are split |
+| First review | at most 2 rounds of fixes |
+| Codex | acknowledgement within 5 min, result within 20 min, at most 3 rounds with findings |
+| CI | queue 15 min, run 75 min (the macOS job has `timeout-minutes: 60`) |

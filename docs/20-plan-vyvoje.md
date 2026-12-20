@@ -55,7 +55,8 @@ flowchart LR
 
 ## Pravidla pro vývojáře
 
-- Dělá jen to, co je v issue. Nápady navíc zapíše do popisu PR („Mimo rozsah“), orchestrátor z nich případně udělá issue.
+- Dělá jen to, co je v issue. Nápady navíc zapíše do popisu PR (sekce „Out of scope“), orchestrátor z nich případně udělá issue.
+- Issue, popisy PR, commit zprávy a nová nebo podstatně přepsaná dokumentace jsou anglicky (viz [`AGENTS.md`](../AGENTS.md), sekce „Language“); stávající česká dokumentace se nepřekládá.
 - Testy jsou součástí každé změny jádra. Žádné `TODO` bez odkazu na issue.
 - Když změna mění chování popsané v `docs/`, upraví dokument ve stejném PR.
 - Nemerguje, nemění pravidla repa, nepřidává závislosti mimo ty v návrhu ([11](11-distribuce.md)) bez zmínky v PR.

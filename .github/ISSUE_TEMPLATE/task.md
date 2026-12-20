@@ -1,22 +1,22 @@
 ---
-name: Úkol
-about: Kus práce pro vývojáře (člověka nebo agenta)
+name: Task
+about: A piece of work for a developer (human or agent)
 title: ""
 labels: ""
 ---
 
-**Cíl:** jednou větou.
+**Goal:** one sentence.
 
-**Rozsah:**
-- co se dělá
-- co se výslovně nedělá
+**Scope:**
+- what is done
+- what is explicitly not done
 
-**Moduly a soubory:** soubory a balíčky, kterých se smí dotknout.
+**Modules and files:** files and packages that may be touched.
 
-**Odkazy:** příslušné části návrhu v `docs/`.
+**References:** relevant parts of the design in `docs/`.
 
-**Hotovo, když:** ověřitelná kritéria (testy, build, výstup příkazu).
+**Done when:** verifiable criteria (tests, build, command output).
 
-**Závislosti:** issues, které musí být sloučené dřív.
+**Dependencies:** issues that must be merged first.
 
-<!-- Štítky: phase-N, oblast (core, editor, preview, sync, tasks, lock, ios, infra, prototype), velikost (S, M). -->
+<!-- Labels: phase-N, area (core, editor, preview, sync, tasks, lock, ios, infra, prototype), size (S, M). -->
