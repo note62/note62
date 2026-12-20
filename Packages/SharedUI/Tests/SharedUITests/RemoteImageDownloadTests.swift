@@ -178,6 +178,21 @@ private final class FakeTransport: RemoteImageTransport, @unchecked Sendable {
         #expect(!FileManager.default.fileExists(atPath: folder.url.appendingPathComponent("Projects/attachments").path))
     }
 
+    @Test func anImageWhoseDestinationLiesOnAnotherLineIsDownloadedToo() async throws {
+        let (folder, session) = try await open("![p](\nhttps://e.com/m.png\n)\n![h](http://e.com/h.png)\n")
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        let transport = FakeTransport(["https://e.com/m.png": .response(png, mimeType: "image/png")])
+        let result = await session.downloadRemoteImages(inNote: note, transport: transport)
+        // the plain http image is not offered at all: the preview cannot show it
+        #expect(result == RemoteImageDownloadResult(total: 1, downloaded: 1))
+        #expect(
+            session.openNote?.editor.text
+                == "![p](\nattachments/m-2026-12-20-0905.png\n)\n![h](http://e.com/h.png)\n")
+    }
+
     @Test func aNoteWithoutRemoteImagesFetchesNothing() async throws {
         let (folder, session) = try await open("# Plain\n![a](attachments/a.png)\n")
         defer {

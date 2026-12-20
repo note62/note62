@@ -8,9 +8,9 @@ private func urls(_ text: String) -> [String] { RemoteImages.find(in: text).map(
 @Suite struct RemoteImagesTests {
     @Test func findsMarkdownImages() {
         let text =
-            "![a](https://example.com/a.png) and ![](http://example.com/b.jpg \"title\") "
+            "![a](https://example.com/a.png) and ![](https://example.com/b.jpg \"title\") "
             + "and ![c](<https://e.com/c d.png>)\n"
-        #expect(urls(text) == ["https://example.com/a.png", "http://example.com/b.jpg", "https://e.com/c d.png"])
+        #expect(urls(text) == ["https://example.com/a.png", "https://example.com/b.jpg", "https://e.com/c d.png"])
     }
 
     @Test func findsHTMLImagesInAllAttributeForms() {
@@ -41,6 +41,24 @@ private func urls(_ text: String) -> [String] { RemoteImages.find(in: text).map(
         let found = RemoteImages.find(in: "![t][pic] [original][pic]\n\n[pic]: https://e.com/p.png\n")
         #expect(found.map(\.url) == ["https://e.com/p.png"])
         #expect(found.map(\.isHTML) == [false])
+    }
+
+    @Test func plainHTTPIsNotOfferedBecauseThePreviewCannotShowIt() {
+        #expect(urls("![](http://e.com/a.png) <img src=\"http://e.com/b.png\">") == [])
+    }
+
+    @Test func findsImagesWhoseDestinationLiesOnAnotherLine() {
+        let text = "![photo](\nhttps://example.com/photo.png\n)\n\n![b](\n<https://e.com/b.png?x=1&amp;y=2> \"t\"\n)\n"
+        let found = RemoteImages.find(in: text)
+        #expect(found.map(\.url) == ["https://example.com/photo.png", "https://e.com/b.png?x=1&y=2"])
+        let ns = text as NSString
+        #expect(ns.substring(with: NSRange(found[0].range)) == "https://example.com/photo.png")
+        #expect(found.allSatisfy { !$0.isHTML })
+    }
+
+    @Test func aMultilineImageInACodeBlockOrAPlainLinkIsNotOffered() {
+        let text = "```\n![a](\nhttps://e.com/a.png\n)\n```\n\n[link](\nhttps://e.com/b.png\n)\n"
+        #expect(urls(text) == [])
     }
 
     @Test func ignoresWhatThePreviewDoesNotShow() {
