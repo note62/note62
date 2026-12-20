@@ -1,4 +1,5 @@
 import Foundation
+import VaultKit
 
 /// The CSS snippets of a vault (`.note62/snippets/<name>.css`, docs/14): the one other part of `.note62/` that is
 /// synchronized, and the only one that is handled like a note (conflicts, deletions, the history and the safeguards
@@ -36,10 +37,16 @@ enum SnippetPaths {
             return ([], [String(Self.folder.dropLast())])
         }
         var files: [LocalFileInfo] = []
+        var unreadable: [String] = []
         for name in names.sorted() where isSnippet(Self.folder + name) {
             let file = folder.appendingPathComponent(name)
-            guard let attributes = try? manager.attributesOfItem(atPath: file.path) else { continue }
             let path = Self.folder + name
+            guard let attributes = try? manager.attributesOfItem(atPath: file.path) else {
+                // Gone since the listing: deleted. Still there but unreadable: the scan must not look complete.
+                var info = stat()
+                if lstat(file.path, &info) == 0 || errno != ENOENT { unreadable.append(path) }
+                continue
+            }
             switch attributes[.type] as? FileAttributeType {
             case .typeRegular:
                 let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
@@ -52,7 +59,19 @@ enum SnippetPaths {
                 continue
             }
         }
-        return (files, [])
+        return (files, unreadable)
+    }
+
+    /// A snippet renamed on the other device (also by case only, which is how a case-insensitive volume names the
+    /// same file). A name that is taken by another file is refused.
+    static func rename(from: URL, to: URL, _ source: String, _ destination: String) throws {
+        let taken = FileManager.default.fileExists(atPath: to.path)
+        if taken && VaultPath.folded(source) != VaultPath.folded(destination) {
+            throw VaultError.alreadyExists(destination)
+        }
+        guard Darwin.rename(from.path, to.path) == 0 else {
+            throw VaultError.io(path: source, message: String(cString: strerror(errno)))
+        }
     }
 
     private static let componentNames = [".note62", "snippets"]

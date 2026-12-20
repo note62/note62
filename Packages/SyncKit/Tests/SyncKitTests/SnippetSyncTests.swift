@@ -33,14 +33,17 @@ import VaultKit
         @discardableResult func sync() async throws -> SyncReport { try await engine.sync() }
     }
 
-    private func device(_ name: String, adapter: any SyncAdapter, limit: Int64? = nil) throws -> Device {
+    private func device(
+        _ name: String, adapter: any SyncAdapter, history: (any SyncHistory)? = nil,
+        options configure: ((inout SyncOptions) -> Void)? = nil
+    ) throws -> Device {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("snippets-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         var options = SyncOptions(deviceName: name)
-        if let limit { options.maximumFileSize = limit }
+        configure?(&options)
         let engine = SyncEngine(
             local: VaultLocalStore(vault: try Vault.open(at: root)), adapter: adapter,
-            storage: InMemoryStateStorage(), options: options)
+            storage: InMemoryStateStorage(), history: history ?? NoSyncHistory(), options: options)
         return Device(root: root, engine: engine)
     }
 
@@ -249,5 +252,60 @@ import VaultKit
         try FileManager.default.removeItem(at: mac.url(".note62/snippets"))
         await #expect(throws: SyncError.self) { try await mac.sync() }
         #expect(await server.data(".note62/snippets/s0.css") != nil)
+    }
+
+    // MARK: Renames and the first run
+
+    @Test func aRenameOfOnlyTheCaseOfASnippetIsApplied() async throws {
+        let server = InMemoryRemoteServer()
+        let mac = try device("Mac", adapter: InMemorySyncAdapter(server: server))
+        let phone = try device("Phone", adapter: InMemorySyncAdapter(server: server))
+        defer { for device in [mac, phone] { try? FileManager.default.removeItem(at: device.root) } }
+        try mac.write(".note62/snippets/wide.css", "wide {}\n")
+        try await mac.sync()
+        try await phone.sync()
+
+        try FileManager.default.moveItem(
+            at: mac.url(".note62/snippets/wide.css"), to: mac.url(".note62/snippets/Wide-tmp.css"))
+        try FileManager.default.moveItem(
+            at: mac.url(".note62/snippets/Wide-tmp.css"), to: mac.url(".note62/snippets/Wide.css"))
+        try await mac.sync()
+        let report = try await phone.sync()
+        #expect(report.collisions.isEmpty)
+        let names = try FileManager.default.contentsOfDirectory(atPath: phone.url(".note62/snippets").path)
+        #expect(names == ["Wide.css"], "\(names)")
+    }
+
+    @Test func aSnippetThatTheServerReplacesOnTheFirstRunIsKeptInTheHistory() async throws {
+        let server = InMemoryRemoteServer()
+        await server.put("Note.md", "on the server\n")
+        let history = InMemorySyncHistory()
+        let mac = try device(
+            "Mac", adapter: InMemorySyncAdapter(server: server), history: history,
+            options: { $0.firstSync = .useServer })
+        defer { try? FileManager.default.removeItem(at: mac.root) }
+        try mac.write("Mine.md", "mine\n")
+        try mac.write(".note62/snippets/mine.css", "mine {}\n")
+
+        let report = try await mac.sync()
+        #expect(Set(report.trashedForServer) == ["Mine.md", ".note62/snippets/mine.css"])
+        #expect(!mac.exists(".note62/snippets/mine.css"))
+        let kept = await history.records.filter { $0.path == ".note62/snippets/mine.css" }
+        #expect(kept.count == 1)
+    }
+
+    @Test func aSnippetThatCannotBeLookedAtMakesTheScanIncomplete() throws {
+        let mac = try device("Mac", adapter: InMemorySyncAdapter(server: InMemoryRemoteServer()))
+        let folder = mac.url(".note62/snippets")
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+            try? FileManager.default.removeItem(at: mac.root)
+        }
+        try mac.write(".note62/snippets/a.css", "a {}\n")
+        // Not searchable: the files in it cannot be looked at, and that is never an empty folder.
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: folder.path)
+        let scan = SnippetPaths.scan(in: mac.root)
+        #expect(scan.files.isEmpty)
+        #expect(!scan.unreadable.isEmpty)
     }
 }
