@@ -315,18 +315,34 @@ import VaultKit
         #expect(kept.count == 1)
     }
 
-    @Test func aSnippetThatCannotBeLookedAtMakesTheScanIncomplete() throws {
+    /// The failures are injected: the permissions of the user would not stop root (the user of the CI on Linux).
+    @Test func aSnippetOrFolderThatCannotBeLookedAtMakesTheScanIncomplete() throws {
         let mac = try device("Mac", adapter: InMemorySyncAdapter(server: InMemoryRemoteServer()))
-        let folder = mac.url(".note62/snippets")
-        defer {
-            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
-            try? FileManager.default.removeItem(at: mac.root)
-        }
+        defer { try? FileManager.default.removeItem(at: mac.root) }
         try mac.write(".note62/snippets/a.css", "a {}\n")
-        // Not searchable: the files in it cannot be looked at, and that is never an empty folder.
-        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: folder.path)
-        let scan = SnippetPaths.scan(in: mac.root)
-        #expect(scan.files.isEmpty)
-        #expect(!scan.unreadable.isEmpty)
+        try mac.write(".note62/snippets/b.css", "b {}\n")
+        let metadata = mac.url(".note62").path
+        let snippets = mac.url(".note62/snippets").path
+        let fileA = mac.url(".note62/snippets/a.css").path
+
+        func scan(failing path: String, with error: Int32) -> (files: [LocalFileInfo], unreadable: [String]) {
+            SnippetPaths.scan(in: mac.root, statError: { $0 == path ? error : SnippetPaths.lookupError($0) })
+        }
+        // Nothing wrong: both are listed.
+        #expect(SnippetPaths.scan(in: mac.root).files.map(\.path).count == 2)
+        // A folder above the snippets that cannot be looked at is no missing folder.
+        for folder in [metadata, snippets] {
+            let result = scan(failing: folder, with: EACCES)
+            #expect(result.files.isEmpty && !result.unreadable.isEmpty, "\(folder)")
+        }
+        // A file that cannot be looked at makes the scan incomplete; the other one is still listed.
+        let one = scan(failing: fileA, with: EACCES)
+        #expect(one.unreadable == [".note62/snippets/a.css"])
+        #expect(one.files.map(\.path) == [".note62/snippets/b.css"])
+        // What is really not there is an empty scan, also when a file vanished since the listing.
+        let missing = scan(failing: metadata, with: ENOENT)
+        #expect(missing.files.isEmpty && missing.unreadable.isEmpty)
+        let vanished = scan(failing: fileA, with: ENOENT)
+        #expect(vanished.unreadable.isEmpty && vanished.files.count == 1)
     }
 }

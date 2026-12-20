@@ -22,15 +22,23 @@ enum SnippetPaths {
     /// The snippets of the vault at `root`. A link (or a folder above them that is one) is listed with a size over every
     /// limit, so that the engine leaves it alone and reports it as skipped instead of taking it for deleted; a folder
     /// that cannot be listed makes the scan incomplete (`unreadable`), like the journal's.
+    ///
+    /// `statError` says why an item cannot be looked at (`nil`: it can); a test injects failures that the file
+    /// permissions of the user running it (root in CI) would not cause.
     static func scan(
-        in root: URL, ignoring isIgnored: (String) -> Bool = { _ in false }
+        in root: URL, ignoring isIgnored: (String) -> Bool = { _ in false },
+        statError: (String) -> Int32? = SnippetPaths.lookupError
     ) -> (files: [LocalFileInfo], unreadable: [String]) {
         let manager = FileManager.default
         var folder = root
         for component in componentNames {
             folder.appendPathComponent(component, isDirectory: true)
+            // Only a path that is really not there is an empty scan; one that cannot be looked at (no permission
+            // on a folder above it) must not look empty, or the engine would take its snippets for deleted.
+            if let error = statError(folder.path) {
+                return ([], error == ENOENT ? [] : [String(Self.folder.dropLast())])
+            }
             switch type(of: folder) {
-            case nil: return ([], [])
             case .typeDirectory: continue
             default: return ([], [String(Self.folder.dropLast())])
             }
@@ -43,10 +51,9 @@ enum SnippetPaths {
         for name in names.sorted() where isSnippet(Self.folder + name) && !isIgnored(Self.folder + name) {
             let file = folder.appendingPathComponent(name)
             let path = Self.folder + name
-            guard let attributes = try? manager.attributesOfItem(atPath: file.path) else {
-                // Gone since the listing: deleted. Still there but unreadable: the scan must not look complete.
-                var info = stat()
-                if lstat(file.path, &info) == 0 || errno != ENOENT { unreadable.append(path) }
+            // Gone since the listing: deleted. Still there but unreadable: the scan must not look complete.
+            guard statError(file.path) == nil, let attributes = try? manager.attributesOfItem(atPath: file.path) else {
+                if statError(file.path) != ENOENT { unreadable.append(path) }
                 continue
             }
             switch attributes[.type] as? FileAttributeType {
@@ -74,6 +81,12 @@ enum SnippetPaths {
         guard rename(from.path, to.path) == 0 else {
             throw VaultError.io(path: source, message: String(cString: strerror(errno)))
         }
+    }
+
+    /// The error of `lstat` for `path`, `nil` when it succeeds.
+    static func lookupError(_ path: String) -> Int32? {
+        var info = stat()
+        return lstat(path, &info) == 0 ? nil : errno
     }
 
     private static let componentNames = [".note62", "snippets"]
