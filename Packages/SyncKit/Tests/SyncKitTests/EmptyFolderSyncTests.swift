@@ -58,4 +58,79 @@ import VaultKit
 
         #expect(phone.exists("Projects/Empty"))
     }
+
+    /// A plain WebDAV server, one whose folder ETags follow their content, and one like `note62d` with the list of
+    /// changes (incremental listings).
+    static let servers: [FakeWebDAVServer.Quirks] = [
+        FakeWebDAVServer.Quirks(), FakeWebDAVServer.Quirks(folderETags: true),
+        FakeWebDAVServer.Quirks(folderETags: true, changesFeed: true),
+    ]
+
+    @Test(arguments: servers)
+    func deletionsAndRenamesOfEmptyFoldersReachTheOtherDevice(quirks: FakeWebDAVServer.Quirks) async throws {
+        let server = FakeWebDAVServer(quirks: quirks)
+        let mac = try await device("Mac", server: server)
+        let phone = try await device("Phone", server: server)
+        defer {
+            try? FileManager.default.removeItem(at: mac.root)
+            try? FileManager.default.removeItem(at: phone.root)
+        }
+        try mac.makeFolder("Areas/Health")
+        try mac.makeFolder("Old/Empty")
+        try await mac.engine.sync()
+        try await phone.engine.sync()
+        #expect(phone.exists("Old/Empty"))
+
+        try FileManager.default.removeItem(at: phone.root.appendingPathComponent("Areas"))
+        try FileManager.default.moveItem(
+            at: phone.root.appendingPathComponent("Old"), to: phone.root.appendingPathComponent("New"))
+        try await phone.engine.sync()
+        try await mac.engine.sync()
+
+        #expect(!mac.exists("Areas") && !mac.exists("Old"))
+        #expect(mac.exists("New/Empty"))
+        let listing = try await WebDAVAdapter(
+            baseURL: Self.baseURL, credentials: StaticCredentialProvider(nil),
+            profile: WebDAVAdapter.probe(
+                baseURL: Self.baseURL, credentials: StaticCredentialProvider(nil), transport: server),
+            transport: server
+        ).list(since: nil)
+        #expect(listing.folders == ["New", "New/Empty"])
+    }
+
+    @Test func theServerKeepsAFolderThatGotAFileRightBeforeItsDeletion() async throws {
+        let server = FakeWebDAVServer(quirks: FakeWebDAVServer.Quirks(folderETags: true, changesFeed: true))
+        let credentials = StaticCredentialProvider(nil)
+        let profile = try await WebDAVAdapter.probe(baseURL: Self.baseURL, credentials: credentials, transport: server)
+        let adapter = WebDAVAdapter(
+            baseURL: Self.baseURL, credentials: credentials, profile: profile, transport: server)
+        try await adapter.createFolder("Inbox")
+        server.failBefore = { request in
+            if request.method == "DELETE" { server.putSilently("Inbox/late.md", Data("late".utf8)) }
+            return false
+        }
+
+        await #expect(throws: SyncAdapterError.preconditionFailed("Inbox")) { try await adapter.deleteFolder("Inbox") }
+        #expect(server.fileData("Inbox/late.md") == Data("late".utf8))
+        server.failBefore = nil
+        await #expect(throws: SyncAdapterError.preconditionFailed("Inbox")) { try await adapter.deleteFolder("Inbox") }
+    }
+
+    @Test func onlyAFolderWithNothingButFinderLitterIsRemovedHere() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("folders-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VaultLocalStore(vault: try Vault.open(at: root))
+        for folder in ["Litter", "Nested/Child", "File"] { try await store.createFolder(folder) }
+        try Data().write(to: root.appendingPathComponent("Litter/.DS_Store"))
+        try Data("x".utf8).write(to: root.appendingPathComponent("File/a.md"))
+
+        #expect(try await store.removeEmptyFolder("Litter"))
+        #expect(try await !store.removeEmptyFolder("Nested"))
+        #expect(try await !store.removeEmptyFolder("File"))
+        #expect(try await store.removeEmptyFolder("Missing"))
+        #expect(try await !store.folderExists("Litter"))
+        #expect(try await store.folderExists("Nested/Child"))
+        #expect(try await store.scanWithFolders().folders?.sorted() == ["File", "Nested", "Nested/Child"])
+    }
 }
