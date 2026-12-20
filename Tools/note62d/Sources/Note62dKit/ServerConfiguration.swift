@@ -71,6 +71,9 @@ public struct VaultConfiguration: Sendable, Equatable {
     public var encryptionRequired = false
     /// A client may replace the header (change the password) over the network (ADR 0008).
     public var encryptionHeaderWrites = true
+    /// This vault may be opened in a folder that is not a vault yet (and is set up there). The server-wide
+    /// ``ServerConfiguration/allowInit`` allows it for every vault.
+    public var allowInit = false
 
     public var requiresEncryption: Bool { encryptionRequired || encryptionKeyFile != nil }
 
@@ -329,7 +332,7 @@ public struct ServerConfiguration: Sendable, Equatable {
                 unknown: item,
                 allowed: [
                     "name", "path", "index_dir", "state_dir", "exclude", "encryption_key_file", "encryption_required",
-                    "encryption_header_writes",
+                    "encryption_header_writes", "allow_init",
                 ],
                 in: "[[vaults]]")
             guard let name = try string("name", in: item, "[[vaults]]"),
@@ -342,6 +345,7 @@ public struct ServerConfiguration: Sendable, Equatable {
             entry.encryptionRequired = try bool("encryption_required", in: item, "[[vaults]]") ?? false
             entry.encryptionHeaderWrites = try bool("encryption_header_writes", in: item, "[[vaults]]") ?? true
             entry.excludedFolders = try exclusions(try strings("exclude", in: item, "[[vaults]]") ?? [])
+            entry.allowInit = try bool("allow_init", in: item, "[[vaults]]") ?? false
             vaults.append(entry)
         }
         guard !vaults.isEmpty else {

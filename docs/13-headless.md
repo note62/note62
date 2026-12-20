@@ -173,7 +173,7 @@ Soubor `--config <cesta>` (jinak `$NOTE62D_CONFIG`, jinak `./note62d.toml`, poku
 | `[vault] path` | `NOTE62D_VAULT` | – (povinné) | složka vaultu (musí mít `.note62/vault.json`, jinak `allow_init`) |
 | `[vault] index_dir` | `NOTE62D_INDEX_DIR` | adresář dat aplikace | kde leží `index.sqlite` (v kontejneru `/data/index`) |
 | `[vault] exclude` | `NOTE62D_EXCLUDE` | – | složky skryté před MCP, iCal i WebDAV (čárkou oddělené v proměnné) |
-| `[vault] allow_init` | `NOTE62D_ALLOW_INIT` | `false` | otevřít složku bez `.note62/vault.json` a založit ji |
+| `[vault] allow_init` | `NOTE62D_ALLOW_INIT` | `false` | otevřít složku bez `.note62/vault.json` a založit ji; platí pro všechny vaulty instance (pro jediný vault z `[[vaults]]` jeho vlastní `allow_init`) |
 | `[server] host` | `NOTE62D_HOST` | `127.0.0.1` | adresa, na které se poslouchá (v kontejneru `0.0.0.0`) |
 | `[server] port` | `NOTE62D_PORT` | `8062` | port |
 | `[server] timezone` | `NOTE62D_TIMEZONE` | `UTC` | pásmo pro iCal a „dnes“ v pohledech úkolů |
@@ -182,7 +182,7 @@ Soubor `--config <cesta>` (jinak `$NOTE62D_CONFIG`, jinak `./note62d.toml`, poku
 | `[limits] history_max_bytes, max_pending_proposals, max_pending_proposal_bytes, writes_per_minute` | `NOTE62D_HISTORY_MAX_BYTES`, `NOTE62D_WRITES_PER_MINUTE` | 256 MiB, 20, 4 MiB, 60 | limity zápisů agentů, viz „Zápisové nástroje“ |
 | `[limits] notify_connections_per_token` | – | 8 | souběžná spojení oznámení (`notify`) na token a vault |
 | `[audit] max_bytes, keep` | `NOTE62D_AUDIT_MAX_BYTES` | 5 MiB, 5 | velikost, při které se auditní log otočí, a kolik starých souborů se drží |
-| `[[vaults]] name, path, index_dir, state_dir, exclude` | – | – | další vaulty, viz „Více vaultů“ |
+| `[[vaults]] name, path, index_dir, state_dir, exclude, allow_init` | – | – | další vaulty, viz „Více vaultů“; `allow_init` (výchozí `false`) založí vault jen v této složce |
 | `[server] trust_forwarded_headers` | `NOTE62D_TRUST_FORWARDED` | `false` | věřit `X-Forwarded-Prefix` (jen za proxy, která ji nastavuje) |
 | `[server] public_path` | `NOTE62D_PUBLIC_PATH` | – | předpona, kterou proxy v cestě ponechává (server ji z cesty odebere a dává ji do adres v odpovědích) |
 | `[dav] enabled` | `NOTE62D_DAV` | `false` | zapnout WebDAV (viz „WebDAV sync server“: potřebuje token s rozsahem `dav`) |
