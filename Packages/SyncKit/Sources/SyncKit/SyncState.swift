@@ -203,6 +203,9 @@ public enum SyncError: Error, Equatable, Sendable {
     /// ``SyncEngine/replaceRemoteName(_:)`` was asked for something it does not do: the issue is not a name in another
     /// Unicode form, or the vault has no file that could take its place (the remote copy would be the only one).
     case cannotReplaceRemoteName(String)
+    /// The first run of the account found files on both sides and was told to ask (``FirstSyncMode/ask``). Nothing
+    /// was transferred. Repeat with another mode (``SyncEngine/setFirstSyncMode(_:)``) after the user chose.
+    case firstSyncNeedsDecision(localFiles: Int, remoteFiles: Int)
 }
 
 /// Storage of the sync state and of the content of base versions (needed for the three-way merge of text).
@@ -329,6 +332,8 @@ public struct SyncOptions: Sendable, Equatable {
     /// Applies the lock transitions of other devices from the journal (`docs/16`). Off for the conversion to a new place,
     /// which copies the lock state and the journal as they are and must not replay old transitions against an empty place.
     public var replaysLockTransitions = true
+    /// What the first run of an account does when both sides hold files (see ``FirstSyncMode``).
+    public var firstSync: FirstSyncMode = .merge
 
     public init(
         deviceName: String, maximumFileSize: Int64 = 100 * 1024 * 1024, filter: SyncFilter = SyncFilter(),
