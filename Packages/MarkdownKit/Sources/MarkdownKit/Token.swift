@@ -111,6 +111,9 @@ public enum TokenKind: Sendable, Hashable {
     case badgeAttributes
     /// A `^id` at the end of a block.
     case blockID
+    /// A raw inline HTML tag (`<span title="x">`, `</span>`) or comment (`<!-- x -->`) inside a line: markup, not
+    /// text of the line (the text between two tags is text).
+    case inlineHTML
 }
 
 /// A classified range of the text. Offsets count UTF-16 code units (what `NSString` and TextKit use) from the
