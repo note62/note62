@@ -3,7 +3,6 @@ import IconKit
 import SharedUI
 import SwiftUI
 import ThemeKit
-import UniformTypeIdentifiers
 
 /// The Settings window (⌘,): a list of the sections on the left in groups (Application, Vault, Agent, Advanced; docs/09)
 /// and the pane of the selected one on the right.
@@ -210,172 +209,6 @@ extension SettingsSection {
     }
 }
 
-/// Mode, themes for the light and dark appearance, the accent, the options of the themes and the user themes.
-struct AppearanceSettingsView: View {
-    @Environment(\.chrome) private var chrome
-    @Environment(AppearanceModel.self) private var appearance
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
-    @State private var importer = ThemeImportModel()
-    @State private var isImporting = false
-    @State private var themeToRemove: Theme?
-
-    var body: some View {
-        @Bindable var model = appearance
-        let active = appearance.active(colorScheme, contrast)
-        SettingsForm {
-            Section {
-                LabeledContent("Appearance") {
-                    AppSegmentedControl(
-                        options: AppearanceMode.allCases.map { ($0, Text($0.title)) },
-                        selection: Binding(get: { model.settings.mode }, set: { model.setMode($0) }))
-                }
-                LabeledContent("Note Surface") {
-                    AppSegmentedControl(
-                        options: NoteSurface.allCases.map { ($0, Text($0.title)) },
-                        selection: Binding(get: { model.settings.noteSurface }, set: { model.setNoteSurface($0) }))
-                }
-                Text("The editor and the preview can be light in a dark app and the other way round.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                themePicker("Light Theme", for: .light)
-                themePicker("Dark Theme", for: .dark)
-                Toggle(
-                    "Use High Contrast when the system asks for more contrast",
-                    isOn: Binding(
-                        get: { model.settings.highContrastAutomatic }, set: { model.setHighContrastAutomatic($0) }))
-            }
-            Section("Accent Color") {
-                HStack {
-                    ColorPicker(
-                        "Accent Color",
-                        selection: Binding(
-                            get: { active.effectiveAccent.color },
-                            set: { if let color = $0.rgba { model.setAccent(color) } }),
-                        supportsOpacity: false)
-                    Spacer()
-                    Button("Use Theme Accent") { model.setAccent(nil) }
-                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                        .disabled(model.accent == nil)
-                }
-            }
-            sidebarFoldersSection
-            optionsSection(for: active.theme)
-            userThemesSection
-            Section {
-                HStack {
-                    Spacer()
-                    Button("Reset Appearance") { model.resetAll() }
-                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                }
-            }
-        }
-        .padding(.vertical, 4)
-        .themeImportDialogs(importer)
-    }
-
-    private func themePicker(_ title: LocalizedStringKey, for appearanceKind: Appearance) -> some View {
-        LabeledContent(title) {
-            AppPopup(
-                options: appearance.themes(for: appearanceKind).map { ($0.id, Text(verbatim: $0.localizedName())) },
-                selection: Binding(
-                    get: { appearance.selectedTheme(for: appearanceKind).id },
-                    set: { appearance.select(theme: $0, for: appearanceKind) }))
-        }
-    }
-
-    // MARK: Folders
-
-    /// How the folders look in the sidebar: the same for every theme.
-    private var sidebarFoldersSection: some View {
-        Section {
-            Toggle(
-                "Bold Folders",
-                isOn: Binding(get: { appearance.settings.boldFolders }, set: { appearance.setBoldFolders($0) }))
-            FoldersField(
-                label: String(localized: "Dimmed Folders"), stored: appearance.settings.dimFolders,
-                hint: String(localized: "Dimmed folders hint")
-            ) { appearance.setDimFolders($0) }
-        } header: {
-            Text("Sidebar Folders")
-        }
-    }
-
-    // MARK: Options
-
-    @ViewBuilder private func optionsSection(for theme: Theme) -> some View {
-        if !theme.options.isEmpty {
-            Section {
-                ForEach(theme.options, id: \.id) { option in
-                    OptionRow(option: option, theme: theme)
-                        // the strength of the tint has no effect while the tint is off
-                        .disabled(
-                            option.id == "chromeAmount"
-                                && appearance.options(of: theme)["tintedChrome"]?.boolValue == false)
-                }
-                Button("Reset Options") { appearance.resetOptions(of: theme) }
-                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-            } header: {
-                Text("Options of “\(theme.localizedName())”")
-            }
-        }
-    }
-
-    // MARK: User themes
-
-    @ViewBuilder private var userThemesSection: some View {
-        Section {
-            if appearance.userThemes.isEmpty && appearance.problems.isEmpty {
-                Text("No custom themes.").foregroundStyle(.secondary)
-            }
-            ForEach(appearance.userThemes, id: \.theme.id) { loaded in
-                LabeledContent {
-                    Button("Remove…") { themeToRemove = loaded.theme }
-                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(loaded.theme.name)
-                        Text(loaded.theme.id).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            ForEach(appearance.problems) { problem in
-                ThemeProblemRow(problem: problem)
-            }
-            HStack {
-                Button("Import Theme…") { isImporting = true }
-                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                Button("Reload Themes") {
-                    appearance.reloadUserThemes()
-                }
-                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-            }
-        } header: {
-            Text("Custom Themes")
-        } footer: {
-            Text("Themes are installed from .note62theme files: with Import Theme…, or by opening the file in Finder.")
-        }
-        .fileImporter(
-            isPresented: $isImporting,
-            allowedContentTypes: [UTType(filenameExtension: ThemePackage.fileExtension) ?? .data]
-        ) { result in
-            guard case .success(let file) = result else { return }
-            let scoped = file.startAccessingSecurityScopedResource()
-            defer { if scoped { file.stopAccessingSecurityScopedResource() } }
-            importer.begin(file: file, appearance: appearance)
-        }
-        .alert(
-            themeToRemove.map { String(localized: "Remove the theme “\($0.name)”?") } ?? "",
-            isPresented: Binding(get: { themeToRemove != nil }, set: { if !$0 { themeToRemove = nil } }),
-            presenting: themeToRemove
-        ) { theme in
-            Button("Remove", role: .destructive) { appearance.removeTheme(id: theme.id) }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("The theme is deleted from this Mac. If it is in use, the default theme takes its place.")
-        }
-    }
-}
-
 /// A theme folder that did not load: what is wrong, in words.
 struct ThemeProblemRow: View {
     let problem: ThemeProblem
@@ -468,7 +301,7 @@ extension OptionValue {
 }
 
 /// A list of folders typed as text; the text is kept while typing and reported on every change.
-private struct FoldersField: View {
+struct FoldersField: View {
     let label: String
     let stored: [String]
     let hint: String?
@@ -499,30 +332,11 @@ private struct FoldersField: View {
 
 /// The Editor pane: what the editor shows next to the text (docs/09).
 struct EditorSettingsView: View {
-    @Environment(\.chrome) private var chrome
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
-    @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
     @AppStorage(EditorSetting.strictLineBreaksKey) private var strictLineBreaks = false
 
     var body: some View {
         SettingsForm {
-            Section {
-                LabeledContent("Text Size") {
-                    HStack {
-                        Slider(
-                            value: Binding(get: { TextSize.clamped(fontSize) }, set: { fontSize = $0 }),
-                            in: TextSize.range, step: 1)
-                        Text("\(Int(TextSize.clamped(fontSize))) pt")
-                            .monospacedDigit()
-                            .frame(width: 44, alignment: .trailing)
-                        Button("Default Size") { fontSize = TextSize.default }
-                            .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                            .disabled(TextSize.clamped(fontSize) == TextSize.default)
-                    }
-                }
-            } footer: {
-                Text("Text size hint")
-            }
             Section {
                 Toggle("Line Numbers", isOn: $lineNumbers)
             } footer: {
