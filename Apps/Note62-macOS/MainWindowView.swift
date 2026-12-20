@@ -165,7 +165,7 @@ struct MainWindowView: View {
         .overlay { overlayPanel }
         // The search started from the panel (a tag) belongs to it: what it opens does not move the panel (#488).
         .onChange(of: overlay) { old, new in
-            if old == .search || new == .search { follow.panelUsed(at: Date()) }
+            if old == .search || new == .search { follow.searchOverlayChanged(isOpen: new == .search, at: Date()) }
         }
         .animation(.easeOut(duration: 0.12), value: overlay)
         .animation(.easeOut(duration: 0.12), value: sidebarLayerOpen)
@@ -511,8 +511,8 @@ extension MainWindowView {
 extension MainWindowView {
     /// A tag clicked in the list of tags: the search of the vault for the notes with it.
     fileprivate func showTag(_ name: String) {
-        searchSeed = "tag:\(name)"
-        overlay = .search
+        (searchSeed, overlay) = ("tag:\(name)", .search)
+        follow.searchStartedFromPanel()
     }
 
     fileprivate func closeOverlay() {
