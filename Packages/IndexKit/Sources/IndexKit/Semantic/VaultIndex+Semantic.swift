@@ -337,34 +337,36 @@ extension VaultIndex {
     public func attachmentStatistics(
         maxBytes: Int = IndexEnricher.Configuration().maxAttachmentBytes
     ) async throws -> AttachmentStatistics {
-        try await read { db in
-            var result = AttachmentStatistics()
-            let rows = try Row.fetchAll(
-                db,
-                sql: """
-                    SELECT t.source AS source, count(*) AS files, sum(t.words) AS words, sum(t.size > ?) AS big
-                    FROM attachment_text t
-                    WHERE t.source != 'text' AND t.source NOT LIKE 'pending:%' GROUP BY t.source
-                    """, arguments: [maxBytes])
-            for row in rows {
-                let files: Int = row["files"]
-                switch row["source"] as String {
-                case "pdf-text": result.pdfsWithText += files
-                case "pdf-ocr": result.scannedPDFs += files
-                case "ocr": result.images += files
-                case "error": result.failed += files
-                case "none": result.tooLarge += row["big"] as Int? ?? 0
-                default: break
-                }
-                result.words += row["words"] as Int? ?? 0
+        try await read { db in try Self.attachmentStatistics(db, maxBytes: maxBytes) }
+    }
+
+    static func attachmentStatistics(_ db: Database, maxBytes: Int) throws -> AttachmentStatistics {
+        var result = AttachmentStatistics()
+        let rows = try Row.fetchAll(
+            db,
+            sql: """
+                SELECT t.source AS source, count(*) AS files, sum(t.words) AS words, sum(t.size > ?) AS big
+                FROM attachment_text t
+                WHERE t.source != 'text' AND t.source NOT LIKE 'pending:%' GROUP BY t.source
+                """, arguments: [maxBytes])
+        for row in rows {
+            let files: Int = row["files"]
+            switch row["source"] as String {
+            case "pdf-text": result.pdfsWithText += files
+            case "pdf-ocr": result.scannedPDFs += files
+            case "ocr": result.images += files
+            case "error": result.failed += files
+            case "none": result.tooLarge += row["big"] as Int? ?? 0
+            default: break
             }
-            let stamp = try String.fetchOne(
-                db, sql: "SELECT value FROM meta WHERE key = ?", arguments: [Self.attachmentsReadAtKey])
-            if let seconds = stamp.flatMap({ Double($0) }) {
-                result.lastRun = Date(timeIntervalSince1970: seconds)
-            }
-            return result
+            result.words += row["words"] as Int? ?? 0
         }
+        let stamp = try String.fetchOne(
+            db, sql: "SELECT value FROM meta WHERE key = ?", arguments: [Self.attachmentsReadAtKey])
+        if let seconds = stamp.flatMap({ Double($0) }) {
+            result.lastRun = Date(timeIntervalSince1970: seconds)
+        }
+        return result
     }
 
     /// A number that changes when the background work adds vectors or text of attachments (to see whether a search
