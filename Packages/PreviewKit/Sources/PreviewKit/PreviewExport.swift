@@ -124,7 +124,7 @@ public final class PreviewExporter {
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <meta name="color-scheme" content="light dark">
-            \(themePolicy(parts.themeCSS))<title>\(escape(parts.title))</title>
+            \(themePolicy(parts.themeCSS, content: parts.content))<title>\(escape(parts.title))</title>
             <style>
             \(parts.css.replacingOccurrences(of: "</style", with: "<\\/style", options: .caseInsensitive))
             \(printStyle)
@@ -149,10 +149,19 @@ public final class PreviewExporter {
 
     /// With custom CSS the file carries a Content-Security-Policy of its own, so the CSS cannot load a style sheet,
     /// a font or a script from the network when the file is opened elsewhere (`@import`, `url()`); images are
-    /// the `data:` URIs of the export and the `https:` pictures the note itself links.
-    nonisolated static func themePolicy(_ css: String) -> String {
+    /// the `data:` URIs of the export and the exact remote pictures the note itself links (never a host or scheme
+    /// wildcard, so the CSS cannot request any other URL).
+    nonisolated static func themePolicy(_ css: String, content: String = "") -> String {
         guard !css.isEmpty else { return "" }
-        let policy = "default-src 'none'; style-src 'unsafe-inline'; img-src data: https:; font-src data:"
+        var sources = ["data:"]
+        let pattern = try? NSRegularExpression(pattern: #"<img\b[^>]*?\ssrc="(https?://[^"\s;,']+)""#)
+        for match in pattern?.matches(in: content, range: NSRange(content.startIndex..., in: content)) ?? [] {
+            if let range = Range(match.range(at: 1), in: content), !sources.contains(String(content[range])) {
+                sources.append(String(content[range]))
+            }
+        }
+        let images = escape(sources.joined(separator: " "))
+        let policy = "default-src 'none'; style-src 'unsafe-inline'; img-src \(images); font-src data:"
         return "<meta http-equiv=\"Content-Security-Policy\" content=\"\(policy)\">\n"
     }
 

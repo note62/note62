@@ -57,7 +57,7 @@ extension PreviewController {
     /// Puts `custom` into a `<style>` element at the end of `<head>` (after the built-in stylesheet) and removes the
     /// element when there is none. The text is set as `textContent`, so it cannot close the element.
     nonisolated static let customStyleScript = """
-        let style = document.getElementById('\(customStyleID)');
+        let style = document.head.querySelector('style#\(customStyleID)');
         if (custom) {
           if (!style) {
             style = document.createElement('style');

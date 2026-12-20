@@ -182,6 +182,36 @@ import Testing
         #expect(PreviewExporter.themeStyle("").isEmpty && PreviewExporter.themePolicy("").isEmpty)
     }
 
+    @Test func exportPolicyAllowsOnlyTheImagesOfTheNote() {
+        let content = "<p><img src=\"https://example.com/a.png\" alt=\"\"><img src=\"data:image/png;base64,AA\"></p>"
+        let meta = PreviewExporter.themePolicy("a{}", content: content)
+        #expect(meta.contains("img-src data: https://example.com/a.png;"))
+        #expect(!meta.contains("img-src data: https:;") && !meta.contains(" https: "))
+        // a URL that only the CSS names is not allowed
+        #expect(!meta.contains("tracker"))
+        #expect(!PreviewExporter.themePolicy("a{}", content: "<p>text</p>").contains("https"))
+    }
+
+    @Test func aHeadingWithTheIdOfTheThemeStyleIsLeftAlone() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        _ = try await harness.render("# N62 theme css\n\ntext\n")
+        let id = PreviewController.customStyleID
+        #expect(await harness.js("return !!document.getElementById('\(id)')") as? Bool == true)
+        harness.controller.setTheme(PreviewTheme(css: ":root { --n62-text: #123456; }"), colorScheme: .light)
+        await harness.sleep(0.4)
+        // no custom CSS: the heading stays
+        #expect(await harness.js("return document.querySelector('#content #\(id)')?.localName") as? String == "h1")
+        var theme = PreviewTheme()
+        theme.setCustomCSS(Self.rule)
+        harness.controller.setTheme(theme, colorScheme: .light)
+        await harness.sleep(0.4)
+        #expect(
+            await harness.js("return document.querySelector('#content #\(id)')?.textContent") as? String
+                == "N62 theme css")
+        #expect(await color(harness) == "rgb(1, 2, 3)")
+    }
+
     @Test func standaloneKeepsTheThemeStyleInsideItsElement() {
         var parts = PreviewExporter.PageParts(
             title: "t", content: "", css: "p{}", rootStyle: "", theme: "", language: "")
