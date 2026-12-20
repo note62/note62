@@ -5,20 +5,21 @@ import Foundation
 /// and numbers follow `locale`, the language of the app, never Czech by default.
 public enum AttachmentFactsText {
     /// The parts of the text, in the order they are shown; a part whose fact is unknown is not there.
+    /// With `fileOnly` (a file the editor shows: the bar already says its kind and lines) only the size and the dates.
     public static func parts(
         _ facts: AttachmentFacts, locale: Locale = .current, calendar: Calendar = .current,
-        timeZone: TimeZone = .current
+        timeZone: TimeZone = .current, fileOnly: Bool = false
     ) -> [String] {
-        var parts: [String] = [kind(facts)]
-        if let width = facts.pixelWidth, let height = facts.pixelHeight, width > 0, height > 0 {
+        var parts: [String] = fileOnly ? [] : [kind(facts)]
+        if !fileOnly, let width = facts.pixelWidth, let height = facts.pixelHeight, width > 0, height > 0 {
             let across = digits(width, locale)
             let down = digits(height, locale)
             parts.append(String(localized: "\(across) × \(down) px"))
         }
-        if let pages = facts.pages {
+        if !fileOnly, let pages = facts.pages {
             parts.append(count(pages, String(localized: "\(pages) pages", locale: plain), locale))
         }
-        if let lines = facts.lines {
+        if !fileOnly, let lines = facts.lines {
             parts.append(count(lines, String(localized: "\(lines) lines", locale: plain), locale))
         }
         if let size = facts.byteCount {
@@ -36,9 +37,10 @@ public enum AttachmentFactsText {
 
     public static func text(
         _ facts: AttachmentFacts, locale: Locale = .current, calendar: Calendar = .current,
-        timeZone: TimeZone = .current
+        timeZone: TimeZone = .current, fileOnly: Bool = false
     ) -> String {
-        parts(facts, locale: locale, calendar: calendar, timeZone: timeZone).joined(separator: " · ")
+        parts(facts, locale: locale, calendar: calendar, timeZone: timeZone, fileOnly: fileOnly).joined(
+            separator: " · ")
     }
 
     /// The label of the button that shows the notes using the attachment.

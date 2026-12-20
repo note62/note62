@@ -8,6 +8,8 @@ import ThemeKit
 struct AttachmentStatusItems: View {
     let session: VaultSession
     let path: String
+    /// A file the editor shows (JSON, CSV, a diagram…): the bar of the note says its kind and lines already.
+    var fileOnly = false
     @Environment(\.locale) private var locale
     @State private var facts: AttachmentFacts?
     @State private var users: [AttachmentUser]?
@@ -26,7 +28,7 @@ struct AttachmentStatusItems: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if let facts { Text(verbatim: AttachmentFactsText.text(facts, locale: locale)) }
+            if let facts { Text(verbatim: AttachmentFactsText.text(facts, locale: locale, fileOnly: fileOnly)) }
             if let users { usage(users) }
         }
         .task(id: FactsKey(path: path, generation: session.attachmentGeneration)) {
@@ -35,8 +37,9 @@ struct AttachmentStatusItems: View {
             guard !Task.isCancelled else { return }
             facts = read
         }
-        .task(id: UsersKey(path: path, revision: session.indexRevision, ready: session.index != nil)) {
-            guard session.index != nil else {
+        .task(id: UsersKey(path: path, revision: session.indexRevision, ready: session.indexState == .ready)) {
+            // The index is written in batches while it is built: until the first run is done the count would be wrong.
+            guard session.indexState == .ready else {
                 users = nil
                 return
             }

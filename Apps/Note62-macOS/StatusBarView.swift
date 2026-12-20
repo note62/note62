@@ -69,6 +69,9 @@ struct WindowStatusBar: View {
                     }
                 }
                 SaveStatusView(status: note.status)
+                if session.root.item(at: note.path)?.kind == .attachment {
+                    AttachmentStatusItems(session: session, path: note.path, fileOnly: true).id(note.path)
+                }
             }
             if let attachment = session.openAttachmentPath, session.taskView == nil, session.openView == nil {
                 AttachmentStatusItems(session: session, path: attachment).id(attachment)

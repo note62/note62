@@ -63,6 +63,13 @@ import VaultKit
         #expect(text(AttachmentFacts(category: .image, format: "PNG", pixelWidth: 10), en) == "Image PNG")
     }
 
+    @Test func fileOnlyLeavesOutWhatTheNoteBarSaysAlready() {
+        let facts = AttachmentFacts(
+            category: .text, format: "JSON", lines: 12, byteCount: 2_500_000, modified: date(2026, 1, 2))
+        let text = AttachmentFactsText.text(facts, locale: en, calendar: calendar, timeZone: utc, fileOnly: true)
+        #expect(text == "2.5 MB · modified 1/2/2026")
+    }
+
     @Test func usageText() {
         #expect(AttachmentFactsText.usage(count: 0, locale: en) == "not used in any note")
         #expect(AttachmentFactsText.usage(count: 1, locale: en).hasPrefix("used in 1 note"))
