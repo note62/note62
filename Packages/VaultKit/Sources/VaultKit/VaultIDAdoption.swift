@@ -140,17 +140,28 @@ public enum VaultIDAdoption {
     }
 
     /// The support folder of `vaultID` is asked for: an adoption to `vaultID` whose journal is still there moves
-    /// the old folder first (its `vault.json` may already carry the new ID).
+    /// the old folder first, once the `vault.json` of that vault carries the new ID. Before that the old folder is
+    /// still the vault's own (another copy of the vault may be asking), and `finishPending` moves it in order.
     static func moveFolders(adoptedAs vaultID: UUID, in parent: URL) {
         let folder = parent.appendingPathComponent(journalFolderName, isDirectory: true)
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
         for name in names where name.hasSuffix(".json") {
             guard let data = FileManager.default.contents(atPath: folder.appendingPathComponent(name).path),
-                let record = try? JSONDecoder().decode(Record.self, from: data), record.to == vaultID
+                let record = try? JSONDecoder().decode(Record.self, from: data), record.to == vaultID,
+                record.hasNewIDInVault
             else { continue }
             // A failure leaves the journal, whose recovery tries again and reports it.
             try? moveSupportFolder(of: record, applicationSupport: parent.deletingLastPathComponent())
         }
+    }
+}
+
+extension VaultIDAdoption.Record {
+    /// Whether the `vault.json` of the vault already has `to`.
+    var hasNewIDInVault: Bool {
+        let manifest = URL(fileURLWithPath: vaultPath, isDirectory: true)
+            .appendingPathComponent(Vault.metadataFolderName).appendingPathComponent("vault.json")
+        return (try? Vault.readManifestAndBytes(at: manifest))?.manifest.vaultID == to
     }
 }
 

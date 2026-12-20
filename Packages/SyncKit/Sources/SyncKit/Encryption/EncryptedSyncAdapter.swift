@@ -71,6 +71,8 @@ public struct EncryptedSyncAdapter: SyncAdapter {
                 try await verifyHeader(entry)
                 continue
             }
+            // Plain metadata of the place, never a file of the vault (the ID of an encrypted vault is its header's).
+            if SyncedMetadata.isOutsideEngine(entry.path) { continue }
             guard let path = decrypted(entry.path) else {
                 let unopenable = Self.looksLikeToken(entry.path)
                 state.noteIssue(ListingIssue(kind: unopenable ? .unopenableName : .foreignName, name: entry.path))

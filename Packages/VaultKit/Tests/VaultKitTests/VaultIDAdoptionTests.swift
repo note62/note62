@@ -116,6 +116,18 @@ struct VaultIDAdoptionTests {
         #expect(steps.count == 1)
     }
 
+    @Test func theFolderOfTheNewIDTakesNothingBeforeVaultJsonHasIt() throws {
+        let setup = try Setup()
+        defer { setup.folder.cleanup() }
+        // A crash right after the journal: `vault.json` still has the old ID, the old folder is still its own.
+        try setup.writeJournal()
+        _ = VaultSupportFolder.root(applicationSupport: setup.support, vaultID: setup.to)
+        #expect(setup.supportFile(setup.from, "history/index.json") == "history\n")
+        #expect(setup.supportFile(setup.to, "history/index.json") == nil)
+        #expect(VaultIDAdoption.finishPending(applicationSupport: setup.support).isEmpty)
+        try setup.expectAdopted()
+    }
+
     @Test func aSupportFolderThatCannotMoveKeepsTheJournal() throws {
         let setup = try Setup()
         defer { setup.folder.cleanup() }
