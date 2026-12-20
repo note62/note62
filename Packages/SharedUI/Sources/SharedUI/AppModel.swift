@@ -242,6 +242,17 @@ public final class AppModel {
         try? bookmarks.resolve(recent.bookmark).url
     }
 
+    /// The folder of a remembered vault when it still exists on disk; `nil` when the bookmark cannot be resolved or the
+    /// folder is gone (moved or deleted). Never creates the folder.
+    public func existingFolder(of recent: RecentVault) -> URL? {
+        rememberedFolder(of: recent).flatMap(VaultLocation.existingFolder)
+    }
+
+    /// The folder path of a remembered vault for a tooltip (home folder shown as `~`); `nil` when it cannot be resolved.
+    public func displayPath(of recent: RecentVault) -> String? {
+        rememberedFolder(of: recent).map { VaultLocation.displayPath(of: $0) }
+    }
+
     /// Reloads the list of vaults from the shared store (other windows may have changed it).
     public func refreshRecents() {
         let list = Self.sorted(store.recents)
