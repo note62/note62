@@ -96,11 +96,15 @@ private struct PageSurface<S: Shape>: ViewModifier {
 private struct ChromeArea: ViewModifier {
     let area: ChromePalette.Area
     @Environment(\.chrome) private var chrome
+    @Environment(\.windowPalettes) private var palettes
 
     func body(content: Content) -> some View {
-        let scoped = chrome.scoped(to: area)
+        // The top bar lies inside the rail and the sidebar, which are parts themselves: its palette comes from the
+        // frame of the window, not from the palette of the part around it.
+        let source = area == .toolbar ? palettes.frame : chrome
+        let scoped = source.scoped(to: area)
         // A part the theme leaves alone keeps the colors of the system as before; one it colors gets its own.
-        if chrome.isColored(area) {
+        if source.isColored(area) {
             content.environment(\.chrome, scoped).systemControlColors(of: scoped).background(scoped.areaBackground)
         } else {
             content.environment(\.chrome, scoped).background(scoped.areaBackground)

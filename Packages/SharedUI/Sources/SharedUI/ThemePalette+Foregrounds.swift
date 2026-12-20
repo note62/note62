@@ -14,6 +14,7 @@ extension ThemePalette.Area {
     /// The part of the hierarchy of the window (ThemeKit, the one source of it), `nil` for a page.
     public var windowArea: WindowArea? {
         switch self {
+        case .toolbar: .toolbar
         case .rail: .rail
         case .sidebar: .sidebar
         case .tabBar: .tabBar
@@ -27,6 +28,7 @@ extension ThemePalette.Area {
 
     init(_ area: WindowArea) {
         switch area {
+        case .toolbar: self = .toolbar
         case .rail: self = .rail
         case .sidebar: self = .sidebar
         case .tabBar: self = .tabBar
@@ -95,6 +97,14 @@ extension ThemePalette {
     func spec(for area: Area) -> AreaSpec? {
         let tokens = resolved
         switch area {
+        case .toolbar:
+            // Without its own colors the bar is the header of the sidebar, so it is colored when the sidebar is.
+            return AreaSpec(
+                background: tokens[.toolbarBG], foreground: tokens[.toolbarFG], text: tokens[.sidebarFG],
+                muted: tokens[.toolbarFG],
+                own: [.toolbarBG, .toolbarFG, .sidebarBG, .sidebarFG, .sidebarMuted],
+                selectedText: tokens[.treeSelectionFG], selectedTile: tokens[.treeSelectionBG],
+                selectedMinimum: Contrast.aaNormalText)
         case .rail:
             return AreaSpec(
                 background: tokens[.railBG], foreground: tokens[.railIcon], text: tokens[.text],
@@ -454,7 +464,7 @@ extension ThemePalette {
             ]
         case .statusBar:
             return [.statusBarIcon: icon(tokens[.statusBarIcon])]
-        case .rail, .tabBar, .activeTab, .page:
+        case .toolbar, .rail, .tabBar, .activeTab, .page:
             return [:]
         }
     }
@@ -490,7 +500,7 @@ extension ThemePalette {
     /// The palette of a part names the color the part paints: the composed one, not the translucent token.
     mutating func paintAreaBackground(of area: Area) {
         switch area {
-        case .rail, .sidebar, .tabBar, .statusBar: chrome = areaBackground
+        case .toolbar, .rail, .sidebar, .tabBar, .statusBar: chrome = areaBackground
         case .activeTab, .noteBar: background = areaBackground
         case .inspector, .page: break
         }
