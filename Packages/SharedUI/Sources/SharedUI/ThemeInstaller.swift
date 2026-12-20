@@ -45,8 +45,13 @@ extension AppearanceModel {
                 low[appearance] = tokens.contrastReport().filter { !$0.passes }.count
             }
         }
+        // The folder decides, not the list of loaded themes: a broken theme is no loaded theme, but the import would
+        // still collide with its folder, and replacing it is how it is repaired.
+        let folder = themesFolder?.appendingPathComponent(loaded.theme.id)
+        let exists = folder.map { (try? FileManager.default.attributesOfItem(atPath: $0.path)) != nil } ?? false
         return ThemeImportPreview(
-            archive: archive, theme: loaded, replacesInstalled: userThemes.contains { $0.theme.id == loaded.theme.id },
+            archive: archive, theme: loaded,
+            replacesInstalled: exists || userThemes.contains { $0.theme.id == loaded.theme.id },
             lowContrastPairs: low)
     }
 

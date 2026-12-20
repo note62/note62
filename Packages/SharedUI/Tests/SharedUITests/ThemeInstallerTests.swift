@@ -102,6 +102,24 @@ private struct Sandbox {
         #expect(model.userThemes.map(\.theme.version) == ["2.0.0"])
     }
 
+    @Test func aBrokenInstalledThemeIsReplacedByAValidPackage() throws {
+        let box = try Sandbox()
+        defer { box.cleanup() }
+        let broken = box.themes.appendingPathComponent("night")
+        try FileManager.default.createDirectory(at: broken, withIntermediateDirectories: true)
+        try Data("{ not json".utf8).write(to: broken.appendingPathComponent("theme.json"))
+        let model = box.model()
+        #expect(model.userThemes.isEmpty && model.problems.count == 1)
+        let importer = ThemeImportModel()
+        importer.begin(file: try box.package(themeJSON()), appearance: model)
+        guard case .confirm(let preview)? = importer.stage else { Issue.record("expected the confirmation"); return }
+        #expect(preview.replacesInstalled)
+        importer.confirm(appearance: model)
+        guard case .offerUse? = importer.stage else { Issue.record("expected the offer"); return }
+        #expect(model.userThemes.map(\.theme.id) == ["night"])
+        #expect(model.problems.isEmpty)
+    }
+
     @Test func aBuiltInIdIsRefused() throws {
         let box = try Sandbox()
         defer { box.cleanup() }
