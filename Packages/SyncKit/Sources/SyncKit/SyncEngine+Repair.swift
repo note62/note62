@@ -16,7 +16,7 @@ extension SyncEngine {
         let path = VaultPath.normalized(issue.name)
         // Only a file the next run will really upload: the rules of `scanLocal()` (scope, ignored, size limit).
         guard inScope(path), !local.isIgnored(path), let info = try await local.stat(path),
-            info.size <= options.maximumFileSize
+            info.size <= options.sizeLimit(for: path)
         else { throw SyncError.cannotReplaceRemoteName(issue.name) }
         isRunning = true
         defer { isRunning = false }

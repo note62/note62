@@ -227,7 +227,7 @@ public actor SyncEngine {
         for info in scan.files {
             let path = VaultPath.normalized(info.path)
             guard inScope(path) else { continue }
-            if info.size > options.maximumFileSize {
+            if info.size > options.sizeLimit(for: path) {
                 report.skipped.append(path)
                 skippedPaths.insert(path)
                 continue
@@ -286,7 +286,7 @@ public actor SyncEngine {
                 if narrowsScope(path) { remoteScopeNarrowed = true }
                 continue
             }
-            if entry.size > options.maximumFileSize {
+            if entry.size > options.sizeLimit(for: path) {
                 report.skipped.append(path)
                 skippedPaths.insert(path)
                 continue
@@ -464,7 +464,7 @@ public actor SyncEngine {
     func freshRemote(_ path: String) async throws -> RemoteState {
         guard let info = try await adapter.stat(path) else { return .absent }
         // Grown beyond the limit meanwhile: neither present nor absent, the path is left alone.
-        if info.size > options.maximumFileSize { throw SyncAdapterError.tooLarge(path) }
+        if info.size > options.sizeLimit(for: path) { throw SyncAdapterError.tooLarge(path) }
         remoteRacy[path] = info.isRacy
         return .present(version: info.version, hash: info.contentHash)
     }
@@ -477,7 +477,7 @@ public actor SyncEngine {
                 localNames[path] = nil
                 current = try await local.stat(path)
             }
-            if let info = current, info.size > options.maximumFileSize {
+            if let info = current, info.size > options.sizeLimit(for: path) {
                 throw SyncAdapterError.tooLarge(path)  // grown beyond the limit meanwhile: not "deleted"
             }
             if let info = current, inScope(path) {

@@ -111,7 +111,7 @@ public enum VaultConversion {
         for info in try await local.scan() {
             let path = VaultPath.normalized(info.path)
             guard options.filter.isSyncable(path), lock != nil || !LockStatePaths.isSynced(path),
-                !local.isIgnored(path), info.size <= options.maximumFileSize
+                !local.isIgnored(path), info.size <= options.sizeLimit(for: path)
             else { continue }
             paths.insert(path)
         }
