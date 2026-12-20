@@ -1,35 +1,34 @@
 import AppKit
+import SharedUI
 
-/// The mark of the app in the menu bar (ADR 0011, the one icon that is not from Lucide): a rounded square with a round
-/// hole in it, the shape of the icon of the app. A template image, so the system draws it white or black as the bar
-/// and the highlight need. Drawn as vectors, so it is sharp at every scale.
+/// The mark of the app in the menu bar (ADR 0011, the one icon that is not from Lucide): by default a rounded square
+/// with a round hole in it, the shape of the icon of the app; the user can choose another motif (heart, the digits
+/// 62 of the wordmark) and the motif alone instead of the square (`MenuBarIconStyle`, #927). A template image, so
+/// the system draws it white or black as the bar and the highlight need. Drawn as vectors (`IconMotifPath`), so it is
+/// sharp at every scale.
+@MainActor
 enum MenuBarIcon {
     /// The size the menu bar draws it at, in points.
     static let size = NSSize(width: 18, height: 18)
 
-    /// The path of the mark inside `rect`: the square with the hole cut out (even-odd).
-    static func path(in rect: NSRect) -> NSBezierPath {
-        let side = min(rect.width, rect.height)
-        let square = NSRect(
-            x: rect.midX - side / 2, y: rect.midY - side / 2, width: side, height: side
-        ).insetBy(dx: 1.5, dy: 1.5)
-        let path = NSBezierPath(roundedRect: square, xRadius: square.width * 0.3, yRadius: square.width * 0.3)
-        let hole = square.width * 0.46
-        path.append(
-            NSBezierPath(
-                ovalIn: NSRect(x: square.midX - hole / 2, y: square.midY - hole / 2, width: hole, height: hole)))
-        path.windingRule = .evenOdd
-        return path
-    }
+    private static var cache: [MenuBarIconStyle: NSImage] = [:]
 
-    static let image: NSImage = {
-        let image = NSImage(size: size, flipped: false) { rect in
-            NSColor.black.setFill()
-            path(in: rect).fill()
+    /// The image of `style`, made once per style.
+    static func image(_ style: MenuBarIconStyle) -> NSImage {
+        if let image = cache[style] { return image }
+        let side = size.width
+        // Flipped, because the paths of `IconMotifPath` have y pointing down.
+        let image = NSImage(size: size, flipped: true) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.translateBy(x: rect.midX - side / 2, y: rect.midY - side / 2)
+            context.addPath(IconMotifPath.menuBarPath(style, side: side))
+            context.setFillColor(NSColor.black.cgColor)
+            context.fillPath(using: .evenOdd)
             return true
         }
         image.isTemplate = true
         image.accessibilityDescription = "Note62"
+        cache[style] = image
         return image
-    }()
+    }
 }

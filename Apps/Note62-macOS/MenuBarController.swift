@@ -66,9 +66,14 @@ final class MenuBarController: NSObject {
         GlobalShortcut.shared.onPress = { [weak self] in self?.showDeskFromShortcut() }
         GlobalShortcut.shared.apply(CaptureDesk.isIconEnabled() ? CaptureDesk.storedShortcut() : nil)
         if CaptureDesk.isIconEnabled() {
-            guard item == nil else { return }
+            // The mark chosen in the appearance settings (#927); its change is saved to the defaults, so it lands here.
+            let image = MenuBarIcon.image(appearance?.settings.menuBarIcon ?? .squareCircle)
+            if let item {
+                if item.button?.image !== image { item.button?.image = image }
+                return
+            }
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-            item.button?.image = MenuBarIcon.image
+            item.button?.image = image
             item.button?.target = self
             item.button?.action = #selector(clicked)
             item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
