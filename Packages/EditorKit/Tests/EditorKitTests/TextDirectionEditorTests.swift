@@ -68,6 +68,19 @@ import AppKit
         #expect(directions(links).first == .rightToLeft)
     }
 
+    @Test func aWikilinkToAHeadingShowsItsTargetAndHeadingApart() {
+        // the preview shows `English > שלום עולם`
+        #expect(directions("[[English#שלום עולם]]") == [.rightToLeft])
+        #expect(directions("[[שלום#English heading words]]") == [.leftToRight])
+    }
+
+    @Test func aCharacterReferenceCountsAsTheCharacterItStandsFor() {
+        #expect(directions("שלום &amp; &amp;") == [.rightToLeft])
+        #expect(directions("שלום &#1513;&#1500;&#1493;&#1501; hello world") == [.rightToLeft])
+        #expect(directions("שלום &#x5E9;&#x5DC;&#x5D5;&#x5DD; hello world") == [.rightToLeft])
+        #expect(directions("שלום & amp; & amp;") == [.leftToRight])
+    }
+
     @Test func aWikilinkCountsWithTheTextItShows() {
         #expect(directions("Hi [[שלום עולם]]") == [.rightToLeft])
         #expect(directions("Hi [[Some English Note Name|שלום]] עולם") == [.rightToLeft])

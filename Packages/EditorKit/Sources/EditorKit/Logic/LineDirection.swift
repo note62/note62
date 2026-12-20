@@ -29,16 +29,56 @@ enum LineDirection {
             // emphasis delimiters, backticks and brackets join what is around them (`ש**לו**ם` is one word)
             mark(token.range, token.kind == .syntaxMarker ? .none : .gap)
         }
+        let source = Array(text.utf16)
+        // a wikilink without a text shows its target and its fragment apart (`Note > Heading`)
+        for token in tokens where token.kind == .linkTarget && isWords(token, among: tokens) {
+            for index in token.range where index >= line.location && index < NSMaxRange(line) {
+                if source[index - line.location] == 0x23 { marks[index - line.location] = .gap }
+            }
+        }
         var units: [UInt16] = []
         units.reserveCapacity(marks.count)
-        for (unit, value) in zip(text.utf16, marks) {
-            switch value {
-            case .word: units.append(unit)
+        var index = 0
+        while index < source.count {
+            switch marks[index] {
+            case .word:
+                // a character reference is the character it stands for (`&amp;` is `&`)
+                if source[index] == 0x26, let (length, character) = reference(in: source, marks: marks, at: index) {
+                    units.append(contentsOf: character)
+                    index += length
+                    continue
+                }
+                units.append(source[index])
             case .gap: units.append(0x20)
             case .none: break
             }
+            index += 1
         }
         return TextDirection.of(String(decoding: units, as: UTF16.self)) ?? .leftToRight
+    }
+
+    /// The HTML character reference that starts with the `&` at `start` in the words of a line: its length and what
+    /// it counts as. A numeric reference is its character; a named one counts as punctuation (`&amp;`, `&nbsp;`,
+    /// `&eacute;` alike), so it never makes a word.
+    private static func reference(in source: [UInt16], marks: [Mark], at start: Int) -> (Int, [UInt16])? {
+        var end = start + 1
+        while end < source.count, end - start <= 33, marks[end] == .word {
+            let unit = source[end]
+            if unit == 0x3B { break }
+            let isName =
+                (unit >= 0x30 && unit <= 0x39) || (unit >= 0x41 && unit <= 0x5A) || (unit >= 0x61 && unit <= 0x7A)
+            guard isName || (unit == 0x23 && end == start + 1) else { return nil }
+            end += 1
+        }
+        guard end < source.count, source[end] == 0x3B, end > start + 1 else { return nil }
+        let name = String(decoding: source[(start + 1)..<end], as: UTF16.self)
+        guard name.hasPrefix("#") else { return name.first?.isLetter == true ? (end - start + 1, [0x26]) : nil }
+        let digits = name.dropFirst()
+        let hex = digits.first == "x" || digits.first == "X"
+        guard let value = UInt32(hex ? String(digits.dropFirst()) : String(digits), radix: hex ? 16 : 10),
+            let scalar = Unicode.Scalar(value)
+        else { return nil }
+        return (end - start + 1, Array(String(Character(scalar)).utf16))
     }
 
     private enum Mark {
