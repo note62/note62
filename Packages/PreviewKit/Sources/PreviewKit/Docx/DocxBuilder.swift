@@ -93,13 +93,13 @@ final class DocxBuilder {
 
     private func block(_ block: DocxBlock, _ context: DocxContext, gapBefore: Bool) -> String {
         switch block {
-        case .paragraph(let inlines, let alignment):
-            var properties = ParagraphProperties(context)
+        case .paragraph(let inlines, let alignment, let rightToLeft):
+            var properties = ParagraphProperties(context, rightToLeft: rightToLeft)
             if let alignment { properties.alignment = alignment }
             if gapBefore { properties.spaceBefore = 120 }
             return paragraph(inlines, properties, context)
-        case .heading(let level, let inlines):
-            var properties = ParagraphProperties(context)
+        case .heading(let level, let inlines, let rightToLeft):
+            var properties = ParagraphProperties(context, rightToLeft: rightToLeft)
             properties.style = "Heading\(min(6, max(1, level)))"
             return paragraph(inlines, properties, context)
         case .code(let text):
@@ -144,8 +144,12 @@ final class DocxBuilder {
         var spaceBefore: Int?
         var spaceAfter: Int?
         var calloutColor: String?
+        /// `w:bidi`: the paragraph runs right to left; Word reads its indents and alignment from that side (`w:left` is
+        /// the start of the line).
+        var rightToLeft = false
 
-        init(_ context: DocxContext) {
+        init(_ context: DocxContext, rightToLeft: Bool = false) {
+            self.rightToLeft = rightToLeft
             indent = context.indent
             alignment = context.alignment
             calloutColor = context.calloutColor
@@ -167,6 +171,8 @@ final class DocxBuilder {
                 xml += "<w:pBdr><w:left w:val=\"single\" w:sz=\"24\" w:space=\"8\" w:color=\"\(hex)\"/></w:pBdr>"
                 xml += "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"\(DocxBuilder.calloutTint(color))\"/>"
             }
+            // the order of the schema: after the shading, before the spacing
+            if rightToLeft { xml += "<w:bidi/>" }
             if spaceBefore != nil || spaceAfter != nil {
                 xml += "<w:spacing"
                 if let spaceBefore { xml += " w:before=\"\(spaceBefore)\"" }
@@ -317,15 +323,15 @@ final class DocxBuilder {
             after.indent = textIndent
             for block in blocks {
                 if !first, isFull { break }
-                if first, case .paragraph(let inlines, let alignment) = block {
-                    var properties = ParagraphProperties(context)
+                if first, case .paragraph(let inlines, let alignment, let rightToLeft) = block {
+                    var properties = ParagraphProperties(context, rightToLeft: rightToLeft)
                     properties.numbering = (id, level)
                     properties.indent = textIndent
                     properties.hanging = DocxWriter.hanging
                     if let alignment { properties.alignment = alignment }
                     xml += paragraph(inlines, properties, inner)
-                } else if first, case .heading(let headingLevel, let inlines) = block {
-                    var properties = ParagraphProperties(context)
+                } else if first, case .heading(let headingLevel, let inlines, let rightToLeft) = block {
+                    var properties = ParagraphProperties(context, rightToLeft: rightToLeft)
                     properties.style = "Heading\(min(6, max(1, headingLevel)))"
                     properties.numbering = (id, level)
                     properties.indent = textIndent
@@ -372,8 +378,8 @@ final class DocxBuilder {
         } else {
             grid = Array(repeating: available / columns, count: columns)
         }
-        var xml =
-            "<w:tbl><w:tblPr><w:tblStyle w:val=\"TableGrid\"/><w:tblW w:w=\"\(grid.reduce(0, +))\" w:type=\"dxa\"/>"
+        var xml = "<w:tbl><w:tblPr><w:tblStyle w:val=\"TableGrid\"/>" + (table.rightToLeft ? "<w:bidiVisual/>" : "")
+        xml += "<w:tblW w:w=\"\(grid.reduce(0, +))\" w:type=\"dxa\"/>"
         if context.indent > 0 { xml += "<w:tblInd w:w=\"\(context.indent)\" w:type=\"dxa\"/>" }
         if fixed { xml += "<w:tblLayout w:type=\"fixed\"/>" }
         xml += "<w:tblLook w:val=\"0420\" w:firstRow=\"1\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" "

@@ -19,6 +19,7 @@ import tasksPlugin from "./plugins/tasks.js";
 import viewsPlugin from "./plugins/views.js";
 import tableWidthsPlugin from "./plugins/tablewidths.js";
 import tableTypesPlugin from "./plugins/tabletypes.js";
+import directionPlugin from "./plugins/direction.js";
 import { badgePlugin, blockIdPlugin, dataLinePlugin, fencesPlugin, linksPlugin, tagsPlugin } from "./plugins/blocks.js";
 import { frontmatterSpan, own, slugify } from "./util.js";
 
@@ -116,6 +117,7 @@ function create({ nested, srcPos = false }) {
   md.use(blockIdPlugin);
   md.use(linksPlugin);
   md.use(dataLinePlugin);
+  md.use(directionPlugin);
   // the last plugin: it wraps the rules of all the others. Only the instance that works out the positions of the source has it (a click that goes to the editor): its wrappers cost the parser time at every render
   if (srcPos) md.use(srcPosPlugin);
 

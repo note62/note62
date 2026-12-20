@@ -31,7 +31,9 @@ enum DocxExtractor {
           'BLOCKQUOTE', 'TABLE', 'HR',
         ]);
 
-        const sink = () => ({ blocks: [], runs: [] });
+        // `rtl`: the element whose text goes in is right to left (the `dir` the preview gave it, docs/04)
+        const isRtl = (el) => getComputedStyle(el).direction === 'rtl';
+        const sink = (el) => ({ blocks: [], runs: [], rtl: !!el && isRtl(el) });
         const endsWithSpace = (runs) => {
           const last = runs[runs.length - 1];
           return !last || last.t === 'br' || (last.t === 'text' && /\s$/.test(last.s));
@@ -56,15 +58,15 @@ enum DocxExtractor {
           const runs = trimRuns(target.runs);
           target.runs = [];
           if (!runs.length) return;
-          target.blocks.push(Object.assign({ t: 'p', i: runs }, extra || {}));
+          target.blocks.push(Object.assign({ t: 'p', i: runs }, target.rtl ? { rtl: 1 } : {}, extra || {}));
         }
         function inlineRuns(el, style) {
-          const inner = sink();
+          const inner = sink(el);
           walkChildren(el, style, inner);
           return trimRuns(inner.runs);
         }
         function blocksOf(el, style) {
-          const inner = sink();
+          const inner = sink(el);
           walkChildren(el, style, inner);
           paragraph(inner);
           return inner.blocks;
@@ -228,7 +230,7 @@ enum DocxExtractor {
             fill();
             if (cells.length) rows.push({ head, cells });
           }
-          return { t: 'table', widths: widths.every((x) => x > 0) ? widths : [], rows };
+          return { t: 'table', widths: widths.every((x) => x > 0) ? widths : [], rows, rtl: isRtl(el) ? 1 : 0 };
         }
 
         function walk(node, style, target) {
@@ -287,11 +289,13 @@ enum DocxExtractor {
           paragraph(target);
           if (/^H[1-6]$/.test(tag)) {
             const runs = inlineRuns(node, style);
-            if (runs.length) target.blocks.push({ t: 'h', level: parseInt(tag[1], 10), i: runs });
+            const heading = { t: 'h', level: parseInt(tag[1], 10), i: runs };
+            if (isRtl(node)) heading.rtl = 1;
+            if (runs.length) target.blocks.push(heading);
           } else if (tag === 'P') {
             const runs = inlineRuns(node, style);
             if (runs.length) {
-              const extra = {};
+              const extra = isRtl(node) ? { rtl: 1 } : {};
               const align = alignOf(node) || (cls.contains('katex-block') ? 'center' : null);
               if (align) extra.align = align;
               target.blocks.push(Object.assign({ t: 'p', i: runs }, extra));
@@ -327,7 +331,7 @@ enum DocxExtractor {
             if (runs.length) target.blocks.push({ t: 'p', i: runs });
           } else {
             // a container (a div, an embedded note, a section): its content goes on in the same flow
-            const inner = sink();
+            const inner = sink(node);
             walkChildren(node, style, inner);
             paragraph(inner);
             target.blocks.push(...inner.blocks);
@@ -335,7 +339,7 @@ enum DocxExtractor {
         }
 
         // the pictures are measured where the page lays them out (a snapshot is taken from the same layout)
-        const out = sink();
+        const out = sink(root);
         if (root) walkChildren(root, {}, out);
         paragraph(out);
         return JSON.stringify({ blocks: out.blocks, images, truncated, lang: document.documentElement.getAttribute('lang') || '' });

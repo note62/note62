@@ -1,0 +1,30 @@
+{
+  "about": "The direction of a paragraph (docs/02, \"Text direction\"): ltr, rtl or null (no letter of a direction, the paragraph follows its block). Web/test/direction.test.js runs them against Web/src/direction.js, Packages/MarkdownKit/Tests/MarkdownKitTests/TextDirectionTests.swift against TextDirection: the editor and the preview have to agree. All the texts are made up.",
+  "cases": [
+    { "name": "empty", "text": "", "direction": null },
+    { "name": "spaces only", "text": "  \t \n ", "direction": null },
+    { "name": "numbers", "text": "12 345,67 = 89", "direction": null },
+    { "name": "Arabic-Indic digits", "text": "١٢٣ ٤٥٦", "direction": null },
+    { "name": "punctuation", "text": "— ! ? … ()", "direction": null },
+    { "name": "Czech", "text": "Příliš žluťoučký kůň úpěl ďábelské ódy.", "direction": "ltr" },
+    { "name": "English", "text": "The quick brown fox jumps over the lazy dog.", "direction": "ltr" },
+    { "name": "Arabic", "text": "هذه ملاحظة قصيرة للتجربة.", "direction": "rtl" },
+    { "name": "Hebrew", "text": "זוהי הערה קצרה לבדיקה.", "direction": "rtl" },
+    { "name": "Persian", "text": "این یک یادداشت آزمایشی است.", "direction": "rtl" },
+    { "name": "Hebrew with points", "text": "שָׁלוֹם עוֹלָם", "direction": "rtl" },
+    { "name": "Arabic presentation forms", "text": "ﻣﺮﺣﺒﺎ ﺑﻜﻢ", "direction": "rtl" },
+    { "name": "starts with Latin, mostly Arabic", "text": "iPhone 15 هو هاتف جديد", "direction": "rtl" },
+    { "name": "starts with Latin, mostly Hebrew", "text": "Note62 היא אפליקציה לרשימות", "direction": "rtl" },
+    { "name": "English with one Arabic word", "text": "The word كتاب means a book in this example.", "direction": "ltr" },
+    { "name": "Czech with one Hebrew word", "text": "Slovo שלום znamená pozdrav.", "direction": "ltr" },
+    { "name": "tie, Latin first", "text": "Hello שלום", "direction": "ltr" },
+    { "name": "tie, Hebrew first", "text": "שלום Hello", "direction": "rtl" },
+    { "name": "Arabic with numbers", "text": "لدي 3 كتب و 12 قلما", "direction": "rtl" },
+    { "name": "Arabic with Arabic-Indic digits", "text": "١٢ كتابا", "direction": "rtl" },
+    { "name": "a word of both scripts goes with most of its letters", "text": "iPhoneهو", "direction": "ltr" },
+    { "name": "several lines", "text": "سطر أول\nسطر ثان", "direction": "rtl" },
+    { "name": "Greek and Cyrillic", "text": "Καλημέρα Привет", "direction": "ltr" },
+    { "name": "Japanese", "text": "日本語のメモ", "direction": "ltr" },
+    { "name": "no-break space separates words", "text": "Hello\u00a0World שלום", "direction": "ltr" }
+  ]
+}

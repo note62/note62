@@ -132,16 +132,20 @@ public struct DocxTable: Sendable, Equatable {
     /// The widths of the columns in percent, as the preview lays them out (`<colgroup>`); empty for the automatic ones.
     public var columnWidths: [Double]
     public var rows: [DocxTableRow]
+    /// The columns run from the right (`w:bidiVisual`), as the table right to left in the preview.
+    public var rightToLeft: Bool
 
-    public init(columnWidths: [Double] = [], rows: [DocxTableRow]) {
+    public init(columnWidths: [Double] = [], rows: [DocxTableRow], rightToLeft: Bool = false) {
         self.columnWidths = columnWidths
         self.rows = rows
+        self.rightToLeft = rightToLeft
     }
 }
 
 public indirect enum DocxBlock: Sendable, Equatable {
-    case paragraph([DocxInline], alignment: DocxAlignment?)
-    case heading(level: Int, [DocxInline])
+    /// `rightToLeft`: the paragraph is written right to left (the direction the preview gave it, docs/04).
+    case paragraph([DocxInline], alignment: DocxAlignment?, rightToLeft: Bool = false)
+    case heading(level: Int, [DocxInline], rightToLeft: Bool = false)
     /// A block of code: one paragraph per line.
     case code(String)
     case quote([DocxBlock])
@@ -214,6 +218,7 @@ struct DocxExtraction {
 
     private static func int(_ value: Any?) -> Int? { (value as? NSNumber)?.intValue }
     private static func double(_ value: Any?) -> Double? { (value as? NSNumber)?.doubleValue }
+    private static func flag(_ value: Any?) -> Bool { (value as? NSNumber)?.boolValue ?? false }
 
     static func inlines(_ value: Any?) -> [DocxInline] {
         (value as? [[String: Any]] ?? []).compactMap { entry in
@@ -245,9 +250,11 @@ struct DocxExtraction {
         switch entry["t"] as? String {
         case "p":
             return .paragraph(
-                inlines(entry["i"]), alignment: (entry["align"] as? String).flatMap(DocxAlignment.init(rawValue:)))
+                inlines(entry["i"]), alignment: (entry["align"] as? String).flatMap(DocxAlignment.init(rawValue:)),
+                rightToLeft: flag(entry["rtl"]))
         case "h":
-            return .heading(level: min(6, max(1, int(entry["level"]) ?? 1)), inlines(entry["i"]))
+            return .heading(
+                level: min(6, max(1, int(entry["level"]) ?? 1)), inlines(entry["i"]), rightToLeft: flag(entry["rtl"]))
         case "code":
             return .code(entry["text"] as? String ?? "")
         case "quote":
@@ -275,7 +282,7 @@ struct DocxExtraction {
                     })
             }
             let widths = (entry["widths"] as? [Any] ?? []).compactMap(double)
-            return .table(DocxTable(columnWidths: widths, rows: rows))
+            return .table(DocxTable(columnWidths: widths, rows: rows, rightToLeft: flag(entry["rtl"])))
         case "hr":
             return .rule
         default:

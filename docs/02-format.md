@@ -199,6 +199,14 @@ CommonMark spojí řádky odstavce do jednoho (jednoduchý konec řádku je „m
 
 V Nastavení › Editor je přepínač **Striktní zalomení řádků** (výchozí vypnuto, uložené v `editorStrictLineBreaks`). Zapnutý vrací chování CommonMarku: jednoduchý konec řádku je mezera. Mění se jen vykreslení: soubor se nemění a tokeny `MarkdownKit` (konformní testy CommonMarku, sekce Soft line breaks) zůstávají stejné, protože zalomení řeší až vykreslovač náhledu (`strictLineBreaks` v prostředí stránky, [04](04-nahled.md)).
 
+## Text direction
+
+Paragraphs in right-to-left scripts (Arabic, Hebrew, Persian, …) are shown right to left (#806). The direction is decided **for every paragraph on its own, automatically**, from its text: nothing is written into the file, there is no setting and no switch for a note or a vault, so the note looks the same in other apps. Czech and English notes behave exactly as before.
+
+- **The rule** (`MarkdownKit.TextDirection`, `Web/src/direction.js`, the same cases in `Web/test/fixtures/text-direction.json` for both): a word goes with the direction most of its letters have, and a paragraph with the direction most of its words have, so `iPhone 15 هو هاتف جديد` is right to left although it starts with a Latin letter. A tie goes to the direction of the first letter. Digits, punctuation and marks have no direction; a paragraph without a letter (empty, only numbers) follows the block around it.
+- A block that holds others (a list, a list item, a quote, a callout, a table) goes with all the words inside it; a paragraph, a heading or a cell that differs from its block has its own direction. Code (blocks and inline), formulas and diagrams stay left to right.
+- How the preview and the export show it: [04](04-nahled.md#vykreslování).
+
 ## Co se nepodporuje
 
 - HTML komentář `<!-- … -->` na začátku řádku je blok podle CommonMark (HTML blok typu 2): končí řádkem s `-->`, neuzavřený pokračuje do konce dokumentu (nebo kontejneru). Nadpisy, seznamy, podtržení nadpisu, tagy, odkazy a úkoly se v něm nečtou, editor ho obarví jako komentář a index ho ignoruje. Na tom stojí skryté pokyny tabulek ([22](22-tabulky.md)).

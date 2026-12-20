@@ -241,6 +241,17 @@ import AppKit
         #expect(xml.contains(">a</w:t>") && xml.contains(">c</w:t>"))
     }
 
+    @Test func paragraphsRightToLeftInThePreviewAreRightToLeftInWord() async throws {
+        let text =
+            "# כותרת ראשית\n\nפסקה קצרה בעברית.\n\n- פריט ראשון\n- פריט שני\n\n| שם | ערך |\n| --- | --- |\n| א | ב |\n\n"
+            + "Odstavec česky.\n\n# Nadpis\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n"
+        let xml = try await export(text).text(of: "word/document.xml") ?? ""
+        // the heading, the paragraph, the two items and the four cells; the Czech blocks are as they were
+        #expect(xml.components(separatedBy: "<w:bidi/>").count - 1 == 8, "\(xml.prefix(3000))")
+        #expect(xml.components(separatedBy: "<w:bidiVisual/>").count - 1 == 1)
+        #expect(xml.contains("<w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t xml:space=\"preserve\">Nadpis"))
+    }
+
     @Test func theCaptionOfATableIsKept() async throws {
         let package = try await export("<table><caption>Popisek</caption><tr><td>a</td></tr></table>\n")
         let xml = package.text(of: "word/document.xml") ?? ""
