@@ -85,6 +85,7 @@ enum DockBadgeController {
 struct DockBadgeModifier: ViewModifier {
     @AppStorage(TaskBadgeSettings.dockKey) private var dockBadge = TaskBadgeSettings.dockByDefault
     @AppStorage(TaskBadgeSettings.menuBarKey) private var menuBarBadge = TaskBadgeSettings.menuBarByDefault
+    @AppStorage(CaptureDesk.iconEnabledKey) private var menuBarIcon = CaptureDesk.iconEnabledByDefault
     let activeSync: ActiveSync
     /// The session of the window this modifier is on: when the window goes away, the badge it showed goes with it.
     let session: VaultSession?
@@ -106,6 +107,8 @@ struct DockBadgeModifier: ViewModifier {
             // The switches in Settings › Tasks take effect at once (#952).
             .onChange(of: dockBadge) { DockBadgeController.update(session: activeSync.session) }
             .onChange(of: menuBarBadge) { DockBadgeController.update(session: activeSync.session) }
+            // Turning the menu bar icon on may need the badge permission (menuBarWantsPermission).
+            .onChange(of: menuBarIcon) { DockBadgeController.update(session: activeSync.session) }
             .onChange(of: activeSync.session.map(ObjectIdentifier.init)) {
                 DockBadgeController.update(session: activeSync.session)
             }
