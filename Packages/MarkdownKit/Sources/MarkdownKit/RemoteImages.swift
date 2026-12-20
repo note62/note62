@@ -6,6 +6,8 @@ public struct RemoteImageReference: Sendable, Equatable {
     public let url: String
     /// UTF-16 range of the address as it is written in the text: what is replaced when the image becomes a file.
     public let range: Range<Int>
+    /// Written as an HTML `<img src>`: the preview does not resolve the vault files of those, only of Markdown images.
+    public let isHTML: Bool
 }
 
 /// Finds the remote images of a note, the ones the preview would show (docs/04), and rewrites their addresses.
@@ -21,10 +23,12 @@ public enum RemoteImages {
         guard mayContain(text) else { return [] }
         let document = MarkdownDocument(text)
         var found: [RemoteImageReference] = []
-        for link in document.links where link.kind == .image && link.isExternal {
+        // A definition that images and links share (`![a][p]`, `[b][p]`) is a `.markdown` link used by an image.
+        for link in document.links where (link.kind == .image || link.isUsedByImage) && link.isExternal {
             guard let range = link.targetRange else { continue }
-            let url = document.substring(range).trimmingCharacters(in: .whitespaces)
-            if isHTTP(url) { found.append(RemoteImageReference(url: url, range: range)) }
+            // The destination as the preview reads it: character references and escapes resolved.
+            let url = link.target.trimmingCharacters(in: .whitespaces)
+            if isHTTP(url) { found.append(RemoteImageReference(url: url, range: range, isHTML: false)) }
         }
         let dead = document.tokens.filter { deadKinds.contains($0.kind) }.map(\.range)
         let nsText = text as NSString
@@ -38,7 +42,8 @@ public enum RemoteImages {
             let url = raw.replacingOccurrences(of: "&amp;", with: "&")
             if isHTTP(url) {
                 found.append(
-                    RemoteImageReference(url: url, range: group.location..<(group.location + group.length)))
+                    RemoteImageReference(
+                        url: url, range: group.location..<(group.location + group.length), isHTML: true))
             }
         }
         return found.sorted { $0.range.lowerBound < $1.range.lowerBound }

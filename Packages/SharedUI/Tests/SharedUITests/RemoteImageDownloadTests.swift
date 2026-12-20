@@ -88,14 +88,15 @@ private final class FakeTransport: RemoteImageTransport, @unchecked Sendable {
             "https://e.com/x.jpg": .response(jpeg, mimeType: "image/jpeg"),
         ])
         let result = await session.downloadRemoteImages(inNote: note, transport: transport)
-        #expect(result == RemoteImageDownloadResult(total: 2, downloaded: 2))
+        // the preview resolves the vault files of Markdown images only: an HTML image keeps its address
+        #expect(result == RemoteImageDownloadResult(total: 2, downloaded: 1))
         let expected =
-            "# Clip\n😀 ![a](attachments/photo-2026-12-20-0905.png \"t\")\n<img src='attachments/x-2026-12-20-0905.jpg' width=3>\nend\n"
+            "# Clip\n😀 ![a](attachments/photo-2026-12-20-0905.png \"t\")\n<img src='https://e.com/x.jpg' width=3>\nend\n"
         #expect(session.openNote?.editor.text == expected)
         let file = folder.url.appendingPathComponent("Projects/attachments/photo-2026-12-20-0905.png")
         let stored = try Data(contentsOf: file)
         #expect(stored == png)
-        #expect(RemoteImages.find(in: expected).isEmpty)
+        #expect(transport.requests == ["https://e.com/pic/photo.png"])
     }
 
     @Test func theRealTypeGivesTheExtensionWhenAPngAddressServesWebP() async throws {
@@ -150,7 +151,7 @@ private final class FakeTransport: RemoteImageTransport, @unchecked Sendable {
         #expect(transport.requests == ["https://e.com/a.png"])
         #expect(
             session.openNote?.editor.text
-                == "![](attachments/a-2026-12-20-0905.png)\n\n<img src=\"attachments/a-2026-12-20-0905.png\">\n")
+                == "![](attachments/a-2026-12-20-0905.png)\n\n<img src=\"https://e.com/a.png\">\n")
         let files = try FileManager.default.contentsOfDirectory(
             atPath: folder.url.appendingPathComponent("Projects/attachments").path)
         #expect(files.count == 1)

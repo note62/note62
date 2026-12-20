@@ -130,10 +130,15 @@ extension VaultSession {
         guard !isLockedPath(path), let text = currentText(ofNote: path) else {
             return RemoteImageDownloadResult(total: 0, downloaded: 0)
         }
+        // Only Markdown images become files: the preview does not resolve the vault files of an HTML `<img src>`.
         var addresses: [String] = []
-        for image in RemoteImages.find(in: text) where !addresses.contains(image.url) { addresses.append(image.url) }
+        var downloadable: [String] = []
+        for image in RemoteImages.find(in: text) {
+            if !addresses.contains(image.url) { addresses.append(image.url) }
+            if !image.isHTML, !downloadable.contains(image.url) { downloadable.append(image.url) }
+        }
         var stored: [String: String] = [:]
-        for address in addresses {
+        for address in downloadable {
             guard let url = URL(string: address) else { continue }
             guard let file = await fetchAndStore(url, forNote: path, using: transport, maxSize: maxSize) else {
                 continue
@@ -145,7 +150,7 @@ extension VaultSession {
         guard let current = currentText(ofNote: path) else {
             return RemoteImageDownloadResult(total: addresses.count, downloaded: 0)
         }
-        let replacements = RemoteImages.find(in: current).compactMap { image in
+        let replacements = RemoteImages.find(in: current).filter { !$0.isHTML }.compactMap { image in
             stored[image.url].map { (range: image.range, with: Self.link(to: $0, from: path)) }
         }
         let updated = RemoteImages.rewriting(current, replacements)

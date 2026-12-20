@@ -33,6 +33,16 @@ private func urls(_ text: String) -> [String] { RemoteImages.find(in: text).map(
         #expect((text as NSString).substring(with: NSRange(found[0].range)) == "https://example.com/logo.png")
     }
 
+    @Test func theDestinationIsTheOneThePreviewReads() {
+        #expect(urls("![](https://e.com/i?a=1&amp;b=2)") == ["https://e.com/i?a=1&b=2"])
+    }
+
+    @Test func aDefinitionSharedWithALinkStillGivesTheImage() {
+        let found = RemoteImages.find(in: "![t][pic] [original][pic]\n\n[pic]: https://e.com/p.png\n")
+        #expect(found.map(\.url) == ["https://e.com/p.png"])
+        #expect(found.map(\.isHTML) == [false])
+    }
+
     @Test func ignoresWhatThePreviewDoesNotShow() {
         let text = """
             [link](https://e.com/a.png)

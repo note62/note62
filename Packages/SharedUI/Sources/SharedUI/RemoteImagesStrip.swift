@@ -18,7 +18,11 @@ struct RemoteImagesStrip: View {
     /// What the last download did; the strip keeps saying it while images remain.
     @State private var report: RemoteImageDownloadResult?
 
-    private var canDownload: Bool { !session.isLockedPath(note.path) }
+    private var canDownload: Bool {
+        !session.isLockedPath(note.path)
+            // an external file is shown under its bare name: that is not a path of the vault
+            && session.externalFile == nil
+    }
 
     var body: some View {
         // A stack and not a group: the handlers below stay on a view that is there while there is no remote image.
