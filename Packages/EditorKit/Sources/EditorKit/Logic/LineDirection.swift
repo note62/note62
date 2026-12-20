@@ -10,15 +10,39 @@ enum LineDirection {
     static func direction(of line: NSRange, in string: NSString, tokens: [Token]) -> TextDirection? {
         let text = string.substring(with: line)
         guard TextDirection.hasRightToLeftLetter(text) else { return nil }
-        var units = Array(text.utf16)
-        for token in tokens where !isWords(token, among: tokens) {
-            let lower = max(token.range.lowerBound, line.location) - line.location
-            let upper = min(token.range.upperBound, NSMaxRange(line)) - line.location
-            guard lower < upper else { continue }
+        // what each character is: a word, a gap between words (code, an address) or nothing (a delimiter)
+        var marks = Array(repeating: Mark.word, count: text.utf16.count)
+        func mark(_ range: Range<Int>, _ value: Mark) {
+            let lower = max(range.lowerBound, line.location) - line.location
+            let upper = min(range.upperBound, NSMaxRange(line)) - line.location
             // a token starts and ends between characters, so no surrogate pair is cut in half
-            for index in lower..<upper { units[index] = 0x20 }
+            if lower < upper { for index in lower..<upper { marks[index] = value } }
+        }
+        // a Markdown link shows only its label: its destination and its title are not words
+        for link in tokens where link.kind == .link {
+            let labels = tokens.filter { $0.kind == .linkText && link.range.contains($0.range.lowerBound) }
+            guard !labels.isEmpty else { continue }
+            mark(link.range, .gap)
+            for label in labels { mark(label.range, .word) }
+        }
+        for token in tokens where !isWords(token, among: tokens) {
+            // emphasis delimiters, backticks and brackets join what is around them (`ש**לו**ם` is one word)
+            mark(token.range, token.kind == .syntaxMarker ? .none : .gap)
+        }
+        var units: [UInt16] = []
+        units.reserveCapacity(marks.count)
+        for (unit, value) in zip(text.utf16, marks) {
+            switch value {
+            case .word: units.append(unit)
+            case .gap: units.append(0x20)
+            case .none: break
+            }
         }
         return TextDirection.of(String(decoding: units, as: UTF16.self)) ?? .leftToRight
+    }
+
+    private enum Mark {
+        case word, gap, none
     }
 
     /// Whether the characters of a token are words of the line (the preview counts them).

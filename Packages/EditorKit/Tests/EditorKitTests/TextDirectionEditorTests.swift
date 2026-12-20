@@ -48,6 +48,18 @@ import AppKit
         #expect(directions("A short $שלום עולם עוד$ formula") == [.leftToRight])
     }
 
+    @Test func delimitersInsideAWordDoNotSplitIt() {
+        #expect(directions("Hello ש**לו**ם world") == [.leftToRight])
+        #expect(directions("Hello ש==לו==ם world") == [.leftToRight])
+        #expect(directions("Hi **שלום עולם עוד** there") == [.rightToLeft])
+    }
+
+    @Test func aMarkdownLinkCountsWithItsLabelOnly() {
+        #expect(directions("[שלום](https://example.com \"an English link title\")") == [.rightToLeft])
+        #expect(directions("[שלום](https://example.com)") == [.rightToLeft])
+        #expect(directions("Hello [שלום](https://example.com \"עוד כותרת ארוכה\") world") == [.leftToRight])
+    }
+
     @Test func aWikilinkCountsWithTheTextItShows() {
         #expect(directions("Hi [[שלום עולם]]") == [.rightToLeft])
         #expect(directions("Hi [[Some English Note Name|שלום]] עולם") == [.rightToLeft])
