@@ -8,6 +8,9 @@ public struct AboutInfo: Sendable, Equatable {
     /// The address of the website of the project opened by the "Website" item of the app menu.
     public static let websiteURL = URL(string: "https://note62.com")!
 
+    /// The address of the Note62 License in the repository, opened by the "License" item of the Help menu.
+    public static let licenseURL = URL(string: "https://github.com/note62/note62/blob/main/LICENSE")!
+
     public let version: String?
     public let build: String?
     public let copyright: String

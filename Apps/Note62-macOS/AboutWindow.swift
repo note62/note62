@@ -125,5 +125,8 @@ struct AboutCommands: Commands {
             Button("Licenses") { openWindow(id: WindowID.licenses) }
             Button("Website") { openURL(AboutInfo.websiteURL) }
         }
+        CommandGroup(after: .help) {
+            Button("License") { openURL(AboutInfo.licenseURL) }
+        }
     }
 }
