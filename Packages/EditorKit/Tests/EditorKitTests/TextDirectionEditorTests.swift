@@ -81,6 +81,17 @@ import AppKit
         #expect(directions("שלום & amp; & amp;") == [.leftToRight])
     }
 
+    @Test func inlineHTMLTagsAreNotWordsTheTextBetweenThemIs() {
+        // #1011: the names and attributes of the tags decided the line
+        #expect(directions("<span title=\"an English tooltip\">שלום עולם</span>") == [.rightToLeft])
+        #expect(directions("שלום <span class=\"note\" title=\"English\">עולם</span>") == [.rightToLeft])
+        #expect(directions("שלום <!-- some English comment here --> עולם") == [.rightToLeft])
+        // text left to right inside tags in a line right to left counts as text
+        #expect(directions("שלום עולם <b>English words in bold here</b>") == [.leftToRight])
+        // a tag inside a word joins it, as in the preview
+        #expect(directions("Hello ש<b>לו</b>ם world") == [.leftToRight])
+    }
+
     @Test func aWikilinkCountsWithTheTextItShows() {
         #expect(directions("Hi [[שלום עולם]]") == [.rightToLeft])
         #expect(directions("Hi [[Some English Note Name|שלום]] עולם") == [.rightToLeft])

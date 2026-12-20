@@ -72,6 +72,8 @@ struct VisibleLine {
         case .taskCheckbox, .tableDelimiter, .thematicBreak, .toc, .comment, .syntaxMarker: .nothing
         case .emphasis, .strong, .strikethrough, .highlight, .inlineCode: .text
         case .url, .tag, .date, .priority, .badge, .linkText: .text
+        // as before it had a token: written out
+        case .inlineHTML: .text
         case .badgeAttributes, .blockID: .nothing
         // a formula is drawn, not written out: its source is not text of the page
         case .math, .mathBlock: .nothing

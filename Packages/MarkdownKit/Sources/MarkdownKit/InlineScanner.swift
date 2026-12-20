@@ -162,6 +162,7 @@ struct InlineScanner {
     /// autolink. Returns the index after it.
     private mutating func angleBracket(at i: Int, _ hi: Int, links: Bool) -> Int {
         if let end = htmlCommentEnd(s, i, hi, memo) ?? htmlTagEnd(s, i, hi, memo) {
+            add(.inlineHTML, i, end)
             protect(i, end)
             return end
         }
