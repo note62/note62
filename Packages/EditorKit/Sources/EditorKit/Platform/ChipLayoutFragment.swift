@@ -34,7 +34,11 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
 
     override var renderingSurfaceBounds: CGRect {
         var bounds = super.renderingSurfaceBounds.insetBy(dx: -6, dy: -3)
-        if hasTableHint { bounds.size.width += 400 }
+        if let rightToLeft = tableHintSide {
+            // the hint is after the end of its line: on the left of a line written right to left
+            if rightToLeft { bounds.origin.x -= 400 }
+            bounds.size.width += 400
+        }
         return bounds
     }
 
@@ -70,11 +74,13 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
             let hintFont = PlatformFont.systemFont(ofSize: size)
             let typographic = fragment.typographicBounds
             let baseline = point.y + typographic.minY + fragment.glyphOrigin.y
-            let origin = CGPoint(
-                x: point.x + typographic.minX + typographic.width + 18, y: baseline - hintFont.ascender)
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: hintFont, .foregroundColor: chrome.style.color(.textMuted).withAlphaComponent(0.75),
             ]
+            let width = (hint as NSString).size(withAttributes: attributes).width
+            let origin = CGPoint(
+                x: point.x + Self.hintX(of: typographic, width: width, rightToLeft: Self.isRightToLeft(fragment)),
+                y: baseline - hintFont.ascender)
             #if canImport(AppKit)
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
@@ -88,9 +94,24 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
         }
     }
 
-    /// The hint reaches beyond the line, so the fragment says it draws there.
-    private var hasTableHint: Bool {
-        textLineFragments.contains { fragment in
+    /// Where the hint starts in the coordinates of its line: 18 points after the end of the text, which is on the left
+    /// of a line written right to left.
+    static func hintX(of typographic: CGRect, width: CGFloat, rightToLeft: Bool) -> CGFloat {
+        rightToLeft ? typographic.minX - 18 - width : typographic.minX + typographic.width + 18
+    }
+
+    /// Whether a line is laid out right to left (docs/03, "Text direction": the editor gives it that direction).
+    static func isRightToLeft(_ fragment: NSTextLineFragment) -> Bool {
+        let text = fragment.attributedString
+        guard fragment.characterRange.location < text.length else { return false }
+        let paragraph = text.attribute(.paragraphStyle, at: fragment.characterRange.location, effectiveRange: nil)
+        return (paragraph as? NSParagraphStyle)?.baseWritingDirection == .rightToLeft
+    }
+
+    /// The hint reaches beyond the line, so the fragment says it draws there: `nil` without a hint, else whether
+    /// the line is right to left (the hint is on its left).
+    private var tableHintSide: Bool? {
+        for fragment in textLineFragments {
             var found = false
             fragment.attributedString.enumerateAttribute(
                 .editorTableHint, in: fragment.characterRange, options: [.longestEffectiveRangeNotRequired]
@@ -100,8 +121,9 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
                     stop.pointee = true
                 }
             }
-            return found
+            if found { return Self.isRightToLeft(fragment) }
         }
+        return nil
     }
 
     @MainActor
@@ -111,7 +133,7 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
         forEachRun(.editorChip) { fragment, run, value in
             guard let raw = value as? String, let kind = ChipKind(rawValue: raw) else { return }
             if chrome.isRevealed(NSRange(location: base + run.location, length: run.length)) { return }
-            let rect = Self.pill(of: bounds(of: run, in: fragment, at: point), run: run, in: fragment, at: point)
+            let rect = Self.pill(of: Self.bounds(of: run, in: fragment, at: point), run: run, in: fragment, at: point)
             let text = fragment.attributedString.attributedSubstring(from: run).string
             context.setFillColor(chipColor(kind, text: text, chrome: chrome))
             let radius = min(rect.height / 2, 8)
@@ -147,14 +169,18 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
         return band.insetBy(dx: -2, dy: 0).intersection(rect.insetBy(dx: -4, dy: 0))
     }
 
-    private func bounds(of run: NSRange, in fragment: NSTextLineFragment, at point: CGPoint) -> CGRect {
+    /// The box of the characters of `run`. In a line written right to left the text runs from the right: the end of
+    /// a run is on the left of its start, and the end of the line at its left edge.
+    static func bounds(of run: NSRange, in fragment: NSTextLineFragment, at point: CGPoint) -> CGRect {
         let typographic = fragment.typographicBounds
+        let rightToLeft = isRightToLeft(fragment)
         let startX = fragment.locationForCharacter(at: run.location).x
         let reachesEnd = run.location + run.length >= fragment.characterRange.location + fragment.characterRange.length
-        let endX = reachesEnd ? typographic.width : fragment.locationForCharacter(at: run.location + run.length).x
+        let lineEnd = rightToLeft ? 0 : typographic.width
+        let endX = reachesEnd ? lineEnd : fragment.locationForCharacter(at: run.location + run.length).x
         return CGRect(
-            x: point.x + typographic.minX + startX, y: point.y + typographic.minY, width: max(0, endX - startX),
-            height: typographic.height)
+            x: point.x + typographic.minX + min(startX, endX), y: point.y + typographic.minY,
+            width: abs(endX - startX), height: typographic.height)
     }
 
     @MainActor

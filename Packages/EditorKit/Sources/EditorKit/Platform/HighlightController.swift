@@ -197,6 +197,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
             let line = string.lineRange(for: NSRange(location: item.lineStart, length: 0))
             storage.addAttribute(.paragraphStyle, value: style.hangingStyle(columns: item.columns), range: line)
         }
+        paintDirections(tokens: tokens, range: range, hanging: hanging)
     }
 
     private func scheduleSlice() {
