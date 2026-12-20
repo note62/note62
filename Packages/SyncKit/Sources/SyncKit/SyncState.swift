@@ -141,6 +141,10 @@ public struct SyncState: Codable, Sendable, Equatable {
     /// could not be downloaded yet (docs/16). The change token moves on without them: an incremental listing would
     /// not name them again, so every run asks the server for these paths itself until they arrive or are gone.
     public var lockRetry: [String]
+    /// Folders that were on both sides at the last synchronization (#982), sorted. A folder is deleted on one side only
+    /// when it is here and gone from the other. `nil` in a state from before folders were synchronized: the engine
+    /// then lists everything once and deletes no folder in that run.
+    public var folders: [String]?
 
     public init(
         formatVersion: Int = SyncState.currentFormatVersion, remoteIdentifier: String? = nil,
@@ -159,7 +163,7 @@ public struct SyncState: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case formatVersion, remoteIdentifier, remoteToken, remoteTokenScope, entries, conflicts, listingIssues
-        case lockRetry
+        case lockRetry, folders
     }
 
     public init(from decoder: any Decoder) throws {
@@ -172,6 +176,7 @@ public struct SyncState: Codable, Sendable, Equatable {
         conflicts = try container.decodeIfPresent([SyncConflict].self, forKey: .conflicts) ?? []
         listingIssues = try container.decodeIfPresent([ListingIssue].self, forKey: .listingIssues)
         lockRetry = try container.decodeIfPresent([String].self, forKey: .lockRetry) ?? []
+        folders = try container.decodeIfPresent([String].self, forKey: .folders)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -185,6 +190,7 @@ public struct SyncState: Codable, Sendable, Equatable {
         try container.encodeIfPresent(listingIssues, forKey: .listingIssues)
         // Only when something waits: a state without a queue keeps the format it always had.
         if !lockRetry.isEmpty { try container.encode(lockRetry, forKey: .lockRetry) }
+        try container.encodeIfPresent(folders, forKey: .folders)
     }
 }
 
@@ -300,11 +306,21 @@ public struct SyncFilter: Sendable, Equatable {
 
     static let builtInPatterns = [".note62/workspace-*.json", ".note62/*.lock", ".note62/*.tmp"]
 
-    func isSyncable(_ path: String) -> Bool {
+    func isSyncable(_ path: String) -> Bool { isSyncable(path, isDirectory: false) }
+
+    /// Whether the folder `path` is synchronized (#982): never `.note62/` or anything in it, whose few synchronized
+    /// files are written into their folders by the store.
+    func isSyncableFolder(_ path: String) -> Bool {
+        guard let first = path.split(separator: "/").first, VaultPath.folded(String(first)) != Vault.metadataFolderName
+        else { return false }
+        return isSyncable(path, isDirectory: true)
+    }
+
+    private func isSyncable(_ path: String, isDirectory: Bool) -> Bool {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
         guard !path.isEmpty, !path.hasPrefix("/"), !path.hasSuffix("/") else { return false }
         guard !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else { return false }
-        return !rules.isIgnoredWithAncestors(path, isDirectory: false)
+        return !rules.isIgnoredWithAncestors(path, isDirectory: isDirectory)
     }
 }
 

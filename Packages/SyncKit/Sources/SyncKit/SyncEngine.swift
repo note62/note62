@@ -59,12 +59,19 @@ public actor SyncEngine {
     /// The state of this run was recorded for the same store before it was wrapped in the encryption layer (see
     /// ``carriesOver(from:to:)``) and has not been checked against the remote listing yet.
     var stateCarriedOver = false
+    /// The synchronized folders of the local scan (#982); `nil` when the store does not list folders.
+    var localFolders: Set<String>?
+    /// The spelling of a local folder as the scan reported it, where it differs from the NFC path (see localNames).
+    var localFolderNames: [String: String] = [:]
     private var operationsSinceSave = 0
 
     struct RemoteView {
         var entries: [String: RemoteFileInfo] = [:]
         var deleted: Set<String> = []
         var isComplete = true
+        /// The folders the listing names (RemoteListing/folders) and the folders it listed in full.
+        var folders: Set<String> = []
+        var completeFolders: [String] = []
     }
 
     public init(
@@ -143,6 +150,8 @@ public actor SyncEngine {
     private func run() async throws {
         localInfos = [:]
         localNames = [:]
+        localFolders = nil
+        localFolderNames = [:]
         skippedPaths = []
         remoteScopeNarrowed = false
         unfetchedLockFiles = []
@@ -151,6 +160,9 @@ public actor SyncEngine {
         remoteRacy = [:]
         operationsSinceSave = 0
         try await scanLocal()
+        // A state from before folders were synchronized knows none of them: an incremental listing would not show the
+        // folders that are on the server already, so everything is listed once.
+        if syncsFolders && state.folders == nil { state.remoteToken = nil }
         let listing = try await listRemote()
         discardCarriedStateUnlessRemoteMatches(listing)
         excludeIgnoredPaths()
@@ -158,6 +170,7 @@ public actor SyncEngine {
         try await resolveCaseGroups()
         try guardAgainstBrokenListing()
         try guardAgainstEmptyLocalScan()
+        try guardAgainstMassFolderDeletion()
         try await addQueuedLockFiles()
         order = collectPaths()
         try await processLockJournal()
@@ -174,6 +187,7 @@ public actor SyncEngine {
             try await processGuarded(path)
             progress?(index, order.count)
         }
+        try await processFolders()
 
         // A completed remote lock that is deferred (no key yet, no encrypted backup) keeps the token: an incremental
         // listing would not name the removed readable file again, and the transition would never finish. A lock
@@ -195,7 +209,9 @@ public actor SyncEngine {
     // MARK: Observation
 
     private func scanLocal() async throws {
-        for info in try await local.scan() {
+        let scan = try await local.scanWithFolders()
+        takeLocalFolders(scan.folders)
+        for info in scan.files {
             let path = VaultPath.normalized(info.path)
             guard inScope(path) else { continue }
             if info.size > options.maximumFileSize {
@@ -271,6 +287,10 @@ public actor SyncEngine {
             let normalized = VaultPath.normalized(path)
             if narrowsScope(normalized) { remoteScopeNarrowed = true }
             view.deleted.insert(normalized)
+        }
+        if adapter.capabilities.contains(.folders) {
+            view.folders = Set(listing.folders.map { VaultPath.normalized($0) })
+            view.completeFolders = listing.completeFolders.map { VaultPath.normalized($0) }
         }
         if !listing.isComplete { expandDeletions(in: &view, completeFolders: listing.completeFolders) }
         remoteView = view

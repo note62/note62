@@ -66,6 +66,18 @@ public protocol SyncLocalStore: Sendable {
     func starterFiles() async -> [StarterFile]
     /// Drops the record of ``starterFiles()``: the files are notes from now on.
     func forgetStarterFiles() async
+    /// The files as ``scan()`` gives them and every folder below the root that the store does not leave out, from
+    /// the same walk. `folders` is `nil` for a store that does not know folders: the engine then leaves them alone.
+    func scanWithFolders() async throws -> (files: [LocalFileInfo], folders: [String]?)
+    /// Whether `path` is a folder now (a file, a link or nothing is not).
+    func folderExists(_ path: String) async throws -> Bool
+    /// Creates the folder and the missing ones above it; one that exists is fine.
+    func createFolder(_ path: String) async throws
+    /// Removes the folder only when nothing is in it but Finder's litter (`.DS_Store`, `._*`). Returns `false`, with
+    /// the folder left as it is, when it holds a file or a folder; a missing folder is `true`.
+    func removeEmptyFolder(_ path: String) async throws -> Bool
+    /// ``isIgnored(_:)`` for a folder (a rule such as `build/` matches folders only).
+    func isIgnoredFolder(_ path: String) -> Bool
 }
 
 /// A store that cannot keep the backup of an erased file.
@@ -82,6 +94,13 @@ extension SyncLocalStore {
     public func hasTrashed(_ path: String) async -> Bool { false }
     public func starterFiles() async -> [StarterFile] { [] }
     public func forgetStarterFiles() async {}
+    public func scanWithFolders() async throws -> (files: [LocalFileInfo], folders: [String]?) {
+        (try await scan(), nil)
+    }
+    public func folderExists(_ path: String) async throws -> Bool { false }
+    public func createFolder(_ path: String) async throws { throw VaultError.invalidPath(path) }
+    public func removeEmptyFolder(_ path: String) async throws -> Bool { false }
+    public func isIgnoredFolder(_ path: String) -> Bool { isIgnored(path) }
 }
 
 /// The local backup of files that were removed for good because a lock record of another device said so
@@ -265,7 +284,9 @@ public struct VaultLocalStore: SyncLocalStore {
             modified: (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)
     }
 
-    public func scan() async throws -> [LocalFileInfo] {
+    public func scan() async throws -> [LocalFileInfo] { try await scanWithFolders().files }
+
+    public func scanWithFolders() async throws -> (files: [LocalFileInfo], folders: [String]?) {
         let tree = try vault.scan()
         // A folder or file the walk could not read is missing from the result, not deleted: a scan that is not
         // complete must not reach the engine, or it would delete the unreadable files on the server.
@@ -273,9 +294,52 @@ public struct VaultLocalStore: SyncLocalStore {
             LocalFileInfo(path: $0.path, size: $0.size, modified: $0.modified?.timeIntervalSince1970 ?? 0)
         }
         let journal = journalFiles()
-        return try Self.requireComplete(
+        let complete = try Self.requireComplete(
             files + journal.files,
             unreadable: tree.issues.filter { $0.kind == .unreadable }.map(\.path) + journal.unreadable)
+        return (complete, Self.folders(below: tree.root))
+    }
+
+    /// Every folder below `node` (not the root itself).
+    static func folders(below node: VaultNode?) -> [String] {
+        guard let node else { return [] }
+        var result: [String] = []
+        for child in node.children where child.kind == .directory {
+            result.append(child.path)
+            result += folders(below: child)
+        }
+        return result
+    }
+
+    public func folderExists(_ path: String) async throws -> Bool {
+        guard let url = try? vault.url(for: path) else { return false }
+        return Self.type(of: url) == .typeDirectory
+    }
+
+    public func createFolder(_ path: String) async throws { try vault.createDirectory(at: path) }
+
+    public func removeEmptyFolder(_ path: String) async throws -> Bool {
+        let url = try vault.url(for: path)
+        let type = Self.type(of: url)
+        guard type != nil else { return true }
+        guard type == .typeDirectory, let names = try? FileManager.default.contentsOfDirectory(atPath: url.path)
+        else { return false }
+        // A subfolder is content too (the other side may have just made it): only Finder's litter may go with it.
+        guard names.allSatisfy(Self.isFinderJunk) else { return false }
+        for name in names {
+            let item = url.appendingPathComponent(name)
+            guard Self.type(of: item) == .typeRegular else { return false }
+            unlink(item.path)
+        }
+        // `rmdir` refuses a folder that is not empty: a file saved there meanwhile stays, and so does the folder.
+        return rmdir(url.path) == 0
+    }
+
+    public func isIgnoredFolder(_ path: String) -> Bool { vault.isExcluded(path, isDirectory: true) }
+
+    /// The kind of the item itself (a symbolic link is a link, never what it points to); `nil` when nothing is there.
+    private static func type(of url: URL) -> FileAttributeType? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType
     }
 
     /// The files of a scan, or ``LocalScanError/incomplete(unreadable:)`` when the scan could not read everything.

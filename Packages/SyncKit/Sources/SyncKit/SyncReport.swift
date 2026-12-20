@@ -30,6 +30,11 @@ public struct SyncReport: Sendable, Equatable {
     /// server that already holds files: moved to the vault trash instead of being uploaded.
     public var removedStarterFiles: [String] = []
     public var moved: [Move] = []
+    /// Folders made on the server or here, and folders deleted there or here, because the other side did so (#982).
+    public var foldersCreatedRemote: [String] = []
+    public var foldersCreatedLocal: [String] = []
+    public var foldersDeletedRemote: [String] = []
+    public var foldersDeletedLocal: [String] = []
     /// Text files whose concurrent changes were merged automatically (diff3).
     public var merged: [String] = []
     public var conflicts: [Conflict] = []
@@ -64,6 +69,7 @@ public struct SyncReport: Sendable, Equatable {
     public var madeNoChanges: Bool {
         uploaded.isEmpty && downloaded.isEmpty && deletedRemote.isEmpty && deletedLocal.isEmpty && moved.isEmpty
             && merged.isEmpty && conflicts.isEmpty && lockErased.isEmpty
-            && removedStarterFiles.isEmpty
+            && removedStarterFiles.isEmpty && foldersCreatedRemote.isEmpty && foldersCreatedLocal.isEmpty
+            && foldersDeletedRemote.isEmpty && foldersDeletedLocal.isEmpty
     }
 }

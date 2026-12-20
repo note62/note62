@@ -11,6 +11,10 @@ public actor InMemoryRemoteServer {
     private var files: [String: Stored] = [:]
     private var counter = 0
     private var log: [(sequence: Int, path: String)] = []
+    /// Folders, like the collections of a WebDAV server: `write` and `move` make the missing ones, and they stay when
+    /// their last file goes. Changes of them have a log of their own, so the files' log keeps its meaning.
+    private var folders: Set<String> = []
+    private var folderLog: [(sequence: Int, path: String)] = []
     /// While `true`, every listing is complete, as after a restart of a server that keeps no change history.
     public private(set) var listsCompletely = false
 
@@ -36,9 +40,70 @@ public actor InMemoryRemoteServer {
 
     public var snapshot: [String: Data] { files.mapValues(\.data) }
 
+    public func folderPaths() -> [String] { folders.sorted() }
+
+    /// Makes a folder (and the ones above it) as another client would.
+    public func makeFolder(_ path: String) {
+        var folder = path
+        while !folder.isEmpty {
+            if folders.insert(folder).inserted {
+                counter += 1
+                folderLog.append((counter, folder))
+            }
+            folder = Self.parent(of: folder)
+        }
+    }
+
+    /// Removes a folder with everything in it, as another client would.
+    public func removeFolder(_ path: String) {
+        for file in files.keys where file.hasPrefix(path + "/") { remove(file) }
+        for folder in folders where folder == path || folder.hasPrefix(path + "/") {
+            folders.remove(folder)
+            counter += 1
+            folderLog.append((counter, folder))
+        }
+    }
+
+    private static func parent(of path: String) -> String {
+        path.lastIndex(of: "/").map { String(path[..<$0]) } ?? ""
+    }
+
+    /// A file takes the place of an empty folder (the engine removes one in the way locally, as WebDAV would refuse).
+    private func makeParents(of path: String) {
+        if folders.contains(path) && !files.keys.contains(where: { $0.hasPrefix(path + "/") }) {
+            for folder in folders where folder == path || folder.hasPrefix(path + "/") {
+                folders.remove(folder)
+                counter += 1
+                folderLog.append((counter, folder))
+            }
+        }
+        makeFolder(Self.parent(of: path))
+    }
+
+    func createFolder(_ path: String) throws {
+        var folder = path
+        while !folder.isEmpty {
+            if files[folder] != nil { throw SyncAdapterError.rejected("a file is in the way: \(folder)") }
+            folder = Self.parent(of: folder)
+        }
+        makeFolder(path)
+    }
+
+    func deleteFolder(_ path: String) throws {
+        guard folders.contains(path) else { return }
+        let prefix = path + "/"
+        if files.keys.contains(where: { $0.hasPrefix(prefix) }) || folders.contains(where: { $0.hasPrefix(prefix) }) {
+            throw SyncAdapterError.preconditionFailed(path)
+        }
+        folders.remove(path)
+        counter += 1
+        folderLog.append((counter, path))
+    }
+
     /// Writes without any condition, as a client that is not under test (or a second device).
     @discardableResult
     public func put(_ path: String, _ data: Data) -> String {
+        makeParents(of: path)
         counter += 1
         let version = "v\(counter)"
         files[path] = Stored(data: data, version: version)
@@ -66,12 +131,17 @@ public actor InMemoryRemoteServer {
         let next = incremental ? String(counter) : nil
         guard !listsCompletely, incremental, let token, let since = Int(token), since <= counter else {
             let all = files.map { info($0.key, $0.value) }.sorted { $0.path < $1.path }
-            return RemoteListing(entries: all, token: next, isComplete: true)
+            return RemoteListing(entries: all, token: next, isComplete: true, folders: folders.sorted())
         }
         let changed = Set(log.filter { $0.sequence > since }.map(\.path))
         let entries = changed.compactMap { path in files[path].map { info(path, $0) } }.sorted { $0.path < $1.path }
-        let deleted = changed.filter { files[$0] == nil }.sorted()
-        return RemoteListing(entries: entries, deleted: deleted, token: next, isComplete: false)
+        var deleted = changed.filter { files[$0] == nil }
+        let changedFolders = Set(folderLog.filter { $0.sequence > since }.map(\.path))
+        // A folder that is gone and is no file now: everything below it is gone too.
+        deleted.formUnion(changedFolders.filter { !folders.contains($0) && files[$0] == nil })
+        return RemoteListing(
+            entries: entries, deleted: deleted.sorted(), token: next, isComplete: false,
+            folders: changedFolders.filter { folders.contains($0) }.sorted())
     }
 
     func stat(_ path: String, withHash: Bool) -> RemoteFileInfo? {
@@ -108,6 +178,7 @@ public actor InMemoryRemoteServer {
     func move(from source: String, to destination: String, withHash: Bool) throws -> RemoteFileInfo {
         guard let stored = files[source] else { throw SyncAdapterError.notFound(source) }
         guard files[destination] == nil else { throw SyncAdapterError.alreadyExists(destination) }
+        makeParents(of: destination)
         files[source] = nil
         files[destination] = stored
         counter += 1
@@ -248,5 +319,13 @@ public struct InMemorySyncAdapter: SyncAdapter {
 
     public func delete(_ path: String, ifVersion version: String?) async throws {
         try await run("delete", path) { try await server.delete(path, ifVersion: version, enforce: enforce) }
+    }
+
+    public func createFolder(_ path: String) async throws {
+        try await run("createFolder", path) { try await server.createFolder(path) }
+    }
+
+    public func deleteFolder(_ path: String) async throws {
+        try await run("deleteFolder", path) { try await server.deleteFolder(path) }
     }
 }

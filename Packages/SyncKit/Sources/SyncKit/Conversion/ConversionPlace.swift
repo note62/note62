@@ -158,4 +158,7 @@ private struct RecordingAdapter: SyncAdapter {
         try await base.delete(path, ifVersion: version)
         log.removed(path)
     }
+
+    func createFolder(_ path: String) async throws { try await base.createFolder(path) }
+    func deleteFolder(_ path: String) async throws { try await base.deleteFolder(path) }
 }
