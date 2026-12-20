@@ -291,8 +291,8 @@ func theModernThemeHasAGrayFrameABrightPageAndABlueStatusBar(appearance: Appeara
     #expect(colors[.railActiveBG].hex == colors[.hoverBG].hex)
     #expect(colors[.treeSelectionBG].hex == (dark ? "#434D5F" : "#D1D7E3"))
     #expect(colors[.treeDimFolder].hex == (dark ? "#7D7D7D" : "#ACACAC"))
-    #expect(colors[.statusBarBG].hex == (dark ? "#1F3A63" : "#D6E4F7"))
-    #expect(colors[.statusBarFG].hex == (dark ? "#DCE6F5" : "#1F3A63"))
+    #expect(colors[.statusBarBG].hex == (dark ? "#20437C" : "#2F5DA8"))
+    #expect(colors[.statusBarFG].hex == "#FFFFFF")
     // The frame is one gray: the rail, the sidebar, the tabs and the panel on the right; the page is the card.
     for token in [ColorToken.railBG, .sidebarBG, .tabBarBG, .inspectorBG] { #expect(colors[token] == colors[.chrome]) }
     for token in [ColorToken.tabActiveBG, .noteBarBG, .agentComposerBG] {
@@ -301,10 +301,16 @@ func theModernThemeHasAGrayFrameABrightPageAndABlueStatusBar(appearance: Appeara
 }
 
 @Test(arguments: Appearance.allCases)
-func theModernThemeHasABlueLineOnTheActiveTabInTheColorOfTheStatusBar(appearance: Appearance) throws {
+func theModernThemeHasAnAccentLineOnTheActiveTabAndAnAccentStatusBar(appearance: Appearance) throws {
     let colors = try #require(Theme.studio.resolved(appearance))
-    #expect(colors[.tabActiveIndicator] == colors[.statusBarBG])
-    #expect(colors[.tabActiveIndicator].hex == (appearance == .dark ? "#1F3A63" : "#D6E4F7"))
+    #expect(colors[.tabActiveIndicator] == colors[.accent])
+    #expect(colors[.tabActiveBG] == colors[.background])
+    if appearance == .light {
+        #expect(colors[.statusBarBG] == colors[.accent])
+    } else {
+        // A darker shade of the same blue, so the bar does not glare at night.
+        #expect(Contrast.ratio(colors[.statusBarBG], .black) < Contrast.ratio(colors[.accent], .black))
+    }
     // The other built-in themes keep the transparent default.
     for theme in Theme.builtIn where theme.id != "studio" {
         #expect(try #require(theme.resolved(appearance))[.tabActiveIndicator].alpha == 0, "\(theme.id)")
