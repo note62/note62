@@ -84,7 +84,7 @@ private struct AttachmentStatisticsRows: View {
                 }
             }
         }
-        .task(id: session.indexRevision) { statistics = await session.attachmentStatistics() }
+        .task(id: [session.indexRevision, session.searchRevision]) { statistics = await session.attachmentStatistics() }
     }
 
     private func row(_ title: LocalizedStringKey, _ value: Int) -> some View {
