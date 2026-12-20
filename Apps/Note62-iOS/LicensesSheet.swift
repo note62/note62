@@ -1,7 +1,8 @@
 import SharedUI
 import SwiftUI
 
-/// The licenses of the works the app bundles (Lucide icons, C4-PlantUML), from `THIRD_PARTY_NOTICES.md`.
+/// The Note62 License (`LICENSE`), then the licenses of the works the app bundles (Lucide icons, C4-PlantUML),
+/// from `THIRD_PARTY_NOTICES.md`.
 struct LicensesSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.themePalette) private var palette
@@ -9,7 +10,7 @@ struct LicensesSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                if let text = ThirdPartyNotices.text() {
+                if let text = ThirdPartyNotices.fullText() {
                     Text(verbatim: text)
                         .font(.footnote.monospaced())
                         .textSelection(.enabled)

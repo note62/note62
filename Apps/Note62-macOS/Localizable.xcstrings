@@ -27141,6 +27141,22 @@
         }
       }
     },
+    "License": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licence"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "License"
+          }
+        }
+      }
+    },
     "Licenses": {
       "localizations": {
         "cs": {

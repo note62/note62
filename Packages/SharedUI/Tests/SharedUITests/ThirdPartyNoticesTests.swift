@@ -43,5 +43,28 @@ import Testing
         #expect(ThirdPartyNotices.text(in: Bundle(for: BundleToken.self)) == nil)
     }
 
+    @Test func theNote62LicenseIsLoadedAndComesFirst() throws {
+        let license = try String(contentsOf: Self.root.appendingPathComponent("LICENSE"), encoding: .utf8)
+        #expect(license.hasPrefix("Note62 License 1.0\n"))
+        #expect(!license.contains("PolyForm"))
+        let combined = try #require(ThirdPartyNotices.combine(license: license, thirdParty: try notices()))
+        #expect(combined.hasPrefix("Note62 License 1.0"))
+        let licenseEnd = try #require(combined.range(of: "the software, under any kind of legal claim."))
+        let noticesStart = try #require(combined.range(of: "ISC License"))
+        #expect(licenseEnd.upperBound <= noticesStart.lowerBound)
+    }
+
+    @Test func aMissingPartIsLeftOut() {
+        #expect(ThirdPartyNotices.combine(license: nil, thirdParty: nil) == nil)
+        #expect(ThirdPartyNotices.combine(license: nil, thirdParty: "B\n") == "B\n")
+        #expect(ThirdPartyNotices.combine(license: "A", thirdParty: nil) == "A\n")
+        #expect(ThirdPartyNotices.fullText(in: Bundle(for: BundleToken.self)) == nil)
+    }
+
+    @Test func everyAppBundlesTheLicense() throws {
+        let project = try String(contentsOf: Self.root.appendingPathComponent("project.yml"), encoding: .utf8)
+        #expect(project.components(separatedBy: "- path: LICENSE\n").count - 1 == 3)
+    }
+
     private final class BundleToken {}
 }

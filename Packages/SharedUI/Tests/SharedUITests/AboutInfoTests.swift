@@ -8,6 +8,10 @@ import Testing
         #expect(info.versionLine == "Version 0.1.0 (42)")
     }
 
+    @Test func licenseURLPointsToTheLicenseInTheRepository() {
+        #expect(AboutInfo.licenseURL.absoluteString == "https://github.com/note62/note62/blob/main/LICENSE")
+    }
+
     @Test func buildEqualToVersionIsShownOnce() {
         let info = AboutInfo(version: "1.0", build: "1.0", copyright: nil)
         #expect(info.versionLine == "Version 1.0")

@@ -54,6 +54,8 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - Apps/Note62-macOS
+      - path: LICENSE
+        buildPhase: resources
       - path: THIRD_PARTY_NOTICES.md
         buildPhase: resources
     entitlements:
@@ -152,6 +154,8 @@ targets:
         excludes:
           - Note62.entitlements
       - Apps/Note62-macOS-Direct
+      - path: LICENSE
+        buildPhase: resources
       - path: THIRD_PARTY_NOTICES.md
         buildPhase: resources
     entitlements:
@@ -200,6 +204,8 @@ targets:
     deploymentTarget: "18.0"
     sources:
       - Apps/Note62-iOS
+      - path: LICENSE
+        buildPhase: resources
       - path: THIRD_PARTY_NOTICES.md
         buildPhase: resources
     dependencies:

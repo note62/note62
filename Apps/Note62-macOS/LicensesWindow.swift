@@ -2,8 +2,8 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-/// The "Licenses" window, opened from the About window: the licenses of the works the app bundles (Lucide icons,
-/// C4-PlantUML), from `THIRD_PARTY_NOTICES.md`.
+/// The "Licenses" window, opened from the About window: the Note62 License, then the licenses of the works the app
+/// bundles (Lucide icons, C4-PlantUML), from `THIRD_PARTY_NOTICES.md`.
 struct LicensesWindowView: View {
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
@@ -13,7 +13,7 @@ struct LicensesWindowView: View {
 
     var body: some View {
         ScrollView {
-            if let text = ThirdPartyNotices.text() {
+            if let text = ThirdPartyNotices.fullText() {
                 Text(verbatim: text)
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(chrome.text)
