@@ -73,11 +73,14 @@ public final class LocalMCPServer: @unchecked Sendable {
     private let endpoint: MCPHTTPEndpoint
     private let listener: LoopbackHTTPListener
     private let lock = NSLock()
-    private var currentToken: String
+    private var currentToken: String?
 
-    /// - Parameter port: `0` picks a free port (tests).
+    /// - Parameters:
+    ///   - token: the shared token of the programs outside the app; `nil` lets in only the scoped tokens of the agents of
+    ///     the app (``setScopedVault(token:_:writes:)``), the server then runs for them alone (#909).
+    ///   - port: `0` picks a free port (tests).
     public init(
-        token: String, port: UInt16 = LocalMCPServer.defaultPort, log: @escaping @Sendable (String) -> Void = { _ in }
+        token: String?, port: UInt16 = LocalMCPServer.defaultPort, log: @escaping @Sendable (String) -> Void = { _ in }
     ) {
         currentToken = token
         endpoint = MCPHTTPEndpoint(token: token)
@@ -102,8 +105,9 @@ public final class LocalMCPServer: @unchecked Sendable {
     /// The address the listener is bound to (the loopback address, always).
     public var address: (host: String, port: UInt16)? { listener.address }
 
-    /// Gives the server a new token. Clients that use the old one are refused from now on.
-    public func setToken(_ token: String) {
+    /// Gives the server a new shared token (`nil`: none). Clients that use the old one are refused from now on; the
+    /// scoped tokens stay.
+    public func setToken(_ token: String?) {
         lock.withLock { currentToken = token }
         endpoint.setToken(token)
     }
@@ -149,16 +153,20 @@ public final class LocalMCPServer: @unchecked Sendable {
 
     /// How a client reaches the server with a scoped token; `nil` while it is not running.
     public func description(scopedToken token: String) -> MCPServerDescription? {
-        guard let url = description?.url else { return nil }
+        guard let url else { return nil }
         return MCPServerDescription(url: url, token: token)
     }
 
-    /// How a client reaches the server; `nil` while it is not running.
+    /// How a client with the shared token reaches the server; `nil` while it is not running or has no shared token.
     public var description: MCPServerDescription? {
-        guard let port = listener.port,
-            let url = URL(string: "http://\(LoopbackHTTPListener.host):\(port)\(MCPHTTPEndpoint.path)")
-        else { return nil }
-        return MCPServerDescription(url: url, token: lock.withLock { currentToken })
+        guard let url, let token = lock.withLock({ currentToken }) else { return nil }
+        return MCPServerDescription(url: url, token: token)
+    }
+
+    /// The address of the endpoint; `nil` while the server is not running.
+    private var url: URL? {
+        guard let port = listener.port else { return nil }
+        return URL(string: "http://\(LoopbackHTTPListener.host):\(port)\(MCPHTTPEndpoint.path)")
     }
 }
 

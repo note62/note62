@@ -64,7 +64,11 @@ struct AttachmentStatusItems: View {
                 help: "Show the notes that use the attachment", action: { shown = true },
                 label: { Text(verbatim: label) }
             )
-            .popover(isPresented: $shown, arrowEdge: .top) { list(users) }
+            .popover(isPresented: $shown, arrowEdge: .top) {
+                list(users)
+                    // A window of its own: the palette of the page, not the colors of the status bar it opens from.
+                    .solidPopover()
+            }
         }
     }
 
@@ -98,6 +102,5 @@ struct AttachmentStatusItems: View {
         }
         .padding(12)
         .frame(width: 380)
-        .solidPopover()
     }
 }

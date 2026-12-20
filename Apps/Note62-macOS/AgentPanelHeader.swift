@@ -69,7 +69,10 @@ struct AgentHeader: View {
             .help(
                 hasTools
                     ? "The agent can use the Note62 tools (search, read notes, tasks)."
-                    : "No Note62 tools here. Turn on the MCP server in Settings › Agent; it applies from the next new conversation."
+                    : """
+                    This conversation has no Note62 tools: the vault had no index yet when it started, or this agent \
+                    cannot get them. A new conversation tries again.
+                    """
             )
         }
     }
