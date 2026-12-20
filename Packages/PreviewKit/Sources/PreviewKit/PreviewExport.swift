@@ -154,11 +154,14 @@ public final class PreviewExporter {
     nonisolated static func themePolicy(_ css: String, content: String = "") -> String {
         guard !css.isEmpty else { return "" }
         var sources = ["data:"]
-        let pattern = try? NSRegularExpression(pattern: #"<img\b[^>]*?\ssrc="(https?://[^"\s;,']+)""#)
+        // innerHTML writes `&` in an attribute as `&amp;`; the source is decoded, and one that still has a
+        // character a policy cannot carry (another entity, `;`, `,`, a quote, a space) is left out
+        let pattern = try? NSRegularExpression(pattern: #"<img\b[^>]*?\ssrc="(https?://[^"]+)""#)
         for match in pattern?.matches(in: content, range: NSRange(content.startIndex..., in: content)) ?? [] {
-            if let range = Range(match.range(at: 1), in: content), !sources.contains(String(content[range])) {
-                sources.append(String(content[range]))
-            }
+            guard let range = Range(match.range(at: 1), in: content) else { continue }
+            let source = content[range].replacingOccurrences(of: "&amp;", with: "&")
+            let unsafe = source.contains { ";,'\"<> \t\n".contains($0) }
+            if !unsafe, !sources.contains(source) { sources.append(source) }
         }
         let images = escape(sources.joined(separator: " "))
         let policy = "default-src 'none'; style-src 'unsafe-inline'; img-src \(images); font-src data:"

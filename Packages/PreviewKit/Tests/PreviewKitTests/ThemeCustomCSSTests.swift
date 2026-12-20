@@ -190,6 +190,11 @@ import Testing
         // a URL that only the CSS names is not allowed
         #expect(!meta.contains("tracker"))
         #expect(!PreviewExporter.themePolicy("a{}", content: "<p>text</p>").contains("https"))
+        // `&` arrives as `&amp;` from innerHTML: the URL is kept (written escaped in the attribute), others are not
+        let query = PreviewExporter.themePolicy(
+            "a{}", content: "<img src=\"https://e.com/a.png?w=6&amp;h=4\"><img src=\"https://e.com/b&quot;x\">")
+        #expect(query.contains("https://e.com/a.png?w=6&amp;h=4;"))
+        #expect(!query.contains("b&quot;x") && !query.contains("b&amp;quot"))
     }
 
     @Test func aHeadingWithTheIdOfTheThemeStyleIsLeftAlone() async throws {
