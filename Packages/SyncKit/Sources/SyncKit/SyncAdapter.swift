@@ -152,8 +152,9 @@ public protocol SyncAdapter: Sendable {
     /// normalized), so that the local file of the same name in NFC can take its place on the next run. Only the user
     /// asks for it, and only for a file that exists locally. A missing object is not an error. The default refuses.
     func removeUnaddressableName(_ issue: ListingIssue) async throws
-    /// Creates the folder and the missing folders above it; one that exists is not an error. Only with
-    /// ``SyncCapabilities/folders``, the default refuses.
+    /// Creates the folder and the missing folders above it; one that exists is not an error. Throws
+    /// ``SyncAdapterError/preconditionFailed(_:)`` when the server has the folder only in another spelling (a server
+    /// that folds case). Only with ``SyncCapabilities/folders``, the default refuses.
     func createFolder(_ path: String) async throws
     /// Deletes the folder only when nothing is in it: a folder with a file or a folder in it stays and the call
     /// throws ``SyncAdapterError/preconditionFailed(_:)``. A missing folder is not an error. Only with

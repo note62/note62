@@ -156,6 +156,25 @@ import VaultKit
         #expect(try await mac.engine.sync().madeNoChanges)
     }
 
+    /// A rename only in case against a server that folds case too: `MKCOL Old` answers for `old`, so `Old` waits
+    /// until `old` is gone and is made by the next run; the folder here is never deleted.
+    @Test func aRenameOnlyInCaseSurvivesAServerThatFoldsCase() async throws {
+        let server = FakeWebDAVServer(quirks: FakeWebDAVServer.Quirks(foldsCase: true))
+        let mac = try await device("Mac", server: server)
+        defer { try? FileManager.default.removeItem(at: mac.root) }
+        try mac.makeFolder("Area/old")
+        try await mac.engine.sync()
+        let area = mac.root.appendingPathComponent("Area")
+        #expect(rename(area.appendingPathComponent("old").path, area.appendingPathComponent("Old").path) == 0)
+
+        let first = try await mac.engine.sync()
+        #expect(first.deferred == ["Area/Old"])
+        try await mac.engine.sync()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: area.path) == ["Old"])
+        #expect(try await adapter(server).list(since: nil).folders == ["Area", "Area/Old"])
+        #expect(try await mac.engine.sync().madeNoChanges)
+    }
+
     /// The same rename made on the server (`old` to `Old`): the folder here follows it and is never taken for
     /// deleted on either side.
     @Test(arguments: servers)

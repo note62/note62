@@ -137,8 +137,7 @@ extension SyncEngine {
         case (true, true, _):
             base.insert(path)
         case (true, false, false):
-            try await createRemoteFolder(path, createdRemote: &createdRemote)
-            base.insert(path)
+            if try await createRemoteFolder(path, createdRemote: &createdRemote) { base.insert(path) }
         case (false, true, false):
             // Left for the next run, which must see the folder again: the change token stays.
             if try await createLocalFolder(path) { base.insert(path) } else { report.deferred.append(path) }
@@ -148,8 +147,8 @@ extension SyncEngine {
             if try await local.removeEmptyFolder(name) {
                 report.foldersDeletedLocal.append(path)
                 base.remove(path)
-            } else {
-                try await createRemoteFolder(path, createdRemote: &createdRemote)
+            } else if try await !createRemoteFolder(path, createdRemote: &createdRemote) {
+                base.remove(path)
             }
         case (false, true, true):
             // Deleted here. The server deletes only an empty folder; one that got content meanwhile comes back here.
@@ -180,13 +179,23 @@ extension SyncEngine {
         return true
     }
 
-    private func createRemoteFolder(_ path: String, createdRemote: inout Set<String>) async throws {
-        try await adapter.createFolder(path)
+    /// Makes the folder on the server and tells whether it now exists there in this very spelling. A server that
+    /// folds case answers for `old` when asked to make `Old` (a rename here); taking that for `Old` would make the
+    /// deletion of `old` later in the run delete the same folder. The folder is deferred instead (the change token
+    /// stays): `old` goes, and the next run makes `Old`.
+    private func createRemoteFolder(_ path: String, createdRemote: inout Set<String>) async throws -> Bool {
+        do {
+            try await adapter.createFolder(path)
+        } catch SyncAdapterError.preconditionFailed {
+            report.deferred.append(path)
+            return false
+        }
         report.foldersCreatedRemote.append(path)
         var folder = path
         while !folder.isEmpty {
             createdRemote.insert(folder)
             folder = VaultPathHelper.parent(of: folder)
         }
+        return true
     }
 }
