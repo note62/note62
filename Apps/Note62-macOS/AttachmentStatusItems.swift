@@ -10,6 +10,8 @@ struct AttachmentStatusItems: View {
     let path: String
     /// A file the editor shows (JSON, CSV, a diagram…): the bar of the note says its kind and lines already.
     var fileOnly = false
+    /// The state of saving of that file: the size and the date are read again when it changes (after a save).
+    var saveStatus: SaveStatus?
     @Environment(\.locale) private var locale
     @State private var facts: AttachmentFacts?
     @State private var users: [AttachmentUser]?
@@ -18,6 +20,7 @@ struct AttachmentStatusItems: View {
     private struct FactsKey: Hashable {
         let path: String
         let generation: Int
+        let saved: String
     }
 
     private struct UsersKey: Hashable {
@@ -26,13 +29,16 @@ struct AttachmentStatusItems: View {
         let ready: Bool
     }
 
+    private var factsKey: FactsKey {
+        FactsKey(path: path, generation: session.attachmentGeneration, saved: String(describing: saveStatus))
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             if let facts { Text(verbatim: AttachmentFactsText.text(facts, locale: locale, fileOnly: fileOnly)) }
             if let users { usage(users) }
         }
-        .task(id: FactsKey(path: path, generation: session.attachmentGeneration)) {
-            facts = nil
+        .task(id: factsKey) {
             let read = await session.attachmentFacts(for: path)
             guard !Task.isCancelled else { return }
             facts = read
