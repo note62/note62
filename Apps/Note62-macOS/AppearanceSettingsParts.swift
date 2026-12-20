@@ -89,6 +89,8 @@ struct SelectionCard<Preview: View>: View {
     let isSelected: Bool
     var dashed = false
     var previewHeight: CGFloat = 64
+    /// The width of the whole card; nil = as wide as the container gives (#950: the grids use a fixed width).
+    var width: CGFloat?
     let action: () -> Void
     @ViewBuilder let preview: () -> Preview
 
@@ -113,10 +115,31 @@ struct SelectionCard<Preview: View>: View {
                         .lineLimit(1)
                 }
             }
+            .frame(width: width)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// The cards of a choice have a fixed size and the grid wraps them to as many columns as fit the width (#950); a
+/// wider window adds columns instead of stretching the cards. The cards line up at the leading edge.
+enum SelectionCardGrid {
+    /// A theme or mode card: 190 pt wide, the preview 16:10 (inside the frame of 3 pt around it).
+    static let theme = Size(width: 190, previewHeight: 115)
+    /// A Dock icon card.
+    static let dockIcon = Size(width: 104, previewHeight: 80)
+    /// A menu bar icon card.
+    static let menuBarIcon = Size(width: 76, previewHeight: 44)
+
+    struct Size {
+        let width: CGFloat
+        let previewHeight: CGFloat
+    }
+
+    static func columns(_ size: Size, spacing: CGFloat) -> [GridItem] {
+        [GridItem(.adaptive(minimum: size.width, maximum: size.width), spacing: spacing, alignment: .top)]
     }
 }
 
