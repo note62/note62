@@ -89,6 +89,7 @@ public final class NoteServer: Sendable {
         // share a folder or an index must stop the start, and a refused start leaves nothing on the disk. The first
         // check needs no vault id (the folders and the indexes the configuration names); the default index folder
         // depends on the id, so it is checked once the vaults are open.
+        try Self.checkFeedVaults(configuration)
         for entry in configuration.vaults {
             let manifest = URL(fileURLWithPath: entry.path, isDirectory: true).appendingPathComponent(
                 ".note62/vault.json")

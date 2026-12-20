@@ -18,6 +18,7 @@ let usage = """
            note62d tokens list [--config <file>]
            note62d tokens add <name> [--permission read|write|propose] [--vault <name>]... [--scope mcp|dav|acp]...
            note62d tokens revoke <name>
+           note62d feeds token
            note62d encryption init|password [--password-file <file>] [--vault <name>] [--config <file>]
            note62d encryption status|disable [--vault <name>] [--config <file>]
 
@@ -28,6 +29,9 @@ let usage = """
 
     tokens manages the token store ([server] token_store): list shows the tokens without their secrets, add makes one
     and prints its secret once (only a digest is kept), revoke stops one at once, even in a running server.
+
+    feeds token prints a new random secret (256 bits, hexadecimal) for the address of an iCal feed; it writes nothing.
+    Put it in the token of the feed in the configuration and restart: the old address stops working.
 
     encryption sets up the encrypted transport of a vault (docs/13): the clients see an encrypted store (ADR 0007), the
     server holds the vault key and keeps the notes readable, so the index, MCP and iCal go on working. init takes the
@@ -103,6 +107,7 @@ var tokenScopes: [String] = []
 var encryptionAction: String?
 var passwordFile: String?
 var checkSQLite = false
+var feedsToken = false
 while let argument = arguments.popFirst() {
     switch argument {
     case "history", "restore":
@@ -123,6 +128,11 @@ while let argument = arguments.popFirst() {
             guard let name = arguments.popFirst(), !name.hasPrefix("--") else { fail("tokens \(action) needs a name") }
             tokenName = name
         }
+    case "feeds":
+        guard command == nil else { fail("Unknown argument: \(argument)\n\n\(usage)") }
+        command = argument
+        guard arguments.popFirst() == "token" else { fail("feeds needs token") }
+        feedsToken = true
     case "encryption":
         guard command == nil else { fail("Unknown argument: \(argument)\n\n\(usage)") }
         command = argument
@@ -184,6 +194,10 @@ do {
         text = contents
     } else if FileManager.default.fileExists(atPath: "note62d.toml") {
         text = try String(contentsOfFile: "note62d.toml", encoding: .utf8)
+    }
+    if feedsToken {
+        print(FeedCommands.newToken())
+        exit(0)
     }
     let configuration = try ServerConfiguration.parse(fileText: text, environment: environment)
     if command == "encryption", let encryptionAction {

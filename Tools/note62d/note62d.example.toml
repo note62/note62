@@ -107,10 +107,13 @@ name = "Work"
 token = "change-me-work-calendar-token-openssl"
 folder = "Work"               # only notes in this folder
 # tag = "bike"                # only tasks with this tag
+# tags = ["bike", "run"]      # only tasks with at least one of these tags (not together with tag)
+# exclude_tags = ["birthday"] # leave out tasks with any of these tags (wins over tag and tags)
 # basic_auth = true           # read with "Authorization: Basic" (secret as password) at /ical/<name>/tasks.ics;
                               # the secret is not in the address (the name may use letters, digits and - _ . ~ only)
 event_minutes = 30            # length of an event with a time (default 15)
 alarm_minutes = 10            # reminder before an event with a time (default: none)
+# all_day = true              # every task is an all-day event on its due date (no time, no reminder)
 completed_days = 7            # keep tasks done in the last 7 days (default: leave them out)
 
 # Remote ACP agent for the apps (docs/13). OFF unless at least one agent is listed here and a token has the "acp"

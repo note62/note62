@@ -62,6 +62,19 @@ extension ServerConfiguration {
         return result
     }
 
+    /// A list of tags of a feed: not empty, no empty or invalid tag (`#` is optional; no spaces).
+    private static func tagList(_ key: String, in item: [String: TOMLValue], feed: String) throws -> [String] {
+        guard let list = try strings(key, in: item, "[[ical.feeds]]") else { return [] }
+        guard !list.isEmpty else { throw ConfigurationError("Feed '\(feed)': \(key) must not be empty.") }
+        for entry in list {
+            let bare = entry.hasPrefix("#") ? String(entry.dropFirst()) : entry
+            guard !bare.isEmpty, !bare.contains(where: { $0.isWhitespace || $0 == "#" }) else {
+                throw ConfigurationError("Feed '\(feed)': '\(entry)' in \(key) is not a tag.")
+            }
+        }
+        return list
+    }
+
     static func feeds(_ value: TOMLValue?, environment: String?) throws -> [CalendarFeed] {
         var result: [CalendarFeed] = []
         let section =
@@ -75,7 +88,7 @@ extension ServerConfiguration {
                 unknown: item,
                 allowed: [
                     "name", "token", "vault", "folder", "tag", "event_minutes", "alarm_minutes", "completed_days",
-                    "basic_auth",
+                    "basic_auth", "all_day", "tags", "exclude_tags",
                 ],
                 in: "[[ical.feeds]]")
             guard let name = try string("name", in: item, "[[ical.feeds]]"),
@@ -85,6 +98,11 @@ extension ServerConfiguration {
             feed.vault = try string("vault", in: item, "[[ical.feeds]]")
             feed.folder = try string("folder", in: item, "[[ical.feeds]]")
             feed.tag = try string("tag", in: item, "[[ical.feeds]]")
+            feed.tags = try tagList("tags", in: item, feed: name)
+            feed.excludeTags = try tagList("exclude_tags", in: item, feed: name)
+            if feed.tag != nil, item["tags"] != nil {
+                throw ConfigurationError("Feed '\(name)': set either tag or tags, not both.")
+            }
             if let minutes = try int("event_minutes", in: item, "[[ical.feeds]]") {
                 guard (1...1440).contains(minutes) else {
                     throw ConfigurationError("Feed '\(name)': event_minutes must be 1 to 1440.")
@@ -94,6 +112,7 @@ extension ServerConfiguration {
             feed.alarmMinutesBefore = try int("alarm_minutes", in: item, "[[ical.feeds]]")
             feed.completedDays = try int("completed_days", in: item, "[[ical.feeds]]")
             feed.basicAuth = try bool("basic_auth", in: item, "[[ical.feeds]]") ?? false
+            feed.allDay = try bool("all_day", in: item, "[[ical.feeds]]") ?? false
             if feed.basicAuth {
                 let safe = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~")
                 guard !name.isEmpty, name != ".", name != "..", name.allSatisfy(safe.contains) else {
