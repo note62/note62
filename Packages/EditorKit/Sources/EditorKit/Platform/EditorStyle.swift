@@ -65,7 +65,10 @@ final class EditorStyle {
         self.appearance = usable
         self.fontSize = fontSize
         // A theme always resolves the appearances it declares.
-        guard let resolved = theme.resolved(usable, accent: accent) ?? Theme.note62.resolved(.light, accent: accent)
+        // The accent of the user is global: keep it readable on this page (the same rule as the preview).
+        guard
+            let resolved = theme.resolved(usable, accent: theme.readableAccent(accent, in: usable))
+                ?? Theme.note62.resolved(.light, accent: Theme.note62.readableAccent(accent, in: .light))
         else {
             preconditionFailure("The built-in theme has no light appearance")
         }

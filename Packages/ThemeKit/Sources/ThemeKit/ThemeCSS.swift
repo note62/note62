@@ -20,7 +20,9 @@ public enum ThemeCSS {
         _ theme: Theme, appearance: Appearance, accent: RGBA? = nil, options stored: [String: OptionValue] = [:],
         selector: String = ":root"
     ) -> String? {
-        guard let tokens = theme.resolved(appearance, accent: accent) else { return nil }
+        guard let tokens = theme.resolved(appearance, accent: theme.readableAccent(accent, in: appearance)) else {
+            return nil
+        }
         var lines = ["\(safeSelector(selector)) {", "  color-scheme: \(appearance.rawValue);"]
         for (token, color) in tokens.all {
             lines.append("  \(token.cssName): \(color.css);")

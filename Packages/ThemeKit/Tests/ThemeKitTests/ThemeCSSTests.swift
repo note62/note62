@@ -70,9 +70,9 @@ func builtInThemeCSSMatchesSnapshot(id: String, appearance: Appearance) throws {
                 """))
     let css = try #require(
         ThemeCSS.render(
-            theme, appearance: .light, accent: RGBA(hex: "#FF8800"),
+            theme, appearance: .light, accent: RGBA(hex: "#C2410C"),
             options: ["tintedChrome": .bool(false), "chromeAmount": .number(0.125), "headingRule": .string("bad")]))
-    #expect(css.contains("  --n62-accent: #FF8800;\n"))
+    #expect(css.contains("  --n62-accent: #C2410C;\n"))
     #expect(css.contains("  --n62-opt-tinted-chrome: 0;\n"))
     #expect(css.contains("  --n62-opt-chrome-amount: 0.125;\n"))
     #expect(css.contains("  --n62-opt-heading-rule: 1;\n"))  // wrong type: the default
