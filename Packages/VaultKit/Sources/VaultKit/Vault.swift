@@ -237,9 +237,18 @@ public struct Vault: Sendable {
     /// Where the root folder is now, asked of the open descriptor, so it follows the folder when it is moved (for
     /// instance to the Trash). `nil` when the folder is deleted or the system cannot tell.
     public func currentRootLocation() -> URL? {
+        #if canImport(Darwin)
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         guard fcntl(rootHandle.descriptor, F_GETPATH, &buffer) == 0 else { return nil }
         return URL(fileURLWithPath: String(cString: buffer), isDirectory: true)
+        #else
+        // Linux: the link of the open descriptor names where the folder is now.
+        guard
+            let path = try? FileManager.default.destinationOfSymbolicLink(
+                atPath: "/proc/self/fd/\(rootHandle.descriptor)")
+        else { return nil }
+        return URL(fileURLWithPath: path, isDirectory: true)
+        #endif
     }
 
     // MARK: Paths

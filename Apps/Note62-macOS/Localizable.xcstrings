@@ -17473,6 +17473,22 @@
         }
       }
     },
+    "Show Vault in Finder": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit vault ve Finderu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Vault in Finder"
+          }
+        }
+      }
+    },
     "Show or hide the agent panel (⇧⌘A)": {
       "localizations": {
         "cs": {

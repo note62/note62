@@ -251,8 +251,21 @@ struct VaultPicker: View {
                         set: { _ in Task { await model.open(recent: recent) } })
                 )
                 .disabled(trashed)
+                .help(model.displayPath(of: recent) ?? "")
             }
-            if !model.recents.isEmpty { Divider() }
+            if !model.recents.isEmpty {
+                Divider()
+                Menu("Show in Finder") {
+                    ForEach(model.recents) { recent in
+                        let isOpen = recent.id == session.vault.id
+                        let folder = isOpen ? session.vault.rootURL : model.existingFolder(of: recent)
+                        Button(recent.name) { VaultActions.showInFinder(folder) }
+                            .help(folder.map { VaultLocation.displayPath(of: $0) } ?? "")
+                            .disabled(folder.flatMap(VaultLocation.existingFolder) == nil)
+                    }
+                }
+                Divider()
+            }
             Button("Open Vault…") { VaultActions.openExistingFolder(in: model) }
             Button("New Vault…") { VaultActions.createNewVault(in: model) }
             Divider()
