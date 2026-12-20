@@ -29,7 +29,7 @@ struct EncryptionClient {
 
     init(
         server: InMemoryRemoteServer, files: [String: String] = [:], keys: any VaultKeyStore = InMemoryVaultKeyStore(),
-        maximumFileSize: Int64? = nil
+        maximumFileSize: Int64? = nil, firstSync: FirstSyncMode = .merge
     ) throws {
         self.keys = keys
         folder = try TempFolder()
@@ -43,7 +43,8 @@ struct EncryptionClient {
             vault: vault,
             services: SyncServices(
                 accounts: FileSyncAccountStore(applicationSupport: support.url), credentials: stores,
-                backend: backend, keys: keys, encryption: fastEncryption, schedule: fastSchedule))
+                backend: backend, keys: keys, encryption: fastEncryption, schedule: fastSchedule,
+                firstSync: firstSync))
         model = SyncSettingsModel(service: service)
     }
 

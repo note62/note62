@@ -59,6 +59,11 @@ public actor SyncEngine {
     /// The state of this run was recorded for the same store before it was wrapped in the encryption layer (see
     /// ``carriesOver(from:to:)``) and has not been checked against the remote listing yet.
     var stateCarriedOver = false
+    /// This run dropped a carried-over state (discardCarriedStateUnlessRemoteMatches(_:)): the device synchronized
+    /// this vault before, so its first run against the encrypted store is no join and asks nothing.
+    var carriedStateDiscarded = false
+    /// What the first run does when both sides hold files (``setFirstSyncMode(_:)``).
+    var firstSyncMode: FirstSyncMode
     private var operationsSinceSave = 0
 
     struct RemoteView {
@@ -81,6 +86,7 @@ public actor SyncEngine {
         self.history = history
         self.options = options
         self.clock = clock
+        firstSyncMode = options.firstSync
     }
 
     /// The change token the engine has stored: what the server was at when the last complete run looked at it.
@@ -127,7 +133,7 @@ public actor SyncEngine {
             stateCarriedOver = true
         } else {
             if loaded != nil { report.stateWasReset = true }
-            state = SyncState()
+            state = SyncState(awaitsFirstSync: true)
         }
         // A carried-over state keeps its old identifier until the listing confirms it: a run that fails before
         // that saves it as it was, and the next engine carries it over (and checks it) again.
@@ -143,6 +149,7 @@ public actor SyncEngine {
     private func run() async throws {
         localInfos = [:]
         localNames = [:]
+        carriedStateDiscarded = false
         skippedPaths = []
         remoteScopeNarrowed = false
         unfetchedLockFiles = []
@@ -155,6 +162,7 @@ public actor SyncEngine {
         discardCarriedStateUnlessRemoteMatches(listing)
         excludeIgnoredPaths()
         await removeUntouchedStarterFiles()
+        try await applyFirstSyncMode()
         try await resolveCaseGroups()
         try guardAgainstBrokenListing()
         try guardAgainstEmptyLocalScan()
@@ -184,6 +192,7 @@ public actor SyncEngine {
             state.remoteTokenScope = listing.token == nil ? nil : tokenScope
         }
         expireResolvedConflicts()
+        state.awaitsFirstSync = false
         var keep = Set(state.entries.values.map(\.hash))
         for conflict in state.conflicts { keep.formUnion(conflict.contentHashes) }
         // The state first: the saved (older) state still refers to base contents, so they must outlive it until
