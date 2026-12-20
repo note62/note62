@@ -12525,6 +12525,22 @@
         }
       }
     },
+    "New Note…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nová poznámka…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Note…"
+          }
+        }
+      }
+    },
     "New Note from Template": {
       "localizations": {
         "cs": {
