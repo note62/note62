@@ -78,6 +78,26 @@ public struct Theme: Sendable, Equatable {
         return ResolvedTokens(appearance: appearance, colors: colors, highlightBold: base.highlightBold)
     }
 
+    /// The accent to draw text with (headings, links, wikilinks) on the page of `appearance`: the one place that
+    /// decides it, for the preview and export (`ThemeCSS`) and for the editor.
+    ///
+    /// The accent of the user is global (one for every theme and both appearances), so one picked for another page
+    /// can be nearly invisible on this one, and headings and links of the built-in themes are the accent. A color
+    /// below 3 : 1 on the page background (a pale one on white, a dark one on black) is moved toward black or white
+    /// until it reaches AA (4.5 : 1); any other is kept as chosen. `nil` stays `nil`, and so does the accent of a
+    /// theme that does not define `appearance`.
+    public func readableAccent(_ accent: RGBA?, in appearance: Appearance) -> RGBA? {
+        guard let accent, let background = resolvedBase[appearance]?[.background] else { return accent }
+        let color = accent.withAlpha(1)
+        guard Contrast.ratio(color, background) < Contrast.aaLargeText else { return accent }
+        let target = Contrast.ratio(.black, background) >= Contrast.ratio(.white, background) ? RGBA.black : .white
+        for step in 1...20 {
+            let shade = color.mixed(with: target, amount: Double(step) / 20)
+            if Contrast.ratio(shade, background) >= Contrast.aaNormalText { return shade }
+        }
+        return target
+    }
+
     /// Whether the theme sets a window token itself (and does not leave it to the fallback).
     public func defines(_ token: ColorToken, in appearance: Appearance) -> Bool {
         tokens[appearance]?.colors[token] != nil
