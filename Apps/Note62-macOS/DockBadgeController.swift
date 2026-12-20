@@ -42,20 +42,25 @@ enum DockBadgeController {
         var current = await authorization(center)
         // The two switches in Settings › Tasks (#952): the Dock badge and the menu bar badge are independent.
         let dockEnabled = TaskBadgeSettings.isDockEnabled(defaults)
+        let menuBarEnabled = TaskBadgeSettings.isMenuBarEnabled(defaults)
+        // The menu bar badge needs the permission too, also with the Dock badge off.
+        let menuBarWants = menuBarEnabled && CaptureDesk.isIconEnabled(defaults)
         var actions = DockBadgePolicy.actions(
-            count: count, authorization: current, alreadyAsked: defaults.bool(forKey: askedKey), enabled: dockEnabled)
+            count: count, authorization: current, alreadyAsked: defaults.bool(forKey: askedKey), enabled: dockEnabled,
+            menuBarWantsPermission: menuBarWants)
         if actions == [.requestAuthorization] {
             defaults.set(true, forKey: askedKey)
             _ = try? await center.requestAuthorization(options: [.badge])
             current = await authorization(center)
             actions = DockBadgePolicy.actions(
-                count: count, authorization: current, alreadyAsked: true, enabled: dockEnabled)
+                count: count, authorization: current, alreadyAsked: true, enabled: dockEnabled,
+                menuBarWantsPermission: menuBarWants)
         }
         // The icon in the menu bar shows the same number under the same switch (#930).
         MenuBarController.shared.setBadge(
             MenuBarTaskBadge.make(
                 today: counts.today, overdue: counts.overdue, authorization: current,
-                enabled: TaskBadgeSettings.isMenuBarEnabled(defaults)))
+                enabled: menuBarEnabled))
         for action in actions {
             switch action {
             case .requestAuthorization: break
