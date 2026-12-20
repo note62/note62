@@ -149,6 +149,9 @@ struct SyncPopover: View {
         VStack(alignment: .leading, spacing: 8) {
             if let failure = service.failure {
                 SyncFailureText(failure: failure)
+                if let question = service.firstSyncQuestion {
+                    FirstSyncDecisionRows(question: question, service: service)
+                }
                 if let next = service.nextRun {
                     row("Next Attempt", Text(next, format: .relative(presentation: .named)))
                 }
@@ -252,6 +255,7 @@ private struct ReportRows: View {
         count("Uploaded", report.uploaded.count)
         count("Downloaded", report.downloaded.count)
         count("Deleted", report.deletedLocal.count + report.deletedRemote.count)
+        count("Moved to the trash for the server's notes", report.trashedForServer.count)
         count("Merged", report.merged.count)
         count("Skipped, too large", report.skipped.count)
         count("Kept readable, waiting for the lock", report.lockDeferred.count)

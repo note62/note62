@@ -2,6 +2,7 @@ import AppKit
 import LockKit
 import SharedUI
 import SwiftUI
+import SyncKit
 
 /// Content of one window: the welcome screen until a vault is open, then the three column window.
 struct RootView: View {
@@ -156,7 +157,10 @@ struct RootView: View {
         #if DEBUG
         if DebugSync.isOn { return DebugSync.services() }
         #endif
-        return .live()
+        var services = SyncServices.live()
+        // The sync popover asks what to do when the first run finds notes on both sides (FirstSyncDecisionRows).
+        services.firstSync = .ask
+        return services
     }
 
     private func start() async {
