@@ -26,12 +26,15 @@ extension SyncEngine {
     }
 
     /// Decided once, after the listing and the removal of untouched starter files and before any transfer, on the
-    /// first run of an account (nothing is known about the remote yet). Nothing happens when one side is empty: then
-    /// there is nothing to choose between. Lock state files are metadata and do not count. A vault converted to the
+    /// first run of an account: no run has completed or applied a choice yet (``SyncState/awaitsFirstSync``) and
+    /// nothing has been recorded. Nothing happens when one side is empty: then there is nothing to choose between.
+    /// Lock state files are metadata and do not count. A vault converted to the
     /// encrypted transport whose carried-over state did not match is compared by content as before: the device
     /// synchronized it already, it joins nothing.
     func applyFirstSyncMode() async throws {
-        guard state.entries.isEmpty, !stateCarriedOver, !carriedStateDiscarded, firstSyncMode != .merge else { return }
+        guard state.awaitsFirstSync, state.entries.isEmpty, !stateCarriedOver, !carriedStateDiscarded,
+            firstSyncMode != .merge
+        else { return }
         let localFiles = localInfos.keys.filter { !skippedPaths.contains($0) && !LockStatePaths.isSynced($0) }
         let remoteFiles = remoteView.entries.keys.filter { !skippedPaths.contains($0) && !LockStatePaths.isSynced($0) }
         guard !localFiles.isEmpty, !remoteFiles.isEmpty else { return }
@@ -43,8 +46,10 @@ extension SyncEngine {
         case .useServer:
             try await trashLocalFilesTheServerReplaces(localFiles.sorted())
         case .useThisMac:
-            try adoptServerAsBase(remoteFiles)
+            try await adoptServerAsBase(remoteFiles)
         }
+        // The choice is applied: a run that fails from here on continues it and never asks again.
+        state.awaitsFirstSync = false
     }
 
     /// "Use the server": every local file that the server does not hold with the same content goes to the vault trash
@@ -77,21 +82,27 @@ extension SyncEngine {
     /// The deletions pass the thresholds of the local mass-deletion safeguard (``SyncOptions/allowMassLocalDeletion``,
     /// ``SyncError/suspiciousLocalDeletion(missing:known:)``), without its allowance for renames: a first run knows of
     /// no renames. When it stops the run, nothing has been recorded, so the next run asks again.
-    private func adoptServerAsBase(_ remoteFiles: [String]) throws {
+    private func adoptServerAsBase(_ remoteFiles: [String]) async throws {
         let deletions = remoteFiles.filter { localInfos[$0] == nil }.count
         if !options.allowMassLocalDeletion && deletions >= 10 && deletions * 2 >= remoteFiles.count {
             throw SyncError.suspiciousLocalDeletion(missing: deletions, known: remoteFiles.count)
         }
         let now = clock()
+        // Everything is looked at first and recorded at once: a run that fails on the way records nothing of it.
+        var seeds: [String: SyncBaseEntry] = [:]
         for path in remoteFiles {
             guard let entry = remoteView.entries[path] else { continue }
             // A racy version without a hash cannot be trusted for a conditional write or deletion (another write may
             // carry it): the file is left to the usual decisions, which never lose it (download or conflict copy).
             if entry.isRacy && entry.contentHash == nil { continue }
+            // The same content on both sides needs no base of its own: the usual adoption records it with its content
+            // (the base of a later three-way merge).
+            if try await serverHoldsSameContent(path) { continue }
             // An unknown remote hash is never equal to a local one: the local file is uploaded over it.
-            state.entries[path] = SyncBaseEntry(
+            seeds[path] = SyncBaseEntry(
                 hash: entry.contentHash ?? "", size: entry.size, modified: Self.untrustedTime,
                 remoteVersion: entry.version, recordedAt: now)
         }
+        state.entries.merge(seeds) { _, seed in seed }
     }
 }

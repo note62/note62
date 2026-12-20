@@ -102,6 +102,54 @@ import VaultKit
         #expect(report.downloaded == ["Other.md"])
     }
 
+    @Test func anAccountThatSynchronizedAnEmptyVaultNeverAsks() async throws {
+        let join = try await joiningDevice(server: [:], local: [:])
+        let first = join.first
+        let second = join.second
+        try await second.sync()
+        await first.edit("Ideas.md", "# Ideas\n")
+        try await first.sync()
+        await second.edit("Mine.md", "# Mine\n")
+
+        let report = try await second.sync()
+
+        #expect(report.uploaded == ["Mine.md"])
+        #expect(report.downloaded == ["Ideas.md"])
+    }
+
+    @Test func anAccountWhoseFilesWereAllDeletedNeverAsks() async throws {
+        let join = try await joiningDevice(server: ["Ideas.md": "# Ideas\n"], local: [:])
+        let first = join.first
+        let second = join.second
+        try await second.sync()
+        await first.local.remove("Ideas.md")
+        try await first.sync()
+        #expect(try await second.sync().deletedLocal == ["Ideas.md"])
+        await first.edit("Other.md", "# Other\n")
+        try await first.sync()
+        await second.edit("Mine.md", "# Mine\n")
+
+        let report = try await second.sync()
+
+        #expect(report.uploaded == ["Mine.md"])
+        #expect(report.downloaded == ["Other.md"])
+    }
+
+    @Test func theStateRemembersTheWaitOnlyWhileItLasts() throws {
+        let waiting = try JSONEncoder().encode(SyncState(awaitsFirstSync: true))
+        let fresh = try JSONDecoder().decode(SyncState.self, from: waiting)
+        #expect(fresh.awaitsFirstSync)
+
+        let synchronized = SyncState()
+        let data = try JSONEncoder().encode(synchronized)
+        #expect(String(bytes: data, encoding: .utf8)?.contains("awaitsFirstSync") == false)
+        #expect(try JSONDecoder().decode(SyncState.self, from: data) == synchronized)
+
+        // A state written before the key existed has synchronized.
+        let legacy = try JSONDecoder().decode(SyncState.self, from: Data(#"{"formatVersion":1,"entries":{}}"#.utf8))
+        #expect(!legacy.awaitsFirstSync)
+    }
+
     // MARK: Merge
 
     @Test func mergeKeepsTheBehaviorOfBothSides() async throws {
@@ -189,6 +237,27 @@ import VaultKit
         #expect(await first.local.hasTrashed("Ideas.md"))
         #expect(await first.local.text("Projects/plan.md") == "# My plan\n")
         #expect(try await second.sync().madeNoChanges)
+    }
+
+    @Test func useThisMacKeepsTheBaseOfFilesThatAreTheSameOnBothSides() async throws {
+        let text = "one\ntwo\nthree\nfour\nfive\n"
+        let join = try await joiningDevice(
+            server: ["Same.md": text, "Ideas.md": "# Ideas\n"], local: ["Same.md": text, "Mine.md": "# Mine\n"])
+        let first = join.first
+        let second = join.second
+        await second.engine.setFirstSyncMode(.useThisMac)
+        let report = try await second.sync()
+        #expect(!report.uploaded.contains("Same.md"))
+
+        // Both devices change different lines of the shared file: the recorded base merges them.
+        await first.edit("Same.md", "ONE\ntwo\nthree\nfour\nfive\n")
+        try await first.sync()
+        await second.edit("Same.md", "one\ntwo\nthree\nfour\nFIVE\n")
+        let merging = try await second.sync()
+
+        #expect(merging.merged == ["Same.md"])
+        #expect(merging.conflicts.isEmpty)
+        #expect(await second.local.text("Same.md") == "ONE\ntwo\nthree\nfour\nFIVE\n")
     }
 
     @Test func useThisMacWithoutContentHashesStillWins() async throws {

@@ -133,7 +133,7 @@ public actor SyncEngine {
             stateCarriedOver = true
         } else {
             if loaded != nil { report.stateWasReset = true }
-            state = SyncState()
+            state = SyncState(awaitsFirstSync: true)
         }
         // A carried-over state keeps its old identifier until the listing confirms it: a run that fails before
         // that saves it as it was, and the next engine carries it over (and checks it) again.
@@ -192,6 +192,7 @@ public actor SyncEngine {
             state.remoteTokenScope = listing.token == nil ? nil : tokenScope
         }
         expireResolvedConflicts()
+        state.awaitsFirstSync = false
         var keep = Set(state.entries.values.map(\.hash))
         for conflict in state.conflicts { keep.formUnion(conflict.contentHashes) }
         // The state first: the saved (older) state still refers to base contents, so they must outlive it until

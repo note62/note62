@@ -141,12 +141,19 @@ public struct SyncState: Codable, Sendable, Equatable {
     /// could not be downloaded yet (docs/16). The change token moves on without them: an incremental listing would
     /// not name them again, so every run asks the server for these paths itself until they arrive or are gone.
     public var lockRetry: [String]
+    /// No run of this account has got past the first-sync decision yet (``FirstSyncMode``): set by the engine on a
+    /// new state, or one started over for another remote. Cleared by the first run that completes or that applied the user's choice, so
+    /// an account whose files were all deleted later is no new join. Stored only while set: a state without the key
+    /// (also one written before it existed) has synchronized.
+    public var awaitsFirstSync: Bool
 
     public init(
         formatVersion: Int = SyncState.currentFormatVersion, remoteIdentifier: String? = nil,
         remoteToken: String? = nil, remoteTokenScope: String? = nil, entries: [String: SyncBaseEntry] = [:],
-        conflicts: [SyncConflict] = [], listingIssues: [ListingIssue]? = nil, lockRetry: [String] = []
+        conflicts: [SyncConflict] = [], listingIssues: [ListingIssue]? = nil, lockRetry: [String] = [],
+        awaitsFirstSync: Bool = false
     ) {
+        self.awaitsFirstSync = awaitsFirstSync
         self.lockRetry = lockRetry
         self.listingIssues = listingIssues
         self.formatVersion = formatVersion
@@ -159,7 +166,7 @@ public struct SyncState: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case formatVersion, remoteIdentifier, remoteToken, remoteTokenScope, entries, conflicts, listingIssues
-        case lockRetry
+        case lockRetry, awaitsFirstSync
     }
 
     public init(from decoder: any Decoder) throws {
@@ -172,6 +179,7 @@ public struct SyncState: Codable, Sendable, Equatable {
         conflicts = try container.decodeIfPresent([SyncConflict].self, forKey: .conflicts) ?? []
         listingIssues = try container.decodeIfPresent([ListingIssue].self, forKey: .listingIssues)
         lockRetry = try container.decodeIfPresent([String].self, forKey: .lockRetry) ?? []
+        awaitsFirstSync = try container.decodeIfPresent(Bool.self, forKey: .awaitsFirstSync) ?? false
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -185,6 +193,7 @@ public struct SyncState: Codable, Sendable, Equatable {
         try container.encodeIfPresent(listingIssues, forKey: .listingIssues)
         // Only when something waits: a state without a queue keeps the format it always had.
         if !lockRetry.isEmpty { try container.encode(lockRetry, forKey: .lockRetry) }
+        if awaitsFirstSync { try container.encode(true, forKey: .awaitsFirstSync) }
     }
 }
 
