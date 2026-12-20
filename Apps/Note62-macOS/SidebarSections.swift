@@ -18,15 +18,15 @@ struct TaskViewsSection: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 1) {
-                row("Today", .today, count: counts.today, tint: chrome.accent)
-                row("By Area", .byArea, count: counts.byArea, tint: chrome.muted)
-                row("By Priority", .byPriority, count: counts.byPriority, tint: chrome.muted)
-                row("Overdue", .overdue, count: counts.overdue, tint: chrome.danger, alert: true)
-                row("In Progress", .inProgress, count: counts.inProgress, tint: chrome.accent)
-                row("Upcoming", .upcoming, count: counts.upcoming, tint: chrome.muted)
-                row("No Date", .noDate, count: counts.noDate, tint: chrome.muted)
-                row("Postponed", .postponed, count: counts.postponed, tint: chrome.muted)
-                row("Done", .done, count: counts.done, tint: chrome.muted)
+                row("Today", .today, count: counts.today)
+                row("By Area", .byArea, count: counts.byArea)
+                row("By Priority", .byPriority, count: counts.byPriority)
+                row("Overdue", .overdue, count: counts.overdue)
+                row("In Progress", .inProgress, count: counts.inProgress)
+                row("Upcoming", .upcoming, count: counts.upcoming)
+                row("No Date", .noDate, count: counts.noDate)
+                row("Postponed", .postponed, count: counts.postponed)
+                row("Done", .done, count: counts.done)
                 chrome.hairline.frame(height: 1).padding(.horizontal, 8).padding(.vertical, 6)
                 fixedRow("Kanban", .taskBoard, symbol: .kanban)
                 fixedRow("Calendar", .calendar, symbol: .calendar)
@@ -48,10 +48,10 @@ struct TaskViewsSection: View {
     }
 
     private func row(
-        _ title: LocalizedStringKey, _ kind: TaskViewKind, count: Int?, tint: Color, alert: Bool = false
+        _ title: LocalizedStringKey, _ kind: TaskViewKind, count: Int?
     ) -> some View {
         TaskViewListRow(
-            title: Text(title), count: count, symbol: TaskViewTitle.symbol(kind), tint: tint, alert: alert,
+            title: Text(title), count: count, symbol: TaskViewTitle.symbol(kind),
             isSelected: shown == kind
         ) {
             session.showTaskView(kind)
@@ -60,7 +60,7 @@ struct TaskViewsSection: View {
 
     private func fixedRow(_ title: LocalizedStringKey, _ kind: NewViewKind, symbol: AppIcon) -> some View {
         TaskViewListRow(
-            title: Text(title), count: nil, symbol: symbol, tint: chrome.muted, alert: false,
+            title: Text(title), count: nil, symbol: symbol,
             isSelected: shown == nil && session.isFixedViewActive(kind)
         ) {
             session.openFixedView(kind)
@@ -191,8 +191,6 @@ private struct TaskViewListRow: View {
     let title: Text
     let count: Int?
     let symbol: AppIcon?
-    let tint: Color
-    let alert: Bool
     let isSelected: Bool
     let choose: () -> Void
     @Environment(\.chrome) private var chrome
@@ -209,15 +207,15 @@ private struct TaskViewListRow: View {
         HStack(spacing: 8) {
             if let symbol {
                 AppIconView(symbol, size: 13)
-                    .foregroundStyle(isSelected ? chrome.accentText : tint)
+                    .foregroundStyle(isSelected ? chrome.accentText : chrome.muted)
                     .frame(width: 16)
                     .accessibilityHidden(true)
             }
             title.frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
             if let count {
                 Text(verbatim: CountText.number(count))
-                    .chromeFont(11.5, alert && count > 0 ? .semibold : .regular)
-                    .foregroundStyle(alert && count > 0 ? chrome.dangerText : chrome.muted)
+                    .chromeFont(11.5, .regular)
+                    .foregroundStyle(chrome.muted)
                     .monospacedDigit()
             }
         }
