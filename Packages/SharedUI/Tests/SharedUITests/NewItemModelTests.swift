@@ -55,6 +55,12 @@ import VaultKit
         #expect(!model.canCreate)
     }
 
+    @Test func aNoteModelMadeForAFolderTargetsThatFolder() async throws {
+        let session = try await session(try vaultFolder())
+        defer { session.stop() }
+        #expect(session.newItemModel(.note, in: "Work").folder == "Work")
+    }
+
     @Test func aTakenNameInTheSameFolderIsRefused() async throws {
         let session = try await session(try vaultFolder())
         defer { session.stop() }
