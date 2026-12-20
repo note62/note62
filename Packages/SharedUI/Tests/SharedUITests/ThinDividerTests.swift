@@ -24,11 +24,15 @@ import ThemeKit
         let frame = ThemePalette(ActiveTheme(theme: theme, appearance: appearance, accent: nil, options: [:]))
         #expect(frame.divider == tokens[.divider].color)
         for area in ThemePalette.Area.allCases {
-            // The status bar of a theme that sets its line keeps the theme's color (Studio).
-            let expected =
-                area == .statusBar && theme.defines(.statusBarBorder, in: appearance)
-                ? tokens[.statusBarBorder].color : frame.divider
-            #expect(frame.scoped(to: area).divider == expected, "\(id) \(appearance) \(area)")
+            #expect(frame.scoped(to: area).divider == frame.divider, "\(id) \(appearance) \(area)")
         }
+    }
+
+    /// The Modern theme colors its status bar: the line over it is still the divider of the window (#944).
+    @Test(arguments: Appearance.allCases)
+    func theStatusBarOfTheModernThemeHasTheWindowDivider(appearance: Appearance) {
+        let frame = ThemePalette(ActiveTheme(theme: .studio, appearance: appearance, accent: nil, options: [:]))
+        #expect(frame.isColored(.statusBar))
+        #expect(frame.scoped(to: .statusBar).divider == frame.divider)
     }
 }

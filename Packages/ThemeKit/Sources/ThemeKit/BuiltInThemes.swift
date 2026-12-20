@@ -323,7 +323,7 @@ enum BuiltInThemeSources {
               "hover": { "bg": "#D8D8D8" },
               "noteBar": { "fg": "#6F6F6F", "icon": "#828282" },
               "inspector": { "bg": "chrome", "tabIcon": "#828282" },
-              "statusBar": { "bg": "#D6E4F7", "fg": "#1F3A63", "border": { "mix": ["#D6E4F7", "#000000", 0.1] } },
+              "statusBar": { "bg": "#D6E4F7", "fg": "#1F3A63" },
               "tab": { "active": { "indicator": "statusBar.bg" } }
             },
             "dark": {
@@ -361,7 +361,7 @@ enum BuiltInThemeSources {
               "hover": { "bg": "#4E4E4E" },
               "noteBar": { "fg": "#C0C0C0", "icon": "#AFAFAF" },
               "inspector": { "bg": "chrome", "tabIcon": "#AFAFAF" },
-              "statusBar": { "bg": "#1F3A63", "fg": "#DCE6F5", "border": { "mix": ["#1F3A63", "#000000", 0.2] } },
+              "statusBar": { "bg": "#1F3A63", "fg": "#DCE6F5" },
               "tab": { "active": { "indicator": "statusBar.bg" } }
             }
           }
