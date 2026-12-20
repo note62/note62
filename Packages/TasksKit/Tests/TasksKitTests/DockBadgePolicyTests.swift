@@ -7,6 +7,22 @@ import Testing
         DockBadgePolicy.actions(count: count, authorization: authorization, alreadyAsked: asked)
     }
 
+    @Test func theSwitchOffClearsAndNeverAsks() {
+        for authorization in [BadgeAuthorization.notRequested, .allowed, .denied] {
+            for asked in [false, true] {
+                #expect(
+                    DockBadgePolicy.actions(
+                        count: 5, authorization: authorization, alreadyAsked: asked, enabled: false) == [.clear])
+            }
+        }
+    }
+
+    @Test func theSwitchOnBehavesAsBefore() {
+        #expect(
+            DockBadgePolicy.actions(count: 5, authorization: .allowed, alreadyAsked: true, enabled: true)
+                == [.set(5)])
+    }
+
     @Test func zeroClearsAndNeverAsks() {
         #expect(actions(0, .notRequested) == [.clear])
         #expect(actions(0, .allowed) == [.clear])

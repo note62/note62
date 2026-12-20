@@ -32408,6 +32408,54 @@
           }
         }
       }
+    },
+    "Badge on the Dock icon": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odznak na ikoně v Docku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Badge on the Dock icon"
+          }
+        }
+      }
+    },
+    "Badge on the menu bar icon": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odznak na ikoně v liště menu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Badge on the menu bar icon"
+          }
+        }
+      }
+    },
+    "The menu bar icon is turned off in Appearance settings.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ikona v liště menu je vypnutá v Nastavení › Vzhled."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The menu bar icon is turned off in Appearance settings."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

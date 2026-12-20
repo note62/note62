@@ -33,10 +33,12 @@ public struct MenuBarTaskBadge: Equatable, Sendable {
 
     /// The badge for the counts of the open vault, or `nil` (nothing drawn) when there is nothing due or the Dock
     /// badge is not allowed: the badge follows the same switch as the one on the Dock icon (System Settings ›
-    /// Notifications, `DockBadgePolicy`).
-    public static func make(today: Int, overdue: Int, authorization: BadgeAuthorization) -> MenuBarTaskBadge? {
+    /// Notifications, `DockBadgePolicy`) or the switch "Badge on the menu bar icon" is off (`enabled`, #952).
+    public static func make(
+        today: Int, overdue: Int, authorization: BadgeAuthorization, enabled: Bool = true
+    ) -> MenuBarTaskBadge? {
         let count = today + overdue
-        guard count > 0, authorization == .allowed else { return nil }
+        guard enabled, count > 0, authorization == .allowed else { return nil }
         return MenuBarTaskBadge(count: count, tone: overdue > 0 ? .overdue : .today)
     }
 

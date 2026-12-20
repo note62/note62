@@ -40,17 +40,22 @@ enum DockBadgeController {
         let center = UNUserNotificationCenter.current()
         let defaults = UserDefaults.standard
         var current = await authorization(center)
+        // The two switches in Settings › Tasks (#952): the Dock badge and the menu bar badge are independent.
+        let dockEnabled = TaskBadgeSettings.isDockEnabled(defaults)
         var actions = DockBadgePolicy.actions(
-            count: count, authorization: current, alreadyAsked: defaults.bool(forKey: askedKey))
+            count: count, authorization: current, alreadyAsked: defaults.bool(forKey: askedKey), enabled: dockEnabled)
         if actions == [.requestAuthorization] {
             defaults.set(true, forKey: askedKey)
             _ = try? await center.requestAuthorization(options: [.badge])
             current = await authorization(center)
-            actions = DockBadgePolicy.actions(count: count, authorization: current, alreadyAsked: true)
+            actions = DockBadgePolicy.actions(
+                count: count, authorization: current, alreadyAsked: true, enabled: dockEnabled)
         }
         // The icon in the menu bar shows the same number under the same switch (#930).
         MenuBarController.shared.setBadge(
-            MenuBarTaskBadge.make(today: counts.today, overdue: counts.overdue, authorization: current))
+            MenuBarTaskBadge.make(
+                today: counts.today, overdue: counts.overdue, authorization: current,
+                enabled: TaskBadgeSettings.isMenuBarEnabled(defaults)))
         for action in actions {
             switch action {
             case .requestAuthorization: break
@@ -73,6 +78,8 @@ enum DockBadgeController {
 
 /// Keeps the Dock badge in step with the active vault of the app.
 struct DockBadgeModifier: ViewModifier {
+    @AppStorage(TaskBadgeSettings.dockKey) private var dockBadge = TaskBadgeSettings.dockByDefault
+    @AppStorage(TaskBadgeSettings.menuBarKey) private var menuBarBadge = TaskBadgeSettings.menuBarByDefault
     let activeSync: ActiveSync
     /// The session of the window this modifier is on: when the window goes away, the badge it showed goes with it.
     let session: VaultSession?
@@ -91,6 +98,9 @@ struct DockBadgeModifier: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 DockBadgeController.update(session: activeSync.session)
             }
+            // The switches in Settings › Tasks take effect at once (#952).
+            .onChange(of: dockBadge) { DockBadgeController.update(session: activeSync.session) }
+            .onChange(of: menuBarBadge) { DockBadgeController.update(session: activeSync.session) }
             .onChange(of: activeSync.session.map(ObjectIdentifier.init)) {
                 DockBadgeController.update(session: activeSync.session)
             }
