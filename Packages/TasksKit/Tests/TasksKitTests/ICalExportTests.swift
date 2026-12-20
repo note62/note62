@@ -514,3 +514,19 @@ private func uids(_ root: ICalNode) -> [String] {
     let open = export([task("- [ ] Otevřený @2026-12-20 09:00", id: "o1")], configuration(alarm: 10))
     #expect(open.nodes(named: "VEVENT").first?.nodes(named: "VALARM").count == 1)
 }
+
+@Test func allDayWritesATimedTaskAsADateWithTheSameUID() {
+    let timed = task("- [ ] Schůzka @2026-12-20 09:00", id: "t1")
+    var all = configuration(alarm: 10)
+    all.allDay = true
+    let plain = export([timed], configuration(alarm: 10))
+    let wide = export([timed], all)
+    #expect(uids(plain) == uids(wide))
+    let event = wide.nodes(named: "VEVENT").first
+    #expect(event?.property("DTSTART")?.parameters["VALUE"] == "DATE")
+    #expect(event?.value("DTSTART") == "20261220")
+    #expect(event?.value("DTEND") == "20261221")
+    #expect(event?.nodes(named: "VALARM").isEmpty == true)
+    #expect(wide.nodes(named: "VTIMEZONE").isEmpty)
+    #expect(plain.nodes(named: "VTIMEZONE").count == 1)
+}

@@ -75,7 +75,7 @@ extension ServerConfiguration {
                 unknown: item,
                 allowed: [
                     "name", "token", "vault", "folder", "tag", "event_minutes", "alarm_minutes", "completed_days",
-                    "basic_auth",
+                    "basic_auth", "all_day",
                 ],
                 in: "[[ical.feeds]]")
             guard let name = try string("name", in: item, "[[ical.feeds]]"),
@@ -94,6 +94,7 @@ extension ServerConfiguration {
             feed.alarmMinutesBefore = try int("alarm_minutes", in: item, "[[ical.feeds]]")
             feed.completedDays = try int("completed_days", in: item, "[[ical.feeds]]")
             feed.basicAuth = try bool("basic_auth", in: item, "[[ical.feeds]]") ?? false
+            feed.allDay = try bool("all_day", in: item, "[[ical.feeds]]") ?? false
             if feed.basicAuth {
                 let safe = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~")
                 guard !name.isEmpty, name != ".", name != "..", name.allSatisfy(safe.contains) else {

@@ -101,6 +101,8 @@ public struct CalendarFeed: Sendable, Equatable {
     public var eventMinutes = 15
     public var alarmMinutesBefore: Int?
     public var completedDays: Int?
+    /// Every task is an all-day event on its due date, also a task with a time (`all_day`).
+    public var allDay = false
     /// The feed is read with `Authorization: Basic` (the secret is the password) at `/ical/<name>/tasks.ics`, so the
     /// secret is not in the address; the other feeds carry it in the address.
     public var basicAuth = false

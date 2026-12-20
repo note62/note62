@@ -44,13 +44,15 @@ public struct ICalConfiguration: Sendable, Hashable {
     /// Keep done tasks whose `done:` date lies in the last N days, today included; nil leaves done tasks out.
     /// A done task without a `done:` date is always left out (its age is unknown).
     public var includeCompletedDays: Int?
+    /// Write every task as an all-day item on its due date, also a task with a time (no time, no reminder).
+    public var allDay: Bool
     /// The `UID` is `<id>@<uidDomain>`.
     public var uidDomain: String
 
     public init(
         calendarName: String = "Note62", vaultName: String, timeZone: TimeZone, variant: ICalVariant = .event,
         folder: String? = nil, tag: String? = nil, eventMinutes: Int = 15, alarmMinutesBefore: Int? = nil,
-        includeCompletedDays: Int? = nil, uidDomain: String = "note62d"
+        includeCompletedDays: Int? = nil, allDay: Bool = false, uidDomain: String = "note62d"
     ) {
         self.calendarName = calendarName
         self.vaultName = vaultName
@@ -61,6 +63,7 @@ public struct ICalConfiguration: Sendable, Hashable {
         self.eventMinutes = eventMinutes
         self.alarmMinutesBefore = alarmMinutesBefore
         self.includeCompletedDays = includeCompletedDays
+        self.allDay = allDay
         self.uidDomain = uidDomain
     }
 }
@@ -96,7 +99,8 @@ public enum ICalExport {
         writer.add("CALSCALE", "GREGORIAN")
         writer.add("X-WR-CALNAME", ICalWriter.escapeText(configuration.calendarName))
         writer.add("X-WR-TIMEZONE", ICalWriter.escapeText(utc ? "UTC" : configuration.timeZone.identifier))
-        let timedYears = selected.compactMap { $0.entry.task.due }.filter { $0.time != nil }.map { $0.date.year }
+        let dues = configuration.allDay ? [] : selected.compactMap { $0.entry.task.due }
+        let timedYears = dues.filter { $0.time != nil }.map { $0.date.year }
         if !utc, let low = timedYears.min(), let high = timedYears.max() {
             ICalTimeZone.write(configuration.timeZone, years: low...high, to: &writer)
         }
@@ -166,7 +170,8 @@ private struct ItemContext {
 
     func write(_ item: ICalTask, to writer: inout ICalWriter) {
         let task = item.entry.task
-        guard let due = task.due else { return }
+        guard let stored = task.due else { return }
+        let due = configuration.allDay ? TaskDue(date: stored.date) : stored
         let isEvent = configuration.variant == .event
         let component = isEvent ? "VEVENT" : "VTODO"
         writer.begin(component)
