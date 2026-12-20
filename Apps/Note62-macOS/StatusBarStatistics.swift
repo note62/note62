@@ -16,7 +16,7 @@ struct TaskStatisticsItems: View {
             item("Show the tasks due today", .today) { Text("\(counts.today) today") }
             if counts.overdue > 0 {
                 item("Show the overdue tasks", .overdue) {
-                    Text("\(counts.overdue) overdue").foregroundStyle(chrome.danger)
+                    OverdueBadge(palette: chrome) { Text("\(counts.overdue) overdue") }
                 }
             }
             item("Show the tasks by priority", .byPriority) { Text("\(counts.highPriority) high priority") }
