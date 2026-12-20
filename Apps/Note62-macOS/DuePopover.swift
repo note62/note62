@@ -45,12 +45,18 @@ struct DuePopover: View {
 
 extension View {
     /// The window of a popover is the solid color of the chrome, not the translucent material of the system.
-    func solidPopover() -> some View {
-        modifier(SolidPopover())
+    ///
+    /// The popover and its AppKit controls (a `List`, a checkbox, a text editor) are drawn in the scheme of its
+    /// palette (#1000): a popover of the note bar has the palette of the page, which in the mixed appearance is not
+    /// the one of the window. `pinsScheme: false` only for `themedSheet`, which gives the sheet the scheme of the mode
+    /// itself and reads the palette below it (pinning it here would keep a sheet in "system" mode in the old scheme).
+    func solidPopover(pinsScheme: Bool = true) -> some View {
+        modifier(SolidPopover(pinsScheme: pinsScheme))
     }
 }
 
 private struct SolidPopover: ViewModifier {
+    let pinsScheme: Bool
     @Environment(\.chrome) private var frame
 
     /// A popover is its own surface: the general palette, not the one of the part of the window it opens from.
@@ -61,6 +67,8 @@ private struct SolidPopover: ViewModifier {
             .environment(\.chrome, chrome)
             .systemControlColors(of: chrome)
             .background(chrome.chrome)
+            .environment(\.colorScheme, chrome.colorScheme)
             .presentationBackground(chrome.chrome)
+            .preferredColorScheme(pinsScheme ? chrome.colorScheme : nil)
     }
 }

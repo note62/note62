@@ -24,26 +24,49 @@ public struct PreviewTheme: Sendable, Equatable {
     /// The custom CSS of the user theme (`preview.css`, docs/14), applied after the built-in stylesheet. Unlike the
     /// variables it is whole rules. It cannot widen what the page may load: the Content-Security-Policy comes
     /// from the scheme handler, not from the page. Empty when there is none or it was refused.
-    public private(set) var customCSS: String = ""
+    /// What the page gets: the CSS of the theme and then the enabled snippets of the vault (#995), so a snippet
+    /// overrides the theme. One text for one `<style>` element, so there is a single injection point.
+    public var customCSS: String {
+        [themeCSS, snippetCSS].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+    private var themeCSS: String = ""
+    private var snippetCSS: String = ""
 
     /// The most custom CSS the page takes (the limit of `ThemeLoader.maxPreviewCSSSize`).
     public static let maxCustomCSSBytes = 512 * 1024
+
+    /// The most the enabled snippets of a vault add together (each one has a smaller limit of its own, docs/14).
+    public static let maxSnippetCSSBytes = 256 * 1024
 
     /// Sets the custom CSS. Text that is too large or contains `</style` is refused (it never goes into a page).
     /// - Returns: whether it was accepted; `nil` or empty text is accepted and clears it.
     @discardableResult
     public mutating func setCustomCSS(_ css: String?) -> Bool {
-        guard let css, !css.isEmpty else {
-            customCSS = ""
-            return true
-        }
-        guard css.utf8.count <= Self.maxCustomCSSBytes, css.range(of: "</style", options: .caseInsensitive) == nil
-        else {
-            customCSS = ""
+        guard let css = Self.accepted(css, limit: Self.maxCustomCSSBytes) else {
+            themeCSS = ""
             return false
         }
-        customCSS = css
+        themeCSS = css
         return true
+    }
+
+    /// Sets the CSS of the enabled snippets of the vault (already joined, in file name order). The same rules as
+    /// for the CSS of the theme, with the limit of the snippets; refused text leaves the page without snippets.
+    @discardableResult
+    public mutating func setSnippetCSS(_ css: String?) -> Bool {
+        guard let css = Self.accepted(css, limit: Self.maxSnippetCSSBytes) else {
+            snippetCSS = ""
+            return false
+        }
+        snippetCSS = css
+        return true
+    }
+
+    /// `css` when it may go into a page (`""` for none), `nil` when it is too large or contains `</style`.
+    private static func accepted(_ css: String?, limit: Int) -> String? {
+        guard let css, !css.isEmpty else { return "" }
+        guard css.utf8.count <= limit, css.range(of: "</style", options: .caseInsensitive) == nil else { return nil }
+        return css
     }
 
     /// Light or dark, when the CSS says so (`color-scheme: dark;`, which ThemeKit writes).

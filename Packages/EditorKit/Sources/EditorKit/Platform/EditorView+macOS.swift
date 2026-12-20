@@ -86,6 +86,10 @@ final class EditorTextView: NSTextView {
         if !setPanelCursor(for: event) { super.cursorUpdate(with: event) }
     }
 
+    override func mouseMoved(with event: NSEvent) {
+        if !setPanelCursor(for: event) { super.mouseMoved(with: event) }
+    }
+
     // MARK: Caret
 
     override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {

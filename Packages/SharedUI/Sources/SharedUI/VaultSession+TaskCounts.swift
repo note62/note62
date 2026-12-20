@@ -107,6 +107,7 @@ extension VaultSession {
         stopDayWatch()
         enrichmentJob.linkAliases?.cancel()
         stopSavedViewsWatch()
+        stopSnippetsWatch()
         stopFolderRolesWatch()
     }
 
