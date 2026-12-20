@@ -9981,22 +9981,6 @@
         }
       }
     },
-    "Enable MCP Server": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zapnout server MCP"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enable MCP Server"
-          }
-        }
-      }
-    },
     "Encrypted": {
       "localizations": {
         "cs": {
@@ -12041,22 +12025,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Looking…"
-          }
-        }
-      }
-    },
-    "MCP Server": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server MCP"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MCP Server"
           }
         }
       }
@@ -28937,38 +28905,6 @@
         }
       }
     },
-    "No Note62 tools here. Turn on the MCP server in Settings › Agent; it applies from the next new conversation.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nástroje Note62 tu nejsou. Zapněte server MCP v Nastavení › Agent; projeví se od další nové konverzace."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No Note62 tools here. Turn on the MCP server in Settings › Agent; it applies from the next new conversation."
-          }
-        }
-      }
-    },
-    "Lets agents such as Claude Desktop and Claude Code work with your notes through MCP. The server runs only on this Mac (127.0.0.1) and every request needs the token. With \"Agent may write through MCP\" on, agents can also create, change, move and delete notes (deleted items go to the trash, every change keeps the earlier text in the version history); off, they only read. Locked notes and folders excluded from agents are never returned or changed.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agenti jako Claude Desktop a Claude Code s vašimi poznámkami přes MCP pracují. Server běží jen na tomto Macu (127.0.0.1) a každý požadavek potřebuje token. Když je zapnuto „Agent smí zapisovat přes MCP“, agenti poznámky také vytvářejí, upravují, přesouvají a mažou (smazané položky jdou do koše, každá změna zachová dřívější text v historii verzí); vypnuto, jen čtou. Zamčené poznámky a složky vyloučené z agentů se nikdy nevracejí ani nemění."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lets agents such as Claude Desktop and Claude Code work with your notes through MCP. The server runs only on this Mac (127.0.0.1) and every request needs the token. With \"Agent may write through MCP\" on, agents can also create, change, move and delete notes (deleted items go to the trash, every change keeps the earlier text in the version history); off, they only read. Locked notes and folders excluded from agents are never returned or changed."
-          }
-        }
-      }
-    },
     "Agent may write through MCP": {
       "localizations": {
         "cs": {
@@ -31073,6 +31009,150 @@
         }
       }
     },
+    "Enable MCP Server for External Agents": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapnout server MCP pro externí agenty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable MCP Server for External Agents"
+          }
+        }
+      }
+    },
+    "MCP Server for External Agents": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server MCP pro externí agenty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP Server for External Agents"
+          }
+        }
+      }
+    },
+    "For Claude Code, Claude Desktop and other programs on this Mac. The agent in Note62 always gets the Note62 tools and does not need this. The server runs only on this Mac (127.0.0.1) and every request needs the token.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro Claude Code, Claude Desktop a další programy na tomto Macu. Agent v Note62 dostává nástroje Note62 vždy, toto nepotřebuje. Server běží jen na tomto Macu (127.0.0.1) a každý požadavek potřebuje token."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For Claude Code, Claude Desktop and other programs on this Mac. The agent in Note62 always gets the Note62 tools and does not need this. The server runs only on this Mac (127.0.0.1) and every request needs the token."
+          }
+        }
+      }
+    },
+    "Note62 Tools": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nástroje Note62"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 Tools"
+          }
+        }
+      }
+    },
+    "Applies to the agent in Note62 and to external agents. On, agents can also create, change, move and delete notes (deleted items go to the trash, every change keeps the earlier text in the version history); off, they only read. Locked notes and folders excluded from agents are never returned or changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platí pro agenta v Note62 i pro externí agenty. Zapnuto: agenti poznámky také vytvářejí, upravují, přesouvají a mažou (smazané položky jdou do koše, každá změna zachová dřívější text v historii verzí); vypnuto: jen čtou. Zamčené poznámky a složky vyloučené z agentů se nikdy nevracejí ani nemění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to the agent in Note62 and to external agents. On, agents can also create, change, move and delete notes (deleted items go to the trash, every change keeps the earlier text in the version history); off, they only read. Locked notes and folders excluded from agents are never returned or changed."
+          }
+        }
+      }
+    },
+    "This conversation has no Note62 tools: the vault had no index yet when it started, or this agent cannot get them. A new conversation tries again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato konverzace nemá nástroje Note62: vault při jejím začátku ještě neměl index, nebo je tento agent dostat nemůže. Nová konverzace to zkusí znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This conversation has no Note62 tools: the vault had no index yet when it started, or this agent cannot get them. A new conversation tries again."
+          }
+        }
+      }
+    },
+    "Search in attachments": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledání v přílohách"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search in attachments"
+          }
+        }
+      }
+    },
+    "Preparing the model…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připravuji model…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing the model…"
+          }
+        }
+      }
+    },
+    "Search in attachments hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Z obrázků a PDF se v tomto počítači přečte text, aby je hledání našlo. Nic se neposílá ven. Po čisté instalaci nebo aktualizaci systému může macOS několik minut připravovat model; poznámky se mezitím hledají normálně. Vypnutí smaže přečtený text příloh z indexu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of images and PDFs is read on this computer, so that search finds them. Nothing is sent anywhere. After a clean install or an update of the system, macOS may take a few minutes to prepare its model; notes are searched as usual meanwhile. Turning it off deletes the text read from attachments from the index."
+          }
+        }
+      }
+    },
     "Search by meaning": {
       "localizations": {
         "cs": {
@@ -31105,18 +31185,18 @@
         }
       }
     },
-    "Search in attachments": {
+    "Reading attachments %@ of %@": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hledání v přílohách"
+            "value": "Čtu přílohy %@ z %@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search in attachments"
+            "value": "Reading attachments %@ of %@"
           }
         }
       }
@@ -31133,54 +31213,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Search the text of attachments"
-          }
-        }
-      }
-    },
-    "Search in attachments hint": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Z obrázků a PDF se v tomto počítači přečte text, aby je hledání našlo. Nic se neposílá ven. Po čisté instalaci nebo aktualizaci systému může macOS několik minut připravovat model; poznámky se mezitím hledají normálně. Vypnutí smaže přečtený text příloh z indexu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The text of images and PDFs is read on this computer, so that search finds them. Nothing is sent anywhere. After a clean install or an update of the system, macOS may take a few minutes to prepare its model; notes are searched as usual meanwhile. Turning it off deletes the text read from attachments from the index."
-          }
-        }
-      }
-    },
-    "Preparing the model…": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Připravuji model…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preparing the model…"
-          }
-        }
-      }
-    },
-    "Reading attachments %@ of %@": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Čtu přílohy %@ z %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reading attachments %@ of %@"
           }
         }
       }

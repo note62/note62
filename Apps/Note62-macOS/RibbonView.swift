@@ -50,6 +50,7 @@ struct RibbonView: View {
     @Binding var overlay: WindowOverlay?
     @Binding var lockFlow: LockFlow?
     @Environment(\.chrome) private var chrome
+    @Environment(\.windowPalettes) private var palettes
     @Environment(\.openSettings) private var openSettings
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
@@ -57,8 +58,10 @@ struct RibbonView: View {
     var body: some View {
         VStack(spacing: 0) {
             // The line under the top bar runs on to the edge of the window, as the status bar does at the bottom.
+            // The bar over the ribbon has the color of the top bar of the sidebar (one band across both).
             WindowDragArea().frame(height: WindowChrome.barHeight)
                 .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
+                .chromeArea(.toolbar)
             VStack(spacing: 2) {
                 sectionButton(.files, help: "Files")
                 sectionButton(.favorites, help: "Favorites")
@@ -86,9 +89,11 @@ struct RibbonView: View {
         }
         .frame(width: Self.width)
         .frame(maxHeight: .infinity)
-        // The line to the sidebar starts under the traffic lights, which hang over it.
+        // The line to the sidebar starts under the traffic lights, which hang over it. It is a divider of the window
+        // (the one of the line under the top bar and of the line to the note), not a line of the rail: the rail
+        // would darken it to keep it visible on its own color.
         .overlay(alignment: .trailing) {
-            chrome.hairline.frame(width: 1).padding(.top, WindowChrome.barHeight)
+            palettes.frame.hairline.frame(width: 1).padding(.top, WindowChrome.barHeight)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Ribbon"))

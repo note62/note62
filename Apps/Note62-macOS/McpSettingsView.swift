@@ -31,14 +31,12 @@ struct McpSettingsSection: View {
 
     var body: some View {
         Section {
+            // The switch opens the server to the programs outside the app only: the agent in the app gets the tools
+            // either way and its running conversation keeps them, so the note about a new conversation is not shown
+            // for it (#909).
             Toggle(
-                "Enable MCP Server",
-                isOn: Binding(
-                    get: { mcp.isEnabled },
-                    set: {
-                        mcp.setEnabled($0)
-                        changedForAgent = true
-                    }))
+                "Enable MCP Server for External Agents",
+                isOn: Binding(get: { mcp.isEnabled }, set: { mcp.setEnabled($0) }))
             if changedForAgent, mcp.agentSessions > 0 {
                 Label("The change applies in a new conversation with the agent.", icon: .info)
                     .font(.callout)
@@ -52,11 +50,6 @@ struct McpSettingsSection: View {
             if mcp.isEnabled {
                 portRow
             }
-            Toggle(
-                "Agent may write through MCP",
-                isOn: Binding(
-                    get: { agentSettings.settings(for: vaultID).allowsMCPWrites },
-                    set: { agentSettings.setMCPWrites($0, for: vaultID) }))
             if case .running(let port) = mcp.state {
                 LabeledContent("Address") {
                     Text(verbatim: "127.0.0.1:\(port)").monospaced().textSelection(.enabled)
@@ -70,15 +63,30 @@ struct McpSettingsSection: View {
                 }
             }
         } header: {
-            Text("MCP Server")
+            Text("MCP Server for External Agents")
         } footer: {
             Text(
                 """
-                Lets agents such as Claude Desktop and Claude Code work with your notes through MCP. \
-                The server runs only on this Mac (127.0.0.1) and every request needs the token. \
-                With "Agent may write through MCP" on, agents can also create, change, move and delete notes (deleted \
-                items go to the trash, every change keeps the earlier text in the version history); off, they only \
-                read. Locked notes and folders excluded from agents are never returned or changed.
+                For Claude Code, Claude Desktop and other programs on this Mac. The agent in Note62 always gets \
+                the Note62 tools and does not need this. The server runs only on this Mac (127.0.0.1) and every \
+                request needs the token.
+                """)
+        }
+        Section {
+            Toggle(
+                "Agent may write through MCP",
+                isOn: Binding(
+                    get: { agentSettings.settings(for: vaultID).allowsMCPWrites },
+                    set: { agentSettings.setMCPWrites($0, for: vaultID) }))
+        } header: {
+            Text("Note62 Tools")
+        } footer: {
+            Text(
+                """
+                Applies to the agent in Note62 and to external agents. On, agents can also create, change, move \
+                and delete notes (deleted items go to the trash, every change keeps the earlier text in the version \
+                history); off, they only read. Locked notes and folders excluded from agents are never returned or \
+                changed.
                 """)
         }
         if case .running = mcp.state {
