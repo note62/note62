@@ -771,9 +771,9 @@ import ThemeKit
         #expect(inspector.accentSoft == inspector.members.selectionTile.color)
     }
 
-    /// Every popover and sheet opened from the app has a palette of its own (`solidPopover`): it does not inherit the
-    /// colors of the part it opens from (white text of a colored status bar on the light window of a popover). The
-    /// ones left out are sheets of the settings window, which has no parts.
+    /// Every popover and sheet opened from the app has a palette of its own (`solidPopover`, or `themedSheet`, which applies
+    /// it itself): it does not inherit the colors of the part it opens from (white text of a colored status bar on the
+    /// light window of a popover). The ones left out are sheets of the settings window, which has no parts.
     @Test func everyPopoverAndSheetHasAPaletteOfItsOwn() throws {
         let exempt: [String: String] = [
             "HomePageSettings.swift": "sheet of the settings window, which has its own palette and no part",
@@ -790,7 +790,8 @@ import ThemeKit
             for (index, line) in lines.enumerated() where line.contains(".popover(") || line.contains(".sheet(") {
                 found += 1
                 let window = lines[index..<min(index + 30, lines.count)].joined(separator: "\n")
-                #expect(window.contains("solidPopover()"), "\(file):\(index + 1) has no palette of its own")
+                let own = window.contains("solidPopover()") || window.contains("themedSheet()")
+                #expect(own, "\(file):\(index + 1) has no palette of its own")
             }
         }
         #expect(found >= 10, "the check found only \(found) popovers and sheets")
