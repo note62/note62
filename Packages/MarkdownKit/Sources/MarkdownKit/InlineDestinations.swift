@@ -36,14 +36,18 @@ extension MarkdownDocument {
     /// paragraph before (a blank line ends the paragraph, so `![a`, blank line, `b](x.png)` is no link), brackets
     /// are not matched against each other, and an indented block of code is not recognised. What lies in fenced
     /// code or in a comment is left out. A text with no line break lists nothing: the model has every link.
-    public var inlineDestinations: [InlineDestination] {
+    public var inlineDestinations: [InlineDestination] { inlineDestinations(includingExternal: false) }
+
+    /// `inlineDestinations`; with `includingExternal` also the destinations of the internet (`https://…`), kept
+    /// whole, as written (the remote images of a note, #967). The others only need the files of the vault.
+    public func inlineDestinations(includingExternal: Bool) -> [InlineDestination] {
         let units = Array(text.utf16)
         guard units.contains(10) || units.contains(13) else { return [] }
         // Sorted and disjoint, so a position is looked up by moving along them once.
         let hidden = (codeBlocks.map(\.location.range) + comments.map(\.location.range)).sorted {
             $0.lowerBound < $1.lowerBound
         }
-        let scan = MultilineScan(units)
+        let scan = MultilineScan(units, keepsExternal: includingExternal)
         // Line breaks before each unit, so that "is there a break between two positions" is a subtraction.
         var breaks = [Int32](repeating: 0, count: units.count + 1)
         for (position, unit) in units.enumerated() {
@@ -116,7 +120,11 @@ struct MultilineScan {
     /// First line break or unescaped `<` at or after `p` (what ends a `<destination>` early), or `n`.
     private var angleStop: [Int32]
 
-    init(_ units: [UInt16]) {
+    /// An external destination (`https://…`) is kept whole instead of being left out.
+    private let keepsExternal: Bool
+
+    init(_ units: [UInt16], keepsExternal: Bool = false) {
+        self.keepsExternal = keepsExternal
         self.units = units
         let n = units.count
         // One scalar per UTF-16 unit, so that an index is an offset; half of a surrogate pair is never structural.
@@ -190,7 +198,7 @@ struct MultilineScan {
         guard !range.isEmpty else { return nil }
         let raw = LinkParsing.unescape(Array(String(decoding: units[range], as: UTF16.self).unicodeScalars)[...])
         if raw.hasPrefix("//") { return raw }
-        if LinkParsing.isExternal(raw) { return VaultURL.parts(of: raw) == nil ? nil : raw }
+        if LinkParsing.isExternal(raw) { return keepsExternal || VaultURL.parts(of: raw) != nil ? raw : nil }
         return LinkParsing.split(destination: raw).path
     }
 

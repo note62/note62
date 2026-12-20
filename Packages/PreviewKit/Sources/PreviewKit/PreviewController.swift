@@ -45,6 +45,7 @@ public final class PreviewController {
 
     /// Remote images (`![](https://…)`) are off by default (docs/04). The CSP comes with the page, so a change
     /// loads the page again (with the new policy), shows the document again and keeps the scroll position.
+    /// Allowing them is for the note that is shown: another note (`setDocument` with another path) blocks them again.
     public var allowsRemoteImages: Bool {
         get { schemeHandler.allowsRemoteImages }
         set {
@@ -57,7 +58,11 @@ public final class PreviewController {
     /// Root folder of the vault whose attachments `note62://vault/…` serves.
     public var vaultRoot: URL? {
         get { schemeHandler.vaultRoot }
-        set { schemeHandler.vaultRoot = newValue }
+        set {
+            // Another resource root is another document context: "Show" does not carry over (#967).
+            if newValue != schemeHandler.vaultRoot { _ = blockRemoteImagesAgain() }
+            schemeHandler.vaultRoot = newValue
+        }
     }
 
     /// Source of today's date for overdue marks (`yyyy-MM-dd`, local calendar). Replaceable for tests.
@@ -222,6 +227,7 @@ public final class PreviewController {
         pendingNote = notePath
         pendingRevision = documentRevision
         debounce?.cancel()
+        if changedNote, blockRemoteImagesAgain() { return }
         if changedNote {
             if page != nil { hide() }
             flush()
