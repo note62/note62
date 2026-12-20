@@ -171,5 +171,17 @@ import VaultKit
         try await device(server, root: mac.root, storage: storage, options: allowing).engine.sync()
         #expect(try await mac.engine.sync().madeNoChanges)
         #expect(await storage.loadState()?.keptRemoteFolders == names.sorted())
+
+        // Back here and gone from the server: the safeguard counts them again.
+        for name in names {
+            try FileManager.default.createDirectory(
+                at: mac.root.appendingPathComponent(name), withIntermediateDirectories: true)
+            _ = try await server.send(
+                WebDAVRequest(method: "DELETE", url: Self.baseURL.appendingPathComponent(name + "/")))
+        }
+        await #expect(throws: SyncError.self) { try await mac.engine.sync() }
+        for name in names {
+            #expect(FileManager.default.fileExists(atPath: mac.root.appendingPathComponent(name).path))
+        }
     }
 }

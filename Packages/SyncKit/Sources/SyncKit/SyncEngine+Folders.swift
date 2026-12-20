@@ -72,10 +72,11 @@ extension SyncEngine {
 
     /// The folder safeguard: the same limits as for files, counted over the folders of the base alone, so that
     /// files and folders never trip each other's limit and the folders cannot slip past it either. A folder the
-    /// server keeps after its deletion here (#1017) is not counted: it was deleted here in an earlier run.
+    /// server keeps after its deletion here (#1017) is not counted while it is still missing here: it was deleted
+    /// here in an earlier run. Once it is back, it counts like any other folder.
     func guardAgainstMassFolderDeletion() throws {
         guard syncsFolders, let known = state.folders, let scanned = localFolders else { return }
-        let kept = Set(state.keptRemoteFolders)
+        let kept = Set(state.keptRemoteFolders).subtracting(scanned)
         let tracked = known.filter { folderInScope($0) && !kept.contains($0) }
         if !options.allowMassRemoteDeletion {
             let missing = tracked.filter { !initialRemoteFolder($0) }.count
