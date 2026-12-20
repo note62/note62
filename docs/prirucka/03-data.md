@@ -390,8 +390,8 @@ TOML (`Tools/note62d/Sources/Note62dKit/ServerConfiguration*.swift`, vlastní pa
 | `[vault] index_dir` | `NOTE62D_INDEX_DIR` | `Application Support/Note62/<vaultID>/index` | složka indexu |
 | `[vault] state_dir` | `NOTE62D_STATE_DIR` | `note62d` vedle výchozího indexu, nebo `<index>-state` | `history/`, `audit.log`, `write.lock`, `history.lock`, `encryption/` |
 | `[vault] exclude` | `NOTE62D_EXCLUDE` (čárky) | `[]` | složky skryté pro MCP, iCal i WebDAV |
-| `[vault] allow_init` | `NOTE62D_ALLOW_INIT` | `false` | otevřít složku, která ještě není vault |
-| `[[vaults]]` | – | – | víc vaultů: `name` (`[a-z0-9_-]`, 1–64 znaků; vyhrazené `v`, `healthz`, `mcp`, `ical`, `dav`), `path`, `index_dir`, `state_dir`, `exclude`, `encryption_key_file`, `encryption_required`, `encryption_header_writes` |
+| `[vault] allow_init` | `NOTE62D_ALLOW_INIT` | `false` | otevřít složku, která ještě není vault; platí pro všechny vaulty instance |
+| `[[vaults]]` | – | – | víc vaultů: `name` (`[a-z0-9_-]`, 1–64 znaků; vyhrazené `v`, `healthz`, `mcp`, `ical`, `dav`), `path`, `index_dir`, `state_dir`, `exclude`, `encryption_key_file`, `encryption_required`, `encryption_header_writes`, `allow_init` (jen pro tento vault) |
 | `[server] host` / `port` | `NOTE62D_HOST` / `NOTE62D_PORT` | `127.0.0.1` / `8062` | adresa a port |
 | `[server] timezone` | `NOTE62D_TIMEZONE` | `UTC` | časové pásmo pro „dnes“ a kalendáře |
 | `[server] allowed_origins` | `NOTE62D_ALLOWED_ORIGINS` | `[]` | povolené hlavičky `Origin` navíc |

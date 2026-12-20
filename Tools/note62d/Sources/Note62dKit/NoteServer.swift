@@ -92,10 +92,11 @@ public final class NoteServer: Sendable {
         for entry in configuration.vaults {
             let manifest = URL(fileURLWithPath: entry.path, isDirectory: true).appendingPathComponent(
                 ".note62/vault.json")
-            if !configuration.allowInit && !FileManager.default.fileExists(atPath: manifest.path) {
+            if !configuration.allowInit && !entry.allowInit && !FileManager.default.fileExists(atPath: manifest.path) {
+                let place = entry.name == ServerConfiguration.defaultVaultName ? "[vault]" : "its [[vaults]] entry"
                 throw ConfigurationError(
                     "\(entry.path) is not a Note62 vault (no .note62/vault.json). "
-                        + "Open it in Note62 first or set allow_init.")
+                        + "Open it in Note62 first or set allow_init = true in \(place).")
             }
         }
         let opened = try Self.openVaults(configuration)
