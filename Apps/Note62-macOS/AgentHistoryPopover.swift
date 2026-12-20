@@ -87,9 +87,13 @@ private struct AgentHistoryPopover: View {
                 Text(message(problem)).chromeFont(11).foregroundStyle(chrome.muted)
                     .padding(.horizontal, 12).padding(.vertical, 8)
             }
+            // A strip of its own for the grip, so it never covers the delete button of the last row.
+            HStack {
+                Spacer(minLength: 0)
+                resizeGrip
+            }
         }
         .frame(width: size.width, height: size.height, alignment: .top)
-        .overlay(alignment: .bottomTrailing) { resizeGrip }
         .confirmationDialog("Delete all saved conversations?", isPresented: $confirmsClearing) {
             Button("Delete All", role: .destructive) { model.deleteAllConversations() }
             Button("Cancel", role: .cancel) {}
