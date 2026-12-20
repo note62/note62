@@ -106,6 +106,8 @@ struct RootView: View {
             // The task views are relative to today: back in the app, the counts are read again.
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 model.session?.refreshTaskCounts()
+                // A vault restored from the Trash in Finder is available again.
+                Task { await model.refreshTrashedRecents() }
                 model.session?.sync?.appDidBecomeActive()
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in

@@ -47,6 +47,8 @@ public final class AppModel {
     @ObservationIgnored private let applicationSupport: URL?
     /// Identifies the latest request to open a vault; results of older requests are dropped.
     @ObservationIgnored private var openRequest = 0
+    /// The session whose lost folder was reported while it still holds unsaved text.
+    @ObservationIgnored private var reportedRootLoss: ObjectIdentifier?
     @ObservationIgnored private let now: @MainActor () -> Date
     /// Called with the IDs of vaults that stopped being usable from this app: removed from the list, or their folder
     /// is gone or no longer reachable. The host takes their entries out of the system search (Spotlight).
@@ -282,6 +284,15 @@ public final class AppModel {
         guard self.session === session else { return }
         let vault = session.vault
         let moved = vault.currentRootLocation().map(trash.contains) ?? false
+        // Typed text that cannot be written (the folder is not there) stays on screen: closing would lose it. The
+        // user is told once; restoring the folder lets the saving go on.
+        if session.hasUnsavedText() {
+            if reportedRootLoss != ObjectIdentifier(session) {
+                reportedRootLoss = ObjectIdentifier(session)
+                failure = moved ? .inTrash(name: vault.name, vaultID: vault.id) : .folderMissing(name: vault.name)
+            }
+            return
+        }
         closeVault()
         if moved { trashedRecents.insert(vault.id) }
         failure = moved ? .inTrash(name: vault.name, vaultID: vault.id) : .folderMissing(name: vault.name)

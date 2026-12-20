@@ -122,6 +122,29 @@ import VaultKit
         #expect(model.trashedRecents.isEmpty)
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func openVaultMovedToTheTrashKeepsUnsavedText() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md")
+        let model = makeModel(store: InMemoryVaultStore(), bookmarks: FakeBookmarks())
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        let (note, buffer) = try #require(await openForEditing(session, "a.md"))
+        buffer.type("typed text\n", in: note)
+        let trash = folder.url.deletingLastPathComponent().appendingPathComponent(
+            ".Trashes/501/\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(
+            at: folder.url, to: trash.appendingPathComponent(folder.url.lastPathComponent, isDirectory: true))
+
+        // The user is told, but the vault stays open: closing it would lose the typed text.
+        let told = await eventually { model.failure != nil }
+        #expect(told)
+        #expect(model.session === session)
+        #expect(session.openNote?.editor.isDirty == true)
+        model.shutdown()
+    }
+
     @Test func openVaultMovedToTheTrashIsClosed() async throws {
         let folder = try TempFolder()
         try folder.write("a.md")
