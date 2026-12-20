@@ -9,6 +9,8 @@ public enum AttachmentSource: Sendable, Equatable {
     case file(URL)
     /// An image without a file (a screenshot on the pasteboard).
     case image(Data, fileExtension: String)
+    /// Bytes that came from the network ("Download to Vault", #967): named after the address they came from.
+    case named(Data, base: String, fileExtension: String)
 }
 
 /// An attachment that could not be stored. The app shows its own localized text around `name` and `message`.
@@ -59,6 +61,10 @@ extension VaultSession {
                 data = bytes
                 base = noteName
                 fileExtension = AttachmentNaming.cleanExtension(imageExtension)
+            case .named(let bytes, let name, let namedExtension):
+                data = bytes
+                base = name
+                fileExtension = AttachmentNaming.cleanExtension(namedExtension)
             }
             let date = now()
             let path = create(data, inFolder: folder, failureName: base, taken: &taken, encryptWith: key) { isTaken in
