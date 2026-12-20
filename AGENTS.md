@@ -8,7 +8,7 @@ English is the default language of the project.
 
 - Code, identifiers, file names and code comments: **English**.
 - Issue and PR descriptions, commit messages, and new or substantially rewritten documentation: **English**.
-- Existing Czech text in `docs/` is not translated; it will move to the project website later. Small edits to it may stay in Czech.
+- Existing Czech text in `docs/` is not translated. Small edits to it may stay in Czech.
 - UI texts go through localization, not hardcoded in code. English is the source language.
 
 ## Repository structure
