@@ -59,10 +59,15 @@ private struct WelcomeContent: View {
                 Button {
                     Task { await model.open(recent: recent) }
                 } label: {
-                    Label(recent.name, icon: .folder)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Label(
+                        model.trashedRecents.contains(recent.id)
+                            ? String(localized: "\(recent.name) (in the Trash)") : recent.name,
+                        icon: .folder
+                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(AppButtonStyle(.text, palette: chrome))
+                .disabled(model.trashedRecents.contains(recent.id))
                 .contextMenu {
                     Button("Remove from List") { model.forget(recent) }
                 }
@@ -70,5 +75,6 @@ private struct WelcomeContent: View {
         }
         .frame(width: 320, alignment: .leading)
         .padding(.top, 8)
+        .task { await model.refreshTrashedRecents() }
     }
 }

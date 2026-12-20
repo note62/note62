@@ -30,6 +30,7 @@ public final class AppModel {
 
     @ObservationIgnored private let store: any VaultStore
     @ObservationIgnored private let bookmarks: BookmarkService
+    @ObservationIgnored private let trash: TrashLocation
     @ObservationIgnored private let welcomeNote: @MainActor () -> WelcomeNote
     @ObservationIgnored private let watcherBackend: VaultWatchBackend
     @ObservationIgnored private let indexLocation: IndexLocation
@@ -54,6 +55,7 @@ public final class AppModel {
     public init(
         store: any VaultStore,
         bookmarks: BookmarkService = .live,
+        trash: TrashLocation = .live,
         welcomeNote: @escaping @MainActor () -> WelcomeNote,
         watcherBackend: VaultWatchBackend = .automatic,
         indexLocation: IndexLocation = .none,
@@ -70,6 +72,7 @@ public final class AppModel {
     ) {
         self.store = store
         self.bookmarks = bookmarks
+        self.trash = trash
         self.welcomeNote = welcomeNote
         self.watcherBackend = watcherBackend
         self.indexLocation = indexLocation
@@ -134,6 +137,13 @@ public final class AppModel {
             resolved = try bookmarks.resolve(recent.bookmark)
         } catch {
             fail(.bookmarkUnresolvable(name: name), token: token)
+            if token == openRequest { vaultsDidBecomeUnavailable([recent.id]) }
+            return
+        }
+        // The bookmark followed the folder into the Trash: a vault is not opened from there (and never written to).
+        if trash.contains(resolved.url) {
+            trashedRecents.insert(recent.id)
+            fail(.inTrash(name: name, vaultID: recent.id), token: token)
             if token == openRequest { vaultsDidBecomeUnavailable([recent.id]) }
             return
         }
@@ -205,6 +215,11 @@ public final class AppModel {
                 }, preferences: .standard)
             session.setEnrichment(enrichment)
             session.setReadsAttachments(readsAttachments)
+            session.rootDidDisappear = { [weak self, weak session] in
+                guard let self, let session else { return }
+                self.vaultRootDidDisappear(session)
+            }
+            trashedRecents.remove(vault.id)
             phase = .vault(session)
             await session.start()
             if let note, session.root.item(at: note.fileName) != nil { session.select(note.fileName) }
@@ -242,10 +257,48 @@ public final class AppModel {
         try? bookmarks.resolve(recent.bookmark).url
     }
 
+    /// Remembered vaults whose folder is in the Trash: shown as unavailable (see ``refreshTrashedRecents()``).
+    public private(set) var trashedRecents: Set<UUID> = []
+
+    /// Looks up which remembered vaults lie in the Trash now. Resolving bookmarks touches the disk, so it runs off
+    /// the main thread.
+    public func refreshTrashedRecents() async {
+        let list = recents
+        let bookmarks = bookmarks
+        let trash = trash
+        let found = await OffMain.job {
+            Set(
+                list.compactMap { recent -> UUID? in
+                    guard let url = try? bookmarks.resolve(recent.bookmark).url else { return nil }
+                    return trash.contains(url) ? recent.id : nil
+                })
+        }.value
+        if found != trashedRecents { trashedRecents = found }
+    }
+
+    /// The folder of the open vault is gone or was moved away (to the Trash, for instance): the vault is closed
+    /// instead of editing files in a place the user does not see (never in the Trash).
+    private func vaultRootDidDisappear(_ session: VaultSession) {
+        guard self.session === session else { return }
+        let vault = session.vault
+        let moved = vault.currentRootLocation().map(trash.contains) ?? false
+        closeVault()
+        if moved { trashedRecents.insert(vault.id) }
+        failure = moved ? .inTrash(name: vault.name, vaultID: vault.id) : .folderMissing(name: vault.name)
+        vaultsDidBecomeUnavailable([vault.id])
+    }
+
     /// Reloads the list of vaults from the shared store (other windows may have changed it).
     public func refreshRecents() {
         let list = Self.sorted(store.recents)
         if list != recents { recents = list }
+    }
+
+    /// Removes the remembered vault with this ID from the list (the alert about a vault in the Trash offers it).
+    public func forget(vaultID id: UUID) {
+        if let recent = store.recents.first(where: { $0.id == id }) ?? recents.first(where: { $0.id == id }) {
+            forget(recent)
+        }
     }
 
     /// Opens the remembered vault `id`, reading the shared list first (another window or the menu may have added it
@@ -296,6 +349,7 @@ public final class AppModel {
 
     /// Removes a vault from the list of remembered vaults (the folder on disk is left alone).
     public func forget(_ recent: RecentVault) {
+        trashedRecents.remove(recent.id)
         let list = store.recents.filter { $0.id != recent.id }
         store.recents = list
         recents = Self.sorted(list)

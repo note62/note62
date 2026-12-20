@@ -243,11 +243,14 @@ struct VaultPicker: View {
     var body: some View {
         Menu {
             ForEach(model.recents) { recent in
+                let trashed = model.trashedRecents.contains(recent.id)
                 Toggle(
-                    recent.name,
+                    trashed ? String(localized: "\(recent.name) (in the Trash)") : recent.name,
                     isOn: Binding(
                         get: { recent.id == session.vault.id },
-                        set: { _ in Task { await model.open(recent: recent) } }))
+                        set: { _ in Task { await model.open(recent: recent) } })
+                )
+                .disabled(trashed)
             }
             if !model.recents.isEmpty { Divider() }
             Button("Open Vault…") { VaultActions.openExistingFolder(in: model) }
@@ -268,6 +271,7 @@ struct VaultPicker: View {
         .menuStyle(.button)
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
+        .task { await model.refreshTrashedRecents() }
         // Only the height is fixed: the row fills the width of the sidebar and a long name is cut off, the arrows
         // stay at the right end.
         .fixedSize(horizontal: false, vertical: true)

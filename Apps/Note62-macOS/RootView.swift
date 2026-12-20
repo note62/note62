@@ -115,7 +115,11 @@ struct RootView: View {
                 OpenFailureText.title(model.failure),
                 isPresented: Binding(get: { model.failure != nil }, set: { if !$0 { model.failure = nil } }),
                 presenting: model.failure
-            ) { _ in
+            ) { failure in
+                // A vault in the Trash: the folder can be restored in Finder, or the entry removed from the list.
+                if case .inTrash(_, let vaultID?) = failure {
+                    Button("Remove from List", role: .destructive) { model.forget(vaultID: vaultID) }
+                }
                 Button("OK", role: .cancel) {}
             } message: { failure in
                 Text(OpenFailureText.message(failure))

@@ -234,6 +234,14 @@ public struct Vault: Sendable {
         }
     }
 
+    /// Where the root folder is now, asked of the open descriptor, so it follows the folder when it is moved (for
+    /// instance to the Trash). `nil` when the folder is deleted or the system cannot tell.
+    public func currentRootLocation() -> URL? {
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        guard fcntl(rootHandle.descriptor, F_GETPATH, &buffer) == 0 else { return nil }
+        return URL(fileURLWithPath: String(cString: buffer), isDirectory: true)
+    }
+
     // MARK: Paths
 
     /// True when the item is not part of the vault's content: the `.note62/` folder at the root or something
