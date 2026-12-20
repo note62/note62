@@ -35,6 +35,7 @@ struct AppearanceSettingsView: View {
                 noteSection
                 sidebarFoldersSection
                 optionsSection(for: active.theme)
+                SnippetsSection()
                 dockIconSection
                 menuBarIconSection
                 HStack {

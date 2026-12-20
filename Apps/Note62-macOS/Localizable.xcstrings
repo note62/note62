@@ -12525,6 +12525,22 @@
         }
       }
     },
+    "New Note…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nová poznámka…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Note…"
+          }
+        }
+      }
+    },
     "New Note from Template": {
       "localizations": {
         "cs": {
@@ -15889,6 +15905,166 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rejected"
+          }
+        }
+      }
+    },
+    "CSS Snippets": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úryvky CSS"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSS Snippets"
+          }
+        }
+      }
+    },
+    "CSS snippets hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úryvky jsou soubory .css ve složce .note62/snippets vaultu. Mění náhled a export, platí po motivu. Nově nalezený úryvek je vypnutý, dokud ho nezapnete. Zapnuté úryvky platí jen pro tento vault na tomto Macu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snippets are .css files in the .note62/snippets folder of the vault. They change the preview and the export and apply after the theme. A newly found snippet is off until you turn it on. The switches apply to this vault on this Mac only."
+          }
+        }
+      }
+    },
+    "Open Snippets Folder": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít složku s úryvky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Snippets Folder"
+          }
+        }
+      }
+    },
+    "Reload": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Načíst znovu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload"
+          }
+        }
+      }
+    },
+    "No snippets in this vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault nemá žádné úryvky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No snippets in this vault."
+          }
+        }
+      }
+    },
+    "Open a vault to use its CSS snippets.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřete vault, abyste mohli používat jeho úryvky CSS."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a vault to use its CSS snippets."
+          }
+        }
+      }
+    },
+    "Not applied: the file is larger than 128 KB.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nepoužito: soubor je větší než 128 KB."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not applied: the file is larger than 128 KB."
+          }
+        }
+      }
+    },
+    "Not applied: the snippets that are on together would be larger than 256 KB.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nepoužito: zapnuté úryvky by dohromady byly větší než 256 KB."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not applied: the snippets that are on together would be larger than 256 KB."
+          }
+        }
+      }
+    },
+    "Not applied: the text contains “</style”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nepoužito: text obsahuje „</style“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not applied: the text contains “</style”."
+          }
+        }
+      }
+    },
+    "Not applied: the file is not UTF-8 text or cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nepoužito: soubor není text UTF-8 nebo ho nejde přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not applied: the file is not UTF-8 text or cannot be read."
           }
         }
       }
