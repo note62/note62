@@ -31,12 +31,7 @@ import VaultKit
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("folders-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let vault = try Vault.open(at: root)
-        let credentials = StaticCredentialProvider(nil)
-        let noSleep: @Sendable (TimeInterval) async -> Void = { _ in }
-        let profile = try await WebDAVAdapter.probe(
-            baseURL: Self.baseURL, credentials: credentials, transport: server, sleep: noSleep)
-        let adapter = WebDAVAdapter(
-            baseURL: Self.baseURL, credentials: credentials, profile: profile, transport: server, sleep: noSleep)
+        let adapter = try await adapter(server)
         let engine = SyncEngine(
             local: VaultLocalStore(vault: vault), adapter: adapter, storage: InMemoryStateStorage(),
             options: SyncOptions(deviceName: name))
@@ -89,21 +84,17 @@ import VaultKit
 
         #expect(!mac.exists("Areas") && !mac.exists("Old"))
         #expect(mac.exists("New/Empty"))
-        let listing = try await WebDAVAdapter(
-            baseURL: Self.baseURL, credentials: StaticCredentialProvider(nil),
-            profile: WebDAVAdapter.probe(
-                baseURL: Self.baseURL, credentials: StaticCredentialProvider(nil), transport: server),
-            transport: server
-        ).list(since: nil)
+        let listing = try await adapter(server).list(since: nil)
         #expect(listing.folders == ["New", "New/Empty"])
     }
 
+    /// The folder's ETag in `If-Match` is what keeps the file: the probe has to have proven that it follows every
+    /// change below the folder, or the `DELETE` goes unconditioned and takes the file with it (#1015).
     @Test func theServerKeepsAFolderThatGotAFileRightBeforeItsDeletion() async throws {
         let server = FakeWebDAVServer(quirks: FakeWebDAVServer.Quirks(folderETags: true, changesFeed: true))
-        let credentials = StaticCredentialProvider(nil)
-        let profile = try await WebDAVAdapter.probe(baseURL: Self.baseURL, credentials: credentials, transport: server)
-        let adapter = WebDAVAdapter(
-            baseURL: Self.baseURL, credentials: credentials, profile: profile, transport: server)
+        let adapter = try await adapter(server)
+        let profile = await adapter.profile
+        try #require(profile.folderETagsDeep && profile.conditionalMatch)
         try await adapter.createFolder("Inbox")
         server.failBefore = { request in
             if request.method == "DELETE" { server.putSilently("Inbox/late.md", Data("late".utf8)) }
@@ -112,6 +103,8 @@ import VaultKit
 
         await #expect(throws: SyncAdapterError.preconditionFailed("Inbox")) { try await adapter.deleteFolder("Inbox") }
         #expect(server.fileData("Inbox/late.md") == Data("late".utf8))
+        let deletion = server.recordedRequests().last { $0.method == "DELETE" }
+        #expect(deletion?.headers["If-Match"] != nil)
         server.failBefore = nil
         await #expect(throws: SyncAdapterError.preconditionFailed("Inbox")) { try await adapter.deleteFolder("Inbox") }
     }
@@ -228,11 +221,14 @@ import VaultKit
         #expect(server.fileData("Cafe\u{301}/note.md") == Data("keep".utf8))
     }
 
+    /// The probe gets a clock that stands still: the in-process server answers at once, but on a busy machine the
+    /// real clock can pass a second during the probe, which then (rightly) does not trust the folder ETags (#1015).
     private func adapter(_ server: FakeWebDAVServer) async throws -> WebDAVAdapter {
         let credentials = StaticCredentialProvider(nil)
         let noSleep: @Sendable (TimeInterval) async -> Void = { _ in }
         let profile = try await WebDAVAdapter.probe(
-            baseURL: Self.baseURL, credentials: credentials, transport: server, sleep: noSleep)
+            baseURL: Self.baseURL, credentials: credentials, transport: server, sleep: noSleep,
+            now: { Date(timeIntervalSince1970: 1_000_000) })
         return WebDAVAdapter(
             baseURL: Self.baseURL, credentials: credentials, profile: profile, transport: server, sleep: noSleep)
     }
