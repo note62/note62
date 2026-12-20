@@ -66,6 +66,21 @@ public final class PreviewHost: PreviewControllerDelegate {
 
     public init() {}
 
+    /// The note whose remote images are shown (#967, "Show"); the preview blocks them again as soon as another
+    /// note is shown, and nothing is remembered.
+    private var remoteImagesNote: String?
+
+    /// Shows the remote images of the note `path`, which the preview shows now, until another note is shown.
+    public func showRemoteImages(ofNote path: String) {
+        remoteImagesNote = path
+        controller.allowsRemoteImages = true
+    }
+
+    /// Whether the remote images of the note `path` are shown now.
+    public func isShowingRemoteImages(ofNote path: String) -> Bool {
+        isControllerCreated && controller.allowsRemoteImages && remoteImagesNote == path
+    }
+
     /// The session the preview belongs to.
     public func attach(_ session: VaultSession) {
         guard self.session !== session else { return }
