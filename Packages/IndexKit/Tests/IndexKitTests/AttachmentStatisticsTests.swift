@@ -109,15 +109,51 @@ private struct SourceExtractor: AttachmentTextExtractor {
             }
         }
         let prepared = ContinuousClock.now - begun
-        let started = Date()
-        let stats = try await index.attachmentStatistics(maxBytes: 1_000_000)
-        let seconds = Date().timeIntervalSince(started)
-        print("AttachmentStatisticsSizeTests: \(count) rows, prepared in \(prepared), queried in \(seconds) s")
-        #expect(stats.images == 1_000 && stats.pdfsWithText == 1_000 && stats.scannedPDFs == 1_000)
-        #expect(stats.failed == 1_000 && stats.tooLarge == 1_000)
-        #expect(stats.words == count * 1_500)
-        #expect(seconds < Self.queryLimit)
+        // The query plan goes to the log: a full scan of one table is expected (and is what a slow plan would change).
+        let plan = try await index.read { db in
+            try Row.fetchAll(
+                db,
+                sql: """
+                    EXPLAIN QUERY PLAN SELECT t.source, count(*), sum(t.words), sum(t.size > ?) FROM attachment_text t
+                    WHERE t.source != 'text' AND t.source NOT LIKE 'pending:%' GROUP BY t.source
+                    """, arguments: [1_000_000]
+            ).map { $0["detail"] as String }
+        }
+        // Several runs and the smallest time: one run can be stretched by the machine (on the CI runner another
+        // test of the package keeps the threads busy and one run took 22 s while the query takes 0.01 s, #945).
+        // `inDatabase` is the time inside the read, `total` the time of the whole call with the wait for a thread.
+        var inDatabase = [TimeInterval]()
+        var total = [TimeInterval]()
+        var stats = VaultIndex.AttachmentStatistics()
+        for _ in 0..<Self.runs {
+            let started = Date()
+            let (result, inside) = try await index.read { db -> (VaultIndex.AttachmentStatistics, TimeInterval) in
+                let begun = Date()
+                let statistics = try VaultIndex.attachmentStatistics(db, maxBytes: 1_000_000)
+                return (statistics, Date().timeIntervalSince(begun))
+            }
+            total.append(Date().timeIntervalSince(started))
+            inDatabase.append(inside)
+            stats = result
+        }
+        let called = try await index.attachmentStatistics(maxBytes: 1_000_000)
+        print(
+            "AttachmentStatisticsSizeTests: \(count) rows, prepared in \(prepared), plan \(plan), "
+                + "in the database \(inDatabase.map { String(format: "%.3f", $0) }) s, "
+                + "with the wait \(total.map { String(format: "%.3f", $0) }) s")
+        for result in [stats, called] {
+            #expect(result.images == 1_000 && result.pdfsWithText == 1_000 && result.scannedPDFs == 1_000)
+            #expect(result.failed == 1_000 && result.tooLarge == 1_000)
+            #expect(result.words == count * 1_500)
+        }
+        #expect(try #require(inDatabase.min()) < Self.databaseLimit)
+        #expect(try #require(total.min()) < Self.queryLimit)
     }
+
+    static let runs = 5
+    /// The time inside the database does not depend on the threads: 0.01 s measured, a plan that reads the text
+    /// of the rows or grows faster than the rows needs seconds.
+    static let databaseLimit: TimeInterval = 2
 
     /// An index made before the column `words` existed: the migration counts the stored text the way new rows are
     /// counted (pages of a PDF are joined by a blank line, tabs separate words too).
