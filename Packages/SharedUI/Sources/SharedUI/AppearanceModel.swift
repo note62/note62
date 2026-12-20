@@ -190,12 +190,18 @@ public struct ActiveTheme: Sendable, Equatable {
     /// The accent the user chose (replaces the one of the theme), `nil` for the accent of the theme.
     public var accent: RGBA?
     public var options: [String: OptionValue]
+    /// The custom CSS of a user theme (`preview.css`) for the preview and the export; `nil` for the built-in themes.
+    public var previewCSS: String?
 
-    public init(theme: Theme, appearance: Appearance, accent: RGBA?, options: [String: OptionValue]) {
+    public init(
+        theme: Theme, appearance: Appearance, accent: RGBA?, options: [String: OptionValue],
+        previewCSS: String? = nil
+    ) {
         self.theme = theme
         self.appearance = appearance
         self.accent = accent
         self.options = options
+        self.previewCSS = previewCSS
     }
 
     /// The accent color the app is tinted with.
@@ -248,6 +254,13 @@ public final class AppearanceModel {
     }
 
     public func theme(id: String) -> Theme? { themes.first { $0.id == id } }
+
+    /// The `preview.css` of a user theme; `nil` for a built-in theme (a user theme never replaces one) and for a
+    /// theme without the file.
+    func previewCSS(of theme: Theme) -> String? {
+        guard !Theme.builtIn.contains(where: { $0.id == theme.id }) else { return nil }
+        return userThemes.first { $0.theme.id == theme.id }?.previewCSS
+    }
 
     /// The chosen theme for `appearance`; Note62 when it is gone or does not define the appearance.
     public func selectedTheme(for appearance: Appearance) -> Theme {
@@ -372,7 +385,9 @@ public final class AppearanceModel {
         let appearance = appearance(system: system)
         let theme =
             increaseContrast && settings.highContrastAutomatic ? Theme.highContrast : selectedTheme(for: appearance)
-        return ActiveTheme(theme: theme, appearance: appearance, accent: accent, options: options(of: theme))
+        return ActiveTheme(
+            theme: theme, appearance: appearance, accent: accent, options: options(of: theme),
+            previewCSS: previewCSS(of: theme))
     }
 
     /// The theme of a window that is always dark (the About window), whatever the system appearance and the forced
@@ -380,7 +395,9 @@ public final class AppearanceModel {
     public func activeDark(increaseContrast: Bool = false) -> ActiveTheme {
         let theme =
             increaseContrast && settings.highContrastAutomatic ? Theme.highContrast : selectedTheme(for: .dark)
-        return ActiveTheme(theme: theme, appearance: .dark, accent: accent, options: options(of: theme))
+        return ActiveTheme(
+            theme: theme, appearance: .dark, accent: accent, options: options(of: theme),
+            previewCSS: previewCSS(of: theme))
     }
 
     /// The appearance of the note surface while the app shows `app` (the appearance SwiftUI reports, which already
@@ -401,6 +418,8 @@ public final class AppearanceModel {
     /// (paper is white).
     public func printing() -> ActiveTheme {
         let theme = selectedTheme(for: .light)
-        return ActiveTheme(theme: theme, appearance: .light, accent: accent, options: options(of: theme))
+        return ActiveTheme(
+            theme: theme, appearance: .light, accent: accent, options: options(of: theme),
+            previewCSS: previewCSS(of: theme))
     }
 }

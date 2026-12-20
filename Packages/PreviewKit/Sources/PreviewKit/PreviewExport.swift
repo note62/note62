@@ -93,7 +93,8 @@ public final class PreviewExporter {
                     Self.inlineImages(
                         in: content, vaultRoot: controller.vaultRoot, limit: imageBudget, protectedFiles: protectedFiles
                     ))),
-            css: css, rootStyle: page["style"] as? String ?? "", theme: page["theme"] as? String ?? "",
+            css: css, themeCSS: controller.theme.customCSS, rootStyle: page["style"] as? String ?? "",
+            theme: page["theme"] as? String ?? "",
             language: page["lang"] as? String ?? "")
         return Self.standalone(parts)
     }
@@ -103,6 +104,8 @@ public final class PreviewExporter {
         var title: String
         var content: String
         var css: String
+        /// The custom CSS of the theme (`preview.css`): after the stylesheet and the print rules.
+        var themeCSS: String = ""
         var rootStyle: String
         var theme: String
         var language: String
@@ -121,12 +124,12 @@ public final class PreviewExporter {
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <meta name="color-scheme" content="light dark">
-            <title>\(escape(parts.title))</title>
+            \(themePolicy(parts.themeCSS))<title>\(escape(parts.title))</title>
             <style>
             \(parts.css.replacingOccurrences(of: "</style", with: "<\\/style", options: .caseInsensitive))
             \(printStyle)
             </style>
-            </head>
+            \(themeStyle(parts.themeCSS))</head>
             <body>
             <main id="content">
             \(parts.content)
@@ -134,6 +137,23 @@ public final class PreviewExporter {
             </body>
             </html>
             """
+    }
+
+    /// The custom CSS of the theme as its own `<style>` element, after the stylesheet and the print rules, so it can
+    /// override them. Empty text gives nothing. `</style` cannot appear in it (it is escaped here as well).
+    nonisolated static func themeStyle(_ css: String) -> String {
+        guard !css.isEmpty else { return "" }
+        let safe = css.replacingOccurrences(of: "</style", with: "<\\/style", options: .caseInsensitive)
+        return "<style id=\"\(PreviewController.customStyleID)\">\n\(safe)\n</style>\n"
+    }
+
+    /// With custom CSS the file carries a Content-Security-Policy of its own, so the CSS cannot load a style sheet,
+    /// a font or a script from the network when the file is opened elsewhere (`@import`, `url()`); images are
+    /// the `data:` URIs of the export and the `https:` pictures the note itself links.
+    nonisolated static func themePolicy(_ css: String) -> String {
+        guard !css.isEmpty else { return "" }
+        let policy = "default-src 'none'; style-src 'unsafe-inline'; img-src data: https:; font-src data:"
+        return "<meta http-equiv=\"Content-Security-Policy\" content=\"\(policy)\">\n"
     }
 
     /// Page breaks for printing and PDF: not inside a code block, a table, a picture, not right after a heading.

@@ -39,10 +39,34 @@ extension PreviewController {
         variables["--n62-content-top"] = "\(Int(contentTopInset))px"
         variables["--n62-font-size"] = "\(Int(fontSize.rounded()))px"
         let scheme = colorScheme.rawValue
+        let custom = theme.customCSS
         Task { [weak self] in
             _ = try? await self?.callJS(
-                "window.note62.setThemeVariables(variables); window.note62.setTheme(scheme); return true",
-                arguments: ["variables": variables, "scheme": scheme])
+                """
+                window.note62.setThemeVariables(variables); window.note62.setTheme(scheme);
+                \(Self.customStyleScript)
+                return true
+                """,
+                arguments: ["variables": variables, "scheme": scheme, "custom": custom])
         }
     }
+
+    /// The id of the `<style>` element that holds the custom CSS of the theme.
+    nonisolated static let customStyleID = "n62-theme-css"
+
+    /// Puts `custom` into a `<style>` element at the end of `<head>` (after the built-in stylesheet) and removes the
+    /// element when there is none. The text is set as `textContent`, so it cannot close the element.
+    nonisolated static let customStyleScript = """
+        let style = document.getElementById('\(customStyleID)');
+        if (custom) {
+          if (!style) {
+            style = document.createElement('style');
+            style.id = '\(customStyleID)';
+            document.head.appendChild(style);
+          }
+          if (style.textContent !== custom) style.textContent = custom;
+        } else if (style) {
+          style.remove();
+        }
+        """
 }
