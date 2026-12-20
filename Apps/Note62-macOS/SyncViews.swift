@@ -28,7 +28,6 @@ struct SyncPill: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(ActiveSync.self) private var active
     @Environment(\.chrome) private var chrome
-    @Environment(\.colorScheme) private var colorScheme
 
     private var service: SyncService? { session.sync }
     private var indicator: SyncIndicator { service?.indicator ?? .off }
@@ -45,7 +44,6 @@ struct SyncPill: View {
                         AppIconView(symbol, size: 13)
                     }
                 }
-                .foregroundStyle(style.dot)
                 .frame(width: 16)
                 Text(title).lineLimit(1)
             }
@@ -100,46 +98,6 @@ struct SyncPill: View {
         case .conflicts: "Sync Conflicts"
         case .incomplete: "Not Fully Synchronized"
         }
-    }
-
-    private struct PillStyle {
-        var dot: Color
-        var background: Color
-        var text: Color
-
-        init(_ dot: Color, _ background: Color, _ text: Color) {
-            self.dot = dot
-            self.background = background
-            self.text = text
-        }
-    }
-
-    private var style: PillStyle {
-        let dark = colorScheme == .dark
-        switch indicator {
-        case .off:
-            return PillStyle(chrome.faint, chrome.control, chrome.muted)
-        case .synced:
-            return dark
-                ? PillStyle(Color(hex: 0x3DC878), Color(hex: 0x3DC878).opacity(0.16), Color(hex: 0x8FE0AD))
-                : PillStyle(Color(hex: 0x22A355), Color(hex: 0xEAF7EE), Color(hex: 0x1E6B3A))
-        case .syncing:
-            return PillStyle(chrome.accent, chrome.accentSoft, chrome.accentText)
-        case .error:
-            return PillStyle(chrome.danger, chrome.danger.opacity(dark ? 0.18 : 0.12), chrome.dangerText)
-        case .conflicts, .incomplete:
-            return dark
-                ? PillStyle(Color(hex: 0xF0A13A), Color(hex: 0xF0A13A).opacity(0.16), Color(hex: 0xF6C57E))
-                : PillStyle(Color(hex: 0xE8920E), Color(hex: 0xFFF1DB), Color(hex: 0x8A5200))
-        }
-    }
-}
-
-extension Color {
-    fileprivate init(hex: Int) {
-        self.init(
-            .sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
-            blue: Double(hex & 0xFF) / 255, opacity: 1)
     }
 }
 
