@@ -141,6 +141,7 @@ struct SettingsView: View {
         case .folders: FolderRolesSettingsView()
         case .homePage: HomePageSettingsView()
         case .search: SearchSettingsForm()
+        case .attachments: AttachmentSettingsView()
         case .security: SecuritySettingsView()
         case .sync: SyncSettingsView()
         case .agents: AgentSettingsView()
@@ -175,6 +176,7 @@ extension SettingsSection {
         case .folders: "Folders and Roles"
         case .homePage: "Home Page"
         case .search: "Search"
+        case .attachments: "Attachments"
         case .security: "Security"
         case .sync: "Synchronization"
         case .agents: "Agents"
@@ -195,6 +197,7 @@ extension SettingsSection {
         case .folders: .folder
         case .homePage: .welcome
         case .search: .search
+        case .attachments: .attachment
         case .security: .lock
         case .sync: .sync
         case .agents: .agent

@@ -23,10 +23,19 @@ import Testing
         try await indexer.sync()
     }
 
+    /// The models are prepared once per process (`AttachmentModelWarmup.shared`, #907): each test has its own.
+    static func ownWarmup() -> IndexEnricher.Configuration {
+        var configuration = IndexEnricher.Configuration()
+        configuration.modelWarmup = AttachmentModelWarmup()
+        return configuration
+    }
+
     @Test func attachmentsAreReadAtThePriorityOfTheVectors() async throws {
         let log = EventLog()
         let extractor = LoggingExtractor(log: log)
-        try await IndexEnricher(vault: env.vault, index: index, embedder: nil, extractor: extractor).run()
+        try await IndexEnricher(
+            vault: env.vault, index: index, embedder: nil, extractor: extractor, configuration: Self.ownWarmup()
+        ).run()
         // `utility` got almost no processor on a busy machine: the first image waited minutes.
         #expect(extractor.priorities == [.userInitiated, .userInitiated, .userInitiated])
         // `prepare` runs on a thread of its own, nobody waits for it.
@@ -41,7 +50,7 @@ import Testing
         let log = EventLog()
         let embedder = LoggingEmbedder(log: log, delay: 0.02)
         let extractor = LoggingExtractor(log: log)
-        var configuration = IndexEnricher.Configuration()
+        var configuration = Self.ownWarmup()
         configuration.embeddingBatchSize = 8
         try await IndexEnricher(
             vault: env.vault, index: index, embedder: embedder, extractor: extractor, configuration: configuration
@@ -57,8 +66,10 @@ import Testing
         try env.write("Obrazky.md", "# Obrázky\n\nUž bez obrázků.\n")
         try await indexer.sync()
         let log = EventLog()
-        try await IndexEnricher(vault: env.vault, index: index, embedder: nil, extractor: LoggingExtractor(log: log))
-            .run()
+        try await IndexEnricher(
+            vault: env.vault, index: index, embedder: nil, extractor: LoggingExtractor(log: log),
+            configuration: Self.ownWarmup()
+        ).run()
         #expect(log.events.isEmpty)
     }
 
@@ -113,6 +124,34 @@ final class LoggingEmbedder: TextEmbedder, @unchecked Sendable {
         if delay > 0 { Thread.sleep(forTimeInterval: delay) }
         log.add("embed \(text)")
         return try fake.embed(text)
+    }
+}
+
+/// The model is prepared once for the life of the warmup (once per launch for `shared`, #907), also when many ask
+/// at the same time, and everyone who asked hears when it is done.
+@Suite struct AttachmentModelWarmupTests {
+    @Test(.timeLimit(.minutes(1)))
+    func theModelIsPreparedOnceAndEveryoneHearsWhenItIsDone() async throws {
+        let log = EventLog()
+        let extractor = LoggingExtractor(log: log)
+        let warmup = AttachmentModelWarmup()
+        #expect(warmup.current == .idle)
+        let done = EventLog()
+        let started = (0..<8).map { number in
+            warmup.start(extractor, qos: .utility) { done.add("done \(number)") }
+        }
+        #expect(started.filter { $0 }.count == 1)
+        let begin = Date()
+        while done.events.count < 8, Date().timeIntervalSince(begin) < 10 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(done.events.count == 8)
+        #expect(warmup.current == .done)
+        #expect(extractor.preparePriority == .utility)
+        // Asked again later: nothing runs, the answer comes at once.
+        #expect(!warmup.start(extractor) { done.add("late") })
+        #expect(done.events.last == "late")
+        #expect(log.events.filter { $0 == "prepare" }.count == 1)
     }
 }
 

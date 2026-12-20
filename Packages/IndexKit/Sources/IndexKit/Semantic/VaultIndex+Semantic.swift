@@ -84,26 +84,34 @@ extension VaultIndex {
 
     /// Removes everything the background work made: the vectors (the chunks of the notes stay, they are part of
     /// indexing), the model mark and the text of attachments. This is what switching the semantic search off does;
-    /// call ``scrub()`` after it so that the text does not stay in the files of the index.
-    public func clearEnrichment() async throws {
+    /// call ``scrub()`` after it so that the text does not stay in the files of the index. `vectors` and
+    /// `attachments` choose the parts (the search by meaning and the text of attachments are switched apart, #907).
+    public func clearEnrichment(vectors: Bool = true, attachments: Bool = true) async throws {
         try await write { db in
-            try db.run("DELETE FROM chunk_vectors")
-            try db.run("DELETE FROM chunk_failures")
-            try db.run("DELETE FROM meta WHERE key = ?", [Self.embeddingModelKey])
-            try db.run(
-                "DELETE FROM attachment_fts WHERE rowid IN (SELECT id FROM attachment_text WHERE source != 'text')")
-            try db.run("DELETE FROM attachment_text WHERE source != 'text'")
+            if vectors {
+                try db.run("DELETE FROM chunk_vectors")
+                try db.run("DELETE FROM chunk_failures")
+                try db.run("DELETE FROM meta WHERE key = ?", [Self.embeddingModelKey])
+            }
+            if attachments {
+                try db.run(
+                    "DELETE FROM attachment_fts WHERE rowid IN (SELECT id FROM attachment_text WHERE source != 'text')")
+                try db.run("DELETE FROM attachment_text WHERE source != 'text'")
+            }
         }
     }
 
-    /// Whether the index has anything the background work made (vectors, the model mark, text of attachments).
-    public func hasEnrichment() async throws -> Bool {
+    /// Whether the index has anything the background work made (vectors, the model mark, text of attachments), of
+    /// the parts asked for.
+    public func hasEnrichment(vectors: Bool = true, attachments: Bool = true) async throws -> Bool {
         try await read { db in
-            let sql = """
-                SELECT EXISTS (SELECT 1 FROM meta WHERE key = ?) OR EXISTS (SELECT 1 FROM chunk_vectors)
-                  OR EXISTS (SELECT 1 FROM attachment_text WHERE source != 'text')
-                """
-            return try Bool.fetchOne(db, sql: sql, arguments: [Self.embeddingModelKey]) ?? false
+            let vectorSQL = "EXISTS (SELECT 1 FROM meta WHERE key = ?) OR EXISTS (SELECT 1 FROM chunk_vectors)"
+            let attachmentSQL = "EXISTS (SELECT 1 FROM attachment_text WHERE source != 'text')"
+            let parts: [String] = (vectors ? [vectorSQL] : []) + (attachments ? [attachmentSQL] : [])
+            guard !parts.isEmpty else { return false }
+            let sql: String = "SELECT " + parts.joined(separator: " OR ")
+            let arguments: StatementArguments = vectors ? [Self.embeddingModelKey] : []
+            return try Bool.fetchOne(db, sql: sql, arguments: arguments) ?? false
         }
     }
 

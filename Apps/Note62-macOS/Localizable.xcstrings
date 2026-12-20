@@ -16861,34 +16861,18 @@
         }
       }
     },
-    "Search by meaning and in images and PDFs": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hledat podle významu a v obrázcích a PDF"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Search by meaning and in images and PDFs"
-          }
-        }
-      }
-    },
     "Search by meaning hint": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Poznámky se v zařízení převedou na vektory významu a z obrázků a PDF se přečte text, aby šlo hledat i slova, která v poznámce nejsou. Všechno se děje v tomto počítači, nic se neposílá ven. Změna platí hned. Vypnutí smaže vektory i přečtený text příloh z indexu."
+            "value": "Poznámky se v zařízení převedou na vektory významu, aby šlo hledat i slova, která v poznámce nejsou. Všechno se děje v tomto počítači, nic se neposílá ven. Změna platí hned. Vypnutí smaže vektory z indexu. Text příloh se nastavuje v Přílohách."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notes are turned into vectors of meaning on this device and the text of images and PDFs is read, so that search also finds words that are not in the note. Everything happens on this computer, nothing is sent anywhere. A change applies at once. Turning it off deletes the vectors and the text read from attachments from the index."
+            "value": "Notes are turned into vectors of meaning on this device, so that search also finds words that are not in the note. Everything happens on this computer, nothing is sent anywhere. A change applies at once. Turning it off deletes the vectors from the index. The text of attachments is set in Attachments."
           }
         }
       }
@@ -17318,7 +17302,7 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zobrazit složky příloh ve stromu"
+            "value": "Zobrazit složky s přílohami ve stromu"
           }
         },
         "en": {
@@ -27589,38 +27573,6 @@
         }
       }
     },
-    "Reading images and PDFs %@ of %@": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Čtu obrázky a PDF %@ z %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reading images and PDFs %@ of %@"
-          }
-        }
-      }
-    },
-    "The notes are ready. The text of images and PDFs is being read for the search.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Poznámky jsou hotové. Pro hledání se čte text obrázků a PDF."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The notes are ready. The text of images and PDFs is being read for the search."
-          }
-        }
-      }
-    },
     "The vault is being indexed. Tasks, links and search fill in as the notes are done.": {
       "localizations": {
         "cs": {
@@ -31149,6 +31101,134 @@
           "stringUnit": {
             "state": "translated",
             "value": "This conversation has no Note62 tools: the vault had no index yet when it started, or this agent cannot get them. A new conversation tries again."
+          }
+        }
+      }
+    },
+    "Search in attachments": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledání v přílohách"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search in attachments"
+          }
+        }
+      }
+    },
+    "Preparing the model…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připravuji model…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing the model…"
+          }
+        }
+      }
+    },
+    "Search in attachments hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Z obrázků a PDF se v tomto počítači přečte text, aby je hledání našlo. Nic se neposílá ven. Po čisté instalaci nebo aktualizaci systému může macOS několik minut připravovat model; poznámky se mezitím hledají normálně. Vypnutí smaže přečtený text příloh z indexu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of images and PDFs is read on this computer, so that search finds them. Nothing is sent anywhere. After a clean install or an update of the system, macOS may take a few minutes to prepare its model; notes are searched as usual meanwhile. Turning it off deletes the text read from attachments from the index."
+          }
+        }
+      }
+    },
+    "Search by meaning": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledat podle významu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search by meaning"
+          }
+        }
+      }
+    },
+    "Display": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Display"
+          }
+        }
+      }
+    },
+    "Reading attachments %@ of %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čtu přílohy %@ z %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading attachments %@ of %@"
+          }
+        }
+      }
+    },
+    "Search the text of attachments": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prohledávat text v přílohách"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search the text of attachments"
+          }
+        }
+      }
+    },
+    "Open a vault to set its attachment folders.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřete vault, abyste nastavili jeho složky s přílohami."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a vault to set its attachment folders."
           }
         }
       }
