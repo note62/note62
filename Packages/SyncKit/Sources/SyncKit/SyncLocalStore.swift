@@ -60,6 +60,12 @@ public protocol SyncLocalStore: Sendable {
     /// Whether the vault trash holds a readable copy of `path` (what ``forgetTrashed(_:)`` would remove). The default
     /// is `false`.
     func hasTrashed(_ path: String) async -> Bool
+    /// The files the app wrote into a new vault itself, with the hash of what it wrote (local state, never
+    /// synchronized). The first run against a server that already holds files removes the untouched ones instead of
+    /// uploading them. The default has none.
+    func starterFiles() async -> [StarterFile]
+    /// Drops the record of ``starterFiles()``: the files are notes from now on.
+    func forgetStarterFiles() async
 }
 
 /// A store that cannot keep the backup of an erased file.
@@ -74,6 +80,8 @@ extension SyncLocalStore {
     public func removeErasedCopies(olderThan cutoff: Date) async throws {}
     public func forgetTrashed(_ path: String) async throws -> Int { 0 }
     public func hasTrashed(_ path: String) async -> Bool { false }
+    public func starterFiles() async -> [StarterFile] { [] }
+    public func forgetStarterFiles() async {}
 }
 
 /// The local backup of files that were removed for good because a lock record of another device said so
@@ -391,6 +399,10 @@ public struct VaultLocalStore: SyncLocalStore {
         if isJournal(path) { return try await erase(path) }
         try vault.moveToTrash(path)
     }
+
+    public func starterFiles() async -> [StarterFile] { vault.starterFiles() }
+
+    public func forgetStarterFiles() async { vault.forgetStarterFiles() }
 
     public func hasTrashed(_ path: String) async -> Bool {
         let items = (try? VaultTrash(vault: vault).items()) ?? []

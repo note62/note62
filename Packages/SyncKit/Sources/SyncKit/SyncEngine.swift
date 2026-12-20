@@ -154,6 +154,7 @@ public actor SyncEngine {
         let listing = try await listRemote()
         discardCarriedStateUnlessRemoteMatches(listing)
         excludeIgnoredPaths()
+        await removeUntouchedStarterFiles()
         try await resolveCaseGroups()
         try guardAgainstBrokenListing()
         try guardAgainstEmptyLocalScan()

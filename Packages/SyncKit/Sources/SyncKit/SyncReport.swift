@@ -26,6 +26,9 @@ public struct SyncReport: Sendable, Equatable {
     public var deletedRemote: [String] = []
     /// Moved to the vault trash because they were deleted remotely.
     public var deletedLocal: [String] = []
+    /// Starter files of a new vault (the welcome note) that were still untouched when the vault was joined to a
+    /// server that already holds files: moved to the vault trash instead of being uploaded.
+    public var removedStarterFiles: [String] = []
     public var moved: [Move] = []
     /// Text files whose concurrent changes were merged automatically (diff3).
     public var merged: [String] = []
@@ -61,5 +64,6 @@ public struct SyncReport: Sendable, Equatable {
     public var madeNoChanges: Bool {
         uploaded.isEmpty && downloaded.isEmpty && deletedRemote.isEmpty && deletedLocal.isEmpty && moved.isEmpty
             && merged.isEmpty && conflicts.isEmpty && lockErased.isEmpty
+            && removedStarterFiles.isEmpty
     }
 }
