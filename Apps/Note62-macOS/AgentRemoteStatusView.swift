@@ -15,7 +15,7 @@ struct AgentRemoteStatusStrip: View {
         if case .remote = model.backend, let line = RemoteAgentText.status(model.remoteConnection.status) {
             let status = model.remoteConnection.status
             VStack(spacing: 0) {
-                chrome.hairline.frame(height: 1)
+                ThinDivider(palette: chrome)
                 HStack(spacing: 8) {
                     if isWaiting(status) {
                         ProgressView().controlSize(.small)

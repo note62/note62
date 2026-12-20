@@ -47,8 +47,12 @@ public struct ThemePalette: Equatable, Sendable {
     public var addedText: Color
     public var removedBackground: Color
     public var removedText: Color
-    /// A hairline between the parts of the window (`divider`).
+    /// A hairline in a part, made visible on the background of the part when the theme's `divider` is too faint
+    /// there (an outline of a tab, for example). A divider between parts or rows uses ``divider``, not this.
     public var hairline: Color
+    /// The theme's `divider` token as it is: the color of every divider of the window (`ThinDivider`, #944). It
+    /// stays the same in every part (`scoped(to:)` keeps it), so all dividers look like the one beside the ribbon.
+    public private(set) var divider: Color
     /// Hover background of buttons and rows (`hover.bg`).
     public var hover: Color
     /// The colors of the parts of the window that the general fields above do not cover (docs/14).
@@ -177,6 +181,7 @@ public struct ThemePalette: Equatable, Sendable {
         removedBackground = tokens[.diffRemovedBG].color
         removedText = tokens[.diffRemovedFG].color
         hairline = tokens[.divider].color
+        divider = tokens[.divider].color
         hover = tokens[.hoverBG].color
         parts = Parts(
             railBackground: tokens[.railBG].color, sidebarBackground: tokens[.sidebarBG].color,
@@ -251,7 +256,6 @@ public struct ThemePalette: Equatable, Sendable {
         case .statusBar:
             palette.chrome = colors.statusBarBackground
             palette.muted = colors.statusBarText
-            palette.hairline = colors.statusBarBorder
         case .page:
             break
         }
@@ -291,7 +295,6 @@ public struct ThemePalette: Equatable, Sendable {
         var inspectorText: Color
         var statusBarBackground: Color
         var statusBarText: Color
-        var statusBarBorder: Color
 
         init(_ tokens: ResolvedTokens) {
             toolbarBackground = tokens[.toolbarBG].color
@@ -314,7 +317,6 @@ public struct ThemePalette: Equatable, Sendable {
             inspectorText = tokens[.inspectorFG].color
             statusBarBackground = tokens[.statusBarBG].color
             statusBarText = tokens[.statusBarFG].color
-            statusBarBorder = tokens[.statusBarBorder].color
         }
     }
     var areas: Areas

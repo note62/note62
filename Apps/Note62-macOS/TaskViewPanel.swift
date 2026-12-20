@@ -288,7 +288,7 @@ private struct FailureBar: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 8)
         .background(chrome.chrome)
-        .overlay(alignment: .top) { Divider().overlay(chrome.border) }
+        .overlay(alignment: .top) { ThinDivider(palette: chrome) }
     }
 
     private var message: String { TaskEditFailureText.message(failure) }

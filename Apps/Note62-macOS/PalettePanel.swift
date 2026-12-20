@@ -3,6 +3,7 @@ import IconKit
 import IconKitUI
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 /// The floating windows of the main window that start with a text field: quick open, vault search and the
 /// command palette.
@@ -60,9 +61,9 @@ struct PalettePanel<Content: View, Footer: View>: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            Divider()
+            ThinDivider(palette: chrome)
             content()
-            Divider()
+            ThinDivider(palette: chrome)
             footer()
                 .font(.caption)
                 .foregroundStyle(.secondary)

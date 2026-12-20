@@ -1,6 +1,7 @@
 import AppKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 /// What the sidebar shows; the ribbon picks it (docs/09).
 enum SidebarSection: String, CaseIterable, Identifiable {
@@ -60,7 +61,7 @@ struct RibbonView: View {
             // The line under the top bar runs on to the edge of the window, as the status bar does at the bottom.
             // The bar over the ribbon has the color of the top bar of the sidebar (one band across both).
             WindowDragArea().frame(height: WindowChrome.barHeight)
-                .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
+                .overlay(alignment: .bottom) { ThinDivider(palette: chrome) }
                 .chromeArea(.toolbar)
             VStack(spacing: 2) {
                 sectionButton(.files, help: "Files")
@@ -93,7 +94,7 @@ struct RibbonView: View {
         // (the one of the line under the top bar and of the line to the note), not a line of the rail: the rail
         // would darken it to keep it visible on its own color.
         .overlay(alignment: .trailing) {
-            palettes.frame.hairline.frame(width: 1).padding(.top, WindowChrome.barHeight)
+            ThinDivider(.vertical, palette: palettes.frame).padding(.top, WindowChrome.barHeight)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Ribbon"))

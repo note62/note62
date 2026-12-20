@@ -43,7 +43,7 @@ func aThemeWithoutWindowTokensKeepsTheLookOfTheWindowBeforeThem(id: String, appe
         .agentUserBG: colors[.text], .agentUserFG: colors[.background], .agentComposerBG: colors[.background],
         .agentComposerBorder: colors[.border],
         .statusBarBG: colors[.chrome], .statusBarFG: colors[.textMuted], .statusBarIcon: colors[.textMuted],
-        .statusBarBorder: colors[.border], .divider: colors[.border],
+        .divider: colors[.border],
         .diffAddedBG: RGBA(hex: dark ? "#1B3A28" : "#E9F7EE"), .diffAddedFG: RGBA(hex: dark ? "#7DD99E" : "#1E6B3A"),
         .diffRemovedBG: RGBA(hex: dark ? "#452323" : "#FDECEC"),
         .diffRemovedFG: RGBA(hex: dark ? "#FFA1A1" : "#9B1C1C"),
@@ -64,7 +64,7 @@ func aThemeWithoutWindowTokensKeepsTheLookOfTheWindowBeforeThem(id: String, appe
     #expect(colors[.treeSelectionFG].hex == "#1A5BC4")
     #expect(colors[.statusBarBG].hex == "#F6F7F9")
     #expect(colors[.statusBarFG].hex == "#5B6270")
-    #expect(colors[.statusBarBorder].hex == "#E4E7EC")
+    #expect(colors[.divider].hex == "#E4E7EC")
     #expect(colors[.hoverBG].hex == "#1F23290F")
     #expect(colors[.tabActiveBG].hex == "#FFFFFF")
     #expect(colors[.diffAddedBG].hex == "#E9F7EE")
@@ -341,4 +341,14 @@ func theBadgesOnTheModernStatusBarAreReadable(appearance: Appearance) throws {
     let colors = try #require(result.resolved(.light))
     let failing = colors.contrastReport().filter { !$0.passes }.map(\.pair.foreground)
     #expect(failing.contains(.statusBarFG))
+}
+
+/// `statusBar.border` is gone (#944): the line over the status bar is the divider. A custom theme that still sets it
+/// loads without an issue and the value is ignored.
+@Test func theRetiredStatusBarBorderIsIgnored() throws {
+    let result = try theme(light: ##""statusBar": {"bg": "#D6E4F7", "border": "#FF0000"}"##)
+    let colors = try #require(result.resolved(.light))
+    #expect(colors[.statusBarBG].hex == "#D6E4F7")
+    #expect(colors[.divider] == colors[.border])
+    #expect(!ColorToken.allCases.contains { $0.rawValue == "statusBar.border" })
 }

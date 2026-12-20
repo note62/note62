@@ -1,5 +1,6 @@
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 // The answer of the agent drawn as blocks (docs/09): paragraphs, headings, bullet and numbered lists (nested) and
 // code and tables. The blocks come from `AgentMarkdown.blocks`; the text inside a block is inline Markdown.
@@ -54,7 +55,7 @@ private struct AgentMarkdownBlocksView: View {
         case .table(let table):
             AgentMarkdownTableView(table: table)
         case .rule:
-            Divider()
+            ThinDivider(palette: chrome)
         }
     }
 
@@ -146,7 +147,7 @@ private struct AgentMarkdownTableView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: frame)
             .background { if isHeader { Color.clear.tintedSurface(in: Rectangle(), .border) } }
             // Only the lines below and right of a cell: the neighbours draw the rest, so no line is doubled.
-            .overlay(alignment: .bottom) { Rectangle().fill(chrome.border.opacity(0.7)).frame(height: 0.5) }
-            .overlay(alignment: .trailing) { Rectangle().fill(chrome.border.opacity(0.7)).frame(width: 0.5) }
+            .overlay(alignment: .bottom) { ThinDivider(palette: chrome) }
+            .overlay(alignment: .trailing) { ThinDivider(.vertical, palette: chrome) }
     }
 }

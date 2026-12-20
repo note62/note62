@@ -88,8 +88,6 @@ extension ThemePalette {
         var alwaysOwnHover = false
         /// What the part is drawn over (see ``ThemePalette/parentBackground(of:)``); the page when not given.
         var parent: RGBA?
-        /// The hairline of the part when it is not the general `divider`.
-        var hairline: RGBA?
         /// The contrast of the muted color: 3 : 1 for a part (icons), 4.5 : 1 on a surface that carries text.
         var mutedMinimum = Contrast.aaLargeText
     }
@@ -145,8 +143,7 @@ extension ThemePalette {
                 background: tokens[.statusBarBG], foreground: tokens[.statusBarFG], text: tokens[.text],
                 muted: tokens[.statusBarFG],
                 own: [.statusBarBG, .statusBarFG], selectedText: tokens[.dateFG], selectedTile: tokens[.dateBG],
-                selectedMinimum: Contrast.aaNormalText, alwaysOwnHover: true,
-                hairline: tokens[.statusBarBorder])
+                selectedMinimum: Contrast.aaNormalText, alwaysOwnHover: true)
         case .page:
             return nil
         }
@@ -249,7 +246,7 @@ extension ThemePalette {
         let danger = Self.readableDanger(
             dark: isDark, minimum: Contrast.aaLargeText, over: background, text: false, else: foreground)
         let status = Self.statusColors(dark: isDark, tokens: resolved, over: background, fallback: text)
-        let hairlineOriginal = part.hairline ?? resolved[.divider]
+        let hairlineOriginal = resolved[.divider]
         func visible(_ line: RGBA) -> RGBA {
             ratio(line) >= Self.lineContrast ? line : foreground.withAlpha(0.25).composited(over: background)
         }
@@ -320,7 +317,7 @@ extension ThemePalette {
     public static let foregroundGrounds: [String: Ground] = [
         "text": .surface, "muted": .surface, "faint": .surface, "accent": .surface, "danger": .surface,
         "dangerText": .surface, "success": .surface, "warning": .surface, "priority": .surface, "tag": .surface,
-        "border": .surface, "hairline": .surface, "hover": .surface, "accentText": .accentTile,
+        "border": .surface, "hairline": .surface, "divider": .surface, "hover": .surface, "accentText": .accentTile,
         "onAccentFill": .accentFill, "addedText": .diffAdded, "removedText": .diffRemoved,
     ]
 

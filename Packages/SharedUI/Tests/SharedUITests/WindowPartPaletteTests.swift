@@ -63,11 +63,12 @@ import ThemeKit
         let frame = palette(.studio, appearance)
         #expect(frame.scoped(to: .rail).hairline != frame.hairline, "the premise: the hairline of the rail differs")
         let ribbon = try appSource("RibbonView.swift")
-        #expect(ribbon.contains("palettes.frame.hairline.frame(width: 1)"))
+        #expect(ribbon.contains("ThinDivider(.vertical, palette: palettes.frame)"))
         #expect(
             !ribbon.contains("chrome.hairline.frame(width: 1)"), "the edge is not drawn with the hairline of the rail")
         // The other dividers: the line to the note (`PanelDivider`) and the one under the top bar are the frame's too.
-        #expect(try appSource("PanelDivider.swift").contains("chrome.hairline"))
+        #expect(try appSource("PanelDivider.swift").contains("ThinDivider(.vertical, palette: chrome)"))
+        #expect(frame.scoped(to: .rail).divider == frame.divider, "every part has the divider of the window (#944)")
         #expect(frame.scoped(to: .toolbar).hairline == frame.hairline)
     }
 
@@ -300,6 +301,8 @@ import ThemeKit
         "parts",
         // The inner state of the palette.
         "areas", "resolved", "defined", "isDark", "origin", "baseColor", "statusRGBA", "members",
+        // The divider (`ThinDivider`, #944): the theme's token as it is, the same in every part, not adjusted.
+        "divider",
     ]
 
     /// Fails when somebody adds a member to `ThemePalette` and puts it in neither list: it would be drawn in the
@@ -684,7 +687,7 @@ import ThemeKit
     private static let backgroundsAndEdges: Set<String> = [
         "background", "chrome", "border", "hairline", "hover", "accentSoft", "accentFill", "addedBackground",
         "removedBackground", "railBackground", "sidebarBackground", "tabActiveIndicator", "inspectorBackground",
-        "agentUserBackground", "agentComposerBackground", "agentComposerBorder",
+        "agentUserBackground", "agentComposerBackground", "agentComposerBorder", "divider",
     ]
     private static let exemptColors: [String: String] = [
         "treeDimFolder": "dimmed on purpose and only when the theme sets it"

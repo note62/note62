@@ -43,7 +43,7 @@ struct AgentUpdateCard: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
-                chrome.hairline.frame(height: 1)
+                ThinDivider(palette: chrome)
             }
             .onChange(of: notice) { copied = false }
         }

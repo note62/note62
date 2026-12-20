@@ -1,5 +1,6 @@
 import SharedUI
 import SwiftUI
+import ThemeKit
 import ViewsKit
 
 /// A table of notes (docs/18): the columns are properties of the frontmatter and built-in values. A property
@@ -63,7 +64,7 @@ struct ViewTableView: View {
         }
         .frame(height: 30)
         .background(chrome.chrome)
-        .overlay(alignment: .bottom) { Hairline() }
+        .overlay(alignment: .bottom) { ThinDivider(palette: chrome) }
     }
 
     private func groupHeader(_ group: TableGroup) -> some View {
@@ -104,7 +105,7 @@ struct ViewTableView: View {
             }
         }
         .frame(height: 32)
-        .overlay(alignment: .bottom) { Hairline().opacity(0.5) }
+        .overlay(alignment: .bottom) { ThinDivider(palette: chrome) }
     }
 
     @ViewBuilder private func cell(row: ViewsKit.TableRow, column: TableColumnInfo, value: ViewValue) -> some View {

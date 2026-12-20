@@ -279,7 +279,7 @@ public struct DatePickerPanel: View {
             quickChoices
             MonthGridView(model: model, palette: palette)
             if model.allowsTime || model.allowsRecurrence {
-                palette.border.frame(height: 1)
+                ThinDivider(color: palette.border)
                 form
             }
             footer

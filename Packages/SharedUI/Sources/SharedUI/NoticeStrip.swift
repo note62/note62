@@ -39,7 +39,7 @@ struct NoticeStrip: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(palette.chrome)
-        .overlay(alignment: .bottom) { Rectangle().fill(palette.border).frame(height: 1) }
+        .overlay(alignment: .bottom) { ThinDivider(palette: palette) }
         .accessibilityElement(children: .contain)
     }
 }

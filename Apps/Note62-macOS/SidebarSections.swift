@@ -2,6 +2,7 @@ import AppKit
 import SharedUI
 import SwiftUI
 import TasksKit
+import ThemeKit
 import ViewsKit
 
 /// The views of tasks with the number of tasks, from the index of the vault (docs/07): Today, By Area, By Priority,
@@ -27,13 +28,13 @@ struct TaskViewsSection: View {
                 row("No Date", .noDate, count: counts.noDate)
                 row("Postponed", .postponed, count: counts.postponed)
                 row("Done", .done, count: counts.done)
-                chrome.hairline.frame(height: 1).padding(.horizontal, 8).padding(.vertical, 6)
+                ThinDivider(palette: chrome).padding(.horizontal, 8).padding(.vertical, 6)
                 fixedRow("Kanban", .taskBoard, symbol: .kanban)
                 fixedRow("Calendar", .calendar, symbol: .calendar)
                 // The saved views over tasks (docs/09); the Views section lists all of them.
                 let saved = session.savedTaskViews.filter(\.isReadable)
                 if !saved.isEmpty {
-                    chrome.hairline.frame(height: 1).padding(.horizontal, 8).padding(.vertical, 6)
+                    ThinDivider(palette: chrome).padding(.horizontal, 8).padding(.vertical, 6)
                     ForEach(saved) { item in
                         SavedViewRow(
                             session: session, item: item, symbol: item.layout.map(ViewText.symbol(of:)) ?? .views,

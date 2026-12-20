@@ -23,7 +23,7 @@ struct ViewCalendarView: View {
             VStack(spacing: 0) {
                 navigation
                 weekdayHeader
-                Hairline()
+                ThinDivider(palette: chrome)
                 VStack(spacing: 0) {
                     ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
                         HStack(spacing: 0) {
@@ -224,7 +224,7 @@ private struct UndatedColumnView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Hairline(vertical: true)
+            ThinDivider(.vertical, palette: chrome)
             if collapsed {
                 AppIconButton(.chevronLeft, label: "Show the tasks without a due date") { collapsed = false }
                     .padding(.horizontal, 4)

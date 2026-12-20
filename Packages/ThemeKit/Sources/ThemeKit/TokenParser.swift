@@ -30,6 +30,8 @@ enum TokenParser {
                 if let expression = parseExpression(value, path: keyPath, depth: 0, issues: &issues) {
                     set.colors[token] = expression
                 }
+            } else if ColorToken.retiredPaths.contains(full) {
+                continue
             } else if full == ColorToken.highlightBoldPath {
                 if case .bool(let bold) = value {
                     set.highlightBold = bold

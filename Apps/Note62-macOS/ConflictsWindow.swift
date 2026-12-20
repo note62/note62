@@ -76,7 +76,7 @@ private struct ConflictsContent: View {
         HStack(spacing: 0) {
             ConflictList(model: model, vaultName: vaultName)
                 .frame(width: 270)
-            chrome.hairline.frame(width: 1)
+            ThinDivider(.vertical, palette: chrome)
             Group {
                 if let row = model.selectedRow {
                     ConflictDetailView(model: model, row: row)
@@ -228,14 +228,14 @@ private struct ConflictDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            chrome.hairline.frame(height: 1)
+            ThinDivider(palette: chrome)
             notices
             if let preview = model.preview, preview.id == row.id {
                 ComparisonView(preview: preview)
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            chrome.hairline.frame(height: 1)
+            ThinDivider(palette: chrome)
             footer
         }
     }
@@ -409,13 +409,13 @@ private struct ComparisonView: View {
                     columnTitle(
                         "Remote Version", note: preview.remote == .missing ? "Not stored any more" : "From the server")
                 }
-                chrome.hairline.frame(height: 1)
+                ThinDivider(palette: chrome)
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(preview.rows) { row in
                             HStack(spacing: 0) {
                                 cell(row.mine, kind: row.kind, mine: true)
-                                chrome.hairline.frame(width: 1)
+                                ThinDivider(.vertical, palette: chrome)
                                 cell(row.remote, kind: row.kind, mine: false)
                             }
                         }
@@ -423,7 +423,7 @@ private struct ComparisonView: View {
                 }
                 .textSelection(.enabled)
                 if let base = preview.base {
-                    chrome.hairline.frame(height: 1)
+                    ThinDivider(palette: chrome)
                     DisclosureGroup(isExpanded: $showsBase) {
                         ScrollView {
                             Text(base)

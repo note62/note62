@@ -57,7 +57,7 @@ private struct AgentHistoryPopover: View {
             }
             .padding(.horizontal, 12)
             .frame(height: 32)
-            chrome.hairline.frame(height: 1)
+            ThinDivider(palette: chrome)
             if model.historyItems.isEmpty {
                 Text("No saved conversations.").chromeFont(11.5).foregroundStyle(chrome.muted)
                     .frame(maxWidth: .infinity).padding(.vertical, 22)
@@ -71,7 +71,7 @@ private struct AgentHistoryPopover: View {
                 .frame(maxHeight: .infinity)
             }
             if model.historyRemovals > 0 {
-                chrome.hairline.frame(height: 1)
+                ThinDivider(palette: chrome)
                 HStack(alignment: .top, spacing: 8) {
                     Text(removalsMessage)
                         .chromeFont(11).foregroundStyle(chrome.dangerText)
@@ -83,7 +83,7 @@ private struct AgentHistoryPopover: View {
                 .accessibilityElement(children: .combine)
             }
             if let problem {
-                chrome.hairline.frame(height: 1)
+                ThinDivider(palette: chrome)
                 Text(message(problem)).chromeFont(11).foregroundStyle(chrome.muted)
                     .padding(.horizontal, 12).padding(.vertical, 8)
             }

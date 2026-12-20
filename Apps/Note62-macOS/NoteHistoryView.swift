@@ -3,6 +3,7 @@ import AppKit
 import GitKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 /// The button of the note bar that opens the history of the open note (docs/09): versions from Git and from the app,
 /// and the comparison with the text of the note.
@@ -42,7 +43,7 @@ private struct NoteHistoryView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
+            ThinDivider(palette: chrome)
             if model.isLoading {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.sources.isEmpty {
@@ -122,7 +123,7 @@ private struct NoteHistoryView: View {
         VStack(spacing: 0) {
             comparisonContent
             if let text = model.versionText {
-                Divider()
+                ThinDivider(palette: chrome)
                 HStack {
                     Spacer()
                     Button("Copy Version Text") {

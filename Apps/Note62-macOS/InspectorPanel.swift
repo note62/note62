@@ -2,6 +2,7 @@ import AppKit
 import SharedUI
 import SwiftUI
 import TasksKit
+import ThemeKit
 
 /// The tabs of the right panel (docs/09), in the order of the icons in its bar.
 enum InspectorTab: String, CaseIterable, Identifiable {
@@ -83,7 +84,7 @@ struct InspectorPanel: View {
         .frame(maxWidth: .infinity)
         .frame(height: WindowChrome.barHeight)
         .background { WindowDragArea() }
-        .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
+        .overlay(alignment: .bottom) { ThinDivider(palette: chrome) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Panel"))
     }

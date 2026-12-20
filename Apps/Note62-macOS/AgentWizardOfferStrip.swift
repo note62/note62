@@ -34,7 +34,7 @@ struct AgentWizardOfferStrip: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 6)
-                chrome.hairline.frame(height: 1)
+                ThinDivider(palette: chrome)
             }
         }
     }

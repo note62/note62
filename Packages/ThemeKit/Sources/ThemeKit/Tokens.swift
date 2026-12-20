@@ -109,7 +109,6 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
     case statusBarBG = "statusBar.bg"
     case statusBarFG = "statusBar.fg"
     case statusBarIcon = "statusBar.icon"
-    case statusBarBorder = "statusBar.border"
     case divider
     case diffAddedBG = "diff.addedBg"
     case diffAddedFG = "diff.addedFg"
@@ -118,6 +117,10 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
 
     /// The path of the only boolean token (`highlight.bold`: whether highlighted text is bold).
     static let highlightBoldPath = "highlight.bold"
+
+    /// Tokens that are gone: a theme that still sets one loads, the value is ignored. `statusBar.border` (#944): the
+    /// line over the status bar is the `divider` of the window like every other divider.
+    static let retiredPaths: Set<String> = ["statusBar.border"]
 
     /// The names of the token groups (`tag`, `syntax`, `tree.selection`, …): every proper prefix of a path.
     static let groups: Set<String> = Set(
@@ -170,7 +173,6 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
         .statusBarBG,
         .statusBarFG,
         .statusBarIcon,
-        .statusBarBorder,
         .divider,
         .diffAddedBG,
         .diffAddedFG,
@@ -212,7 +214,7 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
         // The panel on the right is the chrome at half strength over the background (the half is painted over
         // `background` by the view).
         case .inspectorBG: return .alpha(.reference(.chrome), alpha: 0.5)
-        case .agentComposerBorder, .statusBarBorder, .divider: return .reference(.border)
+        case .agentComposerBorder, .divider: return .reference(.border)
         case .statusBarFG: return .reference(.textMuted)
         case .statusBarIcon: return .reference(.statusBarFG)
         case .diffAddedBG: return literal(0xE9F7EE, 0x1B3A28)

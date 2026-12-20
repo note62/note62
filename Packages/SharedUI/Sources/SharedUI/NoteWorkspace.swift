@@ -67,7 +67,7 @@ public struct NoteWorkspace: View {
                         .accessibilityHidden(shown == .preview)
                     if shown != .editor {
                         HStack(spacing: 0) {
-                            if split { Divider() }
+                            if split { ThinDivider(.vertical, palette: ThemePalette(theme)) }
                             if note.dataFile == .html, let htmlPreview {
                                 htmlPreview(note, PreviewView(controller: host.controller))
                             } else {

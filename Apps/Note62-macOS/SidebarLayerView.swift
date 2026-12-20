@@ -1,6 +1,7 @@
 import AppKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 /// The left panel as a floating layer over the note (docs/09): the same `SidebarView` as the docked panel, the
 /// same width, drawn from the ribbon to the right with a hairline and a soft shadow. It takes no room, so the
@@ -35,7 +36,7 @@ struct SidebarLayerView: View {
             refactor: $refactor, pin: pin, takesFocus: true, openTag: openTag
         )
         .chromeArea(.sidebar)
-        .overlay(alignment: .trailing) { chrome.hairline.frame(width: 1) }
+        .overlay(alignment: .trailing) { ThinDivider(.vertical, palette: chrome) }
         // The shadow falls to the right only, over the note; the ribbon stays clean.
         .overlay(alignment: .trailing) {
             LinearGradient(
