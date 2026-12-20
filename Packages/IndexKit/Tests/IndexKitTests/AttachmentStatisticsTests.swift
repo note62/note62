@@ -74,25 +74,29 @@ private struct SourceExtractor: AttachmentTextExtractor {
         #expect(stats == VaultIndex.AttachmentStatistics())
     }
 
-    /// A vault of the size of a real one: thousands of attachments with long texts. The numbers are in the PR.
+    /// A vault of the size of a real one: thousands of attachments. The statistics only read the counts, not the
+    /// text, so the rows are written straight into `attachment_text` in one transaction (the text and its full-text
+    /// index are not needed, and on a slow CI machine building them for 27 MB took over a minute: #908).
     @Test(.timeLimit(.minutes(1)))
     func theStatisticsOfThousandsOfAttachmentsComeQuickly() async throws {
-        let text = String(repeating: "slovo ", count: 1_500)  // 9 KB, 1 500 words
-        let count = 3_000
+        let count = 5_000
         try await index.write { db in
+            let statement = try db.makeStatement(
+                sql: "INSERT INTO attachment_text(path_key, mtime, size, source, text, words) VALUES (?,?,?,?,?,?)")
             for number in 0..<count {
-                let source = ["ocr", "pdf-text", "pdf-ocr"][number % 3]
-                try IndexWriter.storeAttachmentText(
-                    pathKey: "k\(number)", version: (1, 100), found: ExtractedText(source: source, text: text), db: db)
+                let source = ["ocr", "pdf-text", "pdf-ocr", "error", "none"][number % 5]
+                // Files without text are over the limit of the query (1 MB).
+                let size = source == "none" ? 5_000_000 : 9_000
+                try statement.execute(arguments: ["k\(number)", 1.0, size, source, "", 1_500])
             }
         }
         let started = Date()
         let stats = try await index.attachmentStatistics(maxBytes: 1_000_000)
         let seconds = Date().timeIntervalSince(started)
         #expect(stats.images == 1_000 && stats.pdfsWithText == 1_000 && stats.scannedPDFs == 1_000)
+        #expect(stats.failed == 1_000 && stats.tooLarge == 1_000)
         #expect(stats.words == count * 1_500)
         #expect(seconds < 1)
-        print("attachmentStatistics: \(count) files, \(count * text.utf8.count / 1_000_000) MB of text, \(seconds) s")
     }
 
     @Test func wordsAreCountedByWhiteSpace() {
