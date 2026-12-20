@@ -64,6 +64,19 @@ describe("blocks of the preview get their direction", () => {
     expect(html).not.toMatch(/<pre[^>]* dir=/);
   });
 
+  it("a wikilink counts with the text it shows (its alias, not a hidden target)", () => {
+    expect(dirs("Hello [[שלום עולם]] [[עוד טקסט]]!\n")).toEqual(["p:rtl"]);
+    expect(dirs("[[שלום]]\n")).toEqual(["p:rtl"]);
+    expect(dirs("שלום [[Some English Note Name|כאן]] עולם\n")).toEqual(["p:rtl"]);
+    expect(dirs("Hello [[שלום עולם עוד|world]] again\n")).toEqual([]);
+  });
+
+  it("a footnote says its own direction (its wrappers are drawn without attributes)", () => {
+    const html = render("Reference[^1]\n\n[^1]: שלום עולם!\n");
+    expect(html).toMatch(/<p [^>]*dir="rtl"[^>]*>שלום עולם!/);
+    expect(dirs("Reference[^1]\n\n[^1]: Plain footnote.\n")).toEqual([]);
+  });
+
   it("a paragraph of numbers follows the block around it", () => {
     expect(dirs("- البند الأول هنا\n- 12 345\n")).toEqual(["ul:rtl"]);
   });

@@ -4,15 +4,20 @@
 // did. Code, formulas and diagrams have no words here and the style keeps them left to right (preview.css).
 
 import { addTally, tally, tallyDirection } from "../direction.js";
+import { displayText } from "./wikilinks.js";
 
 // the parts of a table follow the table, only its cells may differ
 const STRUCTURE = new Set(["thead_open", "tbody_open", "tr_open"]);
+// the footnotes are drawn by renderers that write no attributes: their blocks are not around anything, the blocks
+// inside them say their own direction
+const TRANSPARENT = new Set(["footnote_block_open", "footnote_open"]);
 
-/** The text of an inline token as words: the text of its pieces, with no code, formula or markup. */
+/** The text of an inline token as words: the text it shows (a wikilink its alias or target), with no code, formula or markup. */
 function words(inline) {
   let text = "";
   for (const child of inline.children || []) {
     if (child.type === "text") text += child.content;
+    else if (child.type === "note62_wikilink") text += displayText(child.meta);
     else if (child.type === "softbreak" || child.type === "hardbreak" || child.type === "code_inline" || child.type === "math_inline") text += " ";
   }
   return text;
@@ -45,6 +50,10 @@ export default function directionPlugin(md) {
       const token = tokens[i];
       if (token.nesting === 1) {
         const inherited = around[around.length - 1];
+        if (TRANSPARENT.has(token.type)) {
+          around.push(inherited);
+          continue;
+        }
         const own = (!STRUCTURE.has(token.type) && tallyDirection(tallies.get(i) || { rtl: 0, ltr: 0 })) || inherited;
         if (own !== inherited) token.attrSet("dir", own);
         around.push(own);
