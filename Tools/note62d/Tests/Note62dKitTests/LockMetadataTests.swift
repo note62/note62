@@ -89,6 +89,33 @@ struct LockMetadataTests {
         }
     }
 
+    @Test func aCSSSnippetCanBeRenamedAlsoByCaseButNothingElseInTheMetadataFolderMoves() async throws {
+        let env = try await Env()
+        try await env.run { client in
+            try await prepareFolders(client)
+            #expect(try await status(client, mkcol, ".note62/snippets").code < 300)
+            _ = try await put(client, ".note62/snippets/wide.css", "a {}")
+            _ = try await put(client, ".note62/lock-keys/abc.json")
+            func rename(_ from: String, _ to: String) async throws -> HTTPResponse.Status {
+                try await status(client, move, from, extra: [(.destination, "/dav/" + to), (.overwrite, "F")])
+            }
+            #expect(try await rename(".note62/snippets/wide.css", ".note62/snippets/Wide.css").code < 300)
+            #expect(try await status(client, .get, ".note62/snippets/Wide.css") == .ok)
+            #expect(try await rename(".note62/snippets/Wide.css", ".note62/snippets/narrow.css").code < 300)
+            #expect(try await status(client, .get, ".note62/snippets/narrow.css") == .ok)
+            // Out of the folder, into it from outside, to a name that is no snippet, a key file: all refused.
+            for (from, to) in [
+                (".note62/snippets/narrow.css", "x.css"), ("Ostatn%C3%AD.md", ".note62/snippets/x.css"),
+                (".note62/snippets/narrow.css", ".note62/snippets/x.txt"),
+                (".note62/snippets/narrow.css", ".note62/lock-keys/x.json"),
+                (".note62/lock-keys/abc.json", ".note62/snippets/x.css"),
+            ] {
+                let response = try await rename(from, to)
+                #expect(response == .forbidden || response == .notFound, "\(from) -> \(to)")
+            }
+        }
+    }
+
     @Test func listingsShowOnlyTheLockState() async throws {
         let env = try await Env()
         try await env.run { client in

@@ -22,7 +22,9 @@ enum SnippetPaths {
     /// The snippets of the vault at `root`. A link (or a folder above them that is one) is listed with a size over every
     /// limit, so that the engine leaves it alone and reports it as skipped instead of taking it for deleted; a folder
     /// that cannot be listed makes the scan incomplete (`unreadable`), like the journal's.
-    static func scan(in root: URL) -> (files: [LocalFileInfo], unreadable: [String]) {
+    static func scan(
+        in root: URL, ignoring isIgnored: (String) -> Bool = { _ in false }
+    ) -> (files: [LocalFileInfo], unreadable: [String]) {
         let manager = FileManager.default
         var folder = root
         for component in componentNames {
@@ -38,7 +40,7 @@ enum SnippetPaths {
         }
         var files: [LocalFileInfo] = []
         var unreadable: [String] = []
-        for name in names.sorted() where isSnippet(Self.folder + name) {
+        for name in names.sorted() where isSnippet(Self.folder + name) && !isIgnored(Self.folder + name) {
             let file = folder.appendingPathComponent(name)
             let path = Self.folder + name
             guard let attributes = try? manager.attributesOfItem(atPath: file.path) else {

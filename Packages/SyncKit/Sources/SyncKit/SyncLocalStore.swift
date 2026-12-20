@@ -310,7 +310,7 @@ public struct VaultLocalStore: SyncLocalStore {
             LocalFileInfo(path: $0.path, size: $0.size, modified: $0.modified?.timeIntervalSince1970 ?? 0)
         }
         let journal = journalFiles()
-        let snippets = SnippetPaths.scan(in: vault.rootURL)
+        let snippets = SnippetPaths.scan(in: vault.rootURL, ignoring: isIgnoredByRules)
         let complete = try Self.requireComplete(
             files + journal.files + snippets.files,
             unreadable: tree.issues.filter { $0.kind == .unreadable }.map(\.path) + journal.unreadable
@@ -540,8 +540,14 @@ public struct VaultLocalStore: SyncLocalStore {
     public func releaseWriters(_ path: String) async { vault.lockGate.end([path]) }
 
     public func isIgnored(_ path: String) -> Bool {
+        // The metadata files are exempt from the exclusion of `.note62/` itself, not from the rules of the user.
+        if SnippetPaths.isSnippet(path) { return isIgnoredByRules(path) }
         if isMetadata(path) { return false }
         return vault.isExcluded(path, isDirectory: false)
+    }
+
+    private func isIgnoredByRules(_ path: String) -> Bool {
+        vault.ignoreRules.isIgnoredWithAncestors(path, isDirectory: false)
     }
 
     private var erasedFolder: URL { vault.rootURL.appendingPathComponent(ErasedCopyNames.folder, isDirectory: true) }

@@ -33,6 +33,12 @@ enum LockMetadata {
         }
     }
 
+    /// A CSS snippet file: the one kind of file in `.note62/` that may also be moved (renamed, by case too), but only
+    /// to another snippet.
+    static func isSnippetFile(_ parts: [String]) -> Bool {
+        parts.count == 3 && parts[0] == ".note62" && parts[1] == "snippets" && isSnippetName(parts[2])
+    }
+
     static func isAllowed(_ parts: [String]) -> Bool { isFolder(parts) || isFile(parts) }
 
     /// Does the path lie in `.note62/` (in any spelling the file system treats alike)?

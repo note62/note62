@@ -254,6 +254,27 @@ import VaultKit
         #expect(await server.data(".note62/snippets/s0.css") != nil)
     }
 
+    // MARK: Ignore rules
+
+    @Test func aSnippetThatTheIgnoreRulesOfTheVaultExcludeIsNotSynchronized() async throws {
+        let server = InMemoryRemoteServer()
+        let mac = try device("Mac", adapter: InMemorySyncAdapter(server: server))
+        defer { try? FileManager.default.removeItem(at: mac.root) }
+        try mac.write(".note62/settings.json", "{\"ignore\": [\"private.css\"]}")
+        try mac.write(".note62/snippets/private.css", "secret {}\n")
+        try mac.write(".note62/snippets/shared.css", "shared {}\n")
+        // The device syncs with a vault that opens with the rules above: a new one is opened after the settings.
+        let store = VaultLocalStore(vault: try Vault.open(at: mac.root))
+        let engine = SyncEngine(
+            local: store, adapter: InMemorySyncAdapter(server: server), storage: InMemoryStateStorage(),
+            options: SyncOptions(deviceName: "Mac"))
+        let report = try await engine.sync()
+        #expect(report.uploaded == [".note62/snippets/shared.css"])
+        #expect(await server.data(".note62/snippets/private.css") == nil)
+        #expect(store.isIgnored(".note62/snippets/private.css"))
+        #expect(!store.isIgnored(".note62/snippets/shared.css"))
+    }
+
     // MARK: Renames and the first run
 
     @Test func aRenameOfOnlyTheCaseOfASnippetIsApplied() async throws {
