@@ -114,7 +114,7 @@ private struct Sandbox {
         importer.begin(file: try box.package(themeJSON()), appearance: model)
         guard case .confirm(let preview)? = importer.stage else { Issue.record("expected the confirmation"); return }
         #expect(preview.replacesInstalled)
-        importer.confirm(appearance: model)
+        importer.confirm(preview, appearance: model)
         guard case .offerUse? = importer.stage else { Issue.record("expected the offer"); return }
         #expect(model.userThemes.map(\.theme.id) == ["night"])
         #expect(model.problems.isEmpty)
@@ -164,15 +164,32 @@ private struct Sandbox {
         importer.begin(file: try box.package(themeJSON()), appearance: model)
         guard case .confirm(let preview)? = importer.stage else { Issue.record("expected the confirmation"); return }
         #expect(preview.name == "Theme night")
-        importer.confirm(appearance: model)
+        importer.confirm(preview, appearance: model)
         guard case .offerUse(let theme)? = importer.stage else { Issue.record("expected the offer"); return }
         #expect(theme.id == "night")
         #expect(model.settings.darkTheme == "note62")
-        importer.useNow(appearance: model)
+        importer.useNow(theme, appearance: model)
         #expect(importer.stage == nil)
         // A dark-only theme is chosen for the dark appearance only.
         #expect(model.settings.darkTheme == "night")
         #expect(model.settings.lightTheme == "note62")
+    }
+
+    /// The alert closes (and the stage is cleared) before its button action runs; the action gets what was shown.
+    @Test func theButtonsWorkAfterTheAlertHasClosedTheStage() throws {
+        let box = try Sandbox()
+        defer { box.cleanup() }
+        let model = box.model()
+        let importer = ThemeImportModel()
+        importer.begin(file: try box.package(themeJSON()), appearance: model)
+        guard case .confirm(let preview)? = importer.stage else { Issue.record("expected the confirmation"); return }
+        importer.dismiss()
+        importer.confirm(preview, appearance: model)
+        guard case .offerUse(let theme)? = importer.stage else { Issue.record("expected the offer"); return }
+        #expect(model.userThemes.map(\.theme.id) == ["night"])
+        importer.dismiss()
+        importer.useNow(theme, appearance: model)
+        #expect(model.settings.darkTheme == "night")
     }
 
     @Test func cancellingTheConfirmationInstallsNothing() throws {
@@ -195,8 +212,10 @@ private struct Sandbox {
             tokens: "{\"light\": {\"accent\": \"#0044AA\"}, \"dark\": {\"accent\": \"#FF8800\"}}")
         let importer = ThemeImportModel()
         importer.begin(file: try box.package(json, id: "duo"), appearance: model)
-        importer.confirm(appearance: model)
-        importer.useNow(appearance: model)
+        guard case .confirm(let preview)? = importer.stage else { Issue.record("expected the confirmation"); return }
+        importer.confirm(preview, appearance: model)
+        guard case .offerUse(let theme)? = importer.stage else { Issue.record("expected the offer"); return }
+        importer.useNow(theme, appearance: model)
         #expect(model.settings.lightTheme == "duo" && model.settings.darkTheme == "duo")
     }
 

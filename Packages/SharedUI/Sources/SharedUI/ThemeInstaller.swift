@@ -112,9 +112,9 @@ public final class ThemeImportModel {
         }
     }
 
-    /// The user confirmed the installation (it replaces an installed theme with the same id).
-    public func confirm(appearance: AppearanceModel) {
-        guard case .confirm(let preview)? = stage else { return }
+    /// The user confirmed the installation of `preview` (it replaces an installed theme with the same id). The
+    /// preview is passed in: the alert closes and clears the stage before its button action runs.
+    public func confirm(_ preview: ThemeImportPreview, appearance: AppearanceModel) {
         do {
             let loaded = try appearance.installTheme(archive: preview.archive, replacing: preview.replacesInstalled)
             stage = .offerUse(loaded.theme)
@@ -123,9 +123,9 @@ public final class ThemeImportModel {
         }
     }
 
-    /// Chooses the installed theme for every appearance it defines.
-    public func useNow(appearance: AppearanceModel) {
-        if case .offerUse(let theme)? = stage { appearance.selectEverywhere(theme: theme.id) }
+    /// Chooses the installed theme for every appearance it defines (passed in, see ``confirm(_:appearance:)``).
+    public func useNow(_ theme: Theme, appearance: AppearanceModel) {
+        appearance.selectEverywhere(theme: theme.id)
         stage = nil
     }
 

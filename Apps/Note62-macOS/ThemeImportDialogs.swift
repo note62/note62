@@ -35,7 +35,7 @@ private struct ThemeImportDialogs: ViewModifier {
                 presenting: preview
             ) { preview in
                 Button(preview.replacesInstalled ? "Replace" : "Install") {
-                    importer.confirm(appearance: appearance)
+                    importer.confirm(preview, appearance: appearance)
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { preview in
@@ -44,8 +44,8 @@ private struct ThemeImportDialogs: ViewModifier {
             .alert(
                 installed.map { String(localized: "The theme “\($0.name)” is installed.") } ?? "",
                 isPresented: shown { if case .offerUse = $0 { true } else { false } }, presenting: installed
-            ) { _ in
-                Button("Use Now") { importer.useNow(appearance: appearance) }
+            ) { theme in
+                Button("Use Now") { importer.useNow(theme, appearance: appearance) }
                 Button("Not Now", role: .cancel) {}
             } message: { _ in
                 Text("Use the theme now for the appearances it defines?")
