@@ -70,6 +70,26 @@ import AppKit
         for id in ["Normal", "Quote", "Code", "Hyperlink"] { #expect(styles.contains("w:styleId=\"\(id)\"")) }
     }
 
+    @Test func paragraphsRightToLeftAreBidiInTheOrderOfTheSchema() {
+        let xml = body([
+            .heading(level: 1, runs("כותרת"), rightToLeft: true),
+            .paragraph(runs("פסקה"), alignment: .center, rightToLeft: true),
+            .list(
+                ordered: false, start: 1,
+                items: [DocxListItem(blocks: [.paragraph(runs("פריט"), alignment: nil, rightToLeft: true)])]),
+            .paragraph(runs("Odstavec"), alignment: nil),
+            .table(DocxTable(rows: [DocxTableRow(cells: [DocxTableCell(blocks: [.text("א")])])], rightToLeft: true)),
+            .table(DocxTable(rows: [DocxTableRow(cells: [DocxTableCell(blocks: [.text("a")])])])),
+        ])
+        #expect(xml.contains("<w:tblStyle w:val=\"TableGrid\"/><w:bidiVisual/><w:tblW "))
+        #expect(xml.components(separatedBy: "<w:bidiVisual/>").count - 1 == 1)
+        #expect(xml.contains("<w:pPr><w:pStyle w:val=\"Heading1\"/><w:bidi/></w:pPr>"))
+        #expect(xml.contains("<w:bidi/><w:jc w:val=\"center\"/>"))
+        // after the numbering, before the indent
+        #expect(xml.contains("</w:numPr><w:bidi/><w:ind "))
+        #expect(xml.components(separatedBy: "<w:bidi/>").count - 1 == 3, "a paragraph left to right stays as it was")
+    }
+
     @Test func inlineFormattingHyperlinksAndEscaping() {
         let package = package([
             .paragraph(

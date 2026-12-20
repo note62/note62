@@ -28,7 +28,8 @@ describe("tables in the preview", () => {
   it("a header cell is aligned like the cells of its column (start, not the browser default center)", () => {
     // The separator row style is inline and `th.n62-num` is more specific, so both still win over this rule.
     expect(declarations(css, "th")["text-align"]).toBe("start");
-    expect(declarations(css, "th.n62-num, td.n62-num")["text-align"]).toBe("right");
+    // numbers go to the end of the line: the right left to right, the left right to left (docs/04)
+    expect(declarations(css, "th.n62-num, td.n62-num")["text-align"]).toBe("end");
   });
 
   it("a table wider than the column of text scrolls sideways instead of squeezing its columns", () => {

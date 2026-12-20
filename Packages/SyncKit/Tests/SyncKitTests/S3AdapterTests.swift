@@ -92,7 +92,7 @@ import Testing
     @Test func contractWithFullFeatures() async throws {
         let fake = server()
         let adapter = try await makeAdapter(fake)
-        #expect(adapter.capabilities == [.conditionalWrite, .serverSideMove])
+        #expect(adapter.capabilities == [.conditionalWrite, .serverSideMove, .folders])
         try await runAdapterContract(adapter)
         #expect(fake.keys().allSatisfy { $0.hasPrefix("vault/") })
     }
@@ -404,7 +404,7 @@ import Testing
 
         let none = try await S3Endpoint.fake(server(quirks: .init(honorsPutConditions: false))).profile
         #expect(none.usableETags && none.isLimited && none.protection == .no)
-        #expect(none.capabilities == [.serverSideMove])
+        #expect(none.capabilities == [.serverSideMove, .folders])
     }
 
     @Test func probeLeavesNothingBehindAndReportsAccountProblems() async throws {
@@ -461,6 +461,7 @@ import Testing
         #expect(moved.moved == [.init(from: "pic.bin", to: "Files/pic.bin", wasUploaded: true)])
         try await phone.sync()
         #expect(await phone.local.text("Files/pic.bin") == "binary")
-        #expect(fake.keys() == ["vault/Files/pic.bin", "vault/Notes/a.md"])
+        // The folders of the files have their markers (#982).
+        #expect(fake.keys() == ["vault/Files/", "vault/Files/pic.bin", "vault/Notes/", "vault/Notes/a.md"])
     }
 }
