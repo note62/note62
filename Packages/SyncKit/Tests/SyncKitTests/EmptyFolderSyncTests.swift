@@ -156,6 +156,26 @@ import VaultKit
         #expect(try await mac.engine.sync().madeNoChanges)
     }
 
+    /// The same rename made on the server (`old` to `Old`): the folder here follows it and is never taken for
+    /// deleted on either side.
+    @Test func aRenameOnlyInCaseOnTheServerReachesThisDevice() async throws {
+        let server = FakeWebDAVServer()
+        let mac = try await device("Mac", server: server)
+        defer { try? FileManager.default.removeItem(at: mac.root) }
+        try mac.makeFolder("Area/old")
+        try await mac.engine.sync()
+        let other = try await adapter(server)
+        try await other.deleteFolder("Area/old")
+        try await other.createFolder("Area/Old")
+
+        try await mac.engine.sync()
+        try await mac.engine.sync()
+        let names = try FileManager.default.contentsOfDirectory(atPath: mac.root.appendingPathComponent("Area").path)
+        #expect(names == ["Old"])
+        #expect(try await other.list(since: nil).folders == ["Area", "Area/Old"])
+        #expect(try await mac.engine.sync().madeNoChanges)
+    }
+
     /// A collection named in NFD cannot be addressed by its NFC form: it is a listing problem, not a folder.
     @Test func aFolderNamedInNFDIsReportedNotSynchronized() async throws {
         let server = FakeWebDAVServer()
