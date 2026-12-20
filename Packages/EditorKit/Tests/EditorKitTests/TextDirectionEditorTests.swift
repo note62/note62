@@ -60,6 +60,14 @@ import AppKit
         #expect(directions("Hello [שלום](https://example.com \"עוד כותרת ארוכה\") world") == [.leftToRight])
     }
 
+    @Test func referencesCountWithTheTextTheyShow() {
+        // the preview shows a footnote as a number and a reference link as its text, not its label
+        let notes = "שלום [^first] [^second]\n\n[^first]: One.\n[^second]: Two."
+        #expect(directions(notes).first == .rightToLeft)
+        let links = "שלום [עולם][some english label here]\n\n[some english label here]: https://example.com"
+        #expect(directions(links).first == .rightToLeft)
+    }
+
     @Test func aWikilinkCountsWithTheTextItShows() {
         #expect(directions("Hi [[שלום עולם]]") == [.rightToLeft])
         #expect(directions("Hi [[Some English Note Name|שלום]] עולם") == [.rightToLeft])

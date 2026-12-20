@@ -51,7 +51,8 @@ enum LineDirection {
         case .frontmatter, .frontmatterDelimiter, .frontmatterKey, .codeBlock, .codeFence, .codeLanguage,
             .indentedCode, .mathBlock, .comment, .quoteMarker, .calloutMarker, .listMarker, .taskCheckbox,
             .headingMarker, .tableSeparator, .tableDelimiter, .thematicBreak, .toc, .syntaxMarker, .inlineCode, .embed,
-            .image, .imageReference, .linkDefinition, .url, .math, .date, .priority, .badgeAttributes, .blockID:
+            .image, .imageReference, .linkDefinition, .footnoteReference, .url, .math, .date, .priority,
+            .badgeAttributes, .blockID:
             return false
         case .linkTarget:
             // the target of a wikilink is what it shows unless it has a text after `|`; any other target is an address
