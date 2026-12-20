@@ -2,6 +2,8 @@
 import AppKit
 import Testing
 
+@testable import SharedUI
+
 /// The images the Mac app puts into the Dock at run time (`DockIconController`) are the icon of `AppIcon.icon`
 /// rendered with Icon Composer (`ictool`, light and dark rendition), padded to the 824 pt tile of a 1024 pt icon.
 /// The dot has to keep its inset shadow in both of them (a flat blue circle is the old icon, #695).
@@ -40,6 +42,19 @@ import Testing
         let dark = Self.brightness(try Self.bitmap("DockIconDark", "dock-icon-dark.png"), 200, 512)
         #expect(light > 0.9)
         #expect(dark < 0.2)
+    }
+
+    /// Every variant (#927) has the size and the transparent margin of the icon.
+    @Test func everyVariantIsPaddedLikeTheIcon() throws {
+        for name in DockIconStyle.allImageNames {
+            let folder = Self.catalog.appendingPathComponent("\(name).imageset")
+            let file = try #require(
+                try FileManager.default.contentsOfDirectory(atPath: folder.path).first { $0.hasSuffix(".png") })
+            let rep = try Self.bitmap(name, file)
+            #expect(rep.pixelsWide == 1024 && rep.pixelsHigh == 1024, "\(name)")
+            #expect((rep.colorAt(x: 20, y: 20)?.alphaComponent ?? 1) < 0.01, "\(name)")
+            #expect((rep.colorAt(x: 200, y: 512)?.alphaComponent ?? 0) > 0.99, "\(name)")
+        }
     }
 
     @Test func marginAroundTheTileIsTransparent() throws {
