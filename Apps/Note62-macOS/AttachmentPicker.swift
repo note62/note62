@@ -28,8 +28,11 @@ enum AttachmentPicker {
     }
 
     private static func insert(_ urls: [URL], into note: OpenNote, in session: VaultSession) {
-        var mode = AttachmentInsertMode.link
-        if AttachmentInsertMode.isOffered(forFileNames: urls.map(\.lastPathComponent)) {
+        let mode: AttachmentInsertMode
+        switch AttachmentInsertPreference.current().decision(forFileNames: urls.map(\.lastPathComponent)) {
+        case .use(let fixed):
+            mode = fixed
+        case .ask:
             guard let chosen = askMode() else { return }
             mode = chosen
             chosen.remember()
