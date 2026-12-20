@@ -87,13 +87,25 @@ import Testing
         #expect(server.data("vault/Projects/") == Data("content".utf8))
     }
 
-    @Test func anS3MarkerNamedInNFDIsReportedNotSynchronized() async throws {
+    /// A marker named in NFD is a listing problem under its own name (with the slash). The repair of a file name
+    /// refuses it, also when the vault has a file of the name without the slash: it would delete a missing object,
+    /// report success, and the marker would stay.
+    @Test func anS3MarkerNamedInNFDIsReportedNotSynchronizedNorRepairedAsAFile() async throws {
         let server = FakeS3Server(configuration: FakeS3Server.configuration())
-        let adapter = try await S3Endpoint.fake(server).adapter()
-        server.put("vault/Cafe\u{301}/", Data())
+        let endpoint = try await S3Endpoint.fake(server)
+        let adapter = endpoint.adapter()
+        server.put("vault/Cafe\u{301}.md/", Data())
         let listing = try await adapter.list(since: nil)
         #expect(listing.folders.isEmpty)
-        #expect(await adapter.listingProblems() == [ListingIssue(kind: .nameNotNFC, name: "Cafe\u{301}")])
+        let issue = ListingIssue(kind: .nameNotNFC, name: "Cafe\u{301}.md/")
+        #expect(await adapter.listingProblems() == [issue])
+        await #expect(throws: SyncAdapterError.self) { try await adapter.removeUnaddressableName(issue) }
+
+        let mac = s3Device("Mac", endpoint)
+        await mac.edit("Caf\u{E9}.md", "local\n")
+        await #expect(throws: (any Error).self) { try await mac.engine.replaceRemoteName(issue) }
+        #expect(server.data("vault/Cafe\u{301}.md/") == Data())
+        #expect(!server.recordedRequests().contains { $0.method == "DELETE" && $0.url.path.contains("Cafe") })
     }
 
     @Test func emptyFoldersTravelOverS3AndAFolderEmptiedOfItsFilesStays() async throws {

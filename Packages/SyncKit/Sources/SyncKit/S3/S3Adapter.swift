@@ -102,7 +102,8 @@ public actor S3Adapter: SyncAdapter {
         if above.contains(where: { excludedFolderNames.contains(String($0)) }) { return }
         // Compared by scalars: Swift's `==` would call NFC and NFD spellings equal.
         guard path.unicodeScalars.elementsEqual(path.precomposedStringWithCanonicalMapping.unicodeScalars) else {
-            let issue = ListingIssue(kind: .nameNotNFC, name: path)
+            // A marker keeps its slash: it is the name of that object, and no file repair takes it for a file.
+            let issue = ListingIssue(kind: .nameNotNFC, name: isMarker ? path + "/" : path)
             if !issues.contains(issue) { issues.append(issue) }
             return
         }
@@ -232,6 +233,8 @@ public actor S3Adapter: SyncAdapter {
 
     public func removeUnaddressableName(_ issue: ListingIssue) async throws {
         guard issue.kind == .nameNotNFC else { throw SyncAdapterError.rejected("not a name in another Unicode form") }
+        // Only a file is replaced: a folder marker is refused (as a WebDAV collection is), nothing is deleted.
+        guard !issue.name.hasSuffix("/") else { throw SyncAdapterError.rejected("a folder marker: \(issue.name)") }
         let response = try await session.send("DELETE", key: session.rawKey(issue.name), normalizingKey: false)
         switch response.status {
         case 200, 202, 204, 404: return
