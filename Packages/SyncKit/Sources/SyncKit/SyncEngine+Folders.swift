@@ -7,6 +7,20 @@ import VaultKit
 /// is empty: content always wins, and a folder that is not empty is made again where it was deleted.
 extension SyncEngine {
     /// Both sides know folders: the local store lists them and the adapter has ``SyncCapabilities/folders``.
+    /// The folders of a listing, in NFC; none from an adapter without folders.
+    func takeRemoteFolders(of listing: RemoteListing, into view: inout RemoteView) {
+        guard adapter.capabilities.contains(.folders) else { return }
+        view.folders = Set(listing.folders.map { VaultPath.normalized($0) })
+        view.completeFolders = listing.completeFolders.map { VaultPath.normalized($0) }
+    }
+
+    /// Whether the server has a folder that the vault ignores. It is left out like an ignored file: the change cursor
+    /// must not pass it by, or the folder would stay unknown after the rule is removed.
+    func ignoresRemoteFolders() -> Bool {
+        syncsFolders
+            && remoteView.folders.contains { options.filter.isSyncableFolder($0) && local.isIgnoredFolder($0) }
+    }
+
     var syncsFolders: Bool { localFolders != nil && adapter.capabilities.contains(.folders) }
 
     /// What this run synchronizes of folders: not `.note62/`, not what the filter or the vault ignores.

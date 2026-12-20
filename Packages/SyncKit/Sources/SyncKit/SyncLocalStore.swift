@@ -311,9 +311,17 @@ public struct VaultLocalStore: SyncLocalStore {
         return result
     }
 
+    /// Spelled exactly so: on a case-insensitive volume, `old` after a rename of `Old` is not `Old` any more.
     public func folderExists(_ path: String) async throws -> Bool {
-        guard let url = try? vault.url(for: path) else { return false }
-        return Self.type(of: url) == .typeDirectory
+        guard let url = try? vault.url(for: path), Self.type(of: url) == .typeDirectory else { return false }
+        var parent = vault.rootURL
+        for name in VaultPath.components(path) {
+            // `String ==` compares canonically (NFC and NFD alike) but with case.
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: parent.path), names.contains(name)
+            else { return false }
+            parent.appendPathComponent(name)
+        }
+        return true
     }
 
     public func createFolder(_ path: String) async throws { try vault.createDirectory(at: path) }

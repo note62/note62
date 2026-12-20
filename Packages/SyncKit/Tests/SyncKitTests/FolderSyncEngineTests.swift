@@ -215,4 +215,25 @@ import Testing
         #expect(await mac.local.folders == ["Empty"])
         #expect(try #require(await mac.storage.loadState()).folders == nil)
     }
+
+    /// A folder the vault ignores is left out like an ignored file: the change cursor does not pass it by, so it
+    /// arrives once the rule is gone.
+    @Test func anIgnoredFolderArrivesAfterTheRuleIsRemoved() async throws {
+        let capabilities = SyncCapabilities.full.union([.folders, .changeToken])
+        let storage = InMemoryStateStorage()
+        func engine(_ local: InMemoryLocalStore) -> SyncEngine {
+            SyncEngine(
+                local: local, adapter: InMemorySyncAdapter(server: server, capabilities: capabilities),
+                storage: storage, options: SyncOptions(deviceName: "Mac"), clock: { [clock] in clock.now })
+        }
+        await server.makeFolder("build")
+        let ignoring = InMemoryLocalStore(clock: clock, ignoring: ["build"])
+        try await engine(ignoring).sync()
+        #expect(await ignoring.folders.isEmpty)
+
+        let plain = InMemoryLocalStore(clock: clock)
+        let report = try await engine(plain).sync()
+        #expect(report.foldersCreatedLocal == ["build"])
+        #expect(await plain.folders == ["build"])
+    }
 }

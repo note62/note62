@@ -150,7 +150,13 @@ public actor WebDAVAdapter: SyncAdapter {
                     guard !excludedFolderNames.contains(name), !name.hasPrefix(WebDAVAdapter.probeFolderPrefix)
                     else { continue }
                     if let etag = resource.etag { result.folderETags[path] = etag }
-                    result.folders.insert(path)
+                    // A collection named in another normalization (NFD) cannot be addressed by its NFC form either:
+                    // not reported as a folder, so it is neither created here nor taken for one that can be deleted.
+                    if names.raw.unicodeScalars.elementsEqual(path.unicodeScalars) {
+                        result.folders.insert(path)
+                    } else {
+                        issues.append(ListingIssue(kind: .nameNotNFC, name: names.raw))
+                    }
                     if skipUnchanged, let etag = resource.etag, let snapshot = reusableSnapshot(of: path, etag: etag) {
                         for file in snapshot.files where result.seen.insert(file.path).inserted {
                             result.files.append(file)

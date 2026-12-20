@@ -288,10 +288,7 @@ public actor SyncEngine {
             if narrowsScope(normalized) { remoteScopeNarrowed = true }
             view.deleted.insert(normalized)
         }
-        if adapter.capabilities.contains(.folders) {
-            view.folders = Set(listing.folders.map { VaultPath.normalized($0) })
-            view.completeFolders = listing.completeFolders.map { VaultPath.normalized($0) }
-        }
+        takeRemoteFolders(of: listing, into: &view)
         if !listing.isComplete { expandDeletions(in: &view, completeFolders: listing.completeFolders) }
         remoteView = view
         return listing
@@ -359,6 +356,7 @@ public actor SyncEngine {
             if remoteView.entries[path] != nil { remoteScopeNarrowed = true }
         }
         for path in remoteView.deleted where local.isIgnored(path) { remoteScopeNarrowed = true }
+        if ignoresRemoteFolders() { remoteScopeNarrowed = true }
     }
 
     /// A local scan that lacks most of the known files is more likely an unmounted or emptied folder than a user

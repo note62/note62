@@ -133,4 +133,47 @@ import VaultKit
         #expect(try await store.folderExists("Nested/Child"))
         #expect(try await store.scanWithFolders().folders?.sorted() == ["File", "Nested", "Nested/Child"])
     }
+
+    /// Renaming a folder only in case (`Old` to `old`) on a case-insensitive volume: the old spelling is gone here,
+    /// so it goes from the server, and the server keeps one folder.
+    @Test func aRenameOnlyInCaseLeavesOneFolderOnTheServer() async throws {
+        let server = FakeWebDAVServer()
+        let mac = try await device("Mac", server: server)
+        defer { try? FileManager.default.removeItem(at: mac.root) }
+        try mac.makeFolder("Area/Old")
+        try await mac.engine.sync()
+        let old = mac.root.appendingPathComponent("Area/Old").path
+        let new = mac.root.appendingPathComponent("Area/old").path
+        #expect(rename(old, new) == 0)
+        let names = try FileManager.default.contentsOfDirectory(atPath: mac.root.appendingPathComponent("Area").path)
+        try #require(names == ["old"])
+
+        let report = try await mac.engine.sync()
+        #expect(report.foldersDeletedRemote == ["Area/Old"])
+        #expect(report.foldersCreatedRemote == ["Area/old"])
+        let listing = try await adapter(server).list(since: nil)
+        #expect(listing.folders == ["Area", "Area/old"])
+        #expect(try await mac.engine.sync().madeNoChanges)
+    }
+
+    /// A collection named in NFD cannot be addressed by its NFC form: it is a listing problem, not a folder.
+    @Test func aFolderNamedInNFDIsReportedNotSynchronized() async throws {
+        let server = FakeWebDAVServer()
+        let adapter = try await adapter(server)
+        _ = try await server.send(
+            WebDAVRequest(method: "MKCOL", url: URL(string: "http://fake.test/dav/vault/Cafe%CC%81")!, body: nil))
+        try await adapter.createFolder("Fine")
+        let listing = try await adapter.list(since: nil)
+        #expect(listing.folders == ["Fine"])
+        #expect(await adapter.listingProblems() == [ListingIssue(kind: .nameNotNFC, name: "Cafe\u{301}")])
+    }
+
+    private func adapter(_ server: FakeWebDAVServer) async throws -> WebDAVAdapter {
+        let credentials = StaticCredentialProvider(nil)
+        let noSleep: @Sendable (TimeInterval) async -> Void = { _ in }
+        let profile = try await WebDAVAdapter.probe(
+            baseURL: Self.baseURL, credentials: credentials, transport: server, sleep: noSleep)
+        return WebDAVAdapter(
+            baseURL: Self.baseURL, credentials: credentials, profile: profile, transport: server, sleep: noSleep)
+    }
 }
