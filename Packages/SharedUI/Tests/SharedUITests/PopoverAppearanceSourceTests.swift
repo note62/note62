@@ -49,9 +49,13 @@ import ThemeKit
         let popover = try appSource("DuePopover.swift")
         #expect(popover.contains(".environment(\\.colorScheme, chrome.colorScheme)"))
         #expect(popover.contains(".preferredColorScheme(pinsScheme ? chrome.colorScheme : nil)"))
-        // The sheet of a root window already has the scheme of the mode; its palette is read below it.
+        // The sheet of a root window already has the scheme of the mode; its palette is read below it and given to
+        // `solidPopover` from outside, so the scheme `solidPopover` sets is the one of that palette, not of the
+        // palette the sheet inherits from the root of the window.
         let sheet = try appSource("ThemedSheet.swift")
-        #expect(sheet.contains(".solidPopover(pinsScheme: false)"))
+        let solid = try #require(sheet.range(of: ".solidPopover(pinsScheme: false)"))
+        let palette = try #require(sheet.range(of: ".environment(\\.chrome, ChromePalette(active))"))
+        #expect(solid.lowerBound < palette.lowerBound)
     }
 
     /// The list of versions draws on the background of the popover, and the texts of a selected row are the ones made
