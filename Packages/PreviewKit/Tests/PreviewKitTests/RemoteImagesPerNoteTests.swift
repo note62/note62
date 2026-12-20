@@ -37,4 +37,14 @@ import WebKit
         #expect(headings == 1)
         #expect((await harness.js(policy) as? String)?.contains("https:") == false)
     }
+
+    @Test func anotherResourceRootBlocksThemAgainEvenForTheSamePath() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        try await harness.render("# A\n", note: "A.md")
+        await harness.afterReload { harness.controller.allowsRemoteImages = true }
+        // an external file with the same bare name from another folder
+        await harness.afterReload { harness.controller.vaultRoot = FileManager.default.temporaryDirectory }
+        #expect(!harness.controller.allowsRemoteImages)
+    }
 }

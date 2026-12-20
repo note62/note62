@@ -172,6 +172,8 @@ extension VaultSession {
         _ url: URL, forNote note: String, using transport: any RemoteImageTransport, maxSize: Int
     ) async -> String? {
         guard let response = try? await transport.fetch(url), response.data.count <= maxSize,
+            // The note may have been protected, moved or removed while the image was on its way: nothing is stored then.
+            currentText(ofNote: note) != nil, !isHeldByMove(note), !isLockedPath(note),
             let fileExtension = RemoteImageFormat.fileExtension(for: response.data, mimeType: response.mimeType)
         else { return nil }
         let source = AttachmentSource.named(
@@ -184,7 +186,7 @@ extension VaultSession {
         let key = VaultPath.normalized(path)
         let editors = ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
             .filter { VaultPath.normalized($0.path) == key }
-        if let open = editors.first { return open.editor.applyTextChange(to: text) }
+        if let open = editors.first { return open.editor.applyAppTextChange(to: text) }
         return (try? vault.writeNote(text, to: path)) != nil
     }
 }

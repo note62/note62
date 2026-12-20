@@ -29,11 +29,14 @@ private final class FakeTransport: RemoteImageTransport, @unchecked Sendable {
     private let replies: [String: Reply]
     private let lock = NSLock()
     private var requested: [String] = []
+    /// Called when a request arrives: what happens to the vault while the image is on its way.
+    var onFetch: (@Sendable () -> Void)?
     init(_ replies: [String: Reply]) { self.replies = replies }
     var requests: [String] { lock.withLock { requested } }
 
     func fetch(_ url: URL) async throws -> RemoteImageResponse {
         lock.withLock { requested.append(url.absoluteString) }
+        onFetch?()
         switch replies[url.absoluteString] {
         case .response(let data, let mimeType): return RemoteImageResponse(data: data, mimeType: mimeType)
         case .failure, nil: throw URLError(.cannotConnectToHost)
@@ -155,6 +158,24 @@ private final class FakeTransport: RemoteImageTransport, @unchecked Sendable {
         let files = try FileManager.default.contentsOfDirectory(
             atPath: folder.url.appendingPathComponent("Projects/attachments").path)
         #expect(files.count == 1)
+    }
+
+    @Test func nothingIsStoredWhenTheNoteIsGoneWhenTheImageArrives() async throws {
+        let folder = try TempFolder()
+        try folder.write(note, "![](https://e.com/a.png)\n")
+        let session = try await makeSession(folder)
+        session.now = { moment }
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        let transport = FakeTransport(["https://e.com/a.png": .response(png, mimeType: "image/png")])
+        let file = folder.url.appendingPathComponent(note)
+        // the note is protected (the plain file is replaced) or removed while the image is on its way
+        transport.onFetch = { try? FileManager.default.removeItem(at: file) }
+        let result = await session.downloadRemoteImages(inNote: note, transport: transport)
+        #expect(result == RemoteImageDownloadResult(total: 1, downloaded: 0))
+        #expect(!FileManager.default.fileExists(atPath: folder.url.appendingPathComponent("Projects/attachments").path))
     }
 
     @Test func aNoteWithoutRemoteImagesFetchesNothing() async throws {

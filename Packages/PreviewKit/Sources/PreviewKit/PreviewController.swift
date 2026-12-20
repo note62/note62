@@ -58,7 +58,11 @@ public final class PreviewController {
     /// Root folder of the vault whose attachments `note62://vault/…` serves.
     public var vaultRoot: URL? {
         get { schemeHandler.vaultRoot }
-        set { schemeHandler.vaultRoot = newValue }
+        set {
+            // Another resource root is another document context: "Show" does not carry over (#967).
+            if newValue != schemeHandler.vaultRoot { _ = blockRemoteImagesAgain() }
+            schemeHandler.vaultRoot = newValue
+        }
     }
 
     /// Source of today's date for overdue marks (`yyyy-MM-dd`, local calendar). Replaceable for tests.
