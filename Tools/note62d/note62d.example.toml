@@ -33,6 +33,7 @@ exclude = ["Private"]         # NOTE62D_EXCLUDE; folders hidden from agents, Web
 #   [[vaults]]
 #   name = "sandbox"
 #   path = "/data/sandbox"
+#   allow_init = true          # this folder only: set it up as a new vault when it is not one yet
 #   (in [[tokens]]: vaults = ["main"]; in [[ical.feeds]]: vault = "main")
 
 [server]

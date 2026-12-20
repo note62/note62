@@ -433,4 +433,54 @@ struct MultiVaultConfigurationTests {
         #expect(message(vault + "scopes = []")?.contains("empty") == true)
         #expect(message(vault + "scopes = \"dav\"") != nil)
     }
+
+    @Test func allowInitIsPerVaultInTheList() throws {
+        let configuration = try parse(
+            "[[vaults]]\nname = \"a\"\npath = \"/data/a\"\nallow_init = true\n"
+                + "[[vaults]]\nname = \"b\"\npath = \"/data/b\"\n")
+        #expect(configuration.vaults.map(\.allowInit) == [true, false])
+        #expect(!configuration.allowInit)
+        #expect(message("[[vaults]]\nname = \"a\"\npath = \"/data/a\"\nallow_init = \"yes\"\n") != nil)
+    }
+}
+
+/// `allow_init` of one `[[vaults]]` entry sets up that folder only; another folder that is not a vault still stops
+/// the start.
+struct MultiVaultInitTests {
+    private func configuration(base: URL, allowA: Bool, allowB: Bool) -> ServerConfiguration {
+        var a = VaultConfiguration(
+            name: "a", path: base.appendingPathComponent("a").path,
+            indexDirectory: base.appendingPathComponent("ia").path)
+        a.allowInit = allowA
+        var b = VaultConfiguration(
+            name: "b", path: base.appendingPathComponent("b").path,
+            indexDirectory: base.appendingPathComponent("ib").path)
+        b.allowInit = allowB
+        return ServerConfiguration(vaults: [a, b], defaultVault: nil)
+    }
+
+    private func manifest(_ base: URL, _ name: String) -> Bool {
+        FileManager.default.fileExists(atPath: base.appendingPathComponent("\(name)/.note62/vault.json").path)
+    }
+
+    @Test func onlyTheVaultThatAllowsItIsSetUp() throws {
+        let base = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
+            .appendingPathComponent("note62d-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        for name in ["a", "b"] {
+            try FileManager.default.createDirectory(
+                at: base.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+
+        do {
+            _ = try NoteServer(configuration: configuration(base: base, allowA: true, allowB: false), log: { _ in })
+            Issue.record("A folder that is not a vault and does not allow init must stop the start.")
+        } catch let error as ConfigurationError {
+            #expect(error.message.contains("[[vaults]] entry"))
+        }
+        #expect(!manifest(base, "a") && !manifest(base, "b"))
+
+        _ = try NoteServer(configuration: configuration(base: base, allowA: true, allowB: true), log: { _ in })
+        #expect(manifest(base, "a") && manifest(base, "b"))
+    }
 }
