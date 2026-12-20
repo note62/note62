@@ -1,16 +1,25 @@
 import ThemeKit
 
 extension DockIconStyle {
-    /// The cards of the Dock icon on the Appearance page (#928), in the order of the grid: by color (the icon of the
-    /// app first), each color with its motifs. The default style is the first card.
+    /// The cards of the Dock icon on the Appearance page (#928), in the order of the grid, by shape (#950): all
+    /// circles, then all hearts, then all 62 numbers. Within a shape the colors keep their order (the icon of the app
+    /// first), so the default style is the first card.
     public static var gridOrder: [DockIconStyle] {
-        DockIconColor.allCases.flatMap { color in IconMotif.allCases.map { DockIconStyle(color: color, motif: $0) } }
+        IconMotif.allCases.flatMap { motif in DockIconColor.allCases.map { DockIconStyle(color: $0, motif: motif) } }
     }
 
     /// The image of the card: the one the Dock would show now, so the color that follows the mode shows the light
     /// or the dark icon as the app looks (a forced mode wins over the system).
     public func previewImageName(mode: AppearanceMode, system: Appearance) -> String {
         imageName(for: DockIconVariant.variant(mode: mode, system: system))
+    }
+}
+
+extension MenuBarIconStyle {
+    /// The cards of the menu bar icon on the Appearance page (#950), grouped by shape like the Dock icons: the circle
+    /// (in the square, then alone), the heart, the 62.
+    public static var gridOrder: [MenuBarIconStyle] {
+        [.squareCircle, .circle, .squareHeart, .heart, .squareDigits, .digits]
     }
 }
 

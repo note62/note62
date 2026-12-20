@@ -68,6 +68,8 @@
 			<string>Note62 theme</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
+			<key>CFBundleTypeIconFile</key>
+			<string>ThemeDocument</string>
 			<key>LSHandlerRank</key>
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
@@ -93,6 +95,8 @@
 			<string>com.note62.theme-package</string>
 			<key>UTTypeDescription</key>
 			<string>Note62 theme</string>
+			<key>UTTypeIconFile</key>
+			<string>ThemeDocument</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.zip-archive</string>

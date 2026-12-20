@@ -62,9 +62,15 @@ struct AppearanceSettingsView: View {
 
     private var modeSection: some View {
         SettingsBox("Mode") {
-            HStack(alignment: .top, spacing: 14) {
+            LazyVGrid(
+                columns: SelectionCardGrid.columns(SelectionCardGrid.theme, spacing: 14), alignment: .leading,
+                spacing: 14
+            ) {
                 ForEach(AppearanceMode.allCases) { mode in
-                    SelectionCard(title: Text(mode.title), isSelected: appearance.settings.mode == mode) {
+                    SelectionCard(
+                        title: Text(mode.title), isSelected: appearance.settings.mode == mode,
+                        previewHeight: SelectionCardGrid.theme.previewHeight, width: SelectionCardGrid.theme.width
+                    ) {
                         appearance.setMode(mode)
                     } preview: {
                         modePreview(mode)
@@ -102,11 +108,17 @@ struct AppearanceSettingsView: View {
     private var themeSection: some View {
         SettingsBox("Theme") {
             VStack(alignment: .leading, spacing: 12) {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 4), spacing: 14) {
+                LazyVGrid(
+                    columns: SelectionCardGrid.columns(SelectionCardGrid.theme, spacing: 14), alignment: .leading,
+                    spacing: 14
+                ) {
                     ForEach(appearance.themes, id: \.id) { theme in
                         themeCard(theme)
                     }
-                    SelectionCard(title: Text("Import Theme…"), isSelected: false, dashed: true) {
+                    SelectionCard(
+                        title: Text("Import Theme…"), isSelected: false, dashed: true,
+                        previewHeight: SelectionCardGrid.theme.previewHeight, width: SelectionCardGrid.theme.width
+                    ) {
                         isImporting = true
                     } preview: {
                         AppIconView(.add, size: 18)
@@ -171,7 +183,8 @@ struct AppearanceSettingsView: View {
     private func themeCard(_ theme: Theme) -> some View {
         SelectionCard(
             title: Text(verbatim: theme.localizedName()),
-            isSelected: !(separateThemes ?? false) && appearance.sharedThemeID == theme.id
+            isSelected: !(separateThemes ?? false) && appearance.sharedThemeID == theme.id,
+            previewHeight: SelectionCardGrid.theme.previewHeight, width: SelectionCardGrid.theme.width
         ) {
             appearance.selectForBothModes(theme: theme.id)
             separateThemes = false
@@ -281,11 +294,16 @@ extension AppearanceSettingsView {
     var dockIconSection: some View {
         SettingsBox("Dock Icon") {
             VStack(alignment: .leading, spacing: 12) {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 5), spacing: 12) {
+                LazyVGrid(
+                    columns: SelectionCardGrid.columns(SelectionCardGrid.dockIcon, spacing: 12), alignment: .leading,
+                    spacing: 12
+                ) {
                     ForEach(DockIconStyle.gridOrder, id: \.self) { style in
                         let name = Text(style.color.title) + Text(verbatim: ", ") + Text(style.motif.title)
                         SelectionCard(
-                            title: nil, isSelected: appearance.isSelected(dockIcon: style), previewHeight: 72
+                            title: nil, isSelected: appearance.isSelected(dockIcon: style),
+                            previewHeight: SelectionCardGrid.dockIcon.previewHeight,
+                            width: SelectionCardGrid.dockIcon.width
                         ) {
                             appearance.setDockIcon(style)
                         } preview: {
@@ -324,12 +342,16 @@ extension AppearanceSettingsView {
                 Toggle("Show Icon in the Menu Bar", isOn: $menuBarIconEnabled).labelsHidden()
             }
             SettingsBoxDivider()
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 6), spacing: 12) {
-                ForEach(MenuBarIconStyle.allCases) { style in
+            LazyVGrid(
+                columns: SelectionCardGrid.columns(SelectionCardGrid.menuBarIcon, spacing: 12), alignment: .leading,
+                spacing: 12
+            ) {
+                ForEach(MenuBarIconStyle.gridOrder) { style in
                     SelectionCard(
                         title: nil,
                         isSelected: menuBarIconEnabled && appearance.isSelected(menuBarIcon: style),
-                        previewHeight: 44
+                        previewHeight: SelectionCardGrid.menuBarIcon.previewHeight,
+                        width: SelectionCardGrid.menuBarIcon.width
                     ) {
                         appearance.setMenuBarIcon(style)
                     } preview: {
