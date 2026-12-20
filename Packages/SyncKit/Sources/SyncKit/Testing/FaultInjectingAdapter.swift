@@ -54,4 +54,12 @@ public struct FaultInjectingAdapter: SyncAdapter {
     public func delete(_ path: String, ifVersion version: String?) async throws {
         try await run("delete", path) { try await base.delete(path, ifVersion: version) }
     }
+
+    public func createFolder(_ path: String) async throws {
+        try await run("createFolder", path) { try await base.createFolder(path) }
+    }
+
+    public func deleteFolder(_ path: String) async throws {
+        try await run("deleteFolder", path) { try await base.deleteFolder(path) }
+    }
 }

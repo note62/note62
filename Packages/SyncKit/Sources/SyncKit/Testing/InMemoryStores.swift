@@ -93,6 +93,8 @@ public actor InMemoryLocalStore: SyncLocalStore {
     }
 
     public private(set) var files: [String: Item] = [:]
+    /// Folders, as on a disk: a file makes the missing ones and they stay when their last file goes (#982).
+    public private(set) var folders: Set<String> = []
     /// Everything the engine moved to the trash, in order.
     public private(set) var trashed: [(path: String, data: Data)] = []
     private var forgetFails = false
@@ -121,7 +123,59 @@ public actor InMemoryLocalStore: SyncLocalStore {
 
     /// User action: create or replace a file.
     public func put(_ path: String, _ data: Data) {
+        makeParents(of: path)
         files[path] = Item(data: data, modified: clock.now)
+    }
+
+    /// User action: make a folder (and the ones above it).
+    public func makeFolder(_ path: String) {
+        var folder = path
+        while !folder.isEmpty {
+            folders.insert(folder)
+            folder = folder.lastIndex(of: "/").map { String(folder[..<$0]) } ?? ""
+        }
+    }
+
+    /// User action: delete a folder with everything in it.
+    public func removeFolder(_ path: String) {
+        files = files.filter { !$0.key.hasPrefix(path + "/") }
+        folders = folders.filter { $0 != path && !$0.hasPrefix(path + "/") }
+    }
+
+    private func makeParents(of path: String) {
+        // An empty folder in the way is replaced, as `VaultLocalStore.write` does it.
+        folders = folders.filter { $0 != path && !$0.hasPrefix(path + "/") }
+        makeFolder(path.lastIndex(of: "/").map { String(path[..<$0]) } ?? "")
+    }
+
+    public func scanWithFolders() async throws -> (files: [LocalFileInfo], folders: [String]?) {
+        (try await scan(), folders.sorted())
+    }
+
+    public func folderExists(_ path: String) async throws -> Bool { folders.contains(path) }
+
+    public func createFolder(_ path: String) async throws {
+        await beforeOperation?(self, "createFolder")
+        var folder = path
+        while !folder.isEmpty {
+            if files[folder] != nil { throw InMemoryStoreError.alreadyExists(folder) }
+            folder = folder.lastIndex(of: "/").map { String(folder[..<$0]) } ?? ""
+        }
+        makeFolder(path)
+    }
+
+    public func removeEmptyFolder(_ path: String) async throws -> Bool {
+        await beforeOperation?(self, "removeEmptyFolder")
+        let prefix = path + "/"
+        if files.keys.contains(where: { $0.hasPrefix(prefix) }) || folders.contains(where: { $0.hasPrefix(prefix) }) {
+            return false
+        }
+        folders.remove(path)
+        return true
+    }
+
+    public nonisolated func isIgnoredFolder(_ path: String) -> Bool {
+        ignoredFolders.contains { path == $0 || path.hasPrefix($0 + "/") }
     }
 
     public func put(_ path: String, _ text: String) { put(path, Data(text.utf8)) }
@@ -159,6 +213,8 @@ public actor InMemoryLocalStore: SyncLocalStore {
         case (let expected?, let item?) where ContentHash.sha256Hex(item.data) == expected: break
         default: return false
         }
+        if expectedHash == nil, files.keys.contains(where: { $0.hasPrefix(path + "/") }) { return false }
+        makeParents(of: path)
         files[path] = Item(data: data, modified: clock.now)
         return true
     }
@@ -211,6 +267,7 @@ public actor InMemoryLocalStore: SyncLocalStore {
         await beforeOperation?(self, "move")
         guard let item = files[source] else { throw InMemoryStoreError.notFound(source) }
         guard files[destination] == nil else { throw InMemoryStoreError.alreadyExists(destination) }
+        makeParents(of: destination)
         files[source] = nil
         files[destination] = item
     }

@@ -38,7 +38,8 @@ public struct EncryptedSyncAdapter: SyncAdapter {
     static let identifierMarker = "#n62enc:"
 
     public var capabilities: SyncCapabilities {
-        inner.capabilities.subtracting([.contentHash, .serverSideMove])
+        // Folders need encrypted names of their own (#982, the second part); until then they are not synchronized.
+        inner.capabilities.subtracting([.contentHash, .serverSideMove, .folders])
     }
 
     /// Names on the server that the latest listing left out: not an encrypted name of
@@ -330,4 +331,7 @@ public struct PlaintextGuardAdapter: SyncAdapter {
     public func delete(_ path: String, ifVersion version: String?) async throws {
         try await inner.delete(path, ifVersion: version)
     }
+
+    public func createFolder(_ path: String) async throws { try await inner.createFolder(path) }
+    public func deleteFolder(_ path: String) async throws { try await inner.deleteFolder(path) }
 }

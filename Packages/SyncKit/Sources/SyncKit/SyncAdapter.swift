@@ -18,6 +18,9 @@ public struct SyncCapabilities: OptionSet, Sendable, Hashable {
     public static let serverSideMove = SyncCapabilities(rawValue: 1 << 3)
     /// ``RemoteFileInfo/contentHash`` is filled in listings, so the engine can compare content without downloading.
     public static let contentHash = SyncCapabilities(rawValue: 1 << 4)
+    /// Folders are synchronized too, so that an empty one reaches the other devices (#982): listings name them in
+    /// ``RemoteListing/folders``, and ``SyncAdapter/createFolder(_:)`` and ``SyncAdapter/deleteFolder(_:)`` work.
+    public static let folders = SyncCapabilities(rawValue: 1 << 5)
 
     /// Everything a good server offers.
     public static let full: SyncCapabilities = [.conditionalWrite, .serverSideMove]
@@ -60,16 +63,20 @@ public struct RemoteListing: Sendable, Equatable {
     /// Folders of an incremental listing whose files are all in `entries`: a file known below such a folder that is
     /// not in `entries` is gone.
     public var completeFolders: [String]
+    /// Folders that exist (a complete listing), or that were created since the token or lie in one of
+    /// ``completeFolders`` (an incremental one). Filled only by an adapter with ``SyncCapabilities/folders``.
+    public var folders: [String]
 
     public init(
         entries: [RemoteFileInfo], deleted: [String] = [], token: String? = nil, isComplete: Bool = true,
-        completeFolders: [String] = []
+        completeFolders: [String] = [], folders: [String] = []
     ) {
         self.entries = entries
         self.deleted = deleted
         self.token = token
         self.isComplete = isComplete
         self.completeFolders = completeFolders
+        self.folders = folders
     }
 }
 
@@ -119,8 +126,8 @@ public enum SyncAdapterError: Error, Equatable, Sendable {
 }
 
 /// A remote store of vault files: WebDAV, S3, CloudKit or the in-memory test double. Files are addressed by
-/// vault-relative paths in NFC (`/`-separated); folders are an implementation detail of the adapter (created
-/// implicitly by `write` and `move`, never listed). Implementations are responsible for NFC normalization of names
+/// vault-relative paths in NFC (`/`-separated). `write` and `move` create missing folders; only an adapter with
+/// ``SyncCapabilities/folders`` lists folders and creates or deletes them on their own. Implementations are responsible for NFC normalization of names
 /// and for hiding folders, quota and protocol details from the engine.
 public protocol SyncAdapter: Sendable {
     /// Identifies the remote store (URL and root folder); a change of it resets the sync state.
@@ -145,6 +152,19 @@ public protocol SyncAdapter: Sendable {
     /// normalized), so that the local file of the same name in NFC can take its place on the next run. Only the user
     /// asks for it, and only for a file that exists locally. A missing object is not an error. The default refuses.
     func removeUnaddressableName(_ issue: ListingIssue) async throws
+    /// Creates the folder and the missing folders above it; one that exists is not an error. Throws
+    /// ``SyncAdapterError/preconditionFailed(_:)`` when the server has the folder only in another spelling (a server
+    /// that folds case). Only with ``SyncCapabilities/folders``, the default refuses.
+    func createFolder(_ path: String) async throws
+    /// Deletes the folder only when nothing is in it: a folder with a file or a folder in it stays and the call
+    /// throws ``SyncAdapterError/preconditionFailed(_:)``. A missing folder is not an error. Only with
+    /// ``SyncCapabilities/folders``, the default refuses.
+    func deleteFolder(_ path: String) async throws
+}
+
+extension SyncAdapter {
+    public func createFolder(_ path: String) async throws { throw SyncAdapterError.rejected("no folders: \(path)") }
+    public func deleteFolder(_ path: String) async throws { throw SyncAdapterError.rejected("no folders: \(path)") }
 }
 
 enum RemoteVersion {

@@ -33,6 +33,11 @@ public struct SyncReport: Sendable, Equatable {
     /// (``FirstSyncMode/useServer``).
     public var trashedForServer: [String] = []
     public var moved: [Move] = []
+    /// Folders made on the server or here, and folders deleted there or here, because the other side did so (#982).
+    public var foldersCreatedRemote: [String] = []
+    public var foldersCreatedLocal: [String] = []
+    public var foldersDeletedRemote: [String] = []
+    public var foldersDeletedLocal: [String] = []
     /// Text files whose concurrent changes were merged automatically (diff3).
     public var merged: [String] = []
     public var conflicts: [Conflict] = []
@@ -43,7 +48,8 @@ public struct SyncReport: Sendable, Equatable {
     public var collisions: [[String]] = []
     /// Paths that failed for a reason that concerns only them; the rest of the run went on.
     public var failed: [Failure] = []
-    /// Paths still changing on the remote side while the run tried to write them; the next run decides again.
+    /// Paths still changing on the remote side while the run tried to write them, and folders whose new spelling
+    /// waits for the old one to go (a rename only in case); the next run decides again.
     public var deferred: [String] = []
     /// Readable files whose encrypted twin arrived (a note or attachment locked on another device), erased without
     /// the trash and the history.
@@ -67,6 +73,8 @@ public struct SyncReport: Sendable, Equatable {
     public var madeNoChanges: Bool {
         uploaded.isEmpty && downloaded.isEmpty && deletedRemote.isEmpty && deletedLocal.isEmpty && moved.isEmpty
             && merged.isEmpty && conflicts.isEmpty && lockErased.isEmpty
-            && removedStarterFiles.isEmpty && trashedForServer.isEmpty
+            && removedStarterFiles.isEmpty && foldersCreatedRemote.isEmpty && foldersCreatedLocal.isEmpty
+            && foldersDeletedRemote.isEmpty && foldersDeletedLocal.isEmpty
+            && trashedForServer.isEmpty
     }
 }

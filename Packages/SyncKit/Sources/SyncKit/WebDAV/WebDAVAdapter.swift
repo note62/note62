@@ -17,13 +17,16 @@ public actor WebDAVAdapter: SyncAdapter {
     public nonisolated let capabilities: SyncCapabilities
     public nonisolated let profile: WebDAVServerProfile
 
-    private let session: WebDAVSession
+    /// Internal for the extension in `WebDAVAdapter+Folders.swift`.
+    let session: WebDAVSession
     private let sleep: @Sendable (TimeInterval) async -> Void
     private let excludedFolderNames: Set<String>
     private var issues: [ListingIssue] = []
     private struct FolderSnapshot {
         var etag: String
         var files: [RemoteFileInfo]
+        /// Every folder below it.
+        var folders: [String] = []
     }
     /// What the last listing found in every folder, by the folder's ETag (``reusableSnapshot(of:etag:)``).
     private var folderSnapshots: [String: FolderSnapshot] = [:]
@@ -64,9 +67,9 @@ public actor WebDAVAdapter: SyncAdapter {
     public func list(since token: String?) async throws -> RemoteListing {
         issues = []
         guard capabilities.contains(.changeToken) else {
-            let files = try await fullListing().files
-            markCollisions(among: files)
-            return RemoteListing(entries: files, isComplete: true)
+            let listing = try await fullListing()
+            markCollisions(among: listing.files)
+            return RemoteListing(entries: listing.files, isComplete: true, folders: listing.walk.folders.sorted())
         }
         if let token, let incremental = try await listChanges(since: token) { return incremental }
         // No cursor, one the server refuses (another run of the server, a log that was cut) or changes the server
@@ -75,7 +78,8 @@ public actor WebDAVAdapter: SyncAdapter {
         let cursor = try await fetchChanges(since: nil)?.cursor
         let listing = try await fullListing()
         markCollisions(among: listing.files)
-        return RemoteListing(entries: listing.files, token: cursor, isComplete: true)
+        return RemoteListing(
+            entries: listing.files, token: cursor, isComplete: true, folders: listing.walk.folders.sorted())
     }
 
     /// Says for every name that is not in NFC which listed file it collides with (see ``ListingIssue/collidesWith``).
@@ -115,6 +119,8 @@ public actor WebDAVAdapter: SyncAdapter {
         var folderETags: [String: String] = [:]
         /// Folders whose files were taken from the earlier listing.
         var reused: [String] = []
+        /// Every folder below the start, the skipped ones and those inside them too.
+        var folders: Set<String> = []
     }
 
     /// The files of a folder and all below it, folder by folder (`start` is "" for the whole vault). `nil` when
@@ -145,8 +151,18 @@ public actor WebDAVAdapter: SyncAdapter {
                     guard !excludedFolderNames.contains(name), !name.hasPrefix(WebDAVAdapter.probeFolderPrefix)
                     else { continue }
                     if let etag = resource.etag { result.folderETags[path] = etag }
+                    // A collection named in another normalization (NFD) cannot be addressed by its NFC form either:
+                    // not reported as a folder, so it is neither created here nor taken for one that can be deleted.
+                    if names.raw.unicodeScalars.elementsEqual(path.unicodeScalars) {
+                        result.folders.insert(path)
+                    } else {
+                        issues.append(ListingIssue(kind: .nameNotNFC, name: names.raw))
+                    }
                     if skipUnchanged, let etag = resource.etag, let snapshot = reusableSnapshot(of: path, etag: etag) {
-                        for file in snapshot where result.seen.insert(file.path).inserted { result.files.append(file) }
+                        for file in snapshot.files where result.seen.insert(file.path).inserted {
+                            result.files.append(file)
+                        }
+                        result.folders.formUnion(snapshot.folders)
                         result.reused.append(path)
                     } else {
                         queue.append(path)
@@ -186,10 +202,10 @@ public actor WebDAVAdapter: SyncAdapter {
     /// Files of the folder as of the earlier listing, when its ETag is still the same. Not when any of them was
     /// written so recently that its own version could not be trusted yet (``RemoteFileInfo/isRacy``): a server
     /// with ETags made of coarse time may give the folder the same ETag for a second change.
-    private func reusableSnapshot(of path: String, etag: String) -> [RemoteFileInfo]? {
+    private func reusableSnapshot(of path: String, etag: String) -> FolderSnapshot? {
         guard let snapshot = folderSnapshots[path], snapshot.etag == etag, !snapshot.files.contains(where: \.isRacy)
         else { return nil }
-        return snapshot.files
+        return snapshot
     }
 
     private func rememberFolders(of walk: Walk) {
@@ -211,8 +227,18 @@ public actor WebDAVAdapter: SyncAdapter {
                 folder = VaultPathHelper.parent(of: folder)
             }
         }
+        var folders: [String: [String]] = [:]
+        for path in walk.folders {
+            var folder = VaultPathHelper.parent(of: path)
+            while !folder.isEmpty {
+                folders[folder, default: []].append(path)
+                folder = VaultPathHelper.parent(of: folder)
+            }
+        }
         var snapshots: [String: FolderSnapshot] = [:]
-        for (path, etag) in etags { snapshots[path] = FolderSnapshot(etag: etag, files: files[path] ?? []) }
+        for (path, etag) in etags {
+            snapshots[path] = FolderSnapshot(etag: etag, files: files[path] ?? [], folders: folders[path] ?? [])
+        }
         folderSnapshots = snapshots
     }
 
@@ -256,6 +282,7 @@ public actor WebDAVAdapter: SyncAdapter {
         var entries: [String: RemoteFileInfo] = [:]
         var deleted: [String] = []
         var folders: [String] = []
+        var existingFolders: Set<String> = []
         var seenPaths: Set<String> = []
         for raw in answer.paths {
             // A path that is not a plain relative path says the answer is not what we expect.
@@ -286,11 +313,13 @@ public actor WebDAVAdapter: SyncAdapter {
                 continue
             }
             for file in walk.files { entries[file.path] = file }
+            existingFolders.insert(folder)
+            existingFolders.formUnion(walk.folders)
             complete.append(folder)
         }
         return RemoteListing(
             entries: entries.values.sorted { $0.path < $1.path }, deleted: deleted, token: answer.cursor,
-            isComplete: false, completeFolders: complete)
+            isComplete: false, completeFolders: complete, folders: existingFolders.sorted())
     }
 
     private enum PathState {
@@ -456,15 +485,6 @@ public actor WebDAVAdapter: SyncAdapter {
         switch response.status {
         case 200, 202, 204, 404: return
         default: throw WebDAVSession.failure(response, "DELETE", path: path)
-        }
-    }
-
-    public func removeUnaddressableName(_ issue: ListingIssue) async throws {
-        guard issue.kind == .nameNotNFC else { throw SyncAdapterError.rejected("not a name in another Unicode form") }
-        let response = try await session.send("DELETE", issue.name, normalizing: false)
-        switch response.status {
-        case 200, 202, 204, 404: return
-        default: throw WebDAVSession.failure(response, "DELETE", path: issue.name)
         }
     }
 

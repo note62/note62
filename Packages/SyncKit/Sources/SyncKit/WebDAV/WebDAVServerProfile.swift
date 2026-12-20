@@ -88,7 +88,7 @@ public struct WebDAVServerProfile: Codable, Sendable, Equatable {
     }
 
     var capabilities: SyncCapabilities {
-        var result: SyncCapabilities = [.serverSideMove]
+        var result: SyncCapabilities = [.serverSideMove, .folders]
         if conditionalMatch && conditionalCreate && usableETags { result.insert(.conditionalWrite) }
         if folderETagsDeep { result.insert(.folderVersions) }
         if note62d?.supports("changes") == true { result.insert(.changeToken) }

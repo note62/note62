@@ -59,6 +59,10 @@ public actor SyncEngine {
     /// The state of this run was recorded for the same store before it was wrapped in the encryption layer (see
     /// ``carriesOver(from:to:)``) and has not been checked against the remote listing yet.
     var stateCarriedOver = false
+    /// The synchronized folders of the local scan (#982); `nil` when the store does not list folders.
+    var localFolders: Set<String>?
+    /// The spelling of a local folder as the scan reported it, where it differs from the NFC path (see localNames).
+    var localFolderNames: [String: String] = [:]
     /// This run dropped a carried-over state (discardCarriedStateUnlessRemoteMatches(_:)): the device synchronized
     /// this vault before, so its first run against the encrypted store is no join and asks nothing.
     var carriedStateDiscarded = false
@@ -70,6 +74,9 @@ public actor SyncEngine {
         var entries: [String: RemoteFileInfo] = [:]
         var deleted: Set<String> = []
         var isComplete = true
+        /// The folders the listing names (RemoteListing/folders) and the folders it listed in full.
+        var folders: Set<String> = []
+        var completeFolders: [String] = []
     }
 
     public init(
@@ -149,6 +156,8 @@ public actor SyncEngine {
     private func run() async throws {
         localInfos = [:]
         localNames = [:]
+        localFolders = nil
+        localFolderNames = [:]
         carriedStateDiscarded = false
         skippedPaths = []
         remoteScopeNarrowed = false
@@ -158,6 +167,9 @@ public actor SyncEngine {
         remoteRacy = [:]
         operationsSinceSave = 0
         try await scanLocal()
+        // A state from before folders were synchronized knows none of them: an incremental listing would not show the
+        // folders that are on the server already, so everything is listed once.
+        if syncsFolders && state.folders == nil { state.remoteToken = nil }
         let listing = try await listRemote()
         discardCarriedStateUnlessRemoteMatches(listing)
         excludeIgnoredPaths()
@@ -166,6 +178,7 @@ public actor SyncEngine {
         try await resolveCaseGroups()
         try guardAgainstBrokenListing()
         try guardAgainstEmptyLocalScan()
+        try guardAgainstMassFolderDeletion()
         try await addQueuedLockFiles()
         order = collectPaths()
         try await processLockJournal()
@@ -182,6 +195,7 @@ public actor SyncEngine {
             try await processGuarded(path)
             progress?(index, order.count)
         }
+        try await processFolders()
 
         // A completed remote lock that is deferred (no key yet, no encrypted backup) keeps the token: an incremental
         // listing would not name the removed readable file again, and the transition would never finish. A lock
@@ -204,7 +218,9 @@ public actor SyncEngine {
     // MARK: Observation
 
     private func scanLocal() async throws {
-        for info in try await local.scan() {
+        let scan = try await local.scanWithFolders()
+        takeLocalFolders(scan.folders)
+        for info in scan.files {
             let path = VaultPath.normalized(info.path)
             guard inScope(path) else { continue }
             if info.size > options.maximumFileSize {
@@ -281,6 +297,7 @@ public actor SyncEngine {
             if narrowsScope(normalized) { remoteScopeNarrowed = true }
             view.deleted.insert(normalized)
         }
+        takeRemoteFolders(of: listing, into: &view)
         if !listing.isComplete { expandDeletions(in: &view, completeFolders: listing.completeFolders) }
         remoteView = view
         return listing
@@ -328,17 +345,6 @@ public actor SyncEngine {
         }
     }
 
-    /// A path the other device locked or unlocked: `X` whose twin `X.n62lock` is on the server, or `X.n62lock` whose
-    /// readable `X` is. The lock journal checks that before anything is erased here; it is not a deletion. An
-    /// incremental listing names only what changed: a twin that is known from the base and was not deleted since is
-    /// still on the server (a transition can arrive over two listings).
-    func isReplacedByLockTransition(_ path: String) -> Bool {
-        let suffix = "." + LockedFile.pathExtension
-        let twin = path.hasSuffix(suffix) ? String(path.dropLast(suffix.count)) : path + suffix
-        if remoteView.entries[twin] != nil { return true }
-        return !remoteView.isComplete && state.entries[twin] != nil && !remoteView.deleted.contains(twin)
-    }
-
     /// Paths the local store ignores on purpose are not decided about, whatever the base and the server say.
     private func excludeIgnoredPaths() {
         var known = Set(state.entries.keys)
@@ -348,6 +354,7 @@ public actor SyncEngine {
             if remoteView.entries[path] != nil { remoteScopeNarrowed = true }
         }
         for path in remoteView.deleted where local.isIgnored(path) { remoteScopeNarrowed = true }
+        if ignoresRemoteFolders() { remoteScopeNarrowed = true }
     }
 
     /// A local scan that lacks most of the known files is more likely an unmounted or emptied folder than a user
@@ -531,5 +538,18 @@ public actor SyncEngine {
 
     static func isMergeable(_ path: String) -> Bool {
         path.lowercased().hasSuffix(".md")
+    }
+}
+
+extension SyncEngine {
+    /// A path the other device locked or unlocked: `X` whose twin `X.n62lock` is on the server, or `X.n62lock` whose
+    /// readable `X` is. The lock journal checks that before anything is erased here; it is not a deletion. An
+    /// incremental listing names only what changed: a twin that is known from the base and was not deleted since is
+    /// still on the server (a transition can arrive over two listings).
+    func isReplacedByLockTransition(_ path: String) -> Bool {
+        let suffix = "." + LockedFile.pathExtension
+        let twin = path.hasSuffix(suffix) ? String(path.dropLast(suffix.count)) : path + suffix
+        if remoteView.entries[twin] != nil { return true }
+        return !remoteView.isComplete && state.entries[twin] != nil && !remoteView.deleted.contains(twin)
     }
 }

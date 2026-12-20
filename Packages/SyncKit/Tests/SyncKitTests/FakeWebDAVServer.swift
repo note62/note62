@@ -223,6 +223,10 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
             return WebDAVResponse(status: 204)
         }
         if folders.contains(key), !key.isEmpty {
+            let current = "\"dir-\(folderToken(key))\""
+            if quirks.honorsConditions, quirks.folderETags, let match = request.headers["If-Match"], match != current {
+                return WebDAVResponse(status: 412)
+            }
             record(key)
             files = files.filter { !$0.key.hasPrefix(key + "/") }
             folders = folders.filter { $0 != key && !$0.hasPrefix(key + "/") }
