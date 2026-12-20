@@ -142,7 +142,7 @@ public final class VaultSearchModel {
             }
             let embedder = self.session.embedder
             // Switched off, the text of attachments is not used even before it is removed.
-            let attachments = self.session.enrichment == .system
+            let attachments = self.session.readsAttachments
             let outcome = await Task.detached(priority: .userInitiated) { () -> Result<[SearchResult], SearchFailure> in
                 do {
                     return .success(

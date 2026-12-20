@@ -95,6 +95,9 @@ public actor IndexEnricher {
         /// The priority of the threads that read attachments (and of their watchdogs). `utility` gets almost no
         /// processor on a busy machine: the first image then waited minutes for the model of Vision (#892).
         public var attachmentQoS: DispatchQoS.QoSClass = .userInitiated
+        /// Prepares the models of the extractor once (the app shares it with the preparation it starts when a vault
+        /// opens, #907).
+        public var modelWarmup = AttachmentModelWarmup.shared
 
         public init() {}
     }
@@ -106,8 +109,6 @@ public actor IndexEnricher {
     private let configuration: Configuration
     private var running = false
     private var rerun = false
-    /// Whether the extractor was asked to load its models (once for the life of the enricher).
-    private var prepared = false
 
     /// A nil `embedder` or `extractor` switches that part off.
     public init(
@@ -306,14 +307,12 @@ public actor IndexEnricher {
 
     /// Starts loading the models of the extractor on a thread of its own when there are files to read, so that it
     /// runs while the notes are embedded and the first file does not wait for it (on a busy machine the first
-    /// recognition took minutes, #892).
+    /// recognition took minutes, #892). Once per ``Configuration/modelWarmup``; the app has usually started it when
+    /// the vault opened.
     private func prepareIfNeeded(_ extractor: any AttachmentTextExtractor) async throws {
-        guard !prepared, try await index.enrichmentBacklog(chunks: false).attachments > 0 else { return }
-        prepared = true
-        let thread = Thread { extractor.prepare() }
-        thread.name = "note62.index.extraction.prepare"
-        thread.qualityOfService = QualityOfService(configuration.attachmentQoS)
-        thread.start()
+        let warmup = configuration.modelWarmup
+        guard warmup.current == .idle, try await index.enrichmentBacklog(chunks: false).attachments > 0 else { return }
+        warmup.start(extractor, qos: QualityOfService(configuration.attachmentQoS))
     }
 
     /// Whether chunks wait for a vector (a note changed while attachments are read).
