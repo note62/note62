@@ -1,15 +1,12 @@
 import Foundation
 import VaultKit
 
-/// The default `AGENTS.md` of a vault and `CLAUDE.md` that includes it (docs/08, "Pravidla vaultu pro agenty").
+/// The default `AGENTS.md` of a vault (docs/08, "Pravidla vaultu pro agenty").
 /// The text tells an agent how Note62 writes tasks, callouts, links, tags and frontmatter, which folders the vault
 /// uses (from its settings) and that locked notes are not to be touched. It is plain English Markdown, because it is
 /// a file of the vault that the owner edits afterwards and agents read.
 public enum AgentInstructionsFile {
     public static let agentsName = AgentInstructionChain.fileName
-    public static let claudeName = "CLAUDE.md"
-    /// What `CLAUDE.md` holds: Claude Code reads the line as an include of `AGENTS.md`.
-    public static let claudeText = "@AGENTS.md\n"
 
     /// The folders of the vault the text names. A role the vault does not use is `nil`.
     public struct Folders: Sendable, Equatable {
@@ -151,27 +148,6 @@ public enum AgentInstructionsFile {
             try vault.writeNote(joined, to: agentsName, ifUnchangedFrom: existing)
             return .created
         } catch VaultError.conflict {
-            return .alreadyExists
-        }
-    }
-
-    /// True when `CLAUDE.md` is missing in the root of the vault (also not locked).
-    public static func claudeFileIsMissing(in vault: Vault) -> Bool {
-        for name in [claudeName, claudeName + ".n62lock"] {
-            guard let url = try? vault.url(for: name) else { return false }
-            if (try? FileManager.default.attributesOfItem(atPath: url.path)) != nil { return false }
-        }
-        return true
-    }
-
-    /// Creates `CLAUDE.md` with the one line `@AGENTS.md`, only when there is none.
-    @discardableResult
-    public static func createClaudeFile(in vault: Vault) throws -> Outcome {
-        guard claudeFileIsMissing(in: vault) else { return .alreadyExists }
-        do {
-            try vault.createFile(Data(claudeText.utf8), at: claudeName)
-            return .created
-        } catch VaultError.alreadyExists {
             return .alreadyExists
         }
     }
