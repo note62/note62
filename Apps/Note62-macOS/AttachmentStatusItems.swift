@@ -21,6 +21,7 @@ struct AttachmentStatusItems: View {
         let path: String
         let generation: Int
         let saved: String
+        let index: Int
     }
 
     private struct UsersKey: Hashable {
@@ -30,7 +31,9 @@ struct AttachmentStatusItems: View {
     }
 
     private var factsKey: FactsKey {
-        FactsKey(path: path, generation: session.attachmentGeneration, saved: String(describing: saveStatus))
+        FactsKey(
+            path: path, generation: session.attachmentGeneration, saved: String(describing: saveStatus),
+            index: fileOnly ? session.indexRevision : 0)
     }
 
     var body: some View {
