@@ -3,8 +3,12 @@ import Foundation
 /// ``SyncAdapter`` for S3 and S3 compatible services (`docs/06-sync.md`, ADR 0006).
 ///
 /// - Requests: S3 REST over HTTP, signed with AWS Signature V4 (``SigV4``); no AWS SDK.
-/// - Listing: `ListObjectsV2` with the vault prefix, page by page. S3 is flat, so there are no folders to create
-///   or to skip; objects whose key ends with `/` (folder markers of consoles) are not listed.
+/// - Listing: `ListObjectsV2` with the vault prefix, page by page.
+/// - Folders (#982): S3 is flat, so a folder is the usual zero-byte marker object `folder/`, as consoles make it.
+///   Only the markers are folders of a listing (``RemoteListing/folders``), not the folders a key merely passes
+///   through: such a folder would vanish with its last file, and the engine would take that for a deletion of the
+///   folder. The engine makes a marker for every folder it synchronizes. A key ending with `/` that is not empty
+///   is neither a file nor a folder and is left alone.
 /// - Versions: the ETag (an MD5 of the content, another form for multipart uploads; compared as an opaque string).
 ///   It follows the content, so a version is never "racy". The SHA-256 of the content is written as the metadata
 ///   `x-amz-meta-sha256` and returned by `stat`, `read` and `write`; a listing does not carry metadata, so the
@@ -20,7 +24,7 @@ public actor S3Adapter: SyncAdapter {
     public nonisolated let capabilities: SyncCapabilities
     public nonisolated let profile: S3ServerProfile
 
-    private let session: S3Session
+    let session: S3Session
     private let excludedFolderNames: Set<String>
     private let pageSize: Int?
     private var issues: [ListingIssue] = []
@@ -56,6 +60,7 @@ public actor S3Adapter: SyncAdapter {
         issues = []
         let prefix = session.configuration.prefix.isEmpty ? "" : session.configuration.prefix + "/"
         var files: [RemoteFileInfo] = []
+        var folders: [String] = []
         var continuation: String?
         repeat {
             var query = [(name: "list-type", value: "2"), (name: "encoding-type", value: "url")]
@@ -65,7 +70,7 @@ public actor S3Adapter: SyncAdapter {
             let response = try await session.send("GET", query: query)
             guard response.status == 200 else { throw S3Session.failure(response, "ListObjectsV2", path: "") }
             let page = try S3ListPage.parse(response.body)
-            for object in page.objects { addEntry(object, prefix: prefix, to: &files) }
+            for object in page.objects { addEntry(object, prefix: prefix, to: &files, folders: &folders) }
             if page.isTruncated {
                 guard let next = page.nextToken, !next.isEmpty, next != continuation else {
                     throw SyncAdapterError.server("ListObjectsV2: the listing does not continue")
@@ -76,21 +81,36 @@ public actor S3Adapter: SyncAdapter {
             }
         } while continuation != nil
         issues = ListingIssue.markingCollisions(issues, keptPaths: Set(files.map(\.path)))
-        return RemoteListing(entries: files.sorted { $0.path < $1.path }, isComplete: true)
+        return RemoteListing(entries: files.sorted { $0.path < $1.path }, isComplete: true, folders: folders.sorted())
     }
 
-    private func addEntry(_ object: S3ListPage.Object, prefix: String, to files: inout [RemoteFileInfo]) {
+    private func addEntry(
+        _ object: S3ListPage.Object, prefix: String, to files: inout [RemoteFileInfo], folders: inout [String]
+    ) {
         guard object.key.hasPrefix(prefix) else { return }
-        let path = String(object.key.dropFirst(prefix.count))
-        if path.isEmpty || path.hasSuffix("/") || path.hasPrefix(".note62-probe-") { return }
-        let folders = path.split(separator: "/").dropLast()
-        if folders.contains(where: { excludedFolderNames.contains(String($0)) }) { return }
+        var path = String(object.key.dropFirst(prefix.count))
+        // A marker of a folder (`folder/`); one with content is no marker and is not touched.
+        let isMarker = path.hasSuffix("/")
+        if isMarker {
+            guard object.size == 0 else { return }
+            path.removeLast()
+        }
+        if path.isEmpty || path.hasPrefix(".note62-probe-") { return }
+        let components = path.split(separator: "/", omittingEmptySubsequences: false)
+        if isMarker && components.contains(where: \.isEmpty) { return }
+        let above = isMarker ? components[...] : components.dropLast()
+        if above.contains(where: { excludedFolderNames.contains(String($0)) }) { return }
         // Compared by scalars: Swift's `==` would call NFC and NFD spellings equal.
         guard path.unicodeScalars.elementsEqual(path.precomposedStringWithCanonicalMapping.unicodeScalars) else {
-            issues.append(ListingIssue(kind: .nameNotNFC, name: path))
+            let issue = ListingIssue(kind: .nameNotNFC, name: path)
+            if !issues.contains(issue) { issues.append(issue) }
             return
         }
-        files.append(RemoteFileInfo(path: path, version: S3Session.quoted(object.etag), size: object.size))
+        if isMarker {
+            folders.append(path)
+        } else {
+            files.append(RemoteFileInfo(path: path, version: S3Session.quoted(object.etag), size: object.size))
+        }
     }
 
     public func stat(_ path: String) async throws -> RemoteFileInfo? {

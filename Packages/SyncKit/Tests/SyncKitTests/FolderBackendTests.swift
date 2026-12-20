@@ -1,0 +1,190 @@
+import Foundation
+import Testing
+
+@testable import SyncKit
+
+/// Empty folders over S3 (zero-byte `folder/` markers) and in an encrypted vault (encrypted names), #982 part 2.
+@Suite struct FolderBackendTests {
+    let clock = TestClock()
+
+    private func s3Device(_ name: String, _ endpoint: S3Endpoint) -> TestDevice {
+        TestDevice(name, clock: clock, adapter: endpoint.adapter(), hooks: AdapterHooks())
+    }
+
+    // MARK: S3
+
+    @Test func onlyEmptyMarkersAreFoldersOfAnS3Listing() async throws {
+        let server = FakeS3Server(configuration: FakeS3Server.configuration())
+        let adapter = try await S3Endpoint.fake(server).adapter()
+        #expect(adapter.capabilities.contains(.folders))
+        server.put("vault/Notes/a.md", Data("a".utf8))
+        try await adapter.createFolder("Projects/Empty")
+        server.put("vault/.git/", Data())
+        server.put("vault/.trash/Old/", Data())
+        server.put("vault/Odd/", Data("not a marker".utf8))
+        server.put("vault/Bad//", Data())
+
+        #expect(server.data("vault/Projects/") == Data())
+        #expect(server.data("vault/Projects/Empty/") == Data())
+        let listing = try await adapter.list(since: nil)
+        #expect(listing.entries.map(\.path) == ["Notes/a.md"])
+        // `Notes` holds a file but has no marker: it is no folder of the listing (the engine makes its marker).
+        #expect(listing.folders == ["Projects", "Projects/Empty"])
+        #expect(await adapter.listingProblems().isEmpty)
+    }
+
+    @Test func anS3MarkerIsDeletedOnlyWhenNothingIsBelowIt() async throws {
+        let server = FakeS3Server(configuration: FakeS3Server.configuration())
+        let adapter = try await S3Endpoint.fake(server).adapter()
+        try await adapter.createFolder("Projects/Empty")
+        _ = try await adapter.write("Projects/Notes/n.md", data: Data("n".utf8), condition: .createOnly)
+
+        await #expect(throws: SyncAdapterError.preconditionFailed("Projects")) {
+            try await adapter.deleteFolder("Projects")
+        }
+        try await adapter.deleteFolder("Projects/Empty")
+        await #expect(throws: SyncAdapterError.preconditionFailed("Projects")) {
+            try await adapter.deleteFolder("Projects")
+        }
+        try await adapter.delete("Projects/Notes/n.md", ifVersion: nil)
+        try await adapter.deleteFolder("Projects")
+        try await adapter.deleteFolder("Missing")
+        #expect(server.keys().filter { !$0.hasPrefix("vault/.note62-probe") }.isEmpty)
+    }
+
+    @Test func anS3MarkerNamedInNFDIsReportedNotSynchronized() async throws {
+        let server = FakeS3Server(configuration: FakeS3Server.configuration())
+        let adapter = try await S3Endpoint.fake(server).adapter()
+        server.put("vault/Cafe\u{301}/", Data())
+        let listing = try await adapter.list(since: nil)
+        #expect(listing.folders.isEmpty)
+        #expect(await adapter.listingProblems() == [ListingIssue(kind: .nameNotNFC, name: "Cafe\u{301}")])
+    }
+
+    @Test func emptyFoldersTravelOverS3AndAFolderEmptiedOfItsFilesStays() async throws {
+        let server = FakeS3Server(configuration: FakeS3Server.configuration())
+        let endpoint = try await S3Endpoint.fake(server)
+        let mac = s3Device("Mac", endpoint)
+        let phone = s3Device("Phone", endpoint)
+        await mac.local.makeFolder("Projects/Empty")
+        await mac.edit("Inbox/a.md", "a\n")
+        try await mac.sync()
+        try await phone.sync()
+        #expect(await phone.local.folders == ["Inbox", "Projects", "Projects/Empty"])
+        #expect(server.data("vault/Inbox/") == Data())
+
+        // The last file of a folder goes: the folder stays on both devices, as it does on a disk.
+        await phone.local.remove("Inbox/a.md")
+        try await phone.sync()
+        try await mac.sync()
+        #expect(await mac.local.folders == ["Inbox", "Projects", "Projects/Empty"])
+        #expect(await mac.local.files.isEmpty)
+
+        // The folders themselves go.
+        await phone.local.removeFolder("Projects")
+        try await phone.sync()
+        try await mac.sync()
+        #expect(await mac.local.folders == ["Inbox"])
+        #expect(server.keys().filter { $0.hasSuffix("/") } == ["vault/Inbox/"])
+        #expect(try await mac.sync().madeNoChanges)
+    }
+
+    @Test func aFileAddedOverS3KeepsTheFolderAnotherDeviceDeleted() async throws {
+        let server = FakeS3Server(configuration: FakeS3Server.configuration())
+        let endpoint = try await S3Endpoint.fake(server)
+        let mac = s3Device("Mac", endpoint)
+        let phone = s3Device("Phone", endpoint)
+        await mac.local.makeFolder("Inbox")
+        try await mac.sync()
+        try await phone.sync()
+
+        await mac.local.removeFolder("Inbox")
+        await phone.edit("Inbox/new.md", "typed on the phone\n")
+        try await mac.sync()
+        try await phone.sync()
+        try await mac.sync()
+
+        #expect(await mac.local.data("Inbox/new.md") == Data("typed on the phone\n".utf8))
+        #expect(server.data("vault/Inbox/") == Data())
+    }
+
+    // MARK: Encryption
+
+    /// An encrypted name: Base64URL of at least the shortest token.
+    private static func isToken(_ name: Substring) -> Bool {
+        name.count >= 23 && name.utf8.allSatisfy(Base64URL.isAlphabet)
+    }
+
+    private func encryptedDevices(
+        _ adapter: any SyncAdapter, reopen second: any SyncAdapter
+    ) async throws -> (TestDevice, TestDevice) {
+        let created = try await VaultEncryption.create(
+            on: adapter, password: testPassword, configuration: fastEncryption)
+        let opened = try await VaultEncryption.unlock(second, password: testPassword, configuration: fastEncryption)
+        #expect(created.adapter.capabilities.contains(.folders))
+        return (
+            TestDevice("Mac", clock: clock, encrypted: created.adapter),
+            TestDevice("Phone", clock: clock, encrypted: opened.adapter)
+        )
+    }
+
+    @Test func encryptedFolderNamesNeverReachTheServerInPlainText() async throws {
+        let server = InMemoryRemoteServer()
+        let capabilities = SyncCapabilities.full.union(.folders)
+        let (mac, phone) = try await encryptedDevices(
+            InMemorySyncAdapter(server: server, capabilities: capabilities),
+            reopen: InMemorySyncAdapter(server: server, capabilities: capabilities))
+        await mac.local.makeFolder("Tajné/Prázdná složka")
+
+        try await mac.sync()
+        try await phone.sync()
+        #expect(await phone.local.folders == ["Tajné", "Tajné/Prázdná složka"])
+        let stored = await server.folderPaths()
+        #expect(stored.count == 2)
+        for path in stored {
+            #expect(path.split(separator: "/").allSatisfy(Self.isToken))
+        }
+
+        await phone.local.removeFolder("Tajné")
+        try await phone.sync()
+        try await mac.sync()
+        #expect(await mac.local.folders.isEmpty)
+        #expect(await server.folderPaths().isEmpty)
+    }
+
+    @Test func encryptedFolderNamesOverS3AreTokens() async throws {
+        let server = FakeS3Server(configuration: FakeS3Server.configuration())
+        let endpoint = try await S3Endpoint.fake(server)
+        let (mac, phone) = try await encryptedDevices(endpoint.adapter(), reopen: endpoint.adapter())
+        await mac.local.makeFolder("Plán/Rok 2027")
+
+        try await mac.sync()
+        try await phone.sync()
+        #expect(await phone.local.folders == ["Plán", "Plán/Rok 2027"])
+        let markers = server.keys().filter { $0.hasSuffix("/") }
+        #expect(markers.count == 2)
+        for marker in markers {
+            let components = marker.dropFirst("vault/".count).dropLast().split(separator: "/")
+            #expect(components.allSatisfy(Self.isToken))
+        }
+    }
+
+    /// A folder of the store that is not one of this vault is reported and left out; one that has the shape of an
+    /// encrypted name and does not open makes the listing say nothing about deletions.
+    @Test func foreignAndUnopenableFolderNamesAreReported() async throws {
+        let server = InMemoryRemoteServer()
+        let created = try await VaultEncryption.create(
+            on: InMemorySyncAdapter(server: server, capabilities: SyncCapabilities.full.union(.folders)),
+            password: testPassword, configuration: fastEncryption)
+        await server.makeFolder("Foreign")
+        var listing = try await created.adapter.list(since: nil)
+        #expect(listing.folders.isEmpty && listing.isComplete)
+        #expect(await created.adapter.listingProblems() == [ListingIssue(kind: .foreignName, name: "Foreign")])
+
+        let lost = String(repeating: "A", count: 30)
+        await server.makeFolder(lost)
+        listing = try await created.adapter.list(since: nil)
+        #expect(listing.folders.isEmpty && !listing.isComplete && listing.token == nil)
+        #expect(await created.adapter.listingProblems().contains(ListingIssue(kind: .unopenableName, name: lost)))
+    }
+}

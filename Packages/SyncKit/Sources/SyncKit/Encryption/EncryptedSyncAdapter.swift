@@ -38,8 +38,8 @@ public struct EncryptedSyncAdapter: SyncAdapter {
     static let identifierMarker = "#n62enc:"
 
     public var capabilities: SyncCapabilities {
-        // Folders need encrypted names of their own (#982, the second part); until then they are not synchronized.
-        inner.capabilities.subtracting([.contentHash, .serverSideMove, .folders])
+        // Folders (#982) keep the capability: their names are encrypted like the folders in the path of a file.
+        inner.capabilities.subtracting([.contentHash, .serverSideMove])
     }
 
     /// Names on the server that the latest listing left out: not an encrypted name of
@@ -78,6 +78,7 @@ public struct EncryptedSyncAdapter: SyncAdapter {
             // would look like a deletion by another device and the local file would be removed.
             entries.append(plain(entry, path: path, size: VaultCrypto.plainSize(ofEncrypted: entry.size) ?? 0))
         }
+        let folders = openedFolders(listing.folders, lostNames: &lostNames)
         // A complete listing without the header: the store was reset or tampered with. Nothing may be taken from it.
         if listing.isComplete && !sawHeader { throw VaultEncryptionError.headerMissing }
         // A name that has the shape of ours and does not open (a proxy changed its letter case, a folder was moved by
@@ -88,12 +89,28 @@ public struct EncryptedSyncAdapter: SyncAdapter {
         if lostNames {
             return RemoteListing(
                 entries: entries.sorted { $0.path < $1.path }, deleted: [], token: nil, isComplete: false,
-                completeFolders: [])
+                completeFolders: [], folders: folders)
         }
         return RemoteListing(
             entries: entries.sorted { $0.path < $1.path }, deleted: decryptedPaths(listing.deleted),
             token: listing.token, isComplete: listing.isComplete,
-            completeFolders: decryptedPaths(listing.completeFolders))
+            completeFolders: decryptedPaths(listing.completeFolders), folders: folders)
+    }
+
+    /// The plain paths of the folders of a listing (#982). A folder that is not one of this vault is reported and
+    /// left out like such a file; one that has the shape of ours and does not open stops deletions as such a file does.
+    private func openedFolders(_ names: [String], lostNames: inout Bool) -> [String] {
+        var folders: [String] = []
+        for name in names {
+            if let path = decrypted(name) {
+                folders.append(path)
+                continue
+            }
+            let unopenable = Self.looksLikeToken(name)
+            state.noteIssue(ListingIssue(kind: unopenable ? .unopenableName : .foreignName, name: name))
+            if unopenable { lostNames = true }
+        }
+        return folders.sorted()
     }
 
     private func checkedStat(_ path: String) async throws -> RemoteFileInfo? {
@@ -171,6 +188,21 @@ public struct EncryptedSyncAdapter: SyncAdapter {
 
     public func delete(_ path: String, ifVersion version: String?) async throws {
         try await rejecting { try await checkedDelete(path, ifVersion: version) }
+    }
+
+    /// The store gets the encrypted path, so no folder name reaches it in plain text (#982).
+    public func createFolder(_ path: String) async throws {
+        try await rejecting {
+            let encrypted = try encrypt(path)
+            try await translated(path) { try await inner.createFolder(encrypted) }
+        }
+    }
+
+    public func deleteFolder(_ path: String) async throws {
+        try await rejecting {
+            let encrypted = try encrypt(path)
+            try await translated(path) { try await inner.deleteFolder(encrypted) }
+        }
     }
 
     /// A damaged or unusable file, a name that cannot be encrypted: the engine must treat it as a problem of that
