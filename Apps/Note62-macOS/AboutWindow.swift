@@ -80,6 +80,7 @@ private struct AboutWindowConfigurator: NSViewRepresentable {
             removeObservers()
             guard let window else { return }
             window.appearance = NSAppearance(named: .darkAqua)
+            window.identifier = WindowAppearanceController.fixedAppearanceWindow
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
             window.standardWindowButton(.miniaturizeButton)?.isHidden = true
