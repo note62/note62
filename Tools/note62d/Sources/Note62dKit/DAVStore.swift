@@ -456,7 +456,9 @@ final class DAVStore: Sendable {
             if isHidden(to) { throw Failure.forbidden }
             if isHidden(from) { throw Failure.notFound }
             // Nothing is moved into, out of or inside `.note62/`: the files of the lock state are only written.
-            if LockMetadata.isInside(from.map(Self.key)) || LockMetadata.isInside(to.map(Self.key)) {
+            // (Only a CSS snippet may be renamed, to the name of another one: a rename by case is one.)
+            let touchesMetadata = LockMetadata.isInside(from.map(Self.key)) || LockMetadata.isInside(to.map(Self.key))
+            if touchesMetadata && !(LockMetadata.isSnippetFile(from) && LockMetadata.isSnippetFile(to)) {
                 throw Failure.forbidden
             }
             if from == to { throw Failure.forbidden }

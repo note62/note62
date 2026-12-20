@@ -228,16 +228,26 @@ public struct VaultLocalStore: SyncLocalStore {
         syncsLockJournal && LockStatePaths.isSynced(path)
     }
 
+    /// A file of `.note62/` that the store reads and writes itself, because the vault hides that folder: the lock
+    /// state and journal (with lock support) and the CSS snippets.
+    private func isMetadata(_ path: String) -> Bool {
+        isJournal(path) || SnippetPaths.isSnippet(path)
+    }
+
     /// The URL of a journal file, or `nil` when the journal folder (or a parent) is a symbolic link.
     private func journalURL(_ path: String) throws -> URL {
-        guard LockStatePaths.isSynced(path) else { throw VaultError.invalidPath(path) }
+        guard LockStatePaths.isSynced(path) || SnippetPaths.isSnippet(path) else { throw VaultError.invalidPath(path) }
         var url = vault.rootURL
         for component in path.split(separator: "/").dropLast() {
             url.appendPathComponent(String(component), isDirectory: true)
             let type = try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType
             if type == .typeSymbolicLink { throw VaultError.symbolicLink(path) }
         }
-        return url.appendingPathComponent(VaultPath.name(of: path))
+        let file = url.appendingPathComponent(VaultPath.name(of: path))
+        // A snippet that is a link could carry a file from outside the vault (the app skips it, too).
+        let fileType = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.type] as? FileAttributeType
+        if SnippetPaths.isSnippet(path), fileType == .typeSymbolicLink { throw VaultError.symbolicLink(path) }
+        return file
     }
 
     /// The journal files, and the journal folders that exist but could not be listed. A folder that is not there
@@ -284,6 +294,12 @@ public struct VaultLocalStore: SyncLocalStore {
             modified: (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)
     }
 
+    /// A snippet as the scan lists it: a link is "too large" (see ``snippetFiles()``), a missing file is `nil`.
+    private func snippetInfo(_ path: String) -> LocalFileInfo? {
+        guard (try? journalURL(path)) != nil else { return LocalFileInfo(path: path, size: Int64.max, modified: 0) }
+        return journalInfo(path)
+    }
+
     public func scan() async throws -> [LocalFileInfo] { try await scanWithFolders().files }
 
     public func scanWithFolders() async throws -> (files: [LocalFileInfo], folders: [String]?) {
@@ -294,9 +310,11 @@ public struct VaultLocalStore: SyncLocalStore {
             LocalFileInfo(path: $0.path, size: $0.size, modified: $0.modified?.timeIntervalSince1970 ?? 0)
         }
         let journal = journalFiles()
+        let snippets = SnippetPaths.scan(in: vault.rootURL, ignoring: isIgnoredByRules)
         let complete = try Self.requireComplete(
-            files + journal.files,
-            unreadable: tree.issues.filter { $0.kind == .unreadable }.map(\.path) + journal.unreadable)
+            files + journal.files + snippets.files,
+            unreadable: tree.issues.filter { $0.kind == .unreadable }.map(\.path) + journal.unreadable
+                + snippets.unreadable)
         return (complete, Self.folders(below: tree.root))
     }
 
@@ -357,6 +375,7 @@ public struct VaultLocalStore: SyncLocalStore {
     }
 
     public func stat(_ path: String) async throws -> LocalFileInfo? {
+        if SnippetPaths.isSnippet(path) { return snippetInfo(path) }
         if isJournal(path) { return journalInfo(path) }
         let url = try vault.url(for: path)
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
@@ -368,7 +387,7 @@ public struct VaultLocalStore: SyncLocalStore {
     }
 
     public func read(_ path: String) async throws -> Data {
-        let url = isJournal(path) ? try journalURL(path) : try vault.url(for: path)
+        let url = isMetadata(path) ? try journalURL(path) : try vault.url(for: path)
         do {
             return try Data(contentsOf: url)
         } catch {
@@ -416,9 +435,9 @@ public struct VaultLocalStore: SyncLocalStore {
     }
 
     public func write(_ data: Data, to path: String, expectedHash: String?) async throws -> Bool {
-        let url = isJournal(path) ? try journalURL(path) : try vault.url(for: path)
+        let url = isMetadata(path) ? try journalURL(path) : try vault.url(for: path)
         var exists = FileManager.default.fileExists(atPath: url.path)
-        if exists && expectedHash == nil && !isJournal(path) && Self.removeFolderWithoutFiles(at: url) {
+        if exists && expectedHash == nil && !isMetadata(path) && Self.removeFolderWithoutFiles(at: url) {
             exists = false
         }
         switch (expectedHash, exists) {
@@ -432,7 +451,7 @@ public struct VaultLocalStore: SyncLocalStore {
             }
         case (nil, false):
             let parent = VaultPath.parent(of: path)
-            if isJournal(path) {
+            if isMetadata(path) {
                 try? FileManager.default.createDirectory(
                     at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             } else if !parent.isEmpty {
@@ -442,7 +461,7 @@ public struct VaultLocalStore: SyncLocalStore {
         do {
             // A file that is being protected (or locked) is not replaced by a download meanwhile: the write is
             // refused and the synchronization tries again later.
-            if isJournal(path) {
+            if isMetadata(path) {
                 try data.write(to: url, options: .atomic)
             } else {
                 try vault.lockGate.write(to: path) {
@@ -462,13 +481,17 @@ public struct VaultLocalStore: SyncLocalStore {
     }
 
     public func move(from source: String, to destination: String) async throws {
-        guard !isJournal(source), !isJournal(destination) else { throw VaultError.invalidPath(source) }
+        if SnippetPaths.isSnippet(source), SnippetPaths.isSnippet(destination) {
+            return try SnippetPaths.renameFile(
+                from: journalURL(source), to: journalURL(destination), source, destination)
+        }
+        guard !isMetadata(source), !isMetadata(destination) else { throw VaultError.invalidPath(source) }
         try vault.move(from: source, to: destination)
     }
 
     public func trash(_ path: String) async throws {
         // A journal record that was deleted elsewhere (pruned) is just removed: it is metadata, not content.
-        if isJournal(path) { return try await erase(path) }
+        if isMetadata(path) { return try await erase(path) }
         try vault.moveToTrash(path)
     }
 
@@ -492,7 +515,7 @@ public struct VaultLocalStore: SyncLocalStore {
     }
 
     public func erase(_ path: String) async throws {
-        let url = isJournal(path) ? try journalURL(path) : try vault.url(for: path)
+        let url = isMetadata(path) ? try journalURL(path) : try vault.url(for: path)
         do {
             try FileManager.default.removeItem(at: url)
         } catch {
@@ -518,8 +541,14 @@ public struct VaultLocalStore: SyncLocalStore {
     public func releaseWriters(_ path: String) async { vault.lockGate.end([path]) }
 
     public func isIgnored(_ path: String) -> Bool {
-        if isJournal(path) { return false }
+        // The metadata files are exempt from the exclusion of `.note62/` itself, not from the rules of the user.
+        if SnippetPaths.isSnippet(path) { return isIgnoredByRules(path) }
+        if isMetadata(path) { return false }
         return vault.isExcluded(path, isDirectory: false)
+    }
+
+    private func isIgnoredByRules(_ path: String) -> Bool {
+        vault.ignoreRules.isIgnoredWithAncestors(path, isDirectory: false)
     }
 
     private var erasedFolder: URL { vault.rootURL.appendingPathComponent(ErasedCopyNames.folder, isDirectory: true) }
