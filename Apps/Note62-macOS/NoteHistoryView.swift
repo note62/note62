@@ -89,14 +89,12 @@ private struct NoteHistoryView: View {
     private var list: some View {
         List(selection: $model.selection) {
             ForEach(model.shownEntries) { entry in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.title).lineLimit(2)
-                    Text(entry.detail).font(.caption).foregroundStyle(chrome.muted).lineLimit(1)
-                }
-                .tag(entry.id)
+                HistoryEntryRow(title: entry.title, detail: entry.detail).tag(entry.id)
             }
         }
         .listStyle(.plain)
+        // The list lies on the background of the popover, not on the one of the system list (#1000).
+        .scrollContentBackground(.hidden)
     }
 
     @ViewBuilder private var comparisonContent: some View {
@@ -140,6 +138,25 @@ private struct NoteHistoryView: View {
     private func message(_ text: LocalizedStringKey) -> some View {
         Text(text).foregroundStyle(chrome.muted).multilineTextAlignment(.center).padding()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// A version in the list: the texts of the palette, and on the selection of the list (drawn in the accent) the color
+/// made for the accent, not the dark texts of a light page on it (#1000).
+private struct HistoryEntryRow: View {
+    let title: String
+    let detail: String
+    @Environment(\.chrome) private var chrome
+    @Environment(\.backgroundProminence) private var prominence
+
+    var body: some View {
+        let selected = prominence == .increased
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).lineLimit(2)
+                .foregroundStyle(selected ? chrome.onAccentFill : chrome.text)
+            Text(detail).font(.caption).lineLimit(1)
+                .foregroundStyle(selected ? chrome.onAccentFill.opacity(0.85) : chrome.muted)
+        }
     }
 }
 

@@ -33,7 +33,7 @@ private struct SheetPalette<Content: View>: View {
         let active = appearance.active(colorScheme, contrast)
         content
             .environment(\.chrome, ChromePalette(active))
-            .solidPopover()
+            .solidPopover(pinsScheme: false)
             .tint(active.tint)
     }
 }
