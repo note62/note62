@@ -548,6 +548,16 @@ enum VaultPathHelper {
 extension WebDAVAdapter {
     public func removeUnaddressableName(_ issue: ListingIssue) async throws {
         guard issue.kind == .nameNotNFC else { throw SyncAdapterError.rejected("not a name in another Unicode form") }
+        // Only a file: a collection of that name (a folder in NFD) would go with everything in it, which no local
+        // file replaces. A redirect is a folder asked for without "/" (Apache); a name that is gone needs nothing.
+        var resources = try await session.propfind(issue.name, depth: "0", collection: false, normalizing: false)
+        if resources == nil {
+            resources = try await session.propfind(issue.name, depth: "0", collection: true, normalizing: false)
+        }
+        guard let resources else { return }
+        guard !resources.contains(where: \.isCollection) else {
+            throw SyncAdapterError.rejected("not a file: \(issue.name)")
+        }
         let response = try await session.send("DELETE", issue.name, normalizing: false)
         switch response.status {
         case 200, 202, 204, 404: return

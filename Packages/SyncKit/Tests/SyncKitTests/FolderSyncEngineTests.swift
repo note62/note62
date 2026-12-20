@@ -236,4 +236,31 @@ import Testing
         #expect(report.foldersCreatedLocal == ["build"])
         #expect(await plain.folders == ["build"])
     }
+
+    /// The same for a deletion on the server of a folder the vault ignores: it reaches the vault once the rule goes.
+    @Test func theDeletionOfAnIgnoredFolderArrivesAfterTheRuleIsRemoved() async throws {
+        let capabilities = SyncCapabilities.full.union([.folders, .changeToken])
+        let storage = InMemoryStateStorage()
+        func engine(_ local: InMemoryLocalStore) -> SyncEngine {
+            SyncEngine(
+                local: local, adapter: InMemorySyncAdapter(server: server, capabilities: capabilities),
+                storage: storage, options: SyncOptions(deviceName: "Mac"), clock: { [clock] in clock.now })
+        }
+        await server.makeFolder("build")
+        let before = InMemoryLocalStore(clock: clock)
+        try await engine(before).sync()
+        #expect(await before.folders == ["build"])
+
+        await server.removeFolder("build")
+        let ignoring = InMemoryLocalStore(clock: clock, ignoring: ["build"])
+        await ignoring.makeFolder("build")
+        try await engine(ignoring).sync()
+        #expect(await ignoring.folders == ["build"])
+
+        let after = InMemoryLocalStore(clock: clock)
+        await after.makeFolder("build")
+        let report = try await engine(after).sync()
+        #expect(report.foldersDeletedLocal == ["build"])
+        #expect(await after.folders.isEmpty)
+    }
 }

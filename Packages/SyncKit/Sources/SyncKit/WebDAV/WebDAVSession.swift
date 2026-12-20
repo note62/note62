@@ -169,10 +169,14 @@ struct WebDAVSession: Sendable {
         """.utf8)
 
     /// `PROPFIND` with an explicit `Depth` (servers differ without it). `nil` when the resource does not exist.
-    func propfind(_ path: String, depth: String, collection: Bool) async throws -> [DAVResource]? {
+    /// `normalizing: false` addresses the name as the server spells it (a name in NFD).
+    func propfind(
+        _ path: String, depth: String, collection: Bool, normalizing: Bool = true
+    ) async throws -> [DAVResource]? {
         let response = try await send(
             "PROPFIND", path, collection: collection,
-            headers: ["Depth": depth, "Content-Type": "application/xml; charset=utf-8"], body: Self.propfindBody)
+            headers: ["Depth": depth, "Content-Type": "application/xml; charset=utf-8"], body: Self.propfindBody,
+            normalizing: normalizing)
         switch response.status {
         case 207:
             let observed = response.headers["date"].flatMap(Self.parseHTTPDate)

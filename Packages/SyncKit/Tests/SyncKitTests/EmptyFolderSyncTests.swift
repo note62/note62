@@ -190,6 +190,22 @@ import VaultKit
         #expect(await adapter.listingProblems() == [ListingIssue(kind: .nameNotNFC, name: "Cafe\u{301}")])
     }
 
+    /// The repair of a name in NFD replaces a file; a collection of that name is refused, nothing is deleted.
+    @Test func theNameRepairNeverDeletesAFolderNamedInNFD() async throws {
+        let server = FakeWebDAVServer()
+        let adapter = try await adapter(server)
+        let folder = "http://fake.test/dav/vault/Cafe%CC%81"
+        _ = try await server.send(WebDAVRequest(method: "MKCOL", url: URL(string: folder)!))
+        _ = try await server.send(
+            WebDAVRequest(method: "PUT", url: URL(string: folder + "/note.md")!, body: Data("keep".utf8)))
+
+        await #expect(throws: SyncAdapterError.self) {
+            try await adapter.removeUnaddressableName(ListingIssue(kind: .nameNotNFC, name: "Cafe\u{301}"))
+        }
+        #expect(!server.recordedRequests().contains { $0.method == "DELETE" && $0.url.absoluteString.contains("Cafe") })
+        #expect(server.fileData("Cafe\u{301}/note.md") == Data("keep".utf8))
+    }
+
     private func adapter(_ server: FakeWebDAVServer) async throws -> WebDAVAdapter {
         let credentials = StaticCredentialProvider(nil)
         let noSleep: @Sendable (TimeInterval) async -> Void = { _ in }
