@@ -45,7 +45,8 @@ public struct SyncReport: Sendable, Equatable {
     public var collisions: [[String]] = []
     /// Paths that failed for a reason that concerns only them; the rest of the run went on.
     public var failed: [Failure] = []
-    /// Paths still changing on the remote side while the run tried to write them; the next run decides again.
+    /// Paths still changing on the remote side while the run tried to write them, and folders whose new spelling
+    /// waits for the old one to go (a rename only in case); the next run decides again.
     public var deferred: [String] = []
     /// Readable files whose encrypted twin arrived (a note or attachment locked on another device), erased without
     /// the trash and the history.

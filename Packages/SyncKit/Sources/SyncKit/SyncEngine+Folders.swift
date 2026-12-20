@@ -134,7 +134,8 @@ extension SyncEngine {
             try await createRemoteFolder(path, createdRemote: &createdRemote)
             base.insert(path)
         case (false, true, false):
-            if try await createLocalFolder(path) { base.insert(path) }
+            // Left for the next run, which must see the folder again: the change token stays.
+            if try await createLocalFolder(path) { base.insert(path) } else { report.deferred.append(path) }
         case (true, false, true):
             // Deleted on the server. Here it goes only when it is empty; what was put into it meanwhile wins and the
             // folder is made on the server again.
@@ -151,7 +152,10 @@ extension SyncEngine {
                 report.foldersDeletedRemote.append(path)
                 base.remove(path)
             } catch SyncAdapterError.preconditionFailed {
-                if try await !createLocalFolder(path) { base.remove(path) }
+                if try await !createLocalFolder(path) {
+                    base.remove(path)
+                    report.deferred.append(path)
+                }
             }
         case (false, false, _):
             base.remove(path)
@@ -161,8 +165,8 @@ extension SyncEngine {
 
     /// Makes the folder here and tells whether it now exists in this very spelling. On a case-insensitive volume a
     /// folder spelled otherwise (`old` for `Old`, a rename on the server) stands in its place; it is not taken for
-    /// this one, or its removal later in the run would be read as a deletion of `Old` too. The next run, after the
-    /// old spelling went, makes the folder for real.
+    /// this one, or its removal later in the run would be read as a deletion of `Old` too. The caller defers the folder
+    /// (the change token stays), so the next run, after the old spelling went, makes the folder for real.
     private func createLocalFolder(_ path: String) async throws -> Bool {
         try await local.createFolder(path)
         guard try await local.folderExists(path) else { return false }

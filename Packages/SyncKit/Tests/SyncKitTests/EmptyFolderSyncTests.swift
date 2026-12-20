@@ -158,8 +158,9 @@ import VaultKit
 
     /// The same rename made on the server (`old` to `Old`): the folder here follows it and is never taken for
     /// deleted on either side.
-    @Test func aRenameOnlyInCaseOnTheServerReachesThisDevice() async throws {
-        let server = FakeWebDAVServer()
+    @Test(arguments: servers)
+    func aRenameOnlyInCaseOnTheServerReachesThisDevice(quirks: FakeWebDAVServer.Quirks) async throws {
+        let server = FakeWebDAVServer(quirks: quirks)
         let mac = try await device("Mac", server: server)
         defer { try? FileManager.default.removeItem(at: mac.root) }
         try mac.makeFolder("Area/old")
@@ -168,7 +169,8 @@ import VaultKit
         try await other.deleteFolder("Area/old")
         try await other.createFolder("Area/Old")
 
-        try await mac.engine.sync()
+        // The old spelling goes first; the new one waits for it, keeping the change cursor for the next run.
+        #expect(try await mac.engine.sync().deferred == ["Area/Old"])
         try await mac.engine.sync()
         let names = try FileManager.default.contentsOfDirectory(atPath: mac.root.appendingPathComponent("Area").path)
         #expect(names == ["Old"])
