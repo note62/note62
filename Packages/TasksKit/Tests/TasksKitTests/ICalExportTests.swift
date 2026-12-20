@@ -113,11 +113,12 @@ private func task(_ line: String, id: String, path: String = "Work/Plan.md") -> 
 
 private func configuration(
     variant: ICalVariant = .event, timeZone: TimeZone = prague, folder: String? = nil, tag: String? = nil,
-    alarm: Int? = nil, completedDays: Int? = nil, minutes: Int = 15
+    alarm: Int? = nil, completedDays: Int? = nil, minutes: Int = 15, tags: [String] = [],
+    excludeTags: [String] = []
 ) -> ICalConfiguration {
     ICalConfiguration(
         vaultName: "Můj vault", timeZone: timeZone, variant: variant, folder: folder, tag: tag, eventMinutes: minutes,
-        alarmMinutesBefore: alarm, includeCompletedDays: completedDays)
+        alarmMinutesBefore: alarm, includeCompletedDays: completedDays, tags: tags, excludeTags: excludeTags)
 }
 
 private func export(_ tasks: [ICalTask], _ configuration: ICalConfiguration) -> ICalNode {
@@ -529,4 +530,35 @@ private func uids(_ root: ICalNode) -> [String] {
     #expect(event?.nodes(named: "VALARM").isEmpty == true)
     #expect(wide.nodes(named: "VTIMEZONE").isEmpty)
     #expect(plain.nodes(named: "VTIMEZONE").count == 1)
+}
+
+@Test func severalIncludeTagsAreOrAndExcludeTagsWin() {
+    let tasks = [
+        task("- [ ] A @2026-12-12 #kolo", id: "a", path: "Work/Plan.md"),
+        task("- [ ] B @2026-12-12 #narozeniny", id: "b", path: "Work/Plan.md"),
+        task("- [ ] C @2026-12-12 #kolo #narozeniny", id: "c", path: "Other/Plan.md"),
+        task("- [ ] D @2026-12-12 #Příliš", id: "d", path: "Other/Plan.md"),
+        task("- [ ] E @2026-12-12", id: "e", path: "Other/Plan.md"),
+    ]
+    func ids(_ configuration: ICalConfiguration) -> [String] { uids(export(tasks, configuration)) }
+    #expect(ids(configuration(tags: ["kolo", "#NARozeniny"])) == ["a@note62d", "b@note62d", "c@note62d"])
+    #expect(ids(configuration(tag: "kolo", tags: ["narozeniny"])) == ["a@note62d", "b@note62d", "c@note62d"])
+    #expect(ids(configuration(tags: ["narozeniny", "narozeniny"])) == ["b@note62d", "c@note62d"])
+    #expect(ids(configuration(excludeTags: ["narozeniny"])) == ["a@note62d", "d@note62d", "e@note62d"])
+    #expect(ids(configuration(excludeTags: ["kolo", "#narozeniny"])) == ["d@note62d", "e@note62d"])
+    #expect(ids(configuration(tags: ["kolo"], excludeTags: ["narozeniny"])) == ["a@note62d"])
+    #expect(ids(configuration(folder: "Other", excludeTags: ["narozeniny"])) == ["d@note62d", "e@note62d"])
+    // The composed and the decomposed spelling, and the case, are one tag.
+    #expect(ids(configuration(tags: ["p\u{0159}\u{00ED}li\u{0161}".decomposedStringWithCanonicalMapping])) == ["d@note62d"])
+    #expect(
+        ids(configuration(excludeTags: ["PŘÍLIŠ".decomposedStringWithCanonicalMapping])).contains("d@note62d") == false)
+}
+
+@Test func nestedTagsMatchOnlyTheWholeTagLikeTheTagFilter() {
+    let tasks = [task("- [ ] F @2026-12-12 #projekt/a", id: "f")]
+    #expect(uids(export(tasks, configuration(tag: "projekt"))).isEmpty)
+    #expect(uids(export(tasks, configuration(tags: ["projekt"]))).isEmpty)
+    #expect(uids(export(tasks, configuration(tags: ["projekt/a"]))) == ["f@note62d"])
+    #expect(uids(export(tasks, configuration(excludeTags: ["projekt"]))) == ["f@note62d"])
+    #expect(uids(export(tasks, configuration(excludeTags: ["projekt/a"]))).isEmpty)
 }

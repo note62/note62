@@ -80,7 +80,8 @@ actor CalendarEndpoint {
         let configuration = ICalConfiguration(
             calendarName: feed.name, vaultName: vaultName, timeZone: timeZone, variant: variant, folder: feed.folder,
             tag: feed.tag, eventMinutes: feed.eventMinutes, alarmMinutesBefore: feed.alarmMinutesBefore,
-            includeCompletedDays: feed.completedDays, allDay: feed.allDay)
+            includeCompletedDays: feed.completedDays, allDay: feed.allDay,
+            tags: feed.tags, excludeTags: feed.excludeTags)
         let data = ICalExport.data(tasks, configuration: configuration, generatedAt: stamp)
         let rendered = Rendered(data: data, etag: "\"\(Self.fingerprint(data))\"", modified: stamp)
         cache[key] = CacheEntry(stamp: stamp, visible: shown, rendered: rendered)

@@ -98,6 +98,9 @@ public struct CalendarFeed: Sendable, Equatable {
     public var vault: String?
     public var folder: String?
     public var tag: String?
+    /// Several include tags (OR) and exclude tags (`tags`, `exclude_tags`); `tag` and `tags` do not go together.
+    public var tags: [String] = []
+    public var excludeTags: [String] = []
     public var eventMinutes = 15
     public var alarmMinutesBefore: Int?
     public var completedDays: Int?

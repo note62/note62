@@ -67,6 +67,70 @@ struct CalendarFeedOptionsTests {
         #expect(configuration.feeds.map(\.allDay) == [true, false])
     }
 
+    @Test func tagListsAreReadFromTheConfiguration() throws {
+        let file = """
+            [vault]
+            path = "/v"
+            [[ical.feeds]]
+            name = "All"
+            token = "feed-all-secret-0123456789abc"
+            exclude_tags = ["birthday", "#Svátek"]
+            [[ical.feeds]]
+            name = "Birthdays"
+            token = "feed-two-secret-0123456789abc"
+            tags = ["birthday", "birthday"]
+            [[ical.feeds]]
+            name = "Old"
+            token = "feed-old-secret-0123456789abc"
+            tag = "kolo"
+            """
+        let feeds = try ServerConfiguration.parse(fileText: file, environment: [:]).feeds
+        #expect(feeds[0].excludeTags == ["birthday", "#Svátek"] && feeds[0].tags.isEmpty)
+        #expect(feeds[1].tags == ["birthday", "birthday"] && feeds[1].excludeTags.isEmpty)
+        #expect(feeds[2].tag == "kolo" && feeds[2].tags.isEmpty)
+    }
+
+    @Test func badTagListsAreConfigurationErrors() {
+        func message(_ lines: String) -> String? {
+            let file =
+                "[vault]\npath = \"/v\"\n[[ical.feeds]]\nname = \"f\"\ntoken = \"feed-all-secret-0123456789abc\"\n"
+                + lines
+            do {
+                _ = try ServerConfiguration.parse(fileText: file, environment: [:])
+                return nil
+            } catch let error as ConfigurationError {
+                return error.message
+            } catch {
+                return "\(error)"
+            }
+        }
+        #expect(message("tag = \"a\"\ntags = [\"b\"]\n")?.contains("either tag or tags") == true)
+        #expect(message("tags = []\n")?.contains("must not be empty") == true)
+        #expect(message("exclude_tags = []\n")?.contains("must not be empty") == true)
+        #expect(message("tags = [\"\"]\n")?.contains("is not a tag") == true)
+        #expect(message("tags = [\"#\"]\n")?.contains("is not a tag") == true)
+        #expect(message("exclude_tags = [\"two words\"]\n")?.contains("is not a tag") == true)
+        #expect(message("tags = \"a\"\n")?.contains("must be a list of strings") == true)
+        #expect(message("tags = [\"a\"]\n") == nil)
+    }
+
+    @Test func theFeedFiltersTheTasksByTags() async throws {
+        let env = try await Env { configuration in
+            var feed = CalendarFeed(name: "Work", secret: feedSecret)
+            feed.excludeTags = ["narozeniny"]
+            configuration.feeds = [feed]
+        }
+        try Env.write(
+            env.root, "Tagy.md", "# T\n\n- [ ] Dort @2026-12-22 #narozeniny\n- [ ] Nákup @2026-12-22 #kolo\n")
+        try await env.server.synchronize()
+        try await env.run { client in
+            try await client.execute(uri: "/ical/\(feedSecret)/tasks.ics", method: .get) { response in
+                #expect(unfolded(response).contains("SUMMARY:Nákup"))
+                #expect(!unfolded(response).contains("Dort"))
+            }
+        }
+    }
+
     @Test func newTokensAreLongRandomAndUrlSafe() {
         let tokens = (0..<20).map { _ in FeedCommands.newToken() }
         #expect(Set(tokens).count == tokens.count)

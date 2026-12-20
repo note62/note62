@@ -37,6 +37,10 @@ public struct ICalConfiguration: Sendable, Hashable {
     public var folder: String?
     /// Only tasks with this tag (with or without `#`; same rules as `TaskQuery.tag`).
     public var tag: String?
+    /// Only tasks with at least one of these tags (OR), together with `tag`; same matching as `tag`. Empty: no filter.
+    public var tags: [String]
+    /// Tasks with any of these tags are left out; wins over `tag` and `tags`.
+    public var excludeTags: [String]
     /// Length of an event with a time, in minutes (1...1440). Not used for all-day events and `VTODO`.
     public var eventMinutes: Int
     /// Reminder before a task with a time, in minutes; nil for none. A task without a time gets no reminder.
@@ -52,7 +56,8 @@ public struct ICalConfiguration: Sendable, Hashable {
     public init(
         calendarName: String = "Note62", vaultName: String, timeZone: TimeZone, variant: ICalVariant = .event,
         folder: String? = nil, tag: String? = nil, eventMinutes: Int = 15, alarmMinutesBefore: Int? = nil,
-        includeCompletedDays: Int? = nil, allDay: Bool = false, uidDomain: String = "note62d"
+        includeCompletedDays: Int? = nil, allDay: Bool = false, tags: [String] = [], excludeTags: [String] = [],
+        uidDomain: String = "note62d"
     ) {
         self.calendarName = calendarName
         self.vaultName = vaultName
@@ -64,6 +69,8 @@ public struct ICalConfiguration: Sendable, Hashable {
         self.alarmMinutesBefore = alarmMinutesBefore
         self.includeCompletedDays = includeCompletedDays
         self.allDay = allDay
+        self.tags = tags
+        self.excludeTags = excludeTags
         self.uidDomain = uidDomain
     }
 }
@@ -114,7 +121,9 @@ public enum ICalExport {
 
     private static func select(_ tasks: [ICalTask], configuration: ICalConfiguration, today: TaskDate?) -> [ICalTask] {
         let folderPrefix = configuration.folder.flatMap(normalizedFolder).map { $0 + "/" }
-        let wantedTag = configuration.tag.flatMap(normalizedTag).map(TagKey.of)
+        let wanted = Set(
+            ([configuration.tag].compactMap { $0 } + configuration.tags).compactMap(normalizedTag).map(TagKey.of))
+        let unwanted = Set(configuration.excludeTags.compactMap(normalizedTag).map(TagKey.of))
         var doneStart: TaskDate?
         if let days = configuration.includeCompletedDays, days >= 1, let today {
             doneStart = today.adding(days: 1 - days) ?? TaskDate.earliest
@@ -131,9 +140,9 @@ public enum ICalExport {
             if let folderPrefix, !item.entry.notePath.precomposedStringWithCanonicalMapping.hasPrefix(folderPrefix) {
                 return false
             }
-            if let wantedTag, !task.tags.contains(where: { TagKey.of($0) == wantedTag }) {
-                return false
-            }
+            let keys = task.tags.map(TagKey.of)
+            if !wanted.isEmpty, !keys.contains(where: wanted.contains) { return false }
+            if keys.contains(where: unwanted.contains) { return false }
             return true
         }
         let sorted = kept.sorted(by: order)
