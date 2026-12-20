@@ -13,13 +13,23 @@ import ThemeKit
         #expect(grid.first == DockIconStyle())
     }
 
-    @Test func theDockGridIsGroupedByColor() {
+    @Test func theDockGridListsCirclesThenHeartsThenNumbers() {
         let grid = DockIconStyle.gridOrder
-        let motifs = IconMotif.allCases.count
+        let colors = DockIconColor.allCases.count
         for (index, style) in grid.enumerated() {
-            #expect(style.color == DockIconColor.allCases[index / motifs])
-            #expect(style.motif == IconMotif.allCases[index % motifs])
+            #expect(style.motif == IconMotif.allCases[index / colors])
+            #expect(style.color == DockIconColor.allCases[index % colors])
         }
+        #expect(grid.prefix(colors).allSatisfy { $0.motif == .circle })
+        #expect(grid.suffix(colors).allSatisfy { $0.motif == .digits })
+    }
+
+    @Test func theMenuBarGridListsCirclesThenHeartsThenNumbers() {
+        let grid = MenuBarIconStyle.gridOrder
+        #expect(Set(grid) == Set(MenuBarIconStyle.allCases))
+        #expect(grid.count == MenuBarIconStyle.allCases.count)
+        #expect(grid.map(\.motif) == [.circle, .circle, .heart, .heart, .digits, .digits])
+        #expect(grid.first == .squareCircle)
     }
 
     @Test func thePreviewOfTheIconOfTheAppFollowsTheMode() {
