@@ -29,4 +29,24 @@ import VaultKit
         try await saving.value
         service.stop()
     }
+
+    @Test func syncNowDoesNotRestartARunThatABackgroundRefreshInterrupted() async throws {
+        let rig = try await Rig()
+        let probe = ListProbe()
+        rig.backend.adapterHooks.setInterleave { operation, _ in
+            if operation == "list" { await probe.enter() }
+        }
+        let service = rig.service()
+        service.start()
+        #expect(await eventually { probe.calls == 1 })
+        let waiting = Task { @MainActor in await service.syncNow() }
+        await Task.yield()
+        // The time of the background refresh is up: the run is cancelled and nothing replaces it.
+        service.interruptRun()
+        probe.release()
+        await waiting.value
+        #expect(service.runCount == 1)
+        #expect(!service.isRunning)
+        service.stop()
+    }
 }

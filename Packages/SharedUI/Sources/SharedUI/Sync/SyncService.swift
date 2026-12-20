@@ -320,7 +320,7 @@ public final class SyncService {
         // A run that was going did not have the confirmation: one of its own has to follow.
         var confirmed = !allowMassDeletion
         var cancelled = false
-        while started, account.isEnabled, !(confirmed && lastCompletedRun > before) {
+        while !Task.isCancelled, started, account.isEnabled, !(confirmed && lastCompletedRun > before) {
             if isRunning {
                 guard let task = runTask else { return }
                 await task.value
@@ -331,6 +331,9 @@ public final class SyncService {
                 _ = try? await exclusive {}
                 cancelled = false
             } else {
+                // Cancelled with no change of the account going on (the service was interrupted, a background
+                // refresh expired): nothing replaces the run, and none is started for the caller.
+                guard !cancelled else { return }
                 startRun(allowMassDeletion: allowMassDeletion)
                 guard isRunning, let task = runTask else { return }
                 let number = runCount
