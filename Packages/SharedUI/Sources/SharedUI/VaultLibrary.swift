@@ -113,6 +113,8 @@ public enum OpenFailure: Error, Equatable, Identifiable, Sendable {
     case bookmarkUnresolvable(name: String)
     /// The folder does not exist any more.
     case folderMissing(name: String)
+    /// The folder was moved to the Trash (a bookmark follows it there); the vault is not opened from the Trash.
+    case inTrash(name: String, vaultID: UUID?)
     /// The vault comes from a newer version of Note62.
     case newerFormat(name: String)
     case other(name: String, message: String)
@@ -121,6 +123,7 @@ public enum OpenFailure: Error, Equatable, Identifiable, Sendable {
         switch self {
         case .bookmarkUnresolvable(let name): "bookmark:\(name)"
         case .folderMissing(let name): "missing:\(name)"
+        case .inTrash(let name, _): "trash:\(name)"
         case .newerFormat(let name): "format:\(name)"
         case .other(let name, let message): "other:\(name):\(message)"
         }
@@ -130,6 +133,7 @@ public enum OpenFailure: Error, Equatable, Identifiable, Sendable {
         switch self {
         case .bookmarkUnresolvable(let name), .folderMissing(let name), .newerFormat(let name), .other(let name, _):
             name
+        case .inTrash(let name, _): name
         }
     }
 

@@ -23,6 +23,11 @@ public enum OpenFailureText {
             String(localized: "Note62 no longer has access to this folder. Choose it again with Open Vault.")
         case .folderMissing:
             String(localized: "The folder no longer exists or was moved. Choose it again with Open Vault.")
+        case .inTrash:
+            String(
+                localized:
+                    "The folder of this vault is in the Trash. Restore it in Finder and open it again, or remove it from the list."
+            )
         case .newerFormat:
             String(localized: "This vault was created by a newer version of Note62. Update the app to open it.")
         case .other(_, let message):

@@ -106,6 +106,8 @@ struct RootView: View {
             // The task views are relative to today: back in the app, the counts are read again.
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 model.session?.refreshTaskCounts()
+                // A vault restored from the Trash in Finder is available again.
+                Task { await model.refreshTrashedRecents() }
                 model.session?.sync?.appDidBecomeActive()
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
@@ -115,7 +117,11 @@ struct RootView: View {
                 OpenFailureText.title(model.failure),
                 isPresented: Binding(get: { model.failure != nil }, set: { if !$0 { model.failure = nil } }),
                 presenting: model.failure
-            ) { _ in
+            ) { failure in
+                // A vault in the Trash: the folder can be restored in Finder, or the entry removed from the list.
+                if case .inTrash(_, let vaultID?) = failure {
+                    Button("Remove from List", role: .destructive) { model.forget(vaultID: vaultID) }
+                }
                 Button("OK", role: .cancel) {}
             } message: { failure in
                 Text(OpenFailureText.message(failure))

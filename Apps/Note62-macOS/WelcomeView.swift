@@ -59,10 +59,15 @@ private struct WelcomeContent: View {
                 Button {
                     Task { await model.open(recent: recent) }
                 } label: {
-                    Label(recent.name, icon: .folder)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Label(
+                        model.trashedRecents.contains(recent.id)
+                            ? String(localized: "\(recent.name) (in the Trash)") : recent.name,
+                        icon: .folder
+                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(AppButtonStyle(.text, palette: chrome))
+                .disabled(model.trashedRecents.contains(recent.id))
                 .help(model.displayPath(of: recent) ?? "")
                 .contextMenu {
                     Button("Show in Finder") { VaultActions.showInFinder(model.existingFolder(of: recent)) }
@@ -73,5 +78,6 @@ private struct WelcomeContent: View {
         }
         .frame(width: 320, alignment: .leading)
         .padding(.top, 8)
+        .task { await model.refreshTrashedRecents() }
     }
 }

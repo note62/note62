@@ -5,6 +5,15 @@ import VaultKit
 extension VaultSession {
     /// Names of the notes with typed text that quitting would lose (see `OpenNote.textWouldBeLostOnQuit`). Writes what
     /// can be written first.
+    /// Whether any note holds typed text that is not on disk (also when a copy writer exists: it needs the folder of
+    /// the vault just like the note does).
+    func hasUnsavedText() -> Bool {
+        ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }.contains { note in
+            note.flushNow()
+            return note.editor.isDirty
+        }
+    }
+
     public func notesAtRiskOnQuit() -> [String] {
         ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
             .filter { $0.textWouldBeLostOnQuit() }

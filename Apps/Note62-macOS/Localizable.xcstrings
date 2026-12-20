@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ (in the Trash)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (v Koši)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (in the Trash)"
+          }
+        }
+      }
+    },
     "Agent update available": {
       "localizations": {
         "cs": {
@@ -2753,6 +2769,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The file is larger than %@."
+          }
+        }
+      }
+    },
+    "The folder of this vault is in the Trash. Restore it in Finder and open it again, or remove it from the list.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka tohoto vaultu je v Koši. Obnovte ji ve Finderu a otevřete znovu, nebo vault odeberte ze seznamu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder of this vault is in the Trash. Restore it in Finder and open it again, or remove it from the list."
           }
         }
       }

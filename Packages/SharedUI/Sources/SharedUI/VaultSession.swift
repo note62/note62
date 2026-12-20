@@ -207,6 +207,8 @@ public final class VaultSession {
     public let gitSyncNotice: GitSyncNotice
     @ObservationIgnored private var watcher: (any VaultWatcher)?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
+    /// Called when the watcher sees that the folder of the vault is gone or moved away.
+    @ObservationIgnored var rootDidDisappear: (@MainActor () -> Void)?
     @ObservationIgnored let savedViewsWatch = SavedViewsWatch()
     @ObservationIgnored let folderRolesWatch = SavedViewsWatch()
     @ObservationIgnored var noteTask: Task<Void, Never>?
@@ -546,6 +548,11 @@ public final class VaultSession {
     // MARK: - Watcher events
 
     func handle(_ batch: [VaultChange]) async {
+        // The folder of the vault was deleted or moved (to the Trash): nothing more is read or written here.
+        if let rootDidDisappear, (try? vault.verifyRoot()) == nil {
+            rootDidDisappear()
+            return
+        }
         indexEvents?.yield(batch)
         broadcast(batch)
         if batch.contains(where: Self.mayTouchDiagram) { diagramRevision += 1 }
