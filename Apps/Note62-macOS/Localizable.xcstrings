@@ -15373,22 +15373,6 @@
         }
       }
     },
-    "Put each theme in its own folder with a theme.json file, in the folder above or in .note62/themes in a vault.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Každé téma patří do vlastní složky se souborem theme.json, buď do složky s tématy, nebo do .note62/themes ve vaultu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Put each theme in its own folder with a theme.json file, in the folder above or in .note62/themes in a vault."
-          }
-        }
-      }
-    },
     "Put everything back (⌘Z in the sidebar)": {
       "localizations": {
         "cs": {
@@ -17469,22 +17453,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show Sidebar"
-          }
-        }
-      }
-    },
-    "Show Themes Folder": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zobrazit složku s tématy"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show Themes Folder"
           }
         }
       }
@@ -20541,22 +20509,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The text of the view is not valid (line %lld, column %lld): %@"
-          }
-        }
-      }
-    },
-    "The theme “%@” in the vault was not loaded.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Téma „%@“ ve vaultu se nenačetlo."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The theme “%@” in the vault was not loaded."
           }
         }
       }
@@ -31229,6 +31181,342 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open a vault to set its attachment folders."
+          }
+        }
+      }
+    },
+    "Import Theme…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Načíst téma…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import Theme…"
+          }
+        }
+      }
+    },
+    "Remove…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove…"
+          }
+        }
+      }
+    },
+    "Install": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nainstalovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install"
+          }
+        }
+      }
+    },
+    "Use Now": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Použít hned"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Now"
+          }
+        }
+      }
+    },
+    "Themes are installed from .note62theme files: with Import Theme…, or by opening the file in Finder.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Témata se instalují ze souborů .note62theme: tlačítkem Načíst téma… nebo otevřením souboru ve Finderu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Themes are installed from .note62theme files: with Import Theme…, or by opening the file in Finder."
+          }
+        }
+      }
+    },
+    "Remove the theme “%@”?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat téma „%@“?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the theme “%@”?"
+          }
+        }
+      }
+    },
+    "The theme is deleted from this Mac. If it is in use, the default theme takes its place.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téma se na tomto Macu smaže. Je-li právě používané, nastoupí výchozí téma."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The theme is deleted from this Mac. If it is in use, the default theme takes its place."
+          }
+        }
+      }
+    },
+    "Replace the theme “%@”?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahradit téma „%@“?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace the theme “%@”?"
+          }
+        }
+      }
+    },
+    "Install the theme “%@”?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nainstalovat téma „%@“?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install the theme “%@”?"
+          }
+        }
+      }
+    },
+    "A theme with the same id is installed. Replacing it keeps your choice.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téma se stejným id je už nainstalované. Nahrazením se vaše volba tématu nezmění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A theme with the same id is installed. Replacing it keeps your choice."
+          }
+        }
+      }
+    },
+    "Author: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autor: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Author: %@"
+          }
+        }
+      }
+    },
+    "Version: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verze: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version: %@"
+          }
+        }
+      }
+    },
+    "Appearances: light and dark": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzhledy: světlý i tmavý"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearances: light and dark"
+          }
+        }
+      }
+    },
+    "Appearances: light only": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzhledy: jen světlý"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearances: light only"
+          }
+        }
+      }
+    },
+    "Appearances: dark only": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzhledy: jen tmavý"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearances: dark only"
+          }
+        }
+      }
+    },
+    "Light: %lld color pairs are below the contrast AA (4.5 : 1).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Světlý vzhled: dvojic barev pod kontrastem AA (4,5 : 1): %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light: %lld color pairs are below the contrast AA (4.5 : 1)."
+          }
+        }
+      }
+    },
+    "Dark: %lld color pairs are below the contrast AA (4.5 : 1).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tmavý vzhled: dvojic barev pod kontrastem AA (4,5 : 1): %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dark: %lld color pairs are below the contrast AA (4.5 : 1)."
+          }
+        }
+      }
+    },
+    "The theme “%@” is installed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téma „%@“ je nainstalované."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The theme “%@” is installed."
+          }
+        }
+      }
+    },
+    "Use the theme now for the appearances it defines?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Použít téma hned pro vzhledy, které definuje?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the theme now for the appearances it defines?"
+          }
+        }
+      }
+    },
+    "The theme was not installed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téma se nenainstalovalo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The theme was not installed"
+          }
+        }
+      }
+    },
+    "Not Now": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teď ne"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Now"
           }
         }
       }

@@ -22,6 +22,9 @@ public final class AppModel {
     public var linkFailure: NoteLinkFailure?
     /// The last file from Finder that could not be shown; the view shows it and clears it.
     public var fileFailure: ExternalFileFailure?
+    /// `.note62theme` files from Finder that wait for the confirmation of the installation (docs/14); the window
+    /// takes the first one and removes it.
+    public var pendingThemeFiles: [URL] = []
     /// The window shows the "New Vault" dialog.
     public var isCreatingVault = false
 

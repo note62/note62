@@ -3,6 +3,7 @@ import IconKit
 import SharedUI
 import SwiftUI
 import ThemeKit
+import UniformTypeIdentifiers
 
 /// The Settings window (⌘,): a list of the sections on the left in groups (Application, Vault, Agent, Advanced; docs/09)
 /// and the pane of the selected one on the right.
@@ -215,6 +216,9 @@ struct AppearanceSettingsView: View {
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @State private var importer = ThemeImportModel()
+    @State private var isImporting = false
+    @State private var themeToRemove: Theme?
 
     var body: some View {
         @Bindable var model = appearance
@@ -266,6 +270,7 @@ struct AppearanceSettingsView: View {
             }
         }
         .padding(.vertical, 4)
+        .themeImportDialogs(importer)
     }
 
     private func themePicker(_ title: LocalizedStringKey, for appearanceKind: Appearance) -> some View {
@@ -323,13 +328,21 @@ struct AppearanceSettingsView: View {
                 Text("No custom themes.").foregroundStyle(.secondary)
             }
             ForEach(appearance.userThemes, id: \.theme.id) { loaded in
-                LabeledContent(loaded.theme.name, value: loaded.theme.id)
+                LabeledContent {
+                    Button("Remove…") { themeToRemove = loaded.theme }
+                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(loaded.theme.name)
+                        Text(loaded.theme.id).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             }
             ForEach(appearance.problems) { problem in
                 ThemeProblemRow(problem: problem)
             }
             HStack {
-                Button("Show Themes Folder") { Self.revealThemesFolder() }
+                Button("Import Theme…") { isImporting = true }
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                 Button("Reload Themes") {
                     appearance.reloadUserThemes()
@@ -339,16 +352,27 @@ struct AppearanceSettingsView: View {
         } header: {
             Text("Custom Themes")
         } footer: {
-            Text(
-                "Put each theme in its own folder with a theme.json file, in the folder above or in .note62/themes in a vault."
-            )
+            Text("Themes are installed from .note62theme files: with Import Theme…, or by opening the file in Finder.")
         }
-    }
-
-    private static func revealThemesFolder() {
-        guard let folder = AppearanceSetup.deviceThemesFolder else { return }
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        NSWorkspace.shared.open(folder)
+        .fileImporter(
+            isPresented: $isImporting,
+            allowedContentTypes: [UTType(filenameExtension: ThemePackage.fileExtension) ?? .data]
+        ) { result in
+            guard case .success(let file) = result else { return }
+            let scoped = file.startAccessingSecurityScopedResource()
+            defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+            importer.begin(file: file, appearance: appearance)
+        }
+        .alert(
+            themeToRemove.map { String(localized: "Remove the theme “\($0.name)”?") } ?? "",
+            isPresented: Binding(get: { themeToRemove != nil }, set: { if !$0 { themeToRemove = nil } }),
+            presenting: themeToRemove
+        ) { theme in
+            Button("Remove", role: .destructive) { appearance.removeTheme(id: theme.id) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("The theme is deleted from this Mac. If it is in use, the default theme takes its place.")
+        }
     }
 }
 
@@ -359,10 +383,7 @@ struct ThemeProblemRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Label {
-                Text(
-                    problem.source == "vault"
-                        ? "The theme “\(problem.folder)” in the vault was not loaded."
-                        : "The theme “\(problem.folder)” was not loaded.")
+                Text("The theme “\(problem.folder)” was not loaded.")
             } icon: {
                 AppIconView(.alert).foregroundStyle(.orange)
             }

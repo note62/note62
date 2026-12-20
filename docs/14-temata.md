@@ -138,11 +138,16 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 
 ## Vlastní témata a úpravy
 
-- Uživatelská témata ve složce `.note62/themes/<id>/` ve vaultu (aplikace je čte; `.note62/` se zatím nesynchronizuje, viz [06](06-sync.md)) nebo v `Application Support/Note62/Themes/` (jen zařízení).
+- **Uživatelské téma je soubor `.note62theme`** (#919). Aplikace ho instaluje do `Application Support/Note62/Themes/<id>/` (jen zařízení) a jiné zdroje nečte: `.note62/themes` ve vaultu se od #919 nenačítá (preprodukce, bez migrace) a v Nastavení už není „Zobrazit složku s tématy“. Složka s tématy je jen místo, kam aplikace instaluje.
+  - **Načíst téma…** (Nastavení › Vzhled › Vlastní témata) otevře výběr souboru omezený na `.note62theme`. **Dvojklik ve Finderu** otevře Note62 (typ dokumentu a exportovaný UTI `com.note62.theme-package`, zip, v `Info.plist` vydání a přímé verze; ladicí build typy nehlásí, #827); `NoteLinkOpener.handle` soubor odbočí na instalaci, ne na otevření poznámky (`ExternalFileTypes.isTheme`).
+  - **Potvrzení** „Nainstalovat téma <název>?“ ukáže autora, verzi, podporu světlého a tmavého vzhledu a počet dvojic barev pod kontrastem AA (`contrastReport()`) pro každý vzhled. Balíček se ověří bez instalace (`AppearanceModel.previewTheme`, rozbalení do dočasné složky, která se smaže); instaluje se přesně ten archiv, který se ukázal.
+  - **Kolize `id`:** téma se stejným `id` je už nainstalované → dotaz „Nahradit téma…?“ (volba tématu a hodnoty voleb zůstanou). `id` vestavěného tématu je chyba s hláškou z `ThemePackageError`; neplatný balíček se odmítne srozumitelnou chybou a nic se nezmění.
+  - **Po instalaci** nabídka „Použít hned“: téma se nastaví pro každý vzhled, který definuje (jen tmavé téma jen pro tmavý vzhled). „Teď ne“ nechá volbu beze změny.
+  - **Odebrat…** u každého vlastního tématu (s potvrzením) smaže složku `<id>/`; používané téma nahradí výchozí a uložené hodnoty jeho voleb se zapomenou (`AppearanceModel.removeTheme`).
 - **Editor tématu v Nastavení** (zatím není): „Duplikovat a upravit“ u kteréhokoli tématu, živý náhled na ukázkové poznámce (všechny prvky formátu), výběr barev s kontrolou kontrastu (WCAG AA, varování pod 4,5 : 1).
 - **Vlastní CSS pro náhled** (`preview.css` v tématu nebo samostatné úryvky v `.note62/snippets/*.css`): jen pro náhled a export. Na nativní rozhraní nepůsobí. Zatím není: `preview.css` se načte (`LoadedTheme.previewCSS`), ale náhled ani export ho nepoužívají, složku `snippets/` aplikace nečte.
 - Třídy z frontmatteru `cssclasses` se v náhledu přidají na kořenový element (zatím není: náhled je nepřidává), takže úryvek může stylovat jen určité poznámky (např. finanční tabulky se zarovnanými čísly).
-- Export a import tématu jako `.note62theme` (zip složky): `ThemePackage` v ThemeKitu existuje, ale aplikace ho nevolá a typ dokumentu `.note62theme` v `project.yml` chybí, takže otevření souboru téma zatím nenainstaluje.
+- Import `.note62theme` v aplikaci je hotový (#919, viz výše). Export tématu z aplikace zatím není (`ThemePackage.export` existuje v ThemeKitu, UI ho nevolá).
 
 ## Technika
 

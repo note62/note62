@@ -14,7 +14,7 @@ public struct ThemeLoadFailure: Error, Sendable, Equatable {
     public var error: ThemeValidationError
 }
 
-/// Loads user themes from folders (`.note62/themes/<id>/` in a vault, `Application Support/Note62/Themes/<id>/`).
+/// Loads user themes from folders (`<id>/` in the themes folder, `Application Support/Note62/Themes`).
 ///
 /// The folder name must equal the `id` of the theme, so ids are unique within a directory and the id can never
 /// contain a path. Symbolic links are not followed (the folder may be synchronized from elsewhere) and the sizes

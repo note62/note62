@@ -86,7 +86,7 @@ import ThemeKit
         let json = #"{"id": "night", "name": "Night", "version": "1", "appearances": ["dark"], "tokens": {"dark": {}}}"#
         try Data(json.utf8).write(to: theme.appendingPathComponent("theme.json"))
         let model = model(mode: .dark, surface: .light)
-        model.reloadUserThemes(applicationSupport: folder, vault: nil)
+        model.reloadUserThemes(applicationSupport: folder)
         #expect(model.select(theme: "night", for: .dark))
         let surface = model.surface(system: .dark)
         #expect(surface.theme.id == "night")
