@@ -1,3 +1,4 @@
+import AppKit
 import SharedUI
 import SwiftUI
 import ThemeKit
@@ -36,6 +37,9 @@ private struct AgentHistoryPopover: View {
     @Environment(\.chrome) private var chrome
     @State private var confirmsClearing = false
     @State private var problem: Problem?
+    /// The remembered size (#911, global); changes while the grip is dragged and is saved when the drag ends.
+    @State private var size = AgentHistorySizeStore().load(windowSize: NSApp.mainWindow?.frame.size)
+    @State private var dragStart: (mouse: CGPoint, size: CGSize)?
 
     private enum Problem {
         case needsUnlock
@@ -64,7 +68,7 @@ private struct AgentHistoryPopover: View {
                     }
                     .padding(.vertical, 4)
                 }
-                .frame(maxHeight: 320)
+                .frame(maxHeight: .infinity)
             }
             if model.historyRemovals > 0 {
                 chrome.hairline.frame(height: 1)
@@ -84,13 +88,43 @@ private struct AgentHistoryPopover: View {
                     .padding(.horizontal, 12).padding(.vertical, 8)
             }
         }
-        .frame(width: 320)
+        .frame(width: size.width, height: size.height, alignment: .top)
+        .overlay(alignment: .bottomTrailing) { resizeGrip }
         .confirmationDialog("Delete all saved conversations?", isPresented: $confirmsClearing) {
             Button("Delete All", role: .destructive) { model.deleteAllConversations() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("They cannot be restored.")
         }
+    }
+
+    /// The grip in the bottom right corner, like the one of a resizable macOS panel. A popover cannot be resized by
+    /// the system, so the drag is measured on the screen (the popover moves while it grows) and the size is limited
+    /// by `AgentHistorySize`.
+    private var resizeGrip: some View {
+        AppIconView(.resizeCorner, size: 12)
+            .foregroundStyle(chrome.faint)
+            .frame(width: 22, height: 22)
+            .contentShape(Rectangle())
+            .help(Text("Resize the History"))
+            .accessibilityLabel(Text("Resize the History"))
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { _ in
+                        let mouse = NSEvent.mouseLocation
+                        let start = dragStart ?? (mouse, size)
+                        dragStart = start
+                        // Screen y grows upward, the size downward.
+                        size = AgentHistorySize.resized(
+                            from: start.size,
+                            translation: CGSize(width: mouse.x - start.mouse.x, height: start.mouse.y - mouse.y),
+                            windowSize: NSApp.mainWindow?.frame.size)
+                    }
+                    .onEnded { _ in
+                        dragStart = nil
+                        AgentHistorySizeStore().save(size)
+                    }
+            )
     }
 
     private func row(_ item: AgentHistoryItem) -> some View {
