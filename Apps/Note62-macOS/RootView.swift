@@ -53,9 +53,6 @@ struct RootView: View {
             // The theme: forced light or dark, and the accent color of the app (docs/14).
             .preferredColorScheme(appearance.preferredColorScheme)
             .tint(appearance.active(colorScheme, contrast).tint)
-            .task(id: model.session?.vault.rootURL) {
-                appearance.setVaultThemes(model.session.map { AppearanceSetup.vaultThemesFolder($0.vault.rootURL) })
-            }
             .modifier(McpAttachment(model: model))
             .modifier(DockBadgeModifier(activeSync: activeSync, session: model.session))
             .taskNotifications(for: model)
