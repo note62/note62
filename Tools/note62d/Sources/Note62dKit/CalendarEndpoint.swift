@@ -21,6 +21,7 @@ actor CalendarEndpoint {
     private let feeds: [CalendarFeed]
     private let index: VaultIndex
     private let vaultName: String
+    private let vaultID: UUID?
     private let timeZone: TimeZone
     private let excluded: [String]
     private let state: ServerState
@@ -35,13 +36,15 @@ actor CalendarEndpoint {
     private var cache: [CacheKey: CacheEntry] = [:]
 
     init(
-        feeds: [CalendarFeed], index: VaultIndex, vaultName: String, timeZone: TimeZone, excludedFolders: [String],
-        state: ServerState, access: NoteAccess, clock: @escaping @Sendable () -> Date = { Date() }
+        feeds: [CalendarFeed], index: VaultIndex, vaultName: String, vaultID: UUID? = nil, timeZone: TimeZone,
+        excludedFolders: [String], state: ServerState, access: NoteAccess,
+        clock: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.access = access
         self.feeds = feeds
         self.index = index
         self.vaultName = vaultName
+        self.vaultID = vaultID
         self.timeZone = timeZone
         excluded = excludedFolders.map { Self.key(VaultPath.components($0).joined(separator: "/")) }
             .filter { !$0.isEmpty }
@@ -81,7 +84,7 @@ actor CalendarEndpoint {
             calendarName: feed.name, vaultName: vaultName, timeZone: timeZone, variant: variant, folder: feed.folder,
             tag: feed.tag, eventMinutes: feed.eventMinutes, alarmMinutesBefore: feed.alarmMinutesBefore,
             includeCompletedDays: feed.completedDays, allDay: feed.allDay,
-            tags: feed.tags, excludeTags: feed.excludeTags)
+            tags: feed.tags, excludeTags: feed.excludeTags, vaultID: vaultID)
         let data = ICalExport.data(tasks, configuration: configuration, generatedAt: stamp)
         let rendered = Rendered(data: data, etag: "\"\(Self.fingerprint(data))\"", modified: stamp)
         cache[key] = CacheEntry(stamp: stamp, visible: shown, rendered: rendered)
