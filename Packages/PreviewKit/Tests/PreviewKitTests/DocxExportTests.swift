@@ -260,6 +260,19 @@ import AppKit
         #expect(xml.range(of: "<w:bidi/>").map { xml[$0.upperBound...].contains("שלום עולם!") } == true)
     }
 
+    @Test func everyParagraphOfItsOwnKeepsItsDirectionInWord() async throws {
+        // a caption right to left over a table left to right, a summary right to left
+        let text =
+            "| Name | Value |\n| --- | --- |\n| one | two |\n[שלום עולם!]\n\n"
+            + "<details dir=\"rtl\"><summary>כותרת קצרה!</summary>\n\nPlain text.\n</details>\n"
+        let xml = try await export(text).text(of: "word/document.xml") ?? ""
+        #expect(xml.components(separatedBy: "<w:bidiVisual/>").count - 1 == 0, "\(xml.prefix(3000))")
+        for words in ["שלום עולם!", "כותרת קצרה!"] {
+            let paragraph = xml.components(separatedBy: "<w:p>").first { $0.contains(words) } ?? ""
+            #expect(paragraph.contains("<w:bidi/>"), "\(words): \(paragraph)")
+        }
+    }
+
     @Test func theCaptionOfATableIsKept() async throws {
         let package = try await export("<table><caption>Popisek</caption><tr><td>a</td></tr></table>\n")
         let xml = package.text(of: "word/document.xml") ?? ""
