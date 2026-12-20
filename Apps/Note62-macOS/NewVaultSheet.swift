@@ -32,6 +32,8 @@ struct NewVaultSheet: View {
         }
         .padding(20)
         .frame(width: 420)
+        .foregroundStyle(chrome.text)
+        .tint(chrome.accent)
         .background(chrome.chrome)
     }
 

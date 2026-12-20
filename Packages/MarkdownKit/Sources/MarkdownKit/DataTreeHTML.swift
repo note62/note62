@@ -26,12 +26,18 @@ public struct DataTreeLabels: Sendable {
 public enum DataTreeHTML {
     /// The largest text that is turned into a tree (5 MiB: about 0.1 s to read, see docs/05); a bigger file is shown as source.
     public static let maxBytes = 5 * 1024 * 1024
-    /// The items of one container that are shown.
-    static let maxItems = 100
-    /// The rows of the whole tree.
-    static let maxRows = 3000
-    /// The characters of a string that are shown.
+    /// The items of one container that are shown (a guard only: an ordinary container shows all of its items).
+    static let maxItems = 5000
+    /// The rows of the whole tree, folded containers included (a guard against a huge file; a file of a few
+    /// hundred KB fits).
+    static let maxRows = 40000
+    /// The characters of a string that are shown on its row; a longer string unfolds on a click to its full text.
     static let maxText = 240
+    /// The characters of a string that its unfolded text holds.
+    static let maxFullText = 100_000
+    /// The characters of the full text of all long strings of one file (a YAML alias to a long string would repeat it
+    /// at every use); above it a long string is only cut on its row.
+    static let maxExpandedText = 2_000_000
     /// The container levels that start open.
     static let openLevels = 2
 
@@ -40,16 +46,22 @@ public enum DataTreeHTML {
     /// for the scrolling that follows the editor, as for the lines of any other block.
     public static func tree(of value: DataValue, lines: Range<Int>? = nil, labels: DataTreeLabels) -> String {
         var rows = 0
-        return tree(of: value, lines: lines, labels: labels, rows: &rows)
+        var fullText = maxExpandedText
+        return tree(of: value, lines: lines, labels: labels, rows: &rows, fullText: &fullText)
     }
 
     /// tree(of:lines:labels:) that counts its rows in , so several trees share one limit.
     private static func tree(
-        of value: DataValue, lines: Range<Int>?, labels: DataTreeLabels, rows: inout Int
+        of value: DataValue, lines: Range<Int>?, labels: DataTreeLabels, rows: inout Int,
+        fullText: inout Int
     ) -> String {
         var renderer = Renderer(labels: labels)
         renderer.rows = rows
-        defer { rows = renderer.rows }
+        renderer.fullText = fullText
+        defer {
+            rows = renderer.rows
+            fullText = renderer.fullText
+        }
         let source = lines.map { " data-line=\"\($0.lowerBound)\" data-line-end=\"\($0.upperBound)\"" } ?? ""
         renderer.lines.append("<div class=\"n62-data-tree\"\(source) style=\"\(rootStyle)\">")
         renderer.render(value, key: nil, level: 0)
@@ -62,13 +74,16 @@ public enum DataTreeHTML {
         if documents.count == 1 { return tree(of: documents[0].value, lines: 0..<max(lineCount, 1), labels: labels) }
         var blocks: [String] = []
         var rows = 0
+        var fullText = maxExpandedText
         var shown = 0
         for (number, document) in documents.prefix(maxItems).enumerated() where rows < maxRows {
             let start = number == 0 ? 0 : document.line
             let end = number + 1 < documents.count ? documents[number + 1].line : max(lineCount, start + 1)
             blocks.append(
                 "<div style=\"\(headingStyle)\">\(escape(labels.document(number + 1)))</div>\n\n"
-                    + tree(of: document.value, lines: start..<max(end, start + 1), labels: labels, rows: &rows))
+                    + tree(
+                        of: document.value, lines: start..<max(end, start + 1), labels: labels, rows: &rows,
+                        fullText: &fullText))
             shown += 1
         }
         if shown < documents.count {
@@ -89,6 +104,8 @@ public enum DataTreeHTML {
     private struct Renderer {
         let labels: DataTreeLabels
         var rows = 0
+        /// What is left of the budget for the full text of long strings (all of the tree, aliases of YAML included).
+        var fullText = DataTreeHTML.maxExpandedText
         var lines: [String] = []
 
         mutating func render(_ value: DataValue, key: String?, level: Int) {
@@ -103,7 +120,7 @@ public enum DataTreeHTML {
                     renderer.render(items[index], key: String(index), level: level + 1)
                 }
             case .string(let text):
-                lines.append(DataTreeHTML.leaf(key, DataTreeHTML.shown(text), color: "var(--n62-accent)"))
+                lines.append(DataTreeHTML.stringRow(key, text, fullText: &fullText))
             case .number(let text):
                 lines.append(DataTreeHTML.leaf(key, DataTreeHTML.escape(text), color: "var(--n62-danger)"))
             case .bool(let flag):
@@ -141,12 +158,27 @@ public enum DataTreeHTML {
         return "<div style=\"\(rowStyle)\">\(name)<span style=\"color:\(color);\(weight)\">\(text)</span></div>"
     }
 
-    /// A string as it is shown: cut when long, on one row, in quotes.
-    private static func shown(_ text: String) -> String {
-        var flat = text.replacingOccurrences(of: "\r\n", with: " ⏎ ")
+    /// The row of a string: on one row, in quotes. A long string is cut on its row and unfolds on a click to the whole
+    /// text (wrapped, line breaks kept as they are), up to `maxFullText` characters.
+    private static func stringRow(_ key: String?, _ text: String, fullText: inout Int) -> String {
+        let color = "var(--n62-accent)"
+        guard text.count > maxText else { return leaf(key, "“" + escape(flat(text)) + "”", color: color) }
+        let name = key.map { "<span style=\"\(keyStyle)\">\(escape($0))</span>: " } ?? ""
+        let cut = "“" + escape(String(flat(text).prefix(maxText))) + "…”"
+        let full = text.count > maxFullText ? String(text.prefix(maxFullText)) + "…" : text
+        guard full.count <= fullText else { return leaf(key, cut, color: color) }
+        fullText -= full.count
+        let body = full.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            .split(separator: "\n", omittingEmptySubsequences: false).map { escape(String($0)) }
+            .joined(separator: "<br>")
+        return "<details style=\"\(rowStyle)\"><summary style=\"cursor:pointer\">\(name)"
+            + "<span style=\"color:\(color);\">\(cut)</span></summary>"
+            + "<div style=\"\(rowStyle)color:\(color);white-space:pre-wrap;\">\(body)</div></details>"
+    }
+
+    private static func flat(_ text: String) -> String {
+        text.replacingOccurrences(of: "\r\n", with: " ⏎ ")
             .replacingOccurrences(of: "\n", with: " ⏎ ").replacingOccurrences(of: "\r", with: " ⏎ ")
-        if flat.count > maxText { flat = String(flat.prefix(maxText)) + "…" }
-        return "“" + escape(flat) + "”"
     }
 
     static func escape(_ text: String) -> String {

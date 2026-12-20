@@ -37,6 +37,7 @@ struct Note62App: App {
                 .environment(taskNotifications)
                 .environment(agentSettings)
                 .task {
+                    WindowAppearanceController.shared.start(model: appearance)
                     DockIconController.shared.start(model: appearance)
                     MenuBarController.shared.start(appearance: appearance)
                 }

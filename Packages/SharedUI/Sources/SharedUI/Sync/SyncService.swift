@@ -310,15 +310,37 @@ public final class SyncService {
 
     /// "Synchronize now": runs at once, also when the service backs off. Returns when the run has ended.
     /// - Parameter allowMassDeletion: the user confirmed a deletion that looked like a failure.
+    ///
+    /// A run that it waits for and that is cancelled meanwhile (a change of the account or the secrets cancels the
+    /// run and starts another one) does not count: it waits for the change and for the run that follows. It still
+    /// returns without a run when none can start (the service is stopped or off, the secrets are not trusted, the
+    /// conflict window defers the run, the account is being changed when it is called).
     public func syncNow(allowMassDeletion: Bool = false) async {
-        guard started, account.isEnabled else { return }
-        if isRunning {
-            await runTask?.value
-            // The run that was going did not have the confirmation: it has to run once more with it.
-            guard allowMassDeletion, started, account.isEnabled, !isRunning else { return }
+        let before = lastCompletedRun
+        // A run that was going did not have the confirmation: one of its own has to follow.
+        var confirmed = !allowMassDeletion
+        var cancelled = false
+        while !Task.isCancelled, started, account.isEnabled, !(confirmed && lastCompletedRun > before) {
+            if isRunning {
+                guard let task = runTask else { return }
+                await task.value
+                if lastCompletedRun == before { cancelled = true }
+            } else if reconfiguring > 0 {
+                guard cancelled else { return }
+                // The change ends with `resume()`, which starts the run that belongs to the new account.
+                _ = try? await exclusive {}
+                cancelled = false
+            } else {
+                // Cancelled with no change of the account going on (the service was interrupted, a background
+                // refresh expired): nothing replaces the run, and none is started for the caller.
+                guard !cancelled else { return }
+                startRun(allowMassDeletion: allowMassDeletion)
+                guard isRunning, let task = runTask else { return }
+                let number = runCount
+                await task.value
+                if lastCompletedRun >= number { confirmed = true } else { cancelled = true }
+            }
         }
-        startRun(allowMassDeletion: allowMassDeletion)
-        await runTask?.value
     }
 
     // MARK: Scheduling

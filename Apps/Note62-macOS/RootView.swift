@@ -121,9 +121,7 @@ struct RootView: View {
                 Text(OpenFailureText.message(failure))
             }
             .sheet(isPresented: $model.isCreatingVault) {
-                NewVaultSheet(appModel: model)
-                    .environment(\.chrome, ChromePalette(appearance.active(colorScheme, contrast)))
-                    .solidPopover()
+                NewVaultSheet(appModel: model).themedSheet()
             }
             .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
                 model.refreshRecents()
