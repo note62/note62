@@ -3445,38 +3445,6 @@
         }
       }
     },
-    "Always Dark": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vždy tmavá"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Always Dark"
-          }
-        }
-      }
-    },
-    "Always Light": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vždy světlá"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Always Light"
-          }
-        }
-      }
-    },
     "The note keeps the vault's version.": {
       "localizations": {
         "cs": {
@@ -4413,22 +4381,6 @@
         }
       }
     },
-    "Note Surface": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plocha poznámky"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Note Surface"
-          }
-        }
-      }
-    },
     "Open as Vault": {
       "localizations": {
         "cs": {
@@ -4610,7 +4562,7 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jako aplikace"
+            "value": "Podle aplikace"
           }
         },
         "en": {
@@ -7386,7 +7338,7 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Akcentní barva"
+            "value": "Barva akcentu"
           }
         },
         "en": {
@@ -9421,22 +9373,6 @@
         }
       }
     },
-    "Custom Themes": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vlastní témata"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Custom Themes"
-          }
-        }
-      }
-    },
     "Daily Note": {
       "localizations": {
         "cs": {
@@ -9545,22 +9481,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Default Agent"
-          }
-        }
-      }
-    },
-    "Default Size": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Výchozí"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Default Size"
           }
         }
       }
@@ -13145,22 +13065,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "No command matches."
-          }
-        }
-      }
-    },
-    "No custom themes.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Žádná vlastní témata."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No custom themes."
           }
         }
       }
@@ -18513,22 +18417,6 @@
         }
       }
     },
-    "Text size hint": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Velikost textu v editoru i v náhledu. Náhled ji následuje, stejně jako výška řádku a okraje. Jde změnit i zkratkami ⌘+, ⌘− a ⌘0."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The size of the text in the editor and in the preview. The preview follows it, and so do the line height and the margins. Change it also with ⌘+, ⌘− and ⌘0."
-          }
-        }
-      }
-    },
     "That folder already has another role.": {
       "localizations": {
         "cs": {
@@ -22125,22 +22013,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Use High Contrast when the system asks for more contrast"
-          }
-        }
-      }
-    },
-    "Use Theme Accent": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Použít akcent tématu"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use Theme Accent"
           }
         }
       }
@@ -31249,22 +31121,6 @@
         }
       }
     },
-    "Themes are installed from .note62theme files: with Import Theme…, or by opening the file in Finder.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Témata se instalují ze souborů .note62theme: tlačítkem Načíst téma… nebo otevřením souboru ve Finderu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Themes are installed from .note62theme files: with Import Theme…, or by opening the file in Finder."
-          }
-        }
-      }
-    },
     "Remove the theme “%@”?": {
       "localizations": {
         "cs": {
@@ -31517,6 +31373,326 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not Now"
+          }
+        }
+      }
+    },
+    "Mode": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Režim"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mode"
+          }
+        }
+      }
+    },
+    "Theme": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téma"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Theme"
+          }
+        }
+      }
+    },
+    "High Contrast": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vysoký kontrast"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High Contrast"
+          }
+        }
+      }
+    },
+    "Theme grid hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téma platí pro světlý i tmavý režim. Vlastní téma odeberete v nabídce jeho karty (kliknutí s klávesou Ctrl)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A theme is used in both the light and the dark mode. Remove a custom theme in the menu of its card (Control-click)."
+          }
+        }
+      }
+    },
+    "Different Themes for Light and Dark Mode": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jiné téma pro světlý a tmavý režim"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Different Themes for Light and Dark Mode"
+          }
+        }
+      }
+    },
+    "Different themes hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téma pro každý režim vyberete zvlášť."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a theme for each mode separately."
+          }
+        }
+      }
+    },
+    "Note Background": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pozadí poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note Background"
+          }
+        }
+      }
+    },
+    "Light Background": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Světlé"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light"
+          }
+        }
+      }
+    },
+    "Dark Background": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tmavé"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dark"
+          }
+        }
+      }
+    },
+    "Text size row hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V editoru i v náhledu. Zkratky ⌘+, ⌘− a ⌘0."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the editor and the preview. Shortcuts ⌘+, ⌘− and ⌘0."
+          }
+        }
+      }
+    },
+    "Accent color hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "První kolečko je barva tématu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The first circle is the color of the theme."
+          }
+        }
+      }
+    },
+    "Theme Accent": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Barva tématu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Theme Accent"
+          }
+        }
+      }
+    },
+    "Blue": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modrá"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blue"
+          }
+        }
+      }
+    },
+    "Purple": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fialová"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purple"
+          }
+        }
+      }
+    },
+    "Pink": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Růžová"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pink"
+          }
+        }
+      }
+    },
+    "Red": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Červená"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Red"
+          }
+        }
+      }
+    },
+    "Orange": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oranžová"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orange"
+          }
+        }
+      }
+    },
+    "Green": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zelená"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Green"
+          }
+        }
+      }
+    },
+    "Graphite": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grafitová"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Graphite"
+          }
+        }
+      }
+    },
+    "Custom Color…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vlastní barva…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom Color…"
           }
         }
       }

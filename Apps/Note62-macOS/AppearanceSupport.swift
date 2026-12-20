@@ -76,8 +76,8 @@ extension NoteSurface {
     var title: LocalizedStringKey {
         switch self {
         case .followApp: "Same as App"
-        case .light: "Always Light"
-        case .dark: "Always Dark"
+        case .light: "Light Background"
+        case .dark: "Dark Background"
         }
     }
 }
