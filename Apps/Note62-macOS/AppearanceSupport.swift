@@ -13,12 +13,6 @@ enum AppearanceSetup {
             .appendingPathComponent("Themes", isDirectory: true)
     }
 
-    /// `.note62/themes` in a vault.
-    static func vaultThemesFolder(_ vaultRoot: URL) -> URL {
-        vaultRoot.appendingPathComponent(".note62", isDirectory: true)
-            .appendingPathComponent("themes", isDirectory: true)
-    }
-
     static func makeModel() -> AppearanceModel {
         #if DEBUG
         // A run on a copy of a vault (screenshots, automation) must not touch the settings of the user, so
@@ -26,7 +20,7 @@ enum AppearanceSetup {
         let defaults = UserDefaults.standard
         if defaults.string(forKey: "N62OpenVault") != nil {
             let model = AppearanceModel(store: MemoryAppearanceStore())
-            model.reloadUserThemes(applicationSupport: deviceThemesFolder, vault: nil)
+            model.reloadUserThemes(applicationSupport: deviceThemesFolder)
             if let mode = defaults.string(forKey: "N62Mode").flatMap(AppearanceMode.init) { model.setMode(mode) }
             if let surface = defaults.string(forKey: "N62Surface").flatMap(NoteSurface.init) {
                 model.setNoteSurface(surface)
@@ -63,7 +57,7 @@ enum AppearanceSetup {
         }
         #endif
         let model = AppearanceModel(store: UserDefaultsAppearanceStore())
-        model.reloadUserThemes(applicationSupport: deviceThemesFolder, vault: nil)
+        model.reloadUserThemes(applicationSupport: deviceThemesFolder)
         return model
     }
 }

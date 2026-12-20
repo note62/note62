@@ -66,7 +66,7 @@ private func directory(themes: [String: String]) throws -> URL {
         let root = try directory(themes: ["night": darkOnly])
         defer { try? FileManager.default.removeItem(at: root) }
         let model = model()
-        model.reloadUserThemes(applicationSupport: root, vault: nil)
+        model.reloadUserThemes(applicationSupport: root)
         #expect(model.themes(for: .dark).map(\.id).contains("night"))
         #expect(!model.themes(for: .light).map(\.id).contains("night"))
         #expect(!model.select(theme: "night", for: .light))
@@ -78,10 +78,10 @@ private func directory(themes: [String: String]) throws -> URL {
         let root = try directory(themes: ["night": darkOnly])
         defer { try? FileManager.default.removeItem(at: root) }
         let model = model()
-        model.reloadUserThemes(applicationSupport: root, vault: nil)
+        model.reloadUserThemes(applicationSupport: root)
         model.select(theme: "night", for: .dark)
         try FileManager.default.removeItem(at: root.appendingPathComponent("night"))
-        model.reloadUserThemes(applicationSupport: root, vault: nil)
+        model.reloadUserThemes(applicationSupport: root)
         #expect(model.active(system: .dark).theme.id == "note62")
     }
 
@@ -138,7 +138,7 @@ private func directory(themes: [String: String]) throws -> URL {
         let root = try directory(themes: ["night": darkOnly])
         defer { try? FileManager.default.removeItem(at: root) }
         let model = model()
-        model.reloadUserThemes(applicationSupport: root, vault: nil)
+        model.reloadUserThemes(applicationSupport: root)
         let night = try #require(model.theme(id: "night"))
         #expect(model.options(of: night)["amount"] == .number(0.5))
         #expect(model.setOption("amount", to: .number(9), theme: night))
@@ -188,12 +188,11 @@ private func directory(themes: [String: String]) throws -> URL {
         let root = try directory(themes: ["night": darkOnly, "broken": broken])
         defer { try? FileManager.default.removeItem(at: root) }
         let model = model()
-        model.reloadUserThemes(applicationSupport: root, vault: nil)
+        model.reloadUserThemes(applicationSupport: root)
         #expect(model.userThemes.map(\.theme.id) == ["night"])
         #expect(model.problems.count == 1)
         let problem = try #require(model.problems.first)
         #expect(problem.folder == "broken")
-        #expect(problem.source == "app")
         #expect(problem.issues.contains { $0.contains("tokens.light.accent") })
     }
 
@@ -201,9 +200,9 @@ private func directory(themes: [String: String]) throws -> URL {
         let root = try directory(themes: ["other": darkOnly])
         defer { try? FileManager.default.removeItem(at: root) }
         let model = model()
-        model.reloadUserThemes(applicationSupport: nil, vault: root)
+        model.reloadUserThemes(applicationSupport: root)
         #expect(model.userThemes.isEmpty)
-        #expect(model.problems.first?.source == "vault")
+        #expect(model.problems.first?.folder == "other")
     }
 
     @Test func aUserThemeDoesNotReplaceABuiltInOne() throws {
@@ -211,7 +210,7 @@ private func directory(themes: [String: String]) throws -> URL {
         let root = try directory(themes: ["paper": impostor])
         defer { try? FileManager.default.removeItem(at: root) }
         let model = model()
-        model.reloadUserThemes(applicationSupport: root, vault: nil)
+        model.reloadUserThemes(applicationSupport: root)
         #expect(model.themes.filter { $0.id == "paper" }.count == 1)
         #expect(model.theme(id: "paper")?.supports(.light) == true)
     }
