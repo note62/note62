@@ -24,7 +24,12 @@ struct SettingsView: View {
     static let minWidth: CGFloat = 780
     static let defaultWidth: CGFloat = 900
     static let minHeight: CGFloat = 480
-    static let defaultHeight: CGFloat = 760
+    /// The whole list fits (computed from the groups and sections, #910), at most the visible part of the screen.
+    static var defaultHeight: CGFloat {
+        SettingsWindowLayout.defaultHeight(
+            groupSizes: SettingsSection.Group.allCases.map { $0.sections.count }, minHeight: minHeight,
+            visibleScreenHeight: NSScreen.main?.visibleFrame.height)
+    }
     static let sidebarWidth: CGFloat = 225
 
     /// The list is a column of the buttons of the app on a solid background (no system sidebar, which is translucent).
@@ -45,7 +50,8 @@ struct SettingsView: View {
         // An ordinary window: the system title "Settings" in its title bar, the bar in the background of the theme.
         .background(
             SettingsWindowSizing(
-                minWidth: Self.minWidth, minHeight: Self.minHeight, title: String(localized: "Settings"),
+                minWidth: Self.minWidth, minHeight: Self.minHeight, defaultHeight: Self.defaultHeight,
+                title: String(localized: "Settings"),
                 background: NSColor(chrome.background))
         )
         .preferredColorScheme(appearance.preferredColorScheme)
