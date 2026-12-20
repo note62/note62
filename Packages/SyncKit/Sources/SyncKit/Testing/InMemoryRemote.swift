@@ -19,6 +19,10 @@ public actor InMemoryRemoteServer {
     public private(set) var listsCompletely = false
 
     public func setListsCompletely(_ value: Bool) { listsCompletely = value }
+    /// An incremental listing lists every changed folder that exists in full, as `note62d` does
+    /// (`RemoteListing.completeFolders`).
+    public private(set) var walksChangedFolders = false
+    public func setWalksChangedFolders(_ value: Bool) { walksChangedFolders = value }
 
     public init() {}
 
@@ -55,10 +59,12 @@ public actor InMemoryRemoteServer {
     }
 
     /// Removes a folder with everything in it, as another client would.
-    public func removeFolder(_ path: String) {
+    /// `loggingOnlyItself`: the change log names only `path`, not what was below it (as `note62d` does).
+    public func removeFolder(_ path: String, loggingOnlyItself: Bool = false) {
         for file in files.keys where file.hasPrefix(path + "/") { remove(file) }
         for folder in folders where folder == path || folder.hasPrefix(path + "/") {
             folders.remove(folder)
+            guard folder == path || !loggingOnlyItself else { continue }
             counter += 1
             folderLog.append((counter, folder))
         }
@@ -133,15 +139,21 @@ public actor InMemoryRemoteServer {
             let all = files.map { info($0.key, $0.value) }.sorted { $0.path < $1.path }
             return RemoteListing(entries: all, token: next, isComplete: true, folders: folders.sorted())
         }
-        let changed = Set(log.filter { $0.sequence > since }.map(\.path))
+        var changed = Set(log.filter { $0.sequence > since }.map(\.path))
+        let changedFolders = Set(folderLog.filter { $0.sequence > since }.map(\.path))
+        var listedFolders = changedFolders.filter { folders.contains($0) }
+        let complete = walksChangedFolders ? listedFolders.sorted() : []
+        for folder in complete {
+            changed.formUnion(files.keys.filter { $0.hasPrefix(folder + "/") })
+            listedFolders.formUnion(folders.filter { $0.hasPrefix(folder + "/") })
+        }
         let entries = changed.compactMap { path in files[path].map { info(path, $0) } }.sorted { $0.path < $1.path }
         var deleted = changed.filter { files[$0] == nil }
-        let changedFolders = Set(folderLog.filter { $0.sequence > since }.map(\.path))
         // A folder that is gone and is no file now: everything below it is gone too.
         deleted.formUnion(changedFolders.filter { !folders.contains($0) && files[$0] == nil })
         return RemoteListing(
-            entries: entries, deleted: deleted.sorted(), token: next, isComplete: false,
-            folders: changedFolders.filter { folders.contains($0) }.sorted())
+            entries: entries, deleted: deleted.sorted(), token: next, isComplete: false, completeFolders: complete,
+            folders: listedFolders.sorted())
     }
 
     func stat(_ path: String, withHash: Bool) -> RemoteFileInfo? {

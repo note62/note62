@@ -14,14 +14,17 @@ extension SyncEngine {
         view.completeFolders = listing.completeFolders.map { VaultPath.normalized($0) }
     }
 
-    /// Whether the server has, or reports deleted, a folder that the vault ignores. It is left out like an ignored
-    /// file: the change cursor must not pass it by, or the folder (or its deletion) would stay unknown after the rule
-    /// is removed.
+    /// Whether this listing says anything about a folder that the vault ignores: one on the server, one reported
+    /// deleted, or a synchronized one the listing shows gone (also through a deleted or fully listed folder above
+    /// it). It is left out like an ignored file: the change cursor must not pass it by, or the folder (or its
+    /// deletion) would stay unknown after the rule is removed.
     func ignoresRemoteFolders() -> Bool {
         guard syncsFolders else { return false }
-        let ignored = { (path: String) in self.options.filter.isSyncableFolder(path) && self.local.isIgnoredFolder(path)
+        let ignored = { (path: String) in
+            self.options.filter.isSyncableFolder(path) && self.local.isIgnoredFolder(path)
         }
         return remoteView.folders.contains(where: ignored) || remoteView.deleted.contains(where: ignored)
+            || (state.folders ?? []).contains { ignored($0) && !initialRemoteFolder($0) }
     }
 
     var syncsFolders: Bool { localFolders != nil && adapter.capabilities.contains(.folders) }

@@ -263,4 +263,32 @@ import Testing
         #expect(report.foldersDeletedLocal == ["build"])
         #expect(await after.folders.isEmpty)
     }
+
+    /// An ignored folder whose deletion the listing shows only through a folder above it (`note62d` records the
+    /// deleted top alone, then lists the recreated top in full) keeps the change token as well.
+    @Test func anIgnoredFolderGoneWithItsParentIsDeletedAfterTheRuleIsRemoved() async throws {
+        let capabilities = SyncCapabilities.full.union([.folders, .changeToken])
+        let storage = InMemoryStateStorage()
+        func engine(_ local: InMemoryLocalStore) -> SyncEngine {
+            SyncEngine(
+                local: local, adapter: InMemorySyncAdapter(server: server, capabilities: capabilities),
+                storage: storage, options: SyncOptions(deviceName: "Mac"), clock: { [clock] in clock.now })
+        }
+        await server.setWalksChangedFolders(true)
+        await server.makeFolder("P/build")
+        try await engine(InMemoryLocalStore(clock: clock)).sync()
+
+        await server.removeFolder("P", loggingOnlyItself: true)
+        let ignoring = InMemoryLocalStore(clock: clock, ignoring: ["P/build"])
+        await ignoring.makeFolder("P/build")
+        try await engine(ignoring).sync()  // `P` holds the ignored folder here, so it comes back on the server
+        try await engine(ignoring).sync()
+        #expect(await server.folderPaths() == ["P"])
+
+        let after = InMemoryLocalStore(clock: clock)
+        await after.makeFolder("P/build")
+        let report = try await engine(after).sync()
+        #expect(report.foldersDeletedLocal == ["P/build"])
+        #expect(await after.folders == ["P"])
+    }
 }
