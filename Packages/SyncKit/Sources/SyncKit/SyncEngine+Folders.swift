@@ -20,11 +20,15 @@ extension SyncEngine {
     /// deletion) would stay unknown after the rule is removed.
     func ignoresRemoteFolders() -> Bool {
         guard syncsFolders else { return false }
-        let ignored = { (path: String) in
-            self.options.filter.isSyncableFolder(path) && self.local.isIgnoredFolder(path)
-        }
-        return remoteView.folders.contains(where: ignored) || remoteView.deleted.contains(where: ignored)
-            || (state.folders ?? []).contains { ignored($0) && !initialRemoteFolder($0) }
+        for path in remoteView.folders where isIgnoredFolder(path) { return true }
+        for path in remoteView.deleted where isIgnoredFolder(path) { return true }
+        for path in state.folders ?? [] where isIgnoredFolder(path) && !initialRemoteFolder(path) { return true }
+        return false
+    }
+
+    /// A folder the filter would synchronize but the vault ignores.
+    private func isIgnoredFolder(_ path: String) -> Bool {
+        options.filter.isSyncableFolder(path) && local.isIgnoredFolder(path)
     }
 
     var syncsFolders: Bool { localFolders != nil && adapter.capabilities.contains(.folders) }
