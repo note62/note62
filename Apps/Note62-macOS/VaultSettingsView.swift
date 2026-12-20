@@ -50,7 +50,7 @@ struct SearchSettingsForm: View {
     var body: some View {
         SettingsForm {
             Section {
-                Toggle("Search by meaning and in images and PDFs", isOn: $enrichmentOn)
+                Toggle("Search by meaning", isOn: $enrichmentOn)
             } footer: {
                 Text("Search by meaning hint")
             }
@@ -64,11 +64,17 @@ enum SearchSettings {
     /// On by default: the key is stored only once the user changes it.
     static let enrichmentKey = "searchByMeaning"
 
-    /// Whether the index also gets the vectors of the semantic search and the text of images and PDFs (docs/17). Read
-    /// when a vault is opened and again when the setting changes (the open vault follows at once).
+    /// On by default too (Settings › Attachments, #907).
+    static let attachmentsKey = "searchesAttachments"
+
+    /// Whether the index also gets the vectors of the semantic search (docs/17). Read when a vault is opened and again
+    /// when the setting changes (the open vault follows at once).
     static var enrichment: IndexEnrichment {
         (UserDefaults.standard.object(forKey: enrichmentKey) as? Bool ?? true) ? .system : .none
     }
+
+    /// Whether the index also gets the text of images and PDFs (docs/17), read like enrichment.
+    static var readsAttachments: Bool { UserDefaults.standard.object(forKey: attachmentsKey) as? Bool ?? true }
 }
 
 private struct VaultRolesForm: View {
@@ -118,14 +124,6 @@ private struct VaultRolesForm: View {
                 }
             }
             QuickNoteSection(session: session)
-            Section {
-                Toggle(
-                    "Show attachment folders in the tree",
-                    isOn: Binding(get: { session.showsAttachmentFolders }, set: { session.showsAttachmentFolders = $0 })
-                )
-            } footer: {
-                Text("Attachment folders hint")
-            }
             Section {
                 HStack {
                     Button("Create PARA Structure") { applyTemplate() }

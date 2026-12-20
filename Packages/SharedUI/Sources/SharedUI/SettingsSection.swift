@@ -12,8 +12,10 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
     /// The roles of the folders and the button that creates the PARA structure.
     case folders
     case homePage
-    /// Search by meaning and in images and PDFs.
+    /// Search by meaning.
     case search
+    /// The attachment folders in the tree and the search in the text of attachments (#907).
+    case attachments
     case security
     case sync
     // Agent
@@ -47,7 +49,7 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
     public var group: Group {
         switch self {
         case .general, .appearance, .editor, .tasks: .application
-        case .folders, .homePage, .search, .security, .sync: .vault
+        case .folders, .homePage, .search, .attachments, .security, .sync: .vault
         case .agents, .agentRules, .mcp, .agentHistory: .agent
         case .diagnostics: .advanced
         }

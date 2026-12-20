@@ -6,7 +6,7 @@ import Testing
 @Suite struct SettingsSectionTests {
     @Test func theSectionsAreGroupedInTheOrderOfTheList() {
         #expect(SettingsSection.Group.application.sections == [.general, .appearance, .editor, .tasks])
-        #expect(SettingsSection.Group.vault.sections == [.folders, .homePage, .search, .security, .sync])
+        #expect(SettingsSection.Group.vault.sections == [.folders, .homePage, .search, .attachments, .security, .sync])
         #expect(SettingsSection.Group.agent.sections == [.agents, .agentRules, .mcp, .agentHistory])
         #expect(SettingsSection.Group.advanced.sections == [.diagnostics])
         let listed = SettingsSection.Group.allCases.flatMap(\.sections)
@@ -95,7 +95,7 @@ import Testing
         let ofVault = SettingsSection.allCases.filter(\.appliesToVault)
         #expect(
             ofVault == [
-                .folders, .homePage, .search, .security, .sync, .agents, .agentRules, .mcp, .agentHistory,
+                .folders, .homePage, .search, .attachments, .security, .sync, .agents, .agentRules, .mcp, .agentHistory,
                 .diagnostics,
             ])
     }

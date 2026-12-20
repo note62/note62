@@ -34,6 +34,7 @@ public final class AppModel {
     @ObservationIgnored private let watcherBackend: VaultWatchBackend
     @ObservationIgnored private let indexLocation: IndexLocation
     @ObservationIgnored private var enrichment: IndexEnrichment
+    @ObservationIgnored private var readsAttachments: Bool
     @ObservationIgnored private let recentsStore: (any NoteRecentsStore)?
     @ObservationIgnored private let workspaceStore: (any WorkspaceStore)?
     @ObservationIgnored private let trashSweepStore: (any TrashSweepStore)?
@@ -57,6 +58,7 @@ public final class AppModel {
         watcherBackend: VaultWatchBackend = .automatic,
         indexLocation: IndexLocation = .none,
         enrichment: IndexEnrichment = .none,
+        readsAttachments: Bool = false,
         recentsStore: (any NoteRecentsStore)? = nil,
         workspaceStore: (any WorkspaceStore)? = nil,
         trashSweepStore: (any TrashSweepStore)? = nil,
@@ -72,6 +74,7 @@ public final class AppModel {
         self.watcherBackend = watcherBackend
         self.indexLocation = indexLocation
         self.enrichment = enrichment
+        self.readsAttachments = readsAttachments
         self.recentsStore = recentsStore
         self.workspaceStore = workspaceStore
         self.trashSweepStore = trashSweepStore
@@ -99,6 +102,12 @@ public final class AppModel {
     public func setEnrichment(_ new: IndexEnrichment) {
         enrichment = new
         session?.setEnrichment(new)
+    }
+
+    /// Switches the reading of the text of attachments on or off, also in the vault that is open.
+    public func setReadsAttachments(_ new: Bool) {
+        readsAttachments = new
+        session?.setReadsAttachments(new)
     }
 
     // MARK: - Opening
@@ -193,6 +202,7 @@ public final class AppModel {
                     VaultSupportFolders.history(applicationSupport: $0, vaultID: vault.id)
                 }, preferences: .standard)
             session.setEnrichment(enrichment)
+            session.setReadsAttachments(readsAttachments)
             phase = .vault(session)
             await session.start()
             if let note, session.root.item(at: note.fileName) != nil { session.select(note.fileName) }

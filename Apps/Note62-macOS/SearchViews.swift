@@ -187,7 +187,7 @@ struct VaultSearchView: View {
             }
             if session.isIndexing {
                 Label(indexingFooter, icon: .sync)
-            } else if session.isEnriching {
+            } else if session.searchPreparation != nil {
                 Label("Indexing meaning and attachments…", icon: .sync)
             } else if case .failed = session.indexState {
                 Label("The search index is not available.", icon: .alert)

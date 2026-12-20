@@ -59,6 +59,9 @@ final class MenuBarController: NSObject {
     }
 
     private func apply() {
+        // The session of the desk without a window follows the search settings like a window does (#907).
+        standalone?.setEnrichment(SearchSettings.enrichment)
+        standalone?.setReadsAttachments(SearchSettings.readsAttachments)
         // The shortcut opens the desk under the icon, so it needs the icon; a change of the setting counts at once.
         GlobalShortcut.shared.onPress = { [weak self] in self?.showDeskFromShortcut() }
         GlobalShortcut.shared.apply(CaptureDesk.isIconEnabled() ? CaptureDesk.storedShortcut() : nil)
@@ -279,7 +282,8 @@ final class MenuBarController: NSObject {
     private func makeStandalone() -> AppModel {
         AppModel(
             store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
-            enrichment: SearchSettings.enrichment, recentsStore: UserDefaultsNoteRecentsStore(),
+            enrichment: SearchSettings.enrichment, readsAttachments: SearchSettings.readsAttachments,
+            recentsStore: UserDefaultsNoteRecentsStore(),
             trashSweepStore: UserDefaultsTrashSweepStore(), gitSyncNoticeStore: UserDefaultsGitSyncNoticeStore(),
             // The same synchronization as in a window: text typed into the desk without a window goes out at once.
             lockServices: .app, syncServices: RootView.syncServices,

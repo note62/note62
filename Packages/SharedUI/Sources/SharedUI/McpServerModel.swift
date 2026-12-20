@@ -164,6 +164,7 @@ public final class McpServerModel {
         withObservationTracking {
             _ = session.embedder
             _ = session.enrichment
+            _ = session.readsAttachments
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.observedEmbedders.remove(id)
@@ -362,7 +363,7 @@ public final class McpServerModel {
         let writing = writesAllowed(session) && supportDirectory != nil
         let now = AppliedVault(
             session: ObjectIdentifier(session), index: ObjectIdentifier(index), excluded: excluded, writes: writing,
-            hasEmbedder: session.embedder != nil, attachmentText: session.enrichment == .system)
+            hasEmbedder: session.embedder != nil, attachmentText: session.readsAttachments)
         var configuration = NoteToolsConfiguration(vault: session.vault, index: index, excludedFolders: excluded)
         configuration.embedder = session.embedder
         configuration.searchesAttachmentText = now.attachmentText
