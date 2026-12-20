@@ -63,7 +63,10 @@ private struct WelcomeContent: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(AppButtonStyle(.text, palette: chrome))
+                .help(model.displayPath(of: recent) ?? "")
                 .contextMenu {
+                    Button("Show in Finder") { VaultActions.showInFinder(model.existingFolder(of: recent)) }
+                        .disabled(model.existingFolder(of: recent) == nil)
                     Button("Remove from List") { model.forget(recent) }
                 }
             }
