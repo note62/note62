@@ -1,4 +1,5 @@
 import Foundation
+import SyncKit
 import Testing
 import VaultKit
 
@@ -150,6 +151,28 @@ final class FakeBookmarks: @unchecked Sendable {
         #expect(folder.exists("Welcome.md"))
         #expect(session.selection == "Welcome.md")
         #expect(await eventually { session.note == .loaded(path: "Welcome.md", text: "# Welcome\n") })
+        model.shutdown()
+    }
+
+    @Test func theWelcomeNoteIsRecordedAsAStarterFile() async throws {
+        let folder = try TempFolder()
+        let model = makeModel()
+        await model.open(folder: folder.url, createWelcomeNote: true)
+        let session = try #require(model.session)
+        let written = try Data(contentsOf: folder.url.appendingPathComponent("Welcome.md"))
+        #expect(
+            session.vault.starterFiles() == [
+                StarterFile(path: "Welcome.md", sha256: ContentHash.sha256Hex(written))
+            ])
+        model.shutdown()
+    }
+
+    @Test func aFolderWithNotesRecordsNoStarterFile() async throws {
+        let folder = try TempFolder()
+        try folder.write("mine.md")
+        let model = makeModel()
+        await model.open(folder: folder.url, createWelcomeNote: true)
+        #expect(model.session?.vault.starterFiles().isEmpty == true)
         model.shutdown()
     }
 

@@ -180,6 +180,8 @@ public final class AppModel {
                     let target = vault.rootURL.appendingPathComponent(note.fileName)
                     if (try? FileManager.default.attributesOfItem(atPath: target.path)) == nil {
                         _ = try vault.writeNote(note.text, to: note.fileName)
+                        // The sync must not carry it to a server that already holds a vault (#976).
+                        vault.recordStarterFile(note.fileName)
                     }
                 }
                 return .success(vault)
