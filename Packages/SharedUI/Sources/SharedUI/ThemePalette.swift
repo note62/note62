@@ -80,6 +80,8 @@ public struct ThemePalette: Equatable, Sendable {
 
     /// The parts of the window that have their own tokens (docs/14).
     public enum Area: Sendable, CaseIterable {
+        /// The top bar over the rail and the header of the sidebar (one color across both).
+        case toolbar
         /// The vertical bar of icons on the left.
         case rail
         /// The sidebar with its header, tree and footer.
@@ -216,6 +218,12 @@ public struct ThemePalette: Equatable, Sendable {
             palette.base = part.background.composited(over: frame.parentBackground(of: area))
         }
         switch area {
+        case .toolbar:
+            palette.chrome = colors.toolbarBackground
+            palette.text = colors.sidebarText
+            palette.muted = colors.toolbarText
+            palette.accentSoft = colors.selectionBackground
+            palette.accentText = colors.selectionText
         case .rail:
             palette.chrome = colors.railBackground
             palette.muted = colors.railIcon
@@ -263,6 +271,8 @@ public struct ThemePalette: Equatable, Sendable {
 
     /// The colors the areas replace (see ``scoped(to:)``), kept apart from the public fields.
     struct Areas: Equatable, Sendable {
+        var toolbarBackground: Color
+        var toolbarText: Color
         var railBackground: Color
         var railIcon: Color
         var railIconActive: Color
@@ -284,6 +294,8 @@ public struct ThemePalette: Equatable, Sendable {
         var statusBarBorder: Color
 
         init(_ tokens: ResolvedTokens) {
+            toolbarBackground = tokens[.toolbarBG].color
+            toolbarText = tokens[.toolbarFG].color
             railBackground = tokens[.railBG].color
             railIcon = tokens[.railIcon].color
             railIconActive = tokens[.railIconActive].color

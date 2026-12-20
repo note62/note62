@@ -28,7 +28,7 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SidebarHeader(session: session, section: section, pin: pin, unpin: unpin)
+            SidebarHeader(session: session, section: section, pin: pin, unpin: unpin).chromeArea(.toolbar)
             Group {
                 switch section {
                 case .files:

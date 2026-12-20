@@ -57,7 +57,7 @@ extension ThemePalette {
         case .noteBar?: set += [(\.noteBarText, Contrast.aaNormalText)]
         case .inspector?: set += [(\.inspectorTabIcon, Contrast.aaLargeText)]
         case .statusBar?: set += [(\.statusBarIcon, Contrast.aaLargeText)]
-        case .rail?, .tabBar?, .activeTab?: break
+        case .toolbar?, .rail?, .tabBar?, .activeTab?: break
         }
         return set
     }

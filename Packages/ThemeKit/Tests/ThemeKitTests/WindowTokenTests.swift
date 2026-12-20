@@ -28,6 +28,7 @@ func aThemeWithoutWindowTokensKeepsTheLookOfTheWindowBeforeThem(id: String, appe
     let expected: [ColorToken: RGBA?] = [
         .railBG: colors[.chrome], .railIcon: colors[.textMuted], .railIconActive: colors[.dateFG],
         .railActiveBG: colors[.dateBG],
+        .toolbarBG: colors[.chrome], .toolbarFG: colors[.textMuted],
         .sidebarBG: colors[.chrome], .sidebarFG: colors[.text], .sidebarMuted: colors[.textMuted],
         .treeFolder: colors[.text], .treeFile: colors[.text], .treeDimFolder: colors[.text].withAlpha(0.55),
         .treeIcon: colors[.textMuted], .treeSelectionBG: colors[.dateBG], .treeSelectionFG: colors[.dateFG],
@@ -91,6 +92,36 @@ func aThemeWithoutWindowTokensKeepsTheLookOfTheWindowBeforeThem(id: String, appe
     #expect(hex(result, .treeFolder) == "#445566")
     #expect(hex(result, .treeIcon) == "#778899")
     #expect(!result.defines(.sidebarBG, in: .light))
+}
+
+/// The top bar over the rail and the sidebar (issue #920): its own color when the theme sets one, else the sidebar's,
+/// so that it is one color even when the rail has another.
+@Test func theToolbarTakesItsOwnColorOrTheSidebarsNeverTheRails() throws {
+    let plain = try theme(light: ##""rail": {"bg": "#7030A0"}, "sidebar": {"bg": "#F8C8DC", "muted": "#553344"}"##)
+    #expect(hex(plain, .toolbarBG) == "#F8C8DC")
+    #expect(hex(plain, .toolbarFG) == "#553344")
+    #expect(hex(plain, .railBG) == "#7030A0")
+    #expect(!plain.defines(.toolbarBG, in: .light))
+    let own = try theme(
+        light:
+            ##""rail": {"bg": "#7030A0"}, "sidebar": {"bg": "#F8C8DC"}, "toolbar": {"bg": "#202020", "fg": "#EEEEEE"}"##
+    )
+    #expect(hex(own, .toolbarBG) == "#202020")
+    #expect(hex(own, .toolbarFG) == "#EEEEEE")
+    #expect(hex(own, .sidebarBG) == "#F8C8DC")
+    #expect(own.defines(.toolbarBG, in: .light) && own.defines(.toolbarFG, in: .light))
+    #expect(ColorToken.toolbarBG.isWindowPart && ColorToken.toolbarFG.isWindowPart)
+    #expect(try #require(Theme.note62.resolved(.light))[.toolbarBG].hex == "#F6F7F9")
+}
+
+@Test func theToolbarPairIsCheckedInItsOwnArea() throws {
+    let pair = try #require(ContrastPair.windowParts.first { $0.foreground == .toolbarFG })
+    #expect(pair.background == .toolbarBG && pair.area == .toolbar)
+    #expect(WindowArea.toolbar.backgroundToken == .toolbarBG)
+    let result = try theme(light: ##""toolbar": {"bg": "#FFFFFF", "fg": "#EEEEEE"}"##)
+    let colors = try #require(result.resolved(.light))
+    #expect(!colors.contrast(of: pair).passes)
+    #expect(colors.contrastReport().filter { !$0.passes }.map(\.pair.foreground).contains(.toolbarFG))
 }
 
 @Test func aSpecificTokenWinsAndItsDependentsFollow() throws {
