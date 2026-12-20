@@ -337,7 +337,11 @@ public struct InMemorySyncAdapter: SyncAdapter {
         try await run("createFolder", path) { try await server.createFolder(path) }
     }
 
-    public func deleteFolder(_ path: String) async throws {
-        try await run("deleteFolder", path) { try await server.deleteFolder(path) }
+    @discardableResult
+    public func deleteFolder(_ path: String) async throws -> Bool {
+        try await run("deleteFolder", path) {
+            try await server.deleteFolder(path)
+            return true
+        }
     }
 }

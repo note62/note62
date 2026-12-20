@@ -20,7 +20,7 @@ struct ACPAccessTests {
             let features = try await client.execute(uri: "/dav/", method: .options, headers: bearer(writeSecret)) {
                 $0.headers[featuresHeader]
             }
-            #expect(features == "changes, notify")
+            #expect(features == "changes, notify, delete-if-empty")
             let status = try await client.execute(
                 uri: "/.note62d/acp", method: .get, headers: bearer(acpWriteSecret)
             ) { $0.status }
@@ -37,7 +37,7 @@ struct ACPAccessTests {
             let features = try await client.execute(uri: "/dav/", method: .options, headers: bearer(writeSecret)) {
                 $0.headers[featuresHeader]
             }
-            #expect(features == "changes, notify, acp")
+            #expect(features == "changes, notify, delete-if-empty, acp")
             let without = try await client.execute(uri: "/.note62d/acp", method: .get) { $0.status }
             #expect(without == .unauthorized)
             let wrong = try await client.execute(

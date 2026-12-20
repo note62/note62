@@ -32,12 +32,15 @@ extension WebDAVAdapter {
         }
     }
 
-    /// Looks into the folder first and deletes it only when it is empty. Where the folder's ETag follows every change
-    /// below it (`note62d`, a server the probe proved so), the `DELETE` carries it in `If-Match`, so a file put
-    /// there in between makes it fail; elsewhere the window between the look and the `DELETE` stays (best effort, as
-    /// a delete without conditional writes).
-    public func deleteFolder(_ path: String) async throws {
-        guard let resources = try await session.propfind(path, depth: "1", collection: true) else { return }
+    /// Looks into the folder first and deletes it only when it is empty, under a condition that makes the `DELETE`
+    /// fail (412) when a file was put there in between, instead of taking the file with the folder: `note62d` is asked
+    /// to delete only an empty folder, other servers get the folder's ETag in `If-Match` where the probe proved that it
+    /// follows every change below (``WebDAVServerProfile/deletesFoldersSafely``). Any other server keeps the folder:
+    /// a `DELETE` of a collection takes everything in it, so it is never sent without a condition (#1017).
+    @discardableResult
+    public func deleteFolder(_ path: String) async throws -> Bool {
+        guard profile.deletesFoldersSafely else { return false }
+        guard let resources = try await session.propfind(path, depth: "1", collection: true) else { return true }
         var own: DAVResource?
         for resource in resources {
             guard let names = session.relativePath(ofHref: resource.href) else { continue }
@@ -46,13 +49,19 @@ extension WebDAVAdapter {
             }
             own = resource
         }
-        guard let own else { return }
+        guard let own else { return true }
         guard own.isCollection else { throw SyncAdapterError.rejected("not a folder: \(path)") }
         var headers: [String: String] = [:]
-        if profile.folderETagsDeep, profile.conditionalMatch, let etag = own.etag { headers["If-Match"] = etag }
+        if profile.deletesOnlyEmptyFolders {
+            headers["X-Note62-Delete-If-Empty"] = "1"
+        } else if let etag = own.etag {
+            headers["If-Match"] = etag
+        } else {
+            return false
+        }
         let response = try await session.send("DELETE", path, collection: true, headers: headers)
         switch response.status {
-        case 200, 202, 204, 404: return
+        case 200, 202, 204, 404: return true
         case 412: throw SyncAdapterError.preconditionFailed(path)
         default: throw WebDAVSession.failure(response, "DELETE", path: path)
         }

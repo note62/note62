@@ -71,10 +71,12 @@ extension SyncEngine {
     }
 
     /// The folder safeguard: the same limits as for files, counted over the folders of the base alone, so that
-    /// files and folders never trip each other's limit and the folders cannot slip past it either.
+    /// files and folders never trip each other's limit and the folders cannot slip past it either. A folder the
+    /// server keeps after its deletion here (#1017) is not counted: it was deleted here in an earlier run.
     func guardAgainstMassFolderDeletion() throws {
         guard syncsFolders, let known = state.folders, let scanned = localFolders else { return }
-        let tracked = known.filter(folderInScope)
+        let kept = Set(state.keptRemoteFolders)
+        let tracked = known.filter { folderInScope($0) && !kept.contains($0) }
         if !options.allowMassRemoteDeletion {
             let missing = tracked.filter { !initialRemoteFolder($0) }.count
             if missing >= 10 && missing * 2 >= tracked.count {
@@ -105,10 +107,13 @@ extension SyncEngine {
             return depths.0 != depths.1 ? depths.0 > depths.1 : $0 < $1
         }
         var createdRemote = Set<String>()
+        var kept = Set(state.keptRemoteFolders)
+        defer { state.keptRemoteFolders = kept.sorted() }
         for path in ordered {
             try Task.checkCancellation()
             do {
-                try await processFolder(path, scanned: scanned, base: &base, createdRemote: &createdRemote)
+                try await processFolder(
+                    path, scanned: scanned, base: &base, createdRemote: &createdRemote, kept: &kept)
             } catch let error as SyncAdapterError {
                 if error.abortsRun {
                     state.folders = base.sorted()
@@ -126,10 +131,13 @@ extension SyncEngine {
     }
 
     private func processFolder(
-        _ path: String, scanned: Set<String>, base: inout Set<String>, createdRemote: inout Set<String>
+        _ path: String, scanned: Set<String>, base: inout Set<String>, createdRemote: inout Set<String>,
+        kept: inout Set<String>
     ) async throws {
         let remote = initialRemoteFolder(path) || createdRemote.contains(path)
         let known = base.contains(path)
+        // Kept only while it is still gone here and still on the server, which the case below decides again.
+        kept.remove(path)
         if scanned.contains(path) && remote {
             base.insert(path)
             return
@@ -156,10 +164,15 @@ extension SyncEngine {
             }
         case (false, true, true):
             // Deleted here. The server deletes only an empty folder; one that got content meanwhile comes back here.
+            // A server that cannot check and delete in one step keeps it (#1017): it stays known, so it is neither
+            // made here again nor reported, and what another device puts into it later comes here with its files.
             do {
-                try await adapter.deleteFolder(path)
-                report.foldersDeletedRemote.append(path)
-                base.remove(path)
+                if try await adapter.deleteFolder(path) {
+                    report.foldersDeletedRemote.append(path)
+                    base.remove(path)
+                } else {
+                    kept.insert(path)
+                }
             } catch SyncAdapterError.preconditionFailed {
                 if try await !createLocalFolder(path) {
                     base.remove(path)
