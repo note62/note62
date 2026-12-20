@@ -310,7 +310,7 @@ public final class PreviewHost: PreviewControllerDelegate {
         environment.diagramIncludes = session.diagramIncludeAnswersNow(
             text: text, path: note, embedded: environment.embeddedNotes)
         let exporter = PreviewExporter(
-            vaultRoot: session.vault.rootURL, environment: environment, theme: PreviewTheme(css: css),
+            vaultRoot: session.vault.rootURL, environment: environment, theme: theme.previewTheme(css: css),
             colorScheme: theme.appearance == .dark ? .dark : .light)
         // The same authorized loading as in the window: a protected image is exported only while the preview may
         // show it (an unlocked session), a locked one gives the placeholder (PDF, print) or nothing (HTML).
@@ -324,7 +324,7 @@ public final class PreviewHost: PreviewControllerDelegate {
     /// The variables of the theme (colors, fonts, options) for the page.
     public func applyTheme(_ theme: ActiveTheme) {
         guard let css = theme.css else { return }
-        controller.setTheme(PreviewTheme(css: css), colorScheme: theme.appearance == .dark ? .dark : .light)
+        controller.setTheme(theme.previewTheme(css: css), colorScheme: theme.appearance == .dark ? .dark : .light)
     }
 
     // MARK: PreviewControllerDelegate
@@ -552,5 +552,15 @@ public final class PreviewHost: PreviewControllerDelegate {
     public func preview(_ preview: PreviewController, didScrollToLine line: Double) {
         onVisibleLine?(Int(line))
         onScrollLine?(line)
+    }
+}
+
+extension ActiveTheme {
+    /// What the preview and the export take from the theme: the variables (`css`) and the `preview.css` of a user
+    /// theme, which the page applies after its own stylesheet.
+    func previewTheme(css: String) -> PreviewTheme {
+        var result = PreviewTheme(css: css)
+        result.setCustomCSS(previewCSS)
+        return result
     }
 }

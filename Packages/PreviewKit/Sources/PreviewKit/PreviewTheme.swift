@@ -21,6 +21,31 @@ public struct PreviewTheme: Sendable, Equatable {
         rejected = []
     }
 
+    /// The custom CSS of the user theme (`preview.css`, docs/14), applied after the built-in stylesheet. Unlike the
+    /// variables it is whole rules. It cannot widen what the page may load: the Content-Security-Policy comes
+    /// from the scheme handler, not from the page. Empty when there is none or it was refused.
+    public private(set) var customCSS: String = ""
+
+    /// The most custom CSS the page takes (the limit of `ThemeLoader.maxPreviewCSSSize`).
+    public static let maxCustomCSSBytes = 512 * 1024
+
+    /// Sets the custom CSS. Text that is too large or contains `</style` is refused (it never goes into a page).
+    /// - Returns: whether it was accepted; `nil` or empty text is accepted and clears it.
+    @discardableResult
+    public mutating func setCustomCSS(_ css: String?) -> Bool {
+        guard let css, !css.isEmpty else {
+            customCSS = ""
+            return true
+        }
+        guard css.utf8.count <= Self.maxCustomCSSBytes, css.range(of: "</style", options: .caseInsensitive) == nil
+        else {
+            customCSS = ""
+            return false
+        }
+        customCSS = css
+        return true
+    }
+
     /// Light or dark, when the CSS says so (`color-scheme: dark;`, which ThemeKit writes).
     public private(set) var colorScheme: PreviewColorScheme?
 
