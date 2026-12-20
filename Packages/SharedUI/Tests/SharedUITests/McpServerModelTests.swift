@@ -117,6 +117,12 @@ private typealias JSONValue = MCPKit.JSONValue
         }
         #expect(failedPort == port)
         #expect(model.serverDescription == nil)
+        // Another port in the settings: the switch is still on, so the server starts there.
+        let free = try freePort()
+        #expect(model.setPort(free))
+        #expect(model.state == .running(port: free))
+        #expect(model.serverDescription != nil)
+        model.setEnabled(false)
     }
 
     @Test func aTokenThatCannotBeStoredKeepsTheServerOff() throws {

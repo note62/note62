@@ -201,10 +201,9 @@ public final class McpServerModel {
         port = newPort
         configurationRevision += 1
         defaults.set(Int(newPort), forKey: Self.portKey)
-        if server != nil {
-            shutDown()
-            if isEnabled { start() }
-        }
+        if server != nil { shutDown() }
+        // Also after a start that failed (the old port was taken): the switch is on, so the server tries the new port.
+        if isEnabled { start() }
         return true
     }
 
