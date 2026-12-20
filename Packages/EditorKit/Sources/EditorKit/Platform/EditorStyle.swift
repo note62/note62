@@ -36,6 +36,12 @@ final class EditorStyle {
     private var attributeCache: [TextStyle: [NSAttributedString.Key: Any]] = [:]
     private var fontCache: [FontKey: PlatformFont] = [:]
     private var paragraphCache: [Int: NSParagraphStyle] = [:]
+    private var directedCache: [DirectedKey: NSParagraphStyle] = [:]
+
+    private struct DirectedKey: Hashable {
+        var columns: Int
+        var direction: TextDirection
+    }
 
     private struct FontKey: Hashable {
         var size: Double
@@ -130,6 +136,20 @@ final class EditorStyle {
         if let lineHeight { style.minimumLineHeight = lineHeight }
         style.headIndent = CGFloat(columns) * characterWidth
         paragraphCache[columns] = style
+        return style
+    }
+
+    /// The paragraph style of a line with a direction of its own (docs/03, "Text direction"): its base writing
+    /// direction and the alignment to its side. The hanging indent is measured from the start of the line, so it
+    /// mirrors with it.
+    func paragraphStyle(columns: Int, direction: TextDirection) -> NSParagraphStyle {
+        let key = DirectedKey(columns: columns, direction: direction)
+        if let cached = directedCache[key] { return cached }
+        let style = NSMutableParagraphStyle()
+        style.setParagraphStyle(hangingStyle(columns: columns))
+        style.baseWritingDirection = direction == .rightToLeft ? .rightToLeft : .leftToRight
+        style.alignment = direction == .rightToLeft ? .right : .left
+        directedCache[key] = style
         return style
     }
 
