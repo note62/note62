@@ -36,7 +36,7 @@ struct ViewStatusItems: View {
         if calendar.overdue > 0 {
             StatusItemButton(
                 help: "Show the overdue tasks", action: { session.showTaskView(.overdue) },
-                label: { Text("\(calendar.overdue) overdue").foregroundStyle(chrome.danger) })
+                label: { OverdueBadge(palette: chrome) { Text("\(calendar.overdue) overdue") } })
         }
         if calendar.undated > 0 {
             StatusItemButton(
