@@ -17,7 +17,9 @@ public struct ExtractedText: Sendable, Hashable {
 
 extension ExtractedText {
     /// The words of the text: pieces separated by white space.
-    var wordCount: Int {
+    var wordCount: Int { Self.wordCount(of: text) }
+
+    static func wordCount(of text: String) -> Int {
         var count = 0
         var inWord = false
         for scalar in text.unicodeScalars {

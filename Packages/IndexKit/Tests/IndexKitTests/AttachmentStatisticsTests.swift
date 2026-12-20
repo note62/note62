@@ -119,6 +119,34 @@ private struct SourceExtractor: AttachmentTextExtractor {
         #expect(seconds < Self.queryLimit)
     }
 
+    /// An index made before the column `words` existed: the migration counts the stored text the way new rows are
+    /// counted (pages of a PDF are joined by a blank line, tabs separate words too).
+    @Test func theMigrationCountsTheWordsOfAttachmentsReadBefore() throws {
+        let queue = try DatabaseQueue()
+        let migrator = Schema.migrator()
+        try migrator.migrate(queue, upTo: "v3")
+        let texts = [
+            (1, "pdf-text", "page one\n\npage two"), (2, "ocr", "a\tb\tc"), (3, "ocr", ""),
+            (4, "text", "not counted here"),
+        ]
+        try queue.write { db in
+            for (id, source, text) in texts {
+                try db.execute(
+                    sql: "INSERT INTO attachment_text(id, path_key, mtime, size, source, text) VALUES (?,?,?,?,?,?)",
+                    arguments: [id, "k\(id)", 1.0, 10, source, text])
+                if !text.isEmpty {
+                    try db.execute(sql: "INSERT INTO attachment_fts(rowid, text) VALUES (?,?)", arguments: [id, text])
+                }
+            }
+        }
+        try migrator.migrate(queue)
+        let words = try queue.read { db in
+            try Row.fetchAll(db, sql: "SELECT id, words FROM attachment_text ORDER BY id").map { $0["words"] as Int }
+        }
+        #expect(words == [4, 3, 0, 0])
+        #expect(words[0] == ExtractedText(source: "pdf-text", text: texts[0].2).wordCount)
+    }
+
     @Test func wordsAreCountedByWhiteSpace() {
         #expect(ExtractedText(source: "ocr", text: "  a b\n\nc\td  ").wordCount == 4)
         #expect(ExtractedText(source: "ocr", text: "").wordCount == 0)
