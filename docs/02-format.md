@@ -205,7 +205,7 @@ Paragraphs in right-to-left scripts (Arabic, Hebrew, Persian, …) are shown rig
 
 - **The rule** (`MarkdownKit.TextDirection`, `Web/src/direction.js`, the same cases in `Web/test/fixtures/text-direction.json` for both): a word goes with the direction most of its letters have, and a paragraph with the direction most of its words have, so `iPhone 15 هو هاتف جديد` is right to left although it starts with a Latin letter. A tie goes to the direction of the first letter. Digits, punctuation and marks have no direction; a paragraph without a letter (empty, only numbers) follows the block around it.
 - A block that holds others (a list, a list item, a quote, a callout, a table) goes with all the words inside it; a paragraph, a heading or a cell that differs from its block has its own direction. Code (blocks and inline), formulas and diagrams stay left to right.
-- How the preview and the export show it: [04](04-nahled.md#vykreslování).
+- How the editor shows it (line by line): [03](03-editor.md#text-direction); how the preview and the export show it: [04](04-nahled.md#vykreslování).
 
 ## Co se nepodporuje
 

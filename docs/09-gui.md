@@ -490,6 +490,7 @@ Note62 se registruje jako aplikace, která umí otevřít `.md`, `.markdown`, `.
 ## Lokalizace
 
 - Čeština a angličtina od první verze (String Catalogs). Formát data v UI podle systému, v souboru vždy ISO `YYYY-MM-DD`.
+- Text written right to left (Arabic, Hebrew, Persian) is shown right to left in the content of a note, paragraph by paragraph, in the editor ([03](03-editor.md#text-direction)) and in the preview ([02](02-format.md#text-direction)). The app UI is not mirrored and has no right-to-left localization (#806).
 
 ## Ladicí argumenty (jen Debug build)
 

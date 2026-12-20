@@ -57,5 +57,14 @@ import Testing
         let tally = TextDirection.Tally(text)
         #expect(tally.rightToLeftWords == 0)
         #expect(tally.direction == .leftToRight)
+        #expect(!TextDirection.hasRightToLeftLetter(text))
+    }
+
+    @Test func aRightToLeftLetterAnywhereIsFound() {
+        #expect(TextDirection.hasRightToLeftLetter("Hello שלום"))
+        #expect(TextDirection.hasRightToLeftLetter("iPhoneهو"))
+        // Arabic-Indic digits and a Hebrew point alone are not letters
+        #expect(!TextDirection.hasRightToLeftLetter("١٢٣ \u{05B0} 123"))
+        #expect(!TextDirection.hasRightToLeftLetter(""))
     }
 }

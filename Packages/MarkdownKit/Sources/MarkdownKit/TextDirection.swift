@@ -15,6 +15,11 @@ public enum TextDirection: String, Sendable, Equatable {
         Tally(text).direction
     }
 
+    /// Whether the text has a letter written right to left. A text without one is laid out as it always was.
+    public static func hasRightToLeftLetter(_ text: some StringProtocol) -> Bool {
+        text.unicodeScalars.contains { $0.value >= 0x0590 && Tally.strongDirection($0) == .rightToLeft }
+    }
+
     /// The words of each direction in a text, which add up over the paragraphs of a block (a list, a quote).
     public struct Tally: Sendable, Equatable {
         public var rightToLeftWords = 0
