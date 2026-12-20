@@ -64,6 +64,8 @@ public final class NoteLinkOpener {
     private var queue: [URL] = []
     /// Files that Finder opened (`openFile(_:)`), waiting for a window with its vault restored.
     var fileQueue: [URL] = []
+    /// Theme packages from Finder, waiting for a window.
+    var themeQueue: [URL] = []
     private var isDraining = false
     /// Called after a link was handled, so the host can bring the app to the front.
     public var didHandle: @MainActor () -> Void = {}
@@ -112,9 +114,12 @@ public final class NoteLinkOpener {
         }
         // Files from Finder (docs/09): only the supported types, the rest is ignored.
         let files = urls.filter { $0.isFileURL && ExternalFileTypes.isSupported($0) }
-        guard !own.isEmpty || !files.isEmpty else { return }
+        // Themes (`.note62theme`) are installed, not opened as a note: the window asks first.
+        let themes = urls.filter { ExternalFileTypes.isTheme($0) }
+        guard !own.isEmpty || !files.isEmpty || !themes.isEmpty else { return }
         queue.append(contentsOf: own)
         fileQueue.append(contentsOf: files)
+        themeQueue.append(contentsOf: themes)
         drain()
     }
 
@@ -123,7 +128,7 @@ public final class NoteLinkOpener {
     }
 
     private func drain() {
-        guard !isDraining, !queue.isEmpty || !fileQueue.isEmpty else { return }
+        guard !isDraining, !queue.isEmpty || !fileQueue.isEmpty || !themeQueue.isEmpty else { return }
         compact()
         guard !windows.isEmpty else {
             if !requestedWindow {
@@ -134,10 +139,13 @@ public final class NoteLinkOpener {
         }
         isDraining = true
         Task { @MainActor in
-            while !queue.isEmpty || !fileQueue.isEmpty {
+            while !queue.isEmpty || !fileQueue.isEmpty || !themeQueue.isEmpty {
                 compact()
                 guard !windows.isEmpty else { break }
-                if !queue.isEmpty {
+                if !themeQueue.isEmpty {
+                    let url = themeQueue.removeFirst()
+                    (lastActive ?? windows.compactMap(\.model).first)?.pendingThemeFiles.append(url)
+                } else if !queue.isEmpty {
                     await open(url: queue.removeFirst())
                 } else {
                     await openFile(fileQueue.removeFirst())

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import ThemeKit
 import VaultKit
 
 /// Which files Note62 takes from Finder (double click, "Open With", a drop on the icon in the Dock; docs/09). The
@@ -11,6 +12,11 @@ public enum ExternalFileTypes {
 
     public static func isSupported(_ url: URL) -> Bool {
         extensions.contains(url.pathExtension.lowercased())
+    }
+
+    /// A theme package (`.note62theme`): Finder hands it over like a note, but it is installed, not opened (docs/14).
+    public static func isTheme(_ url: URL) -> Bool {
+        url.isFileURL && url.pathExtension.lowercased() == ThemePackage.fileExtension
     }
 
     /// Notes (Markdown) are encrypted in a locked folder; the other files are plain, like any attachment (docs/16).
