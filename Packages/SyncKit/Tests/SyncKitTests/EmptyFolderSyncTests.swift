@@ -187,9 +187,12 @@ import VaultKit
         let other = try await adapter(server)
         try await other.deleteFolder("Area/old")
         try await other.createFolder("Area/Old")
+        let area = mac.root.appendingPathComponent("Area")
+        let localFoldsCase = FileManager.default.fileExists(atPath: area.appendingPathComponent("OLD").path)
 
-        // The old spelling goes first; the new one waits for it, keeping the change cursor for the next run.
-        #expect(try await mac.engine.sync().deferred == ["Area/Old"])
+        // On a volume that folds case (APFS) the old spelling goes first and the new one waits for it, keeping
+        // the change cursor for the next run; a case-sensitive volume (Linux) holds both spellings at once.
+        #expect(try await mac.engine.sync().deferred == (localFoldsCase ? ["Area/Old"] : []))
         try await mac.engine.sync()
         let names = try FileManager.default.contentsOfDirectory(atPath: mac.root.appendingPathComponent("Area").path)
         #expect(names == ["Old"])
