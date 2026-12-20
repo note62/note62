@@ -252,6 +252,14 @@ import AppKit
         #expect(xml.contains("<w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t xml:space=\"preserve\">Nadpis"))
     }
 
+    @Test func theTitleOfACalloutKeepsItsDirectionInWord() async throws {
+        let package = try await export("> [!note] שלום עולם!\n> Plain content in English here.\n")
+        let xml = package.text(of: "word/document.xml") ?? ""
+        // the title right to left, the content left to right as the callout around it
+        #expect(xml.components(separatedBy: "<w:bidi/>").count - 1 == 1, "\(xml.prefix(3000))")
+        #expect(xml.range(of: "<w:bidi/>").map { xml[$0.upperBound...].contains("שלום עולם!") } == true)
+    }
+
     @Test func theCaptionOfATableIsKept() async throws {
         let package = try await export("<table><caption>Popisek</caption><tr><td>a</td></tr></table>\n")
         let xml = package.text(of: "word/document.xml") ?? ""

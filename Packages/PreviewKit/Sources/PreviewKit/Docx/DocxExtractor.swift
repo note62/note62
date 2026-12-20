@@ -324,6 +324,7 @@ enum DocxExtractor {
               t: 'callout',
               color: node.getAttribute('data-callout-color') || 'blue',
               title: title ? inlineRuns(title, style) : [],
+              trtl: title && isRtl(title) ? 1 : 0,
               b: content ? blocksOf(content, style) : [],
             });
           } else if (tag === 'SUMMARY') {

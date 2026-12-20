@@ -150,7 +150,7 @@ public indirect enum DocxBlock: Sendable, Equatable {
     case code(String)
     case quote([DocxBlock])
     /// A callout: the color name of the palette (`CalloutVocabulary.colors`), the title and the content.
-    case callout(color: String, title: [DocxInline], blocks: [DocxBlock])
+    case callout(color: String, title: [DocxInline], blocks: [DocxBlock], titleRightToLeft: Bool = false)
     case list(ordered: Bool, start: Int, items: [DocxListItem])
     case table(DocxTable)
     case rule
@@ -261,7 +261,8 @@ struct DocxExtraction {
             return .quote(blocks(entry["b"]))
         case "callout":
             return .callout(
-                color: entry["color"] as? String ?? "blue", title: inlines(entry["title"]), blocks: blocks(entry["b"]))
+                color: entry["color"] as? String ?? "blue", title: inlines(entry["title"]), blocks: blocks(entry["b"]),
+                titleRightToLeft: flag(entry["trtl"]))
         case "list":
             let items = (entry["items"] as? [[String: Any]] ?? []).map {
                 DocxListItem(isTask: ($0["task"] as? NSNumber)?.boolValue ?? false, blocks: blocks($0["b"]))

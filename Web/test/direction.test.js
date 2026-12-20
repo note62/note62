@@ -77,6 +77,17 @@ describe("blocks of the preview get their direction", () => {
     expect(dirs("Reference[^1]\n\n[^1]: Plain footnote.\n")).toEqual([]);
   });
 
+  it("a tag counts with its name", () => {
+    expect(dirs("Hello #שלום #עולם\n")).toEqual(["p:rtl"]);
+    expect(dirs("שלום #hello #world\n")).toEqual([]);
+  });
+
+  it("an item of a tight list goes with its own text, a list inside it with its own", () => {
+    // the paragraph of a tight item is not drawn: the item itself must keep the direction of its text
+    expect(dirs("- Hello!\n  - שלום עולם עוד טקסט\n")).toEqual(["ul:rtl", "li:ltr", "ul:rtl"]);
+    expect(dirs("- שלום!\n  - Hello world and more text\n")).toEqual(["li:rtl", "ul:ltr"]);
+  });
+
   it("a paragraph of numbers follows the block around it", () => {
     expect(dirs("- البند الأول هنا\n- 12 345\n")).toEqual(["ul:rtl"]);
   });

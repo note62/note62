@@ -110,10 +110,10 @@ final class DocxBuilder {
             inner.width -= DocxWriter.levelIndent
             inner.quote = true
             return sequence(children, inner)
-        case .callout(let color, let title, let children):
+        case .callout(let color, let title, let children, let titleRightToLeft):
             var inner = context
             inner.calloutColor = color
-            var properties = ParagraphProperties(inner)
+            var properties = ParagraphProperties(inner, rightToLeft: titleRightToLeft)
             if gapBefore { properties.spaceBefore = 120 }
             var titleContext = inner
             titleContext.bold = true
