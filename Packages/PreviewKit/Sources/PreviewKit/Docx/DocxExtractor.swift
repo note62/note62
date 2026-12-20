@@ -31,7 +31,11 @@ enum DocxExtractor {
           'BLOCKQUOTE', 'TABLE', 'HR',
         ]);
 
-        const sink = () => ({ blocks: [], runs: [] });
+        // `rtl`: the element whose text goes in is right to left (the `dir` the preview gave it, docs/04)
+        const isRtl = (el) => getComputedStyle(el).direction === 'rtl';
+        const sink = (el) => ({ blocks: [], runs: [], rtl: !!el && isRtl(el) });
+        // a paragraph of its own: with the direction of the element it comes from
+        const own = (block, rtl) => Object.assign(block, rtl ? { rtl: 1 } : {});
         const endsWithSpace = (runs) => {
           const last = runs[runs.length - 1];
           return !last || last.t === 'br' || (last.t === 'text' && /\s$/.test(last.s));
@@ -56,15 +60,15 @@ enum DocxExtractor {
           const runs = trimRuns(target.runs);
           target.runs = [];
           if (!runs.length) return;
-          target.blocks.push(Object.assign({ t: 'p', i: runs }, extra || {}));
+          target.blocks.push(own(Object.assign({ t: 'p', i: runs }, extra || {}), target.rtl));
         }
         function inlineRuns(el, style) {
-          const inner = sink();
+          const inner = sink(el);
           walkChildren(el, style, inner);
           return trimRuns(inner.runs);
         }
         function blocksOf(el, style) {
-          const inner = sink();
+          const inner = sink(el);
           walkChildren(el, style, inner);
           paragraph(inner);
           return inner.blocks;
@@ -152,19 +156,19 @@ enum DocxExtractor {
           if (!rect.width || !rect.height) {
             // a diagram that is not laid out (inside a closed callout) cannot be photographed: its name stands for it
             paragraph(target);
-            target.blocks.push({ t: 'p', i: [{ t: 'text', s: alt }] });
+            target.blocks.push(own({ t: 'p', i: [{ t: 'text', s: alt }] }, target.rtl));
             return true;
           }
           if (images.length >= limits.maxImages) {
             truncated = true;
             paragraph(target);
-            target.blocks.push({ t: 'p', i: [{ t: 'text', s: alt }] });
+            target.blocks.push(own({ t: 'p', i: [{ t: 'text', s: alt }] }, target.rtl));
             return true;
           }
           const id = 'i' + (++sequence);
           images.push({ id, kind: 'snapshot', src: '', rect: snapshotRect(svg) });
           paragraph(target);
-          target.blocks.push({ t: 'p', align: 'center', i: [{ t: 'img', id, w: rect.width, h: rect.height, alt }] });
+          target.blocks.push(own({ t: 'p', align: 'center', i: [{ t: 'img', id, w: rect.width, h: rect.height, alt }] }, target.rtl));
           return true;
         }
 
@@ -228,7 +232,7 @@ enum DocxExtractor {
             fill();
             if (cells.length) rows.push({ head, cells });
           }
-          return { t: 'table', widths: widths.every((x) => x > 0) ? widths : [], rows };
+          return { t: 'table', widths: widths.every((x) => x > 0) ? widths : [], rows, rtl: isRtl(el) ? 1 : 0 };
         }
 
         function walk(node, style, target) {
@@ -245,7 +249,7 @@ enum DocxExtractor {
             const path = node.getAttribute('data-path') || textOf(node);
             const name = path.split('/').pop();
             paragraph(target);
-            if (name) target.blocks.push({ t: 'p', i: [{ t: 'text', s: name }] });
+            if (name) target.blocks.push(own({ t: 'p', i: [{ t: 'text', s: name }] }, target.rtl));
             return;
           }
           if (cls.contains('task-circle')) {
@@ -287,14 +291,12 @@ enum DocxExtractor {
           paragraph(target);
           if (/^H[1-6]$/.test(tag)) {
             const runs = inlineRuns(node, style);
-            if (runs.length) target.blocks.push({ t: 'h', level: parseInt(tag[1], 10), i: runs });
+            if (runs.length) target.blocks.push(own({ t: 'h', level: parseInt(tag[1], 10), i: runs }, isRtl(node)));
           } else if (tag === 'P') {
             const runs = inlineRuns(node, style);
             if (runs.length) {
-              const extra = {};
               const align = alignOf(node) || (cls.contains('katex-block') ? 'center' : null);
-              if (align) extra.align = align;
-              target.blocks.push(Object.assign({ t: 'p', i: runs }, extra));
+              target.blocks.push(own(Object.assign({ t: 'p', i: runs }, align ? { align } : {}), isRtl(node)));
             }
           } else if (tag === 'PRE') {
             const language = (node.querySelector('code') || node).className.match(/language-([\w+#-]+)/);
@@ -308,7 +310,7 @@ enum DocxExtractor {
             const caption = node.querySelector(':scope > caption');
             if (caption) {
               const runs = inlineRuns(caption, style);
-              if (runs.length) target.blocks.push({ t: 'p', align: 'center', i: runs });
+              if (runs.length) target.blocks.push(own({ t: 'p', align: 'center', i: runs }, isRtl(caption)));
             }
             target.blocks.push(tableOf(node, style));
           } else if (tag === 'HR') {
@@ -320,14 +322,15 @@ enum DocxExtractor {
               t: 'callout',
               color: node.getAttribute('data-callout-color') || 'blue',
               title: title ? inlineRuns(title, style) : [],
+              trtl: title && isRtl(title) ? 1 : 0,
               b: content ? blocksOf(content, style) : [],
             });
           } else if (tag === 'SUMMARY') {
             const runs = inlineRuns(node, Object.assign({}, style, { b: 1 }));
-            if (runs.length) target.blocks.push({ t: 'p', i: runs });
+            if (runs.length) target.blocks.push(own({ t: 'p', i: runs }, isRtl(node)));
           } else {
             // a container (a div, an embedded note, a section): its content goes on in the same flow
-            const inner = sink();
+            const inner = sink(node);
             walkChildren(node, style, inner);
             paragraph(inner);
             target.blocks.push(...inner.blocks);
@@ -335,7 +338,7 @@ enum DocxExtractor {
         }
 
         // the pictures are measured where the page lays them out (a snapshot is taken from the same layout)
-        const out = sink();
+        const out = sink(root);
         if (root) walkChildren(root, {}, out);
         paragraph(out);
         return JSON.stringify({ blocks: out.blocks, images, truncated, lang: document.documentElement.getAttribute('lang') || '' });

@@ -35,7 +35,7 @@ public struct S3ServerProfile: Codable, Sendable, Equatable {
     }
 
     var capabilities: SyncCapabilities {
-        protectsConcurrentWrites ? [.serverSideMove, .conditionalWrite] : [.serverSideMove]
+        protectsConcurrentWrites ? [.serverSideMove, .conditionalWrite, .folders] : [.serverSideMove, .folders]
     }
 }
 
