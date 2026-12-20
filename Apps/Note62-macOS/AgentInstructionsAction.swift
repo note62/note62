@@ -85,11 +85,13 @@ enum AgentInstructionsAction {
         let structure = AgentVaultStructure.Layout(vault: vault)
         do {
             var outcome = try AgentWizard.write(
-                in: vault, answers: answers, language: language, folders: layout, structure: structure, allowAppend: false)
+                in: vault, answers: answers, language: language, folders: layout, structure: structure,
+                allowAppend: false)
             if outcome == .needsConfirmation {
                 guard confirmAppend() else { return }
                 outcome = try AgentWizard.write(
-                    in: vault, answers: answers, language: language, folders: layout, structure: structure, allowAppend: true)
+                    in: vault, answers: answers, language: language, folders: layout, structure: structure,
+                    allowAppend: true)
             }
             switch outcome {
             case .untouched:
