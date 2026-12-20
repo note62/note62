@@ -20,7 +20,9 @@ public enum ThemeCSS {
         _ theme: Theme, appearance: Appearance, accent: RGBA? = nil, options stored: [String: OptionValue] = [:],
         selector: String = ":root"
     ) -> String? {
-        guard let tokens = theme.resolved(appearance, accent: accent) else { return nil }
+        guard let base = theme.resolved(appearance) else { return nil }
+        let readable = accent.map { readableAccent($0, on: base[.background]) }
+        guard let tokens = theme.resolved(appearance, accent: readable) else { return nil }
         var lines = ["\(safeSelector(selector)) {", "  color-scheme: \(appearance.rawValue);"]
         for (token, color) in tokens.all {
             lines.append("  \(token.cssName): \(color.css);")
@@ -37,6 +39,21 @@ public enum ThemeCSS {
         for variable in theme.fixedVariables { lines.append("  \(variable)") }
         lines.append("}")
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// The accent the page is drawn with. The accent of the user is global (one for every theme and both
+    /// appearances), so one picked for another page can be nearly invisible on this one, and headings and links of
+    /// the built-in themes are the accent. A color below 3 : 1 on the page background (a pale one on white, a dark
+    /// one on black) is moved toward black or white until it reaches AA (4.5 : 1); any other is kept as chosen.
+    static func readableAccent(_ accent: RGBA, on background: RGBA) -> RGBA {
+        let color = accent.withAlpha(1)
+        guard Contrast.ratio(color, background) < Contrast.aaLargeText else { return accent }
+        let target = Contrast.ratio(.black, background) >= Contrast.ratio(.white, background) ? RGBA.black : .white
+        for step in 1...20 {
+            let shade = color.mixed(with: target, amount: Double(step) / 20)
+            if Contrast.ratio(shade, background) >= Contrast.aaNormalText { return shade }
+        }
+        return target
     }
 
     private static func safeSelector(_ selector: String) -> String {
