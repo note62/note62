@@ -41,6 +41,12 @@ extension SyncEngine {
             // A server that changes the version on `MOVE` (or a file changed meanwhile) is not trusted: the old
             // version stays in the entry, the next run sees a remote change and compares content.
             let version = RemoteVersion.same(moved.version, base.remoteVersion) ? moved.version : base.remoteVersion
+            // A base seeded from the server's listing ("Use this Mac", #977) has no stored content: the verified local
+            // copy becomes it, the ancestor of a later three-way merge.
+            if base.modified == Self.untrustedTime, Self.isMergeable(path) {
+                let data = try? await local.read(localName(path))
+                if let data, ContentHash.sha256Hex(data) == hash { try await storage.saveBaseContent(data, hash: hash) }
+            }
             state.entries[source] = nil
             state.entries[path] = SyncBaseEntry(
                 hash: hash, size: info.size, modified: info.modified, remoteVersion: version, recordedAt: clock(),

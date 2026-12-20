@@ -260,6 +260,25 @@ import VaultKit
         #expect(await second.local.text("Same.md") == "ONE\ntwo\nthree\nfour\nFIVE\n")
     }
 
+    @Test func useThisMacKeepsTheBaseOfAFileItMovesOnTheServer() async throws {
+        let text = "one\ntwo\nthree\nfour\nfive\n"
+        let join = try await joiningDevice(server: ["Old.md": text, "Ideas.md": "# Ideas\n"], local: ["New.md": text])
+        let first = join.first
+        let second = join.second
+        await second.engine.setFirstSyncMode(.useThisMac)
+        let report = try await second.sync()
+        #expect(report.moved.map(\.to) == ["New.md"])
+
+        try await first.sync()
+        await first.edit("New.md", "ONE\ntwo\nthree\nfour\nfive\n")
+        try await first.sync()
+        await second.edit("New.md", "one\ntwo\nthree\nfour\nFIVE\n")
+        let merging = try await second.sync()
+
+        #expect(merging.merged == ["New.md"])
+        #expect(merging.conflicts.isEmpty)
+    }
+
     @Test func useThisMacWithoutContentHashesStillWins() async throws {
         let server = InMemoryRemoteServer()
         let clock = TestClock()
