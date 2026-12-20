@@ -47,8 +47,13 @@ public struct ThemePalette: Equatable, Sendable {
     public var addedText: Color
     public var removedBackground: Color
     public var removedText: Color
-    /// A hairline between the parts of the window (`divider`).
+    /// A hairline in a part, made visible on the background of the part when the theme's `divider` is too faint
+    /// there (an outline of a tab, for example). A divider between parts or rows uses ``divider``, not this.
     public var hairline: Color
+    /// The theme's `divider` token as it is: the color of every divider of the window (`ThinDivider`, #944). It
+    /// stays the same in every part (`scoped(to:)` keeps it), so all dividers look like the one beside the ribbon. The
+    /// only exception is the status bar of a theme that sets `statusBar.border`: its line has the theme's color.
+    public private(set) var divider: Color
     /// Hover background of buttons and rows (`hover.bg`).
     public var hover: Color
     /// The colors of the parts of the window that the general fields above do not cover (docs/14).
@@ -177,6 +182,7 @@ public struct ThemePalette: Equatable, Sendable {
         removedBackground = tokens[.diffRemovedBG].color
         removedText = tokens[.diffRemovedFG].color
         hairline = tokens[.divider].color
+        divider = tokens[.divider].color
         hover = tokens[.hoverBG].color
         parts = Parts(
             railBackground: tokens[.railBG].color, sidebarBackground: tokens[.sidebarBG].color,
@@ -197,6 +203,12 @@ public struct ThemePalette: Equatable, Sendable {
         defined = Set(ColorToken.allCases.filter { active.theme.defines($0, in: active.appearance) })
         isDark = dark
         self = resolvingTiles(for: nil)
+    }
+
+    /// The divider in `area`: the one of the window, except in the status bar of a theme that sets the line of the
+    /// status bar (`statusBar.border`), which keeps the theme's color.
+    private func dividerColor(in area: Area) -> Color {
+        area == .statusBar && defined.contains(.statusBarBorder) ? resolved[.statusBarBorder].color : divider
     }
 
     /// The palette of a part of the window: the general colors replaced by the tokens of the part (docs/14). A theme
@@ -255,6 +267,7 @@ public struct ThemePalette: Equatable, Sendable {
         case .page:
             break
         }
+        palette.divider = dividerColor(in: area)
         palette.paintAreaBackground(of: area)
         // The selection of a part that the theme does not color: its own pair (`tree.selection.bg` and `.fg`).
         if let part = spec(for: area) {

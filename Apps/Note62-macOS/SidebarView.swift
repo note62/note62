@@ -64,13 +64,13 @@ private struct SidebarFooter: View {
                 .padding(.top, 4)
                 .padding(.bottom, 3)
             // The trash and the vault switcher are separate things: a line across the panel between them.
-            chrome.hairline.frame(height: 1)
+            ThinDivider(palette: chrome)
             VaultPicker(session: session, model: model)
                 .padding(.horizontal, 6)
                 .padding(.top, 3)
                 .padding(.bottom, 4)
         }
-        .overlay(alignment: .top) { chrome.hairline.frame(height: 1) }
+        .overlay(alignment: .top) { ThinDivider(palette: chrome) }
     }
 }
 
@@ -100,7 +100,7 @@ private struct SidebarHeader: View {
         .padding(.horizontal, 8)
         .frame(height: WindowChrome.barHeight)
         .background { WindowDragArea() }
-        .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
+        .overlay(alignment: .bottom) { ThinDivider(palette: chrome) }
     }
 
     /// The icons of the section (none of them has a title: the ribbon already says which section is open).

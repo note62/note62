@@ -1,5 +1,6 @@
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 /// The divider between a side panel and the note (docs/09): a hairline with a wider grab area. Dragging changes
 /// the width of the panel within `range`, a double click restores `defaultWidth`, VoiceOver can adjust it in steps.
@@ -19,8 +20,7 @@ struct PanelDivider: View {
     @State private var widthAtStart: Double?
 
     var body: some View {
-        chrome.hairline
-            .frame(width: 1)
+        ThinDivider(.vertical, palette: chrome)
             .overlay {
                 Color.clear
                     .frame(width: 9)

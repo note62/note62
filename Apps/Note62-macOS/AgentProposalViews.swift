@@ -19,7 +19,7 @@ struct ProposalCard: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            chrome.hairline.opacity(0.6).frame(height: 1)
+            ThinDivider(palette: chrome)
             DiffView(diff: proposal.diff)
             footer
         }
@@ -93,7 +93,7 @@ struct ProposalCard: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { chrome.hairline.opacity(0.6).frame(height: 1) }
+        .overlay(alignment: .top) { ThinDivider(palette: chrome) }
     }
 
     private static func text(of problem: ProposalProblem) -> String {

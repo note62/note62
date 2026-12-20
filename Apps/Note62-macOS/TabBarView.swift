@@ -1,5 +1,6 @@
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 /// The top bar of the middle column (docs/09), at the very top of the window: the tabs in the
 /// style of Obsidian (fixed width, the active one is the surface of the note with round top corners, thin lines
@@ -81,7 +82,7 @@ struct TabBarView: View {
         .padding(.trailing, 8)
         .frame(height: WindowChrome.barHeight)
         .background { WindowDragArea() }
-        .background(alignment: .bottom) { chrome.hairline.frame(height: 1) }
+        .background(alignment: .bottom) { ThinDivider(palette: chrome) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Tabs"))
     }
@@ -121,6 +122,7 @@ private struct TabItemView: View {
     @Environment(\.windowPalettes) private var palettes
     @Environment(\.itemActions) private var itemActions
     @Environment(\.lockFlowBinding) private var lockFlow
+    @Environment(\.displayScale) private var displayScale
     @State private var hovering = false
 
     /// The active tab is one sheet with the content under it, so it has the colors of the page (the note surface);
@@ -200,7 +202,10 @@ private struct TabItemView: View {
             if isActive {
                 UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8)
                     .fill(chrome.areaBackground)
-                    .overlay { TabOutline(radius: 8).stroke(chrome.hairline, lineWidth: 1) }
+                    .overlay {
+                        let width = ThinDivider.thickness(displayScale: displayScale)
+                        TabOutline(radius: 8).stroke(chrome.divider, lineWidth: width)
+                    }
                     // The line on the top edge (`tab.active.indicator`): transparent unless the theme sets it. It follows
                     // the round top corners and fades out into the sides over their width.
                     .overlay {
@@ -221,7 +226,9 @@ private struct TabItemView: View {
             }
         }
         .overlay(alignment: .trailing) {
-            if showsSeparator && !hovering { chrome.border.frame(width: 1, height: 14).padding(.bottom, 2) }
+            if showsSeparator && !hovering {
+                ThinDivider(.vertical, palette: chrome).frame(height: 14).padding(.bottom, 2)
+            }
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: activate)

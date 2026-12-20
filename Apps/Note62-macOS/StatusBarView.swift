@@ -3,6 +3,7 @@ import Foundation
 import GitKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 import VaultKit
 
 /// The status bar over the whole width of the window (docs/09), 26 pt: on the left the facts about the open note
@@ -89,7 +90,7 @@ struct WindowStatusBar: View {
         .monospacedDigit()
         .padding(.horizontal, 8)
         .frame(height: Self.height)
-        .overlay(alignment: .top) { chrome.hairline.frame(height: 1) }
+        .overlay(alignment: .top) { ThinDivider(palette: chrome) }
         .task(id: note?.text) {
             guard let text = note?.text else { return }
             // Typing does not count on every key: the numbers follow after a short pause, off the main thread.
@@ -118,7 +119,7 @@ struct WindowStatusBar: View {
         } else if let view = session.openView, session.openAttachmentPath == nil {
             ViewStatusItems(session: session, model: view)
         } else if section == .tags && session.openAttachmentPath == nil && session.openView == nil {
-            if note != nil { chrome.hairline.frame(width: 1, height: 12) }
+            if note != nil { ThinDivider(.vertical, palette: chrome).frame(height: 12) }
             TagStatisticsItems(session: session, openTag: openTag)
         }
     }

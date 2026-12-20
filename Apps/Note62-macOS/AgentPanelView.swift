@@ -20,7 +20,7 @@ struct AgentPanelView: View {
     var body: some View {
         VStack(spacing: 0) {
             AgentHeader(model: model, session: session) { openAgentSettings() }
-            chrome.hairline.frame(height: 1)
+            ThinDivider(palette: chrome)
             AgentRulesStrip(session: session)
             AgentWizardOfferStrip(session: session)
             AgentUpdateCard(model: model)

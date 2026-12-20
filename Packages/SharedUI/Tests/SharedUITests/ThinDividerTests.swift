@@ -1,0 +1,34 @@
+import SwiftUI
+import Testing
+import ThemeKit
+
+@testable import SharedUI
+
+/// The one divider of the app (#944): one device pixel, in the theme's `divider` token in every part of the window.
+@Suite struct ThinDividerTests {
+    @Test("The divider is one device pixel thick")
+    func onePixel() {
+        #expect(ThinDivider.thickness(displayScale: 2) == 0.5)
+        #expect(ThinDivider.thickness(displayScale: 3) == 1.0 / 3)
+        #expect(ThinDivider.thickness(displayScale: 1) == 1)
+        // An unknown scale never makes the line thicker than 1 pt.
+        #expect(ThinDivider.thickness(displayScale: 0) == 1)
+    }
+
+    /// The hairline of a part is darkened where the token is faint on its background; the divider is not, so the
+    /// line under the top bar, in the agent panel and over the status bar look like the one beside the ribbon.
+    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+    func everyPartHasTheSameDivider(id: String, appearance: Appearance) throws {
+        let theme = try #require(Theme.builtIn.first { $0.id == id })
+        let tokens = try #require(theme.resolved(appearance, accent: nil))
+        let frame = ThemePalette(ActiveTheme(theme: theme, appearance: appearance, accent: nil, options: [:]))
+        #expect(frame.divider == tokens[.divider].color)
+        for area in ThemePalette.Area.allCases {
+            // The status bar of a theme that sets its line keeps the theme's color (Studio).
+            let expected =
+                area == .statusBar && theme.defines(.statusBarBorder, in: appearance)
+                ? tokens[.statusBarBorder].color : frame.divider
+            #expect(frame.scoped(to: area).divider == expected, "\(id) \(appearance) \(area)")
+        }
+    }
+}

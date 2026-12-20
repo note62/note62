@@ -174,20 +174,6 @@ enum ViewText {
     }
 }
 
-/// A one point line in the color of the borders of the window.
-struct Hairline: View {
-    var vertical = false
-    @Environment(\.chrome) private var chrome
-
-    var body: some View {
-        if vertical {
-            Rectangle().fill(chrome.border).frame(width: 1)
-        } else {
-            Rectangle().fill(chrome.border).frame(height: 1)
-        }
-    }
-}
-
 /// The middle column when a view is open: its toolbar and the table, board or calendar.
 struct ViewPanel: View {
     @Environment(\.chrome) private var chrome
@@ -208,12 +194,12 @@ struct ViewPanel: View {
         VStack(spacing: 0) {
             header
             ViewBarView(session: session, model: model, query: query, showsAdvanced: $showsAdvanced, saving: $saving)
-            Hairline()
+            ThinDivider(palette: chrome)
             if showsAdvanced {
                 ScrollView { ViewQueryEditor(query: query) }
                     .frame(maxHeight: 380)
                     .fixedSize(horizontal: false, vertical: true)
-                Hairline()
+                ThinDivider(palette: chrome)
             }
             if let failure = model.actionFailure {
                 // The banner is the "danger" tint over the page: its colors are worked out for that composed color.
@@ -229,7 +215,7 @@ struct ViewPanel: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 .tintedSurface(in: Rectangle(), .danger, alpha: 0.12)
-                Hairline()
+                ThinDivider(palette: chrome)
             }
             content
         }

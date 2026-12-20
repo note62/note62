@@ -71,7 +71,7 @@ struct AttachmentView: View {
             .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            Divider()
+            ThinDivider(palette: chrome)
             if isProtected {
                 ProtectedAttachmentPreview(session: session, path: path)
             } else if let url = try? session.vault.url(for: path), FileManager.default.fileExists(atPath: url.path) {

@@ -4,6 +4,7 @@ import IconKit
 import IconKitUI
 import Observation
 import SwiftUI
+import ThemeKit
 
 /// The state of the list of suggestions under the caret.
 @MainActor
@@ -55,9 +56,7 @@ private struct CompletionList: View {
     }
 
     private var separator: some View {
-        Rectangle()
-            .fill(Color(nsColor: .separatorColor))
-            .frame(height: 1)
+        ThinDivider(color: Color(nsColor: .separatorColor))
             .padding(.horizontal, 6)
             .frame(height: CompletionPopupView.separatorHeight)
             .accessibilityHidden(true)

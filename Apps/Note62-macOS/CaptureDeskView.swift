@@ -105,7 +105,7 @@ private struct StatusLine: View {
                     String(localized: "\(stats.characters) characters"),
                 ].joined(separator: " · "))
             if let savedAt {
-                Divider().frame(height: 12)
+                ThinDivider(.vertical, palette: chrome).frame(height: 12)
                 TimelineView(.periodic(from: .now, by: 30)) { _ in
                     Text(Self.relative(savedAt))
                 }

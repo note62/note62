@@ -44,7 +44,7 @@ struct SettingsBoxDivider: View {
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        Rectangle().fill(chrome.border).frame(height: 1).padding(.leading, 14)
+        ThinDivider(palette: chrome).padding(.leading, 14)
     }
 }
 

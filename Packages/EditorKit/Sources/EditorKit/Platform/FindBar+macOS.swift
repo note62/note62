@@ -64,7 +64,7 @@ public struct FindBar: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(palette.background)
-        .overlay(alignment: .bottom) { Rectangle().fill(palette.border).frame(height: 1) }
+        .overlay(alignment: .bottom) { ThinDivider(color: palette.border) }
         .onExitCommand { find.close() }
         .onAppear { focus = .query }
         .onChange(of: find.focusRequest) { focus = .query }

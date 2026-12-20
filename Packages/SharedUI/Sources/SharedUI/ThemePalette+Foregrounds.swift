@@ -320,7 +320,7 @@ extension ThemePalette {
     public static let foregroundGrounds: [String: Ground] = [
         "text": .surface, "muted": .surface, "faint": .surface, "accent": .surface, "danger": .surface,
         "dangerText": .surface, "success": .surface, "warning": .surface, "priority": .surface, "tag": .surface,
-        "border": .surface, "hairline": .surface, "hover": .surface, "accentText": .accentTile,
+        "border": .surface, "hairline": .surface, "divider": .surface, "hover": .surface, "accentText": .accentTile,
         "onAccentFill": .accentFill, "addedText": .diffAdded, "removedText": .diffRemoved,
     ]
 
