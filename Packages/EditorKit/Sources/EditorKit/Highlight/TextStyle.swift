@@ -160,6 +160,8 @@ public struct TextStyle: Sendable, Hashable {
         case .badge: TextStyle(foreground: .badgeFG, chip: .badge)
         case .badgeAttributes: TextStyle(foreground: .syntaxMarker)
         case .blockID: TextStyle(foreground: .syntaxBlockId)
+        // looks as it did before it had a token: plain text
+        case .inlineHTML: TextStyle()
         }
     }
     // swiftlint:enable cyclomatic_complexity

@@ -198,3 +198,10 @@ import Testing
     #endif
     #expect(duration < .seconds(20))
 }
+
+@Test func inlineHTMLTagsAndComments() {
+    let text = "a <span title=\"x y\">b</span> <!-- c --> <br/> d"
+    #expect(texts(text, .inlineHTML) == ["<span title=\"x y\">", "</span>", "<!-- c -->", "<br/>"])
+    // not a tag: a comparison, an autolink, code
+    #expect(texts("a < b > c <https://example.com> `<b>`", .inlineHTML).isEmpty)
+}
