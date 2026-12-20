@@ -129,6 +129,10 @@ public final class SyncService {
     public internal(set) var skippedFiles: [String] = []
     /// A conversion that was going on when the app ended: something may be left at its new place (`SyncConversion.swift`).
     public internal(set) var interruptedConversion: InterruptedConversion?
+    /// The first run found notes on both sides and waits for the user's choice (``decideFirstSync(_:)``).
+    public internal(set) var firstSyncQuestion: FirstSyncQuestion?
+    /// What the first run does: the user's choice (until a run goes through), else what the app asks for.
+    @ObservationIgnored var firstSync: (choice: FirstSyncMode?, fallback: FirstSyncMode)
 
     @ObservationIgnored let accounts: any SyncAccountStore
     @ObservationIgnored let credentials: any SyncCredentialStore
@@ -188,7 +192,7 @@ public final class SyncService {
     public init(
         vault: Vault, accounts: any SyncAccountStore, credentials: any SyncCredentialStore,
         backend: any SyncBackend, keys: any VaultKeyStore,
-        encryption: VaultEncryptionConfiguration = .standard,
+        encryption: VaultEncryptionConfiguration = .standard, firstSync: FirstSyncMode = .merge,
         schedule: SyncSchedule = SyncSchedule(), clock: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.vault = vault
@@ -199,6 +203,7 @@ public final class SyncService {
         self.encryption = encryption
         self.schedule = schedule
         self.clock = clock
+        self.firstSync = (nil, firstSync)
         account = accounts.load(vault: vault.id) ?? SyncAccount()
         interruptedConversion = backend.interruptedConversion(vault: vault.id)
     }
@@ -207,7 +212,8 @@ public final class SyncService {
     public convenience init(vault: Vault, services: SyncServices) {
         self.init(
             vault: vault, accounts: services.accounts, credentials: services.credentials, backend: services.backend,
-            keys: services.keys, encryption: services.encryption, schedule: services.schedule)
+            keys: services.keys, encryption: services.encryption, firstSync: services.firstSync,
+            schedule: services.schedule)
     }
 
     /// The service of `vault` that all its windows share: the same vault open in two windows must not run two
@@ -391,6 +397,7 @@ public final class SyncService {
         guard current == generation, !Task.isCancelled else { return }
         do {
             let engine = try await engine(allowMassDeletion: allowMassDeletion, generation: current)
+            await engine.setFirstSyncMode(firstSync.choice ?? firstSync.fallback)
             outcome = .success(try await engine.sync())
             cursor = await engine.remoteToken
             conflicts = await openConflictCount(of: engine)
@@ -418,10 +425,12 @@ public final class SyncService {
             syncedCursor = cursor
             reports.publish(report)
             failure = nil
+            forgetFirstSync()
             consecutiveFailures = 0
             arm(after: rerunRequested ? schedule.debounce : schedule.interval)
         case .failure(let error):
             let failed = SyncFailure(error)
+            firstSyncQuestion = FirstSyncQuestion(error)
             failure = failed
             consecutiveFailures += 1
             // The next run must not reuse an engine that may have been built from a state that failed.
@@ -523,6 +532,7 @@ public final class SyncService {
 
     private func resetAfterAccountChange() {
         generation += 1
+        forgetFirstSync()
         timer?.cancel()
         timer = nil
         runTask?.cancel()
@@ -580,16 +590,10 @@ public final class SyncService {
         openConflicts = 0
         lastRun = nil
         lastReport = nil
+        forgetFirstSync()
     }
 
     static func keychain(_ error: any Error) -> SyncSetupError {
         (error as? SyncSetupError) ?? .keychain((error as NSError).localizedDescription)
-    }
-}
-
-extension Duration {
-    var seconds: TimeInterval {
-        let parts = components
-        return TimeInterval(parts.seconds) + TimeInterval(parts.attoseconds) / 1e18
     }
 }

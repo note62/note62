@@ -31,6 +31,9 @@ public struct SyncFailure: Equatable, Sendable {
         /// The vault or the server lost so many files that it looks like a failure, not a deletion; the user has to
         /// confirm before anything is deleted.
         case suspiciousDeletion
+        /// The first run found notes on this device and on the server: the user chooses how to join them
+        /// (``SyncService/firstSyncQuestion``, ``SyncService/decideFirstSync(_:)``). Nothing was transferred.
+        case firstSyncDecision
         /// The server holds an encrypted vault and this device has no (valid) key: only the password helps.
         case passwordRequired
         /// The account is encrypted, but the server no longer presents an encrypted vault (its owner turned the
@@ -73,6 +76,8 @@ public struct SyncFailure: Equatable, Sendable {
             switch error {
             case .suspiciousRemoteDeletion(let missing, let known), .suspiciousLocalDeletion(let missing, let known):
                 self.init(kind: .suspiciousDeletion, detail: "\(missing)/\(known)")
+            case .firstSyncNeedsDecision(let localFiles, let remoteFiles):
+                self.init(kind: .firstSyncDecision, detail: "\(localFiles)/\(remoteFiles)")
             case .unsupportedStateVersion, .alreadyRunning, .cannotReplaceRemoteName:
                 self.init(kind: .other, detail: String(describing: error))
             }
@@ -102,7 +107,7 @@ public struct SyncFailure: Equatable, Sendable {
     public var retriesAutomatically: Bool {
         switch kind {
         case .network, .server, .encryption, .serverNotEncrypted, .other: true
-        case .notConfigured, .unauthorized, .suspiciousDeletion, .passwordRequired: false
+        case .notConfigured, .unauthorized, .suspiciousDeletion, .firstSyncDecision, .passwordRequired: false
         }
     }
 }

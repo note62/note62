@@ -14176,6 +14176,22 @@
           }
         }
       }
+    },
+    "This device and the server both hold notes. Nothing is synchronized until you choose how to join them.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toto zařízení i server mají poznámky. Dokud nezvolíte, jak je spojit, nic se nesynchronizuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device and the server both hold notes. Nothing is synchronized until you choose how to join them."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

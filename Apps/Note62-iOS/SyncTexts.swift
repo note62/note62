@@ -14,7 +14,7 @@ struct SyncFailureText: View {
                 AppIconView(.alert).foregroundStyle(.orange)
             }
             .fontWeight(.medium)
-            if !failure.detail.isEmpty, failure.kind != .suspiciousDeletion {
+            if !failure.detail.isEmpty, failure.kind != .suspiciousDeletion, failure.kind != .firstSyncDecision {
                 Text(failure.detail)
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
@@ -32,6 +32,8 @@ struct SyncFailureText: View {
         case .server: "The server answered with an error. The next attempt follows by itself."
         case .suspiciousDeletion:
             "Many files are missing on one side. That looks like a failure, not a deletion, so nothing was deleted."
+        case .firstSyncDecision:
+            "This device and the server both hold notes. Nothing is synchronized until you choose how to join them."
         case .passwordRequired:
             "The server holds an encrypted vault and this device needs its password. Enter it in the settings."
         case .serverNotEncrypted:
