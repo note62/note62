@@ -17,6 +17,14 @@
 - Beze změny zůstane odkaz na web, na poznámku, absolutní cestu, cestu mimo složku poznámky (`../`), soubor, který neexistuje, složku a soubor, který se nepodařilo uložit (chyba se ukáže jako u vkládání). Najednou se bere nejvýš 200 různých souborů. Rozbor a hledání souborů běží mimo hlavní vlákno a je lineární v délce poznámky; ukládání souborů jde přes `storeAttachments` jako vkládání.
 - Sandbox: aplikace dostala od Finderu jen soubor, ne jeho složku. Odkazuje-li poznámka na místní soubory a složku nejde přečíst, Note62 jednou požádá o přístup ke složce (dialog výběru složky); odmítnutí zkopíruje poznámku bez souborů.
 
+## Obrázky z internetu
+
+Poznámka s `![](https://…)` nebo `<img src="https://…">` (typicky výstřižek z webu) ukáže nad náhledem pruh se dvěma tlačítky (#967, `RemoteImagesStrip`; náhled je jinak blokuje, viz [04](04-nahled.md)). **Stáhnout do vaultu** (`VaultSession.downloadRemoteImages`) každou různou adresu stáhne jednou a uloží ji jako přílohu stejně jako vkládaný soubor (`storeAttachments`: `attachments/` vedle poznámky, název `<základ>-YYYY-MM-DD-HHMM.<přípona>`, jedinečný ve vaultu). Základ je poslední část cesty adresy; přípona podle skutečného typu (první bajty, až potom `Content-Type`: Medium servíruje WebP pod adresou `.png`). Odkazy v poznámce se přepíšou na relativní cestu k souboru (zbytek poznámky zůstane po bajtech stejný, `alt`, titulek i `<img>` atributy se nemění); změna jde přes editor (`applyTextChange`): jeden krok zpět, uložení a historie verzí jako obvykle. Odkazy se po stažení hledají znovu v aktuálním textu, takže psaní během stahování se neztratí.
+
+- Limity: 25 MB na obrázek (kontroluje se při příjmu bajtů) a 20 s na odpověď; bez cookies a bez cache. Obrázek, který se nestáhne (chyba, časový limit, přes limit, není obrázek), nechá svůj odkaz a nic neuloží; pruh napíše „Staženo N z M obrázků“.
+- Zamčená poznámka: **Stáhnout do vaultu** se nenabízí (jen **Zobrazit**); soubory se tam tedy nikdy neukládají čitelné.
+- Síť se použije jen po kliknutí. Testy používají falešný přenos (`RemoteImageTransport`), žádnou skutečnou síť.
+
 ## Přesun poznámky
 
 - Přesune-li se poznámka do jiné složky, přílohy, na které odkazuje **jen ona**, se přesunou do `attachments/` cílové složky.
