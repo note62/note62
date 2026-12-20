@@ -103,6 +103,22 @@ extension SyncEngine {
                 hash: entry.contentHash ?? "", size: entry.size, modified: Self.untrustedTime,
                 remoteVersion: entry.version, recordedAt: now)
         }
+        try await keepBaseContents(of: Set(seeds.values.map(\.hash)))
         state.entries.merge(seeds) { _, seed in seed }
+    }
+
+    /// A seeded base has no stored content. When a local note holds the same content (under another path: a move or a
+    /// rename only in case, which take the base over), its verified copy becomes that content, the ancestor of a later
+    /// three-way merge.
+    private func keepBaseContents(of hashes: Set<String>) async throws {
+        var missing = hashes.subtracting([""])
+        for path in localInfos.keys.sorted() where !missing.isEmpty && Self.isMergeable(path) {
+            try Task.checkCancellation()
+            guard case .present(let hash) = try await localState(path, fresh: false).state, missing.contains(hash),
+                let data = try? await local.read(localName(path)), ContentHash.sha256Hex(data) == hash
+            else { continue }
+            try await storage.saveBaseContent(data, hash: hash)
+            missing.remove(hash)
+        }
     }
 }

@@ -279,6 +279,25 @@ import VaultKit
         #expect(merging.conflicts.isEmpty)
     }
 
+    @Test func useThisMacKeepsTheBaseOfAFileRenamedOnlyInCase() async throws {
+        let text = "one\ntwo\nthree\nfour\nfive\n"
+        let join = try await joiningDevice(server: ["Old.md": text, "Ideas.md": "# Ideas\n"], local: ["old.md": text])
+        let first = join.first
+        let second = join.second
+        await second.engine.setFirstSyncMode(.useThisMac)
+        try await second.sync()
+        #expect(await serverSnapshot(join.server) == ["old.md": text])
+
+        try await first.sync()
+        await first.edit("old.md", "ONE\ntwo\nthree\nfour\nfive\n")
+        try await first.sync()
+        await second.edit("old.md", "one\ntwo\nthree\nfour\nFIVE\n")
+        let merging = try await second.sync()
+
+        #expect(merging.merged == ["old.md"])
+        #expect(merging.conflicts.isEmpty)
+    }
+
     @Test func useThisMacWithoutContentHashesStillWins() async throws {
         let server = InMemoryRemoteServer()
         let clock = TestClock()
