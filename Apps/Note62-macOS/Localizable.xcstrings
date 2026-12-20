@@ -24513,6 +24513,22 @@
         }
       }
     },
+    "Resize the History": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změnit velikost historie"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resize the History"
+          }
+        }
+      }
+    },
     "Conversations are saved on this Mac only, outside the vault: they are not synchronized and not part of a copy of the vault. A conversation that held a note you protect with a password later is encrypted and shows as a locked conversation.": {
       "localizations": {
         "cs": {
@@ -29109,70 +29125,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The agent instructions could not be created"
-          }
-        }
-      }
-    },
-    "Create CLAUDE.md too?": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vytvořit i CLAUDE.md?"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Create CLAUDE.md too?"
-          }
-        }
-      }
-    },
-    "Claude Code reads CLAUDE.md. The file will only hold the line @AGENTS.md, so Claude Code follows the same rules.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Claude Code čte CLAUDE.md. Soubor bude obsahovat jen řádek @AGENTS.md, takže se Claude Code řídí stejnými pravidly."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Claude Code reads CLAUDE.md. The file will only hold the line @AGENTS.md, so Claude Code follows the same rules."
-          }
-        }
-      }
-    },
-    "Create CLAUDE.md": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vytvořit CLAUDE.md"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Create CLAUDE.md"
-          }
-        }
-      }
-    },
-    "Not Now": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Teď ne"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not Now"
           }
         }
       }
