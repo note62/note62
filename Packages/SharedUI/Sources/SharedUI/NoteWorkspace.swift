@@ -54,6 +54,9 @@ public struct NoteWorkspace: View {
             let half = geometry.size.width / 2
             VStack(spacing: 0) {
                 if shown != .preview { MergeConflictStrip(note: note, palette: ThemePalette(theme)) }
+                if shown != .editor, !note.isPlainText {
+                    RemoteImagesStrip(session: session, note: note, host: host, palette: ThemePalette(theme))
+                }
                 #if canImport(AppKit)
                 if let palette = findPalette, note.editor.find.isVisible {
                     FindBar(find: note.editor.find, palette: palette)
