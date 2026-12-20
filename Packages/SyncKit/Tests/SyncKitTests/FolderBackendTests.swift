@@ -169,17 +169,23 @@ import Testing
         }
     }
 
-    /// A folder of the store that is not one of this vault is reported and left out; one that has the shape of an
-    /// encrypted name and does not open makes the listing say nothing about deletions.
-    @Test func foreignAndUnopenableFolderNamesAreReported() async throws {
+    /// An empty folder of the store that is not one of this vault (the `.note62` collection a conversion check leaves)
+    /// is left out without a word, a foreign file in such a folder is still reported; a folder that has the shape of
+    /// an encrypted name and does not open makes the listing say nothing about deletions.
+    @Test func foreignFoldersAreLeftOutAndUnopenableOnesReported() async throws {
         let server = InMemoryRemoteServer()
         let created = try await VaultEncryption.create(
             on: InMemorySyncAdapter(server: server, capabilities: SyncCapabilities.full.union(.folders)),
             password: testPassword, configuration: fastEncryption)
+        await server.makeFolder(".note62")
         await server.makeFolder("Foreign")
         var listing = try await created.adapter.list(since: nil)
         #expect(listing.folders.isEmpty && listing.isComplete)
-        #expect(await created.adapter.listingProblems() == [ListingIssue(kind: .foreignName, name: "Foreign")])
+        #expect(await created.adapter.listingProblems().isEmpty)
+        _ = await server.put("Foreign/readme.txt", Data("x".utf8))
+        listing = try await created.adapter.list(since: nil)
+        let foreignFile = ListingIssue(kind: .foreignName, name: "Foreign/readme.txt")
+        #expect(await created.adapter.listingProblems() == [foreignFile])
 
         let lost = String(repeating: "A", count: 30)
         await server.makeFolder(lost)

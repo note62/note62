@@ -97,18 +97,19 @@ public struct EncryptedSyncAdapter: SyncAdapter {
             completeFolders: decryptedPaths(listing.completeFolders), folders: folders)
     }
 
-    /// The plain paths of the folders of a listing (#982). A folder that is not one of this vault is reported and
-    /// left out like such a file; one that has the shape of ours and does not open stops deletions as such a file does.
+    /// The plain paths of the folders of a listing (#982). A folder that is not one of this vault is left out without a
+    /// word: it holds nothing of the vault (a foreign file in it is reported as such), and the empty `.note62` collection
+    /// that the check of a conversion leaves in a new place must not make that place look taken. One that has the shape
+    /// of ours and does not open is reported and stops deletions as such a file does.
     private func openedFolders(_ names: [String], lostNames: inout Bool) -> [String] {
         var folders: [String] = []
         for name in names {
             if let path = decrypted(name) {
                 folders.append(path)
-                continue
+            } else if Self.looksLikeToken(name) {
+                state.noteIssue(ListingIssue(kind: .unopenableName, name: name))
+                lostNames = true
             }
-            let unopenable = Self.looksLikeToken(name)
-            state.noteIssue(ListingIssue(kind: unopenable ? .unopenableName : .foreignName, name: name))
-            if unopenable { lostNames = true }
         }
         return folders.sorted()
     }
