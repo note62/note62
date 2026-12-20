@@ -26,5 +26,6 @@ extension SyncEngine {
         state = SyncState()
         state.remoteIdentifier = adapter.identifier
         report.stateWasReset = true
+        carriedStateDiscarded = true
     }
 }

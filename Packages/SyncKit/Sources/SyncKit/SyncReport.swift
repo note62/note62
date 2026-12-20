@@ -29,6 +29,9 @@ public struct SyncReport: Sendable, Equatable {
     /// Starter files of a new vault (the welcome note) that were still untouched when the vault was joined to a
     /// server that already holds files: moved to the vault trash instead of being uploaded.
     public var removedStarterFiles: [String] = []
+    /// Local files moved to the vault trash because the user chose the server's content on the first run
+    /// (``FirstSyncMode/useServer``).
+    public var trashedForServer: [String] = []
     public var moved: [Move] = []
     /// Folders made on the server or here, and folders deleted there or here, because the other side did so (#982).
     public var foldersCreatedRemote: [String] = []
@@ -72,5 +75,6 @@ public struct SyncReport: Sendable, Equatable {
             && merged.isEmpty && conflicts.isEmpty && lockErased.isEmpty
             && removedStarterFiles.isEmpty && foldersCreatedRemote.isEmpty && foldersCreatedLocal.isEmpty
             && foldersDeletedRemote.isEmpty && foldersDeletedLocal.isEmpty
+            && trashedForServer.isEmpty
     }
 }

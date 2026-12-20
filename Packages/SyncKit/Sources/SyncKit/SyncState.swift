@@ -145,12 +145,19 @@ public struct SyncState: Codable, Sendable, Equatable {
     /// when it is here and gone from the other. `nil` in a state from before folders were synchronized: the engine
     /// then lists everything once and deletes no folder in that run.
     public var folders: [String]?
+    /// No run of this account has got past the first-sync decision yet (``FirstSyncMode``): set by the engine on a
+    /// new state, or one started over for another remote. Cleared by the first run that completes or that applied the user's choice, so
+    /// an account whose files were all deleted later is no new join. Stored only while set: a state without the key
+    /// (also one written before it existed) has synchronized.
+    public var awaitsFirstSync: Bool
 
     public init(
         formatVersion: Int = SyncState.currentFormatVersion, remoteIdentifier: String? = nil,
         remoteToken: String? = nil, remoteTokenScope: String? = nil, entries: [String: SyncBaseEntry] = [:],
-        conflicts: [SyncConflict] = [], listingIssues: [ListingIssue]? = nil, lockRetry: [String] = []
+        conflicts: [SyncConflict] = [], listingIssues: [ListingIssue]? = nil, lockRetry: [String] = [],
+        awaitsFirstSync: Bool = false
     ) {
+        self.awaitsFirstSync = awaitsFirstSync
         self.lockRetry = lockRetry
         self.listingIssues = listingIssues
         self.formatVersion = formatVersion
@@ -163,7 +170,7 @@ public struct SyncState: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case formatVersion, remoteIdentifier, remoteToken, remoteTokenScope, entries, conflicts, listingIssues
-        case lockRetry, folders
+        case lockRetry, folders, awaitsFirstSync
     }
 
     public init(from decoder: any Decoder) throws {
@@ -177,6 +184,7 @@ public struct SyncState: Codable, Sendable, Equatable {
         listingIssues = try container.decodeIfPresent([ListingIssue].self, forKey: .listingIssues)
         lockRetry = try container.decodeIfPresent([String].self, forKey: .lockRetry) ?? []
         folders = try container.decodeIfPresent([String].self, forKey: .folders)
+        awaitsFirstSync = try container.decodeIfPresent(Bool.self, forKey: .awaitsFirstSync) ?? false
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -191,6 +199,7 @@ public struct SyncState: Codable, Sendable, Equatable {
         // Only when something waits: a state without a queue keeps the format it always had.
         if !lockRetry.isEmpty { try container.encode(lockRetry, forKey: .lockRetry) }
         try container.encodeIfPresent(folders, forKey: .folders)
+        if awaitsFirstSync { try container.encode(true, forKey: .awaitsFirstSync) }
     }
 }
 
@@ -209,6 +218,9 @@ public enum SyncError: Error, Equatable, Sendable {
     /// ``SyncEngine/replaceRemoteName(_:)`` was asked for something it does not do: the issue is not a name in another
     /// Unicode form, or the vault has no file that could take its place (the remote copy would be the only one).
     case cannotReplaceRemoteName(String)
+    /// The first run of the account found files on both sides and was told to ask (``FirstSyncMode/ask``). Nothing
+    /// was transferred. Repeat with another mode (``SyncEngine/setFirstSyncMode(_:)``) after the user chose.
+    case firstSyncNeedsDecision(localFiles: Int, remoteFiles: Int)
 }
 
 /// Storage of the sync state and of the content of base versions (needed for the three-way merge of text).
@@ -345,6 +357,8 @@ public struct SyncOptions: Sendable, Equatable {
     /// Applies the lock transitions of other devices from the journal (`docs/16`). Off for the conversion to a new place,
     /// which copies the lock state and the journal as they are and must not replay old transitions against an empty place.
     public var replaysLockTransitions = true
+    /// What the first run of an account does when both sides hold files (see ``FirstSyncMode``).
+    public var firstSync: FirstSyncMode = .merge
 
     public init(
         deviceName: String, maximumFileSize: Int64 = 100 * 1024 * 1024, filter: SyncFilter = SyncFilter(),

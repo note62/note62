@@ -63,6 +63,11 @@ public actor SyncEngine {
     var localFolders: Set<String>?
     /// The spelling of a local folder as the scan reported it, where it differs from the NFC path (see localNames).
     var localFolderNames: [String: String] = [:]
+    /// This run dropped a carried-over state (discardCarriedStateUnlessRemoteMatches(_:)): the device synchronized
+    /// this vault before, so its first run against the encrypted store is no join and asks nothing.
+    var carriedStateDiscarded = false
+    /// What the first run does when both sides hold files (``setFirstSyncMode(_:)``).
+    var firstSyncMode: FirstSyncMode
     private var operationsSinceSave = 0
 
     struct RemoteView {
@@ -88,6 +93,7 @@ public actor SyncEngine {
         self.history = history
         self.options = options
         self.clock = clock
+        firstSyncMode = options.firstSync
     }
 
     /// The change token the engine has stored: what the server was at when the last complete run looked at it.
@@ -134,7 +140,7 @@ public actor SyncEngine {
             stateCarriedOver = true
         } else {
             if loaded != nil { report.stateWasReset = true }
-            state = SyncState()
+            state = SyncState(awaitsFirstSync: true)
         }
         // A carried-over state keeps its old identifier until the listing confirms it: a run that fails before
         // that saves it as it was, and the next engine carries it over (and checks it) again.
@@ -152,6 +158,7 @@ public actor SyncEngine {
         localNames = [:]
         localFolders = nil
         localFolderNames = [:]
+        carriedStateDiscarded = false
         skippedPaths = []
         remoteScopeNarrowed = false
         unfetchedLockFiles = []
@@ -167,6 +174,7 @@ public actor SyncEngine {
         discardCarriedStateUnlessRemoteMatches(listing)
         excludeIgnoredPaths()
         await removeUntouchedStarterFiles()
+        try await applyFirstSyncMode()
         try await resolveCaseGroups()
         try guardAgainstBrokenListing()
         try guardAgainstEmptyLocalScan()
@@ -198,6 +206,7 @@ public actor SyncEngine {
             state.remoteTokenScope = listing.token == nil ? nil : tokenScope
         }
         expireResolvedConflicts()
+        state.awaitsFirstSync = false
         var keep = Set(state.entries.values.map(\.hash))
         for conflict in state.conflicts { keep.formUnion(conflict.contentHashes) }
         // The state first: the saved (older) state still refers to base contents, so they must outlive it until
@@ -334,17 +343,6 @@ public actor SyncEngine {
         if missing >= 10 && missing * 2 >= known {
             throw SyncError.suspiciousRemoteDeletion(missing: missing, known: known)
         }
-    }
-
-    /// A path the other device locked or unlocked: `X` whose twin `X.n62lock` is on the server, or `X.n62lock` whose
-    /// readable `X` is. The lock journal checks that before anything is erased here; it is not a deletion. An
-    /// incremental listing names only what changed: a twin that is known from the base and was not deleted since is
-    /// still on the server (a transition can arrive over two listings).
-    func isReplacedByLockTransition(_ path: String) -> Bool {
-        let suffix = "." + LockedFile.pathExtension
-        let twin = path.hasSuffix(suffix) ? String(path.dropLast(suffix.count)) : path + suffix
-        if remoteView.entries[twin] != nil { return true }
-        return !remoteView.isComplete && state.entries[twin] != nil && !remoteView.deleted.contains(twin)
     }
 
     /// Paths the local store ignores on purpose are not decided about, whatever the base and the server say.
@@ -540,5 +538,18 @@ public actor SyncEngine {
 
     static func isMergeable(_ path: String) -> Bool {
         path.lowercased().hasSuffix(".md")
+    }
+}
+
+extension SyncEngine {
+    /// A path the other device locked or unlocked: `X` whose twin `X.n62lock` is on the server, or `X.n62lock` whose
+    /// readable `X` is. The lock journal checks that before anything is erased here; it is not a deletion. An
+    /// incremental listing names only what changed: a twin that is known from the base and was not deleted since is
+    /// still on the server (a transition can arrive over two listings).
+    func isReplacedByLockTransition(_ path: String) -> Bool {
+        let suffix = "." + LockedFile.pathExtension
+        let twin = path.hasSuffix(suffix) ? String(path.dropLast(suffix.count)) : path + suffix
+        if remoteView.entries[twin] != nil { return true }
+        return !remoteView.isComplete && state.entries[twin] != nil && !remoteView.deleted.contains(twin)
     }
 }

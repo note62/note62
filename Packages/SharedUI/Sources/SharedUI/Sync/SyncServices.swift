@@ -12,11 +12,14 @@ public struct SyncServices: Sendable {
     public var keys: any VaultKeyStore
     public var encryption: VaultEncryptionConfiguration
     public var schedule: SyncSchedule
+    /// What the first run of a vault does when this device and the server both hold notes (`FirstSyncMode`): an app
+    /// that can show the question sets `ask` (`SyncService.firstSyncQuestion`), the default merges as before.
+    public var firstSync: FirstSyncMode
 
     public init(
         accounts: any SyncAccountStore, credentials: any SyncCredentialStore, backend: any SyncBackend,
         keys: any VaultKeyStore, encryption: VaultEncryptionConfiguration = .standard,
-        schedule: SyncSchedule = SyncSchedule()
+        schedule: SyncSchedule = SyncSchedule(), firstSync: FirstSyncMode = .merge
     ) {
         self.accounts = accounts
         self.credentials = credentials
@@ -24,6 +27,7 @@ public struct SyncServices: Sendable {
         self.keys = keys
         self.encryption = encryption
         self.schedule = schedule
+        self.firstSync = firstSync
     }
 
     #if canImport(Security)
@@ -49,5 +53,12 @@ public struct SyncServices: Sendable {
         #endif
         let host = ProcessInfo.processInfo.hostName
         return host.split(separator: ".").first.map(String.init) ?? "Note62"
+    }
+}
+
+extension Duration {
+    var seconds: TimeInterval {
+        let parts = components
+        return TimeInterval(parts.seconds) + TimeInterval(parts.attoseconds) / 1e18
     }
 }
