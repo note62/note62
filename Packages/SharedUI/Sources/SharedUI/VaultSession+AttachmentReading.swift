@@ -105,6 +105,12 @@ extension VaultSession {
         return preparing ? .preparingModel : .done
     }
 
+    /// What the reading of attachments found, for Settings › Attachments; `nil` while the index is not open.
+    public func attachmentStatistics() async -> VaultIndex.AttachmentStatistics? {
+        guard let index else { return nil }
+        return try? await index.attachmentStatistics()
+    }
+
     /// The background work as the status bar shows it: only the notes, never the attachments.
     public var searchPreparation: SearchPreparation? {
         if let progress = enrichmentProgress {

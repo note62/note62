@@ -15,6 +15,25 @@ public struct ExtractedText: Sendable, Hashable {
     }
 }
 
+extension ExtractedText {
+    /// The words of the text: pieces separated by white space.
+    var wordCount: Int { Self.wordCount(of: text) }
+
+    static func wordCount(of text: String) -> Int {
+        var count = 0
+        var inWord = false
+        for scalar in text.unicodeScalars {
+            if CharacterSet.whitespacesAndNewlines.contains(scalar) {
+                inWord = false
+            } else if !inWord {
+                inWord = true
+                count += 1
+            }
+        }
+        return count
+    }
+}
+
 /// Reads the text of an image or a PDF (docs/17, "OCR obrázků a PDF"). ``SystemAttachmentTextExtractor`` does it
 /// with Vision and PDFKit; there is none where those do not exist (Linux).
 public protocol AttachmentTextExtractor: Sendable {
@@ -342,6 +361,16 @@ public actor IndexEnricher {
         // The text that no note uses any more (a note was locked) must not stay in the free pages of the files.
         if removed > 0 { try await index.scrub() }
         var after = ""
+        let before = report.attachmentsRead
+        // The time of the last run that read something, also when the run stops early for the notes.
+        func markRun() async throws {
+            guard report.attachmentsRead > before else { return }
+            let stamp = String(Date().timeIntervalSince1970)
+            try await index.write { db in
+                try db.run(
+                    "INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)", [VaultIndex.attachmentsReadAtKey, stamp])
+            }
+        }
         while true {
             try Task.checkCancellation()
             let size = configuration.attachmentBatchSize
@@ -373,10 +402,14 @@ public actor IndexEnricher {
                 try Task.checkCancellation()
                 try await readOne(item, with: extractor)
                 report.attachmentsRead += 1
-                if try await chunksWaiting() { return true }
+                if try await chunksWaiting() {
+                    try await markRun()
+                    return true
+                }
             }
             await Task.yield()
         }
+        try await markRun()
         return false
     }
 

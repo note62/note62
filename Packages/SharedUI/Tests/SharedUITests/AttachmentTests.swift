@@ -209,6 +209,28 @@ private let moment: Date = {
         #expect(!AttachmentInsertMode.isOffered(forFileNames: []))
     }
 
+    @Test func theQuestionIsAskedOnlyWhenTheSettingSaysAsk() {
+        let files = ["a.png", "b.zip"]
+        #expect(AttachmentInsertPreference.ask.decision(forFileNames: files) == .ask)
+        #expect(AttachmentInsertPreference.embed.decision(forFileNames: files) == .use(.embed))
+        #expect(AttachmentInsertPreference.link.decision(forFileNames: files) == .use(.link))
+        // Files that cannot be shown are linked and never asked about, whatever the setting.
+        for preference in AttachmentInsertPreference.allCases {
+            #expect(preference.decision(forFileNames: ["b.zip"]) == .use(.link))
+        }
+    }
+
+    @Test func theSettingIsAskByDefaultAndIgnoresUnknownValues() throws {
+        let scratch = TestDefaults("AttachmentInsertPreferenceTests")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
+        #expect(AttachmentInsertPreference.current(in: defaults) == .ask)
+        defaults.set("embed", forKey: AttachmentInsertPreference.defaultsKey)
+        #expect(AttachmentInsertPreference.current(in: defaults) == .embed)
+        defaults.set("nonsense", forKey: AttachmentInsertPreference.defaultsKey)
+        #expect(AttachmentInsertPreference.current(in: defaults) == .ask)
+    }
+
     @Test func theChoiceIsRememberedAsTheDefault() throws {
         let scratch = TestDefaults("AttachmentInsertModeTests")
         defer { scratch.cleanup() }

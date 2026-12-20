@@ -1,3 +1,4 @@
+import IndexKit
 import SharedUI
 import SwiftUI
 import TasksKit
@@ -7,6 +8,8 @@ import TasksKit
 struct AttachmentSettingsView: View {
     @Environment(ActiveSync.self) private var active
     @AppStorage(SearchSettings.attachmentsKey) private var searchesAttachments = true
+    @AppStorage(AttachmentInsertPreference.defaultsKey) private var insertPreference =
+        AttachmentInsertPreference.ask.rawValue
 
     var body: some View {
         SettingsForm {
@@ -30,14 +33,62 @@ struct AttachmentSettingsView: View {
                 Toggle("Search the text of attachments", isOn: $searchesAttachments)
                 if searchesAttachments, let session = active.session {
                     AttachmentReadingRow(status: session.attachmentReading)
+                    if session.attachmentReading == .done {
+                        // Another vault gets its own rows: the state of the old ones must not outlive its session.
+                        AttachmentStatisticsRows(session: session).id(session.vault.id)
+                    }
                 }
             } header: {
                 Text("Search in attachments")
             } footer: {
                 Text("Search in attachments hint")
             }
+            Section {
+                LabeledContent("When inserting a PDF or an image") {
+                    AppPopup(
+                        options: [
+                            (AttachmentInsertPreference.ask.rawValue, Text("Ask")),
+                            (AttachmentInsertPreference.embed.rawValue, Text("Insert into page")),
+                            (AttachmentInsertPreference.link.rawValue, Text("Insert as link")),
+                        ],
+                        selection: $insertPreference)
+                }
+            } header: {
+                Text("Inserting")
+            } footer: {
+                Text("Insert mode hint")
+            }
         }
         .padding(.vertical, 4)
+    }
+}
+
+/// What the reading found, once it is done (#908): files by kind, the words read, the files left out and when it ran.
+private struct AttachmentStatisticsRows: View {
+    let session: VaultSession
+    @State private var statistics: VaultIndex.AttachmentStatistics?
+
+    var body: some View {
+        Group {
+            if let statistics {
+                row("PDFs with text", statistics.pdfsWithText)
+                row("Scanned PDFs", statistics.scannedPDFs)
+                row("Images read", statistics.images)
+                row("Words read", statistics.words)
+                if statistics.tooLarge > 0 { row("Skipped: too large", statistics.tooLarge) }
+                if statistics.failed > 0 { row("Skipped: error or timed out", statistics.failed) }
+                if let lastRun = statistics.lastRun {
+                    LabeledContent("Last run") {
+                        Text(lastRun, format: .dateTime.day().month().year().hour().minute())
+                    }
+                }
+            }
+        }
+        .task(id: [session.indexRevision, session.searchRevision]) { statistics = await session.attachmentStatistics() }
+    }
+
+    private func row(_ title: LocalizedStringKey, _ value: Int) -> some View {
+        LabeledContent(title) { Text(CountText.number(value)) }
     }
 }
 

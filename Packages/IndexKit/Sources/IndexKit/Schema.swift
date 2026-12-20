@@ -22,6 +22,10 @@ enum Schema {
         migrator.registerMigration("v3") { db in
             try db.execute(sql: v3)
         }
+        migrator.registerMigration("v4") { db in
+            try db.execute(sql: v4)
+            try countStoredWords(db: db)
+        }
         return migrator
     }
 
@@ -75,6 +79,28 @@ enum Schema {
           chunk_id INTEGER PRIMARY KEY REFERENCES chunks(id) ON DELETE CASCADE
         );
         """
+
+    /// The words read from an attachment (statistics in Settings › Attachments, #908), so that they are not counted
+    /// from the text at every look. Rows made before get the count from their stored text, the same way new ones do
+    /// (``ExtractedText/wordCount(of:)``); it runs once, in the migration.
+    private static let v4 = """
+        ALTER TABLE attachment_text ADD COLUMN words INTEGER NOT NULL DEFAULT 0;
+        """
+
+    /// Counts the words of the attachments read before the column `words` existed.
+    private static func countStoredWords(db: Database) throws {
+        let rows = try Row.fetchAll(
+            db,
+            sql: """
+                SELECT t.id AS id, f.text AS text FROM attachment_text t JOIN attachment_fts f ON f.rowid = t.id
+                WHERE t.source != 'text'
+                """)
+        for row in rows {
+            let words = ExtractedText.wordCount(of: row["text"] as String)
+            let id: Int64 = row["id"]
+            try db.execute(sql: "UPDATE attachment_text SET words = ? WHERE id = ?", arguments: [words, id])
+        }
+    }
 
     private static let v1 = """
         CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;

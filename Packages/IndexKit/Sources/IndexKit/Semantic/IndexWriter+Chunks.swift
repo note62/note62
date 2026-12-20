@@ -60,8 +60,8 @@ extension IndexWriter {
     ) throws {
         try removeAttachmentText(pathKey: pathKey, db: db)
         try db.run(
-            "INSERT INTO attachment_text(path_key, mtime, size, source, text) VALUES (?,?,?,?,?)",
-            [pathKey, version.mtime, version.size, found.source, found.text])
+            "INSERT INTO attachment_text(path_key, mtime, size, source, text, words) VALUES (?,?,?,?,?,?)",
+            [pathKey, version.mtime, version.size, found.source, found.text, found.wordCount])
         if !found.text.isEmpty {
             try db.run(
                 "INSERT INTO attachment_fts(rowid, text) VALUES (?,?)",

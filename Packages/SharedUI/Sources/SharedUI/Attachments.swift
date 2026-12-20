@@ -118,6 +118,37 @@ public enum AttachmentInsertMode: String, Sendable, Equatable {
     }
 }
 
+/// What the command "Attachment…" does with images and PDFs (Settings › Attachments, #908): asks every time (the
+/// default; the last answer is the default button), or always shows them in the page, or always links them.
+public enum AttachmentInsertPreference: String, Sendable, Equatable, CaseIterable {
+    case ask
+    case embed
+    case link
+
+    /// The key of the setting.
+    public static let defaultsKey = "attachmentInsertPreference"
+
+    public static func current(in defaults: UserDefaults = .standard) -> AttachmentInsertPreference {
+        defaults.string(forKey: defaultsKey).flatMap(AttachmentInsertPreference.init(rawValue:)) ?? .ask
+    }
+
+    /// What to do for the picked files: no mode is asked for when no file is an image or a PDF (they are linked)
+    /// or when the setting already says how.
+    public enum Decision: Equatable, Sendable {
+        case use(AttachmentInsertMode)
+        case ask
+    }
+
+    public func decision(forFileNames names: [String]) -> Decision {
+        guard AttachmentInsertMode.isOffered(forFileNames: names) else { return .use(.link) }
+        switch self {
+        case .ask: return .ask
+        case .embed: return .use(.embed)
+        case .link: return .use(.link)
+        }
+    }
+}
+
 /// The text that links a stored attachment from a note.
 public enum AttachmentLink {
     /// The link the command "Attachment…" writes: a file that has a preview (image, PDF) is shown in the page or
