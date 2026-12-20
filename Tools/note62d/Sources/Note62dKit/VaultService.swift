@@ -133,7 +133,7 @@ final class VaultService: Sendable {
             log: log)
         calendar = CalendarEndpoint(
             feeds: server.feeds.filter { $0.vault == name || ($0.vault == nil && server.vaults.count == 1) },
-            index: index, vaultName: vault.name,
+            index: index, vaultName: vault.name, vaultID: vault.id,
             timeZone: server.timeZone, excludedFolders: vaultConfiguration.excludedFolders, state: state,
             access: NoteAccess(configuration: notes))
         if server.davEnabled {
