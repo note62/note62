@@ -22,6 +22,9 @@ enum Schema {
         migrator.registerMigration("v3") { db in
             try db.execute(sql: v3)
         }
+        migrator.registerMigration("v4") { db in
+            try db.execute(sql: v4)
+        }
         return migrator
     }
 
@@ -74,6 +77,16 @@ enum Schema {
         CREATE TABLE chunk_failures(
           chunk_id INTEGER PRIMARY KEY REFERENCES chunks(id) ON DELETE CASCADE
         );
+        """
+
+    /// The words read from an attachment (statistics in Settings › Attachments, #908), so that they are not counted
+    /// from the text at every look. Rows made before get a count by spaces and line breaks.
+    private static let v4 = """
+        ALTER TABLE attachment_text ADD COLUMN words INTEGER NOT NULL DEFAULT 0;
+        UPDATE attachment_text SET words = COALESCE((
+          SELECT length(trim(replace(f.text, char(10), ' '))) - length(replace(trim(replace(f.text, char(10), ' ')), ' ', '')) + 1
+          FROM attachment_fts f WHERE f.rowid = attachment_text.id AND trim(f.text) != ''), 0)
+        WHERE source != 'text';
         """
 
     private static let v1 = """

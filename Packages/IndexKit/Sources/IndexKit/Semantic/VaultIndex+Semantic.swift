@@ -64,6 +64,8 @@ public struct SemanticHit: Sendable, Hashable {
 
 extension VaultIndex {
     static let embeddingModelKey = "embeddingModel"
+    /// When the last run that read attachments ended (seconds since 1970).
+    static let attachmentsReadAtKey = "attachmentsReadAt"
     /// The constant of Reciprocal Rank Fusion (Cormack et al.); 60 is the usual value.
     static let fusionConstant = 60.0
     static let previewCharacters = 240
@@ -97,6 +99,7 @@ extension VaultIndex {
                 try db.run(
                     "DELETE FROM attachment_fts WHERE rowid IN (SELECT id FROM attachment_text WHERE source != 'text')")
                 try db.run("DELETE FROM attachment_text WHERE source != 'text'")
+                try db.run("DELETE FROM meta WHERE key = ?", [Self.attachmentsReadAtKey])
             }
         }
     }
@@ -307,6 +310,61 @@ extension VaultIndex {
                 bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
                 bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
             ))
+    }
+
+    /// What the reading of attachments found (Settings › Attachments, #908).
+    public struct AttachmentStatistics: Sendable, Hashable {
+        /// PDFs whose text layer was read.
+        public var pdfsWithText = 0
+        /// PDFs with pages that had to be recognized (scans).
+        public var scannedPDFs = 0
+        /// Images, with the text recognized or without any.
+        public var images = 0
+        /// Words in all the text that was read.
+        public var words = 0
+        /// Files left out because they are over the size limit.
+        public var tooLarge = 0
+        /// Files that were not read in time or that the reader could not read.
+        public var failed = 0
+        /// When the last run that read attachments ended.
+        public var lastRun: Date?
+
+        public init() {}
+    }
+
+    /// The counts for Settings › Attachments, from what was stored (no text is read). `maxBytes` is the size over
+    /// which a file is not read (``IndexEnricher/Configuration/maxAttachmentBytes``).
+    public func attachmentStatistics(
+        maxBytes: Int = IndexEnricher.Configuration().maxAttachmentBytes
+    ) async throws -> AttachmentStatistics {
+        try await read { db in
+            var result = AttachmentStatistics()
+            let rows = try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT t.source AS source, count(*) AS files, sum(t.words) AS words, sum(t.size > ?) AS big
+                    FROM attachment_text t
+                    WHERE t.source != 'text' AND t.source NOT LIKE 'pending:%' GROUP BY t.source
+                    """, arguments: [maxBytes])
+            for row in rows {
+                let files: Int = row["files"]
+                switch row["source"] as String {
+                case "pdf-text": result.pdfsWithText += files
+                case "pdf-ocr": result.scannedPDFs += files
+                case "ocr": result.images += files
+                case "error": result.failed += files
+                case "none": result.tooLarge += row["big"] as Int? ?? 0
+                default: break
+                }
+                result.words += row["words"] as Int? ?? 0
+            }
+            let stamp = try String.fetchOne(
+                db, sql: "SELECT value FROM meta WHERE key = ?", arguments: [Self.attachmentsReadAtKey])
+            if let seconds = stamp.flatMap({ Double($0) }) {
+                result.lastRun = Date(timeIntervalSince1970: seconds)
+            }
+            return result
+        }
     }
 
     /// A number that changes when the background work adds vectors or text of attachments (to see whether a search
