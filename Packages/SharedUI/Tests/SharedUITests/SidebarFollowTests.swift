@@ -43,6 +43,28 @@ import Testing
         #expect(follow.areaAfterContentChange(.note, current: .tasks, at: later) == .files)
     }
 
+    @Test func aSearchOpenedFromTheRibbonDoesNotHoldThePanel() {
+        var follow = SidebarFollow()
+        follow.searchOverlayChanged(isOpen: true, at: start)
+        follow.searchOverlayChanged(isOpen: false, at: start)
+        let soon = start.addingTimeInterval(SidebarFollow.panelGrace / 2)
+        #expect(follow.areaAfterContentChange(.note, current: .tasks, at: soon) == .files)
+    }
+
+    @Test func aSearchStartedFromThePanelHoldsItUntilItCloses() {
+        var follow = SidebarFollow()
+        follow.searchStartedFromPanel()
+        follow.searchOverlayChanged(isOpen: true, at: start)
+        follow.searchOverlayChanged(isOpen: false, at: start)
+        let soon = start.addingTimeInterval(SidebarFollow.panelGrace / 2)
+        #expect(follow.areaAfterContentChange(.note, current: .tasks, at: soon) == nil)
+        // The next search, opened from elsewhere, does not inherit it.
+        let later = start.addingTimeInterval(10)
+        follow.searchOverlayChanged(isOpen: true, at: later)
+        follow.searchOverlayChanged(isOpen: false, at: later)
+        #expect(follow.areaAfterContentChange(.note, current: .tasks, at: later.addingTimeInterval(0.1)) == .files)
+    }
+
     @Test func aClickIntoTheContentMovesThePanelAfterOpeningFromIt() {
         var follow = SidebarFollow()
         follow.panelUsed(at: start)

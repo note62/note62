@@ -47,8 +47,22 @@ public struct SidebarFollow: Equatable, Sendable {
     public static let panelGrace: TimeInterval = 0.6
 
     private var lastPanelUse: Date?
+    private var searchFromPanel = false
 
     public init() {}
+
+    /// The panel starts a search of the vault (a tag clicked in it): what the search opens belongs to the panel.
+    public mutating func searchStartedFromPanel() {
+        searchFromPanel = true
+    }
+
+    /// The search of the vault opened or closed. Only a search that the panel started counts as use of the panel;
+    /// one opened from the ribbon, the keyboard or the palette does not, so that a note opened from its results
+    /// moves the panel to the files (#957). `isOpen` is whether the search is open after the change.
+    public mutating func searchOverlayChanged(isOpen: Bool, at time: Date) {
+        if searchFromPanel { panelUsed(at: time) }
+        if !isOpen { searchFromPanel = false }
+    }
 
     /// The user clicked or typed in the panel.
     public mutating func panelUsed(at time: Date) {
