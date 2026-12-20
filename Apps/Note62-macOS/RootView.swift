@@ -7,7 +7,7 @@ import SwiftUI
 struct RootView: View {
     @State private var model = AppModel(
         store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
-        enrichment: SearchSettings.enrichment,
+        enrichment: SearchSettings.enrichment, readsAttachments: SearchSettings.readsAttachments,
         recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: Self.workspaceStore,
         trashSweepStore: UserDefaultsTrashSweepStore(), gitSyncNoticeStore: UserDefaultsGitSyncNoticeStore(),
         lockServices: .app, syncServices: Self.syncServices,
@@ -19,6 +19,7 @@ struct RootView: View {
     @State private var overlay: WindowOverlay?
     @AppStorage(ViewMode.storageKey) private var viewMode = ViewMode.editor
     @AppStorage(SearchSettings.enrichmentKey) private var searchByMeaning = true
+    @AppStorage(SearchSettings.attachmentsKey) private var searchesAttachments = true
     @Environment(AppearanceModel.self) private var appearance
     @Environment(ActiveSync.self) private var activeSync
     @Environment(\.colorScheme) private var colorScheme
@@ -61,6 +62,8 @@ struct RootView: View {
             .noteLinks(for: model)
             // The setting of the search by meaning takes effect in the open vault at once (Settings › Search).
             .onChange(of: searchByMeaning) { model.setEnrichment(SearchSettings.enrichment) }
+            // Settings › Attachments: the reading of the text of attachments follows at once too.
+            .onChange(of: searchesAttachments) { model.setReadsAttachments(searchesAttachments) }
             .focusedSceneValue(\.appModel, model)
             .focusedSceneValue(\.agentPanelVisible, model.session == nil ? nil : $agentPanelVisible)
             .focusedSceneValue(\.inspectorTab, model.session == nil ? nil : $inspectorTab)

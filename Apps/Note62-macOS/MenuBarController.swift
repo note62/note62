@@ -279,7 +279,8 @@ final class MenuBarController: NSObject {
     private func makeStandalone() -> AppModel {
         AppModel(
             store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
-            enrichment: SearchSettings.enrichment, recentsStore: UserDefaultsNoteRecentsStore(),
+            enrichment: SearchSettings.enrichment, readsAttachments: SearchSettings.readsAttachments,
+            recentsStore: UserDefaultsNoteRecentsStore(),
             trashSweepStore: UserDefaultsTrashSweepStore(), gitSyncNoticeStore: UserDefaultsGitSyncNoticeStore(),
             // The same synchronization as in a window: text typed into the desk without a window goes out at once.
             lockServices: .app, syncServices: RootView.syncServices,
