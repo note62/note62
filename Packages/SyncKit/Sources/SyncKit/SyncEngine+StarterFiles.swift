@@ -19,7 +19,9 @@ extension SyncEngine {
         let recorded = await local.starterFiles()
         guard !recorded.isEmpty else { return }
         // Lock state files are metadata: a server that holds nothing else is as good as empty.
-        let remoteHoldsFiles = remoteView.entries.keys.contains { !LockStatePaths.isSynced($0) }
+        let remoteHoldsFiles = remoteView.entries.keys.contains {
+            !LockStatePaths.isSynced($0) && !SnippetPaths.isSnippet($0)
+        }
         let firstRun = state.entries.isEmpty
         if firstRun && remoteHoldsFiles {
             for starter in recorded {

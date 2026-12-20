@@ -61,6 +61,34 @@ struct LockMetadataTests {
         }
     }
 
+    @Test func theCSSSnippetsAreWrittenReadListedAndDeletedAndNothingElseInTheirFolder() async throws {
+        let env = try await Env()
+        try await env.run { client in
+            try await prepareFolders(client)
+            #expect(try await status(client, mkcol, ".note62/snippets").code < 300)
+            for file in [".note62/snippets/wide.css", ".note62/snippets/%C5%A0%C3%AD%C5%99ka.CSS"] {
+                #expect(try await put(client, file, "a { color: red; }") == .created, "\(file)")
+                try await client.execute(uri: "/dav/" + file, method: .get, headers: basic(readSecret)) {
+                    #expect($0.status == .ok && body($0) == "a { color: red; }", "\(file)")
+                }
+            }
+            let names = try await listing(client, ".note62/snippets/")
+            #expect(names.contains("/dav/.note62/snippets/wide.css"), "\(names)")
+            #expect(try await put(client, ".note62/snippets/wide.css", "b {}") == .noContent)
+            #expect(try await status(client, .delete, ".note62/snippets/wide.css").code < 300)
+            #expect(try await status(client, .get, ".note62/snippets/wide.css") == .notFound)
+
+            for path in [
+                ".note62/snippets/readme.txt", ".note62/snippets/.hidden.css", ".note62/snippets/.css",
+                ".note62/snippets/sub/x.css", ".note62/Snippets/x.css", ".note62/snippets/x.css/y.css",
+            ] {
+                #expect(try await put(client, path) == .forbidden, "\(path)")
+            }
+            #expect(try await status(client, .delete, ".note62/snippets") == .forbidden)
+            #expect(try await status(client, mkcol, ".note62/snippets/sub") == .forbidden)
+        }
+    }
+
     @Test func listingsShowOnlyTheLockState() async throws {
         let env = try await Env()
         try await env.run { client in
