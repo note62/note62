@@ -110,6 +110,13 @@ public final class VaultSession {
     public internal(set) var savedViews: [SavedViewItem] = []
     /// Counts the finished reads of `.note62/views`, also when a view changed but not the list (previews refresh).
     public internal(set) var savedViewsRevision = 0
+    /// The CSS snippets of the vault with their switches (docs/14); see `VaultSession+Snippets`.
+    public internal(set) var snippetStates: [CSSSnippets.State] = []
+    /// The CSS of the snippets that are on and apply, in file name order.
+    public internal(set) var snippetCSS = ""
+    /// Grows when ``snippetCSS`` changed, so the previews apply it.
+    public internal(set) var snippetRevision = 0
+    @ObservationIgnored let snippetsWatch = SavedViewsWatch()
     /// Counts the batches of changes that touched a diagram file (or may have): a note that embeds one reads it again.
     public internal(set) var diagramRevision = 0
     /// Why an attachment could not be stored (the app shows it once and clears it).
@@ -351,6 +358,7 @@ public final class VaultSession {
         startIndexing()
         startTrashSweep()
         startSavedViewsWatch()
+        startSnippetsWatch()
         await refreshFavorites()
         guard !stopped else { return }
         startFolderRolesWatch()

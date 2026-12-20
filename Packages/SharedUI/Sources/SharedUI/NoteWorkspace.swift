@@ -118,6 +118,8 @@ public struct NoteWorkspace: View {
         }
         .onChange(of: session.root) { if mode != .editor { host.updateLinks(root: session.root, note: note.path) } }
         .onChange(of: theme) { if mode != .editor { host.applyTheme(theme) } }
+        // a snippet was turned on or off, or its file changed (docs/14)
+        .onChange(of: session.snippetRevision) { if mode != .editor { host.applyTheme(theme) } }
         .onChange(of: session.indexRevision) { if mode != .editor { host.refreshTaskViews() } }
         // a file that a diagram includes from a locked folder is readable only while the notes are unlocked
         .onChange(of: session.locks.state) { if mode != .editor { host.refreshTaskViews() } }
