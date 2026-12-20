@@ -116,6 +116,24 @@ struct VaultIDAdoptionTests {
         #expect(steps.count == 1)
     }
 
+    @Test func aSupportFolderThatCannotMoveKeepsTheJournal() throws {
+        let setup = try Setup()
+        defer { setup.folder.cleanup() }
+        // A file where the folder of the new ID is to go.
+        try setup.folder.write("support/Note62/\(VaultSupportFolder.name(for: setup.to))", "in the way\n")
+        #expect(throws: (any Error).self) {
+            try VaultIDAdoption.adopt(
+                vaultAt: setup.vault, from: setup.from, to: setup.to, applicationSupport: setup.support)
+        }
+        #expect(setup.supportFile(setup.from, "history/index.json") == "history\n")
+        #expect(VaultIDAdoption.pending(applicationSupport: setup.support).count == 1)
+        #expect(VaultIDAdoption.finishPending(applicationSupport: setup.support).count == 1)
+        try FileManager.default.removeItem(
+            at: setup.support.appendingPathComponent("Note62/\(VaultSupportFolder.name(for: setup.to))"))
+        #expect(VaultIDAdoption.finishPending(applicationSupport: setup.support).isEmpty)
+        try setup.expectAdopted()
+    }
+
     @Test func aFailingStepKeepsTheJournalAndRunsAgain() throws {
         let setup = try Setup()
         defer { setup.folder.cleanup() }

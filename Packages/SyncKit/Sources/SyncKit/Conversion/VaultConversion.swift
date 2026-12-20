@@ -125,7 +125,7 @@ public enum VaultConversion {
             throw Failure.destinationNotEmpty
         }
         let problems = await destination.listingProblems()
-        guard listing.entries.isEmpty, problems.isEmpty else { throw Failure.destinationNotEmpty }
+        guard SyncedMetadata.content(of: listing).isEmpty, problems.isEmpty else { throw Failure.destinationNotEmpty }
     }
 
     static func check(_ report: SyncReport) throws {
@@ -154,7 +154,7 @@ public enum VaultConversion {
             throw Failure.verificationFailed("listing")
         }
         var listed: [String: RemoteFileInfo] = [:]
-        for entry in listing.entries { listed[VaultPath.normalized(entry.path)] = entry }
+        for entry in SyncedMetadata.content(of: listing) { listed[VaultPath.normalized(entry.path)] = entry }
         if let missing = recorded.keys.first(where: { listed[$0] == nil }) { throw Failure.verificationFailed(missing) }
         if let extra = listed.keys.first(where: { recorded[$0] == nil }) { throw Failure.verificationFailed(extra) }
         for (path, entry) in recorded {

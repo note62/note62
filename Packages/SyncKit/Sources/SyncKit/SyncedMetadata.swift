@@ -1,4 +1,5 @@
 import Foundation
+import VaultKit
 
 /// The files of `.note62/` that travel with the vault (`docs/06-sync.md`). The rest of `.note62/` (`vault.json`,
 /// settings, views, the local task folders) is local to the device and never synchronized. This is the one list of
@@ -18,4 +19,10 @@ public enum SyncedMetadata {
     /// A file of `.note62/` that travels with the vault but that the engine leaves alone: not listed, not compared,
     /// not downloaded, and it does not hold back the change token.
     static func isOutsideEngine(_ path: String) -> Bool { path == vaultIDFile }
+
+    /// The files of a listing that are the vault's content: without the ones outside the engine, so a place that
+    /// holds only the shared ID counts as empty (a new `note62d` writes it at its start).
+    static func content(of listing: RemoteListing) -> [RemoteFileInfo] {
+        listing.entries.filter { !isOutsideEngine(VaultPath.normalized($0.path)) }
+    }
 }

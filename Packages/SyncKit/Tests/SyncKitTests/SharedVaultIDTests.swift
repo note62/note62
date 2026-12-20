@@ -17,6 +17,17 @@ struct SharedVaultIDTests {
         #expect(try await SharedVaultID.resolve(local: local, adapter: adapter) == .same)
     }
 
+    @Test func aServerWithoutExclusiveCreationGetsNoID() async throws {
+        let server = InMemoryRemoteServer()
+        let adapter = InMemorySyncAdapter(server: server, capabilities: [.serverSideMove])
+        #expect(try await SharedVaultID.resolve(local: local, adapter: adapter) == .unshared)
+        #expect(await server.data(SyncedMetadata.vaultIDFile) == nil)
+        // An ID another way put there (note62d at its start) is still read.
+        let other = UUID()
+        _ = await server.put(SyncedMetadata.vaultIDFile, SharedVaultID.encode(other))
+        #expect(try await SharedVaultID.resolve(local: local, adapter: adapter) == .differs(server: other))
+    }
+
     @Test func theServersIDWinsAndIsNotReplaced() async throws {
         let server = InMemoryRemoteServer()
         let other = UUID()

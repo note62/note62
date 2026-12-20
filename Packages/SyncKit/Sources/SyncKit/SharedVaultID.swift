@@ -15,6 +15,9 @@ public enum SharedVaultID {
         case published
         /// The server has another ID: the one the vault is to adopt.
         case differs(server: UUID)
+        /// The server has none and cannot create a file exclusively (no SyncCapabilities/conditionalWrite):
+        /// nothing was written, since two devices could both publish and the later one would replace the first.
+        case unshared
     }
 
     private struct File: Codable {
@@ -55,6 +58,8 @@ public enum SharedVaultID {
             return outcome(local: local, server: server)
         }
         if let server = try await serverFileID(adapter) { return outcome(local: local, server: server) }
+        // Without `If-None-Match: *` honoured, `createOnly` is a stat before the write, not an exclusive create.
+        guard adapter.capabilities.contains(.conditionalWrite) else { return .unshared }
         do {
             _ = try await adapter.write(SyncedMetadata.vaultIDFile, data: encode(local), condition: .createOnly)
             return .published

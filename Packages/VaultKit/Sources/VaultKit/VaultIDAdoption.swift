@@ -96,23 +96,47 @@ public enum VaultIDAdoption {
         case .replaced, .alreadyReplaced:
             break
         }
-        moveSupportFolder(of: record, applicationSupport: applicationSupport)
+        try moveSupportFolder(of: record, applicationSupport: applicationSupport)
         for step in steps { try step(record.from, record.to) }
         try FileManager.default.removeItem(at: journal)
     }
 
-    /// Moves the support folder of `record.from` to `record.to`, or merges it into it.
-    static func moveSupportFolder(of record: Record, applicationSupport: URL) {
+    /// Moves the support folder of `record.from` to `record.to`, or merges it into it (what is there already
+    /// stays). Throws when anything could not move, so the journal stays and a later run tries again.
+    static func moveSupportFolder(of record: Record, applicationSupport: URL) throws {
         let parent = applicationSupport.appendingPathComponent("Note62", isDirectory: true)
         VaultSupportFolder.adoptLegacyFolder(in: parent, vaultID: record.from)
         let source = parent.appendingPathComponent(VaultSupportFolder.name(for: record.from), isDirectory: true)
         let destination = parent.appendingPathComponent(VaultSupportFolder.name(for: record.to), isDirectory: true)
         guard FileManager.default.fileExists(atPath: source.path) else { return }
         if FileManager.default.fileExists(atPath: destination.path) {
-            VaultSupportFolder.merge(source, into: destination)
+            try merge(source, into: destination)
         } else {
-            try? FileManager.default.moveItem(at: source, to: destination)
+            try FileManager.default.moveItem(at: source, to: destination)
         }
+    }
+
+    /// Moves what `destination` lacks from `source` into it, folder by folder. Something in the way (a file where
+    /// a folder is to go) or a failed move throws; the files both sides have stay as they are in `destination`.
+    private static func merge(_ source: URL, into destination: URL) throws {
+        let fileManager = FileManager.default
+        guard isDirectory(destination) else {
+            throw CocoaError(.fileWriteFileExists, userInfo: [NSURLErrorKey: destination])
+        }
+        for name in try fileManager.contentsOfDirectory(atPath: source.path) {
+            let from = source.appendingPathComponent(name)
+            let to = destination.appendingPathComponent(name)
+            if !fileManager.fileExists(atPath: to.path) {
+                try fileManager.moveItem(at: from, to: to)
+            } else if isDirectory(from) {
+                try merge(from, into: to)
+            }
+        }
+        if try fileManager.contentsOfDirectory(atPath: source.path).isEmpty { try fileManager.removeItem(at: source) }
+    }
+
+    private static func isDirectory(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
     }
 
     /// The support folder of `vaultID` is asked for: an adoption to `vaultID` whose journal is still there moves
@@ -124,7 +148,8 @@ public enum VaultIDAdoption {
             guard let data = FileManager.default.contents(atPath: folder.appendingPathComponent(name).path),
                 let record = try? JSONDecoder().decode(Record.self, from: data), record.to == vaultID
             else { continue }
-            moveSupportFolder(of: record, applicationSupport: parent.deletingLastPathComponent())
+            // A failure leaves the journal, whose recovery tries again and reports it.
+            try? moveSupportFolder(of: record, applicationSupport: parent.deletingLastPathComponent())
         }
     }
 }
