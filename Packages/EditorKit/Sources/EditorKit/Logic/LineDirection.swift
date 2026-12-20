@@ -26,8 +26,10 @@ enum LineDirection {
             for label in labels { mark(label.range, .word) }
         }
         for token in tokens where !isWords(token, among: tokens) {
-            // emphasis delimiters, backticks and brackets join what is around them (`ש**לו**ם` is one word)
-            mark(token.range, token.kind == .syntaxMarker ? .none : .gap)
+            // emphasis delimiters, backticks, brackets and inline HTML tags join what is around them (`ש**לו**ם` and
+            // `ש<b>לו</b>ם` are one word, as in the preview)
+            let joins = token.kind == .syntaxMarker || token.kind == .inlineHTML
+            mark(token.range, joins ? .none : .gap)
         }
         let source = Array(text.utf16)
         // a wikilink without a text shows its target and its fragment apart (`Note > Heading`)
@@ -91,7 +93,7 @@ enum LineDirection {
         case .frontmatter, .frontmatterDelimiter, .frontmatterKey, .codeBlock, .codeFence, .codeLanguage,
             .indentedCode, .mathBlock, .comment, .quoteMarker, .calloutMarker, .listMarker, .taskCheckbox,
             .headingMarker, .tableSeparator, .tableDelimiter, .thematicBreak, .toc, .syntaxMarker, .inlineCode, .embed,
-            .image, .imageReference, .linkDefinition, .footnoteReference, .url, .math, .date, .priority,
+            .image, .imageReference, .linkDefinition, .footnoteReference, .inlineHTML, .url, .math, .date, .priority,
             .badgeAttributes, .blockID:
             return false
         case .linkTarget:
