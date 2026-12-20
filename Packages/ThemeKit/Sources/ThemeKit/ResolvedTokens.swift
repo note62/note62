@@ -49,19 +49,20 @@ public struct ResolvedTokens: Sendable, Equatable {
 /// The parts of the window that have a background of their own, and what each is physically drawn over. The one
 /// place where that hierarchy is declared: the contrast report and the palette of the app both read it.
 public enum WindowArea: Sendable, CaseIterable {
-    case rail, sidebar, tabBar, activeTab, noteBar, inspector, statusBar
+    case toolbar, rail, sidebar, tabBar, activeTab, noteBar, inspector, statusBar
 
     /// What the part is drawn over: `nil` is the window (the frame), the active tab lies in the bar of the tabs.
     public var parent: WindowArea? {
         switch self {
         case .activeTab: .tabBar
-        case .rail, .sidebar, .tabBar, .noteBar, .inspector, .statusBar: nil
+        case .toolbar, .rail, .sidebar, .tabBar, .noteBar, .inspector, .statusBar: nil
         }
     }
 
     /// The token of the background of the part.
     public var backgroundToken: ColorToken {
         switch self {
+        case .toolbar: .toolbarBG
         case .rail: .railBG
         case .sidebar: .sidebarBG
         case .tabBar: .tabBarBG
@@ -122,6 +123,7 @@ public struct ContrastPair: Sendable, Hashable {
         ContrastPair(.sidebarMuted, on: .sidebarBG, in: .sidebar),
         ContrastPair(.treeFolder, on: .sidebarBG, in: .sidebar), ContrastPair(.treeFile, on: .sidebarBG, in: .sidebar),
         ContrastPair(.treeSelectionFG, on: .treeSelectionBG, in: .sidebar),
+        ContrastPair(.toolbarFG, on: .toolbarBG, in: .toolbar, minimum: Contrast.aaLargeText),
         ContrastPair(.railIcon, on: .railBG, in: .rail, minimum: Contrast.aaLargeText),
         ContrastPair(.railIconActive, on: .railActiveBG, in: .rail, minimum: Contrast.aaLargeText),
         ContrastPair(.tabBarFG, on: .tabBarBG, in: .tabBar),
