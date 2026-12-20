@@ -5,7 +5,8 @@ import Testing
 @testable import SharedUI
 
 /// The images the Mac app puts into the Dock at run time (`DockIconController`) are the icon of `AppIcon.icon`
-/// rendered with Icon Composer (`ictool`, light and dark rendition), padded to the 824 pt tile of a 1024 pt icon.
+/// rendered with Icon Composer (`ictool`, light and dark rendition), padded to the 824 pt tile of a 1024 pt icon and
+/// stored at 512 px (the Dock draws at most 256 pt, #927); the coordinates below are in the 1024 pt canvas.
 /// The dot has to keep its inset shadow in both of them (a flat blue circle is the old icon, #695).
 @Suite struct DockIconImageTests {
     private static let catalog = URL(fileURLWithPath: #filePath)
@@ -18,6 +19,15 @@ import Testing
         return try #require(NSBitmapImageRep(data: try Data(contentsOf: url)))
     }
 
+    /// The pixel size of the images in the catalog.
+    private static let pixels = 512
+
+    /// Alpha of the pixel at `x`, `y` of a 1024 pt canvas.
+    private static func alpha(_ rep: NSBitmapImageRep, _ x: Int, _ y: Int) -> Double {
+        let scale = Double(rep.pixelsWide) / 1024
+        return Double(rep.colorAt(x: Int(Double(x) * scale), y: Int(Double(y) * scale))?.alphaComponent ?? -1)
+    }
+
     /// Brightness (0...1) of the pixel at `x`, `y` of a 1024 pt canvas.
     private static func brightness(_ rep: NSBitmapImageRep, _ x: Int, _ y: Int) -> Double {
         let scale = Double(rep.pixelsWide) / 1024
@@ -28,7 +38,7 @@ import Testing
     @Test(arguments: [("DockIconLight", "dock-icon-light.png"), ("DockIconDark", "dock-icon-dark.png")])
     func dotHasItsInsetShadow(imageSet: String, file: String) throws {
         let rep = try Self.bitmap(imageSet, file)
-        #expect(rep.pixelsWide == 1024 && rep.pixelsHigh == 1024)
+        #expect(rep.pixelsWide == Self.pixels && rep.pixelsHigh == Self.pixels)
         // The dot: centre (512, 512), radius about 222 pt in the 824 pt tile. Inside it, the shadow of the
         // inset darkens the upper left.
         let centre = Self.brightness(rep, 512, 512)
@@ -51,16 +61,16 @@ import Testing
             let file = try #require(
                 try FileManager.default.contentsOfDirectory(atPath: folder.path).first { $0.hasSuffix(".png") })
             let rep = try Self.bitmap(name, file)
-            #expect(rep.pixelsWide == 1024 && rep.pixelsHigh == 1024, "\(name)")
-            #expect((rep.colorAt(x: 20, y: 20)?.alphaComponent ?? 1) < 0.01, "\(name)")
-            #expect((rep.colorAt(x: 200, y: 512)?.alphaComponent ?? 0) > 0.99, "\(name)")
+            #expect(rep.pixelsWide == Self.pixels && rep.pixelsHigh == Self.pixels, "\(name)")
+            #expect(Self.alpha(rep, 20, 20) < 0.01 && Self.alpha(rep, 20, 20) >= 0, "\(name)")
+            #expect(Self.alpha(rep, 200, 512) > 0.99, "\(name)")
         }
     }
 
     @Test func marginAroundTheTileIsTransparent() throws {
         let rep = try Self.bitmap("DockIconLight", "dock-icon-light.png")
-        #expect((rep.colorAt(x: 20, y: 20)?.alphaComponent ?? 1) < 0.01)
-        #expect((rep.colorAt(x: 512, y: 512)?.alphaComponent ?? 0) > 0.99)
+        #expect(Self.alpha(rep, 20, 20) < 0.01 && Self.alpha(rep, 20, 20) >= 0)
+        #expect(Self.alpha(rep, 512, 512) > 0.99)
     }
 }
 #endif
