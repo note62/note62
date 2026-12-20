@@ -14,7 +14,8 @@ import VaultKit
 @MainActor
 @Observable
 public final class McpServerModel {
-    /// What the settings show about the server.
+    /// What the settings show about the access of the programs outside the app (the server may run for the agents of
+    /// the app while this is `off`, #909).
     public enum State: Equatable, Sendable {
         case off
         case running(port: UInt16)
@@ -33,8 +34,8 @@ public final class McpServerModel {
     public static let minimumPort: UInt16 = 1_024
 
     public private(set) var state = State.off
-    /// Grows with every change an agent session notices only in a new one (turned on or off, the port, a new token): the
-    /// panels compare what their session got (#872).
+    /// Grows with every change an agent session notices only in a new one (the port, a new token; not the switch for
+    /// external programs, #909): the panels compare what their session got (#872).
     public private(set) var configurationRevision = 0
     /// How many ACP sessions of the conversations in the panels are running: the settings note that a change applies
     /// to a new conversation only while there is one (#872).
@@ -172,32 +173,37 @@ public final class McpServerModel {
     }
 
     // MARK: Switching on and off
+    //
+    // The switch (`isEnabled`) is the access of the programs outside the app (Claude Code, Claude Desktop): the shared
+    // token and the vault in front. The agents of the app get the server whatever it says (#909): it starts when a
+    // session needs it, with their scoped tokens only, and stops when the last of them ended with the switch off.
 
     /// Starts the server when the user left it on in the last run. Does nothing when it is off or runs already.
     public func startIfEnabled() {
-        guard isEnabled, server == nil else { return }
+        guard isEnabled, !servesExternalPrograms else { return }
         start()
     }
 
+    /// Opens (or closes) the server to the programs outside the app. The sessions of the agents of the app keep their
+    /// tokens either way, so nothing a running session got changes (no ``configurationRevision``).
     public func setEnabled(_ enabled: Bool) {
-        guard enabled != isEnabled || (enabled && server == nil) else { return }
+        guard enabled != isEnabled || (enabled && !servesExternalPrograms) else { return }
         isEnabled = enabled
-        configurationRevision += 1
         defaults.set(enabled, forKey: Self.enabledKey)
         if enabled { start() } else { stop() }
     }
 
-    /// Changes the port; a running server moves to it. Ports below ``minimumPort`` are refused.
+    /// Changes the port; a running server moves to it (the agents of the app get new tokens in a new conversation).
+    /// Ports below ``minimumPort`` are refused.
     @discardableResult
     public func setPort(_ newPort: UInt16) -> Bool {
         guard newPort >= Self.minimumPort else { return false }
         port = newPort
         configurationRevision += 1
         defaults.set(Int(newPort), forKey: Self.portKey)
-        if isEnabled {
-            stop()
-            start()
-        }
+        if server != nil { shutDown() }
+        // Also after a start that failed (the old port was taken): the switch is on, so the server tries the new port.
+        if isEnabled { start() }
         return true
     }
 
@@ -213,44 +219,77 @@ public final class McpServerModel {
         token = fresh
         // Everything handed out under the old token is revoked: the agents get new tokens in their next `session/new`.
         revokeAllScopes()
-        server?.setToken(fresh)
+        server?.setToken(isEnabled ? fresh : nil)
         configurationRevision += 1
+        applyVault()
     }
 
+    /// Whether the programs outside the app are let in now (the switch is on and the server runs).
+    private var servesExternalPrograms: Bool {
+        if case .running = state { return true }
+        return false
+    }
+
+    /// Opens the server to the programs outside the app: the shared token from the store (a new one the first time).
     private func start() {
+        let current: String
         do {
-            let current: String
             if let stored = try store.token(), !stored.isEmpty {
                 current = stored
             } else {
                 current = MCPToken.generate()
                 try store.setToken(current)
             }
-            token = current
-            let server = LocalMCPServer(token: current, port: port)
-            let actual = try server.start()
-            self.server = server
-            applied = nil
-            scopes.removeAll()
-            state = .running(port: actual)
-            applyVault()
-        } catch let error as LoopbackListenerError {
-            server = nil
-            if case .cannotListen(let port, let reason) = error {
-                state = .failed(.cannotListen(port: port, reason: reason))
-            }
         } catch {
-            server = nil
             state = .failed(.tokenStore(Self.message(error)))
+            return
         }
+        token = current
+        guard let server = launch() else { return }
+        server.setToken(current)
+        applied = nil
+        state = .running(port: server.port ?? port)
+        applyVault()
     }
 
+    /// Closes the server to the programs outside the app. The agents of the app keep their tokens; the port closes
+    /// only when none of them is left.
     private func stop() {
+        server?.setToken(nil)
+        server?.setVault(nil)
+        applied = nil
+        state = .off
+        servedVaultName = nil
+        applyVault()
+    }
+
+    /// The running server, started without a shared token when there is none (an agent of the app needs it, or the
+    /// switch was turned on); `nil` when it cannot listen.
+    private func launch() -> LocalMCPServer? {
+        if let server { return server }
+        let server = LocalMCPServer(token: nil, port: port)
+        do {
+            try server.start()
+        } catch let error as LoopbackListenerError {
+            if isEnabled, case .cannotListen(let port, let reason) = error {
+                state = .failed(.cannotListen(port: port, reason: reason))
+            }
+            return nil
+        } catch {
+            return nil
+        }
+        self.server = server
+        applied = nil
+        scopes.removeAll()
+        return server
+    }
+
+    /// Stops the server: every token ends and the port closes.
+    private func shutDown() {
         revokeAllScopes()
         server?.stop()
         server = nil
         applied = nil
-        state = .off
         servedVaultName = nil
     }
 
@@ -296,6 +335,11 @@ public final class McpServerModel {
     private func applyVault() {
         guard let server else { return }
         applyScopes(to: server)
+        // With the switch off nobody gets the vault in front; the server lives only as long as an agent of the app.
+        guard isEnabled else {
+            if scopes.isEmpty { shutDown() }
+            return
+        }
         if let session = attached?.session.value, let index = session.index {
             observeEmbedder(of: session)
             let (configuration, served) = configuration(for: session, index: index)
@@ -404,6 +448,7 @@ public final class McpServerModel {
     public func revokeScope(for session: VaultSession) {
         guard let scope = scopes.removeValue(forKey: ObjectIdentifier(session)) else { return }
         server?.setScopedVault(token: scope.token, nil)
+        applyVault()
     }
 
     private func revokeAllScopes() {
@@ -427,24 +472,29 @@ public final class McpServerModel {
 
     // MARK: What the clients need
 
-    /// How a client reaches the server (URL and token); `nil` while the server is off. This is what the ACP
-    /// client passes to an agent in `session/new` (docs/08): see ``MCPServerDescription/acpServer``.
+    /// How a program outside the app reaches the server (URL and the shared token); `nil` while the switch is off.
     public var serverDescription: MCPServerDescription? { server?.description }
 
     /// The MCP servers to hand to an agent in `session/new` of the ACP client (docs/08), for the vault of
-    /// `session`. Empty when the server is off and when the agent does not speak MCP over HTTP (the client refuses
-    /// such a server). The agent gets a token of its own vault: it keeps reaching that vault (and no other, through
-    /// MCP) when another window comes to the front, which a token of the shared endpoint would not guarantee.
+    /// `session`. The switch for external programs does not matter (#909): the server starts for the agent when it does
+    /// not run. Empty when the vault has no index, when the port cannot be opened and when the agent does not speak MCP
+    /// over HTTP and there is no bridge. The agent gets a token of its own vault: it keeps reaching that vault (and no
+    /// other, through MCP) when another window comes to the front, which a token of the shared endpoint would not
+    /// guarantee.
     ///
     /// An agent that does not announce HTTP gets the server as a command instead (stdio is what every agent has to
     /// support): the bridge bundled in the app (`bridgeExecutable`) forwards the lines of the agent to the server. The
     /// address and the token go in the environment of the command, not in its arguments (any process reads those).
     /// Without a bridge (a build that does not bundle one) such an agent gets nothing.
     public func acpServers(for session: VaultSession, capabilities: ACPAgentCapabilities) -> [ACPMCPServer] {
-        guard let server, session.index != nil else { return [] }
+        guard session.index != nil, !session.isStopped else { return [] }
         if !capabilities.mcpHTTP && bridgeExecutable == nil { return [] }
+        guard let server = launch() else { return [] }
         let token = scopedToken(for: session, on: server)
-        guard let description = server.description(scopedToken: token) else { return [] }
+        guard !token.isEmpty, let description = server.description(scopedToken: token) else {
+            applyVault()
+            return []
+        }
         if capabilities.mcpHTTP {
             return [
                 .http(
