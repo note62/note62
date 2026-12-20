@@ -1,4 +1,5 @@
 import Foundation
+import VaultKit
 
 /// Time source shared by the in-memory test doubles, so that tests are deterministic.
 public final class TestClock: @unchecked Sendable {
@@ -222,6 +223,19 @@ public actor InMemoryLocalStore: SyncLocalStore {
     }
 
     public func hasTrashed(_ path: String) async -> Bool { trashed.contains { $0.path == path } }
+
+    /// The starter files the test has recorded (what a new vault of the app records when it writes the welcome note).
+    public private(set) var recordedStarterFiles: [StarterFile] = []
+
+    /// Records `path` as a starter file with the hash of `data` (default: the current content of the file).
+    public func recordStarterFile(_ path: String, data: Data? = nil) {
+        guard let content = data ?? files[path]?.data else { return }
+        recordedStarterFiles.append(StarterFile(path: path, sha256: ContentHash.sha256Hex(content)))
+    }
+
+    public func starterFiles() async -> [StarterFile] { recordedStarterFiles }
+
+    public func forgetStarterFiles() async { recordedStarterFiles = [] }
 
     /// Makes ``forgetTrashed(_:)`` fail (the cleaning of the trash must then be repeated).
     public func setForgetFailing(_ failing: Bool) { forgetFails = failing }

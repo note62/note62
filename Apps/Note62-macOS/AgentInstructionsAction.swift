@@ -42,7 +42,7 @@ enum AgentInstructionsAction {
         alert.addButton(withTitle: String(localized: "Set Up Assistant"))
         alert.addButton(withTitle: String(localized: "Skip"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        await runWizard(vault: session.vault, session: session, appearance: appearance)
+        await runWizard(vault: session.vault, session: session, appearance: appearance, forNewVault: true)
     }
 
     /// "Edit Agent Instructions" (Settings › Agent, #752): opens `AGENTS.md` of the vault in the editor, or starts the
@@ -70,8 +70,12 @@ enum AgentInstructionsAction {
     }
 
     /// The wizard: asks, writes the block of `AGENTS.md` and shows the file. A file without the block of the wizard
-    /// gets it at its end only after a confirmation.
-    static func runWizard(vault: Vault, session: VaultSession?, appearance: AppearanceModel) async {
+    /// gets it at its end only after a confirmation. `forNewVault` is the step of a new vault: the file it creates is
+    /// recorded as a starter file, which the first synchronization against a server that holds a vault drops while it
+    /// is untouched (#976).
+    static func runWizard(
+        vault: Vault, session: VaultSession?, appearance: AppearanceModel, forNewVault: Bool = false
+    ) async {
         NSApp.activate(ignoringOtherApps: true)
         let current = AgentWizard.currentAnswers(in: vault)
         let folders = session?.allFolders.filter { !$0.hasPrefix(".") } ?? []
@@ -105,6 +109,7 @@ enum AgentInstructionsAction {
                             """
                     ))
             case .created, .updated:
+                if forNewVault, outcome == .created { vault.recordStarterFile(AgentInstructionsFile.agentsName) }
                 if let session { Task { await session.openWritten(AgentInstructionsFile.agentsName) } }
             case .needsConfirmation:
                 break
