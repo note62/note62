@@ -549,7 +549,8 @@ private func uids(_ root: ICalNode) -> [String] {
     #expect(ids(configuration(tags: ["kolo"], excludeTags: ["narozeniny"])) == ["a@note62d"])
     #expect(ids(configuration(folder: "Other", excludeTags: ["narozeniny"])) == ["d@note62d", "e@note62d"])
     // The composed and the decomposed spelling, and the case, are one tag.
-    #expect(ids(configuration(tags: ["p\u{0159}\u{00ED}li\u{0161}".decomposedStringWithCanonicalMapping])) == ["d@note62d"])
+    #expect(
+        ids(configuration(tags: ["p\u{0159}\u{00ED}li\u{0161}".decomposedStringWithCanonicalMapping])) == ["d@note62d"])
     #expect(
         ids(configuration(excludeTags: ["PŘÍLIŠ".decomposedStringWithCanonicalMapping])).contains("d@note62d") == false)
 }
