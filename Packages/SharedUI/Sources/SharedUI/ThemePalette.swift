@@ -327,6 +327,9 @@ public struct ThemePalette: Equatable, Sendable {
     var resolved: ResolvedTokens
     var defined: Set<ColorToken>
     var isDark: Bool
+    /// The color scheme the palette was worked out for: the native controls drawn with its colors (a `List`, a
+    /// checkbox) have to be drawn in it too, not in the scheme of the window around (#1000).
+    public var colorScheme: ColorScheme { isDark ? .dark : .light }
     /// The state colors as numbers (for the tests); the colors above are the same.
     var statusRGBA: [String: RGBA]
     /// The foregrounds as numbers, with the tiles of the states, and the palettes of the states computed from them.

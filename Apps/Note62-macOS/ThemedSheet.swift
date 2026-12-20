@@ -31,9 +31,11 @@ private struct SheetPalette<Content: View>: View {
 
     var body: some View {
         let active = appearance.active(colorScheme, contrast)
+        // The palette is set outside `solidPopover`, so that it paints the sheet and gives its controls the scheme of
+        // this palette, not of the one the sheet inherits from the root of the window (#1000).
         content
+            .solidPopover(pinsScheme: false)
             .environment(\.chrome, ChromePalette(active))
-            .solidPopover()
             .tint(active.tint)
     }
 }
