@@ -3,7 +3,26 @@ import SwiftUI
 import ThemeKit
 
 /// First launch (or no vault open): open an existing folder or create a new vault.
+///
+/// There is no vault window above this screen, so nothing sets `\.chrome` for it and the controls would take the light
+/// fallback palette on a dark window (#975). It works out the palette of the appearance the window really has, the
+/// same way the vault window does, and paints the page with it.
 struct WelcomeView: View {
+    let model: AppModel
+    @Environment(AppearanceModel.self) private var appearance
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let palette = ChromePalette(appearance.active(colorScheme, contrast))
+        WelcomeContent(model: model)
+            .environment(\.chrome, palette)
+            .systemControlColors(of: palette)
+            .background(palette.background)
+    }
+}
+
+private struct WelcomeContent: View {
     let model: AppModel
     @Environment(\.chrome) private var chrome
 
