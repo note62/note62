@@ -115,28 +115,21 @@ struct GeneralSettingsView: View {
                 Text("Reopening brings back the vault you used last with its tabs. An empty window shows your vaults.")
                     .foregroundStyle(.secondary)
             }
-            Section {
-                Toggle("Show Icon in the Menu Bar", isOn: $menuBarIcon)
-                if menuBarIcon { ShortcutRecorder() }
-                // Daily notes can be off (the folder role "Journal" is unused): then the desk keeps the quick note.
-                if menuBarIcon, MenuBarController.shared.dailyNotesAvailable {
-                    LabeledContent("Menu Bar Window Writes To") {
-                        AppPopup(
-                            options: [
-                                (CaptureDesk.Target.capture.rawValue, Text("Quick Note")),
-                                (CaptureDesk.Target.dailyNote.rawValue, Text("Today’s Note")),
-                            ], selection: $captureTarget)
+            // The icon itself is switched on in Settings › Appearance (#928); its window is set up here.
+            if menuBarIcon {
+                Section {
+                    ShortcutRecorder()
+                    // Daily notes can be off (the folder role "Journal" is unused): then the desk keeps the quick note.
+                    if MenuBarController.shared.dailyNotesAvailable {
+                        LabeledContent("Menu Bar Window Writes To") {
+                            AppPopup(
+                                options: [
+                                    (CaptureDesk.Target.capture.rawValue, Text("Quick Note")),
+                                    (CaptureDesk.Target.dailyNote.rawValue, Text("Today’s Note")),
+                                ], selection: $captureTarget)
+                        }
                     }
                 }
-            } footer: {
-                Text(
-                    """
-                    The icon opens a small window for quick notes (its note is chosen in Settings › Folders and Roles). \
-                    While it is on, Note62 \
-                    keeps running after the last window is closed.
-                    """
-                )
-                .foregroundStyle(.secondary)
             }
         }
         .scrollDisabled(true)
