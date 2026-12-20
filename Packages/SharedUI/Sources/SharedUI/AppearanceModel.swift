@@ -61,6 +61,10 @@ public struct AppearanceSettings: Sendable, Codable, Equatable {
     public var dimFolders: [String] = []
     /// Folder names in bold in the sidebar. A setting of the app, the same for every theme.
     public var boldFolders = true
+    /// The icon in the Dock while the app runs (#927); the default is the icon of the app.
+    public var dockIcon = DockIconStyle()
+    /// The mark in the menu bar (#927); the default is the square with the circle.
+    public var menuBarIcon = MenuBarIconStyle.squareCircle
 
     private static let dimFoldersKey = "dimFolders"
     private static let boldFoldersKey = "boldFolders"
@@ -90,6 +94,9 @@ public struct AppearanceSettings: Sendable, Codable, Equatable {
         } else {
             migrateBoldFolders()
         }
+        dockIcon = (try? container.decodeIfPresent(DockIconStyle.self, forKey: .dockIcon)) ?? defaults.dockIcon
+        menuBarIcon =
+            (try? container.decodeIfPresent(MenuBarIconStyle.self, forKey: .menuBarIcon)) ?? defaults.menuBarIcon
     }
 
     /// Settings of the versions that kept bold folders per theme: the value stored for a theme in use wins
@@ -272,6 +279,14 @@ public final class AppearanceModel {
 
     public func setMode(_ mode: AppearanceMode) {
         update { $0.mode = mode }
+    }
+
+    public func setDockIcon(_ style: DockIconStyle) {
+        update { $0.dockIcon = style }
+    }
+
+    public func setMenuBarIcon(_ style: MenuBarIconStyle) {
+        update { $0.menuBarIcon = style }
     }
 
     public func setNoteSurface(_ surface: NoteSurface) {
