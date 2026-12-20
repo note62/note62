@@ -31998,13 +31998,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dock ji ukazuje, dokud Note62 běží. Po ukončení Note62 ukáže Dock výchozí ikonu."
+            "value": "Dock ji ukazuje, dokud Note62 běží, a když je Note62 připnutá v Docku, i po jejím ukončení."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Dock shows it while Note62 is running. After Note62 quits, the Dock shows the default icon."
+            "value": "The Dock shows it while Note62 is running and, when Note62 is kept in the Dock, also after it quits."
           }
         }
       }

@@ -8,7 +8,7 @@ import ThemeKit
 /// light or dark according to the mode chosen in the settings, and with "System" according to the system. The images
 /// are in the asset catalog (`DockIconLight`, `DockIconDark`: the icon of `AppIcon.icon` rendered in both
 /// appearances; the other variants rendered by `scripts/render-dock-icon-variants.py`). A change counts at once. The
-/// icon of the bundle stays as it is, so after quitting the Dock shows that one.
+/// icon of the bundle stays as it is; after quitting, the Dock tile plug-in (#934) keeps showing the chosen icon.
 @MainActor
 final class DockIconController {
     static let shared = DockIconController()
@@ -46,10 +46,25 @@ final class DockIconController {
         guard let model else { return }
         let system: Appearance =
             NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
+        publishForDockTile(DockTileChoice(style: model.settings.dockIcon, appearanceMode: model.settings.mode))
         let variant = DockIconVariant.variant(mode: model.settings.mode, system: system)
         let name = model.settings.dockIcon.imageName(for: variant)
         guard name != applied, let image = NSImage(named: name) ?? NSImage(named: variant.imageName) else { return }
         applied = name
         NSApp.applicationIconImage = image
+    }
+
+    /// Stores the choice for the Dock tile plug-in (#934, `Apps/Note62-DockTile`) in the preferences of the app and
+    /// tells the plug-in, which then shows the same icon after the app quit. Only a change is written and posted.
+    private func publishForDockTile(_ choice: DockTileChoice) {
+        let defaults = UserDefaults.standard
+        let values = choice.storedValues
+        guard !values.allSatisfy({ defaults.string(forKey: $0.key) == $0.value }) else { return }
+        for (key, value) in values { defaults.set(value, forKey: key) }
+        // Written through before the plug-in in the Dock reads it.
+        CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
+        DistributedNotificationCenter.default().postNotificationName(
+            Notification.Name(DockTileChoice.changedNotification), object: Bundle.main.bundleIdentifier,
+            userInfo: nil, deliverImmediately: true)
     }
 }
