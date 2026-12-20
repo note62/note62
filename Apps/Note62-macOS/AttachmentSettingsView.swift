@@ -34,7 +34,8 @@ struct AttachmentSettingsView: View {
                 if searchesAttachments, let session = active.session {
                     AttachmentReadingRow(status: session.attachmentReading)
                     if session.attachmentReading == .done {
-                        AttachmentStatisticsRows(session: session)
+                        // Another vault gets its own rows: the state of the old ones must not outlive its session.
+                        AttachmentStatisticsRows(session: session).id(session.vault.id)
                     }
                 }
             } header: {
