@@ -66,12 +66,12 @@ enum SnippetPaths {
 
     /// A snippet renamed on the other device (also by case only, which is how a case-insensitive volume names the
     /// same file). A name that is taken by another file is refused.
-    static func rename(from: URL, to: URL, _ source: String, _ destination: String) throws {
+    static func renameFile(from: URL, to: URL, _ source: String, _ destination: String) throws {
         let taken = FileManager.default.fileExists(atPath: to.path)
         if taken && VaultPath.folded(source) != VaultPath.folded(destination) {
             throw VaultError.alreadyExists(destination)
         }
-        guard Darwin.rename(from.path, to.path) == 0 else {
+        guard rename(from.path, to.path) == 0 else {
             throw VaultError.io(path: source, message: String(cString: strerror(errno)))
         }
     }

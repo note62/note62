@@ -482,7 +482,8 @@ public struct VaultLocalStore: SyncLocalStore {
 
     public func move(from source: String, to destination: String) async throws {
         if SnippetPaths.isSnippet(source), SnippetPaths.isSnippet(destination) {
-            return try SnippetPaths.rename(from: journalURL(source), to: journalURL(destination), source, destination)
+            return try SnippetPaths.renameFile(
+                from: journalURL(source), to: journalURL(destination), source, destination)
         }
         guard !isMetadata(source), !isMetadata(destination) else { throw VaultError.invalidPath(source) }
         try vault.move(from: source, to: destination)
