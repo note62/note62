@@ -70,6 +70,9 @@ struct WindowStatusBar: View {
                 }
                 SaveStatusView(status: note.status)
             }
+            if let attachment = session.openAttachmentPath, session.taskView == nil, session.openView == nil {
+                AttachmentStatusItems(session: session, path: attachment).id(attachment)
+            }
             statistics
             IndexingStatus(session: session)
             Spacer(minLength: 0)

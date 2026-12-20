@@ -73,6 +73,21 @@ extension VaultIndex {
         }
     }
 
+    /// The notes that use the attachment at `path` (a wikilink, a Markdown link or an embed), once each, by path. Locked
+    /// notes and notes the vault excludes are not in the index, so they are not here either.
+    public func notesUsing(attachment path: String) async throws -> [IndexedNote] {
+        try await read { db in
+            try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT \(noteColumns) FROM notes n
+                    WHERE n.id IN (SELECT l.from_note FROM links l WHERE l.target_attachment = ?)
+                    ORDER BY n.path_key
+                    """, arguments: [path]
+            ).map { makeNote($0) }
+        }
+    }
+
     // MARK: Search
 
     /// Full text search over titles and bodies. Case and diacritics do not matter (`ukol` finds `Úkol`), all words
