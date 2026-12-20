@@ -21,6 +21,12 @@ enum VaultActions {
         Task { await model.open(folder: url) }
     }
 
+    /// Reveals a vault folder in Finder. A folder that no longer exists is left alone (nothing is created).
+    static func showInFinder(_ folder: URL?) {
+        guard let folder = folder.flatMap(VaultLocation.existingFolder) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([folder])
+    }
+
     /// Shows the "New Vault" dialog of the window (`NewVaultSheet`).
     static func createNewVault(in model: AppModel) {
         model.isCreatingVault = true
@@ -108,6 +114,8 @@ struct Note62Commands: Commands {
             }
             .keyboardShortcut("o", modifiers: [.command, .shift])
             .disabled(model == nil)
+            Button("Show Vault in Finder") { VaultActions.showInFinder(model?.session?.vault.rootURL) }
+                .disabled(model?.session.map { VaultLocation.existingFolder($0.vault.rootURL) == nil } ?? true)
             Divider()
             Button("Quick Open…") { overlay?.wrappedValue = .quickOpen }
                 .keyboardShortcut("o")
