@@ -82,26 +82,40 @@ import VaultKit
         try prepare(env)
         try await indexer.sync()
 
+        // The settler delivers a small first batch at once, so how many runs a slow machine produces depends on how
+        // fast the events reach it. The consumer therefore starts only after the settler has taken all of them (the
+        // gate reports the end of the source): the result no longer depends on wall-clock speed.
         let (source, continuation) = AsyncStream<[VaultChange]>.makeStream()
-        let runs = RunCounter()
-        let follower = Task {
-            await indexer.follow(
-                source.settled(
-                    ChangeSettlingPolicy(
-                        burstThreshold: 20, quiet: .milliseconds(100), maxWait: .seconds(2), rescanThreshold: 400)),
-                onReport: { _ in runs.add() })
-        }
+        let (drained, drainedSignal) = AsyncStream<Void>.makeStream()
+        let iterator = IteratorBox(source.makeAsyncIterator())
+        let gated = AsyncStream<[VaultChange]>(unfolding: {
+            let batch = await iterator.next()
+            if batch == nil { drainedSignal.finish() }
+            return batch
+        })
+        let settled = gated.settled(
+            ChangeSettlingPolicy(
+                burstThreshold: 20, quiet: .milliseconds(100), maxWait: .seconds(2), rescanThreshold: 400))
         // The watcher reports the operation in callbacks of a few paths each.
         let changes = try runBulk(env)
         for start in stride(from: 0, to: changes.count, by: 3) {
             continuation.yield(Array(changes[start..<min(start + 3, changes.count)]))
         }
         continuation.finish()
-        await follower.value
+        for await _ in drained {}
 
-        #expect(runs.count >= 1 && runs.count <= 3, "\(runs.count) runs for \(changes.count) events")
+        let runs = RunCounter()
+        await indexer.follow(settled, onReport: { _ in runs.add() })
+
+        #expect(runs.count == 1, "\(runs.count) runs for \(changes.count) events")
         try await expectSameAsFresh(env, index)
     }
+}
+
+private final class IteratorBox: @unchecked Sendable {
+    private var iterator: AsyncStream<[VaultChange]>.Iterator
+    init(_ iterator: AsyncStream<[VaultChange]>.Iterator) { self.iterator = iterator }
+    func next() async -> [VaultChange]? { await iterator.next() }
 }
 
 private final class RunCounter: @unchecked Sendable {
