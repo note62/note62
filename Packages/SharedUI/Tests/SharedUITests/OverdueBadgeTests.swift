@@ -6,36 +6,36 @@ import ThemeKit
 /// The colors of the "N overdue" badge of the status bar (#955) read on every bar.
 @Suite("Odznak „po termínu“ ve stavovém řádku")
 struct OverdueBadgeTests {
-    private static let dangerText = RGBA(red8: 0xB2, green8: 0x38, blue8: 0x2A)
     private static let bars = ["#FFFFFF", "#F6F7F9", "#2F5DA8", "#20437C", "#000000", "#777777", "#D6E4F7", "#3E3E3E"]
 
-    @Test("Na tmavě modrém pruhu má odznak světle červenou výplň a čitelný text")
-    func aDarkBlueBarGetsAFillAndReadableText() throws {
-        let bar = try #require(RGBA(hex: "#2F5DA8"))
-        let colors = OverdueBadgeColors.resolve(bar: bar, dangerText: Self.dangerText)
-        let fill = try #require(colors.fill)
-        #expect(Contrast.ratio(colors.text, fill) >= Contrast.aaNormalText)
-    }
-
-    @Test("Na světlém pruhu zůstane červený text a odznak má jen světle červený rámeček")
-    func aLightBarKeepsTheRedTextWithoutAFill() throws {
-        let bar = try #require(RGBA(hex: "#FFFFFF"))
-        let colors = OverdueBadgeColors.resolve(bar: bar, dangerText: Self.dangerText)
-        #expect(colors.fill == nil)
-        #expect(colors.text == Self.dangerText)
-        #expect(colors.outline.alpha > 0)
-    }
-
-    @Test("Na každém pruhu čte text buď na pruhu (3 : 1), nebo na výplni (4,5 : 1)")
-    func theTextReadsOnEveryBar() throws {
-        for hex in Self.bars {
-            let bar = try #require(RGBA(hex: hex))
-            let colors = OverdueBadgeColors.resolve(bar: bar, dangerText: Self.dangerText)
-            if let fill = colors.fill {
-                #expect(Contrast.ratio(colors.text, fill) >= Contrast.aaNormalText, "\(hex)")
-            } else {
-                #expect(Contrast.ratio(colors.text, bar) >= Contrast.aaLargeText, "\(hex)")
-            }
+    private func check(_ bar: RGBA, _ label: String) {
+        let colors = OverdueBadgeColors.resolve(bar: bar)
+        if let fill = colors.fill {
+            #expect(Contrast.ratio(colors.text, fill) >= Contrast.aaNormalText, "\(label)")
+        } else {
+            #expect(Contrast.ratio(colors.text, bar) >= Contrast.aaLargeText, "\(label)")
         }
+        // The text is red, never the white that the palette of the bar falls back to.
+        #expect(colors.text.red > colors.text.blue, "\(label)")
+    }
+
+    @Test("Na každém pruhu čte text buď na pruhu (3 : 1), nebo na výplni (4,5 : 1), a je červený")
+    func theTextReadsOnEveryBar() throws {
+        for hex in Self.bars { check(try #require(RGBA(hex: hex)), hex) }
+    }
+
+    @Test("Stavový řádek Moderního tématu ve světlém i tmavém vzhledu", arguments: Appearance.allCases)
+    func theModernStatusBarIsReadable(appearance: Appearance) throws {
+        let colors = try #require(Theme.studio.resolved(appearance))
+        check(colors[.statusBarBG], "\(appearance)")
+    }
+
+    @Test("Na světlém pruhu je jen rámeček, na pruhu, kde červená nečte, i světle červená výplň")
+    func theFillOnlyWhereTheRedDoesNotRead() throws {
+        let light = OverdueBadgeColors.resolve(bar: try #require(RGBA(hex: "#FFFFFF")))
+        #expect(light.fill == nil)
+        #expect(light.outline.alpha > 0)
+        let gray = OverdueBadgeColors.resolve(bar: try #require(RGBA(hex: "#777777")))
+        #expect(gray.fill != nil)
     }
 }

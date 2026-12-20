@@ -21,7 +21,11 @@ public struct OverdueBadgeColors: Equatable, Sendable {
     static let fillRed = RGBA(red8: 0xFD, green8: 0xE3, blue8: 0xDF)
     private static let darkRed = RGBA(red8: 0x8A, green8: 0x1F, blue8: 0x14)
 
-    public static func resolve(bar: RGBA, dangerText: RGBA) -> OverdueBadgeColors {
+    /// The red is the original danger text of the appearance that reads better on the bar, not the color of the
+    /// palette of the bar: that one is already corrected to white where no red reads.
+    public static func resolve(bar: RGBA) -> OverdueBadgeColors {
+        let reds = [true, false].map { ThemePalette.dangerRGBA(dark: $0, text: true) }
+        let dangerText = reds.max { Contrast.ratio($0, bar) < Contrast.ratio($1, bar) } ?? reds[0]
         if Contrast.ratio(dangerText, bar) >= Contrast.aaLargeText {
             return OverdueBadgeColors(text: dangerText, fill: nil, outline: lightRed.withAlpha(0.7))
         }
@@ -63,7 +67,7 @@ public struct OverdueBadge<Content: View>: View {
     }
 
     public var body: some View {
-        let colors = OverdueBadgeColors.resolve(bar: RGBA(palette.chrome), dangerText: RGBA(palette.dangerText))
+        let colors = OverdueBadgeColors.resolve(bar: RGBA(palette.chrome))
         content
             .foregroundStyle(colors.text.color)
             .padding(.horizontal, 5)
