@@ -1,41 +1,205 @@
 import Foundation
 
-/// What a note says about its stable ID (docs/02, "Stabilní ID poznámky"): the `note62-id` key of the frontmatter.
+/// What a note says about its stable ID (docs/02, "Stabilní ID poznámky"): the `id` key of the frontmatter.
 public enum NoteIDState: Sendable, Hashable {
-    /// No `note62-id` key (or no frontmatter at all).
+    /// No `id` key (or no frontmatter at all), or one with an empty value (`id:`, `id: ""`, `id: null`).
     case missing
-    /// One `note62-id` key with a UUID as its value.
-    case valid(UUID)
-    /// The key is there, but its value is no UUID (a number, a list, empty text), it is repeated, or the YAML cannot
-    /// be read. Treated like a missing ID; the app writes a new one the next time it saves the note.
-    case invalid
+    /// One `id` key with a value of one line: the ID is its text, whatever it is (a UUID, a number, a word).
+    case valid(String)
+    /// The key is there, but its value is not one line of text (a list, a map, text over several lines), it is
+    /// repeated, or the YAML cannot be read. The note has no ID, and the app leaves the value as it is: it never
+    /// rewrites or removes what the key holds.
+    case unreadable
 }
 
 extension Frontmatter {
-    /// The key of the stable ID of a note. Namespaced, so that a property `id` of the user is never touched.
-    public static let noteIDKey = "note62-id"
+    /// The key of the stable ID of a note.
+    public static let noteIDKey = "id"
 
     /// The state of the stable ID. The key lines are read from the text, so a repeated key (which makes the YAML
-    /// invalid) is found as well; a key that does not start a line (a flow mapping, `{note62-id: …}`) is read from the
-    /// parsed entries.
+    /// invalid) is found as well; a key that does not start a line (a flow mapping, `{id: …}`) is read from the parsed
+    /// entries.
     public var noteIDState: NoteIDState {
         let lines = noteIDKeyLines
         let parsed = error == nil ? entries.last(where: { $0.key == Self.noteIDKey }) : nil
         guard !lines.isEmpty || parsed != nil else { return .missing }
-        guard error == nil, lines.count <= 1, let entry = parsed, entry.scalarStyle != .block,
-            case .string(let text) = entry.value, let id = Self.noteID(from: text),
-            keyLine(entry.line)?.contains(text) == true
-        else { return .invalid }
-        return .valid(id)
+        guard error == nil, lines.count <= 1, let entry = parsed else { return .unreadable }
+        if case .null = entry.value { return .missing }
+        guard entry.scalarStyle != .block, let text = entry.value.scalarText else { return .unreadable }
+        if text.trimmingCharacters(in: .whitespaces).isEmpty { return .missing }
+        guard !text.contains(where: \.isNewline) else { return .unreadable }
+        if isFlowMapping {
+            // A flow mapping: the value of the key has to be whole in one line.
+            guard let written = flowNoteIDValue?.text else { return .unreadable }
+            guard case .string = entry.value else { return .valid(written) }
+            // A plain string is the text as written; a quoted one closes in the line (the scan found its end).
+            if let quote = written.first, quote == "\"" || quote == "'" { return .valid(text) }
+            return written == text ? .valid(text) : .unreadable
+        }
+        guard let keyLine = lines.first, let line = self.keyLine(keyLine), !continues(after: keyLine) else {
+            return .unreadable
+        }
+        // A quoted value has to close on the key line: one folded from more lines is no ID of one line.
+        let value = Self.valueText(of: line)
+        let quoted = value.first == "\"" || value.first == "'"
+        if quoted, Self.afterQuoted(value, from: value.startIndex) == nil { return .unreadable }
+        // A number, a date or a boolean is the ID as written: `007` is not `7`.
+        if case .string = entry.value { return .valid(text) }
+        let written = Self.plainValue(of: line)
+        return written.isEmpty ? .unreadable : .valid(written)
     }
 
-    /// The stable ID when it is valid.
-    public var noteID: UUID? {
+    /// Where the value of the `id` key of a flow mapping is written: its line (in the note), and its place in the line
+    /// (UTF-16 offset and length) with its text. The mapping is scanned from its opening brace, so nested values over
+    /// several lines are skipped; nil when the key is not found or its value is not whole in one line.
+    var flowNoteIDValue: FlowNoteIDValue? {
+        let lines = yamlLines
+        guard let first = lines.firstIndex(where: Self.isEntryLine) else { return nil }
+        let text = lines[first...].joined(separator: "\n")
+        guard let range = Self.flowValueRange(in: text) else { return nil }
+        let value = text[range]
+        guard !value.contains(where: \.isNewline) else { return nil }
+        let before = text[..<range.lowerBound]
+        let lineOffset = before.reduce(0) { $1.isNewline ? $0 + 1 : $0 }
+        let lineStart = before.lastIndex(where: \.isNewline).map { text.index(after: $0) } ?? text.startIndex
+        return FlowNoteIDValue(
+            line: yamlStartLine + first + lineOffset,
+            offset: text.utf16.distance(from: lineStart, to: range.lowerBound),
+            length: value.utf16.count, text: String(value))
+    }
+
+    /// The value of the `id` key in a flow mapping: its line in the note, its UTF-16 offset and length in the line.
+    struct FlowNoteIDValue {
+        let line: Int
+        let offset: Int
+        let length: Int
+        let text: String
+    }
+
+    /// Where the value of the top level `id` key is in the text of a flow mapping that starts with its opening brace:
+    /// from after the colon to the next `,` or `}` of the mapping, quoted scalars and nested values skipped. Nil when
+    /// there is no such key or the text cannot be scanned (a quote that does not close).
+    private static func flowValueRange(in text: String) -> Range<String.Index>? {
+        var depth = 0
+        var expectsKey = false
+        // A quote opens a quoted scalar only where a scalar starts: `John's notes` is plain text.
+        var scalarStarts = true
+        var found: Range<String.Index>?
+        var valueStart: String.Index?
+        var index = text.startIndex
+        while index < text.endIndex {
+            let character = text[index]
+            if isBlank(character) {
+                index = text.index(after: index)
+                continue
+            }
+            if expectsKey, depth == 1 {
+                expectsKey = false
+                if let start = keyValueStart(in: text, at: index) {
+                    (valueStart, scalarStarts, index) = (start, true, start)
+                    continue
+                }
+            }
+            if (character == "\"" || character == "'") && scalarStarts {
+                guard let end = afterQuoted(text, from: index) else { return nil }
+                (index, scalarStarts) = (end, false)
+                continue
+            }
+            scalarStarts = "{[}],:".contains(character)
+            switch character {
+            case "{", "[":
+                depth += 1
+                if depth == 1 { expectsKey = true }
+            case "}", "]", ",":
+                if depth == 1, let start = valueStart {
+                    found = trimmed(start..<index, in: text)
+                    valueStart = nil
+                }
+                if character != "," { depth -= 1 } else if depth == 1 { expectsKey = true }
+            default: break
+            }
+            index = text.index(after: index)
+        }
+        guard valueStart == nil, let found, !found.isEmpty else { return nil }
+        return found
+    }
+
+    private static func isBlank(_ character: Character) -> Bool {
+        character == " " || character == "\t" || character.isNewline
+    }
+
+    /// The index after the quoted scalar that opens at `index` (`\"` escapes in double quotes, `''` is an apostrophe
+    /// in single ones); nil when it does not close in `text`.
+    private static func afterQuoted<Text: StringProtocol>(_ text: Text, from index: Text.Index) -> Text.Index? {
+        let quote = text[index]
+        var index = text.index(after: index)
+        while index < text.endIndex {
+            let character = text[index]
+            let next = text.index(after: index)
+            if quote == "\"", character == "\\" {
+                index = next < text.endIndex ? text.index(after: next) : next
+            } else if character == quote, quote == "'", next < text.endIndex, text[next] == "'" {
+                index = text.index(after: next)
+            } else if character == quote {
+                return next
+            } else {
+                index = next
+            }
+        }
+        return nil
+    }
+
+    /// Where the value starts when a key `id` (plain or quoted) begins at `index`: after its colon and the spaces.
+    private static func keyValueStart(in line: String, at index: String.Index) -> String.Index? {
+        let rest = line[index...]
+        for key in [noteIDKey, "\"\(noteIDKey)\"", "'\(noteIDKey)'"] where rest.hasPrefix(key) {
+            let afterKey = rest.dropFirst(key.count).drop { $0 == " " || $0 == "\t" }
+            guard afterKey.first == ":" else { continue }
+            let afterColon = afterKey.dropFirst()
+            // After a quoted key the value may follow the colon at once (`{"id":"a"}`), after a plain one not.
+            let quotedKey = key != noteIDKey
+            guard quotedKey || afterColon.first.map({ $0 == " " || $0 == "\t" || $0 == "," || $0 == "}" }) ?? true
+            else { continue }
+            return afterColon.drop { $0 == " " || $0 == "\t" }.startIndex
+        }
+        return nil
+    }
+
+    private static func trimmed(_ range: Range<String.Index>, in text: String) -> Range<String.Index> {
+        var end = range.upperBound
+        while end > range.lowerBound, isBlank(text[text.index(before: end)]) { end = text.index(before: end) }
+        return range.lowerBound..<end
+    }
+
+    /// Whether the value that starts on `line` goes on in the next one (a deeper line that is no comment).
+    private func continues(after line: Int) -> Bool {
+        guard let next = keyLine(line + 1) else { return false }
+        let content = next.drop { $0 == " " || $0 == "\t" }
+        guard !content.isEmpty, content.first != "#" else { return false }
+        return next.prefix { $0 == " " }.count > rootIndent
+    }
+
+    /// The text after the first `:` of a `key: value` line, without the spaces before it (the key has no colon).
+    private static func valueText(of line: Substring) -> Substring {
+        guard let colon = line.firstIndex(of: ":") else { return "" }
+        return line[line.index(after: colon)...].drop { $0 == " " || $0 == "\t" }
+    }
+
+    /// The value of a `key: value` line without quotes, as written: the text after the first `:` without a comment.
+    private static func plainValue(of line: Substring) -> String {
+        guard let colon = line.firstIndex(of: ":") else { return "" }
+        var value = line[line.index(after: colon)...]
+        if let comment = value.range(of: " #") ?? value.range(of: "\t#") { value = value[..<comment.lowerBound] }
+        return value.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The stable ID when the note has one.
+    public var noteID: String? {
         if case .valid(let id) = noteIDState { return id }
         return nil
     }
 
-    /// The lines (0-based, in the note) on which a top level `note62-id` key starts, in the order of the text.
+    /// The lines (0-based, in the note) on which a top level `id` key starts, in the order of the text.
     public var noteIDKeyLines: [Int] {
         let lines = yamlLines
         let indent = rootIndent
@@ -54,21 +218,15 @@ extension Frontmatter {
         yamlLines.first { Self.isEntryLine($0) }.map { $0.prefix { $0 == " " }.count } ?? 0
     }
 
-    /// The lines the app does not show (the editor) or count (words, search): the line of a valid ID, or the whole
-    /// frontmatter when the ID is everything in it. Nil when nothing is hidden (no ID, or one that is not valid: the
-    /// user sees what is wrong; or one in a flow mapping, which may share its line with other properties).
+    /// The lines the app does not count (words, search): the line of the ID, or the whole frontmatter when the ID is
+    /// everything in it. Nil when nothing is hidden (no ID, or a value that cannot be read: the user sees it; or one in
+    /// a flow mapping, which may share its line with other properties).
     public var hiddenNoteIDLines: ClosedRange<Int>? {
         guard case .valid = noteIDState, !isFlowMapping, let line = noteIDKeyLines.first else { return nil }
         let others = yamlLines.enumerated().contains { offset, text in
             yamlStartLine + offset != line && !text.trimmingCharacters(in: .whitespaces).isEmpty
         }
         return others ? line...line : location.lines
-    }
-
-    /// A UUID in its canonical form (`8-4-4-4-12` hexadecimal digits, either case), nothing around it.
-    static func noteID(from text: String) -> UUID? {
-        guard text.utf8.count == 36 else { return nil }
-        return UUID(uuidString: text)
     }
 
     private var yamlLines: [Substring] {
@@ -84,7 +242,7 @@ extension Frontmatter {
     }
 
     /// The top level is a flow mapping (`{…}`), on one line or several.
-    private var isFlowMapping: Bool {
+    var isFlowMapping: Bool {
         yamlLines.first { Self.isEntryLine($0) }?.drop { $0 == " " || $0 == "\t" }.first == "{"
     }
 
@@ -94,7 +252,7 @@ extension Frontmatter {
         return !content.isEmpty && content.first != "#"
     }
 
-    /// `note62-id:` at the very start of a line (plain or quoted key), followed by a space, a tab or the end.
+    /// `id:` at the very start of a line (plain or quoted key), followed by a space, a tab or the end.
     private static func startsNoteIDKey(_ line: Substring) -> Bool {
         for key in [noteIDKey, "\"\(noteIDKey)\"", "'\(noteIDKey)'"] where line.hasPrefix(key) {
             let rest = line.dropFirst(key.count).drop { $0 == " " || $0 == "\t" }
@@ -114,22 +272,25 @@ public enum NoteIdentity {
         return MarkdownDocument(text).frontmatter?.noteIDState ?? .missing
     }
 
-    /// `text` without the hidden lines of a valid ID (``Frontmatter/hiddenNoteIDLines``), for counting words, characters
+    /// `text` without the hidden lines of the ID (``Frontmatter/hiddenNoteIDLines``), for counting words, characters
     /// and lines as the user sees them.
     public static func visibleText(_ text: String) -> String {
         guard mayHaveID(text), let hidden = MarkdownDocument(text).frontmatter?.hiddenNoteIDLines else { return text }
         return replacingLines(hidden, in: text, keepingLineBreaks: false)
     }
 
-    /// `text` with the hidden lines of a valid ID left empty (their line breaks stay, so line numbers do not move), for
+    /// `text` with the hidden lines of the ID left empty (their line breaks stay, so line numbers do not move), for
     /// the search: the ID is not found and not shown in a snippet.
     public static func blankingHiddenLines(_ text: String, frontmatter: Frontmatter?) -> String {
         guard let hidden = frontmatter?.hiddenNoteIDLines else { return text }
         return replacingLines(hidden, in: text, keepingLineBreaks: true)
     }
 
-    /// Cheap test before the text is parsed: the key has to be somewhere in it.
-    private static func mayHaveID(_ text: String) -> Bool { text.contains(Frontmatter.noteIDKey) }
+    /// Cheap test before the text is parsed: a frontmatter opens the text, and the key is somewhere in it.
+    private static func mayHaveID(_ text: String) -> Bool {
+        let start = text.hasPrefix("\u{FEFF}") ? text.dropFirst() : text[...]
+        return start.hasPrefix("---") && text.contains(Frontmatter.noteIDKey)
+    }
 
     private static func replacingLines(_ lines: ClosedRange<Int>, in text: String, keepingLineBreaks: Bool) -> String {
         // By bytes, with the line breaks MarkdownKit counts: `\n`, `\r\n` and a lone `\r` (a `\r\n` is one `Character`).

@@ -55,7 +55,7 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         session.saveOpenNote()
         #expect(
             try String(contentsOf: folder.url.appendingPathComponent("Sub/A.md"), encoding: .utf8)
-                == withID("# A\n edited\n", path: "Sub/A.md"))
+                == withID("# A\n edited\n"))
         #expect(session.unsavedClosedNotes.isEmpty)
     }
 
@@ -194,7 +194,7 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         defer { session.stop() }
         let (note, buffer) = try #require(await openAndAttach(session, "A.md"))
         #expect(try session.toggleTask(inNote: "A.md", line: .disk(DiskLine(2)), source: "- [ ] Napsat"))
-        #expect(buffer.text.hasPrefix(withID("# A\n- [ ] Zavolat\n- [x] Napsat done:")))
+        #expect(withoutNewID(buffer.text).hasPrefix("# A\n- [ ] Zavolat\n- [x] Napsat done:"))
         note.editor.userDidEdit()  // what the text view reports after an edit of the user
         #expect(note.isDirty, "an edit of the user: the note is saved by the usual autosave")
         #expect(await eventually { !note.isDirty })

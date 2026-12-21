@@ -406,7 +406,7 @@ private func waitFor(_ session: VaultSession, _ path: String) async -> Bool {
         #expect(await waitFor(session, "A.md"))
         let note = try #require(session.openNote)
         // The editor shows the stable ID in a frontmatter of 3 lines above the text of the file.
-        let frontmatter = (withID("") as NSString).length
+        let frontmatter = newIDFrontmatterLength
         note.editor.selection = NSRange(location: frontmatter + 8, length: 0)
         #expect(note.caretLine == 5)
         session.open("B.md")

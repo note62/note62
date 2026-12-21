@@ -19,7 +19,7 @@ import VaultKit
         try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8)
     }
 
-    private func id(_ folder: TempFolder, _ path: String) throws -> UUID? {
+    private func id(_ folder: TempFolder, _ path: String) throws -> String? {
         guard case .valid(let id) = NoteIdentity.state(in: try text(folder, path)) else { return nil }
         return id
     }
@@ -29,7 +29,7 @@ import VaultKit
         try await folder.writeMany(Self.generated, path: { "Generated/Note \($0).md" }, text: "# Note\n")
         try folder.write(
             "Templates/Meeting.md",
-            "---\nnote62-id: \(Self.templateID)\ntags: [meeting]\n---\n# {{title}}\n{{cursor}}\n")
+            "---\nid: \(Self.templateID)\ntags: [meeting]\n---\n# {{title}}\n{{cursor}}\n")
         try folder.write(".note62/settings.json", #"{"dailyTemplate": "Meeting"}"#)
         return folder
     }
@@ -45,17 +45,18 @@ import VaultKit
         created.append(try await session.captureToInbox("Idea\nmore", fallbackTitle: "Capture").path)
         created.append(try await session.captureTask("call the bank"))
         let outside = try TempFolder()
-        try outside.write("Dropped.md", "---\nnote62-id: \(Self.templateID)\n---\nDropped\n")
+        try outside.write("Dropped.md", "---\nid: \(Self.templateID)\n---\nDropped\n")
         created += session.importFiles([outside.url.appendingPathComponent("Dropped.md")], intoFolder: "")
         #expect(created.count == 6)
-        var ids = Set<UUID>()
+        var ids = Set<String>()
         for path in created {
             let id = try #require(try id(folder, path), "\(path) has no stable ID")
+            #expect(UUID(uuidString: id) != nil, "\(path): \(id)")
             ids.insert(id)
         }
         // All different, and none took the ID of the template or of the file copied in.
         #expect(ids.count == created.count)
-        #expect(!ids.contains(try #require(UUID(uuidString: Self.templateID))))
+        #expect(!ids.contains(Self.templateID))
         // The generated notes are not touched.
         #expect(try text(folder, "Generated/Note 0.md") == "# Note\n")
         #expect(try text(folder, "Generated/Note \(Self.generated - 1).md") == "# Note\n")
@@ -72,12 +73,12 @@ import VaultKit
         #expect(note.editor.applyTextChange(to: "first\n"))
         note.flushNow()
         let created = try #require(try id(folder, note.path))
-        #expect(created != StableNoteID.derived(path: note.path))
+        #expect(UUID(uuidString: created) != nil)
         #expect(note.text == "first\n")
         #expect(note.editor.applyTextChange(to: "first\nsecond\n"))
         note.flushNow()
         #expect(
-            try text(folder, note.path) == "---\nnote62-id: \(created.uuidString.lowercased())\n---\nfirst\nsecond\n")
+            try text(folder, note.path) == "---\nid: \(created)\n---\nfirst\nsecond\n")
         // A note that is there without an ID gets none from the desk.
         #expect(session.setQuickNote("Areas/Ideas.md"))
         let ideas = try await session.openCaptureDeskNote()
@@ -108,7 +109,7 @@ import VaultKit
         defer { session.stop() }
         let path = try #require(await session.createNote(fromTemplate: "Templates/T.md", named: "N"))
         let written = try text(folder, path)
-        #expect(written.hasPrefix("---\nnote62-id: "))
+        #expect(written.hasPrefix("---\nid: "))
         #expect(written.hasSuffix("---\n# N\n"))
         // The cursor line of the template (2) is line 5 of the file: three lines of the frontmatter come before it.
         #expect(session.pendingReveal?.line == .disk(DiskLine(5)))
@@ -119,6 +120,6 @@ import VaultKit
         #expect(StableNoteID.line(1, inNewNote: "# A\nB\n", id: id) == 4)
         #expect(StableNoteID.line(0, inNewNote: "---\ntitle: A\n---\nB\n", id: id) == 0)
         #expect(StableNoteID.line(3, inNewNote: "---\ntitle: A\n---\nB\n", id: id) == 4)
-        #expect(StableNoteID.line(3, inNewNote: "---\nnote62-id: \(Self.templateID)\n---\nB\n", id: id) == 3)
+        #expect(StableNoteID.line(3, inNewNote: "---\nid: \(Self.templateID)\n---\nB\n", id: id) == 3)
     }
 }

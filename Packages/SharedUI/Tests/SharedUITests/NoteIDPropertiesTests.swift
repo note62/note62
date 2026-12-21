@@ -3,10 +3,10 @@ import Testing
 
 @testable import SharedUI
 
-/// The stable ID of a note (`note62-id`, docs/02) belongs to the app: the Properties tab neither shows nor offers it,
+/// The stable ID of a note (`id`, docs/02) belongs to the app: the Properties tab neither shows nor offers it,
 /// and editing the other properties keeps its line byte for byte.
 @Suite struct NoteIDPropertiesTests {
-    private let idLine = "note62-id: 3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b"
+    private let idLine = "id: meeting-notes"
 
     @Test func theIDIsNotAProperty() {
         let text = "---\ntitle: Plan\n\(idLine)\n---\nBody\n"
@@ -21,8 +21,9 @@ import Testing
     }
 
     @Test func theKeyCannotBeAddedByHand() {
-        #expect(!FrontmatterEditing.isValidKey("note62-id"))
-        #expect(FrontmatterEditing.isValidKey("note62-idea"))
+        #expect(!FrontmatterEditing.isValidKey("id"))
+        #expect(FrontmatterEditing.isValidKey("idea"))
+        #expect(FrontmatterEditing.isValidKey("note62-id"))
     }
 
     @Test func editingOtherPropertiesKeepsTheID() throws {

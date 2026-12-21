@@ -17,26 +17,35 @@ struct ProposalStableIDTests {
         #expect(!first.isError && !second.isError)
         let one = try env.read("A.md")
         let two = try env.read("B.md")
-        #expect(one.hasPrefix("---\nnote62-id: ") && one.hasSuffix("---\n# A\n"))
-        #expect(StableNoteID.hasValidID(one) && StableNoteID.hasValidID(two))
+        #expect(one.hasPrefix("---\nid: ") && one.hasSuffix("---\n# A\n"))
+        #expect(StableNoteID.hasID(one) && StableNoteID.hasID(two))
         #expect(one.split(separator: "\n")[1] != two.split(separator: "\n")[1])
     }
 
     @Test func aCreatedNoteKeepsTheIDTheAgentWrote() async throws {
         let env = try await Env()
-        let text = "---\nnote62-id: \(Self.own)\n---\n# A\n"
+        let text = "---\nid: \(Self.own)\n---\n# A\n"
         _ = await env.call("create_note", ["path": "A.md", "content": .string(text), "summary": "s"])
         #expect(try env.read("A.md") == text)
     }
 
     @Test func anEditThatDropsTheIDLineKeepsTheID() async throws {
-        let text = "---\nnote62-id: \(Self.own)\n---\n# Plan\n"
+        let text = "---\nid: \(Self.own)\n---\n# Plan\n"
         let env = try await Env(files: ["Plan.md": text])
         let result = await env.call(
             "propose_edit",
-            ["path": "Plan.md", "old_text": .string("note62-id: \(Self.own)\n"), "new_text": "", "summary": "s"])
+            ["path": "Plan.md", "old_text": .string("id: \(Self.own)\n"), "new_text": "", "summary": "s"])
         #expect(!result.isError, "\(result.text)")
         #expect(try env.read("Plan.md") == text)
+    }
+
+    @Test func anEditKeepsAnIDThatIsNoUUID() async throws {
+        let text = "---\nid: plan-2027\n---\n# Plan\n\nOld\n"
+        let env = try await Env(files: ["Plan.md": text])
+        let result = await env.call(
+            "propose_edit", ["path": "Plan.md", "old_text": "Old", "new_text": "New", "summary": "s"])
+        #expect(!result.isError, "\(result.text)")
+        #expect(try env.read("Plan.md") == "---\nid: plan-2027\n---\n# Plan\n\nNew\n")
     }
 
     @Test func anEditOfANoteWithoutAnIDDoesNotAddOne() async throws {
