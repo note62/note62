@@ -44,7 +44,23 @@ import Testing
         #expect(popup.value.recurrence?.token == "every weekday")
         popup.chooseRecurrence(.none)
         #expect(popup.value.recurrence == nil)
-        #expect(layoutChanges == 3)
+        #expect(layoutChanges == 4)
+    }
+
+    @Test func aChangeOfTheSummaryOrPreviewRemeasuresThePanel() {
+        let popup = model("every day 1x")
+        var layoutChanges = 0
+        popup.onLayoutChange = { layoutChanges += 1 }
+        // `1x` has no next date, `2x` adds the row of the next dates.
+        popup.setCountText("2")
+        #expect(layoutChanges == 1)
+        popup.move(days: 1)
+        #expect(layoutChanges == 2)
+        // Without the custom editor there is no summary: nothing to measure.
+        popup.chooseRecurrence(.daily)
+        layoutChanges = 0
+        popup.move(days: 1)
+        #expect(layoutChanges == 0)
     }
 
     @Test func anInvalidNumberOrDayBlocksTheInsertion() {

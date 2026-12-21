@@ -220,4 +220,20 @@ private func split(_ marked: String) -> (NSString, Int) {
         let dated = try #require(DatePicking.edit(applying: value, in: context, text: text, today: start))
         #expect(dated.applying(to: text as String) == "- [ ] a every month @2026-12-28")
     }
+
+    @Test func theTextOfAReferenceLinkIsNoRecurrence() throws {
+        let (label, inLabel) = split("- [ ] Read [meeting ev‸ery week notes][ref]\n\n[ref]: /url")
+        #expect(DatePicking.recurrenceContext(in: label, at: inLabel) == nil)
+
+        let marked = "x\r\n- [ ] Read [every week][ref] every mo‸nth\r\n\r\n[ref]: /url"
+        let (text, caret) = split(marked)
+        let context = try #require(DatePicking.recurrenceContext(in: text, at: caret))
+        #expect(text.substring(with: context.range) == "every month")
+        var value = DatePicking.startValue(for: context, today: start)
+        value.recurrence = RecurrenceQuickChoice.yearly.recurrence
+        let edit = try #require(DatePicking.edit(applying: value, in: context, text: text, today: start))
+        #expect(edit.applying(to: text as String) == "x\r\n- [ ] Read [every week][ref] every year\r\n\r\n[ref]: /url")
+        let labelAt = text.range(of: "every week").location + 2
+        #expect(DatePicking.recurrenceContext(in: text, at: labelAt) == nil)
+    }
 }

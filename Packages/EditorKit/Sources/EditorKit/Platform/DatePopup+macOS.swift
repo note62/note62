@@ -18,7 +18,11 @@ public final class DatePopupModel {
         case edit(canRemove: Bool)
     }
 
-    public var value: DatePickerValue
+    /// With the custom recurrence editor open, its summary and the next dates follow the value, so the panel may
+    /// change its height.
+    public var value: DatePickerValue {
+        didSet { if draft != nil, value != oldValue { onLayoutChange() } }
+    }
     public var timeText: String
     public var allowsRecurrence: Bool
     /// False for a date without a time of the day (a date property of a note): the time row is hidden and the

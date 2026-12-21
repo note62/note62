@@ -249,7 +249,9 @@ public enum DatePicking {
         guard index >= parts.content.location, index <= NSMaxRange(parts.content),
             !isInMultilineBlock(in: text, at: index)
         else { return nil }
-        guard let task = TaskItem.parse(line: text.substring(with: parts.content)),
+        let line = text.substring(with: parts.content)
+        guard line.range(of: "every", options: .caseInsensitive) != nil,
+            let task = documentTask(in: text, lineStart: parts.content.location, line: line),
             let recurrence = task.recurrence, let local = task.recurrenceSourceRange
         else { return nil }
         let range = NSRange(location: local.location + parts.content.location, length: local.length)
@@ -258,6 +260,28 @@ public enum DatePicking {
         return DatePickContext(
             origin: .recurrence, range: range, query: "", existing: existing, recurrence: recurrence,
             allowsRecurrence: true)
+    }
+
+    /// The task on the line `line` that starts at `lineStart`, read with the whole note (`TaskItem.parseAll`): the
+    /// reference labels defined elsewhere and comments opened above decide what is a token (`[every week][ref]` is
+    /// link text). Nil when the line is not a task.
+    static func documentTask(in text: NSString, lineStart: Int, line: String) -> TaskItem? {
+        // The line number as `TaskItem.parseAll` counts it: `\n`, `\r\n` and `\r` end a line.
+        var number = 0
+        var afterReturn = false
+        for unit in text.substring(to: lineStart).utf16 {
+            if unit == 0x0A {
+                if !afterReturn { number += 1 }
+                afterReturn = false
+            } else {
+                if unit == 0x0D { number += 1 }
+                afterReturn = unit == 0x0D
+            }
+        }
+        guard let item = TaskItem.parseAll(in: text as String).first(where: { $0.lineNumber == number }),
+            item.source == line
+        else { return nil }
+        return item
     }
 
     /// The popover for the caret: the typing context, else the existing date, else the recurrence of a task.
@@ -305,7 +329,7 @@ public enum DatePicking {
         let line = text.substring(with: parts.content)
         let local = NSRange(location: context.range.location - lineStart, length: context.range.length)
         if context.origin == .recurrence {
-            return recurrenceEdit(applying: value, line: line, lineStart: lineStart, at: local, today: today)
+            return recurrenceEdit(applying: value, in: text, line: parts.content, at: local.location, today: today)
         }
         let token = value.dueToken
         var updated = (line as NSString).replacingCharacters(in: local, with: token)
@@ -323,16 +347,19 @@ public enum DatePicking {
     }
 
     private static func recurrenceEdit(
-        applying value: DatePickerValue, line: String, lineStart: Int, at local: NSRange, today: TaskDate?
+        applying value: DatePickerValue, in text: NSString, line lineRange: NSRange, at offset: Int, today: TaskDate?
     ) -> TextEdit? {
-        guard var item = TaskItem.parse(line: line), item.recurrenceSourceRange != nil else { return nil }
+        let lineStart = lineRange.location
+        let line = text.substring(with: lineRange)
+        guard var item = documentTask(in: text, lineStart: lineStart, line: line), item.recurrenceSourceRange != nil
+        else { return nil }
         if item.due != nil || today == nil || value.date != today || value.time != nil {
             item.setDue(TaskDue(date: value.date, time: value.time))
         }
         item.setRecurrence(value.recurrence)
         let updated = item.source
         guard updated != line else { return nil }
-        let caret = item.recurrenceSourceRange.map(NSMaxRange) ?? min(local.location, (updated as NSString).length)
+        let caret = item.recurrenceSourceRange.map(NSMaxRange) ?? min(offset, (updated as NSString).length)
         var edit = TextEdit.replacing(line, with: updated, selection: NSRange(location: lineStart + caret, length: 0))
         edit.range.location += lineStart
         return edit
