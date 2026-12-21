@@ -15,7 +15,7 @@ final class MenuBarController: NSObject {
     private var item: NSStatusItem?
     /// The badge with the number of tasks over the icon (#930); the rules and the drawing are `MenuBarTaskBadge`.
     private var badge: MenuBarTaskBadge?
-    private var badgeView: BadgeOverlayView?
+    private var badgeView: MenuBarIconOverlayView?
     private var appearance: AppearanceModel?
     /// Opens the Settings scene (`@Environment(\.openSettings)` of a window, see `OpenSettingsHandoff`).
     var openSettings: (@MainActor () -> Void)?
@@ -105,11 +105,11 @@ final class MenuBarController: NSObject {
             button.setAccessibilityValue(nil)
             return
         }
-        let view: BadgeOverlayView
+        let view: MenuBarIconOverlayView
         if let existing = badgeView, existing.superview === button {
             view = existing
         } else {
-            view = BadgeOverlayView()
+            view = MenuBarIconOverlayView()
             view.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
             button.addSubview(view)
             badgeView = view
@@ -513,9 +513,4 @@ private final class ClosureMenuItem: NSMenuItem {
     required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     @objc private func run() { handler() }
-}
-
-/// Holds the colored badge over the template image of the icon; it takes no clicks, they go to the button.
-private final class BadgeOverlayView: NSImageView {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
