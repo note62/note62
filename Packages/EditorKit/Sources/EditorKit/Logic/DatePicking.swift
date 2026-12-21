@@ -26,6 +26,9 @@ public struct DatePickContext: Equatable, Sendable {
         case typing
         /// A complete `@2026-12-11` or `@2026-12-11 09:30` that exists in the text already.
         case existing
+        /// The recurrence of a task (`every 2 weeks on mon,thu`) that a click is in: the picker edits it and the due
+        /// date of the line.
+        case recurrence
     }
 
     public var origin: Origin
@@ -238,9 +241,53 @@ public enum DatePicking {
             recurrence: task?.recurrence, allowsRecurrence: task != nil)
     }
 
-    /// The popover for the caret: the typing context, else the existing date.
+    /// The recurrence token of the task line that `index` is in or at the end of (a click on `every week`). The
+    /// range of the context is the token; the start value is the due date of the task, if it has one.
+    public static func recurrenceContext(in text: NSString, at index: Int) -> DatePickContext? {
+        guard index >= 0, index <= text.length else { return nil }
+        let parts = text.lineParts(at: index)
+        guard index >= parts.content.location, index <= NSMaxRange(parts.content),
+            !isInMultilineBlock(in: text, at: index)
+        else { return nil }
+        let line = text.substring(with: parts.content)
+        guard line.range(of: "every", options: .caseInsensitive) != nil,
+            let task = documentTask(in: text, lineStart: parts.content.location, line: line),
+            let recurrence = task.recurrence, let local = task.recurrenceSourceRange
+        else { return nil }
+        let range = NSRange(location: local.location + parts.content.location, length: local.length)
+        guard index >= range.location, index <= NSMaxRange(range) else { return nil }
+        let existing = task.due.map { DatePickerValue(date: $0.date, time: $0.time, recurrence: recurrence) }
+        return DatePickContext(
+            origin: .recurrence, range: range, query: "", existing: existing, recurrence: recurrence,
+            allowsRecurrence: true)
+    }
+
+    /// The task on the line `line` that starts at `lineStart`, read with the whole note (`TaskItem.parseAll`): the
+    /// reference labels defined elsewhere and comments opened above decide what is a token (`[every week][ref]` is
+    /// link text). Nil when the line is not a task.
+    static func documentTask(in text: NSString, lineStart: Int, line: String) -> TaskItem? {
+        // The line number as `TaskItem.parseAll` counts it: `\n`, `\r\n` and `\r` end a line.
+        var number = 0
+        var afterReturn = false
+        for unit in text.substring(to: lineStart).utf16 {
+            if unit == 0x0A {
+                if !afterReturn { number += 1 }
+                afterReturn = false
+            } else {
+                if unit == 0x0D { number += 1 }
+                afterReturn = unit == 0x0D
+            }
+        }
+        guard let item = TaskItem.parseAll(in: text as String).first(where: { $0.lineNumber == number }),
+            item.source == line
+        else { return nil }
+        return item
+    }
+
+    /// The popover for the caret: the typing context, else the existing date, else the recurrence of a task.
     public static func context(in text: NSString, caret: Int) -> DatePickContext? {
         typingContext(in: text, caret: caret) ?? existingContext(in: text, at: caret)
+            ?? recurrenceContext(in: text, at: caret)
     }
 
     /// `@2026-12-11` or `@2026-12-11 9:30` as a date and a time.
@@ -268,13 +315,22 @@ public enum DatePicking {
     /// The one edit that puts `value` into the text: the `@…` of the context is replaced by the token, a
     /// recurrence is set, changed or removed on the same task line, the caret goes behind the date. `nil` when
     /// nothing would change.
-    public static func edit(applying value: DatePickerValue, in context: DatePickContext, text: NSString) -> TextEdit? {
+    ///
+    /// For the context of a recurrence, the token is replaced or removed through `TaskItem.setRecurrence` (never a
+    /// second one) and the due date of the line is set through `setDue`; a task without a due date gets one only
+    /// when another day than `today`, or a time, was chosen. The caret goes behind the recurrence.
+    public static func edit(
+        applying value: DatePickerValue, in context: DatePickContext, text: NSString, today: TaskDate? = nil
+    ) -> TextEdit? {
         guard NSMaxRange(context.range) <= text.length else { return nil }
         let parts = text.lineParts(at: context.range.location)
         guard NSMaxRange(context.range) <= NSMaxRange(parts.content) else { return nil }
         let lineStart = parts.content.location
         let line = text.substring(with: parts.content)
         let local = NSRange(location: context.range.location - lineStart, length: context.range.length)
+        if context.origin == .recurrence {
+            return recurrenceEdit(applying: value, in: text, line: parts.content, at: local.location, today: today)
+        }
         let token = value.dueToken
         var updated = (line as NSString).replacingCharacters(in: local, with: token)
         var caret = local.location + (token as NSString).length
@@ -290,10 +346,22 @@ public enum DatePicking {
         return edit
     }
 
-    /// The recurrences the popover offers: none, the four simple ones, and the current one when it is another.
-    public static func recurrenceChoices(current: TaskRecurrence?) -> [TaskRecurrence?] {
-        var choices: [TaskRecurrence?] = [nil] + TaskRecurrence.Unit.allCases.map { .interval(count: 1, unit: $0) }
-        if let current, !choices.contains(where: { $0 == current }) { choices.append(current) }
-        return choices
+    private static func recurrenceEdit(
+        applying value: DatePickerValue, in text: NSString, line lineRange: NSRange, at offset: Int, today: TaskDate?
+    ) -> TextEdit? {
+        let lineStart = lineRange.location
+        let line = text.substring(with: lineRange)
+        guard var item = documentTask(in: text, lineStart: lineStart, line: line), item.recurrenceSourceRange != nil
+        else { return nil }
+        if item.due != nil || today == nil || value.date != today || value.time != nil {
+            item.setDue(TaskDue(date: value.date, time: value.time))
+        }
+        item.setRecurrence(value.recurrence)
+        let updated = item.source
+        guard updated != line else { return nil }
+        let caret = item.recurrenceSourceRange.map(NSMaxRange) ?? min(offset, (updated as NSString).length)
+        var edit = TextEdit.replacing(line, with: updated, selection: NSRange(location: lineStart + caret, length: 0))
+        edit.range.location += lineStart
+        return edit
     }
 }

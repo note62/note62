@@ -1,3 +1,4 @@
+import EditorKit
 import Foundation
 import TasksKit
 import Testing
@@ -101,6 +102,32 @@ private func day(_ offset: Int) throws -> TaskDate {
         let tomorrow = try day(1)
         let text = try read(folder, "A.md")
         #expect(text == "- [ ] late @\(tomorrow)\n- [ ] meeting @\(tomorrow) 09:30\n")
+        #expect(model.failure == nil)
+    }
+
+    /// The date picker of a row with its Repeat row writes the due date and the repeat in one edit; from "Custom…" a
+    /// task without a due date gets one only when another day than today, or a time, was chosen.
+    @Test func theDatePickerWritesTheDueDateAndTheRepeatTogether() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "- [ ] water every week\n- [ ] pay every month\n- [ ] call\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = TaskViewModel(session: session, kind: .noDate)
+        await model.reload()
+        let rows = model.sections.flatMap(\.rows)
+        let water = try #require(rows.first { $0.task.text == "water" })
+        let pay = try #require(rows.first { $0.task.text == "pay" })
+        let call = try #require(rows.first { $0.task.text == "call" })
+        let custom = try #require(TaskItem.parse(line: "- [ ] a every 2 weeks on mon,thu")?.recurrence)
+        let today = try day(0)
+        let later = try day(3)
+        model.setSchedule(DatePickerValue(date: today, recurrence: custom), of: water, fromRepeatMenu: true)
+        model.setSchedule(DatePickerValue(date: later, recurrence: custom), of: pay, fromRepeatMenu: true)
+        model.setSchedule(DatePickerValue(date: today, recurrence: TaskRecurrence(.workdays)), of: call)
+        let text = try read(folder, "A.md")
+        #expect(
+            text == "- [ ] water every 2 weeks on mon,thu\n- [ ] pay every 2 weeks on mon,thu @\(later)\n"
+                + "- [ ] call @\(today) every weekday\n")
         #expect(model.failure == nil)
     }
 

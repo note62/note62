@@ -4,6 +4,7 @@ import WebKit
 extension PreviewControllerDelegate {
     public func preview(_ preview: PreviewController, detailsOf task: PreviewTaskTarget) -> PreviewTaskDetails? { nil }
     public func preview(_ preview: PreviewController, change: PreviewTaskChange, of task: PreviewTaskTarget) {}
+    public func preview(_ preview: PreviewController, editRecurrenceOf task: PreviewTaskTarget, at point: CGPoint) {}
 }
 
 extension PreviewController {
@@ -70,17 +71,19 @@ extension PreviewController {
     /// Shows the menu of the app at the pointer (docs/04, "Kontextové menu"). `stamp` is the document the page
     /// described: a command that is bound to its lines is dropped when the note changed while the menu was open.
     func showContextMenu(for context: PreviewMenuContext, stamp: DocumentStamp) {
+        guard let window = webView.window else { return }
+        let point = webView.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
         let menu = NSMenu()
         menu.autoenablesItems = false
         for item in PreviewMenu.items(for: context) {
-            if let entry = menuItem(for: item, context: context, stamp: stamp) { menu.addItem(entry) }
+            if let entry = menuItem(for: item, context: context, stamp: stamp, at: point) { menu.addItem(entry) }
         }
-        guard let window = webView.window else { return }
-        let point = webView.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
         menu.popUp(positioning: nil, at: point, in: webView)
     }
 
-    private func menuItem(for item: PreviewMenuItem, context: PreviewMenuContext, stamp: DocumentStamp) -> NSMenuItem? {
+    private func menuItem(
+        for item: PreviewMenuItem, context: PreviewMenuContext, stamp: DocumentStamp, at point: CGPoint
+    ) -> NSMenuItem? {
         func entry(_ key: String, _ action: @escaping () -> Void) -> NSMenuItem {
             ActionMenuItem(title: Self.menuTitle(key), handler: action)
         }
@@ -97,7 +100,7 @@ extension PreviewController {
             return entry
         case .taskSubmenu(let submenu, let choices):
             guard let target = context.task?.target else { return nil }
-            return taskSubmenuItem(submenu, choices: choices, target: target, stamp: stamp)
+            return taskSubmenuItem(submenu, choices: choices, target: target, stamp: stamp, at: point)
         case .openLink, .copyLink:
             guard let link = context.link else { return nil }
             if item == .openLink { return entry("menu.openLink") { [weak self] in self?.open(link) } }
@@ -119,23 +122,29 @@ extension PreviewController {
         }
     }
 
-    /// A submenu of a task: the current choice is checked. The checked entry of a repeat written by hand has no
-    /// action (it is what the task has).
+    /// A submenu of a task: the current choice is checked. "Custom…" and the checked entry of a repeat written by
+    /// hand open the recurrence editor at the pointer (`point`, in the web view).
     private func taskSubmenuItem(
-        _ submenu: PreviewTaskSubmenu, choices: [PreviewTaskChoice], target: PreviewTaskTarget, stamp: DocumentStamp
+        _ submenu: PreviewTaskSubmenu, choices: [PreviewTaskChoice], target: PreviewTaskTarget, stamp: DocumentStamp,
+        at point: CGPoint
     ) -> NSMenuItem {
         let parent = NSMenuItem(title: Self.menuTitle("menu.task.\(submenu.rawValue)"), action: nil, keyEquivalent: "")
         let children = NSMenu()
         children.autoenablesItems = false
-        for choice in choices {
+        for (index, choice) in choices.enumerated() {
             let title = choice.customTitle ?? Self.menuTitle(Self.titleKey(of: choice.change))
             let entry = ActionMenuItem(title: title) { [weak self] in
-                guard let self, self.isCurrent(stamp), choice.customTitle == nil else { return }
-                self.delegate?.preview(self, change: choice.change, of: target)
+                guard let self, self.isCurrent(stamp) else { return }
+                if choice.change == .recurrence(.custom) {
+                    self.delegate?.preview(self, editRecurrenceOf: target, at: point)
+                } else {
+                    self.delegate?.preview(self, change: choice.change, of: target)
+                }
             }
             entry.state = choice.isCurrent ? .on : .off
             children.addItem(entry)
-            if case .priority(.none) = choice.change { children.addItem(.separator()) }
+            let next = choices.indices.contains(index + 1) ? choices[index + 1].change : nil
+            if PreviewMenu.endsGroup(choice.change, before: next) { children.addItem(.separator()) }
         }
         parent.submenu = children
         return parent

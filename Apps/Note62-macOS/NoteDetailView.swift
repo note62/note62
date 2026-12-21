@@ -15,6 +15,7 @@ struct NoteDetailView: View {
     /// Tells the left panel where the tabs are (a click on a tab is followed after the tab is activated).
     var activity: PanelActivityMonitor?
     @Environment(\.windowPalettes) private var palettes
+    @Environment(\.chrome) private var chrome
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -42,6 +43,8 @@ struct NoteDetailView: View {
         .onChange(of: previewIsHidden, initial: true) { if previewIsHidden { host.clear() } }
         .onChange(of: fontSize, initial: true) { host.textSize = TextSize.previewPixels(for: fontSize) }
         .onChange(of: strictLineBreaks, initial: true) { host.strictLineBreaks = strictLineBreaks }
+        // "Custom…" of the Repeat menu of the preview: the date picker of the task in the palette of the window.
+        .onChange(of: chrome, initial: true) { host.editSchedule = PreviewSchedulePopover.presenter(host, chrome) }
         // The column fills the space under the top bar and the tabs start at its top edge, whatever the content is.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }

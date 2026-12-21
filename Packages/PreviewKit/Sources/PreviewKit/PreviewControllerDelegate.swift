@@ -32,6 +32,9 @@ public protocol PreviewControllerDelegate: AnyObject {
     func preview(_ preview: PreviewController, detailsOf task: PreviewTaskTarget) -> PreviewTaskDetails?
     /// The reader chose a priority, repeat or due date in the menu; the host writes it like a state.
     func preview(_ preview: PreviewController, change: PreviewTaskChange, of task: PreviewTaskTarget)
+    /// The reader chose "Custom…" of the repeat, or the repeat written by hand, in the menu (Mac): the host opens the
+    /// recurrence editor at `point` of the web view (`PreviewController.webView`).
+    func preview(_ preview: PreviewController, editRecurrenceOf task: PreviewTaskTarget, at point: CGPoint)
 }
 
 extension PreviewControllerDelegate {

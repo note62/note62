@@ -38,7 +38,7 @@ struct DividerRulesSourceTests {
         "Apps/Note62-macOS/SidebarSections.swift": 3,
         "Apps/Note62-macOS/SidebarView.swift": 3,
         "Apps/Note62-macOS/TabBarView.swift": 1,
-        "Apps/Note62-macOS/TaskRowView.swift": 4,
+        "Apps/Note62-macOS/TaskRowView.swift": 3,
         "Apps/Note62-macOS/TaskViewPanel.swift": 3,
         "Apps/Note62-macOS/VaultActions.swift": 10,
         "Apps/Note62-macOS/VaultSettingsView.swift": 1,

@@ -452,6 +452,17 @@ public final class TaskViewModel {
         apply(.setRecurrence(recurrence), to: row)
     }
 
+    /// The date picker of the row with its Repeat row: the due date and the repeat in one edit. From "Custom…" of
+    /// the Repeat menu (`fromRepeatMenu`) a task without a due date gets one only when a day other than today, or a
+    /// time, was chosen, as after a click on the recurrence in the editor (docs/07).
+    public func setSchedule(_ value: DatePickerValue, of row: TaskViewRow, fromRepeatMenu: Bool = false) {
+        var due: TaskDue? = TaskDue(date: value.date, time: value.time)
+        if fromRepeatMenu, let today = TaskDate(clock(), in: .current) {
+            due = RecurrenceMenuState.due(for: value, replacing: row.task.due, today: today)
+        }
+        apply(.setSchedule(due: due, recurrence: value.recurrence), to: row)
+    }
+
     /// Replaces the text of the task (its tags stay, a `#tag` in the new text adds one).
     public func setText(_ text: String, of row: TaskViewRow) { apply(.setText(text), to: row) }
 
