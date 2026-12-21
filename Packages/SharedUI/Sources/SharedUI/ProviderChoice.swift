@@ -31,6 +31,12 @@ public enum ProviderChoice: String, Sendable, Hashable, Codable, CaseIterable {
     /// The brand. The views word the rest (the "local" label) in the language of the app.
     public var displayName: String { kind.displayName }
 
+    /// The name of the agent in "Agents via API" (docs/09): the brand of the provider.
+    public var agentName: String { self == .anthropic ? "Anthropic" : displayName }
+
+    /// The name the panel offers the agent under: "<Name> (API)". Brands and "API" are not translated.
+    public var panelTitle: String { "\(agentName) (API)" }
+
     /// Runs on this machine (Ollama).
     public var isLocal: Bool { kind.isLocal }
 
