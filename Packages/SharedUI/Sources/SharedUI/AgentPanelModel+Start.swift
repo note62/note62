@@ -80,6 +80,15 @@ extension AgentPanelModel {
         }
     }
 
+    /// The provider the quick actions use: the one of the settings, or, when that one is switched off or has no key
+    /// (nothing in the settings selects a provider any more, #1038), the one the panel holds or the first that is set up.
+    var quickActionProvider: ProviderChoice {
+        let choices = providerChoices
+        let preferred = effective.provider
+        if choices.isEmpty || choices.contains(preferred) { return preferred }
+        return choices.contains(provider) ? provider : choices[0]
+    }
+
     /// The only agent among `choices` (there is no default agent, #1038). `nil` for none or for several: the person
     /// chooses one, unless the panel opens with the agent used last (`restoreLastUsed`).
     func soleStartChoice(among choices: [AgentStartChoice]) -> AgentStartChoice? {

@@ -37,9 +37,11 @@ extension AgentPanelModel {
         isRestoringLastUsed = true
         defer { isRestoringLastUsed = false }
         // A vault that has none yet takes the default agent an older version stored, once (#1038).
-        let agent = last?.agent ?? legacyDefaultAgent
+        let legacy = legacyDefaultAgent
+        let agent = last?.agent ?? legacy
         chooseAgent(agent)
-        if last == nil, agent != nil, isUsable(backend, provider: provider) {
+        if last == nil, let legacy, backend == .acp(legacy.acpID ?? ""), isUsable(backend, provider: provider) {
+            // Only when that very agent is the one the panel holds now (a disabled one is not taken: the person chooses).
             adoptLegacyDefaultAgent()
         } else if last != nil, effective.legacyDefaultAgentID != nil {
             // The agent used last wins; the old default is not needed any more.

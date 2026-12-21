@@ -81,6 +81,9 @@ extension AgentPanelModel {
         } else if entries.isEmpty, !keepsRemote, !offered.isEmpty, !offered.contains(provider) {
             selectProvider(offered.contains(preferred) ? preferred : offered[0])
         }
+        // The sheet has no menu to start an agent from: what it shows (a provider or an agent that can be used) is the
+        // choice, so with several agents set up the person is not asked to pick one first (#1038).
+        if policy.offers(backend), isUsable(backend, provider: provider) { agentPicked = true }
     }
 
     private func fallbackProvider(_ policy: AgentPlatformPolicy) -> ProviderChoice {

@@ -148,6 +148,37 @@ import VaultKit
                 == .choose([.provider(.anthropic), .acp("fake"), .acp("other")]))
     }
 
+    @Test func aDisabledOldDefaultAgentIsNotTakenAndNothingIsWritten() async throws {
+        let decoded = try settings(defaultAgent: "other")
+        let first = try await base.setup([[.text("x")]])
+        defer { base.finish(first) }
+        first.settings.update { $0 = decoded }
+        first.settings.setAgent(AgentChoiceKey.acp("other"), enabled: false)
+        await settle()
+        _ = await first.panel.restoreLastUsed()
+        // The API (it has a key here) is not taken for the agent the person never chose: the menu stays.
+        #expect(first.panel.startOffer(isFound: { _ in true }) == .choose([.provider(.anthropic), .acp("fake")]))
+        #expect(first.panel.awaitsChoiceOfAgent)
+        first.panel.shutdown()
+        #expect(
+            !FileManager.default.fileExists(atPath: first.history.appendingPathComponent(LastUsedState.fileName).path))
+        #expect(first.settings.settings(for: first.session.vault.id).legacyDefaultAgentID == "other")
+    }
+
+    // MARK: iOS
+
+    @Test func theiOSSheetNeedsNoChoiceAmongSeveralAgentsSetUp() async throws {
+        let setup = try await RemoteSetup.make(sandboxed: true)
+        defer { setup.finish() }
+        #expect(await setup.settings.saveKey("test-key", for: .anthropic))
+        await setup.settings.refreshAllKeys()
+        // The sheet has no menu to start an agent from, so the provider it shows is the choice.
+        #expect(setup.panel.awaitsChoiceOfAgent)
+        setup.panel.conform(to: .iOS)
+        #expect(!setup.panel.awaitsChoiceOfAgent)
+        #expect(setup.panel.availability == .ready)
+    }
+
     @Test func theOldDefaultAgentIsNotWrittenAnyMore() throws {
         // `defaultAgentID` is read from old settings; nothing sets it, and a new vault starts without one.
         #expect(AgentSettings.forNewVault.legacyDefaultAgentID == nil)
