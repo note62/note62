@@ -64,6 +64,12 @@ struct RibbonView: View {
                 .overlay(alignment: .bottom) { ThinDivider(palette: chrome) }
                 .chromeArea(.toolbar)
             VStack(spacing: 2) {
+                // Only for a home page that is a note which exists (the daily note has its own button below).
+                if session.homeButtonPath != nil {
+                    RibbonButton(symbol: .home, label: "Home note", help: "Home note") {
+                        session.openHomeNoteAndReveal()
+                    }
+                }
                 sectionButton(.files, help: "Files")
                 sectionButton(.favorites, help: "Favorites")
                 RibbonButton(symbol: .search, label: "Search", help: "Search in Vault… (⌘K)") {
