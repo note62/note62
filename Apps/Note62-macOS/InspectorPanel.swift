@@ -1,4 +1,5 @@
 import AppKit
+import EditorKit
 import SharedUI
 import SwiftUI
 import TasksKit
@@ -295,9 +296,9 @@ struct PanelLinkRow: View {
 
 /// Where a click that goes to a place in the note takes the editor and the preview.
 @MainActor
-func revealInNote(line: Int, session: VaultSession, mode: ViewMode, host: PreviewHost) {
+func revealInNote(line: EditorLine, session: VaultSession, mode: ViewMode, host: PreviewHost) {
     session.openNote?.editor.reveal(line: line)
-    if mode != .editor { host.controller.scroll(toLine: Double(line)) }
+    if mode != .editor { host.controller.scroll(toLine: Double(line.value)) }
 }
 
 /// A row of a tab: a hover tile, a click.

@@ -1,3 +1,4 @@
+import EditorKit
 import SharedUI
 import SwiftUI
 import TasksKit
@@ -62,7 +63,7 @@ private struct LaneView: View {
                 LazyVStack(spacing: 8) {
                     ForEach(lane.cards, id: \.id) { card in
                         Button {
-                            session.open(card.notePath, line: card.line)
+                            session.open(card.notePath, line: card.line.map { .disk(DiskLine($0)) })
                         } label: {
                             CardView(card: card)
                         }

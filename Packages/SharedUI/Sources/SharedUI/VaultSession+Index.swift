@@ -324,10 +324,11 @@ extension VaultSession {
 
     // MARK: Opening
 
-    /// Opens a note from quick open, a search result or a link, and shows `line` (0-based) when given. The note
+    /// Opens a note from quick open, a search result or a link, and shows `line` (0-based, of the file or of the
+    /// editor text) when given. The note
     /// replaces the one in the active tab, or goes to a tab of its own with `inNewTab` (⌘Enter, ⌘-click); a
     /// note that a tab shows already is never opened twice, that tab is activated.
-    public func open(_ path: String, line: Int? = nil, inNewTab: Bool = false) {
+    public func open(_ path: String, line: NoteLine? = nil, inNewTab: Bool = false) {
         guard root.item(at: path)?.opensInEditor == true else { return }
         if let caret = pendingCaret, VaultPath.normalized(caret.path) != VaultPath.normalized(path) {
             pendingCaret = nil
@@ -362,7 +363,7 @@ extension VaultSession {
             let current = openNote, VaultPath.normalized(current.path) == VaultPath.normalized(path)
         else { return }
         pendingReveal = nil
-        current.editor.reveal(line: pending.line)
+        current.editor.reveal(line: current.editor.editorLine(pending.line))
     }
 
     func noteOpened(_ path: String) {

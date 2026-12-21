@@ -1,4 +1,5 @@
 import AppKit
+import EditorKit
 import ImageIO
 import PDFKit
 import SharedUI
@@ -50,7 +51,7 @@ struct AttachmentsPanel: View {
         PanelSection(id: "attachments.\(group)", title: group.title, count: items.count) {
             ForEach(items) { item in
                 AttachmentRow(item: item, session: session) { line in
-                    revealInNote(line: line, session: session, mode: mode, host: host)
+                    revealInNote(line: EditorLine(line), session: session, mode: mode, host: host)
                 }
             }
         }

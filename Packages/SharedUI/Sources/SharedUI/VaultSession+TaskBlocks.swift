@@ -147,7 +147,7 @@ extension VaultSession {
     /// undone, saved as usual), any other note is written through the vault. Returns whether anything changed.
     /// - Throws: ``ViewEditError``, or a `VaultError`.
     @discardableResult
-    public func toggleTask(inNote path: String, line: Int, source: String, now: Date = Date()) throws -> Bool {
+    public func toggleTask(inNote path: String, line: NoteLine, source: String, now: Date = Date()) throws -> Bool {
         guard let item = TaskItem.parse(line: source), let today = TaskDate(now, in: .current) else { return false }
         let target: TaskState = item.state == .open || item.state == .inProgress ? .done : .open
         return try editTask(inNote: path, line: line, source: source, change: .setState(target, today: today))

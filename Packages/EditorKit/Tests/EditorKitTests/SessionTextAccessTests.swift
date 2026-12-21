@@ -42,6 +42,21 @@ private func makeSession(_ text: String) -> (EditorSession, StringBuffer) {
         #expect(!session.toggleTask(atLine: 99))
     }
 
+    @Test func aStaleLineFailsInsteadOfChangingANeighbour() {
+        let (session, buffer) = makeSession("# T\n- [ ] one\n- [ ] two\n")
+        let before = buffer.text
+        // the caller saw "two" on line 1 (a line above it is gone since): nothing changes
+        #expect(!session.toggleTask(atLine: 1, expecting: "- [ ] two"))
+        #expect(!session.setTask(atLine: 1, to: .cancelled, expecting: "- [ ] two"))
+        #expect(!session.setTask(atLine: 1, to: .done, expecting: "- [ ] two"))
+        #expect(buffer.text == before)
+        // the line it saw is still there: the change lands
+        #expect(session.toggleTask(atLine: 2, expecting: "- [ ] two"))
+        #expect(buffer.text.contains("- [ ] one\n- [x] two"))
+        #expect(session.setTask(atLine: 1, to: .inProgress, expecting: "- [ ] one"))
+        #expect(buffer.text.contains("- [@] one\n"))
+    }
+
     @Test func toggleTaskOfARecurringTaskKeepsTheSeries() {
         let (session, buffer) = makeSession("# T\n- [ ] a @2026-12-11 every day\n")
         #expect(session.toggleTask(atLine: 1))

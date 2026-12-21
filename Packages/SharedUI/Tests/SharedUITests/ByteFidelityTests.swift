@@ -205,7 +205,8 @@ extension NoteFixture {
         defer { session.stop() }
         #expect(
             try session.toggleTask(
-                inNote: "Note.md", line: NoteFixture.taskLine, source: NoteFixture.taskSource, now: today))
+                inNote: "Note.md", line: .disk(DiskLine(NoteFixture.taskLine)), source: NoteFixture.taskSource,
+                now: today))
 
         let changed = replacingOnce(
             fixture.bytes, NoteFixture.taskSource, with: "- [x] Call @2026-12-24 #home done:2026-12-11")
@@ -223,7 +224,8 @@ extension NoteFixture {
         let (note, _) = try #require(await openLikeTheApp(session, "Note.md"))
         #expect(
             try session.toggleTask(
-                inNote: "Note.md", line: NoteFixture.taskLine, source: NoteFixture.taskSource, now: today))
+                inNote: "Note.md", line: .disk(DiskLine(NoteFixture.taskLine)), source: NoteFixture.taskSource,
+                now: today))
         // The toggle marked the note unsaved by itself (no help from the test), then the user saves it.
         #expect(note.status == .unsaved)
         note.saveNow()

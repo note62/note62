@@ -1,3 +1,4 @@
+import EditorKit
 import Foundation
 import Testing
 import VaultKit
@@ -156,13 +157,13 @@ import VaultKit
         try folder.write("Long.md", "one\ntwo\nthree\nfour\n")
         let session = try await makeSession(folder)
         defer { session.stop() }
-        session.open("Long.md", line: 2)
+        session.open("Long.md", line: .disk(DiskLine(2)))
         #expect(await eventually { session.openNote?.path == "Long.md" })
         let buffer = RecordingBuffer()
         try #require(session.openNote).editor.attach(buffer)
         #expect(buffer.revealed == [NSRange(location: 8, length: 6)])
         // The note is already open: the line is shown at once.
-        session.open("Long.md", line: 0)
+        session.open("Long.md", line: .disk(DiskLine(0)))
         #expect(buffer.revealed.last == NSRange(location: 0, length: 4))
     }
 }

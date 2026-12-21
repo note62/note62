@@ -1,4 +1,5 @@
 import AppKit
+import EditorKit
 import LockKit
 import SharedUI
 import SwiftUI
@@ -201,7 +202,7 @@ struct RootView: View {
                 if model.session?.root.item(at: note)?.kind == .attachment {
                     model.session?.reveal(note)
                 } else {
-                    model.session?.open(note, line: line)
+                    model.session?.open(note, line: line.map { .disk(DiskLine($0)) })
                 }
             }
             // `-N62OpenTabs a.md,b.md` opens every note in a tab of its own (the last one is active).

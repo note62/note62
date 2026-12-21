@@ -1,3 +1,4 @@
+import EditorKit
 import QuickLook
 import SharedUI
 import SwiftUI
@@ -236,7 +237,7 @@ struct NotesSplitView: View {
                     .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
             case .tasks:
                 TasksView(session: session) { row in
-                    session.open(row.notePath, line: row.line)
+                    session.open(row.notePath, line: .disk(DiskLine(row.line)))
                     column = .detail
                 }
                 .quickCapture(session: session) {

@@ -74,7 +74,7 @@ extension VaultSession {
         }.value
         guard let result else { return nil }
         await handle([.changed(result.path)])
-        open(result.path, line: result.line)
+        open(result.path, line: result.line.map { .disk(DiskLine($0)) })
         return result.path
     }
 

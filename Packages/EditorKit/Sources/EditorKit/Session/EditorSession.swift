@@ -126,7 +126,7 @@ public final class EditorSession {
         didSet { onMergeConflictsChange?(mergeConflicts) }
     }
     public var onMergeConflictsChange: (([MergeConflict]) -> Void)?
-    private var pendingRevealLine: Int?
+    private var pendingRevealLine: EditorLine?
     private var pendingCaret: CaretTarget?
     var pendingJump: (@MainActor (any EditorBuffer) -> Void)?
 
@@ -213,15 +213,18 @@ public final class EditorSession {
     /// The source line at the top after the user scrolled the editor (side by side with the preview, docs/09).
     public var onScroll: ((Double) -> Void)?
 
-    /// Selects the 0-based `line` and scrolls it into view (opening a search result). Before a text view is
-    /// attached the request waits for it; a line beyond the end of the text selects the last line.
-    public func reveal(line: Int) {
+    /// Selects the 0-based `line` of the editor text and scrolls it into view (a heading of the outline). Before a
+    /// text view is attached the request waits for it; a line beyond the end of the text selects the last line.
+    public func reveal(line: EditorLine) {
         guard let buffer else {
             pendingRevealLine = line
             return
         }
-        buffer.reveal(SourceJump.range(ofLines: line...line, in: buffer.text as NSString))
+        buffer.reveal(SourceJump.range(ofLines: line.value...line.value, in: buffer.text as NSString))
     }
+
+    /// The same for a line of the file (opening a search result, a task of a view).
+    public func reveal(line: DiskLine) { reveal(line: editorLine(line)) }
 
     /// Puts the caret (no selection) at `target` and gives the keyboard to the editor, so that typing goes on
     /// there (a new daily note). Before a text view is attached the request waits for it.
@@ -230,7 +233,11 @@ public final class EditorSession {
             pendingCaret = target
             return
         }
-        buffer.placeCaret(at: target.offset(in: buffer.text as NSString))
+        let text = buffer.text as NSString
+        switch target {
+        case .line(let line): buffer.placeCaret(at: CaretTarget.offset(ofLine: editorLine(line).value, in: text))
+        case .end: buffer.placeCaret(at: text.length)
+        }
     }
 
     /// The text of the note now: the buffer's, or the retained one while no view is attached.

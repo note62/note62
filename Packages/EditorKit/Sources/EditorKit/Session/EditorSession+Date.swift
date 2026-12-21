@@ -1,9 +1,9 @@
 import Foundation
 import TasksKit
 
-extension EditorSession {
-    // MARK: Date and time
+// MARK: Date and time
 
+extension EditorSession {
     /// The date popover for the caret: a `@` typed (with `typingOnly`, what is shown after an edit) or a date
     /// the caret is in (a click on it).
     public func dateContext(at caret: Int, typingOnly: Bool = false) -> DatePickContext? {
@@ -13,7 +13,9 @@ extension EditorSession {
             ? DatePicking.typingContext(in: text, caret: caret) : DatePicking.context(in: text, caret: caret)
     }
 
-    /// Puts the chosen date, time and recurrence into the text as one edit (one step of undo, `DatePicking.edit`).
+    /// Puts the chosen date, time and recurrence into the text as one edit (one step of undo); the caret goes
+    /// behind the date (behind the recurrence for a click on it). `today` decides whether a task without a due
+    /// date gets one (`DatePicking.edit`).
     public func applyDate(_ value: DatePickerValue, in context: DatePickContext, today: TaskDate? = nil) {
         guard let buffer,
             let edit = DatePicking.edit(applying: value, in: context, text: buffer.text as NSString, today: today)
