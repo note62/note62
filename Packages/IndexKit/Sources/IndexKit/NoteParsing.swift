@@ -121,7 +121,10 @@ struct ParsedNote: Sendable {
     var size: Int
     var hash: String
     var title: String
+    /// Without the `note62-id` key: the ID is in `stableID`, never a property of the note.
     var frontmatterJSON: String?
+    /// A valid `note62-id`, in lowercase (docs/02).
+    var stableID: String?
     /// `task_scope: local` in the frontmatter (docs/07): the tasks of the note are not part of any overview.
     var localTasks: Bool
     var frontmatterProblem: String?
@@ -160,12 +163,15 @@ enum NoteParser {
             path: path, mtime: mtime, size: size, hash: hash,
             title: title,
             frontmatterJSON: document.frontmatter.flatMap(frontmatterJSON),
+            stableID: document.frontmatter?.noteID?.uuidString.lowercased(),
             localTasks: hasLocalTaskScope(document.frontmatter),
             frontmatterProblem: document.frontmatter?.error.map {
                 "line \($0.line), column \($0.column): \($0.message)"
             },
             aliases: document.frontmatter?.aliases ?? [],
-            body: text.precomposedStringWithCanonicalMapping,
+            // The ID is hidden from the user: the search neither finds it nor shows it in a snippet.
+            body: NoteIdentity.blankingHiddenLines(text, frontmatter: document.frontmatter)
+                .precomposedStringWithCanonicalMapping,
             headings: headings, links: links(of: document), tags: tags, tasks: tasks(in: text),
             chunks: NoteChunker.chunks(
                 text: text.precomposedStringWithCanonicalMapping, title: title, headings: headings,
@@ -219,9 +225,21 @@ enum NoteParser {
         return value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "local"
     }
 
+    /// A valid stable ID in the form the index stores (lowercase), the same rule as ``Frontmatter/noteID``.
+    static func stableID(from text: String) -> String? {
+        guard text.utf8.count == 36 else { return nil }
+        return UUID(uuidString: text)?.uuidString.lowercased()
+    }
+
     private static func frontmatterJSON(_ frontmatter: Frontmatter) -> String? {
         var object: [String: Any] = [:]
-        for entry in frontmatter.entries { object[entry.key] = json(entry.value) }
+        for entry in frontmatter.entries where entry.key != Frontmatter.noteIDKey {
+            object[entry.key] = json(entry.value)
+        }
+        return json(object: object)
+    }
+
+    static func json(object: [String: Any]) -> String? {
         guard JSONSerialization.isValidJSONObject(object),
             let data = try? JSONSerialization.data(
                 withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])

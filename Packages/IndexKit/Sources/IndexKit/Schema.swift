@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import MarkdownKit
 
 /// The schema of the index. It is a cache: a database with a schema this build does not know (written by a newer
 /// build), with other contents than `contentVersion` describes, or a damaged one is deleted and rebuilt from the
@@ -26,7 +27,38 @@ enum Schema {
             try db.execute(sql: v4)
             try countStoredWords(db: db)
         }
+        migrator.registerMigration("v5") { db in
+            try db.execute(sql: v5)
+            try readStoredStableIDs(db: db)
+        }
         return migrator
+    }
+
+    /// The shared stable ID of a note (`note62-id`, docs/01 and docs/02). Not unique: copies of a file have the same
+    /// one until the app repairs them, and ``VaultIndex/note(stableID:)`` picks one by the path.
+    private static let v5 = """
+        ALTER TABLE notes ADD COLUMN note62_id TEXT;
+        CREATE INDEX notes_note62_id ON notes(note62_id, path_key);
+        """
+
+    /// Notes indexed before the column existed: the ID is taken from the stored frontmatter (a valid one is a string
+    /// there; a repeated key made the frontmatter invalid, so it was never stored), and the key leaves the stored
+    /// frontmatter, which no longer lists it (`NoteParser`). Only a note whose ID the user typed in can have one.
+    private static func readStoredStableIDs(db: Database) throws {
+        let rows = try Row.fetchAll(
+            db, sql: "SELECT id, frontmatter FROM notes WHERE frontmatter LIKE ?", arguments: ["%note62-id%"])
+        for row in rows {
+            let text: String = row["frontmatter"]
+            guard let data = text.data(using: .utf8),
+                var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                let value = object.removeValue(forKey: Frontmatter.noteIDKey)
+            else { continue }
+            let id = (value as? String).flatMap(NoteParser.stableID(from:))
+            let json = NoteParser.json(object: object)
+            let rowID: Int64 = row["id"]
+            try db.execute(
+                sql: "UPDATE notes SET note62_id = ?, frontmatter = ? WHERE id = ?", arguments: [id, json, rowID])
+        }
     }
 
     /// Semantic search and the text of attachments (docs/17). Added as a migration, not as a new content version,
