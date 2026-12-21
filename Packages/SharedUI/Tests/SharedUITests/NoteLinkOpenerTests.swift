@@ -170,7 +170,10 @@ import VaultKit
         try FileManager.default.moveItem(
             at: folder.url.appendingPathComponent("Inbox/Draft.md"),
             to: folder.url.appendingPathComponent("Projects/Plan.md"))
-        #expect(await eventuallyQuery { (try? await session.index?.note(stableID: "plan-1"))?.path == "Projects/Plan.md" })
+        #expect(
+            await eventuallyQuery {
+                (try? await session.index?.note(stableID: "plan-1"))?.path == "Projects/Plan.md"
+            })
         #expect(await eventually { session.root.item(at: "Projects/Plan.md") != nil })
 
         #expect(await opener.open(url: link) == nil)

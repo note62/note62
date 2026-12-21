@@ -65,8 +65,9 @@ public struct NoteLink: Equatable, Sendable {
     }
 
     private static func isControl(_ scalar: Unicode.Scalar) -> Bool {
-        scalar.value < 0x20 || (0x7F...0x9F).contains(scalar.value) || scalar.properties.generalCategory == .lineSeparator
-            || scalar.properties.generalCategory == .paragraphSeparator
+        let category = scalar.properties.generalCategory
+        return scalar.value < 0x20 || (0x7F...0x9F).contains(scalar.value) || category == .lineSeparator
+            || category == .paragraphSeparator
     }
 
     /// Percent-encodes everything but the unreserved characters of RFC 3986, so the ID reads back exactly.
