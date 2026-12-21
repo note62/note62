@@ -1,6 +1,17 @@
 import Foundation
 import SharedUI
 
+extension VaultSession {
+    /// The Home button of the ribbon: opens the home note and shows it among the files, as the daily note does
+    /// (``DailyNoteCommand/performAndReveal(in:)``). A sidebar the user has hidden stays hidden.
+    @MainActor @discardableResult func openHomeNoteAndReveal() -> Bool {
+        guard let path = openHomeNote() else { return false }
+        UserDefaults.standard.set(SidebarSection.files.rawValue, forKey: SidebarSection.storageKey)
+        reveal(path)
+        return true
+    }
+}
+
 extension DailyNoteCommand {
     /// Opens the daily note and shows it among the files, whatever started the command (ribbon, menu, palette).
     ///
