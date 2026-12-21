@@ -16,12 +16,13 @@ extension Frontmatter {
     public static let noteIDKey = "note62-id"
 
     /// The state of the stable ID. The key lines are read from the text, so a repeated key (which makes the YAML
-    /// invalid) is found as well.
+    /// invalid) is found as well; a key that does not start a line (a flow mapping, `{note62-id: …}`) is read from the
+    /// parsed entries.
     public var noteIDState: NoteIDState {
         let lines = noteIDKeyLines
-        guard !lines.isEmpty else { return .missing }
-        guard error == nil, lines.count == 1,
-            let entry = entries.last(where: { $0.key == Self.noteIDKey }), entry.scalarStyle != .block,
+        let parsed = error == nil ? entries.last(where: { $0.key == Self.noteIDKey }) : nil
+        guard !lines.isEmpty || parsed != nil else { return .missing }
+        guard error == nil, lines.count <= 1, let entry = parsed, entry.scalarStyle != .block,
             case .string(let text) = entry.value, let id = Self.noteID(from: text),
             keyLine(entry.line)?.contains(text) == true
         else { return .invalid }
@@ -51,7 +52,7 @@ extension Frontmatter {
 
     /// The lines the app does not show (the editor) or count (words, search): the line of a valid ID, or the whole
     /// frontmatter when the ID is everything in it. Nil when nothing is hidden (no ID, or one that is not valid: the
-    /// user sees what is wrong).
+    /// user sees what is wrong; or one in a flow mapping, which shares its line with other properties).
     public var hiddenNoteIDLines: ClosedRange<Int>? {
         guard case .valid = noteIDState, let line = noteIDKeyLines.first else { return nil }
         let others = yamlLines.enumerated().contains { offset, text in

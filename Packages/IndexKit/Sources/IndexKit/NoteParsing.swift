@@ -225,12 +225,6 @@ enum NoteParser {
         return value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "local"
     }
 
-    /// A valid stable ID in the form the index stores (lowercase), the same rule as ``Frontmatter/noteID``.
-    static func stableID(from text: String) -> String? {
-        guard text.utf8.count == 36 else { return nil }
-        return UUID(uuidString: text)?.uuidString.lowercased()
-    }
-
     private static func frontmatterJSON(_ frontmatter: Frontmatter) -> String? {
         var object: [String: Any] = [:]
         for entry in frontmatter.entries where entry.key != Frontmatter.noteIDKey {
