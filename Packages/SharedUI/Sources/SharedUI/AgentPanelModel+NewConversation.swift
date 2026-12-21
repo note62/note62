@@ -55,7 +55,7 @@ extension AgentPanelModel {
         agentStarted = true
     }
 
-    private func select(_ choice: AgentStartChoice) {
+    func select(_ choice: AgentStartChoice) {
         switch choice {
         case .provider(let provider): selectProvider(provider)
         case .acp(let id): selectBackend(.acp(id))

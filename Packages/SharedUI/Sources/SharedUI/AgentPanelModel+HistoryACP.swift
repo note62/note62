@@ -23,6 +23,7 @@ extension AgentPanelModel {
         do {
             try await client.loadSession(id, mcpServers: servers)
             sessionMCP = (servers, capabilities)
+            noteToolsRefused = false
             hasNoteTools = !servers.isEmpty
             mcpConfigurationChanged()
             return true
@@ -30,6 +31,7 @@ extension AgentPanelModel {
             let loaded = (try? await client.loadSession(id, mcpServers: [])) != nil
             if loaded {
                 sessionMCP = ([], capabilities)
+                noteToolsRefused = true
                 hasNoteTools = false
                 mcpConfigurationChanged()
             }
