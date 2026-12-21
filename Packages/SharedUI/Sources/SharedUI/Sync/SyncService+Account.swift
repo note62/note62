@@ -263,6 +263,10 @@ extension SyncService {
             account = updated
         }
     }
+
+    static func keychain(_ error: any Error) -> SyncSetupError {
+        (error as? SyncSetupError) ?? .keychain((error as NSError).localizedDescription)
+    }
 }
 
 /// What a probe is sent with: read in one go, so that it belongs to one state of the account.

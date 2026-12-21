@@ -1,0 +1,89 @@
+import Foundation
+import SyncKit
+import VaultKit
+
+/// The adoption of the shared vault ID in an ``AppModel`` (#1008).
+struct VaultIDAdoptionState {
+    var isRunning = false
+    /// Vaults whose adoption failed before anything changed: not tried again until the app starts again, so a
+    /// failing Keychain does not close and reopen the vault after every run.
+    var failed: Set<UUID> = []
+}
+
+/// The open vault adopts the ID its server has (#1008, `docs/06-sync.md`, "Sdílené ID vaultu"): the session is
+/// closed, `VaultIDAdoption` (VaultKit) gives the vault the new ID with the app's own steps
+/// (``VaultIDAdoptionSupport``), and the vault opens again under it. The notes, the sync state, the history and the
+/// sync account keep their place in the support folder, which moves with the ID: no full synchronization follows.
+extension AppModel {
+    func watchServerVaultID(of session: VaultSession) {
+        session.sync?.onServerVaultID = { [weak self, weak session] server in
+            guard let self, let session else { return }
+            Task { await self.adoptServerVaultID(server, of: session) }
+        }
+    }
+
+    /// Gives the open vault `session` the ID `to` and opens it again.
+    ///
+    /// Nothing happens (the next run reports the ID again) while another window uses the synchronization of the
+    /// vault, typed text could not be saved, or the vault is not in the list of remembered vaults (nothing to open
+    /// it again with).
+    /// - Returns: whether the vault was adopted.
+    @discardableResult
+    func adoptServerVaultID(_ to: UUID, of session: VaultSession) async -> Bool {
+        let from = session.vault.id
+        guard !vaultIDAdoption.isRunning, !vaultIDAdoption.failed.contains(from), self.session === session,
+            from != to, let sync = session.sync, sync.isUsedByOneSession, let syncServices, let applicationSupport,
+            let scope = session.scope, let recent = store.recents.first(where: { $0.id == from }),
+            !session.hasUnsavedText()
+        else { return false }
+        vaultIDAdoption.isRunning = true
+        defer { vaultIDAdoption.isRunning = false }
+        let root = session.vault.rootURL
+        let token = beginOpening()
+        // The last run may still be writing the state that moves.
+        await sync.waitForLastRun()
+        var adopted = false
+        do {
+            // Before the journal: whatever ID `vault.json` has after a crash, its secrets are there.
+            try await VaultIDAdoptionSupport.copySecrets(from: from, to: to, sync: syncServices)
+            let steps = [VaultIDAdoptionSupport.defaultsStep(defaults)]
+            try await OffMain.job {
+                try VaultIDAdoption.adopt(
+                    vaultAt: root, from: from, to: to, applicationSupport: applicationSupport, steps: steps)
+            }.value
+            adopted = true
+        } catch {
+            // Nothing changed, or the journal stays and the next opening completes it.
+            vaultIDAdoption.failed.insert(from)
+        }
+        if adopted { await didAdoptVaultID(from: from, to: to) }
+        guard token == openRequest else { return adopted }
+        await open(scope: scope, name: recent.name, bookmark: recent.bookmark, welcome: false, token: token)
+        return adopted
+    }
+
+    /// Completes the adoptions a crash or an unreachable folder left unfinished (journals of `VaultIDAdoption`).
+    /// Called before a vault opens, when its folder is reachable; the others wait for their turn.
+    func finishPendingVaultIDAdoptions() async {
+        guard let applicationSupport else { return }
+        let steps = [VaultIDAdoptionSupport.defaultsStep(defaults)]
+        let finished = await OffMain.job { () -> [VaultIDAdoption.Record] in
+            let pending = VaultIDAdoption.pending(applicationSupport: applicationSupport)
+            guard !pending.isEmpty else { return [] }
+            let left = VaultIDAdoption.finishPending(applicationSupport: applicationSupport, steps: steps)
+            // A folder that holds another vault now ends its journal too, but that vault did not adopt anything.
+            return pending.filter { !left.contains($0) && $0.hasNewIDInVault }
+        }.value
+        for record in finished { await didAdoptVaultID(from: record.from, to: record.to) }
+    }
+
+    /// What follows a finished adoption: the old ID is gone from the remembered vaults and from the Keychain, and
+    /// from the system search (its entries come again under the new ID).
+    private func didAdoptVaultID(from: UUID, to: UUID) async {
+        store.recents = RecentVault.replacingID(from, with: to, in: store.recents)
+        if store.lastVaultID == from { store.lastVaultID = to }
+        refreshRecents()
+        if let syncServices { await VaultIDAdoptionSupport.removeSecrets(of: from, sync: syncServices) }
+        vaultsDidBecomeUnavailable([from])
+    }
+}

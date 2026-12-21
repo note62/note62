@@ -44,7 +44,7 @@ public protocol VaultStore: AnyObject {
 @MainActor
 public final class UserDefaultsVaultStore: VaultStore {
     private let defaults: UserDefaults
-    private let recentsKey = "vaults.recent"
+    nonisolated static let recentsKey = "vaults.recent"
     private let lastKey = "vaults.last"
 
     public init(defaults: UserDefaults = .standard) {
@@ -53,11 +53,11 @@ public final class UserDefaultsVaultStore: VaultStore {
 
     public var recents: [RecentVault] {
         get {
-            guard let data = defaults.data(forKey: recentsKey) else { return [] }
+            guard let data = defaults.data(forKey: Self.recentsKey) else { return [] }
             return (try? JSONDecoder().decode([RecentVault].self, from: data)) ?? []
         }
         set {
-            defaults.set(try? JSONEncoder().encode(newValue), forKey: recentsKey)
+            defaults.set(try? JSONEncoder().encode(newValue), forKey: Self.recentsKey)
         }
     }
 

@@ -163,7 +163,9 @@ public final class SyncService {
     @ObservationIgnored var generation = 0
     @ObservationIgnored var started = false
     /// How many sessions of the vault (windows) use the service: it stops with the last one.
-    @ObservationIgnored private var attachments = 0
+    @ObservationIgnored var attachments = 0
+    /// The ID the server has for the vault when it differs from the local one (#1008); see ``onServerVaultID``.
+    @ObservationIgnored var sharedID = SharedIDWatch()
     /// Greater than zero while the account or the secrets are being replaced: no run starts meanwhile.
     @ObservationIgnored var reconfiguring = 0
     /// A failed save could not put the old secrets back: they may not belong to the account, so nothing runs until
@@ -393,12 +395,14 @@ public final class SyncService {
         var outcome: Result<SyncReport, any Error>
         var conflicts: Int?
         var cursor: String?
+        var shared: SharedVaultID.Outcome?
         // Stopped or reconfigured while it waited for the run before: nothing to do, and no engine to build.
         guard current == generation, !Task.isCancelled else { return }
         do {
             let engine = try await engine(allowMassDeletion: allowMassDeletion, generation: current)
             await engine.setFirstSyncMode(firstSync.choice ?? firstSync.fallback)
             outcome = .success(try await engine.sync())
+            shared = await engine.sharedVaultID
             cursor = await engine.remoteToken
             conflicts = await openConflictCount(of: engine)
         } catch {
@@ -428,6 +432,7 @@ public final class SyncService {
             forgetFirstSync()
             consecutiveFailures = 0
             arm(after: rerunRequested ? schedule.debounce : schedule.interval)
+            noteServerVaultID(shared)
         case .failure(let error):
             let failed = SyncFailure(error)
             firstSyncQuestion = FirstSyncQuestion(error)
@@ -447,22 +452,6 @@ public final class SyncService {
             }
         }
         rerunRequested = false
-    }
-
-    /// The conflicts that still wait for the user. The popover tells the user to delete the version they do not
-    /// need; a conflict of which either file is gone was resolved by hand, so it is closed here (both files stay as
-    /// they are, nothing is moved), or the pill would show it for ever.
-    private func openConflictCount(of engine: SyncEngine) async -> Int? {
-        guard let open = try? await engine.conflicts() else { return nil }
-        let root = vault.rootURL
-        var remaining = open.count
-        for conflict in open {
-            let both = [conflict.path, conflict.copyPath].allSatisfy {
-                FileManager.default.fileExists(atPath: root.appendingPathComponent($0).path)
-            }
-            if !both, (try? await engine.resolve(conflict.id, with: .keepBoth)) != nil { remaining -= 1 }
-        }
-        return remaining
     }
 
     func engine(allowMassDeletion: Bool, generation current: Int) async throws -> SyncEngine {
@@ -591,9 +580,5 @@ public final class SyncService {
         lastRun = nil
         lastReport = nil
         forgetFirstSync()
-    }
-
-    static func keychain(_ error: any Error) -> SyncSetupError {
-        (error as? SyncSetupError) ?? .keychain((error as NSError).localizedDescription)
     }
 }
