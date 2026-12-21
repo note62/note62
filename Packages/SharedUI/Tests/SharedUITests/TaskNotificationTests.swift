@@ -429,7 +429,7 @@ final class Harness {
         buffer.type("typed\n", in: note)
         #expect(note.isDirty)
         await harness.service.perform(reply, in: harness.session)
-        #expect(try harness.read("A.md") == "- [x] call @2026-12-11 14:30 done:2026-12-11\ntyped\n")
+        #expect(try harness.read("A.md") == withID("- [x] call @2026-12-11 14:30 done:2026-12-11\ntyped\n"))
     }
 
     @Test func aButtonDoesNotTouchANoteWithAnUnsettledConflict() async throws {

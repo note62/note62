@@ -40,7 +40,7 @@ import VaultKit
         // Give the watcher time to report the last write too.
         try await Task.sleep(for: .milliseconds(400))
         #expect(note.conflict == nil)
-        #expect(buffer.text == "# A\n" + String(repeating: "a", count: 60))
+        #expect(buffer.text == withID("# A\n" + String(repeating: "a", count: 60)))
     }
 
     /// A task changed from a view, a link rewritten, a property set: the app writes the open note by itself while
@@ -56,9 +56,9 @@ import VaultKit
         let before = "- [ ] one\n- [ ] two\n- [ ] three\n"
         try session.vault.replaceNote(
             "- [x] one\n- [ ] two\n- [ ] three\n", at: "A.md", ifUnchangedFrom: before)
-        #expect(await eventually { buffer.text.hasPrefix("- [x] one") })
+        #expect(await eventually { buffer.text.contains("- [x] one") })
         #expect(note.conflict == nil)
-        #expect(buffer.text == "- [x] one\n- [ ] two\n- [ ] three\ntail")
+        #expect(buffer.text == withID("- [x] one\n- [ ] two\n- [ ] three\ntail"))
         #expect(note.isDirty)
     }
 

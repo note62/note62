@@ -73,7 +73,9 @@ import VaultKit
         #expect(await eventually { session.openNote != nil })
         let text = try #require(session.openNote).text
         #expect(text.contains(secret))
-        #expect(session.note == .loaded(path: "Secret.md.n62lock", text: text))
+        // The state holds the text of the file; the editor adds the stable ID to it.
+        let disk = try #require(session.openNote).editor.baseline
+        #expect(session.note == .loaded(path: "Secret.md.n62lock", text: disk))
     }
 
     @Test func savingAnUnlockedNoteEncryptsAndLeavesNoPlainFile() async throws {

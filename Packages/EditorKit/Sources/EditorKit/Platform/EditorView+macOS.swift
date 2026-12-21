@@ -172,7 +172,9 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     var isApplying = false
     /// The text is not Markdown: no suggestions, chips, links or attachments (``EditorConfiguration/isPlainText``).
     var isPlainText: Bool { core.configuration.isPlainText }
-    private var isProgrammatic = false
+    private(set) var isProgrammatic = false
+    /// Undo or redo changed the characters and no `textDidChange` told the session yet (``observeUndo()``).
+    var undoEditPending = false
     var popup: CompletionPopupView?
     var completion: LinkCompletionContext?
     /// The badge whose list of colors is shown (instead of the suggestions of a link).
@@ -218,6 +220,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         NotificationCenter.default.addObserver(
             self, selector: #selector(textStorageChanged), name: NSTextStorage.didProcessEditingNotification,
             object: textView.textStorage)
+        observeUndo()
         textView.minSize = NSSize(width: 0, height: 0)
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.isVerticallyResizable = true
@@ -397,7 +400,9 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
 
     func textDidChange(_ notification: Notification) {
         if !isProgrammatic {
-            core.session.userDidEdit()
+            undoEditPending = false
+            let undoing = textView.undoManager.map { $0.isUndoing || $0.isRedoing } ?? false
+            core.session.userDidEdit(undoing: undoing)
             scheduleCompletionCheck()
         }
         scheduleLinkDecoration()
@@ -484,6 +489,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         // Only when the characters changed (not the highlighting), and after the edit is done: the search reads the
         // text and draws over it.
         guard textView.textStorage?.editedMask.contains(.editedCharacters) == true else { return }
+        noteUndoEdit()
         Task { @MainActor [weak self] in self?.core.session.find.textDidChange() }
     }
 

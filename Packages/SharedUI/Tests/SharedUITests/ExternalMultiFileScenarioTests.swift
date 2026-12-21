@@ -94,11 +94,11 @@ private let gitIsInstalled: Bool = {
         defer { session.stop() }
         let index = try #require(session.index)
         let (note, buffer) = try #require(await openForEditing(session, "Open.md"))
-        #expect(buffer.text == "# Open\nmain version\n")
+        #expect(buffer.text == withID("# Open\nmain version\n", path: "Open.md"))
 
         try await git(["checkout", "-q", "other"], in: folder.url)
 
-        #expect(await eventually { buffer.text == "# Open\nother version\n" })
+        #expect(await eventually { buffer.text == withID("# Open\nother version\n", path: "Open.md") })
         #expect(await eventually { session.root.item(at: "Removed.md") == nil })
         #expect(await eventually { session.root.item(at: "Added/Added.md") != nil })
         #expect(await eventuallyQuery { (try? await index.search("only on other").count) == 1 })
@@ -112,7 +112,7 @@ private let gitIsInstalled: Bool = {
 
         // And back.
         try await git(["checkout", "-q", "main"], in: folder.url)
-        #expect(await eventually { buffer.text == "# Open\nmain version\n" })
+        #expect(await eventually { buffer.text == withID("# Open\nmain version\n", path: "Open.md") })
         #expect(await eventually { session.root.item(at: "Removed.md") != nil })
         #expect(await eventually { session.root.item(at: "Added") == nil })
         #expect(await eventuallyQuery { (try? await index.search("only on main").count) == 1 })
@@ -134,7 +134,9 @@ private let gitIsInstalled: Bool = {
 
         #expect(await eventually { note.conflict != nil })
         try await session.settle(folder)
-        #expect(buffer.text == "# Open\nmain version\ntyped on main", "the typed text is still in the editor")
+        #expect(
+            buffer.text == withID("# Open\nmain version\ntyped on main", path: "Open.md"),
+            "the typed text is still in the editor")
         #expect(try folder.readText("Open.md") == "# Open\nother version\n", "the branch's file is not overwritten")
         note.saveNow()
         #expect(note.status != .saving, "an unsettled conflict starts no write")
@@ -163,13 +165,13 @@ private let gitIsInstalled: Bool = {
 
         #expect(await eventually { isFailedNotFound(session.note, "Removed.md") })
         #expect(session.openNote === note)
-        #expect(buffer.text == "# Removed\nonly on main\ntyped")
+        #expect(buffer.text == withID("# Removed\nonly on main\ntyped", path: "Removed.md"))
         try await session.settle(folder)
         // Nothing is written until the user saves; then the text is a file again and the branch is not touched.
         #expect(!folder.exists("Removed.md"))
         note.saveNow()
         #expect(await eventually { note.status == .saved })
-        #expect(try folder.readText("Removed.md") == "# Removed\nonly on main\ntyped\n")
+        #expect(try folder.readText("Removed.md") == withID("# Removed\nonly on main\ntyped\n", path: "Removed.md"))
         #expect(try folder.readText("Open.md") == "# Open\nother version\n")
     }
 }
@@ -192,7 +194,7 @@ private let gitIsInstalled: Bool = {
         try await session.settle(folder)
         #expect(session.openNote === note)
         #expect(note.conflict == nil)
-        #expect(buffer.text == "# A\ntext\n typed")
+        #expect(buffer.text == withID("# A\ntext\n typed"))
         #expect(try folder.readText("A copy.md") == "# A\ntext\n")
         // Two notes with the same title and content are two notes (the copy is not taken for the original moved).
         let index = try #require(session.index)
@@ -239,7 +241,7 @@ private let gitIsInstalled: Bool = {
 
         #expect(await eventually { isFailedNotFound(session.note, "A.md") })
         #expect(session.openNote === note)
-        #expect(buffer.text == "# A\ntext\ntyped")
+        #expect(buffer.text == withID("# A\ntext\ntyped"))
         // What is in the Trash is untouched: the app does not write into it, and does not write A.md by itself.
         try await session.settle(folder)
         #expect(!folder.exists("A.md"))
@@ -256,7 +258,7 @@ private let gitIsInstalled: Bool = {
 
         try folder.replaceLikeFinder("A.md", "# A\nreplaced in Finder\n")
 
-        #expect(await eventually { buffer.text == "# A\nreplaced in Finder\n" })
+        #expect(await eventually { buffer.text == withID("# A\nreplaced in Finder\n") })
         try await session.settle(folder)
         #expect(note.conflict == nil)
         #expect(try folder.readText("A.md") == "# A\nreplaced in Finder\n")

@@ -38,9 +38,7 @@ extension Frontmatter {
     /// The lines (0-based, in the note) on which a top level `note62-id` key starts, in the order of the text.
     public var noteIDKeyLines: [Int] {
         let lines = yamlLines
-        // The top level of a mapping may be indented as a whole; its keys are the lines with the indentation of the
-        // first entry, a deeper line belongs to a nested value.
-        let indent = lines.first { Self.isEntryLine($0) }.map { $0.prefix { $0 == " " }.count } ?? 0
+        let indent = rootIndent
         var result: [Int] = []
         for (offset, line) in lines.enumerated() {
             let rest = line.dropFirst(indent)
@@ -48,6 +46,12 @@ extension Frontmatter {
             result.append(yamlStartLine + offset)
         }
         return result
+    }
+
+    /// The indentation of the top level: a mapping may be indented as a whole; its keys are the lines with the
+    /// indentation of the first entry, a deeper line belongs to a nested value.
+    var rootIndent: Int {
+        yamlLines.first { Self.isEntryLine($0) }.map { $0.prefix { $0 == " " }.count } ?? 0
     }
 
     /// The lines the app does not show (the editor) or count (words, search): the line of a valid ID, or the whole

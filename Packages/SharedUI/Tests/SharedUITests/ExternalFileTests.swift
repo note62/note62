@@ -334,10 +334,12 @@ import VaultKit
         let session = try #require(model.session)
         session.open("a.md")
         #expect(await eventually { session.openNote?.path == "a.md" })
-        session.openNote?.editor.selection = NSRange(location: 8, length: 0)
+        // Line 2 of the file: the editor shows the stable ID in 3 lines above it.
+        let frontmatter = (withID("", path: "a.md") as NSString).length
+        session.openNote?.editor.selection = NSRange(location: frontmatter + 8, length: 0)
 
         await session.showExternalFile(outside.url.appendingPathComponent("Loose.md"))
-        #expect(session.activeTab?.history.current?.line == 2)
+        #expect(session.activeTab?.history.current?.line == 5)
     }
 
     @Test func aFileThatWasStillBeingReadWhenTheUserWentElsewhereIsDropped() async throws {

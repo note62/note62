@@ -60,6 +60,9 @@ extension VaultSession {
                     if report.removed > 0 { scrubAfterRemoval() }
                     if report.attachmentTextRemoved > 0 { requestScrub() }
                     indexState = .ready
+                    // A note opened while the index was being built (the restored workspace, the home page) asks it
+                    // only now: a building index could miss a note that holds the same ID.
+                    if let openNote { connectStableID(of: openNote) }
                     activity.runFailure = nil
                     finishIndexProgress()
                     await refreshIndexProblems(index: index)
