@@ -261,7 +261,8 @@ private func uids(_ root: ICalNode) -> [String] {
         configuration())
     let event = try #require(root.nodes(named: "VEVENT").first)
     let url = try #require(event.value("URL"))
-    #expect(url == "note62://open?id=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d&path=A%20%26%20B/Pl%C3%A1n%20%231%20%2850%25%29%3F.md")
+    let id = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+    #expect(url == "note62://open?id=\(id)&path=A%20%26%20B/Pl%C3%A1n%20%231%20%2850%25%29%3F.md")
     #expect(url.unicodeScalars.allSatisfy { $0.isASCII })
 }
 
