@@ -28,9 +28,9 @@ extension Frontmatter {
         guard entry.scalarStyle != .block, let text = entry.value.scalarText else { return .unreadable }
         if text.trimmingCharacters(in: .whitespaces).isEmpty { return .missing }
         guard !text.contains(where: \.isNewline) else { return .unreadable }
-        guard let keyLine = lines.first else {
+        if isFlowMapping {
             // A flow mapping: the value of the key has to be whole in the line of its entry.
-            guard let line = self.keyLine(entry.line).map(String.init),
+            guard let line = self.keyLine(lines.first ?? entry.line).map(String.init),
                 let range = Self.flowValueRange(in: line)
             else { return .unreadable }
             let written = String(line[range])
@@ -41,7 +41,7 @@ extension Frontmatter {
             }
             return written == text ? .valid(text) : .unreadable
         }
-        guard !continues(after: keyLine) else { return .unreadable }
+        guard let keyLine = lines.first, !continues(after: keyLine) else { return .unreadable }
         // A number, a date or a boolean is the ID as written: `007` is not `7`.
         if case .string = entry.value { return .valid(text) }
         let written = self.keyLine(keyLine).map(Self.plainValue) ?? ""
@@ -54,28 +54,32 @@ extension Frontmatter {
     static func flowValueRange(in line: String) -> Range<String.Index>? {
         let opensMapping = line.drop { $0 == " " || $0 == "\t" }.first == "{"
         var depth = opensMapping ? 0 : 1
-        var quote: Character?
         var expectsKey = !opensMapping
+        // A quote opens a quoted scalar only where a scalar starts: `John's notes` is plain text.
+        var scalarStarts = true
         var found: Range<String.Index>?
         var valueStart: String.Index?
         var index = line.startIndex
         while index < line.endIndex {
             let character = line[index]
-            if let open = quote {
-                if character == open { quote = nil }
+            if character == " " || character == "\t" {
                 index = line.index(after: index)
                 continue
             }
-            if expectsKey, depth == 1, character != " ", character != "\t" {
+            if expectsKey, depth == 1 {
                 expectsKey = false
                 if let start = keyValueStart(in: line, at: index) {
-                    valueStart = start
-                    index = start
+                    (valueStart, scalarStarts, index) = (start, true, start)
                     continue
                 }
             }
+            if (character == "\"" || character == "'") && scalarStarts {
+                index = afterQuoted(line, from: index)
+                scalarStarts = false
+                continue
+            }
+            scalarStarts = "{[}],:".contains(character)
             switch character {
-            case "\"", "'": quote = character
             case "{", "[":
                 depth += 1
                 if depth == 1 { expectsKey = true }
@@ -84,11 +88,7 @@ extension Frontmatter {
                     found = trimmed(start..<index, in: line)
                     valueStart = nil
                 }
-                if character == "," {
-                    if depth == 1 { expectsKey = true }
-                } else {
-                    depth -= 1
-                }
+                if character != "," { depth -= 1 } else if depth == 1 { expectsKey = true }
             default: break
             }
             index = line.index(after: index)
@@ -98,6 +98,27 @@ extension Frontmatter {
         return found
     }
 
+    /// The index after the quoted scalar that opens at `index` (`\"` escapes in double quotes, `''` is an apostrophe
+    /// in single ones); the end of the line when it does not close in it.
+    private static func afterQuoted(_ line: String, from index: String.Index) -> String.Index {
+        let quote = line[index]
+        var index = line.index(after: index)
+        while index < line.endIndex {
+            let character = line[index]
+            let next = line.index(after: index)
+            if quote == "\"", character == "\\" {
+                index = next < line.endIndex ? line.index(after: next) : next
+            } else if character == quote, quote == "'", next < line.endIndex, line[next] == "'" {
+                index = line.index(after: next)
+            } else if character == quote {
+                return next
+            } else {
+                index = next
+            }
+        }
+        return line.endIndex
+    }
+
     /// Where the value starts when a key `id` (plain or quoted) begins at `index`: after its colon and the spaces.
     private static func keyValueStart(in line: String, at index: String.Index) -> String.Index? {
         let rest = line[index...]
@@ -105,9 +126,10 @@ extension Frontmatter {
             let afterKey = rest.dropFirst(key.count).drop { $0 == " " || $0 == "\t" }
             guard afterKey.first == ":" else { continue }
             let afterColon = afterKey.dropFirst()
-            guard afterColon.first.map({ $0 == " " || $0 == "\t" || $0 == "," || $0 == "}" }) ?? true else {
-                continue
-            }
+            // After a quoted key the value may follow the colon at once (`{"id":"a"}`), after a plain one not.
+            let quotedKey = key != noteIDKey
+            guard quotedKey || afterColon.first.map({ $0 == " " || $0 == "\t" || $0 == "," || $0 == "}" }) ?? true
+            else { continue }
             return afterColon.drop { $0 == " " || $0 == "\t" }.startIndex
         }
         return nil
@@ -186,7 +208,7 @@ extension Frontmatter {
     }
 
     /// The top level is a flow mapping (`{…}`), on one line or several.
-    private var isFlowMapping: Bool {
+    var isFlowMapping: Bool {
         yamlLines.first { Self.isEntryLine($0) }?.drop { $0 == " " || $0 == "\t" }.first == "{"
     }
 

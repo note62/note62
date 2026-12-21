@@ -72,6 +72,22 @@ import VaultKit
         #expect(try onDisk(folder, "A.md") == "---\nid: first\n---\nBody\n")
     }
 
+    @Test func aSaveThatANewerOneOvertookLeavesItsID() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "---\nid: first\n---\nBody\n")
+        let (note, buffer) = try open(folder, "A.md")
+        // ⌘S queues a write of `second`; before its result comes back, closing writes `third` at once.
+        edit("---\nid: second\n---\nBody\n", in: note, buffer)
+        note.saveNow()
+        edit("---\nid: third\n---\nBody\n", in: note, buffer)
+        note.flushNow()
+        // The result of the older write arrives on the main thread now.
+        try await Task.sleep(for: .milliseconds(200))
+        edit("Body\n", in: note, buffer)
+        note.flushNow()
+        #expect(try onDisk(folder, "A.md") == "---\nid: third\n---\nBody\n")
+    }
+
     @Test func anIDTheUserChangedIsKept() throws {
         let folder = try TempFolder()
         try folder.write("A.md", "---\nid: \(Self.own)\n---\nBody\n")

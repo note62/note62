@@ -32,17 +32,20 @@ extension NoteIdentity {
         case .unreadable: return nil
         case .valid:
             guard replacing else { return text }
-            if keyLines.isEmpty {
-                // A flow mapping: the ID shares its line with other properties.
+            if frontmatter.isFlowMapping {
+                // A flow mapping: the ID may share its line with other properties.
                 guard let entry = frontmatter.entries.last(where: { $0.key == Frontmatter.noteIDKey }),
-                    lines.contents.indices.contains(entry.line),
-                    let range = Frontmatter.flowValueRange(in: lines.contents[entry.line])
+                    case let line = keyLines.first ?? entry.line,
+                    lines.contents.indices.contains(line),
+                    let range = Frontmatter.flowValueRange(in: lines.contents[line])
                 else { return nil }
-                lines.contents[entry.line].replaceSubrange(range, with: value)
+                lines.contents[line].replaceSubrange(range, with: value)
             } else {
                 lines.contents[keyLines[0]] = indent + "\(Frontmatter.noteIDKey): " + value
             }
         case .missing:
+            // An empty key in a flow mapping is not filled: its line may hold other properties.
+            if frontmatter.isFlowMapping, !keyLines.isEmpty { return nil }
             if let line = keyLines.first {
                 lines.contents[line] = indent + "\(Frontmatter.noteIDKey): " + value
             } else if frontmatter.entries.contains(where: { $0.key == Frontmatter.noteIDKey }) {

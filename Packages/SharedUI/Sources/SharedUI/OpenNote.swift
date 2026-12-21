@@ -228,8 +228,9 @@ public final class OpenNote {
             // Already expected (see `save`); only a writer that stores something else adds an entry.
             if written != normalizedText(request.text) { expectEcho(of: written) }
             writeFinished(normalizedText(request.text), stored: true)
-            stableID?.remember(request.text)
             editor.didSave(request)
+            // What the editor counts as saved: a write that a newer one overtook does not change it.
+            stableID?.remember(editor.baseline)
             status = editor.isDirty ? .unsaved : .saved
         case .failure(let failure) where failure.isConflict:
             // The file is not what the editor knew: somebody else changed it and the watcher has not said so yet.
