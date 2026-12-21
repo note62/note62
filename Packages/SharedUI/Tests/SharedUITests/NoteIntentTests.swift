@@ -100,7 +100,8 @@ import VaultKit
         let due = try #require(TaskDate("2026-12-24"))
         #expect(try await session.intentAddTask("Wrap gifts", due: due) == "Inbox/Tasks.md")
         _ = try await session.intentAddTask("Call Eva")
-        let text = try read(folder, "Inbox/Tasks.md")
+        // The note the first task creates gets its stable ID (docs/02, "New notes").
+        let text = try withoutNewID(read(folder, "Inbox/Tasks.md"))
         let lines = text.split(separator: "\n").map(String.init)
         #expect(lines.count == 2)
         #expect(lines[0].hasPrefix("- [ ] Wrap gifts") && lines[0].contains("2026-12-24"))

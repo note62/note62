@@ -79,4 +79,45 @@ import VaultKit
         #expect(first != second)
         #expect(first != StableNoteID.derived(path: "A.md"))
     }
+
+    /// A vault with a template of the daily notes that has a stable ID, and the role Journal.
+    private func templateEnv(assigns: Bool) async throws -> WriteEnv {
+        let env = try await WriteEnv(
+            prepare: { root in
+                for folder in ["Denik", ".note62", VaultSettings.defaultTemplatesFolder] {
+                    try FileManager.default.createDirectory(
+                        at: root.appendingPathComponent(folder, isDirectory: true), withIntermediateDirectories: true)
+                }
+                try Data(#"{"dailyTemplate":"Den"}"#.utf8).write(
+                    to: root.appendingPathComponent(".note62/settings.json"))
+                try Data("---\nnote62-id: \(Self.own)\ntags: [den]\n---\n# {{title}}\n".utf8).write(
+                    to: root.appendingPathComponent(VaultSettings.defaultTemplatesFolder + "/Den.md"))
+            },
+            configure: { $0.assignsStableIDs = assigns })
+        try env.env.vault.setFolderRole(.journal, to: "Denik")
+        return env
+    }
+
+    @Test(arguments: [false, true])
+    func aNoteFromATemplateNeverTakesItsID(assigns: Bool) async throws {
+        let env = try await templateEnv(assigns: assigns)
+        let created = await env.call("create_note", ["path": "M.md", "template": "Den"])
+        #expect(!created.isError, "\(created.text)")
+        let daily = await env.call("get_daily_note", ["date": "2026-12-24", "create": true])
+        #expect(!daily.isError, "\(daily.text)")
+        for path in ["M.md", "Denik/2026-12-24.md"] {
+            let text = try env.text(path)
+            #expect(text.contains("tags: [den]\n") && !text.contains(Self.own), "\(path): \(text)")
+            #expect(StableNoteID.hasValidID(text) == assigns, "\(path): \(text)")
+        }
+    }
+
+    @Test func theCreatedDailyNoteIsAnsweredAsItIsStored() async throws {
+        let env = try await templateEnv(assigns: true)
+        let daily = await env.call("get_daily_note", ["date": "2026-12-24", "create": true])
+        let stored = try env.text("Denik/2026-12-24.md")
+        #expect(StableNoteID.hasValidID(stored))
+        #expect(daily.data?["content"]?.stringValue == stored)
+        #expect(daily.data?["version"]?.stringValue == noteVersion(of: stored))
+    }
 }
