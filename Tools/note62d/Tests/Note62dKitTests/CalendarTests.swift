@@ -35,7 +35,7 @@ struct CalendarTests {
         }
     }
 
-    @Test func linksCarryTheVaultIDAndTheNameInBothVariants() async throws {
+    @Test func linksCarryOnlyTheVaultIDInBothVariants() async throws {
         let env = try await Env()
         let id = try Vault.open(at: env.root).id.uuidString.lowercased()
         try await env.run { client in
@@ -45,10 +45,10 @@ struct CalendarTests {
                     let lines = calendar.components(separatedBy: "\r\n")
                     let prefix = "note62://open?id=\(id)&path="
                     #expect(calendar.contains("BEGIN:\(component)"))
-                    // The spelling of the path is the one of the file system; the ID and the name are what counts.
+                    // The spelling of the path is the one of the file system; the ID alone names the vault (#1026).
                     let url = try #require(lines.first { $0.hasPrefix("URL:") })
                     #expect(url.hasPrefix("URL:" + prefix), "\(feed)")
-                    #expect(url.hasSuffix("&vault=vault"), "\(feed)")
+                    #expect(!url.contains("vault="), "\(feed)")
                     // DESCRIPTION repeats it after the escaped line break.
                     let description = try #require(lines.first { $0.hasPrefix("DESCRIPTION:") })
                     #expect(description.contains("\\n" + String(url.dropFirst(4))), "\(feed)")

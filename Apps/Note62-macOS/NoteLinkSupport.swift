@@ -2,7 +2,7 @@ import AppKit
 import SharedUI
 import SwiftUI
 
-/// Receives the URLs the system hands to the app (docs/10): `note62://open?vault=…&path=…` from Calendar, Reminders
+/// Receives the URLs the system hands to the app (docs/10): `note62://open?id=…&path=…` from Calendar, Reminders
 /// or another app. Only that host is acted on; everything else is ignored.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
