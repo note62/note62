@@ -18,7 +18,10 @@ public struct VaultNode: Sendable, Hashable {
     public let children: [VaultNode]
 
     /// True for files with the `.md` extension (case-insensitive).
-    public var isNote: Bool { kind == .file && (name as NSString).pathExtension.lowercased() == "md" }
+    public var isNote: Bool { kind == .file && Self.isNote(fileName: name) }
+
+    /// Whether a file named `fileName` is a note: the `.md` extension (case-insensitive).
+    public static func isNote(fileName: String) -> Bool { (fileName as NSString).pathExtension.lowercased() == "md" }
 }
 
 /// Something the scan could not include or could not read. A scan never aborts because of one bad item.

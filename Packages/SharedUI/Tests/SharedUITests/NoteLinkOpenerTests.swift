@@ -182,6 +182,28 @@ import VaultKit
         #expect(!message.contains(session.vault.name))
     }
 
+    /// A hidden file or an attachment the editor does not open is no note the link can open: a remembered vault
+    /// that alone has it does not replace the vault of the window.
+    @Test func anUnknownIDDoesNotSwitchToAVaultWhoseFileTheEditorDoesNotOpen() async throws {
+        let remembered = try TempFolder()
+        let current = try TempFolder()
+        try remembered.write(".draft.md", "# Draft\n")
+        try remembered.write("Images/photo.png", "png")
+        try current.write("b.md", "# B\n")
+        let model = makeModel()
+        await model.open(folder: remembered.url)
+        await model.open(folder: current.url)
+        let session = try #require(model.session)
+        let opener = NoteLinkOpener()
+        opener.register(model)
+
+        for path in [".draft.md", "Images/photo.png"] {
+            let failure = await opener.open(url: idURL(UUID(), name: nil, path))
+            #expect(failure == .vaultNotKnownYet, "\(path)")
+            #expect(model.session === session && session.openNote == nil, "\(path)")
+        }
+    }
+
     /// A remembered vault whose ignore rules hide the note does not hold it (its tree does not show it).
     @Test func anUnknownIDIgnoresANoteThatARememberedVaultIgnores() async throws {
         let ignoring = try TempFolder()

@@ -43,10 +43,12 @@ extension NoteLinkOpener {
         return await window(opening: recent, live: now)
     }
 
-    /// Whether the vault in `folder` has a file at `path` that its tree shows: not excluded by its ignore rules (also
-    /// through a folder), no symbolic link on the way, not in `.note62/` (the app checks the note again in the tree
-    /// once the vault is open). Only a folder with its manifest counts, so nothing is created there.
+    /// Whether the vault in `folder` has a file at `path` that its tree shows and the editor opens: not hidden, not an
+    /// attachment the editor does not open, not excluded by its ignore rules (also through a folder), no symbolic link
+    /// on the way, not in `.note62/` (the app checks the note again in the tree once the vault is open). Only a folder
+    /// with its manifest counts, so nothing is created there.
     nonisolated static func holdsNote(at path: String, in folder: URL) -> Bool {
+        guard let name = VaultPath.components(path).last, TreeItem.opensInEditor(fileNamed: name) else { return false }
         let manifest = folder.appendingPathComponent(Vault.metadataFolderName, isDirectory: true)
             .appendingPathComponent("vault.json")
         guard FileManager.default.fileExists(atPath: manifest.path), let vault = try? Vault.open(at: folder),
