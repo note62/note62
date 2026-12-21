@@ -74,7 +74,8 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         // The change is made in the kept editor, not on disk behind its back: the retry cannot overwrite it.
         let kept = try #require(session.unsavedClosedNotes.first)
         let source = try #require(kept.editor.text.split(separator: "\n").first.map(String.init))
-        #expect(try session.editTask(inNote: "Sub/A.md", line: 0, source: source, change: .setText("two")))
+        #expect(
+            try session.editTask(inNote: "Sub/A.md", line: .disk(DiskLine(0)), source: source, change: .setText("two")))
         #expect(kept.editor.text.contains("two"))
         try folder.remove("Sub")
         try folder.write("Sub/A.md", "- [ ] one\n")
@@ -184,7 +185,7 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         let session = try await editingSession(folder)
         defer { session.stop() }
         let (note, buffer) = try #require(await openAndAttach(session, "A.md"))
-        #expect(try session.toggleTask(inNote: "A.md", line: 2, source: "- [ ] Napsat"))
+        #expect(try session.toggleTask(inNote: "A.md", line: .disk(DiskLine(2)), source: "- [ ] Napsat"))
         #expect(buffer.text.hasPrefix("# A\n- [ ] Zavolat\n- [x] Napsat done:"))
         note.editor.userDidEdit()  // what the text view reports after an edit of the user
         #expect(note.isDirty, "an edit of the user: the note is saved by the usual autosave")
@@ -199,7 +200,7 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         defer { session.stop() }
         let (note, _) = try #require(await openAndAttach(session, "A.md"))
         note.editor.detach()
-        #expect(try session.toggleTask(inNote: "A.md", line: 2, source: "- [ ] Napsat"))
+        #expect(try session.toggleTask(inNote: "A.md", line: .disk(DiskLine(2)), source: "- [ ] Napsat"))
         #expect(note.editor.text.contains("- [x] Napsat done:"))
         #expect(note.isDirty, "the editor owns the change; nothing else wrote the file")
         #expect(await eventually { !note.isDirty })

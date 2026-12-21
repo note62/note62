@@ -3,7 +3,8 @@ import Foundation
 extension EditorSession {
     /// Selects the source of the lines `lines` (0-based, inclusive), scrolls to it and gives the keyboard to the editor
     /// (the selection of the preview, ⌘E). Before a text view is attached the request waits for it.
-    public func reveal(lines: ClosedRange<Int>) {
+    public func reveal(lines: ClosedRange<EditorLine>) {
+        let lines = lines.lowerBound.value...lines.upperBound.value
         jump { buffer in
             buffer.reveal(SourceJump.range(ofLines: lines, in: buffer.text as NSString))
             buffer.focusEditor()
@@ -16,15 +17,16 @@ extension EditorSession {
     /// the cursor goes straight there; the word is the way only where the page has no position or the note has no
     /// such place any more.
     public func place(
-        line: Int, word: String?, occurrence: Int = 0, offset: Int = 0, source: (line: Int, column: Int)? = nil
+        line: EditorLine, word: String?, occurrence: Int = 0, offset: Int = 0,
+        source: (line: EditorLine, column: Int)? = nil
     ) {
         jump { buffer in
             let text = buffer.text as NSString
-            if let source, let at = SourceJump.offset(line: source.line, column: source.column, in: text) {
+            if let source, let at = SourceJump.offset(line: source.line.value, column: source.column, in: text) {
                 buffer.placeCaret(at: at)
                 return
             }
-            let at = SourceJump.caret(line: line, word: word, occurrence: occurrence, offset: offset, in: text)
+            let at = SourceJump.caret(line: line.value, word: word, occurrence: occurrence, offset: offset, in: text)
             buffer.placeCaret(at: at)
         }
     }
@@ -40,8 +42,8 @@ extension EditorSession {
     }
 
     /// The 0-based line the cursor (the start of the selection) is on.
-    public var caretLine: Int {
-        SourceJump.line(at: selection.location, in: text as NSString)
+    public var caretLine: EditorLine {
+        EditorLine(SourceJump.line(at: selection.location, in: text as NSString))
     }
 
     /// Runs a jump on the text view, or when one is attached.

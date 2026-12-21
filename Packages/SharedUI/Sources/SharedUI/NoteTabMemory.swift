@@ -1,3 +1,4 @@
+import EditorKit
 import Foundation
 import VaultKit
 
@@ -6,7 +7,7 @@ import VaultKit
 public struct NoteTabMemory<Tab: Hashable & Sendable>: Sendable {
     private var paths: [Tab: String] = [:]
     /// The line a job of the tab wanted to show (0-based), until the tab is chosen and shows it.
-    private var lines: [Tab: Int] = [:]
+    private var lines: [Tab: NoteLine] = [:]
 
     public init() {}
 
@@ -18,7 +19,7 @@ public struct NoteTabMemory<Tab: Hashable & Sendable>: Sendable {
 
     /// A job of a tab that was not on screen opened `path` (at `line`, 0-based, when it has one): the tab keeps both
     /// until it is chosen again.
-    public mutating func park(_ path: String, line: Int?, for tab: Tab) {
+    public mutating func park(_ path: String, line: NoteLine?, for tab: Tab) {
         paths[tab] = path
         lines[tab] = line
     }
@@ -46,7 +47,7 @@ public struct NoteTabMemory<Tab: Hashable & Sendable>: Sendable {
         /// The tab shows no note, or the open one is its note already.
         case nothing
         /// The note is to be opened again.
-        case open(String, line: Int?)
+        case open(String, line: NoteLine?)
         /// The note is gone from the vault (deleted or moved from outside): the tab forgot it and goes back to its
         /// list instead of showing the note of another tab.
         case unavailable

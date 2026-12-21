@@ -1,4 +1,5 @@
 import AppKit
+import EditorKit
 import LockKit
 import SharedUI
 import SwiftUI
@@ -125,7 +126,7 @@ struct LinksPanel: View {
         ) {
             ForEach(result.linked) { group in
                 Button {
-                    session.open(group.path, line: group.mentions.first?.line)
+                    session.open(group.path, line: group.mentions.first.map { .disk(DiskLine($0.line)) })
                 } label: {
                     PanelLinkRow(icon: .note, title: group.title)
                 }
@@ -244,7 +245,8 @@ struct LinksPanel: View {
         }
     }
 
+    /// The line of an outgoing link: read from the text of the editor.
     private func reveal(line: Int) {
-        revealInNote(line: line, session: session, mode: mode, host: host)
+        revealInNote(line: EditorLine(line), session: session, mode: mode, host: host)
     }
 }

@@ -1,3 +1,4 @@
+import EditorKit
 import SharedUI
 import SwiftUI
 import TasksKit
@@ -184,7 +185,7 @@ private struct EntryChip: View {
             }
         }
         let button = Button {
-            session.open(entry.notePath, line: entry.line)
+            session.open(entry.notePath, line: .disk(DiskLine(entry.line)))
         } label: {
             chip
         }

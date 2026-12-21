@@ -1,3 +1,4 @@
+import EditorKit
 import Foundation
 import IndexKit
 import Observation
@@ -435,7 +436,7 @@ public final class TaskNotificationService {
         }
         switch response.kind {
         case .open:
-            session.open(path, line: line)
+            session.open(path, line: .disk(DiskLine(line)))
         case .action(let action):
             if refusesLockedNote(path, in: session) { return }
             if let open = session.openNote, VaultPath.normalized(open.path) == VaultPath.normalized(path) {

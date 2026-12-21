@@ -144,9 +144,9 @@ public final class OpenNote {
     public var isDirty: Bool { editor.isDirty }
 
     /// The 0-based line the caret is on.
-    public var caretLine: Int {
+    public var caretLine: EditorLine {
         let end = min(editor.selection.location, (editor.text as NSString).length)
-        return editor.text.utf16.prefix(end).reduce(0) { $1 == 10 ? $0 + 1 : $0 }
+        return EditorLine(editor.text.utf16.prefix(end).reduce(0) { $1 == 10 ? $0 + 1 : $0 })
     }
 
     /// The text that is selected in the editor, `nil` when nothing is.

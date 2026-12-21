@@ -1,3 +1,4 @@
+import EditorKit
 import Testing
 
 @testable import SharedUI
@@ -78,10 +79,10 @@ import Testing
 
     @Test func aParkedLineIsShownWhenTheTabIsChosen() {
         var memory = NoteTabMemory<Tab>()
-        memory.park("B.md", line: 12, for: .search)
+        memory.park("B.md", line: .disk(DiskLine(12)), for: .search)
         #expect(
             memory.restoration(whenChoosing: .search, current: "A.md", exists: { _ in true })
-                == .open("B.md", line: 12))
+                == .open("B.md", line: .disk(DiskLine(12))))
         // It is shown once.
         #expect(
             memory.restoration(whenChoosing: .search, current: "A.md", exists: { _ in true })
@@ -90,26 +91,26 @@ import Testing
 
     @Test func aParkedLineIsShownEvenWhenTheNoteIsOpenAlready() {
         var memory = NoteTabMemory<Tab>()
-        memory.park("Daily.md", line: 3, for: .today)
+        memory.park("Daily.md", line: .disk(DiskLine(3)), for: .today)
         #expect(
             memory.restoration(whenChoosing: .today, current: "Daily.md", exists: { _ in true })
-                == .open("Daily.md", line: 3))
+                == .open("Daily.md", line: .disk(DiskLine(3))))
         #expect(memory.restoration(whenChoosing: .today, current: "Daily.md", exists: { _ in true }) == .nothing)
     }
 
     @Test func aParkedLineIsDroppedWithItsNoteOrWhenAnotherNoteIsShown() {
         var memory = NoteTabMemory<Tab>()
-        memory.park("B.md", line: 5, for: .tasks)
+        memory.park("B.md", line: .disk(DiskLine(5)), for: .tasks)
         memory.noteChanged(to: "C.md", in: .tasks)
         #expect(
             memory.restoration(whenChoosing: .tasks, current: "A.md", exists: { _ in true }) == .open("C.md", line: nil)
         )
-        memory.park("B.md", line: 5, for: .search)
+        memory.park("B.md", line: .disk(DiskLine(5)), for: .search)
         memory.record("D.md", for: .search)
         #expect(
             memory.restoration(whenChoosing: .search, current: "A.md", exists: { _ in true })
                 == .open("D.md", line: nil))
-        memory.park("E.md", line: 5, for: .notes)
+        memory.park("E.md", line: .disk(DiskLine(5)), for: .notes)
         #expect(memory.restoration(whenChoosing: .notes, current: "A.md", exists: { _ in false }) == .unavailable)
         #expect(memory.restoration(whenChoosing: .notes, current: "A.md", exists: { _ in true }) == .nothing)
     }

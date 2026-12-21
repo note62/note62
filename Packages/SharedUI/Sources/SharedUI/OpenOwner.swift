@@ -1,3 +1,4 @@
+import EditorKit
 import Foundation
 
 /// Who an asynchronous job that opens a note works for. The phone has tabs that share one open note: a job that
@@ -11,11 +12,11 @@ public struct OpenOwner: @unchecked Sendable {
     /// Whether the tab of the job is on screen now.
     public let isActive: @MainActor () -> Bool
     /// Remembers the note (and the line) that the tab would have shown.
-    public let park: @MainActor (_ path: String, _ line: Int?) -> Void
+    public let park: @MainActor (_ path: String, _ line: NoteLine?) -> Void
 
     public init(
         isActive: @escaping @MainActor () -> Bool,
-        park: @escaping @MainActor (_ path: String, _ line: Int?) -> Void
+        park: @escaping @MainActor (_ path: String, _ line: NoteLine?) -> Void
     ) {
         self.isActive = isActive
         self.park = park

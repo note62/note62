@@ -190,30 +190,33 @@ extension VaultSession {
         return openLink(link, from: from, inNewTab: inNewTab)
     }
 
-    /// The 0-based line of the heading or block a link points into (nothing for a link to the whole note).
-    func targetLine(of link: EditorLink, in path: String) -> Int? {
+    /// The 0-based line of the heading or block a link points into (nothing for a link to the whole note), in the
+    /// editor text of the open note or in the file.
+    func targetLine(of link: EditorLink, in path: String) -> NoteLine? {
         guard link.heading != nil || link.blockID != nil else { return nil }
-        guard let text = noteText(path) else { return nil }
+        guard let (text, inEditor) = noteText(path) else { return nil }
         let document = MarkdownDocument(text)
+        var line: Int?
         if let heading = link.heading {
             let wanted = Self.foldHeading(heading)
-            return document.headings.first { Self.foldHeading($0.text) == wanted }?.location.line
+            line = document.headings.first { Self.foldHeading($0.text) == wanted }?.location.line
+        } else if let block = link.blockID {
+            line = document.blockIDs.first { $0.id == block }?.location.line
         }
-        if let block = link.blockID {
-            return document.blockIDs.first { $0.id == block }?.location.line
-        }
-        return nil
+        return line.map { inEditor ? .editor(EditorLine($0)) : .disk(DiskLine($0)) }
     }
 
     private nonisolated static func foldHeading(_ text: String) -> String {
         text.precomposedStringWithCanonicalMapping.lowercased().trimmingCharacters(in: .whitespaces)
     }
 
-    /// The current text of a note: the editor's when it is open, else the file's. Never a locked note.
-    private func noteText(_ path: String) -> String? {
+    /// The current text of a note: the editor's when it is open (`inEditor`), else the file's. Never a locked note.
+    private func noteText(_ path: String) -> (text: String, inEditor: Bool)? {
         guard !isLockedPath(path) else { return nil }
-        if let open = openNote, VaultPath.normalized(open.path) == VaultPath.normalized(path) { return open.text }
-        return try? vault.readNote(at: path)
+        if let open = openNote, VaultPath.normalized(open.path) == VaultPath.normalized(path) {
+            return (open.text, true)
+        }
+        return (try? vault.readNote(at: path)).map { ($0, false) }
     }
 
     // MARK: - Suggestions
@@ -329,7 +332,7 @@ extension VaultSession {
     private func suggestionText(of name: String, from note: String) -> String? {
         let link = EditorLink(kind: .wikilink, range: NSRange(location: 0, length: 0), target: name)
         guard let target = resolve(link, from: note), root.item(at: target.path)?.kind == .note else { return nil }
-        return noteText(target.path)
+        return noteText(target.path)?.text
     }
 
     private nonisolated static func stem(_ path: String) -> String {

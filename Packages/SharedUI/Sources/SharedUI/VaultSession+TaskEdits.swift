@@ -12,25 +12,37 @@ extension VaultSession {
     /// written. Returns whether anything changed.
     /// - Throws: ``ViewEditError``, or a `VaultError`.
     @discardableResult
-    public func editTask(inNote path: String, line: Int, source: String, change: TaskChange) throws -> Bool {
-        guard !isLockedPath(path) else { throw ViewEditError.taskNotFound(path: path, line: line) }
+    public func editTask(inNote path: String, line: NoteLine, source: String, change: TaskChange) throws -> Bool {
+        guard !isLockedPath(path) else { throw ViewEditError.taskNotFound(path: path, line: line.rawValue) }
         // A note that is being encrypted is replaced by its locked file: an edit written now would be deleted with the
         // plain file without being in the encrypted copy.
         guard !isHeldByMove(path) else {
             throw ViewEditError.noteBeingLocked(path: path)
         }
-        let edit = ViewEdit.updateTask(notePath: path, line: line, expectedSource: source, change: change)
+        let edit = { (line: Int) in
+            ViewEdit.updateTask(notePath: path, line: line, expectedSource: source, change: change)
+        }
         // A note closed with a failed write keeps its editor and retries; it holds the newest text, so the change
-        // goes through it too (a direct write would be overwritten by the retry).
-        let key = VaultPath.normalized(path)
-        let editors = ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
-            .filter { VaultPath.normalized($0.path) == key }
-        if let open = editors.first {
-            let updated = try ViewEditor.apply(edit, to: open.editor.text)
+        // goes through it too (a direct write would be overwritten by the retry). Its lines are those of its text.
+        if let open = editor(holding: path) {
+            let updated = try ViewEditor.apply(edit(open.editor.editorLine(line).value), to: open.editor.text)
             if updated == open.editor.text { return false }
             if open.editor.applyTextChange(to: updated) { return true }
         }
-        return try ViewEditor(vault: vault).apply(edit)
+        return try ViewEditor(vault: vault).apply(edit(line.rawValue))
+    }
+
+    /// Where `line` of the index or the file is in the text of the note as ``currentText(ofNote:)`` has it.
+    func currentLine(_ line: DiskLine, ofNote path: String) -> NoteLine {
+        guard let open = editor(holding: path) else { return .disk(line) }
+        return .editor(open.editor.editorLine(line))
+    }
+
+    /// The editor that holds the newest text of the note: the open note, or one kept after a failed write.
+    private func editor(holding path: String) -> OpenNote? {
+        let key = VaultPath.normalized(path)
+        return ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
+            .first { VaultPath.normalized($0.path) == key }
     }
 
     /// Whether the note still holds a task with exactly this source line, as the editor or the file has it now.
@@ -45,9 +57,6 @@ extension VaultSession {
     /// The text of the note as the editor (the open note, or one kept after a failed write) or the file has it now;
     /// nil when it cannot be read.
     func currentText(ofNote path: String) -> String? {
-        let key = VaultPath.normalized(path)
-        let editors = ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
-            .filter { VaultPath.normalized($0.path) == key }
-        return editors.first?.editor.text ?? (try? vault.readNote(at: path))
+        editor(holding: path)?.editor.text ?? (try? vault.readNote(at: path))
     }
 }

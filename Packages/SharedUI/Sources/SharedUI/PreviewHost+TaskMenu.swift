@@ -82,7 +82,7 @@ enum PreviewTaskMenuModel {
 /// The task a menu target is about, and where it is.
 struct PreviewMenuTask {
     var path: String
-    var line: Int
+    var line: NoteLine
     var task: TaskItem
 }
 
@@ -94,14 +94,19 @@ extension PreviewHost {
             guard let note = session?.openNote,
                 let task = TaskItem.parseAll(in: note.editor.text).first(where: { $0.lineNumber == line })
             else { return nil }
-            return PreviewMenuTask(path: note.path, line: line, task: task)
+            return PreviewMenuTask(path: note.path, line: .editor(EditorLine(line)), task: task)
         case .viewTask(let path, let line, let source):
             // Read in the context of the whole note: a line alone knows nothing of the link definitions of the note,
             // so it would read the tokens inside a reference link as the metadata of the task.
-            guard let text = session?.currentText(ofNote: path),
-                let found = PreviewTaskMenuModel.locate(line: line, source: source, in: text)
-            else { return nil }
-            return PreviewMenuTask(path: path, line: found.lineNumber, task: found)
+            // The line of the block is one of the file; the text may be the editor's.
+            guard let session, let text = session.currentText(ofNote: path) else { return nil }
+            let current = session.currentLine(DiskLine(line), ofNote: path)
+            guard let found = PreviewTaskMenuModel.locate(line: current.rawValue, source: source, in: text) else {
+                return nil
+            }
+            let foundLine: NoteLine =
+                current.isDisk ? .disk(DiskLine(found.lineNumber)) : .editor(EditorLine(found.lineNumber))
+            return PreviewMenuTask(path: path, line: foundLine, task: found)
         }
     }
 
