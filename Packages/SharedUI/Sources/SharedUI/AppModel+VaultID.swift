@@ -76,6 +76,12 @@ extension AppModel {
             return false
         }
         guard self.session === session, !session.isStopped else { return false }
+        // The copies suspended: text typed meanwhile that cannot be saved, or another window, stands in the way now
+        // just as before them. The copies stay; the next run makes them again.
+        if let wait = adoptionWait(to, of: session, sync: sync, adopting: true) {
+            sync.reportVaultIDAdoption(.waiting(wait))
+            return false
+        }
         let root = session.vault.rootURL
         let token = beginOpening()
         // The last run may still be writing the state that moves, and a save its version into the history.
@@ -110,11 +116,12 @@ extension AppModel {
         return failure == nil
     }
 
-    /// What the adoption waits for, `nil` when nothing.
-    private func adoptionWait(_ to: UUID, of session: VaultSession, sync: SyncService) -> VaultIDAdoptionWait? {
-        if !Self.adoptingVaultIDs.isDisjoint(with: [session.vault.id, to]) || !sync.isUsedOnly(by: session) {
-            return .otherWindow
-        }
+    /// What the adoption waits for, `nil` when nothing. `adopting`: this adoption holds both IDs already.
+    private func adoptionWait(
+        _ to: UUID, of session: VaultSession, sync: SyncService, adopting: Bool = false
+    ) -> VaultIDAdoptionWait? {
+        let otherAdoption = !adopting && !Self.adoptingVaultIDs.isDisjoint(with: [session.vault.id, to])
+        if otherAdoption || !sync.isUsedOnly(by: session) { return .otherWindow }
         if SyncService.isInUse(to) { return .idInUse }
         if session.hasUnsavedText() { return .unsavedText }
         return nil

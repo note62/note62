@@ -17,9 +17,23 @@ private final class RefusingCredentials: SyncCredentialStore, @unchecked Sendabl
         set { lock.withLock { refusing = newValue } }
     }
 
-    init(_ inner: InMemorySyncStores) { self.inner = inner }
+    /// Runs once, at the first write, before it: what the user does while the secrets are being copied.
+    private var pending: (@MainActor @Sendable () async -> Void)?
+    var beforeWrite: (@MainActor @Sendable () async -> Void)? {
+        get { lock.withLock { pending } }
+        set { lock.withLock { pending = newValue } }
+    }
+
+    init(_ inner: InMemorySyncStores, refuses: Bool = true) {
+        self.inner = inner
+        refusing = refuses
+    }
     func secret(for vault: UUID) async throws -> SyncSecret? { try await inner.secret(for: vault) }
     func setSecret(_ secret: SyncSecret, for vault: UUID) async throws {
+        if let hook = beforeWrite {
+            beforeWrite = nil
+            await hook()
+        }
         if refuses { throw CocoaError(.fileWriteNoPermission) }
         try await inner.setSecret(secret, for: vault)
     }
@@ -64,6 +78,39 @@ private final class RefusingCredentials: SyncCredentialStore, @unchecked Sendabl
         #expect(await eventually { model.session?.vault.id == device.server })
         #expect(try device.manifestID() == device.server)
         #expect(model.session?.sync?.vaultIDAdoptionIssue == nil)
+        model.shutdown()
+    }
+
+    /// Text typed while the secrets were being copied, which cannot be saved, stops the adoption before the window
+    /// closes: closing it would lose the text.
+    @Test func textTypedDuringTheCopyThatCannotBeSavedKeepsTheWindow() async throws {
+        let device = try await Device()
+        let credentials = RefusingCredentials(device.secrets, refuses: false)
+        let model = device.model(credentials: credentials)
+        let typed = Box<OpenNote?>(nil)
+        credentials.beforeWrite = { @MainActor in
+            guard await eventually({ model.session != nil }), let session = model.session,
+                let (note, buffer) = await openForEditing(session, "Local.md")
+            else {
+                Issue.record("the note did not open")
+                return
+            }
+            buffer.type("typed text\n", in: note)
+            // The note cannot be written: a folder took the place of its file.
+            let file = device.folder.url.appendingPathComponent("Local.md")
+            try? FileManager.default.removeItem(at: file)
+            try? FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+            typed.value = note
+        }
+        await model.open(folder: device.folder.url)
+        let session = try #require(model.session)
+        #expect(await eventually { session.sync?.vaultIDAdoptionIssue != nil })
+        #expect(session.sync?.vaultIDAdoptionIssue == .waiting(.unsavedText))
+        #expect(model.session === session && !session.isStopped)
+        #expect(session.vault.id == device.local)
+        #expect(try device.manifestID() == device.local)
+        #expect(typed.value?.editor.isDirty == true)
+        #expect(session.openNote === typed.value)
         model.shutdown()
     }
 
