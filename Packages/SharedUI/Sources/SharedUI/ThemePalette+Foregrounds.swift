@@ -232,7 +232,7 @@ extension ThemePalette {
             alsoOnTile: [(muted, Contrast.aaLargeText), (dangerText, Contrast.aaNormalText)])
         let hover = hoverState.tile
         let text = hoverState.foreground
-        let accent = resolved[.accent]
+        let accent = Self.readableAccent(resolved[.accent], over: background, else: foreground)
         let themeSelection = part.alwaysOwnHover ? [] : [(tile: part.selectedTile, foreground: part.selectedText)]
         let selectionState = Self.resolveState(
             options: themeSelection + ownTiles([0.12, 0.06, 0.03]).map { (tile: $0, foreground: foreground) },
@@ -254,7 +254,7 @@ extension ThemePalette {
             background: background, text: text, muted: muted, hover: hover,
             faint: ratio(resolved[.syntaxMarker]) >= Contrast.aaLargeText ? resolved[.syntaxMarker] : muted,
             border: visible(resolved[.border]), hairline: visible(hairlineOriginal),
-            accent: ratio(accent) >= Contrast.aaLargeText ? accent : foreground, accentFill: fill, onAccentFill: onFill,
+            accent: accent, accentFill: fill, onAccentFill: onFill,
             accentText: selectionState.foreground, selection: selectionState.tile, danger: danger,
             dangerText: dangerText, success: status.success, warning: status.warning)
     }
@@ -279,6 +279,22 @@ extension ThemePalette {
     /// Whether the theme colors the part (sets its background or foreground), so that the palette of the part differs
     /// from the general one.
     public func isColored(_ area: Area) -> Bool { foregrounds(for: area) != nil }
+
+    /// The accent on a part whose background it would not read on (#1036: the accent of the user on the dark chrome of
+    /// the inspector): the same hue moved toward black or white until it holds `aaLargeText`, not a neutral color,
+    /// so that the dots, the chip and the primary button of the part stay the accent. `fallback` only if no shade holds.
+    static func readableAccent(_ accent: RGBA, over background: RGBA, else fallback: RGBA) -> RGBA {
+        func ratio(_ color: RGBA) -> Double {
+            Contrast.ratio(foreground: color, background: background, over: background)
+        }
+        guard ratio(accent) < Contrast.aaLargeText else { return accent }
+        let target = ratio(.black) >= ratio(.white) ? RGBA.black : .white
+        for step in 1...20 {
+            let shade = accent.withAlpha(1).mixed(with: target, amount: Double(step) / 20)
+            if ratio(shade) >= Contrast.aaLargeText { return shade }
+        }
+        return fallback
+    }
 
     /// The foregrounds on the surface `token`, or `nil` over the page background itself. Call on the page palette.
     func surfaceForegrounds(_ token: ColorToken) -> Foregrounds? {

@@ -543,11 +543,11 @@ private struct ContextChip: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Circle().fill(chrome.accent).frame(width: 6, height: 6).accessibilityHidden(true)
+            Circle().fill(chrome.accentChipForeground).frame(width: 6, height: 6).accessibilityHidden(true)
             Text(title).chromeFont(10.5, .semibold).lineLimit(1)
             AppIconButton(.close, label: removeLabel, size: .small, action: remove)
         }
-        .foregroundStyle(chrome.accentText)
+        .foregroundStyle(chrome.accentChipForeground)
         .padding(.horizontal, 8)
         .frame(height: 22)
         .background(chrome.accentSoft, in: Capsule())
