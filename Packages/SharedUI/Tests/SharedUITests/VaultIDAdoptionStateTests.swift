@@ -102,6 +102,30 @@ private final class GatedCredentials: SyncCredentialStore, @unchecked Sendable {
         second.shutdown()
     }
 
+    @Test func aVaultIsNotAdoptedWhileAnotherFolderWithTheNewIDIsOpen() async throws {
+        let device = try await Device()
+        // Another copy of the synchronized vault, which has the server's ID already, is open in another window.
+        let copy = try TempFolder()
+        try copy.write("Copy.md", "# Copy\n")
+        let elsewhere = try TempFolder()
+        try VaultIDAdoption.adopt(
+            vaultAt: copy.url, from: Vault.open(at: copy.url).id, to: device.server,
+            applicationSupport: elsewhere.url, steps: [])
+        let other = device.model()
+        await other.open(folder: copy.url)
+        #expect(other.session?.vault.id == device.server)
+        let model = device.model()
+        await model.open(folder: device.folder.url)
+        #expect(await eventually { model.session?.sync?.serverVaultID == device.server })
+        // Runs that report the ID again do not adopt it either.
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(model.session?.vault.id == device.local)
+        #expect(try device.manifestID() == device.local)
+        #expect(other.session?.sync?.vault.rootURL.standardizedFileURL == copy.url.standardizedFileURL)
+        model.shutdown()
+        other.shutdown()
+    }
+
     @Test func aVersionASaveIsStillWritingMovesWithTheHistory() async throws {
         let device = try await Device()
         let gate = RunGate()

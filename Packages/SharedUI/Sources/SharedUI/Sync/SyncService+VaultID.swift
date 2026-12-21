@@ -40,6 +40,16 @@ extension SyncService {
             }
     }
 
+    /// Whether a window of this device has a vault with the ID `id` open (or is opening one): the service of that
+    /// ID is attached, or a session that is not stopped watches it.
+    static func isInUse(_ id: UUID) -> Bool {
+        sharedServices.contains { service in
+            service.vault.id == id
+                && (service.attachments > 0
+                    || service.sharedID.handlers.contains { ($0.owner.object as? VaultSession)?.isStopped == false })
+        }
+    }
+
     /// Returns when the last run of the vault has let go of the state and the files (after ``stop()``).
     public func waitForLastRun() async {
         await Self.lastRuns[vault.id]?.value

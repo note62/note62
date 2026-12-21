@@ -15,7 +15,8 @@ struct VaultIDAdoptionState {
 /// (``VaultIDAdoptionSupport``), and the vault opens again under it. The notes, the sync state, the history and the
 /// sync account keep their place in the support folder, which moves with the ID: no full synchronization follows.
 extension AppModel {
-    /// The vaults (by the ID they are giving up) an adoption runs for, in any window.
+    /// The IDs an adoption runs for (the one given up and the one taken), in any window: no window opens a vault
+    /// with one of them meanwhile.
     private(set) static var adoptingVaultIDs: Set<UUID> = []
     private static var adoptionWaiters: [CheckedContinuation<Void, Never>] = []
     private static var lastJournalWork: Task<Void, Never>?
@@ -30,23 +31,24 @@ extension AppModel {
     /// Gives the open vault `session` the ID `to` and opens it again.
     ///
     /// Nothing happens (the next run reports the ID again) while another window uses the synchronization of the
-    /// vault, typed text could not be saved, or the vault is not in the list of remembered vaults (nothing to open
-    /// it again with).
+    /// vault, a window has another folder with the ID `to` open (it would share its synchronization), typed text
+    /// could not be saved, or the vault is not in the list of remembered vaults (nothing to open it again with).
     /// - Returns: whether the vault was adopted.
     @discardableResult
     func adoptServerVaultID(_ to: UUID, of session: VaultSession) async -> Bool {
         let from = session.vault.id
         guard !vaultIDAdoption.isRunning, !vaultIDAdoption.failed.contains(from), self.session === session,
-            from != to, !Self.adoptingVaultIDs.contains(from), let sync = session.sync, sync.isUsedOnly(by: session),
+            from != to, Self.adoptingVaultIDs.isDisjoint(with: [from, to]), !SyncService.isInUse(to),
+            let sync = session.sync, sync.isUsedOnly(by: session),
             let syncServices, let applicationSupport, let scope = session.scope,
             let recent = store.recents.first(where: { $0.id == from }), !session.isStopped, !session.hasUnsavedText()
         else { return false }
         vaultIDAdoption.isRunning = true
-        // Until the vault has its new ID, no window opens it (`open(scope:...)` waits).
-        Self.adoptingVaultIDs.insert(from)
+        // Until the vault has its new ID, no window opens it or another vault with that ID (`open(scope:...)` waits).
+        Self.adoptingVaultIDs.formUnion([from, to])
         defer {
             vaultIDAdoption.isRunning = false
-            Self.endAdoption(of: from)
+            Self.endAdoption(of: [from, to])
         }
         let root = session.vault.rootURL
         let token = beginOpening()
@@ -75,7 +77,7 @@ extension AppModel {
         }
         if adopted { await didAdoptVaultID(from: from, to: to) }
         // Before the vault opens again: after a failure it has the old ID still.
-        Self.endAdoption(of: from)
+        Self.endAdoption(of: [from, to])
         guard token == openRequest else { return adopted }
         await open(scope: scope, name: recent.name, bookmark: recent.bookmark, welcome: false, token: token)
         return adopted
@@ -103,8 +105,9 @@ extension AppModel {
         }
     }
 
-    private static func endAdoption(of id: UUID) {
-        guard adoptingVaultIDs.remove(id) != nil else { return }
+    private static func endAdoption(of ids: Set<UUID>) {
+        guard !adoptingVaultIDs.isDisjoint(with: ids) else { return }
+        adoptingVaultIDs.subtract(ids)
         let waiters = adoptionWaiters
         adoptionWaiters = []
         for waiter in waiters { waiter.resume() }
