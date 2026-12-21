@@ -1,3 +1,4 @@
+import AppKit
 import SharedUI
 import SwiftUI
 import VaultKit
@@ -99,6 +100,21 @@ struct NoteActionList {
         return list
     }
 
+    /// Copy Link (docs/09): the link with the ID of the note goes to the pasteboard. A note without an ID gets one
+    /// first, written into that note only.
+    private func copyLink(_ path: String) {
+        let (session, fail) = (session, items.fail)
+        Task { @MainActor in
+            switch await session.linkForCopy(path) {
+            case .success(let link):
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(link.urlString, forType: .string)
+            case .failure(let failure):
+                fail(failure.message)
+            }
+        }
+    }
+
     func actions(for path: String) -> [NoteAction] {
         guard let item = session.root.item(at: path), !path.isEmpty else { return [] }
         var list: [NoteAction] = [
@@ -150,6 +166,13 @@ struct NoteActionList {
                 ) { lockFlow?.wrappedValue = .unlockForGood(path: path, isFolder: true) })
         case .attachment:
             break
+        }
+        if item.kind == .note, !item.isLocked, session.canCopyLink(path) {
+            list.append(
+                NoteAction(
+                    id: "copyLink", group: .export, title: "Copy Link",
+                    places: [.noteMenu, .contextMenu, .tabMenu, .fileMenu]
+                ) { copyLink(path) })
         }
         if item.kind == .note, path == session.openNotePath, let exportPDF {
             list.append(

@@ -419,7 +419,7 @@ public final class OpenNote {
 
     /// One synchronous write. Returns `true` when the file was changed by somebody else and the editor took that in
     /// without a question (merged), so that the text is to be written again.
-    private func flushOnce() -> Bool {
+    func flushOnce() -> Bool {
         editor.repairForSave()
         let text = editor.text
         let start = activeWrites > 0 ? nil : editor.baseline

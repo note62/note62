@@ -905,6 +905,54 @@
         }
       }
     },
+    "Only a note that is not locked has a link.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odkaz má jen poznámka, která není zamčená."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only a note that is not locked has a link."
+          }
+        }
+      }
+    },
+    "The frontmatter of the note has no usable “id”. Fix it in the note and copy the link again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frontmatter poznámky nemá použitelné „id“. Opravte ho v poznámce a zkopírujte odkaz znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The frontmatter of the note has no usable “id”. Fix it in the note and copy the link again."
+          }
+        }
+      }
+    },
+    "Save the note first, then copy the link again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nejdřív poznámku uložte, pak zkopírujte odkaz znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the note first, then copy the link again."
+          }
+        }
+      }
+    },
     "Copy Version Text": {
       "localizations": {
         "cs": {
