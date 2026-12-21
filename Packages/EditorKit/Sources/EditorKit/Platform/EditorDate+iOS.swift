@@ -18,17 +18,23 @@ extension EditorController {
             isComposing: textView.markedTextRange != nil)
     }
 
-    /// The `@` typed before the caret, for the "Pick Date" suggestion of the bar.
-    func typedDateRequest() -> DateSheetRequest? {
+    /// The `@` typed before the caret, for the "Pick Date" suggestion of the bar. The refresh of the bar after
+    /// every key (`settled`) asks only what is cheap: while the tokenizer has work pending there is no suggestion
+    /// (`onFullyStyled` asks again); opening the sheet asks for the kind of the line on the spot.
+    func typedDateRequest(settled: Bool = true) -> DateSheetRequest? {
         let selection = textView.selectedRange
+        guard
+            let kind = settled
+                ? core.highlight.settledLineKind(at: selection.location)
+                : core.highlight.lineKind(at: selection.location)
+        else { return nil }
         return DateSheetRequest.typed(
-            in: textView.text as NSString, selection: selection, editor: dateEditor,
-            lineKind: core.highlight.lineKind(at: selection.location))
+            in: textView.text as NSString, selection: selection, editor: dateEditor, lineKind: kind)
     }
 
     /// The "Pick Date" suggestion was tapped.
     func pickTypedDate() {
-        guard let request = typedDateRequest() else { return }
+        guard let request = typedDateRequest(settled: false) else { return }
         presentDateSheet(request)
     }
 
@@ -54,8 +60,12 @@ extension EditorController {
             value: request.startValue(today: todayDate), allowsRecurrence: request.context.allowsRecurrence,
             openEditor: false,
             set: { [weak self] value in
-                guard let self else { return }
-                core.session.applyDate(value, for: request, today: todayDate)
+                // The caret goes behind the date (the buffer keeps the old selection for other edits): typing on
+                // after the sheet must not land inside the new date.
+                guard let self, let edit = core.session.applyDate(value, for: request, today: todayDate) else {
+                    return
+                }
+                textView.selectedRange = edit.selection
             },
             close: { [weak self] in
                 host?.dismiss(animated: true) { self?.textView.becomeFirstResponder() }

@@ -24,13 +24,14 @@ extension EditorSession {
     }
 
     /// Puts the value of the date sheet of iOS into the text as one edit; nothing when the line changed while the
-    /// sheet was open (`DateSheetRequest.edit`). `true` when the text was changed.
+    /// sheet was open (`DateSheetRequest.edit`). Returns the edit that was applied, whose `selection` (behind
+    /// the date, or the recurrence) is where the caret goes.
     @discardableResult
-    public func applyDate(_ value: DatePickerValue, for request: DateSheetRequest, today: TaskDate) -> Bool {
+    public func applyDate(_ value: DatePickerValue, for request: DateSheetRequest, today: TaskDate) -> TextEdit? {
         guard let buffer, let edit = request.edit(applying: value, in: buffer.text as NSString, today: today) else {
-            return false
+            return nil
         }
         buffer.applyCommand(edit)
-        return true
+        return edit
     }
 }

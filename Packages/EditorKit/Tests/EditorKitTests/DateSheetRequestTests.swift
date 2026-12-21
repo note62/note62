@@ -67,6 +67,8 @@ private func value(_ day: Int, recurrence: String? = nil) -> DatePickerValue {
         #expect(request.startValue(today: today).date == TaskDate(year: 2026, month: 12, day: 20))
         let edit = try #require(request.edit(applying: value(22), in: text, today: today))
         #expect(applied(edit, to: text) == "- [ ] pay @2026-12-22 #bills")
+        // The caret goes behind the new date, not back into it where it was tapped.
+        #expect(edit.selection == NSRange(location: 21, length: 0))
     }
 
     @Test func aTapOnARecurrenceOpensIt() throws {
@@ -75,6 +77,7 @@ private func value(_ day: Int, recurrence: String? = nil) -> DatePickerValue {
         #expect(request.context.origin == .recurrence)
         let edit = try #require(request.edit(applying: value(20, recurrence: "every month"), in: text, today: today))
         #expect(applied(edit, to: text) == "- [ ] pay @2026-12-20 every month")
+        #expect(edit.selection == NSRange(location: 33, length: 0))
     }
 
     @Test func aTapDoesNotOpenATypedAtSignNorWhereNoDateCanBePicked() {
