@@ -18,14 +18,26 @@ public final class DatePopupModel {
         case edit(canRemove: Bool)
     }
 
-    public var value: DatePickerValue
+    /// With the custom recurrence editor open, its summary and the next dates follow the value, so the panel may
+    /// change its height.
+    public var value: DatePickerValue {
+        didSet { if draft != nil, value != oldValue { onLayoutChange() } }
+    }
     public var timeText: String
     public var allowsRecurrence: Bool
     /// False for a date without a time of the day (a date property of a note): the time row is hidden and the
     /// result never has a time.
     public var allowsTime: Bool
     public var mode: Mode
+    /// The custom recurrence editor, open when "Custom…" was chosen or the recurrence is not a quick choice.
+    public internal(set) var draft: RecurrenceDraft?
+    /// The fields of the custom editor as typed: the interval, the count of an end after N times, the last day.
+    public internal(set) var intervalText = ""
+    public internal(set) var countText = ""
+    public internal(set) var endDateText = ""
     var focusTime = false
+    /// The panel changed its height (the custom editor opened or closed, a row came or went).
+    @ObservationIgnored public var onLayoutChange: () -> Void = {}
     @ObservationIgnored public var today: TaskDate
     /// The locale of the person: the time is shown and typed the way it writes it (12 or 24 hours), the day is
     /// named for VoiceOver in its language. What is inserted into the note stays `YYYY-MM-DD HH:MM`.
@@ -47,6 +59,7 @@ public final class DatePopupModel {
         self.mode = mode
         self.locale = locale
         timeText = allowsTime ? value.time?.formatted(locale: locale) ?? "" : ""
+        if RecurrenceQuickChoice.choice(for: value.recurrence) == .custom { openDraft() }
     }
 
     /// The time in the field as a time of the day; nil for an empty field and for text that is not a time.
@@ -81,6 +94,7 @@ public final class DatePopupModel {
             focusTime = true
             return
         }
+        if choice.picksDay, !isRecurrenceValid { return }
         guard let result = choice.apply(to: currentValue, today: today) else {
             onCancel()
             return
@@ -101,6 +115,7 @@ public final class DatePopupModel {
             focusTime = true
             return
         }
+        guard isRecurrenceValid else { return }
         onAccept(currentValue)
     }
 }
@@ -340,6 +355,7 @@ public struct DatePickerPanel: View {
     }
 
     /// The labels in one column, the controls next to them, all as high as a button.
+    @ViewBuilder
     private var form: some View {
         Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 8) {
             if model.allowsTime {
@@ -363,6 +379,9 @@ public struct DatePickerPanel: View {
                     repeatMenu
                 }
             }
+        }
+        if model.allowsRecurrence {
+            RecurrenceEditorView(model: model, palette: palette, buttonStyle: buttonStyle)
         }
     }
 
@@ -390,20 +409,27 @@ public struct DatePickerPanel: View {
             }
     }
 
+    private func repeatToggle(_ choice: RecurrenceQuickChoice) -> some View {
+        Toggle(
+            Self.title(of: choice),
+            isOn: Binding(
+                get: { model.recurrenceChoice == choice },
+                set: { if $0 { model.chooseRecurrence(choice) } }))
+    }
+
     private var repeatMenu: some View {
         Menu {
-            ForEach(
-                Array(DatePicking.recurrenceChoices(current: model.value.recurrence).enumerated()), id: \.offset
-            ) { _, choice in
-                Toggle(
-                    Self.title(of: choice),
-                    isOn: Binding(
-                        get: { model.value.recurrence == choice },
-                        set: { if $0 { model.value.recurrence = choice } }))
+            // Sections, not raw dividers: the menu draws a separator between them (docs/09).
+            Section { repeatToggle(.none) }
+            Section {
+                ForEach([RecurrenceQuickChoice.daily, .weekdays, .weekly, .monthly, .yearly], id: \.self) {
+                    repeatToggle($0)
+                }
             }
+            Section { repeatToggle(.custom) }
         } label: {
             HStack(spacing: 5) {
-                Text(Self.title(of: model.value.recurrence))
+                Text(Self.title(of: model.recurrenceChoice))
                 AppIconView(.chevronDown, size: 9)
             }
         }
@@ -437,7 +463,7 @@ public struct DatePickerPanel: View {
                 Text(confirmTitle, bundle: .module)
             }
             .buttonStyle(AppButtonStyle(.primary, colors: palette.buttons))
-            .opacity(model.isTimeValid ? 1 : 0.5)
+            .opacity(model.isTimeValid && model.isRecurrenceValid ? 1 : 0.5)
         }
     }
 
@@ -446,9 +472,8 @@ public struct DatePickerPanel: View {
         return "date.insert"
     }
 
-    private static func title(of recurrence: TaskRecurrence?) -> String {
-        guard let recurrence else { return String(localized: "date.repeat.none", bundle: .module) }
-        return RecurrenceLabel.text(for: recurrence)
+    private static func title(of choice: RecurrenceQuickChoice) -> String {
+        Bundle.module.localizedString(forKey: "recurrence.quick.\(choice)", value: nil, table: nil)
     }
 }
 
@@ -465,7 +490,16 @@ final class DatePopupView: NSView, EditorFloatingPanel {
     private let host: NSHostingView<DatePickerPanel>
     private let scroll = NSScrollView()
     /// The height of the whole panel; the view is lower when the editor is (the rest scrolls).
-    let contentHeight: CGFloat
+    private(set) var contentHeight: CGFloat
+
+    /// Measures the panel again after its content changed (the custom recurrence editor opened or closed).
+    func remeasure() {
+        host.frame.size.height = 2000
+        host.layoutSubtreeIfNeeded()
+        contentHeight = host.fittingSize.height
+        host.frame = NSRect(x: 0, y: 0, width: DatePickerPanel.width, height: contentHeight)
+        scroll.documentView?.frame = host.frame
+    }
 
     init(model: DatePopupModel, palette: DatePanelPalette) {
         self.model = model
@@ -505,6 +539,7 @@ final class DatePopupView: NSView, EditorFloatingPanel {
     /// scrolls instead (scrolled to the top when it is made lower).
     func fit(maxHeight: CGFloat) {
         let height = min(contentHeight, maxHeight)
+        scroll.hasVerticalScroller = contentHeight > height
         guard abs(frame.height - height) > 0.5 else { return }
         setFrameSize(NSSize(width: frame.width, height: height))
         scroll.contentView.scroll(to: .zero)
