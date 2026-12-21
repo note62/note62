@@ -1,5 +1,6 @@
 import Foundation
 import IndexKit
+import MarkdownKit
 import Observation
 import VaultKit
 
@@ -217,4 +218,13 @@ var defaultDeskNote: String { "Inbox/" + CaptureDesk.defaultNoteName() }
 /// `path` (docs/02, "Stable note ID").
 func withID(_ text: String, path: String = "A.md") -> String {
     StableNoteID.applying(StableNoteID.derived(path: path), to: text)
+}
+
+/// The text of a note the app created, without the stable ID it got at the creation (docs/02, "Stable note ID").
+/// A note without a valid ID comes back marked, so a comparison with the expected text fails.
+func withoutNewID(_ text: String) -> String {
+    guard case .valid(let id) = NoteIdentity.state(in: text) else { return "<no note62-id>\n" + text }
+    let line = "note62-id: \(id.uuidString.lowercased())\n"
+    if text.hasPrefix("---\n" + line + "---\n") { return String(text.dropFirst(("---\n" + line + "---\n").count)) }
+    return text.replacingOccurrences(of: line, with: "")
 }

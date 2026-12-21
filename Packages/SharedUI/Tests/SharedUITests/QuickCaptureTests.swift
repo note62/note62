@@ -91,7 +91,7 @@ private func pageCount(of pdf: Data) -> Int {
         try session.vault.setFolderRole(.inbox, to: "Prijate")
         let note = try await session.captureToInbox("Call the dentist\nthursday", fallbackTitle: "Quick note")
         #expect(note.path == "Prijate/Call the dentist.md")
-        #expect(try text(folder, note.path) == "Call the dentist\nthursday\n")
+        #expect(try withoutNewID(text(folder, note.path)) == "Call the dentist\nthursday\n")
         #expect(session.root.item(at: note.path)?.kind == .note)
         #expect(session.openNotePath == nil)
     }
@@ -123,9 +123,9 @@ private func pageCount(of pdf: Data) -> Int {
         defer { session.stop() }
         let path = try await session.captureTask("Pay rent")
         #expect(path == "Inbox/Tasks.md")
-        #expect(try text(folder, path) == "- [ ] Pay rent\n")
+        #expect(try withoutNewID(text(folder, path)) == "- [ ] Pay rent\n")
         try await session.captureTask("Call mum @2026-12-20")
-        #expect(try text(folder, path) == "- [ ] Pay rent\n- [ ] Call mum @2026-12-20\n")
+        #expect(try withoutNewID(text(folder, path)) == "- [ ] Pay rent\n- [ ] Call mum @2026-12-20\n")
     }
 
     @Test func taskKeepsWhatTheNoteHasAndGoesToTheRoleFolder() async throws {
@@ -158,7 +158,7 @@ private func pageCount(of pdf: Data) -> Int {
         #expect(note.path == "Inbox/Photo 2026-12-13.md")
         #expect(note.attachments == ["Inbox/attachments/Photo 2026-12-13-2026-12-13-0905.jpg"])
         #expect(try Data(contentsOf: folder.url.appendingPathComponent(note.attachments[0])) == bytes)
-        #expect(try text(folder, note.path) == "![[Photo 2026-12-13-2026-12-13-0905.jpg]]\n")
+        #expect(try withoutNewID(text(folder, note.path)) == "![[Photo 2026-12-13-2026-12-13-0905.jpg]]\n")
     }
 
     @Test func photoLinkFollowsTheLinkStyleOfTheVault() async throws {
@@ -168,7 +168,7 @@ private func pageCount(of pdf: Data) -> Int {
         session.attachmentLinkStyle = .markdown
         let note = try await session.capturePhoto(Data([1]), fileExtension: "heic", title: "Photo")
         #expect(note.attachments == ["Inbox/attachments/Photo-2026-12-13-0905.heic"])
-        #expect(try text(folder, note.path) == "![](attachments/Photo-2026-12-13-0905.heic)\n")
+        #expect(try withoutNewID(text(folder, note.path)) == "![](attachments/Photo-2026-12-13-0905.heic)\n")
     }
 
     @Test func scanBecomesOnePDFInANewNote() async throws {
@@ -180,7 +180,7 @@ private func pageCount(of pdf: Data) -> Int {
         #expect(note.attachments == ["Inbox/attachments/Scan-2026-12-13-0905.pdf"])
         let pdf = try Data(contentsOf: folder.url.appendingPathComponent(note.attachments[0]))
         #expect(pageCount(of: pdf) == 3)
-        #expect(try text(folder, note.path) == "![[Scan-2026-12-13-0905.pdf]]\n")
+        #expect(try withoutNewID(text(folder, note.path)) == "![[Scan-2026-12-13-0905.pdf]]\n")
     }
 
     @Test func scanAsImagesGivesOneAttachmentPerPage() async throws {
@@ -194,7 +194,8 @@ private func pageCount(of pdf: Data) -> Int {
                 "Inbox/attachments/Scan-2026-12-13-0905.jpg", "Inbox/attachments/Scan-2026-12-13-0905-2.jpg",
             ])
         #expect(
-            try text(folder, note.path) == "![[Scan-2026-12-13-0905.jpg]]\n![[Scan-2026-12-13-0905-2.jpg]]\n")
+            try withoutNewID(text(folder, note.path))
+                == "![[Scan-2026-12-13-0905.jpg]]\n![[Scan-2026-12-13-0905-2.jpg]]\n")
     }
 
     @Test func nothingToCaptureLeavesNoNoteBehind() async throws {

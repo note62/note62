@@ -58,7 +58,7 @@ struct ProposalTests {
 
         #expect(!result.isError)
         #expect(try #require(result.proposal).status == .applied)
-        #expect(try env.read("Ideas/New.md") == "# New\ntext\n")
+        #expect(try env.read("Ideas/New.md").hasSuffix("\n---\n# New\ntext\n"))
         #expect(await env.proposals.pending.isEmpty)
     }
 
@@ -192,7 +192,7 @@ struct ProposalTests {
         #expect(proposal.kind == .create)
         #expect(!env.exists("Ideas/New.md"))
         try await env.proposals.approve(id: proposal.id)
-        #expect(try env.read("Ideas/New.md") == "# New\ntext\n")
+        #expect(try env.read("Ideas/New.md").hasSuffix("\n---\n# New\ntext\n"))
     }
 
     @Test func createNoteDoesNotOverwriteANoteThatAppearsDuringTheWrite() async throws {

@@ -55,7 +55,9 @@ struct ProposalFormTests {
                 .proposal)
         try await env.proposals.approve(id: proposal.id)
         let value3 = try bytes(env, "New.md")
-        #expect(value3 == Data("a\nb\n".utf8))
+        // Plain: no BOM, LF; the stable ID frontmatter comes first (docs/02).
+        let plain = String(bytes: value3, encoding: .utf8) ?? ""
+        #expect(plain.hasPrefix("---\nnote62-id: ") && plain.hasSuffix("\n---\na\nb\n") && !plain.contains("\r"))
     }
 
     @Test func aNoteWithMixedEndingsKeepsThemLineByLine() async throws {

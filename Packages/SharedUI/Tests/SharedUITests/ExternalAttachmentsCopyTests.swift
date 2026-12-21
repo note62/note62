@@ -52,7 +52,7 @@ import VaultKit
         let doc = try #require(copied.first { $0.hasPrefix("doc-") })
         let shot = try #require(copied.first { $0.hasPrefix("shot-") })
         #expect(
-            try text(vault, path)
+            try withoutNewID(text(vault, path))
                 == "![p](attachments/\(pic)) [doc](attachments/\(doc)#page=2) ![[\(shot)|200]] ![r][ref]"
                 + " [web](https://a.cz/x.png)\n\n[ref]: attachments/\(pic)\n")
         #expect(try text(vault, "Projects/attachments/\(pic)") == "PNG")
@@ -72,7 +72,7 @@ import VaultKit
         let copied = attachments(in: vault)
         #expect(copied.count == 1)
         let one = copied[0]
-        #expect(try text(vault, path) == "![](attachments/\(one)) ![[\(one)]] ![](attachments/\(one))\n")
+        #expect(try withoutNewID(text(vault, path)) == "![](attachments/\(one)) ![[\(one)]] ![](attachments/\(one))\n")
     }
 
     @Test func linksInCodeAndLinksToMissingOrOutsideFilesStay() async throws {
@@ -87,7 +87,7 @@ import VaultKit
         let (session, card) = try await session(for: vault, showing: outside.url.appendingPathComponent("Sub/N.md"))
 
         let path = try await session.copyExternalFile(card, intoFolder: "").get()
-        #expect(try text(vault, path) == body)
+        #expect(try withoutNewID(text(vault, path)) == body)
         #expect(attachments(in: vault).isEmpty)
     }
 
@@ -101,7 +101,9 @@ import VaultKit
 
         let path = try await session.copyExternalFile(card, intoFolder: "Deep").get()
         let copied = try #require(attachments(in: vault, "Deep/attachments").first)
-        #expect(try text(vault, path) == "![](<attachments/\(copied.replacingOccurrences(of: " ", with: "%20"))>)\n")
+        #expect(
+            try withoutNewID(text(vault, path))
+                == "![](<attachments/\(copied.replacingOccurrences(of: " ", with: "%20"))>)\n")
     }
 
     @Test func aFolderNamedLikeAFileKeepsItsLinkAndTheOthersAreCopied() async throws {
@@ -117,7 +119,7 @@ import VaultKit
 
         let path = try await session.copyExternalFile(card, intoFolder: "").get()
         let copied = try #require(attachments(in: vault).first)
-        #expect(try text(vault, path) == "![](attachments/\(copied)) ![](gone.png)\n")
+        #expect(try withoutNewID(text(vault, path)) == "![](attachments/\(copied)) ![](gone.png)\n")
     }
 
     @Test func aCSVTakesNothingAlong() async throws {
@@ -174,7 +176,7 @@ import VaultKit
         let path = try await session.copyExternalFile(card, intoFolder: "").get()
         #expect(asked.count == 1)
         let copied = try #require(attachments(in: vault).first)
-        #expect(try text(vault, path) == "![](attachments/\(copied))\n")
+        #expect(try withoutNewID(text(vault, path)) == "![](attachments/\(copied))\n")
     }
 
     @Test func anAttachmentOfANoteCopiedIntoALockedFolderIsEncrypted() async throws {
@@ -212,7 +214,7 @@ import VaultKit
         let (session, card) = try await session(for: vault, showing: outside.url.appendingPathComponent("N.md"))
 
         let path = try await session.copyExternalFile(card, intoFolder: "").get()
-        #expect(try text(vault, path) == body)
+        #expect(try withoutNewID(text(vault, path)) == body)
         #expect(attachments(in: vault).isEmpty)
     }
 
@@ -226,7 +228,7 @@ import VaultKit
 
         let path = try await session.copyExternalFile(card, intoFolder: "").get()
         let copied = try #require(attachments(in: vault).first)
-        #expect(try text(vault, path) == "[d](attachments/\(copied)#page=3)\n")
+        #expect(try withoutNewID(text(vault, path)) == "[d](attachments/\(copied)#page=3)\n")
     }
 
     @Test func twoSpellingsOfOneFileAreOneCopyAndTwoFilesAreTwo() async throws {
@@ -270,7 +272,7 @@ import VaultKit
         let path = try await session.copyExternalFile(card, intoFolder: "").get()
         let copied = try #require(attachments(in: vault).first)
         #expect(attachments(in: vault).count == 1)
-        #expect(try text(vault, path) == "![](attachments/\(copied)) ![](leak.png)\n")
+        #expect(try withoutNewID(text(vault, path)) == "![](attachments/\(copied)) ![](leak.png)\n")
         #expect(try text(vault, "attachments/\(copied)") == "PNG")
     }
 
@@ -289,7 +291,7 @@ import VaultKit
         let (session, card) = try await session(for: vault, showing: parent.url.appendingPathComponent("Notes/N.md"))
 
         let path = try await session.copyExternalFile(card, intoFolder: "").get()
-        #expect(try text(vault, path) == "![](link.png)\n")
+        #expect(try withoutNewID(text(vault, path)) == "![](link.png)\n")
         #expect(attachments(in: vault).isEmpty)
     }
 
@@ -307,7 +309,7 @@ import VaultKit
         defer { NoteLinkOpener.shared.folderAccessRequest = nil }
 
         let path = try await session.copyExternalFile(card, intoFolder: "").get()
-        #expect(try text(vault, path) == "![](p.png)\n")
+        #expect(try withoutNewID(text(vault, path)) == "![](p.png)\n")
         #expect(attachments(in: vault).isEmpty)
     }
 }

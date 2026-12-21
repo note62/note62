@@ -92,7 +92,7 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
         guard case .ready(let note) = model.state else { throw CancellationError() }
         #expect(note.editor.applyTextChange(to: "a\ntyped"))
         #expect(model.flushForQuit().isEmpty)
-        #expect(try disk(folder, defaultDeskNote) == "a\ntyped")
+        #expect(try disk(folder, defaultDeskNote) == withID("a\ntyped", path: defaultDeskNote))
     }
 
     @Test func textThatCanBeKeptNowhereIsReportedOnQuit() async throws {
@@ -139,6 +139,6 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
         // The app asks the desk to open again (the user stays): the typed text is there.
         await model.load(from: session)
         guard case .ready(let again) = model.state else { throw CancellationError() }
-        #expect(again.text == "a\ntyped")
+        #expect(again.text == withID("a\ntyped", path: defaultDeskNote))
     }
 }

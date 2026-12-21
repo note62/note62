@@ -69,7 +69,7 @@ import VaultKit
         defer { session.stop() }
         let path = try await session.intentAddToInbox("Idea for the garden\nmore")
         #expect(path == "Inbox/Idea for the garden.md")
-        #expect(try read(folder, path) == "Idea for the garden\nmore\n")
+        #expect(try withoutNewID(read(folder, path)) == "Idea for the garden\nmore\n")
         #expect(session.openNote == nil)
         let second = try await session.intentAddToInbox("Idea for the garden")
         #expect(second == "Inbox/Idea for the garden 2.md")
@@ -124,7 +124,7 @@ import VaultKit
         defer { session.stop() }
         let path = try await session.intentCreateNote(title: "Trip", text: "pack the bag")
         #expect(path == "Inbox/Trip.md")
-        #expect(try read(folder, path) == "# Trip\n\npack the bag\n")
+        #expect(try withoutNewID(read(folder, path)) == "# Trip\n\npack the bag\n")
         #expect(await eventually { session.openNote?.path == path })
         await #expect(throws: NoteIntentFailure.empty) { try await session.intentCreateNote(title: " ", text: "") }
     }

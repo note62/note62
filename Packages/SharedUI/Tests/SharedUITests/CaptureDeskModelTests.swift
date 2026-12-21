@@ -37,7 +37,7 @@ import VaultKit
         // Reopened: the typed text was written on close, not dropped by a stale load.
         #expect(
             try String(contentsOf: folder.url.appendingPathComponent(defaultDeskNote), encoding: .utf8)
-                == "old\ntyped\n")
+                == withID("old\ntyped\n", path: defaultDeskNote))
     }
 
     @Test func aClosedDeskHasNoTargetForATaskUntilALoadResolvesOne() async throws {
@@ -78,7 +78,7 @@ import VaultKit
         await model.load(from: session)
         let reopened = try #require(readyNote(model))
         #expect(reopened !== note)
-        #expect(reopened.text == "a\nunsaved\n")
+        #expect(reopened.text == withID("a\nunsaved\n", path: defaultDeskNote))
     }
 
     @Test func withoutAVaultNothingIsWrittenToTheVaultUsedBefore() async throws {
@@ -120,7 +120,9 @@ import VaultKit
         #expect(!folder.exists("Inbox/" + CaptureDesk.defaultNoteName()))
         let path = try #require(model.finishForOpening())
         #expect(path == "Inbox/" + CaptureDesk.defaultNoteName())
-        #expect(try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8) == "typed just now\n")
+        #expect(
+            try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8)
+                == withID("typed just now\n", path: path))
         await session.openAfterRefresh(path)
         #expect(session.openNotePath == "Inbox/" + CaptureDesk.defaultNoteName())
         #expect(model.shownPath == nil)
@@ -138,13 +140,13 @@ import VaultKit
         let model = CaptureDeskModel()
         await model.load(from: session)
         let note = try #require(readyNote(model))
-        #expect(note.text == "old\n")
+        #expect(note.text == withID("old\n", path: defaultDeskNote))
         try folder.write(defaultDeskNote, "old\nfrom sync\n")
         await session.handle([.changed(defaultDeskNote)])
         for _ in 0..<100 where note.text != "old\nfrom sync\n" {
             try await Task.sleep(for: .milliseconds(50))
         }
-        #expect(note.text == "old\nfrom sync\n")
+        #expect(note.text == withID("old\nfrom sync\n", path: defaultDeskNote))
     }
 
     @Test func aChangeOfAnotherNoteLeavesTheOpenDeskAlone() async throws {
@@ -175,7 +177,7 @@ import VaultKit
         model.flushForQuit()
         #expect(
             try String(contentsOf: folder.url.appendingPathComponent(defaultDeskNote), encoding: .utf8)
-                == "old\nquit\n")
+                == withID("old\nquit\n", path: defaultDeskNote))
     }
 
     @Test func aNoteThatCouldNotBeWrittenIsKeptPerVault() async throws {
@@ -199,9 +201,9 @@ import VaultKit
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: inbox) }
         await model.load(from: b)
         // Another vault does not show it, and does not throw it away.
-        #expect(readyNote(model)?.text == "b\n")
+        #expect(readyNote(model)?.text == withID("b\n", path: defaultDeskNote))
         await model.load(from: a)
         #expect(readyNote(model) === note)
-        #expect(readyNote(model)?.text == "a\nunsaved\n")
+        #expect(readyNote(model)?.text == withID("a\nunsaved\n", path: defaultDeskNote))
     }
 }

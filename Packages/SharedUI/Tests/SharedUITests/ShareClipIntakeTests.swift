@@ -137,7 +137,7 @@ private final class Switch: @unchecked Sendable {
         #expect(first == "Zdroje/WebClips/Fancy page.md")
         #expect(second == "Zdroje/WebClips/Fancy page 2.md")
         let text = try String(contentsOf: folder.url.appendingPathComponent(first), encoding: .utf8)
-        #expect(text.hasPrefix("---\nshare_id: \"id1\"\nsource_url: \"https://example.com/a\"\n"))
+        #expect(withoutNewID(text).hasPrefix("---\nshare_id: \"id1\"\nsource_url: \"https://example.com/a\"\n"))
         #expect(text.hasSuffix("[Fancy page](https://example.com/a)\n\n> quoted\n"))
         #expect(session.openNotePath == nil)
     }

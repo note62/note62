@@ -336,7 +336,7 @@ import VaultKit
         let (created, _) = try #require(proposal(in: setup.panel))
         #expect(created.kind == .create)
         #expect(created.status == .applied)
-        #expect(try setup.folder.text("Plans/Spring.md") == "# Spring\n")
+        #expect(try withoutNewID(setup.folder.text("Plans/Spring.md")) == "# Spring\n")
     }
 
     @Test func aProposalIsNotWrittenIntoAFolderExcludedMeanwhile() async throws {

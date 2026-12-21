@@ -175,7 +175,8 @@ private typealias JSONValue = MCPKit.JSONValue
         #expect(edited?["isError"] != true, "\(String(describing: edited))")
         note.diskDidChange(try session.vault.readNote(at: "A.md"))
         #expect(note.conflict == nil)
-        #expect(buffer.text == "L1\nl2\nl3?\nl4\nl5\n")
+        // The app gives the rewritten note its stable ID (docs/02).
+        #expect(buffer.text == withID("L1\nl2\nl3?\nl4\nl5\n"))
         session.stop()
     }
 

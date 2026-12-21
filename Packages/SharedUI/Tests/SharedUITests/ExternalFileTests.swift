@@ -444,7 +444,9 @@ import VaultKit
             return
         }
         #expect(path == "Inbox/Loose 2.md")
-        #expect(try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8) == "# Loose\n")
+        #expect(
+            try withoutNewID(String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8))
+                == "# Loose\n")
         #expect(try String(contentsOf: original, encoding: .utf8) == "# Loose\n")
         #expect(
             try String(contentsOf: folder.url.appendingPathComponent("Inbox/Loose.md"), encoding: .utf8)
