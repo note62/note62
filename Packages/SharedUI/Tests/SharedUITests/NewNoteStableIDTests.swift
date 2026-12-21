@@ -61,6 +61,32 @@ import VaultKit
         #expect(try text(folder, "Generated/Note \(Self.generated - 1).md") == "# Note\n")
     }
 
+    @Test func theDeskNeitherShowsNorAssignsTheIDButANoteItCreatesGetsOne() async throws {
+        let folder = try TempFolder()
+        try folder.write("Areas/Ideas.md", "ideas\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        // A new note: its first save creates it with a random ID, which the desk does not show and keeps.
+        let note = try await session.openCaptureDeskNote()
+        #expect(note.text.isEmpty)
+        #expect(note.editor.applyTextChange(to: "first\n"))
+        note.flushNow()
+        let created = try #require(try id(folder, note.path))
+        #expect(created != StableNoteID.derived(path: note.path))
+        #expect(note.text == "first\n")
+        #expect(note.editor.applyTextChange(to: "first\nsecond\n"))
+        note.flushNow()
+        #expect(
+            try text(folder, note.path) == "---\nnote62-id: \(created.uuidString.lowercased())\n---\nfirst\nsecond\n")
+        // A note that is there without an ID gets none from the desk.
+        #expect(session.setQuickNote("Areas/Ideas.md"))
+        let ideas = try await session.openCaptureDeskNote()
+        #expect(ideas.text == "ideas\n")
+        #expect(ideas.editor.applyTextChange(to: "ideas\nmore\n"))
+        ideas.flushNow()
+        #expect(try text(folder, "Areas/Ideas.md") == "ideas\nmore\n")
+    }
+
     @Test func theEmptyNoteOfTheDeskOpenedInTheWindowGetsAnID() async throws {
         let folder = try TempFolder()
         let session = try await makeSession(folder)

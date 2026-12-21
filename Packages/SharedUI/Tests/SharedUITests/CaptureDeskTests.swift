@@ -150,11 +150,11 @@ import VaultKit
         defer { session.stop() }
         let note = try await session.openCaptureDeskNote()
         #expect(note.path == "Inbox/" + CaptureDesk.defaultNoteName())
-        #expect(note.text == withID("", path: note.path))
+        #expect(note.text.isEmpty)
         #expect(!folder.exists("Inbox"))
         #expect(note.editor.applyTextChange(to: "first\n"))
         note.flushNow()
-        #expect(try text(folder, "Inbox/" + CaptureDesk.defaultNoteName()) == withID("first\n", path: defaultDeskNote))
+        #expect(try withoutNewID(text(folder, "Inbox/" + CaptureDesk.defaultNoteName())) == "first\n")
     }
 
     // MARK: The note as a role of the vault (#846)
@@ -250,7 +250,7 @@ import VaultKit
         #expect(session.setQuickNote("Areas/Ideas.md"))
         let note = try await session.openCaptureDeskNote()
         #expect(note.path == "Areas/Ideas.md")
-        #expect(note.text == withID("ideas\n", path: "Areas/Ideas.md"))
+        #expect(note.text == "ideas\n")
         #expect(!session.setQuickNote("../outside.md"))
     }
 
@@ -260,10 +260,10 @@ import VaultKit
         let session = try await makeSession(folder)
         defer { session.stop() }
         let note = try await session.openCaptureDeskNote()
-        #expect(note.text == withID("old\n", path: defaultDeskNote))
+        #expect(note.text == "old\n")
         #expect(note.editor.applyTextChange(to: "old\nnew\n"))
         note.flushNow()
-        #expect(try text(folder, defaultDeskNote) == withID("old\nnew\n", path: defaultDeskNote))
+        #expect(try text(folder, defaultDeskNote) == "old\nnew\n")
     }
 
     @Test func aFileChangedMeanwhileIsNotOverwritten() async throws {

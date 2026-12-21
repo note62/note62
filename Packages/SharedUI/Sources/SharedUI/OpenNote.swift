@@ -107,7 +107,7 @@ public final class OpenNote {
         vault: Vault, path: String, text: String, autosaveDelay: Duration = .seconds(1),
         maxDelay: Duration = .seconds(10), echoLifetime: TimeInterval = 10, writer: Writer? = nil,
         access: Access? = nil, lockedCopy: (@MainActor () -> CopyWriter?)? = nil,
-        versions: SaveVersionRecorder? = nil, assignsStableID: Bool = false
+        versions: SaveVersionRecorder? = nil, assignsStableID: Bool = false, keepsHiddenStableID: Bool = false
     ) {
         self.lockedCopy = lockedCopy
         saves = OwnWrites(lifetime: echoLifetime)
@@ -121,6 +121,9 @@ public final class OpenNote {
             diskReader = { DiskRead(try vault.readNote(at: path)) }
         } else {
             self.writer = { text, expected in  // only a plain note keeps versions, never a locked one
+                let (text, expected) =
+                    keepsHiddenStableID
+                    ? Self.hiddenIDWrite(text, expected: expected, vault: vault, path: path) : (text, expected)
                 let written = try vault.writeNote(text, to: path, ifUnchangedFrom: expected)
                 versions?.record(path: path, text: written)
                 return written

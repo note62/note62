@@ -423,7 +423,8 @@ extension VaultSession {
         } catch {
             throw QuickCaptureError.failed(message: (error as NSError).localizedDescription)
         }
-        // Like the main editor, the desk shows the stable ID and its first save writes it (docs/02).
-        return OpenNote(vault: vault, path: path, text: text, autosaveDelay: autosaveDelay, assignsStableID: true)
+        // The desk neither shows nor assigns the stable ID; a note its first save creates gets a random one, and its
+        // saves keep the ID of the file (docs/02, "New notes").
+        return OpenNote(vault: vault, path: path, text: text, autosaveDelay: autosaveDelay, keepsHiddenStableID: true)
     }
 }
