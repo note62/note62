@@ -128,6 +128,37 @@ import Testing
         #expect(report.madeNoChanges)
     }
 
+    @Test func aPlaceWithOnlyTheSharedVaultIDCountsAsEmpty() async throws {
+        let local = await vault(TestClock())
+        let server = InMemoryRemoteServer()
+        // A new note62d writes the shared ID at its start (#1008).
+        let id = SharedVaultID.encode(UUID())
+        await server.put(SyncedMetadata.vaultIDFile, id)
+        let target = PlaintextGuardAdapter(InMemorySyncAdapter(server: server))
+        #expect(try await VaultEncryption.inspect(target) == .plain(isEmpty: true))
+
+        let outcome = try await VaultConversion.transfer(
+            local: local, destination: target, options: options, storage: InMemoryStateStorage())
+
+        #expect(outcome.fileCount == 4)
+        #expect(await server.data(SyncedMetadata.vaultIDFile) == id)
+    }
+
+    @Test func anEncryptedVaultCanBeMadeWhereOnlyTheSharedVaultIDIs() async throws {
+        let local = await vault(TestClock())
+        let server = InMemoryRemoteServer()
+        let id = SharedVaultID.encode(UUID())
+        await server.put(SyncedMetadata.vaultIDFile, id)
+        let created = try await newEncryptedVault(on: InMemorySyncAdapter(server: server))
+
+        let outcome = try await VaultConversion.transfer(
+            local: local, destination: created.adapter, options: options, storage: InMemoryStateStorage())
+
+        #expect(outcome.fileCount == 4)
+        #expect(await created.adapter.listingProblems().isEmpty)
+        #expect(await server.data(SyncedMetadata.vaultIDFile) == id)
+    }
+
     // MARK: A place that is not empty
 
     @Test func aPlaceThatIsNotEmptyIsRefusedAndNothingIsWritten() async throws {

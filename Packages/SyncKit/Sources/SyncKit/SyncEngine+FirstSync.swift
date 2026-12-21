@@ -59,6 +59,10 @@ extension SyncEngine {
         for path in paths {
             try Task.checkCancellation()
             if try await serverHoldsSameContent(path) { continue }
+            // A snippet has no vault trash to go to (the hidden metadata folder): its content is kept in the history first.
+            if SnippetPaths.isSnippet(path), let data = try? await local.read(localName(path)) {
+                try await history.preserve(path: path, data: data, reason: .replacedByRemote)
+            }
             try await local.trash(localName(path))
             localInfos[path] = nil
             localNames[path] = nil

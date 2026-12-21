@@ -365,6 +365,7 @@ final class DAVStore: Sendable {
                 let url = try resolve(upload.path)
                 let existing = try attributes(url, path: upload.path.joined(separator: "/"))
                 if let existing, existing.isDirectory { throw Failure.notAllowed }
+                if LockMetadata.isVaultIDFile(upload.path) { try ServerVaultID.check(upload, exists: existing != nil) }
                 try check(condition, existing: existing)
                 // The target's permissions (or the usual ones for a new file) are set before the rename.
                 let permissions =
@@ -425,7 +426,7 @@ final class DAVStore: Sendable {
         try await run(on: changes) { [self] in
             guard let parts = Self.components(of: path), !parts.isEmpty else { throw Failure.forbidden }
             if isHidden(parts) { throw Failure.notFound }
-            if LockMetadata.isFolder(parts) { throw Failure.forbidden }
+            if LockMetadata.isFolder(parts) || LockMetadata.isVaultIDFile(parts) { throw Failure.forbidden }
             if let allowed, !allowed() { throw Failure.forbidden }
             let url = try resolve(parts)
             guard let existing = try attributes(url, path: parts.joined(separator: "/")).map({ versioned($0, parts) })
@@ -461,7 +462,9 @@ final class DAVStore: Sendable {
             if isHidden(to) { throw Failure.forbidden }
             if isHidden(from) { throw Failure.notFound }
             // Nothing is moved into, out of or inside `.note62/`: the files of the lock state are only written.
-            if LockMetadata.isInside(from.map(Self.key)) || LockMetadata.isInside(to.map(Self.key)) {
+            // (Only a CSS snippet may be renamed, to the name of another one: a rename by case is one.)
+            let touchesMetadata = LockMetadata.isInside(from.map(Self.key)) || LockMetadata.isInside(to.map(Self.key))
+            if touchesMetadata && !(LockMetadata.isSnippetFile(from) && LockMetadata.isSnippetFile(to)) {
                 throw Failure.forbidden
             }
             if from == to { throw Failure.forbidden }

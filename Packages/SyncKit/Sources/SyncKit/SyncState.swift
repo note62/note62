@@ -323,7 +323,9 @@ public struct SyncFilter: Sendable, Equatable {
 
     static let builtInPatterns = [".note62/workspace-*.json", ".note62/*.lock", ".note62/*.tmp"]
 
-    func isSyncable(_ path: String) -> Bool { isSyncable(path, isDirectory: false) }
+    func isSyncable(_ path: String) -> Bool {
+        !SyncedMetadata.isOutsideEngine(path) && isSyncable(path, isDirectory: false)
+    }
 
     /// Whether the folder `path` is synchronized (#982): never `.note62/` or anything in it, whose few synchronized
     /// files are written into their folders by the store.
@@ -364,6 +366,9 @@ public struct SyncOptions: Sendable, Equatable {
     public var replaysLockTransitions = true
     /// What the first run of an account does when both sides hold files (see ``FirstSyncMode``).
     public var firstSync: FirstSyncMode = .merge
+    /// The local ID of the vault. When set, the first successful run of the engine applies ``SharedVaultID`` (the
+    /// result is ``SyncEngine/sharedVaultID``); `nil` leaves the ID of the server alone.
+    public var vaultID: UUID?
 
     public init(
         deviceName: String, maximumFileSize: Int64 = 100 * 1024 * 1024, filter: SyncFilter = SyncFilter(),

@@ -3,6 +3,7 @@ import HTTPTypes
 import Hummingbird
 import HummingbirdTesting
 import Testing
+import VaultKit
 
 @testable import Note62dKit
 
@@ -30,6 +31,28 @@ struct CalendarTests {
                 #expect(!calendar.contains("Hotovo"))
                 #expect(response.headers[.eTag] != nil)
                 #expect(response.headers[.lastModified]?.hasSuffix("GMT") == true)
+            }
+        }
+    }
+
+    @Test func linksCarryTheVaultIDAndTheNameInBothVariants() async throws {
+        let env = try await Env()
+        let id = try Vault.open(at: env.root).id.uuidString.lowercased()
+        try await env.run { client in
+            for (feed, component) in [("tasks.ics", "VEVENT"), ("tasks-vtodo.ics", "VTODO")] {
+                try await client.execute(uri: "/ical/\(feedSecret)/\(feed)", method: .get) { response in
+                    let calendar = unfolded(response)
+                    let lines = calendar.components(separatedBy: "\r\n")
+                    let prefix = "note62://open?id=\(id)&path="
+                    #expect(calendar.contains("BEGIN:\(component)"))
+                    // The spelling of the path is the one of the file system; the ID and the name are what counts.
+                    let url = try #require(lines.first { $0.hasPrefix("URL:") })
+                    #expect(url.hasPrefix("URL:" + prefix), "\(feed)")
+                    #expect(url.hasSuffix("&vault=vault"), "\(feed)")
+                    // DESCRIPTION repeats it after the escaped line break.
+                    let description = try #require(lines.first { $0.hasPrefix("DESCRIPTION:") })
+                    #expect(description.contains("\\n" + String(url.dropFirst(4))), "\(feed)")
+                }
             }
         }
     }

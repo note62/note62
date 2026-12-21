@@ -73,6 +73,13 @@ extension SyncEngine {
         report.deferred.append(path)
     }
 
+    /// A snippet that breaks the limits of the app (docs/14) is neither uploaded nor applied: the path is reported as
+    /// skipped and both sides stay as they are.
+    private func skipUnacceptable(_ path: String) -> StepResult {
+        if !report.skipped.contains(path) { report.skipped.append(path) }
+        return .done
+    }
+
     // MARK: Racy remote versions
 
     /// A remote file whose version was recorded while another write could still collide with it (same size, same
@@ -99,6 +106,8 @@ extension SyncEngine {
         guard let info else { return .retry }
         let data: Data
         do { data = try await local.read(localName(path)) } catch { return .retry }
+        // A snippet the app would not load (not UTF-8) stays where it is, like an oversized file.
+        if SnippetPaths.isSnippet(path), !SnippetPaths.isAcceptable(data) { return skipUnacceptable(path) }
         let condition: WriteCondition
         switch remote {
         case .absent: condition = .createOnly
@@ -141,7 +150,8 @@ extension SyncEngine {
     private func download(_ path: String, localState: LocalState) async throws -> StepResult {
         let file: RemoteFile
         do { file = try await adapter.read(path) } catch SyncAdapterError.notFound { return .retry }
-        guard file.info.size <= options.maximumFileSize else { return .retry }
+        guard file.info.size <= options.sizeLimit(for: path) else { return .retry }
+        if SnippetPaths.isSnippet(path), !SnippetPaths.isAcceptable(file.data) { return skipUnacceptable(path) }
         let expected: String?
         switch localState {
         case .absent:
@@ -248,7 +258,8 @@ extension SyncEngine {
         guard case .present(let localHash) = localState, case .present = remote, let info else { return .retry }
         let file: RemoteFile
         do { file = try await adapter.read(path) } catch SyncAdapterError.notFound { return .retry }
-        guard file.info.size <= options.maximumFileSize else { return .retry }
+        guard file.info.size <= options.sizeLimit(for: path) else { return .retry }
+        if SnippetPaths.isSnippet(path), !SnippetPaths.isAcceptable(file.data) { return skipUnacceptable(path) }
         let remoteHash = ContentHash.sha256Hex(file.data)
         guard let localData = try? await local.read(localName(path)), ContentHash.sha256Hex(localData) == localHash
         else {

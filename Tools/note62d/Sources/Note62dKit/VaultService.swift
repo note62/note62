@@ -27,6 +27,9 @@ final class VaultService: Sendable {
         """
     let name: String
     let vault: Vault
+    /// The ID the clients of the vault share (#1008, ``ServerVaultID``): the one to tell others, while the state of
+    /// the server stays under the ID of its own `vault.json`.
+    let sharedID: UUID
     let index: VaultIndex
     /// The one indexer of the vault: it keeps the identities of tasks that a move rewrote until the watcher indexes them.
     let indexer: VaultIndexer
@@ -133,9 +136,11 @@ final class VaultService: Sendable {
             log: log)
         calendar = CalendarEndpoint(
             feeds: server.feeds.filter { $0.vault == name || ($0.vault == nil && server.vaults.count == 1) },
-            index: index, vaultName: vault.name,
+            index: index, vaultName: vault.name, vaultID: vault.id,
             timeZone: server.timeZone, excludedFolders: vaultConfiguration.excludedFolders, state: state,
             access: NoteAccess(configuration: notes))
+        // Before WebDAV serves anything: a client that writes the file first then sees the server's.
+        let fileID = ServerVaultID.ensure(in: vault, log: log)
         if server.davEnabled {
             // Temporary files a crash left behind; nothing is being written yet.
             store.removeOrphanedTemporaryFiles()
@@ -147,12 +152,14 @@ final class VaultService: Sendable {
                     headerWrites: vaultConfiguration.encryptionHeaderWrites, policy: encryptionPolicy,
                     headerWritesPerMinute: server.limits.writesPerMinute),
                 metrics: metrics, log: log)
+            sharedID = ServerVaultID.shared(transport, fileID: fileID)
             (dav, notify) = Self.webDAV(
                 vault: vault, store: store, changes: changes, server: server, transport: transport,
                 offersAgents: !server.acp.agents(for: vaultConfiguration.name).isEmpty)
         } else {
             dav = nil
             notify = nil
+            sharedID = fileID
         }
     }
 

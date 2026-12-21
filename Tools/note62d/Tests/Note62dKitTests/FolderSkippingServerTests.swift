@@ -95,8 +95,10 @@ struct FolderSkippingServerTests {
         return Setup(adapter: adapter, listed: listed, transport: transport, service: service, profile: profile)
     }
 
+    /// The files of the vault in a listing; the shared ID of the vault (`.note62/vault-id.json`, which the server
+    /// writes at the start) is no file of the tree.
     private func paths(_ listing: RemoteListing) -> [String] {
-        listing.entries.map(\.path).sorted()
+        listing.entries.map(\.path).filter { $0 != SyncedMetadata.vaultIDFile }.sorted()
     }
 
     private var expected: [String] { (Self.tree + ["Plán.md", "Ostatní.md"]).map { $0 }.sorted() }
