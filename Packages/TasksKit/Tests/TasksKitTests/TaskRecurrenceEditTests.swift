@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import TasksKit
@@ -31,5 +32,12 @@ import Testing
         item.setRecurrence(nil)
         #expect(item.source == "- [ ] a @2026-12-11")
         #expect(item.recurrence == nil)
+    }
+
+    @Test func theRangeOfTheTokenIsInUTF16() throws {
+        let item = try #require(TaskItem.parse(line: "- [ ] 😀 a @2026-12-24 every 2 weeks on mon 3x #x"))
+        let range = try #require(item.recurrenceSourceRange)
+        #expect((item.source as NSString).substring(with: range) == "every 2 weeks on mon 3x")
+        #expect(TaskItem.parse(line: "- [ ] a #x")?.recurrenceSourceRange == nil)
     }
 }
