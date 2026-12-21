@@ -9,8 +9,8 @@ public enum NoteLinkFailure: Error, Equatable, Identifiable, Sendable {
     case invalidLink
     /// The vault is open but has no note at this path.
     case noteNotFound(vault: String, path: String)
-    /// No vault here has the ID of the link yet (a vault that has not synced on this device, or has not taken the
-    /// ID of its server), and not exactly one vault holds the note (#1026). The alert names no vault.
+    /// No open or remembered vault here has the ID of the link (#1026): nothing is looked up any other way. The
+    /// alert names no vault.
     case vaultNotKnownYet
 
     public var id: String {
@@ -83,9 +83,6 @@ public final class NoteLinkOpener {
         }
     }
     private var requestedWindow = false
-    /// Tests only: runs when the lookup of a note's path in the remembered vaults has finished, before the windows
-    /// are looked at (what the user does meanwhile).
-    var pathLookupDidFinish: (@MainActor () async -> Void)?
     private var hasWaitingItems: Bool { !queue.isEmpty || !fileQueue.isEmpty || !themeQueue.isEmpty }
 
     public init() {}
@@ -208,15 +205,14 @@ public final class NoteLinkOpener {
         guard let source = lastActive ?? live.first else { return .failure(.invalidLink) }
         source.refreshRecents()
         guard let recent = source.recents.first(where: { $0.id == link.vaultID }) else {
-            // An ID nobody here has yet (#1026): the vault that alone holds the note, else the alert.
-            return await windowHoldingNote(of: link, source: source)
+            return .failure(.vaultNotKnownYet)
         }
         return await window(opening: recent, live: live)
     }
 
     /// A window without a vault takes it; else the window the user works in (it swaps its vault, as the menu
     /// does). `nil` when the vault failed to open: that window shows why.
-    func window(opening recent: RecentVault, live: [AppModel]) async -> Result<AppModel?, NoteLinkFailure> {
+    private func window(opening recent: RecentVault, live: [AppModel]) async -> Result<AppModel?, NoteLinkFailure> {
         let free = live.first { $0.session == nil && !$0.isOpening }
         let model = free ?? lastActive ?? live[0]
         await model.open(recent: recent)

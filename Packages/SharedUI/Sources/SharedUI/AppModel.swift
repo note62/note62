@@ -29,8 +29,8 @@ public final class AppModel {
     public var isCreatingVault = false
 
     @ObservationIgnored let store: any VaultStore
-    @ObservationIgnored let bookmarks: BookmarkService
-    @ObservationIgnored let trash: TrashLocation
+    @ObservationIgnored private let bookmarks: BookmarkService
+    @ObservationIgnored private let trash: TrashLocation
     @ObservationIgnored private let welcomeNote: @MainActor () -> WelcomeNote
     @ObservationIgnored private let watcherBackend: VaultWatchBackend
     @ObservationIgnored private let indexLocation: IndexLocation

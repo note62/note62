@@ -110,20 +110,9 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
             let items = visible.map { TreeItem(node: $0) }
             self.init(id: node.path, name: node.name, kind: .folder, children: Self.sorted(items))
         case .file:
-            self.init(file: node.path, name: node.name)
+            let isNote = node.isNote || LockedNoteName.isLocked(node.name)
+            self.init(id: node.path, name: node.name, kind: isNote ? .note : .attachment)
         }
-    }
-
-    /// A file as the tree takes it: a note (a locked one too) or an attachment.
-    init(file path: String, name: String) {
-        let isNote = VaultNode.isNote(fileName: name) || LockedNoteName.isLocked(name)
-        self.init(id: path, name: name, kind: isNote ? .note : .attachment)
-    }
-
-    /// Whether the tree shows a file named `name` and a tab opens it in the editor: not hidden (``init(node:)``
-    /// leaves out a file whose name starts with a dot) and ``opensInEditor``. For a file looked at on disk (#1026).
-    static func opensInEditor(fileNamed name: String) -> Bool {
-        !name.hasPrefix(".") && TreeItem(file: name, name: name).opensInEditor
     }
 
     /// Folders first, then names in the natural order (`2.md` before `10.md`, case and diacritics aware).

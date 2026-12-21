@@ -68,7 +68,7 @@ import VaultKit
         #expect(model.session?.selection == "a.md")
     }
 
-    /// A known ID opens its vault; the lookup of the path is only for an ID nobody here has.
+    /// The ID decides, not which vault has a note at the path.
     @Test func aKnownIDOpensItsVaultWhenAnotherOpenVaultHoldsTheNoteToo() async throws {
         let first = try TempFolder()
         let second = try TempFolder()
@@ -86,67 +86,13 @@ import VaultKit
         #expect(model.session?.vault.id == firstID)
     }
 
-    /// A vault that has not taken the shared ID yet (#1026): the one vault that holds the note opens it.
-    @Test func anUnknownIDOpensTheOnlyOpenVaultThatHoldsTheNote() async throws {
-        let folder = try TempFolder()
-        try folder.write("Inbox/a.md", "# A\n")
-        let model = makeModel()
-        await model.open(folder: folder.url)
-        let session = try #require(model.session)
-        let opener = NoteLinkOpener()
-        opener.register(model)
-
-        #expect(await opener.open(url: url(UUID(), "Inbox/a.md")) == nil)
-        #expect(session.selection == "Inbox/a.md")
-        #expect(model.linkFailure == nil)
-    }
-
-    @Test func anUnknownIDOpensTheOnlyRememberedVaultThatHoldsTheNote() async throws {
-        let first = try TempFolder()
-        let second = try TempFolder()
-        try first.write("Inbox/a.md", "# A\n")
-        try second.write("b.md", "# B\n")
-        let model = makeModel()
-        await model.open(folder: first.url)
-        let firstID = try #require(model.session?.vault.id)
-        await model.open(folder: second.url)
-        let opener = NoteLinkOpener()
-        opener.register(model)
-
-        #expect(await opener.open(url: url(UUID(), "Inbox/a.md")) == nil)
-        #expect(model.session?.vault.id == firstID)
-        #expect(model.session?.selection == "Inbox/a.md")
-    }
-
-    @Test func anUnknownIDSaysTheVaultIsNotKnownYetWhenTwoVaultsHoldTheNote() async throws {
-        let first = try TempFolder()
-        let second = try TempFolder()
-        try first.write("a.md", "# A\n")
-        try second.write("a.md", "# A too\n")
-        let model = makeModel()
-        await model.open(folder: first.url)
-        await model.open(folder: second.url)
-        let session = try #require(model.session)
-        let opener = NoteLinkOpener()
-        opener.register(model)
-
-        let failure = await opener.open(url: url(UUID(), "a.md"))
-        #expect(failure == .vaultNotKnownYet)
-        #expect(model.linkFailure == failure)
-        #expect(model.session === session && session.openNote == nil)
-        // The alert names no vault: the link may mean none of them.
-        let message = NoteLinkFailureText.message(.vaultNotKnownYet)
-        #expect(!message.contains(session.vault.name))
-    }
-
-    /// A hidden file or an attachment the editor does not open is no note the link can open: a remembered vault
-    /// that alone has it does not replace the vault of the window.
-    @Test func anUnknownIDDoesNotSwitchToAVaultWhoseFileTheEditorDoesNotOpen() async throws {
+    /// The vault ID is the only way a link finds its vault (#1026): an ID no vault here has opens nothing, even when
+    /// an open vault and a remembered one have a note at the path of the link.
+    @Test func anUnknownIDOpensNothingAndSaysTheVaultIsNotKnown() async throws {
         let remembered = try TempFolder()
         let current = try TempFolder()
-        try remembered.write(".draft.md", "# Draft\n")
-        try remembered.write("Images/photo.png", "png")
-        try current.write("b.md", "# B\n")
+        try remembered.write("Inbox/a.md", "# A\n")
+        try current.write("Inbox/a.md", "# A\n")
         let model = makeModel()
         await model.open(folder: remembered.url)
         await model.open(folder: current.url)
@@ -154,102 +100,12 @@ import VaultKit
         let opener = NoteLinkOpener()
         opener.register(model)
 
-        for path in [".draft.md", "Images/photo.png"] {
-            let failure = await opener.open(url: url(UUID(), path))
-            #expect(failure == .vaultNotKnownYet, "\(path)")
-            #expect(model.session === session && session.openNote == nil, "\(path)")
-        }
-    }
-
-    /// A remembered vault whose ignore rules hide the note does not hold it (its tree does not show it).
-    @Test func anUnknownIDIgnoresANoteThatARememberedVaultIgnores() async throws {
-        let ignoring = try TempFolder()
-        let other = try TempFolder()
-        try ignoring.write("Private/a.md", "# Hidden\n")
-        try ignoring.write(".note62/settings.json", #"{"ignore": ["Private/"]}"#)
-        try other.write("Private/a.md", "# A\n")
-        let model = makeModel()
-        await model.open(folder: ignoring.url)
-        await model.open(folder: other.url)
-        let session = try #require(model.session)
-        let opener = NoteLinkOpener()
-        opener.register(model)
-
-        #expect(await opener.open(url: url(UUID(), "Private/a.md")) == nil)
-        #expect(model.session === session && session.selection == "Private/a.md")
-    }
-
-    /// The window swaps its vault while the remembered vaults are looked up: what it holds afterwards counts, so a
-    /// note of the vault it opened meanwhile is not taken for the one of the link.
-    @Test func aWindowThatSwapsItsVaultDuringTheLookupIsLookedAtAgain() async throws {
-        let first = try TempFolder()
-        let swapped = try TempFolder()
-        try first.write("a.md", "# First\n")
-        try swapped.write("a.md", "# Swapped\n")
-        let model = makeModel()
-        await model.open(folder: first.url)
-        let opener = NoteLinkOpener()
-        opener.register(model)
-        opener.pathLookupDidFinish = { @MainActor in
-            await model.open(folder: swapped.url)
-        }
-
-        let failure = await opener.open(url: url(UUID(), "a.md"))
-        #expect(failure == .vaultNotKnownYet)
-        #expect(model.session?.openNote == nil)
-    }
-
-    /// A remembered vault on a volume that ignores letter case finds `A.md` for `a.md`; its tree would not, so it
-    /// does not count.
-    @Test func anUnknownIDCountsOnlyTheSpellingTheTreeMatches() async throws {
-        let other = try TempFolder()
-        let open = try TempFolder()
-        try other.write("Inbox/A.md", "# Other\n")
-        try open.write("Inbox/a.md", "# A\n")
-        let model = makeModel()
-        await model.open(folder: other.url)
-        await model.open(folder: open.url)
-        let session = try #require(model.session)
-        let opener = NoteLinkOpener()
-        opener.register(model)
-
-        #expect(await opener.open(url: url(UUID(), "Inbox/a.md")) == nil)
-        #expect(model.session === session && session.selection == "Inbox/a.md")
-    }
-
-    /// Two windows with the vault that holds the note: the one the user works in opens it.
-    @Test func anUnknownIDOpensTheNoteInTheActiveWindowOfTheVault() async throws {
-        let folder = try TempFolder()
-        try folder.write("a.md", "# A\n")
-        let (store, bookmarks) = (InMemoryVaultStore(), FakeBookmarks())
-        let first = makeModel(store: store, bookmarks: bookmarks)
-        let second = makeModel(store: store, bookmarks: bookmarks)
-        await first.open(folder: folder.url)
-        await second.open(folder: folder.url)
-        let firstSession = try #require(first.session)
-        let secondSession = try #require(second.session)
-        let opener = NoteLinkOpener()
-        opener.register(first)
-        opener.register(second)
-        opener.markActive(second)
-
-        #expect(await opener.open(url: url(UUID(), "a.md")) == nil)
-        #expect(secondSession.selection == "a.md")
-        #expect(firstSession.selection != "a.md")
-    }
-
-    @Test func anUnknownIDWithoutTheNoteAnywhereSaysTheVaultIsNotKnownYet() async throws {
-        let folder = try TempFolder()
-        try folder.write("a.md")
-        let model = makeModel()
-        await model.open(folder: folder.url)
-        let opener = NoteLinkOpener()
-        opener.register(model)
-
-        let failure = await opener.open(url: url(UUID(), "Elsewhere/b.md"))
+        let failure = await opener.open(url: url(UUID(), "Inbox/a.md"))
         #expect(failure == .vaultNotKnownYet)
         #expect(model.linkFailure == failure)
-        #expect(model.session?.openNote == nil)
+        #expect(model.session === session && session.openNote == nil)
+        // The alert names no vault: the link may mean none of them.
+        #expect(!NoteLinkFailureText.message(.vaultNotKnownYet).contains(session.vault.name))
     }
 
     @Test func missingNoteShowsAMessage() async throws {
