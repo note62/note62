@@ -13,6 +13,9 @@ public enum NoteLinkFailure: Error, Equatable, Identifiable, Sendable {
     case ambiguousVault(String)
     /// The vault is open but has no note at this path.
     case noteNotFound(vault: String, path: String)
+    /// No vault here has the ID of the link yet (a vault that has not synced on this device, or has not taken the
+    /// ID of its server), and not exactly one vault holds the note (#1026). The alert names no vault.
+    case vaultNotKnownYet
 
     public var id: String {
         switch self {
@@ -20,6 +23,7 @@ public enum NoteLinkFailure: Error, Equatable, Identifiable, Sendable {
         case .unknownVault(let name): "unknown:\(name)"
         case .ambiguousVault(let name): "ambiguous:\(name)"
         case .noteNotFound(let vault, let path): "note:\(vault):\(path)"
+        case .vaultNotKnownYet: "not-known-yet"
         }
     }
 }
@@ -41,6 +45,11 @@ public enum NoteLinkFailureText {
             String(localized: "More vaults are called “\(name)”, so the link does not say which one it means.")
         case .noteNotFound(let vault, let path):
             String(localized: "There is no note “\(path)” in the vault “\(vault)”.")
+        case .vaultNotKnownYet:
+            String(
+                localized:
+                    "Note62 does not know the vault of this link yet. Sync the vault on this device first and try the link again."
+            )
         }
     }
 }
@@ -197,9 +206,18 @@ public final class NoteLinkOpener {
             candidates = source.recents.filter { link.names(vault: $0.name) }
         }
         let label = link.vault ?? link.vaultID?.uuidString.lowercased() ?? ""
-        guard let recent = candidates.first else { return .failure(.unknownVault(label)) }
+        guard let recent = candidates.first else {
+            // An ID nobody here has yet (#1026): the vault that alone holds the note, else the alert.
+            guard link.vaultID != nil else { return .failure(.unknownVault(label)) }
+            return await windowHoldingNote(of: link, live: live, source: source)
+        }
         guard Set(candidates.map(\.id)).count == 1 else { return .failure(.ambiguousVault(label)) }
-        // A window without a vault takes it; else the window the user works in (it swaps its vault, as the menu does).
+        return await window(opening: recent, live: live)
+    }
+
+    /// A window without a vault takes it; else the window the user works in (it swaps its vault, as the menu
+    /// does). `nil` when the vault failed to open: that window shows why.
+    func window(opening recent: RecentVault, live: [AppModel]) async -> Result<AppModel?, NoteLinkFailure> {
         let free = live.first { $0.session == nil && !$0.isOpening }
         let model = free ?? lastActive ?? live[0]
         await model.open(recent: recent)

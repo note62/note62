@@ -33048,6 +33048,22 @@
           }
         }
       }
+    },
+    "Note62 does not know the vault of this link yet. Sync the vault on this device first and try the link again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 vault tohoto odkazu zatím nezná. Nejdřív vault na tomto zařízení synchronizuj a pak odkaz zkus znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 does not know the vault of this link yet. Sync the vault on this device first and try the link again."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

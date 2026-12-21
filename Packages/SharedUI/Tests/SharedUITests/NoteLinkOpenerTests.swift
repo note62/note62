@@ -54,8 +54,13 @@ import VaultKit
         #expect(await eventually { session.openNote?.path == "a.md" })
     }
 
+    /// A link by ID; with a name too, the older form with `&vault=` that links written before #1026 have.
     private func idURL(_ id: UUID?, name: String?, _ path: String) -> URL {
-        URL(string: NoteLink(vaultID: id, vault: name, path: path)?.urlString ?? "note62://open")!
+        var text = NoteLink(vaultID: id, vault: name, path: path)?.urlString ?? "note62://open"
+        if id != nil, let name, let encoded = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
+            text += "&vault=\(encoded)"
+        }
+        return URL(string: text)!
     }
 
     @Test func idFindsTheOpenVaultWhateverItsNameIs() async throws {
@@ -124,7 +129,60 @@ import VaultKit
         #expect(model.linkFailure == nil)
     }
 
-    @Test func anUnknownIDWithoutANameShowsTheUnknownVaultAlert() async throws {
+    /// A vault that has not taken the shared ID yet (#1026): the one vault that holds the note opens it.
+    @Test func anUnknownIDOpensTheOnlyOpenVaultThatHoldsTheNote() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox/a.md", "# A\n")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        let opener = NoteLinkOpener()
+        opener.register(model)
+
+        #expect(await opener.open(url: idURL(UUID(), name: nil, "Inbox/a.md")) == nil)
+        #expect(session.selection == "Inbox/a.md")
+        #expect(model.linkFailure == nil)
+    }
+
+    @Test func anUnknownIDOpensTheOnlyRememberedVaultThatHoldsTheNote() async throws {
+        let first = try TempFolder()
+        let second = try TempFolder()
+        try first.write("Inbox/a.md", "# A\n")
+        try second.write("b.md", "# B\n")
+        let model = makeModel()
+        await model.open(folder: first.url)
+        let firstID = try #require(model.session?.vault.id)
+        await model.open(folder: second.url)
+        let opener = NoteLinkOpener()
+        opener.register(model)
+
+        #expect(await opener.open(url: idURL(UUID(), name: nil, "Inbox/a.md")) == nil)
+        #expect(model.session?.vault.id == firstID)
+        #expect(model.session?.selection == "Inbox/a.md")
+    }
+
+    @Test func anUnknownIDSaysTheVaultIsNotKnownYetWhenTwoVaultsHoldTheNote() async throws {
+        let first = try TempFolder()
+        let second = try TempFolder()
+        try first.write("a.md", "# A\n")
+        try second.write("a.md", "# A too\n")
+        let model = makeModel()
+        await model.open(folder: first.url)
+        await model.open(folder: second.url)
+        let session = try #require(model.session)
+        let opener = NoteLinkOpener()
+        opener.register(model)
+
+        let failure = await opener.open(url: idURL(UUID(), name: nil, "a.md"))
+        #expect(failure == .vaultNotKnownYet)
+        #expect(model.linkFailure == failure)
+        #expect(model.session === session && session.openNote == nil)
+        // The alert names no vault: the link may mean none of them.
+        let message = NoteLinkFailureText.message(.vaultNotKnownYet)
+        #expect(!message.contains(session.vault.name))
+    }
+
+    @Test func anUnknownIDWithoutTheNoteAnywhereSaysTheVaultIsNotKnownYet() async throws {
         let folder = try TempFolder()
         try folder.write("a.md")
         let model = makeModel()
@@ -132,11 +190,23 @@ import VaultKit
         let opener = NoteLinkOpener()
         opener.register(model)
 
-        let id = UUID()
-        let failure = await opener.open(url: idURL(id, name: nil, "a.md"))
-        #expect(failure == .unknownVault(id.uuidString.lowercased()))
-        #expect(model.linkFailure == failure)
+        let failure = await opener.open(url: idURL(UUID(), name: nil, "Elsewhere/b.md"))
+        #expect(failure == .vaultNotKnownYet)
         #expect(model.session?.openNote == nil)
+    }
+
+    /// A link written before #1026 names its vault by name too: an unknown ID with an unknown name keeps the alert
+    /// that names it.
+    @Test func anOlderLinkWithAnUnknownIDAndNameNamesTheVault() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let opener = NoteLinkOpener()
+        opener.register(model)
+
+        let failure = await opener.open(url: idURL(UUID(), name: "Elsewhere", "b.md"))
+        #expect(failure == .unknownVault("Elsewhere"))
     }
 
     @Test func unknownVaultShowsAMessageAndOpensNothing() async throws {
