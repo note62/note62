@@ -204,7 +204,12 @@ struct NoteWriter: Sendable {
                     outcome: .unchanged, path: path, summary: "The note already has this content.",
                     bytes: current.utf8.count)
             }
-            made.text = stableID(of: made.text, replacing: current, at: path)
+            let changed = made.text
+            made.text = stableID(of: changed, replacing: current, at: path)
+            // A line the tool reports (1-based) moves past the lines the ID added.
+            if made.text != changed, let next = made.extra["nextLine"]?.intValue {
+                made.extra["nextLine"] = .int(StableNoteID.line(next - 1, of: changed, in: made.text) + 1)
+            }
             guard made.text != current else {
                 return WriteDone(
                     outcome: .unchanged, path: path, summary: "The note already has this content.",

@@ -120,4 +120,16 @@ import VaultKit
         #expect(daily.data?["content"]?.stringValue == stored)
         #expect(daily.data?["version"]?.stringValue == noteVersion(of: stored))
     }
+
+    @Test(arguments: [false, true])
+    func theNextOccurrenceIsReportedAtItsLineAfterTheID(assigns: Bool) async throws {
+        let env = try await env("# Opakované\n\n- [ ] Zalít květiny every week @2026-12-10\n", assigns: assigns)
+        let result = await env.call(
+            "update_task", ["path": .string(Self.path), "line": 3, "expected_text": "Zalít květiny", "state": "done"])
+        #expect(!result.isError, "\(result.text)")
+        let lines = try env.text(Self.path).components(separatedBy: "\n")
+        let next = try #require(result.data?["nextLine"]?.intValue)
+        #expect(lines[next - 1] == "- [ ] Zalít květiny every week @2026-12-17")
+        #expect(next == (assigns ? 6 : 3))
+    }
 }

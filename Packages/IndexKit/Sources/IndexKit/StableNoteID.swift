@@ -65,8 +65,14 @@ public enum StableNoteID {
     /// The 0-based `line` of `text` as it is in ``newNote(_:id:)`` with `id`: moved past the lines the ID adds above
     /// it (the caret line of a template).
     public static func line(_ line: Int, inNewNote text: String, id: UUID) -> Int {
+        self.line(line, of: text, in: newNote(text, id: id))
+    }
+
+    /// The 0-based `line` of `text` in `changed`, the same text with its stable ID set (lines added or removed in the
+    /// frontmatter): a line below the change moves by the lines it added.
+    public static func line(_ line: Int, of text: String, in changed: String) -> Int {
         let old = text.components(separatedBy: "\n")
-        let new = newNote(text, id: id).components(separatedBy: "\n")
+        let new = changed.components(separatedBy: "\n")
         let first =
             zip(old, new).enumerated().first { $0.element.0 != $0.element.1 }?.offset ?? min(old.count, new.count)
         return line >= first ? line + new.count - old.count : line
