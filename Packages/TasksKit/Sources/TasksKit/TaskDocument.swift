@@ -173,6 +173,8 @@ struct DocumentScan {
     /// The last non-blank line of the list item of every task (in the order of `tasks`): its subtasks, nested lines
     /// and lazy continuation lines end there.
     var lastLines: [Int] = []
+    /// The lines after which a `%%` comment, a `$$` block or an HTML comment is still open.
+    var openAfter = Set<Int>()
     var unclosedOpener: [Int]?
     /// The link labels that the definitions of the note define (see `ReferenceLabels`).
     var definedLabels = ReferenceLabels()
@@ -220,6 +222,7 @@ struct DocumentScan {
     mutating func run() {
         for number in lines.indices.dropFirst(frontmatterLength(of: lines)) {
             process(number)
+            if inComment || mathDepth != nil || htmlCommentDepth != nil { openAfter.insert(number) }
             guard lines[number].content.contains(where: { !isSpace($0) }) else { continue }
             for container in stack { if let task = container.task { lastLines[task] = number } }
         }

@@ -13,7 +13,8 @@ import Testing
         let cleanup = try #require(CompletedTaskCleanup.make(in: note))
         #expect(cleanup.text == "# Plan\n- [ ] Buy milk\n- [@] Write report\n- [~] Later\nEnd\n")
         #expect(cleanup.count == 2)
-        #expect(cleanup.ranges == [NSRange(location: 22, length: 16), NSRange(location: 38, length: 15)])
+        // Neighbouring tasks are one range.
+        #expect(cleanup.ranges == [NSRange(location: 22, length: 31)])
     }
 
     @Test func nothingToDeleteIsNil() {
@@ -93,6 +94,27 @@ import Testing
         #expect(cleaned("- [ ] a\r\n- [x] b") == "- [ ] a")
         #expect(cleaned("- [ ] a\n- [x] b\n") == "- [ ] a\n")
         #expect(cleaned("- [x] b") == "")
+    }
+
+    @Test func neighbouringTasksAtTheEndOfANoteWithoutALineBreakGoTogether() throws {
+        #expect(cleaned("- [x] a\n- [x] b") == "")
+        #expect(cleaned("- [ ] k\n- [x] a\n- [-] b") == "- [ ] k")
+        #expect(cleaned("- [ ] k\r\n- [x] a\r\n  - c\r\n- [x] b") == "- [ ] k")
+        let ranges = try #require(CompletedTaskCleanup.make(in: "- [ ] k\n- [x] a\n- [x] b")).ranges
+        #expect(ranges == [NSRange(location: 7, length: 16)])
+    }
+
+    @Test func aTaskThatLeavesACommentOpenStays() {
+        // The `%%` on the task line opens a comment that goes on below the item: deleting the line would move every
+        // comment after it, so the task stays with its subtree.
+        let note = "- [x] done %%\nhidden\n%%\n- [ ] keep\n%%\n- [ ] secret\n%%\n"
+        #expect(CompletedTaskCleanup.make(in: note) == nil)
+        #expect(
+            cleaned("- [x] done %%\nhidden\n%%\n- [x] other\n- [ ] keep\n") == "- [x] done %%\nhidden\n%%\n- [ ] keep\n"
+        )
+        // A comment that closes on the line or inside the item goes with it.
+        #expect(cleaned("- [x] done %% note %%\n- [ ] keep\n") == "- [ ] keep\n")
+        #expect(cleaned("- [x] done %%\n  note\n  %%\n- [ ] keep\n") == "- [ ] keep\n")
     }
 
     @Test func aCompletedOccurrenceOfARecurringTaskGoesTheNextOneStays() {

@@ -1,4 +1,5 @@
 import Foundation
+import SyncKit
 import TasksKit
 import VaultKit
 
@@ -14,8 +15,10 @@ extension VaultSession {
     /// Deletes the completed and cancelled tasks of the note (``CompletedTaskCleanup``). A note open in an editor
     /// changes there: one edit that Undo takes back, saved as usual (and so kept in the version history). Any other
     /// note is written keeping its BOM and line endings, only while the file is still what was read; its earlier text
-    /// goes to the version history first. Returns the number of deleted tasks, 0 when nothing changed.
-    /// - Throws: a `VaultError` when the note cannot be read or written.
+    /// goes to the version history first (always, not limited like the save snapshots). Returns the number of deleted
+    /// tasks, 0 when nothing changed.
+    /// - Throws: a `VaultError` when the note cannot be read or written, a history error when the earlier text cannot
+    ///   be kept (the note is then not written).
     @discardableResult
     public func deleteCompletedTasks(inNote path: String) async throws -> Int {
         guard completedTaskSource(path) != nil else { return 0 }
@@ -29,14 +32,16 @@ extension VaultSession {
             return CompletedTaskCleanup.make(in: current).map { (current, $0) }
         }.value
         guard let (current, cleanup) = read else { return 0 }
-        let recorder = versionHistoryDirectory.map {
-            SaveVersionRecorder(directory: $0, deviceName: SyncServices.deviceName())
+        // Not the save snapshot (at most one per ten minutes): there is no Undo here, so the text before the cleanup
+        // is always kept, and the note is not written when that fails.
+        let history = versionHistoryDirectory.map {
+            SharedVersionHistories.history(directory: $0, deviceName: SyncServices.deviceName())
         }
-        await recorder?.record(path: path, text: current).value
+        try await history?.preserve(path: path, data: Data(current.utf8), reason: .saved)
         try await OffMain.job {
             try vault.replaceNoteKeepingForm(cleanup.text, at: path, ifUnchangedFrom: current)
         }.value
-        recorder?.record(path: path, text: cleanup.text)
+        try? await history?.preserve(path: path, data: Data(cleanup.text.utf8), reason: .saved)
         await handle([.changed(path)])
         return cleanup.count
     }

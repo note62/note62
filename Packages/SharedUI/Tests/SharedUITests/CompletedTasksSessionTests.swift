@@ -43,6 +43,25 @@ import VaultKit
         #expect(session.completedTaskCount(inNote: "Plan.md") == 0)
     }
 
+    @Test func theTextBeforeTheCleanupIsKeptEvenRightAfterASavedVersion() async throws {
+        let folder = try TempFolder()
+        try folder.write("Plan.md", "# Plan\n")
+        let support = try TempFolder()
+        let (session, directory) = try await session(folder, support)
+        defer { session.stop() }
+        let history = SharedVersionHistories.history(directory: directory, deviceName: SyncServices.deviceName())
+        // A save a moment ago: the editor records the next one only after ten minutes.
+        #expect(try await history.recordSave(path: "Plan.md", data: Data("# Plan\n".utf8)) != nil)
+        try folder.write("Plan.md", "# Plan\n- [x] Added since\n- [ ] Keep\n")
+        #expect(try await session.deleteCompletedTasks(inNote: "Plan.md") == 1)
+        var kept: [String] = []
+        for version in try await history.versions(of: "Plan.md") {
+            kept.append(String(bytes: try await history.data(for: version), encoding: .utf8) ?? "")
+        }
+        #expect(kept.contains("# Plan\n- [x] Added since\n- [ ] Keep\n"))
+        #expect(kept.contains("# Plan\n- [ ] Keep\n"))
+    }
+
     @Test func aNoteWithoutCompletedTasksIsNotWritten() async throws {
         let folder = try TempFolder()
         try folder.write("Open.md", "- [ ] a\n  - [x] b\n")
