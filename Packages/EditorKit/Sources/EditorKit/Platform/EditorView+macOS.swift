@@ -233,6 +233,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.isAutomaticSpellingCorrectionEnabled = false
         textView.delegate = self
         textView.textLayoutManager?.delegate = core.fragmentFactory
+        textView.textContentStorage?.delegate = core.hiddenLines
         chipClock = MinuteTicker { [weak self] in
             guard let self else { return false }
             textView.needsDisplay = true
@@ -485,6 +486,12 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         // text and draws over it.
         guard textView.textStorage?.editedMask.contains(.editedCharacters) == true else { return }
         Task { @MainActor [weak self] in self?.core.session.find.textDidChange() }
+        // The hidden lines are known before the layout asks for the edited paragraphs; the lines that were hidden or
+        // shown without being edited are laid out again once the edit is done.
+        guard let stale = core.hiddenLines.update(textView.string as NSString) else { return }
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.hiddenLinesChanged(stale) }
+        }
     }
 
     @objc private func clipDidScroll() {

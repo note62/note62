@@ -15,6 +15,10 @@ Editor zobrazuje čistý Markdown se zvýrazněnou syntaxí. Nic neskrývá a ne
 
 Soubor `.mermaid`, `.mmd`, `.puml` nebo `.plantuml` ([05](05-prilohy.md)) se otevře ve stejném editoru jako poznámka, ale jako **prostý text bez Markdownu** (`EditorConfiguration.isPlainText`, jen macOS): bez zvýraznění Markdownu, bez lomítkového menu a našeptávání `[[`, `#` a `@`, bez čipů a data, úkolů, frontmatteru, automatického párování znaků, klávesových zkratek formátování (⌘B, ⌘/ a další) a vkládání příloh (Return, Tab a psaní dělají jen to, co textové pole). Ukládání, zpět a znovu, hledání v editoru, čísla řádků a řešení změn na disku (konflikty synchronizace) jsou stejné jako u poznámky. Zdroj diagramu se zvýrazní podle jazyka souboru (`EditorConfiguration.diagramLanguage`, viz „Zvýraznění diagramů“ níže).
 
+## Hidden stable ID (#1028)
+
+The line of a valid stable ID (`note62-id`, [02](02-format.md#stable-note-id-1028)) is not shown, nor a frontmatter that holds nothing else (`Frontmatter.hiddenNoteIDLines`). The text stays in the buffer, so saving keeps it byte for byte; only the layout leaves these lines out: the content storage does not hand their paragraphs to the layout manager (`HiddenLines`, an `NSTextContentStorageDelegate` on macOS and iOS). The hidden range is read again after every edit from the frontmatter alone (`HiddenNoteID`), so an ID that turns invalid by an edit is shown at once and a valid one that is typed in or pasted disappears. A caret that would land in the hidden lines goes after them, or to the end of the line above when it moves backwards; a selection of some length (select all, copy) is left as it is and includes the ID. Plain text files hide nothing.
+
 ## Zvýraznění syntaxe
 
 - Vlastní inkrementální tokenizér v `MarkdownKit`. Nejdřív se klasifikují řádky (blokový kontext: frontmatter, kódový blok, tabulka, citace, seznam), potom inline prvky v řádku.

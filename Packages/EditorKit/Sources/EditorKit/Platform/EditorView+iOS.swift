@@ -111,6 +111,7 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
         textView.keyboardDismissMode = .interactive
         textView.delegate = self
         textView.textLayoutManager?.delegate = core.fragmentFactory
+        (textView.textLayoutManager?.textContentManager as? NSTextContentStorage)?.delegate = core.hiddenLines
         chipClock = MinuteTicker { [weak self] in
             guard let self else { return false }
             textView.setNeedsDisplay()
@@ -144,6 +145,12 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
             }
             keyboardObservers.append(ObserverBag([token]))
         }
+        let storageToken = NotificationCenter.default.addObserver(
+            forName: NSTextStorage.didProcessEditingNotification, object: textView.textStorage, queue: nil
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.textStorageChanged() }
+        }
+        keyboardObservers.append(ObserverBag([storageToken]))
         applyStyle()
         updateAccessoryBar()
         session.attach(self)
@@ -297,9 +304,37 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
         return nil
     }
 
+    /// Reads the hidden lines of the stable ID again (``HiddenLines``) before the layout asks for the edited
+    /// paragraphs; the lines that were hidden or shown without being edited are laid out again once the edit is done.
+    private func textStorageChanged() {
+        guard textView.textStorage.editedMask.contains(.editedCharacters),
+            let stale = core.hiddenLines.update(textView.textStorage.string as NSString)
+        else { return }
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.hiddenLinesChanged(stale) }
+        }
+    }
+
+    /// Lays out `stale` again and takes the caret out of the hidden lines.
+    func hiddenLinesChanged(_ stale: NSRange) {
+        let length = textView.textStorage.length
+        if let manager = textView.textLayoutManager, HiddenLines.invalidate(stale, length: length, in: manager) {
+            textView.setNeedsLayout()
+        }
+        let selection = textView.selectedRange
+        let allowed = core.allowedSelection(selection, from: selection)
+        if allowed != selection { textView.selectedRange = allowed }
+    }
+
     // MARK: UITextViewDelegate
 
     func textViewDidChangeSelection(_ textView: UITextView) {
+        // The caret never stays inside the hidden lines; setting the range calls this method again.
+        let allowed = core.allowedSelection(textView.selectedRange, from: core.chrome.selection)
+        if allowed != textView.selectedRange {
+            textView.selectedRange = allowed
+            return
+        }
         refreshBar()
         core.selectionDidChange(to: textView.selectedRange) { [weak self] line in
             guard let self, let manager = self.textView.textLayoutManager,

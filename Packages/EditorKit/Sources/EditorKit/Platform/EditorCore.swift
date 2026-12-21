@@ -113,6 +113,8 @@ final class EditorCore {
     let chrome: EditorChrome
     let highlight: HighlightController
     let fragmentFactory: FragmentFactory
+    /// The lines of the stable ID of the note that the layout leaves out (docs/02).
+    let hiddenLines = HiddenLines()
     private(set) var configuration: EditorConfiguration
     private(set) var appearance: Appearance
     /// The URL on the pasteboard, asked for when ⇧⌘K is pressed.
@@ -135,6 +137,7 @@ final class EditorCore {
         highlight.isPlainText = configuration.isPlainText
         highlight.isCSV = configuration.isCSV
         session.isCSVFile = configuration.isCSV
+        hiddenLines.isEnabled = !configuration.isPlainText
     }
 
     private static func makeStyle(_ configuration: EditorConfiguration, _ appearance: Appearance) -> EditorStyle {
@@ -166,6 +169,7 @@ final class EditorCore {
         highlight.isPlainText = newConfiguration.isPlainText
         highlight.isCSV = newConfiguration.isCSV
         session.isCSVFile = newConfiguration.isCSV
+        hiddenLines.isEnabled = !newConfiguration.isPlainText
         // A new line width only moves the insets; the view recomputes them in the same place as for a style.
         guard restyle else { return widthChanged }
         let style = EditorCore.makeStyle(newConfiguration, newAppearance)
@@ -247,6 +251,12 @@ final class EditorCore {
         for location in [old.location, selection.location, selection.location + selection.length] {
             invalidate(string.lineRange(for: NSRange(location: min(location, length), length: 0)))
         }
+    }
+
+    /// The selection the caret may take: never inside the hidden lines of the stable ID (``HiddenNoteID``).
+    func allowedSelection(_ selection: NSRange, from old: NSRange) -> NSRange {
+        guard let hidden = hiddenLines.range else { return selection }
+        return HiddenNoteID.adjusted(selection, from: old, hidden: hidden)
     }
 
     /// The horizontal inset that centers a column of `lineWidth` characters in a view `width` wide.
