@@ -1,3 +1,4 @@
+import EditorKit
 import SharedUI
 import SwiftUI
 import TasksKit
@@ -8,6 +9,9 @@ struct TaskRowView: View {
     let model: TaskViewModel
     let open: (TaskViewRow) -> Void
     @Environment(\.themePalette) private var palette
+    /// The date sheet is open; `customRecurrence` opens it with the recurrence editor ("Custom…" of Repeat).
+    @State private var dateSheet = false
+    @State private var customRecurrence = false
 
     private var task: TaskItem { row.task }
     private var isClosed: Bool { task.state == .done || task.state == .cancelled || task.state == .postponed }
@@ -38,6 +42,8 @@ struct TaskRowView: View {
         .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 14))
         .listRowSeparatorTint(palette.border)
         .listRowBackground(Color.clear)
+        .contextMenu { menu }
+        .sheet(isPresented: $dateSheet) { sheet }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if !isClosed {
                 Button {
@@ -58,6 +64,63 @@ struct TaskRowView: View {
                 .tint(palette.text)
             }
         }
+    }
+
+    // MARK: The due date and the repeat (docs/07)
+
+    @ViewBuilder private var menu: some View {
+        Button {
+            openDateSheet(customRecurrence: false)
+        } label: {
+            Label("Change the due date…", icon: .calendar)
+        }
+        recurrenceMenu
+    }
+
+    /// Don't Repeat, the quick choices, a repeat written by hand as one more checked entry, and "Custom…", which
+    /// opens the date sheet with the recurrence editor; the same menu as on the Mac.
+    private var recurrenceMenu: some View {
+        let state = RecurrenceMenuState(task.recurrence)
+        return Menu {
+            Section { repeatToggle(.none, state) }
+            Section {
+                ForEach(RecurrenceQuickChoice.repeating, id: \.self) { repeatToggle($0, state) }
+            }
+            Section {
+                if let written = state.handWritten {
+                    Toggle(
+                        RecurrenceLabel.text(for: written),
+                        isOn: Binding(get: { true }, set: { _ in openDateSheet(customRecurrence: true) }))
+                }
+                Button(RecurrenceQuickChoice.custom.title) { openDateSheet(customRecurrence: true) }
+            }
+        } label: {
+            Label("Repeat", icon: .recurrence)
+        }
+    }
+
+    private func repeatToggle(_ choice: RecurrenceQuickChoice, _ state: RecurrenceMenuState) -> some View {
+        Toggle(
+            choice.title,
+            isOn: Binding(
+                get: { state.isChecked(choice) }, set: { _ in model.setRecurrence(choice.recurrence, of: row) }))
+    }
+
+    private func openDateSheet(customRecurrence: Bool) {
+        self.customRecurrence = customRecurrence
+        dateSheet = true
+    }
+
+    /// The date sheet of the task: a task without a due date starts on today.
+    private var sheet: some View {
+        let today = TaskDates.day(Date()) ?? task.due?.date ?? TaskDate(year: 1970, month: 1, day: 1)!
+        let fromRepeatMenu = customRecurrence
+        return DateSheet(
+            value: DatePickerValue(
+                date: task.due?.date ?? today, time: task.due?.time, recurrence: task.recurrence),
+            allowsRecurrence: true, openEditor: fromRepeatMenu,
+            set: { value in model.setSchedule(value, of: row, fromRepeatMenu: fromRepeatMenu) },
+            remove: task.due == nil ? nil : { model.setDue(nil, of: row) })
     }
 
     private var details: some View {
