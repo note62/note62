@@ -109,7 +109,7 @@ public struct DateSheet: View {
                 selection: Binding(
                     get: { Self.instant(state.date, time) },
                     set: { picked in
-                        let parts = Calendar.current.dateComponents([.hour, .minute], from: picked)
+                        let parts = Calendar.gregorianLocal.dateComponents([.hour, .minute], from: picked)
                         state.time = TaskTime(hour: parts.hour ?? 0, minute: parts.minute ?? 0)
                     }),
                 displayedComponents: .hourAndMinute
@@ -245,16 +245,17 @@ public struct DateSheet: View {
     }
 
     /// The day (at noon, so that a day more or less is never in doubt) or the day and the time as an instant of the
-    /// local calendar.
+    /// Gregorian calendar in the local time zone (a `TaskDate` is Gregorian; the picker shows it in the calendar of
+    /// the user).
     private static func instant(_ day: TaskDate, _ time: TaskTime? = nil) -> Date {
         let parts = DateComponents(
             year: day.year, month: day.month, day: day.day, hour: time?.hour ?? 12, minute: time?.minute ?? 0)
-        return Calendar.current.date(from: parts) ?? Date()
+        return Calendar.gregorianLocal.date(from: parts) ?? Date()
     }
 
     private func fullName(_ day: TaskWeekday) -> String {
         let index = [TaskWeekday.sun, .mon, .tue, .wed, .thu, .fri, .sat].firstIndex(of: day) ?? 0
-        var calendar = Calendar.current
+        var calendar = Calendar.gregorianLocal
         calendar.locale = locale
         return calendar.standaloneWeekdaySymbols[index]
     }
