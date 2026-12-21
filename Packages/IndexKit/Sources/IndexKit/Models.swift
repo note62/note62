@@ -16,6 +16,10 @@ public struct IndexedNote: Sendable, Hashable {
     public var hash: String
     /// The frontmatter as a JSON object (typed values, dates as written), nil without a frontmatter.
     public var frontmatterJSON: String?
+    /// The shared stable ID from `note62-id` in the frontmatter (docs/02), the same on every device; nil when the note
+    /// has none or it is not valid. Unlike `id` it is written in the file. Two notes can have the same one (a copied
+    /// file) until the app repairs it: ``VaultIndex/note(stableID:)`` then gives the one whose path sorts first.
+    public var stableID: UUID?
 }
 
 public struct IndexedHeading: Sendable, Hashable {
