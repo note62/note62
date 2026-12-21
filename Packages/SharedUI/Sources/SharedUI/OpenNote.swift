@@ -22,6 +22,9 @@ public enum SaveStatus: Equatable, Sendable {
 public final class OpenNote {
     public let path: String
     public let editor: EditorSession
+    /// How the stable ID of the note is prepared: shown from the start, hidden and not as an edit (docs/02, "Stable
+    /// note ID"); nil for a file that is no note (a diagram source, a data file).
+    @ObservationIgnored let stableID: StableIDPreparation?
     /// The text as the editor has it now, for the preview.
     public private(set) var text: String
     public private(set) var status: SaveStatus = .saved
@@ -86,7 +89,7 @@ public final class OpenNote {
     /// remembers (a slow disk, a busy main thread), and its echo is still the app's own write.
     @ObservationIgnored private var pendingSaves: [[UInt8]] = []
     @ObservationIgnored private var lastWriteFinished = Date.distantPast
-    @ObservationIgnored private var closed = false
+    @ObservationIgnored private(set) var closed = false
     /// A save was refused because the file is not what the editor knows, and the editor cannot ask the user about it
     /// (what is there cannot be read, or it is the same version that was already offered). Saving is paused until
     /// the file is reported again; `close()` keeps the text in a copy.
@@ -106,7 +109,7 @@ public final class OpenNote {
         vault: Vault, path: String, text: String, autosaveDelay: Duration = .seconds(1),
         maxDelay: Duration = .seconds(10), echoLifetime: TimeInterval = 10, writer: Writer? = nil,
         access: Access? = nil, lockedCopy: (@MainActor () -> CopyWriter?)? = nil,
-        versions: SaveVersionRecorder? = nil
+        versions: SaveVersionRecorder? = nil, assignsStableID: Bool = false
     ) {
         self.lockedCopy = lockedCopy
         saves = OwnWrites(lifetime: echoLifetime)
@@ -132,12 +135,16 @@ public final class OpenNote {
         self.path = path
         // The editor works with `\n` only (a file with CRLF is read as the same text); the write restores the form.
         let text = NoteText.withLineFeeds(text)
-        self.text = text
-        editor = EditorSession(text: text, autosaveDelay: autosaveDelay, maxDelay: maxDelay)
+        let stableID = assignsStableID && Self.takesStableID(path) ? StableIDPreparation(path: path) : nil
+        self.stableID = stableID
+        editor = EditorSession(
+            text: text, autosaveDelay: autosaveDelay, maxDelay: maxDelay, prepare: stableID.map { $0.prepare })
+        self.text = editor.text
         editor.onEvent = { [weak self] event in self?.handle(event) }
         editor.onTextChange = { [weak self] in
             guard let self else { return }
             self.text = self.editor.text
+            self.stableIDTextDidChange()
         }
     }
 
@@ -366,12 +373,6 @@ public final class OpenNote {
         return lstat(twin.path, &info) == 0
     }
 
-    /// The `.n62lock` at the end of the path as it is written there (the check ignores case, like the tree does), or
-    /// an empty string for a note that is not locked.
-    nonisolated static func lockedSuffix(of path: String) -> String {
-        LockedNoteName.isLocked(VaultPath.name(of: path)) ? String(path.suffix(Vault.lockedSuffix.count)) : ""
-    }
-
     /// The text as the vault stores it for this file: a data file (#832) keeps the lines at its end.
     private func normalizedText(_ text: String) -> String { NoteText.normalized(text, at: path) }
 
@@ -417,6 +418,7 @@ public final class OpenNote {
     /// One synchronous write. Returns `true` when the file was changed by somebody else and the editor took that in
     /// without a question (merged), so that the text is to be written again.
     private func flushOnce() -> Bool {
+        editor.repairForSave()
         let text = editor.text
         let start = activeWrites > 0 ? nil : editor.baseline
         let (writer, expectation, reader) = (writer, expectation, diskReader)

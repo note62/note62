@@ -67,8 +67,10 @@ extension VaultSession {
             closeOpenNote()
             let opened = OpenNote(
                 vault: vault, path: path, text: text, autosaveDelay: autosaveDelay, access: access,
-                lockedCopy: { [weak self] in self?.lockedCopyWriter() }, versions: saveVersionRecorder(for: path))
+                lockedCopy: { [weak self] in self?.lockedCopyWriter() }, versions: saveVersionRecorder(for: path),
+                assignsStableID: true)
             openNote = opened
+            if let index { opened.resolveStableID { try await index.notes(stableID: $0).map(\.path) } }
             // Attachments of a locked note would have to be encrypted too (docs/16): not yet.
             // A diagram source is plain text: no attachments, links, tags or templates (docs/03).
             if !DiagramFile.isDiagram(path), !CSVFile.isCSV(path), !DataFile.isDataFile(path) {

@@ -2,6 +2,12 @@ import Foundation
 import VaultKit
 
 extension OpenNote {
+    /// The `.n62lock` at the end of the path as it is written there (the check ignores case, like the tree does), or
+    /// an empty string for a note that is not locked.
+    nonisolated static func lockedSuffix(of path: String) -> String {
+        LockedNoteName.isLocked(VaultPath.name(of: path)) ? String(path.suffix(Vault.lockedSuffix.count)) : ""
+    }
+
     /// What a read of the file found. The reader runs off the main thread and must not move what the writer checks
     /// against (a hash, a baseline): `adopt` does that, and the editor calls it on the main actor only when it takes
     /// the version in (see the invariants below).

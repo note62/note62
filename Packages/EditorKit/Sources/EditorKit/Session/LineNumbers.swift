@@ -46,8 +46,14 @@ public enum NoteLine: Hashable, Sendable {
 }
 
 extension EditorSession {
-    /// The line of the editor text that shows `line` of the file. The text is the same up to now.
-    public func editorLine(_ line: DiskLine) -> EditorLine { EditorLine(line.value) }
+    /// The line of the editor text that shows `line` of the file: the same, but moved by the lines that ``prepare`` adds
+    /// before it (the stable ID the file does not have yet). A line that ``prepare`` replaces becomes the first line of
+    /// the change.
+    public func editorLine(_ line: DiskLine) -> EditorLine {
+        guard let region = preparedRegion(), line.value >= region.line else { return EditorLine(line.value) }
+        guard line.value >= region.line + region.removed else { return EditorLine(region.line) }
+        return EditorLine(line.value - region.removed + region.added)
+    }
 
     /// The line of the editor text for a line counted in the file or in the editor.
     public func editorLine(_ line: NoteLine) -> EditorLine {

@@ -1,0 +1,128 @@
+import EditorKit
+import Foundation
+import IndexKit
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+/// The save repairs the stable ID (docs/02, "Stable note ID"): an ID the user deleted, made invalid or pasted from
+/// another note is written valid, and the editor shows what the disk has. A text that undo or redo made is saved as it
+/// is, so ⌘Z of the repair stays undone and redo is not lost.
+@MainActor
+@Suite struct OpenNoteStableIDSaveTests {
+    private func open(_ folder: TempFolder, _ path: String) throws -> (OpenNote, FakeBuffer) {
+        let vault = try Vault.open(at: folder.url)
+        // Long timers: the tests save with `flushNow()`.
+        let note = OpenNote(
+            vault: vault, path: path, text: try vault.readNote(at: path), autosaveDelay: .seconds(60),
+            maxDelay: .seconds(60), assignsStableID: true)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        return (note, buffer)
+    }
+
+    private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
+        try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8)
+    }
+
+    /// An edit of the user that leaves the buffer with `text`; `undoing` when undo or redo made it.
+    private func edit(_ text: String, in note: OpenNote, _ buffer: FakeBuffer, undoing: Bool = false) {
+        buffer.text = text
+        note.editor.userDidEdit(undoing: undoing)
+    }
+
+    private func derived(_ path: String) -> String { StableNoteID.derived(path: path).uuidString.lowercased() }
+
+    private static let own = "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b"
+
+    @Test func aDeletedLineIsWrittenAgainBySave() throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "---\nnote62-id: \(Self.own)\ntitle: A\n---\nBody\n")
+        let (note, buffer) = try open(folder, "A.md")
+        edit("---\ntitle: A\n---\nBody\n", in: note, buffer)
+        note.flushNow()
+        // The ID is gone from the text: the save takes the one derived from the path.
+        let expected = "---\nnote62-id: \(derived("A.md"))\ntitle: A\n---\nBody\n"
+        #expect(try onDisk(folder, "A.md") == expected)
+        #expect(buffer.text == expected)
+        #expect(!note.isDirty)
+    }
+
+    @Test func anInvalidValueIsRepairedBySave() throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "---\nnote62-id: \(Self.own)\n---\nBody\n")
+        let (note, buffer) = try open(folder, "A.md")
+        edit("---\nnote62-id: not an id\n---\nBody\n", in: note, buffer)
+        note.flushNow()
+        let expected = "---\nnote62-id: \(derived("A.md"))\n---\nBody\n"
+        #expect(try onDisk(folder, "A.md") == expected)
+        #expect(buffer.text == expected)
+    }
+
+    @Test func aPastedDuplicateIsReplacedBySave() async throws {
+        let folder = try TempFolder()
+        let other = UUID()
+        try folder.write("b.md", "---\nnote62-id: \(Self.own)\n---\nBody\n")
+        let (note, buffer) = try open(folder, "b.md")
+        let pasted = other.uuidString.lowercased()
+        note.resolveStableID { id in id == other ? ["a.md"] : ["b.md"] }
+        edit("---\nnote62-id: \(pasted)\n---\nBody\n", in: note, buffer)
+        // The index is asked once typing pauses.
+        try await Task.sleep(for: .milliseconds(500))
+        note.flushNow()
+        let copy = StableNoteID.derived(replacing: other, path: "b.md").uuidString.lowercased()
+        let expected = "---\nnote62-id: \(copy)\n---\nBody\n"
+        #expect(try onDisk(folder, "b.md") == expected)
+        #expect(buffer.text == expected)
+    }
+
+    @Test func aValidIDTheUserTypedIsKept() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "---\nnote62-id: \(Self.own)\n---\nBody\n")
+        let (note, buffer) = try open(folder, "A.md")
+        note.resolveStableID { _ in ["A.md"] }
+        let typed = UUID().uuidString.lowercased()
+        let text = "---\nnote62-id: \(typed)\n---\nBody\n"
+        edit(text, in: note, buffer)
+        try await Task.sleep(for: .milliseconds(500))
+        note.flushNow()
+        #expect(try onDisk(folder, "A.md") == text)
+        #expect(buffer.text == text)
+    }
+
+    @Test func undoOfTheRepairStaysAndRedoIsKept() throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        let (note, buffer) = try open(folder, "A.md")
+        let repaired = "---\nnote62-id: \(derived("A.md"))\n---\n# A\n!\n"
+        // A real edit deletes the frontmatter the editor showed and types: the save puts the ID back.
+        edit("# A\n!\n", in: note, buffer)
+        note.flushNow()
+        #expect(try onDisk(folder, "A.md") == repaired)
+        #expect(buffer.text == repaired)
+
+        // ⌘Z of the repair: the line is gone, and the save that follows does not put it back.
+        edit("# A\n!\n", in: note, buffer, undoing: true)
+        note.flushNow()
+        #expect(try onDisk(folder, "A.md") == "# A\n!\n")
+        #expect(buffer.text == "# A\n!\n")
+        // While the editor shows no ID, its lines are those of the file.
+        #expect(note.editor.editorLine(DiskLine(1)) == 1)
+
+        // ⌘⇧Z: the line is back and saved as it is.
+        edit(repaired, in: note, buffer, undoing: true)
+        note.flushNow()
+        #expect(try onDisk(folder, "A.md") == repaired)
+        #expect(buffer.text == repaired)
+
+        // ⌘Z again, then a real edit: the save repairs again.
+        edit("# A\n!\n", in: note, buffer, undoing: true)
+        note.flushNow()
+        edit("# A\n!?\n", in: note, buffer)
+        note.flushNow()
+        let again = "---\nnote62-id: \(derived("A.md"))\n---\n# A\n!?\n"
+        #expect(try onDisk(folder, "A.md") == again)
+        #expect(buffer.text == again)
+    }
+}

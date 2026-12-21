@@ -397,7 +397,8 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
 
     func textDidChange(_ notification: Notification) {
         if !isProgrammatic {
-            core.session.userDidEdit()
+            let undoing = textView.undoManager.map { $0.isUndoing || $0.isRedoing } ?? false
+            core.session.userDidEdit(undoing: undoing)
             scheduleCompletionCheck()
         }
         scheduleLinkDecoration()

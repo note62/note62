@@ -9,7 +9,10 @@ extension EditorController {
         let lift = !textView.isEditable && core.configuration.isHidden
         if lift { textView.isEditable = true }
         defer { if lift { textView.isEditable = false } }
+        // A step of undo of its own: not merged with the typing before or after it.
+        textView.breakUndoCoalescing()
         applyUserEdit(edit)
+        textView.breakUndoCoalescing()
     }
 }
 #endif
