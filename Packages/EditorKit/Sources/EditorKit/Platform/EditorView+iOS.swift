@@ -210,7 +210,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         }
         accessoryBar.update(
             canUndo: manager?.canUndo ?? false, canRedo: manager?.canRedo ?? false, unavailable: unavailable)
-        accessoryBar.showPickDate(typedDateContext() != nil)
+        accessoryBar.showPickDate(typedDateRequest() != nil)
     }
 
     /// A button of the bar. The edits are the commands of the shortcuts; undo, redo and the keyboard are the
