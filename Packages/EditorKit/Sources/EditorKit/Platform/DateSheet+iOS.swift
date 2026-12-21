@@ -11,13 +11,16 @@ public struct DateSheet: View {
     @State private var countText: String
     private let set: (DatePickerValue) -> Void
     private let remove: (() -> Void)?
+    private let close: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
     /// `remove` adds "Remove date" (a task that has one). `set` and `remove` are called before the sheet closes.
+    /// `close` closes it when UIKit presented it (the editor); else it dismisses itself.
     public init(
         value: DatePickerValue, allowsRecurrence: Bool, openEditor: Bool = false,
-        set: @escaping (DatePickerValue) -> Void, remove: (() -> Void)? = nil
+        set: @escaping (DatePickerValue) -> Void, remove: (() -> Void)? = nil,
+        close: (() -> Void)? = nil
     ) {
         let initial = DateSheetState(value: value, allowsRecurrence: allowsRecurrence, openEditor: openEditor)
         _state = State(initialValue: initial)
@@ -25,6 +28,11 @@ public struct DateSheet: View {
         _countText = State(initialValue: String(initial.draft?.endCount ?? 10))
         self.set = set
         self.remove = remove
+        self.close = close
+    }
+
+    private func finish() {
+        if let close { close() } else { dismiss() }
     }
 
     private func string(_ key: String) -> String { Bundle.module.localizedString(forKey: key, value: nil, table: nil) }
@@ -62,7 +70,7 @@ public struct DateSheet: View {
                     Section {
                         Button(role: .destructive) {
                             remove()
-                            dismiss()
+                            finish()
                         } label: {
                             Text(verbatim: string("date.remove"))
                         }
@@ -74,7 +82,7 @@ public struct DateSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button {
-                        dismiss()
+                        finish()
                     } label: {
                         Text(verbatim: string("date.cancel"))
                     }
@@ -83,7 +91,7 @@ public struct DateSheet: View {
                     Button {
                         guard let value = state.value else { return }
                         set(value)
-                        dismiss()
+                        finish()
                     } label: {
                         Text(verbatim: string("date.set"))
                     }

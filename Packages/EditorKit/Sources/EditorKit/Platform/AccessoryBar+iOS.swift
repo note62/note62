@@ -1,5 +1,6 @@
 #if canImport(UIKit) && !canImport(AppKit)
 import GameController
+import IconKit
 import IconKitUI
 import ThemeKit
 import UIKit
@@ -13,12 +14,16 @@ import UIKit
 final class AccessoryBar: UIView, UIScrollViewDelegate {
     /// Called with the action of the button that was tapped.
     var perform: ((AccessoryAction) -> Void)?
+    /// Called when the "Pick Date" suggestion is tapped.
+    var pickDate: (() -> Void)?
 
     private let scroll = UIScrollView()
     private let pages = UIStackView()
     private let pageControl = UIPageControl()
     private let divider = UIView()
     private let border = UIView()
+    /// The suggestion after a typed `@` (docs/07): in place of the pages, like the suggestions of the keyboard.
+    private let suggestion = UIButton(type: .system)
     private var hairlines: [NSLayoutConstraint] = []
     private var buttons: [AccessoryAction: UIButton] = [:]
     private var tint: UIColor = .label
@@ -77,7 +82,14 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
         pageControl.isUserInteractionEnabled = false
         pageControl.accessibilityElementsHidden = true
         pageControl.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
-        for view in [scroll, divider, dismiss, border, pageControl] { addSubview(view) }
+        let pickDate = NSLocalizedString("accessory.pickDate", bundle: .module, comment: "")
+        suggestion.accessibilityLabel = pickDate
+        suggestion.showsLargeContentViewer = true
+        suggestion.largeContentTitle = pickDate
+        suggestion.isHidden = true
+        suggestion.translatesAutoresizingMaskIntoConstraints = false
+        suggestion.addAction(UIAction { [weak self] _ in self?.pickDate?() }, for: .touchUpInside)
+        for view in [scroll, suggestion, divider, dismiss, border, pageControl] { addSubview(view) }
         let borderHeight = border.heightAnchor.constraint(equalToConstant: 1)
         let dividerWidth = divider.widthAnchor.constraint(equalToConstant: 1)
         hairlines = [borderHeight, dividerWidth]
@@ -103,6 +115,10 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
             pages.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
             pages.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
             pages.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor),
+            suggestion.topAnchor.constraint(equalTo: scroll.topAnchor),
+            suggestion.bottomAnchor.constraint(equalTo: scroll.bottomAnchor),
+            suggestion.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
+            suggestion.trailingAnchor.constraint(equalTo: scroll.trailingAnchor),
             pageControl.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
             pageControl.bottomAnchor.constraint(equalTo: bottomAnchor, constant: 4),
         ])
@@ -193,6 +209,24 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
             }
             button.configuration = configuration
         }
+        let titleFont = metrics.scaledFont(
+            for: .systemFont(ofSize: 16, weight: .medium), maximumPointSize: 28, compatibleWith: traitCollection)
+        var configuration = UIButton.Configuration.plain()
+        configuration.baseForegroundColor = tint
+        configuration.attributedTitle = AttributedString(
+            NSLocalizedString("accessory.pickDate", bundle: .module, comment: ""),
+            attributes: AttributeContainer([.font: titleFont]))
+        configuration.image = AppIcon.calendar.uiImage(size: iconSize)
+        configuration.imagePadding = 8
+        suggestion.configuration = configuration
+    }
+
+    /// Shows the "Pick Date" suggestion in place of the pages of buttons (a `@` was typed), or the pages again.
+    func showPickDate(_ shown: Bool) {
+        guard suggestion.isHidden == shown else { return }
+        suggestion.isHidden = !shown
+        scroll.isHidden = shown
+        pageControl.isHidden = shown
     }
 
     /// Greys out the buttons that would do nothing at the selection (`unavailable`), and undo and redo when there

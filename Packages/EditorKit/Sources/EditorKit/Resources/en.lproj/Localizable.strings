@@ -43,6 +43,7 @@
 "accessory.image" = "Insert image";
 "accessory.dismissKeyboard" = "Hide keyboard";
 "accessory.bar" = "Editing toolbar";
+"accessory.pickDate" = "Pick Date";
 "slash.h1" = "Heading 1";
 "slash.h2" = "Heading 2";
 "slash.h3" = "Heading 3";
