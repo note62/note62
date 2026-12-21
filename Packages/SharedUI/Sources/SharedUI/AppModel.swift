@@ -277,7 +277,9 @@ public final class AppModel {
         carriedExternalFile = nil
         guard carried.root.standardizedFileURL.path == session.vault.rootURL.standardizedFileURL.path else { return }
         ExternalOpenLog.notice(
-            "vault opened again in window \(ExternalOpenLog.id(self)): the card goes to session \(ExternalOpenLog.id(session))")
+            "vault opened again in window \(ExternalOpenLog.id(self)): "
+                + "the card goes to session \(ExternalOpenLog.id(session))"
+        )
         if let failure = await session.showExternalFile(carried.card.url) {
             ExternalOpenLog.error("not shown again: \(failure.logReason), the window shows an alert")
             fileFailure = failure

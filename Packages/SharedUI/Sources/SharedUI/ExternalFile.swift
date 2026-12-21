@@ -216,7 +216,8 @@ extension VaultSession {
         case .success(let (text, data)):
             // The user went elsewhere (or another file was opened) while the file was read: nothing is shown.
             guard request == externalReads.request else {
-                ExternalOpenLog.notice("read \(data.count) bytes, not shown: a navigation or a newer file came meanwhile")
+                ExternalOpenLog.notice(
+                    "read \(data.count) bytes, not shown: a navigation or a newer file came meanwhile")
                 return nil
             }
             // Like a view, the card takes the place of the note: the note of the tab is closed (its changes written),
@@ -252,7 +253,9 @@ extension VaultSession {
                 frame.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).joined(separator: " ")
             }
             ExternalOpenLog.notice(
-                "card closed in session \(ExternalOpenLog.id(self)): \(reason); callers: \(callers.joined(separator: " | "))")
+                "card closed in session \(ExternalOpenLog.id(self)): \(reason); "
+                    + "callers: \(callers.joined(separator: " | "))"
+            )
         }
         externalFile = nil
     }

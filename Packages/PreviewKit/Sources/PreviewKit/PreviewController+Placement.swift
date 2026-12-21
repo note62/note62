@@ -33,7 +33,8 @@ extension PreviewController {
         let visible = window?.isVisible ?? false
         let key = window?.isKeyWindow ?? false
         let onScreen = window?.occlusionState.contains(.visible) ?? false
-        return "controller \(Self.logID(self)), container \(container), window \(number) (\(name)), visible \(visible), "
+        return "controller \(Self.logID(self)), container \(container), window \(number) (\(name)), "
+            + "visible \(visible), "
             + "key \(key), on screen \(onScreen), size \(size), hidden \(view.isHiddenOrHasHiddenAncestor), "
             + "alpha \(view.alphaValue), revealed \(isRevealed)"
         #else
