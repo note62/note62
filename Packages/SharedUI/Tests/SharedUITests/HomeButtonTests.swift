@@ -76,6 +76,7 @@ import VaultKit
         #expect(session.activeTab?.path == "A.md")
         #expect(session.openHomeNote() == "Home.md")
         #expect(session.activeTab?.path == "Home.md")
-        #expect(session.tabs.map(\.path).filter { $0 == "Home.md" }.count == 1)
+        let homeTabs = session.tabs.filter { $0.path == "Home.md" }.count
+        #expect(homeTabs == 1)
     }
 }

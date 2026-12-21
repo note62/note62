@@ -75,7 +75,8 @@ import Testing
 
     @Test func menuBarStylesHaveTheirMotifs() {
         #expect(MenuBarIconStyle.allCases.count == 6)
-        #expect(MenuBarIconStyle.allCases.filter(\.inSquare) == [.squareCircle, .squareHeart, .squareDigits])
+        let inSquare: [MenuBarIconStyle] = MenuBarIconStyle.allCases.filter(\.inSquare)
+        #expect(inSquare == [.squareCircle, .squareHeart, .squareDigits])
         #expect(MenuBarIconStyle.squareDigits.motif == .digits)
         #expect(MenuBarIconStyle.heart.motif == .heart)
     }

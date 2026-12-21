@@ -70,7 +70,8 @@ import Testing
             $0.acpChoices["fake"] = ["model": "deep", "effort": "high", "gone": "x"]
         }
         #expect(await helper.ask(setup, "Hello"))
-        #expect(setup.agent.outcomes.filter { $0.hasPrefix("config:") } == ["config:model=deep", "config:effort=high"])
+        let configs: [String] = setup.agent.outcomes.filter { $0.hasPrefix("config:") }
+        #expect(configs == ["config:model=deep", "config:effort=high"])
         #expect(setup.panel.acpModelTitle == "Deep · High")
     }
 

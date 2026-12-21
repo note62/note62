@@ -73,9 +73,12 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         #expect(session.unsavedClosedNotes.count == 1)
         // The change is made in the kept editor, not on disk behind its back: the retry cannot overwrite it.
         let kept = try #require(session.unsavedClosedNotes.first)
-        let source = try #require(kept.editor.text.split(separator: "\n").first.map(String.init))
-        #expect(
-            try session.editTask(inNote: "Sub/A.md", line: .disk(DiskLine(0)), source: source, change: .setText("two")))
+        let keptLines: [Substring] = kept.editor.text.split(separator: "\n")
+        let firstLine: Substring = try #require(keptLines.first)
+        let source = String(firstLine)
+        let edited = try session.editTask(
+            inNote: "Sub/A.md", line: .disk(DiskLine(0)), source: source, change: .setText("two"))
+        #expect(edited)
         #expect(kept.editor.text.contains("two"))
         try folder.remove("Sub")
         try folder.write("Sub/A.md", "- [ ] one\n")

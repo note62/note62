@@ -108,7 +108,9 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: inbox)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: inbox) }
         #expect(note.editor.applyTextChange(to: "a\ntyped"))
-        #expect(model.flushForQuit() == [String(CaptureDesk.defaultNoteName().dropLast(3))])
+        let flushed: [String] = model.flushForQuit()
+        let expectedName: String = String(CaptureDesk.defaultNoteName().dropLast(3))
+        #expect(flushed == [expectedName])
         // Nothing was closed: the text is still in the editor when the user decides not to quit.
         #expect(note.isDirty)
         guard case .ready = model.state else { throw CancellationError() }
