@@ -115,7 +115,7 @@ import VaultKit
         session.open("Inbox/Tasks.md")
         #expect(await eventually { session.openNote?.path == "Inbox/Tasks.md" })
         _ = try await session.intentAddTask("new")
-        #expect(session.openNote?.editor.text == "- [ ] old\n- [ ] new\n")
+        #expect(session.openNote?.editor.text == withID("- [ ] old\n- [ ] new\n", path: "Inbox/Tasks.md"))
     }
 
     @Test func newNoteIsMadeAndOpened() async throws {

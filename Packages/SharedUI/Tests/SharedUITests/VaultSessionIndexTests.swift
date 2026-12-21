@@ -161,9 +161,11 @@ import VaultKit
         #expect(await eventually { session.openNote?.path == "Long.md" })
         let buffer = RecordingBuffer()
         try #require(session.openNote).editor.attach(buffer)
-        #expect(buffer.revealed == [NSRange(location: 8, length: 6)])
+        // Lines of the file: the editor shows the stable ID above them.
+        let frontmatter = (withID("", path: "Long.md") as NSString).length
+        #expect(buffer.revealed == [NSRange(location: frontmatter + 8, length: 6)])
         // The note is already open: the line is shown at once.
         session.open("Long.md", line: .disk(DiskLine(0)))
-        #expect(buffer.revealed.last == NSRange(location: 0, length: 4))
+        #expect(buffer.revealed.last == NSRange(location: frontmatter, length: 4))
     }
 }

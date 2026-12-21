@@ -348,7 +348,9 @@ import VaultKit
         let note = try #require(session.openNote)
         let buffer = RecordingBuffer()
         note.editor.attach(buffer)
-        #expect(buffer.revealed.map(\.location) == [8])
+        // The line of the file is below the stable ID the editor shows.
+        let frontmatter = (withID("", path: "Inbox.md") as NSString).length
+        #expect(buffer.revealed.map(\.location) == [frontmatter + 8])
     }
 }
 

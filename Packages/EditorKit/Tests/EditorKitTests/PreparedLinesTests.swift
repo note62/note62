@@ -1,11 +1,11 @@
 import Foundation
 import Testing
 
+@testable import EditorKit
+
 #if canImport(AppKit)
 import AppKit
 #endif
-
-@testable import EditorKit
 
 /// Lines of the file reach the right line of the editor while it shows what ``EditorSession/prepare`` adds (the stable
 /// ID, docs/02), and the save repairs what the user removed, except a text that undo or redo made.

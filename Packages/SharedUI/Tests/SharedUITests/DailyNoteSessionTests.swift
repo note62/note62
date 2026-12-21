@@ -189,8 +189,10 @@ private final class CaretBuffer: EditorBuffer {
         let note = try #require(session.openNote)
         let buffer = CaretBuffer()
         note.editor.attach(buffer)
-        #expect(buffer.text == "# 2026-12-11\n\n")
-        #expect(buffer.caret == 14)  // the third, empty line
+        // The stable ID comes first (the new note does not have one yet, #1028).
+        let path = "Journal/2026-12-11.md"
+        #expect(buffer.text == withID("# 2026-12-11\n\n", path: path))
+        #expect(buffer.caret == (withID("", path: path) as NSString).length + 14)  // the third, empty line
         session.stop()
     }
 
@@ -218,7 +220,8 @@ private final class CaretBuffer: EditorBuffer {
         #expect(await eventually { session.openNote != nil && session.pendingCaret == nil })
         let buffer = CaretBuffer()
         try #require(session.openNote).editor.attach(buffer)
-        #expect(buffer.caret == ("# 2026-12-11\n\n## Plan\n" as NSString).length)
+        let above = withID("# 2026-12-11\n\n## Plan\n", path: "Journal/2026-12-11.md")
+        #expect(buffer.caret == (above as NSString).length)
         session.stop()
     }
 

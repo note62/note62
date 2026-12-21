@@ -14,7 +14,9 @@ extension EditorController {
 
     /// The characters changed (the text storage finished an edit): notes it when undo or redo made it.
     func noteUndoEdit() {
-        guard !isProgrammatic, let manager = textView.undoManager, manager.isUndoing || manager.isRedoing else { return }
+        guard !isProgrammatic, let manager = textView.undoManager, manager.isUndoing || manager.isRedoing else {
+            return
+        }
         undoEditPending = true
     }
 
