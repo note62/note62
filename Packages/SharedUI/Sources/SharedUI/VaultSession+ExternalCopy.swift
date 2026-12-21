@@ -36,7 +36,7 @@ extension VaultSession {
             // written: the copy stays in the vault and nothing newer is taken from the user (also a file that is
             // still being read: it replaces the card once it is read). A copy for another window is always shown there.
             if externalFile === card, externalReads.inProgress == 0 {
-                externalFile = nil
+                dropExternalFile(because: "copied into the vault")
                 open(path)
             } else if !shownHere {
                 open(path)

@@ -10,7 +10,10 @@ extension NoteLinkOpener {
     func openFile(_ url: URL) async -> ExternalFileFailure? {
         let file = url.standardizedFileURL
         let live = windows.compactMap(\.model)
-        guard let source = lastActive ?? live.first else { return nil }
+        guard let source = lastActive ?? live.first else {
+            ExternalOpenLog.error("not delivered: no window")
+            return nil
+        }
         // The window the user works in comes first, so a vault that is open in two windows answers there.
         let ordered = (lastActive.map { first in [first] + live.filter { $0 !== first } } ?? live)
         let open = ordered.compactMap { model in model.session.map { (model: model, session: $0) } }
@@ -28,8 +31,10 @@ extension NoteLinkOpener {
         let known = folders.enumerated().compactMap { index, folder in folder.map { (index, $0) } }
         if let hit = ExternalFilePlacement.firstFolder(holding: file, among: known.map(\.1)) {
             let recent = remembered[known[hit.index].0]
-            guard let model = await openWindow(for: recent, from: live) else { return nil }
-            guard let session = model.session else { return nil }
+            guard let model = await openWindow(for: recent, from: live), let session = model.session else {
+                ExternalOpenLog.error("not delivered: its vault did not open (the window shows why)")
+                return nil
+            }
             return await show(file, relativePath: hit.path, in: model, session: session)
         }
         // 3. A file outside every vault: a card in the vault the user works in, else in the one used last.
@@ -37,7 +42,10 @@ extension NoteLinkOpener {
             return await card(for: file, in: target.model, session: target.session)
         }
         guard let last = source.recents.first else { return report(.noVault, on: source) }
-        guard let model = await openWindow(for: last, from: live), let session = model.session else { return nil }
+        guard let model = await openWindow(for: last, from: live), let session = model.session else {
+            ExternalOpenLog.error("not delivered: the vault used last did not open (the window shows why)")
+            return nil
+        }
         return await card(for: file, in: model, session: session)
     }
 
@@ -48,6 +56,7 @@ extension NoteLinkOpener {
     ) async -> ExternalFileFailure? {
         let path = ExternalFilePlacement.canonicalPath(relativePath, in: session.root)
         if let path, session.root.item(at: path)?.opensInEditor == true {
+            ExternalOpenLog.notice("delivered to window \(ExternalOpenLog.id(model)): a note of its vault, opened")
             session.open(path)
             return nil
         }
@@ -55,6 +64,8 @@ extension NoteLinkOpener {
     }
 
     private func card(for file: URL, in model: AppModel, session: VaultSession) async -> ExternalFileFailure? {
+        ExternalOpenLog.notice(
+            "delivered to window \(ExternalOpenLog.id(model)), session \(ExternalOpenLog.id(session)): a card")
         guard let failure = await session.showExternalFile(file) else { return nil }
         return report(failure, on: model)
     }
@@ -68,6 +79,7 @@ extension NoteLinkOpener {
     }
 
     private func report(_ failure: ExternalFileFailure, on model: AppModel) -> ExternalFileFailure {
+        ExternalOpenLog.error("not shown: \(failure.logReason), window \(ExternalOpenLog.id(model)) shows an alert")
         model.fileFailure = failure
         return failure
     }

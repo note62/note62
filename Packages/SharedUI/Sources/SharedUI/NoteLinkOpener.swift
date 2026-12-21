@@ -83,11 +83,23 @@ public final class NoteLinkOpener {
     public var folderAccessRequest: (@MainActor (URL) async -> URL?)?
     /// Called when links or files wait and no window has registered (the app runs without windows, with the icon in
     /// the menu bar): the host opens the main window, which then drains the queue. Called once per wait.
-    public var needsWindow: @MainActor () -> Void = {}
+    ///
+    /// The system may hand over a file before the host has set this (at a cold start `application(_:open:)` can come
+    /// before `applicationDidFinishLaunching`): setting it while files wait without a window asks at once, so the
+    /// file is not left waiting for a window that nobody opens (issue #1022).
+    public var needsWindow: @MainActor () -> Void = {} {
+        didSet {
+            compact()
+            guard requestedWindow, windows.isEmpty, hasWaitingItems else { return }
+            ExternalOpenLog.notice("no window yet, the host can open one now: asking")
+            needsWindow()
+        }
+    }
     private var requestedWindow = false
     /// Tests only: runs when the lookup of a note's path in the remembered vaults has finished, before the windows
     /// are looked at (what the user does meanwhile).
     var pathLookupDidFinish: (@MainActor () async -> Void)?
+    private var hasWaitingItems: Bool { !queue.isEmpty || !fileQueue.isEmpty || !themeQueue.isEmpty }
 
     public init() {}
 
@@ -95,6 +107,11 @@ public final class NoteLinkOpener {
     public func register(_ model: AppModel) {
         compact()
         if !windows.contains(where: { $0.model === model }) { windows.append(Window(model: model)) }
+        if !fileQueue.isEmpty {
+            ExternalOpenLog.notice(
+                "window \(ExternalOpenLog.id(model)) ready (vault open: \(model.session != nil)), files waiting \(fileQueue.count)"
+            )
+        }
         requestedWindow = false
         drain()
     }
@@ -132,6 +149,11 @@ public final class NoteLinkOpener {
         queue.append(contentsOf: own)
         fileQueue.append(contentsOf: files)
         themeQueue.append(contentsOf: themes)
+        if !files.isEmpty {
+            compact()
+            ExternalOpenLog.notice(
+                "received \(files.count) file(s), queued \(fileQueue.count), windows ready \(windows.count)")
+        }
         drain()
     }
 
@@ -145,6 +167,7 @@ public final class NoteLinkOpener {
         guard !windows.isEmpty else {
             if !requestedWindow {
                 requestedWindow = true
+                ExternalOpenLog.notice("no window ready: waiting for one, asking the host")
                 needsWindow()
             }
             return

@@ -53,6 +53,10 @@ public final class AppModel {
     @ObservationIgnored var vaultIDAdoption = VaultIDAdoptionState()
     /// Identifies the latest request to open a vault; results of older requests are dropped.
     @ObservationIgnored var openRequest = 0
+    /// The file from outside whose card the session had when a vault began opening, with the folder of that vault:
+    /// the session of the same folder shows it again (``beginOpening()``). The card is kept until then: it holds the
+    /// access to the file. Only the opening that began then (its token) takes it.
+    @ObservationIgnored var carriedExternalFile: CarriedExternalFile?
     /// The session whose lost folder was reported while it still holds unsaved text.
     @ObservationIgnored private var reportedRootLoss: ObjectIdentifier?
     @ObservationIgnored private let now: @MainActor () -> Date
@@ -242,6 +246,9 @@ public final class AppModel {
             trashedRecents.remove(vault.id)
             watchServerVaultID(of: session)
             phase = .vault(session)
+            // Before the start: whatever arrives while the session starts (another file, a link, a click) is newer and
+            // replaces the card; the start itself restores the tabs under it (`VaultSession.start()`).
+            await showCarriedExternalFile(in: session, token: token)
             await session.start()
             if let note, session.root.item(at: note.fileName) != nil { session.select(note.fileName) }
         }
@@ -249,13 +256,39 @@ public final class AppModel {
 
     func beginOpening() -> Int {
         openRequest += 1
+        if let session {
+            // The card of a file from outside lives in the session: when the same vault opens again (the app gives it
+            // the server's ID, a reopen), the new session shows it again instead of dropping it (issue #1022).
+            carriedExternalFile = session.externalFile.map {
+                CarriedExternalFile(card: $0, root: session.vault.rootURL, token: openRequest)
+            }
+        }
         session?.stop()
         phase = .opening
         return openRequest
     }
 
+    /// Shows the card that the session closed by the opening had, when the same folder opened again; a card of
+    /// another vault's window does not follow into a different vault.
+    private func showCarriedExternalFile(in session: VaultSession, token: Int) async {
+        guard let carried = carriedExternalFile, carried.token == token, token == openRequest, !session.isStopped else {
+            return
+        }
+        carriedExternalFile = nil
+        guard carried.root.standardizedFileURL.path == session.vault.rootURL.standardizedFileURL.path else { return }
+        ExternalOpenLog.notice(
+            "vault opened again in window \(ExternalOpenLog.id(self)): "
+                + "the card goes to session \(ExternalOpenLog.id(session))"
+        )
+        if let failure = await session.showExternalFile(carried.card.url) {
+            ExternalOpenLog.error("not shown again: \(failure.logReason), the window shows an alert")
+            fileFailure = failure
+        }
+    }
+
     private func fail(_ failure: OpenFailure, token: Int) {
         guard token == openRequest else { return }
+        carriedExternalFile = nil
         phase = .welcome
         self.failure = failure
     }
