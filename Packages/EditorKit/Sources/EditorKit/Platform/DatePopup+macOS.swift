@@ -409,16 +409,24 @@ public struct DatePickerPanel: View {
             }
     }
 
+    private func repeatToggle(_ choice: RecurrenceQuickChoice) -> some View {
+        Toggle(
+            Self.title(of: choice),
+            isOn: Binding(
+                get: { model.recurrenceChoice == choice },
+                set: { if $0 { model.chooseRecurrence(choice) } }))
+    }
+
     private var repeatMenu: some View {
         Menu {
-            ForEach(RecurrenceQuickChoice.allCases, id: \.self) { choice in
-                if choice == .custom || choice == .daily { Divider() }
-                Toggle(
-                    Self.title(of: choice),
-                    isOn: Binding(
-                        get: { model.recurrenceChoice == choice },
-                        set: { if $0 { model.chooseRecurrence(choice) } }))
+            // Sections, not raw dividers: the menu draws a separator between them (docs/09).
+            Section { repeatToggle(.none) }
+            Section {
+                ForEach([RecurrenceQuickChoice.daily, .weekdays, .weekly, .monthly, .yearly], id: \.self) {
+                    repeatToggle($0)
+                }
             }
+            Section { repeatToggle(.custom) }
         } label: {
             HStack(spacing: 5) {
                 Text(Self.title(of: model.recurrenceChoice))
