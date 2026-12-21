@@ -136,7 +136,7 @@ struct RecurrenceEditorView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
                     label("recurrence.custom.every")
-                    numberField(text: model.intervalText, set: model.setIntervalText)
+                    numberField(Binding(get: { model.intervalText }, set: { model.setIntervalText($0) }))
                     unitMenu(draft.unit)
                 }
                 if draft.unit == .week { weekdayRow(draft) }
@@ -184,14 +184,17 @@ struct RecurrenceEditorView: View {
             .frame(width: 52, alignment: .leading)
     }
 
-    private func numberField(text: String, set: @escaping (String) -> Void) -> some View {
-        TextField(text: Binding(get: { text }, set: set)) { EmptyView() }
+    // The bindings are built from closure literals at the call site: passing a method
+    // reference as the setter made Swift 6.3 crash while emitting its reabstraction thunk.
+    private func numberField(_ text: Binding<String>) -> some View {
+        TextField(text: text) { EmptyView() }
             .textFieldStyle(.plain)
             .multilineTextAlignment(.center)
             .font(.system(size: 12).monospacedDigit())
             .foregroundStyle(
-                Int(text.trimmingCharacters(in: .whitespaces)).map(RecurrenceDraft.numberRange.contains)
-                    == true ? palette.text : palette.danger
+                Int(text.wrappedValue.trimmingCharacters(in: .whitespaces)).map {
+                    RecurrenceDraft.numberRange.contains($0)
+                } == true ? palette.text : palette.danger
             )
             .frame(width: 44, height: AppButtonStyle.height)
             .background(RoundedRectangle(cornerRadius: AppButtonStyle.radius).fill(palette.field))
@@ -236,7 +239,7 @@ struct RecurrenceEditorView: View {
         case .onDate:
             HStack(spacing: 6) {
                 label("recurrence.custom.ends.until")
-                TextField(text: Binding(get: { model.endDateText }, set: model.setEndDateText)) { EmptyView() }
+                TextField(text: Binding(get: { model.endDateText }, set: { model.setEndDateText($0) })) { EmptyView() }
                     .textFieldStyle(.plain)
                     .multilineTextAlignment(.center)
                     .font(.system(size: 12).monospacedDigit())
@@ -249,7 +252,7 @@ struct RecurrenceEditorView: View {
         case .afterCount:
             HStack(spacing: 6) {
                 label("recurrence.custom.ends.count")
-                numberField(text: model.countText, set: model.setCountText)
+                numberField(Binding(get: { model.countText }, set: { model.setCountText($0) }))
                 Text(verbatim: string("recurrence.custom.times"))
                     .font(.system(size: 12))
                     .foregroundStyle(palette.muted)
