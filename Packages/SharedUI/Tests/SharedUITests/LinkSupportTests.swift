@@ -57,7 +57,8 @@ import VaultKit
             withExtendedLifetime(folder) {}
         }
         let found = session.linkSuggestions(for: context(query: "todo"), from: "Inbox.md")
-        #expect(Set(found.filter { $0.kind == .note }.map(\.insertText)) == ["A/Todo", "B/Todo"])
+        let noteInserts: Set<String> = Set(found.filter { $0.kind == .note }.map(\.insertText))
+        #expect(noteInserts == ["A/Todo", "B/Todo"])
     }
 
     @Test func offersToCreateANoteThatDoesNotExist() async throws {
