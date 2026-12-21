@@ -77,7 +77,7 @@ extension Frontmatter {
     }
 
     /// Where the value of the top level `id` key is in the text of a flow mapping that starts with its opening brace:
-    /// from after the colon to the next `,` or `}` of the mapping, quoted scalars and nested values skipped. Nil when
+    /// from after the colon to the next `,` or `}` of the mapping, quoted scalars, comments and nested values skipped. Nil when
     /// there is no such key or the text cannot be scanned (a quote that does not close).
     private static func flowValueRange(in text: String) -> Range<String.Index>? {
         var depth = 0
@@ -86,11 +86,18 @@ extension Frontmatter {
         var scalarStarts = true
         var found: Range<String.Index>?
         var valueStart: String.Index?
+        // The end of the last text that is no blank and no comment: where a value ends.
+        var contentEnd = text.startIndex
         var index = text.startIndex
         while index < text.endIndex {
             let character = text[index]
             if isBlank(character) {
                 index = text.index(after: index)
+                continue
+            }
+            // A `#` at the start or after a blank starts a comment up to the end of the line; `a#b` is plain text.
+            if character == "#", index == text.startIndex || isBlank(text[text.index(before: index)]) {
+                index = text[index...].firstIndex(where: \.isNewline) ?? text.endIndex
                 continue
             }
             if expectsKey, depth == 1 {
@@ -102,7 +109,7 @@ extension Frontmatter {
             }
             if (character == "\"" || character == "'") && scalarStarts {
                 guard let end = afterQuoted(text, from: index) else { return nil }
-                (index, scalarStarts) = (end, false)
+                (index, contentEnd, scalarStarts) = (end, end, false)
                 continue
             }
             scalarStarts = "{[}],:".contains(character)
@@ -112,13 +119,14 @@ extension Frontmatter {
                 if depth == 1 { expectsKey = true }
             case "}", "]", ",":
                 if depth == 1, let start = valueStart {
-                    found = trimmed(start..<index, in: text)
+                    found = start..<max(start, contentEnd)
                     valueStart = nil
                 }
                 if character != "," { depth -= 1 } else if depth == 1 { expectsKey = true }
             default: break
             }
             index = text.index(after: index)
+            contentEnd = index
         }
         guard valueStart == nil, let found, !found.isEmpty else { return nil }
         return found
@@ -163,12 +171,6 @@ extension Frontmatter {
             return afterColon.drop { $0 == " " || $0 == "\t" }.startIndex
         }
         return nil
-    }
-
-    private static func trimmed(_ range: Range<String.Index>, in text: String) -> Range<String.Index> {
-        var end = range.upperBound
-        while end > range.lowerBound, isBlank(text[text.index(before: end)]) { end = text.index(before: end) }
-        return range.lowerBound..<end
     }
 
     /// Whether the value that starts on `line` goes on in the next one (a deeper line that is no comment).
