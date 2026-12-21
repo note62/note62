@@ -36,8 +36,14 @@ extension Frontmatter {
 
     /// The lines (0-based, in the note) on which a top level `note62-id` key starts, in the order of the text.
     public var noteIDKeyLines: [Int] {
+        let lines = yamlLines
+        // The top level of a mapping may be indented as a whole; its keys are the lines with the indentation of the
+        // first entry, a deeper line belongs to a nested value.
+        let indent = lines.first { Self.isEntryLine($0) }.map { $0.prefix { $0 == " " }.count } ?? 0
         var result: [Int] = []
-        for (offset, line) in yamlLines.enumerated() where Self.startsNoteIDKey(line) {
+        for (offset, line) in lines.enumerated() {
+            let rest = line.dropFirst(indent)
+            guard line.prefix(indent).allSatisfy({ $0 == " " }), Self.startsNoteIDKey(rest) else { continue }
             result.append(yamlStartLine + offset)
         }
         return result
@@ -70,6 +76,12 @@ extension Frontmatter {
         let lines = yamlLines
         let index = line - yamlStartLine
         return lines.indices.contains(index) ? lines[index] : nil
+    }
+
+    /// A line with content that is no comment: the first one starts the top level mapping.
+    private static func isEntryLine(_ line: Substring) -> Bool {
+        let content = line.drop { $0 == " " || $0 == "\t" }
+        return !content.isEmpty && content.first != "#"
     }
 
     /// `note62-id:` at the very start of a line (plain or quoted key), followed by a space, a tab or the end.
@@ -110,21 +122,24 @@ public enum NoteIdentity {
     private static func mayHaveID(_ text: String) -> Bool { text.contains(Frontmatter.noteIDKey) }
 
     private static func replacingLines(_ lines: ClosedRange<Int>, in text: String, keepingLineBreaks: Bool) -> String {
-        // By bytes: a `\r\n` is one `Character`, and a line is told by its `\n` alone.
+        // By bytes, with the line breaks MarkdownKit counts: `\n`, `\r\n` and a lone `\r` (a `\r\n` is one `Character`).
         let bytes = Array(text.utf8)
         var result: [UInt8] = []
         result.reserveCapacity(bytes.count)
         var number = 0
         var start = 0
         while start < bytes.count {
-            let newline = bytes[start...].firstIndex(of: 0x0A)
-            let end = newline.map { $0 + 1 } ?? bytes.count
+            var breakStart = start
+            while breakStart < bytes.count, bytes[breakStart] != 0x0A, bytes[breakStart] != 0x0D { breakStart += 1 }
+            var end = breakStart
+            if end < bytes.count {
+                end += bytes[end] == 0x0D && end + 1 < bytes.count && bytes[end + 1] == 0x0A ? 2 : 1
+            }
             if !lines.contains(number) {
                 result += bytes[start..<end]
-            } else if keepingLineBreaks, let newline {
-                // A `\r` before the line break stays with it, so the line ending is the one the text has.
-                if newline > start, bytes[newline - 1] == 0x0D { result.append(0x0D) }
-                result.append(0x0A)
+            } else if keepingLineBreaks {
+                // The line break stays as the text has it, so line numbers do not move.
+                result += bytes[breakStart..<end]
             }
             number += 1
             start = end

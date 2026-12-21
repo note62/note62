@@ -79,3 +79,23 @@ private func state(_ text: String) -> NoteIDState { NoteIdentity.state(in: text)
     let alone = "---\nnote62-id: \(id)\n---\nBody"
     #expect(NoteIdentity.blankingHiddenLines(alone, frontmatter: MarkdownDocument(alone).frontmatter) == "\n\n\nBody")
 }
+
+@Test func indentedTopLevelKeys() throws {
+    let text = "---\n  title: A\n  note62-id: \(id)\n---\nBody\n"
+    let frontmatter = try #require(MarkdownDocument(text).frontmatter)
+    #expect(frontmatter.noteID == UUID(uuidString: id))
+    #expect(frontmatter.hiddenNoteIDLines == 2...2)
+    // A deeper key belongs to a nested value, not to the top level.
+    let nested = try #require(MarkdownDocument("---\nnote62-id: \(id)\nparent:\n  note62-id: x\n---\n").frontmatter)
+    #expect(nested.noteIDKeyLines == [1])
+    #expect(nested.noteID == UUID(uuidString: id))
+}
+
+@Test func standaloneCarriageReturns() {
+    let alone = "---\rnote62-id: \(id)\r---\rBody one\r"
+    #expect(NoteIdentity.visibleText(alone) == "Body one\r")
+    #expect(
+        NoteIdentity.blankingHiddenLines(alone, frontmatter: MarkdownDocument(alone).frontmatter) == "\r\r\rBody one\r")
+    let withTitle = "---\rtitle: A\rnote62-id: \(id)\r---\rBody"
+    #expect(NoteIdentity.visibleText(withTitle) == "---\rtitle: A\r---\rBody")
+}

@@ -43,7 +43,8 @@ enum Schema {
 
     /// Notes indexed before the column existed: the ID is taken from the stored frontmatter (a valid one is a string
     /// there; a repeated key made the frontmatter invalid, so it was never stored), and the key leaves the stored
-    /// frontmatter, which no longer lists it (`NoteParser`). Only a note whose ID the user typed in can have one.
+    /// frontmatter, which no longer lists it (`NoteParser`), and its line leaves the searched text. Only a note whose ID
+    /// the user typed in can have one.
     private static func readStoredStableIDs(db: Database) throws {
         let rows = try Row.fetchAll(
             db, sql: "SELECT id, frontmatter FROM notes WHERE frontmatter LIKE ?", arguments: ["%note62-id%"])
@@ -58,6 +59,14 @@ enum Schema {
             let rowID: Int64 = row["id"]
             try db.execute(
                 sql: "UPDATE notes SET note62_id = ?, frontmatter = ? WHERE id = ?", arguments: [id, json, rowID])
+            // The searched text leaves the ID line out (a file that is not edited is not parsed again).
+            if let body = try String.fetchOne(db, sql: "SELECT body FROM notes_fts WHERE rowid = ?", arguments: [rowID])
+            {
+                let blanked = NoteIdentity.blankingHiddenLines(body, frontmatter: MarkdownDocument(body).frontmatter)
+                if blanked != body {
+                    try db.execute(sql: "UPDATE notes_fts SET body = ? WHERE rowid = ?", arguments: [blanked, rowID])
+                }
+            }
         }
     }
 

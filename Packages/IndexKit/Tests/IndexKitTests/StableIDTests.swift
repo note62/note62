@@ -96,6 +96,9 @@ struct StableIDTests {
                         """,
                     arguments: [id, "u\(id)", "\(id).md", "\(id).md", "\(id)", "\(id)", "T", 1.0, 1, "h", json])
             }
+            try db.execute(
+                sql: "INSERT INTO notes_fts(rowid, title, body) VALUES (1, 'A', ?), (2, 'B', ?)",
+                arguments: ["---\ntitle: A\nnote62-id: \(Self.id)\n---\nApple\n", "---\nnote62-id: 42\n---\nPear\n"])
         }
         try migrator.migrate(queue)
         let result = try queue.read { db in
@@ -107,6 +110,9 @@ struct StableIDTests {
             result == [
                 [Self.id, "{\"title\":\"A\"}"], [nil, "{}"], [nil, "{\"title\":\"note62-id\"}"], [nil, nil],
             ])
+        // The searched text of an indexed note leaves the valid ID out at once; an invalid one stays.
+        let bodies = try queue.read { db in try String.fetchAll(db, sql: "SELECT body FROM notes_fts ORDER BY rowid") }
+        #expect(bodies == ["---\ntitle: A\n\n---\nApple\n", "---\nnote62-id: 42\n---\nPear\n"])
     }
 
     /// A generated vault of thousands of notes, most with an ID and some copies: the lookup is one indexed query, and
