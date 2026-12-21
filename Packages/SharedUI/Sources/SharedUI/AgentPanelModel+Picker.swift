@@ -52,6 +52,8 @@ public enum NoteToolsMissingReason: Equatable, Sendable {
     case notOffered
     /// The agent cannot connect to this kind of MCP server.
     case agentCannotUseThem
+    /// A server agent: it works with the files of the server's copy of the vault (#1088).
+    case serverAgent
 }
 
 extension AgentPanelModel {
@@ -118,6 +120,7 @@ extension AgentPanelModel {
     /// Why the agent has no Note62 tools; `nil` while it has them or no session has started.
     public var noteToolsMissing: NoteToolsMissingReason? {
         guard hasNoteTools == false else { return nil }
+        if case .remote = backend { return .serverAgent }
         return noteToolsRefused ? .agentCannotUseThem : .notOffered
     }
 }
