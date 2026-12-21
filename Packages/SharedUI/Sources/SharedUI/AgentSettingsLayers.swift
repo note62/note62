@@ -10,8 +10,12 @@ public enum AgentChoiceKey {
 }
 
 extension AgentSettings {
-    /// Whether the agent is on in the panel (every agent is, until the person switches it off).
-    public func isAgentEnabled(_ key: String) -> Bool { !disabledAgents.contains(key) }
+    /// Whether the agent is on in the panel (every agent is, until the person switches it off). Ollama of older
+    /// settings that was never set up is off (`LegacyImplicitOllama`).
+    public func isAgentEnabled(_ key: String) -> Bool {
+        if disabledAgents.contains(key) { return false }
+        return key != AgentChoiceKey.api(.ollama) || !LegacyImplicitOllama.isImplicitlyOn(self)
+    }
 }
 
 /// The settings of the agents are kept per device (not in the vault, so they are not synchronized) and every vault has
@@ -113,6 +117,8 @@ extension AgentSettingsModel {
     /// Switches an agent on or off for the panel (`AgentChoiceKey`).
     public func setAgent(_ key: String, enabled: Bool, for vault: UUID? = nil) {
         updateSettings(for: vault) { settings in
+            // The switch of Ollama is made explicit first, so that it means the same after the change.
+            LegacyImplicitOllama.migrate(&settings)
             settings.disabledAgents.removeAll { $0 == key }
             if !enabled { settings.disabledAgents.append(key) }
         }

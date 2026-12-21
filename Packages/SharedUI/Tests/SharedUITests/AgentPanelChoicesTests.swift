@@ -105,7 +105,7 @@ import VaultKit
         // A stored key offers its provider.
         #expect(await setup.settings.saveKey("sk-test", for: .openAI))
         #expect(setup.panel.providerChoices.contains(.openAI))
-        // Ollama: a stored model, or an address, or being the default sets it up.
+        // Ollama of settings that never switched it: a stored model, or an address, or being the default sets it up.
         setup.settings.setModel("llama3", for: .ollama)
         #expect(setup.panel.providerChoices.contains(.ollama))
         setup.settings.setModel("", for: .ollama)
@@ -114,6 +114,11 @@ import VaultKit
         #expect(setup.panel.providerChoices.contains(.ollama))
         #expect(setup.settings.setOllamaURL(""))
         setup.settings.setProvider(.ollama)
+        #expect(setup.panel.providerChoices.contains(.ollama))
+        // Switched on in "Agents via API" (#1040), Ollama is offered with nothing else set up.
+        setup.settings.setProvider(.anthropic)
+        #expect(!setup.panel.providerChoices.contains(.ollama))
+        setup.settings.setAgent(AgentChoiceKey.api(.ollama), enabled: true)
         #expect(setup.panel.providerChoices.contains(.ollama))
     }
 

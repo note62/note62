@@ -112,7 +112,7 @@ import Testing
         #expect(!model.settings(for: vaultA).isAgentEnabled(codex))
         #expect(model.settings(for: vaultB).isAgentEnabled(codex))
         model.setAgent(codex, enabled: false, for: vaultA)
-        #expect(model.settings(for: vaultA).disabledAgents == [codex])
+        #expect(model.settings(for: vaultA).disabledAgents.filter { $0 == codex } == [codex])
         model.setAgent(codex, enabled: true, for: vaultA)
         #expect(model.settings(for: vaultA).isAgentEnabled(codex))
         #expect(AgentChoiceKey.api(.ollama) == "api:ollama")

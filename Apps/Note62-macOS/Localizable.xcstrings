@@ -5917,22 +5917,6 @@
         }
       }
     },
-    "%@ · local": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · místní"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · local"
-          }
-        }
-      }
-    },
     "%@ · offline": {
       "localizations": {
         "cs": {
@@ -9421,22 +9405,6 @@
         }
       }
     },
-    "Direct API": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Přímé API"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Direct API"
-          }
-        }
-      }
-    },
     "Dismiss": {
       "localizations": {
         "cs": {
@@ -11081,22 +11049,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kept remote"
-          }
-        }
-      }
-    },
-    "Key in the Keychain": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Klíč v Klíčence"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Key in the Keychain"
           }
         }
       }
@@ -16509,22 +16461,6 @@
         }
       }
     },
-    "Runs on this Mac": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Běží na tomto Macu"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Runs on this Mac"
-          }
-        }
-      }
-    },
     "S3": {
       "localizations": {
         "cs": {
@@ -20685,22 +20621,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "This build runs in the App Sandbox of the Mac App Store and cannot start local agents. The version distributed outside the App Store can."
-          }
-        }
-      }
-    },
-    "This build runs in the App Sandbox of the Mac App Store and cannot start local agents. Use the direct API with your key, or the version distributed outside the App Store.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tato verze běží v App Sandboxu Mac App Storu a nemůže spouštět lokální agenty. Použij přímé API s vlastním klíčem, nebo verzi distribuovanou mimo App Store."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This build runs in the App Sandbox of the Mac App Store and cannot start local agents. Use the direct API with your key, or the version distributed outside the App Store."
           }
         }
       }
@@ -32709,6 +32629,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "Conversations are saved on this Mac only, outside the vault: they are not synchronized and not part of a copy of the vault. A conversation that held a note you protect with a password later is encrypted and shows as a locked conversation.\n\nA conversation you save from the panel goes to this folder of the vault as a new note. The default is “%@”. A folder that does not exist is created. A folder excluded below is refused, and in a password-protected folder the note is encrypted."
+          }
+        }
+      }
+    },
+    "Agents via API": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenti přes API"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents via API"
+          }
+        }
+      }
+    },
+    "Key saved": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč uložen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key saved"
+          }
+        }
+      }
+    },
+    "Key missing": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chybí klíč"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key missing"
+          }
+        }
+      }
+    },
+    "Running on this Mac": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Běží na tomto Macu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running on this Mac"
+          }
+        }
+      }
+    },
+    "Not running": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neběží"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not running"
+          }
+        }
+      }
+    },
+    "This build runs in the App Sandbox of the Mac App Store and cannot start local agents. Use an agent via API with your key, or the version distributed outside the App Store.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato verze běží v App Sandboxu Mac App Storu a nemůže spouštět lokální agenty. Použij agenta přes API s vlastním klíčem, nebo verzi distribuovanou mimo App Store."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This build runs in the App Sandbox of the Mac App Store and cannot start local agents. Use an agent via API with your key, or the version distributed outside the App Store."
           }
         }
       }

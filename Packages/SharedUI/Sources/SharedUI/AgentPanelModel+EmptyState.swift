@@ -49,15 +49,12 @@ extension AgentPanelModel {
     }
 
     /// Whether the provider can be used now: its key is stored.
-    /// Ollama needs no key, so it counts as set up when the person set something up for it (an address, a model, or
-    /// made it the default) or already talks to it; nothing is asked of the network.
+    /// Ollama needs no key: it counts as set up when it is switched on in "Agents via API" (#1040; the switch is
+    /// turned on only while Ollama answers, and an older implicit switch is resolved, `LegacyImplicitOllama`).
+    /// Nothing is asked of the network here.
     public func isConfigured(_ choice: ProviderChoice) -> Bool {
         let kind = choice.kind
-        if kind == .ollama {
-            let current = effective
-            return provider == .ollama || current.provider == .ollama || current.ollamaURL != nil
-                || current.providerModels[ProviderChoice.ollama.rawValue].map { !$0.isEmpty } == true
-        }
+        if kind == .ollama { return effective.isAgentEnabled(AgentChoiceKey.api(.ollama)) }
         return !kind.requiresAPIKey || settings.keyState(for: kind) == .stored
     }
 }

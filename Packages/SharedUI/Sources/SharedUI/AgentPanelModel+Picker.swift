@@ -67,15 +67,17 @@ extension AgentPanelModel {
     /// The name of an agent of the picker, without where it runs.
     public func pickerName(_ choice: AgentStartChoice) -> String {
         switch choice {
-        case .provider(let provider): provider.displayName
+        case .provider(let provider): provider.agentName
         case .acp(let id): acpAgentTitle(id)
         case .remote(let id): remoteAgentTitle(id)
         }
     }
 
-    /// The label of an agent in the picker, "Claude (local)".
+    /// The label of an agent in the picker, "Claude (local)". A provider has its own title, "Anthropic (API)" (#1040),
+    /// so it gets no second suffix.
     public func pickerLabel(_ choice: AgentStartChoice) -> String {
-        AgentPickerGroup(choice).label(pickerName(choice))
+        if case .provider(let provider) = choice { return provider.panelTitle }
+        return AgentPickerGroup(choice).label(pickerName(choice))
     }
 
     /// The agent of the conversation as a choice of the picker.
