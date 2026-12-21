@@ -34,12 +34,14 @@ extension NoteIdentity {
             guard replacing else { return text }
             if frontmatter.isFlowMapping {
                 // A flow mapping: the ID may share its line with other properties.
-                guard let entry = frontmatter.entries.last(where: { $0.key == Frontmatter.noteIDKey }),
-                    case let line = keyLines.first ?? entry.line,
-                    lines.contents.indices.contains(line),
-                    let range = Frontmatter.flowValueRange(in: lines.contents[line])
+                guard let found = frontmatter.flowNoteIDValue, lines.contents.indices.contains(found.line) else {
+                    return nil
+                }
+                let utf16 = lines.contents[found.line].utf16
+                guard let start = utf16.index(utf16.startIndex, offsetBy: found.offset, limitedBy: utf16.endIndex),
+                    let end = utf16.index(start, offsetBy: found.length, limitedBy: utf16.endIndex)
                 else { return nil }
-                lines.contents[line].replaceSubrange(range, with: value)
+                lines.contents[found.line].replaceSubrange(start..<end, with: value)
             } else {
                 lines.contents[keyLines[0]] = indent + "\(Frontmatter.noteIDKey): " + value
             }

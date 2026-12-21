@@ -65,6 +65,8 @@ private let line = "id: 3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b"
     #expect(NoteIdentity.settingID(id, in: same, replacing: true) == "---\n{title: meeting, \(line)}\n---\n")
     let lines = "---\n{\nid: 007, title: A\n}\n---\n"
     #expect(NoteIdentity.settingID(id, in: lines, replacing: true) == "---\n{\n\(line), title: A\n}\n---\n")
+    let nested = "---\n{title: {a: 1,\n  b: 2}, id: meeting}\n---\n"
+    #expect(NoteIdentity.settingID(id, in: nested, replacing: true) == "---\n{title: {a: 1,\n  b: 2}, \(line)}\n---\n")
     let json = "---\n{\"id\":\"meeting\"}\n---\n"
     #expect(NoteIdentity.settingID(id, in: json, replacing: true) == "---\n{\"id\":\(id)}\n---\n")
     let number = "---\n{id: 007, title: A}\n---\n"

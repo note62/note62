@@ -125,6 +125,13 @@ private func state(_ text: String) -> NoteIDState { NoteIdentity.state(in: text)
     #expect(NoteIdentity.visibleText(text) == text)
 }
 
+@Test func aQuotedValueHasToCloseOnItsKeyLine() {
+    // YAML folds the lines into `one two`: no ID of one line.
+    #expect(NoteIdentity.state(in: "---\nid: \"one\ntwo\"\n---\n") == .unreadable)
+    #expect(NoteIdentity.state(in: "---\nid: 'one\ntwo'\ntitle: A\n---\n") == .unreadable)
+    #expect(NoteIdentity.state(in: "---\nid: \"one # two\"\n---\n") == .valid("one # two"))
+}
+
 @Test func flowMappingIDIsReadAsWritten() {
     // A number is the ID as written, as in a block mapping; a quoted value may hold the separators of the mapping.
     #expect(NoteIdentity.state(in: "---\n{id: 007}\n---\n") == .valid("007"))
@@ -136,6 +143,9 @@ private func state(_ text: String) -> NoteIDState { NoteIdentity.state(in: text)
     #expect(NoteIdentity.state(in: "---\n{title: 'it''s, id: x', id: \"a\\\"b\"}\n---\n") == .valid("a\"b"))
     // A flow mapping over several lines whose key starts a line.
     #expect(NoteIdentity.state(in: "---\n{\nid: 007, title: A\n}\n---\n") == .valid("007"))
+    // A nested value opened on an earlier line closes on the line of the key.
+    #expect(NoteIdentity.state(in: "---\n{title: {a: 1,\n  b: 2}, id: meeting}\n---\n") == .valid("meeting"))
+    #expect(NoteIdentity.state(in: "---\n{\nid: 007\n}\n---\n") == .valid("007"))
     // A value that goes on in the next line is not one line of text.
     #expect(NoteIdentity.state(in: "---\n{id: plan\n  seven}\n---\n") == .unreadable)
 }

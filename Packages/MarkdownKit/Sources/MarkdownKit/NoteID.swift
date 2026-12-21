@@ -29,53 +29,80 @@ extension Frontmatter {
         if text.trimmingCharacters(in: .whitespaces).isEmpty { return .missing }
         guard !text.contains(where: \.isNewline) else { return .unreadable }
         if isFlowMapping {
-            // A flow mapping: the value of the key has to be whole in the line of its entry.
-            guard let line = self.keyLine(lines.first ?? entry.line).map(String.init),
-                let range = Self.flowValueRange(in: line)
-            else { return .unreadable }
-            let written = String(line[range])
+            // A flow mapping: the value of the key has to be whole in one line.
+            guard let written = flowNoteIDValue?.text else { return .unreadable }
             guard case .string = entry.value else { return .valid(written) }
-            // A plain string is the text as written; a quoted one has to close in the line.
-            if let quote = written.first, quote == "\"" || quote == "'" {
-                return written.count > 1 && written.last == quote ? .valid(text) : .unreadable
-            }
+            // A plain string is the text as written; a quoted one closes in the line (the scan found its end).
+            if let quote = written.first, quote == "\"" || quote == "'" { return .valid(text) }
             return written == text ? .valid(text) : .unreadable
         }
-        guard let keyLine = lines.first, !continues(after: keyLine) else { return .unreadable }
+        guard let keyLine = lines.first, let line = self.keyLine(keyLine), !continues(after: keyLine) else {
+            return .unreadable
+        }
+        // A quoted value has to close on the key line: one folded from more lines is no ID of one line.
+        let value = Self.valueText(of: line)
+        let quoted = value.first == "\"" || value.first == "'"
+        if quoted, Self.afterQuoted(value, from: value.startIndex) == nil { return .unreadable }
         // A number, a date or a boolean is the ID as written: `007` is not `7`.
         if case .string = entry.value { return .valid(text) }
-        let written = self.keyLine(keyLine).map(Self.plainValue) ?? ""
+        let written = Self.plainValue(of: line)
         return written.isEmpty ? .unreadable : .valid(written)
     }
 
-    /// Where the value of the `id` key is written in a line of a flow mapping (`{title: A, id: 007}`, or a line of one
-    /// over several lines): from after the colon to the next `,` or `}` of the mapping, quotes and nested values
-    /// skipped. Nil when the line has no such key or the value does not end in it.
-    static func flowValueRange(in line: String) -> Range<String.Index>? {
-        let opensMapping = line.drop { $0 == " " || $0 == "\t" }.first == "{"
-        var depth = opensMapping ? 0 : 1
-        var expectsKey = !opensMapping
+    /// Where the value of the `id` key of a flow mapping is written: its line (in the note), and its place in the line
+    /// (UTF-16 offset and length) with its text. The mapping is scanned from its opening brace, so nested values over
+    /// several lines are skipped; nil when the key is not found or its value is not whole in one line.
+    var flowNoteIDValue: FlowNoteIDValue? {
+        let lines = yamlLines
+        guard let first = lines.firstIndex(where: Self.isEntryLine) else { return nil }
+        let text = lines[first...].joined(separator: "\n")
+        guard let range = Self.flowValueRange(in: text) else { return nil }
+        let value = text[range]
+        guard !value.contains(where: \.isNewline) else { return nil }
+        let before = text[..<range.lowerBound]
+        let lineOffset = before.reduce(0) { $1.isNewline ? $0 + 1 : $0 }
+        let lineStart = before.lastIndex(where: \.isNewline).map { text.index(after: $0) } ?? text.startIndex
+        return FlowNoteIDValue(
+            line: yamlStartLine + first + lineOffset,
+            offset: text.utf16.distance(from: lineStart, to: range.lowerBound),
+            length: value.utf16.count, text: String(value))
+    }
+
+    /// The value of the `id` key in a flow mapping: its line in the note, its UTF-16 offset and length in the line.
+    struct FlowNoteIDValue {
+        let line: Int
+        let offset: Int
+        let length: Int
+        let text: String
+    }
+
+    /// Where the value of the top level `id` key is in the text of a flow mapping that starts with its opening brace:
+    /// from after the colon to the next `,` or `}` of the mapping, quoted scalars and nested values skipped. Nil when
+    /// there is no such key or the text cannot be scanned (a quote that does not close).
+    private static func flowValueRange(in text: String) -> Range<String.Index>? {
+        var depth = 0
+        var expectsKey = false
         // A quote opens a quoted scalar only where a scalar starts: `John's notes` is plain text.
         var scalarStarts = true
         var found: Range<String.Index>?
         var valueStart: String.Index?
-        var index = line.startIndex
-        while index < line.endIndex {
-            let character = line[index]
-            if character == " " || character == "\t" {
-                index = line.index(after: index)
+        var index = text.startIndex
+        while index < text.endIndex {
+            let character = text[index]
+            if isBlank(character) {
+                index = text.index(after: index)
                 continue
             }
             if expectsKey, depth == 1 {
                 expectsKey = false
-                if let start = keyValueStart(in: line, at: index) {
+                if let start = keyValueStart(in: text, at: index) {
                     (valueStart, scalarStarts, index) = (start, true, start)
                     continue
                 }
             }
             if (character == "\"" || character == "'") && scalarStarts {
-                index = afterQuoted(line, from: index)
-                scalarStarts = false
+                guard let end = afterQuoted(text, from: index) else { return nil }
+                (index, scalarStarts) = (end, false)
                 continue
             }
             scalarStarts = "{[}],:".contains(character)
@@ -85,38 +112,41 @@ extension Frontmatter {
                 if depth == 1 { expectsKey = true }
             case "}", "]", ",":
                 if depth == 1, let start = valueStart {
-                    found = trimmed(start..<index, in: line)
+                    found = trimmed(start..<index, in: text)
                     valueStart = nil
                 }
                 if character != "," { depth -= 1 } else if depth == 1 { expectsKey = true }
             default: break
             }
-            index = line.index(after: index)
+            index = text.index(after: index)
         }
-        // A value still open at the end of the line goes on in the next one.
         guard valueStart == nil, let found, !found.isEmpty else { return nil }
         return found
     }
 
+    private static func isBlank(_ character: Character) -> Bool {
+        character == " " || character == "\t" || character.isNewline
+    }
+
     /// The index after the quoted scalar that opens at `index` (`\"` escapes in double quotes, `''` is an apostrophe
-    /// in single ones); the end of the line when it does not close in it.
-    private static func afterQuoted(_ line: String, from index: String.Index) -> String.Index {
-        let quote = line[index]
-        var index = line.index(after: index)
-        while index < line.endIndex {
-            let character = line[index]
-            let next = line.index(after: index)
+    /// in single ones); nil when it does not close in `text`.
+    private static func afterQuoted<Text: StringProtocol>(_ text: Text, from index: Text.Index) -> Text.Index? {
+        let quote = text[index]
+        var index = text.index(after: index)
+        while index < text.endIndex {
+            let character = text[index]
+            let next = text.index(after: index)
             if quote == "\"", character == "\\" {
-                index = next < line.endIndex ? line.index(after: next) : next
-            } else if character == quote, quote == "'", next < line.endIndex, line[next] == "'" {
-                index = line.index(after: next)
+                index = next < text.endIndex ? text.index(after: next) : next
+            } else if character == quote, quote == "'", next < text.endIndex, text[next] == "'" {
+                index = text.index(after: next)
             } else if character == quote {
                 return next
             } else {
                 index = next
             }
         }
-        return line.endIndex
+        return nil
     }
 
     /// Where the value starts when a key `id` (plain or quoted) begins at `index`: after its colon and the spaces.
@@ -135,11 +165,9 @@ extension Frontmatter {
         return nil
     }
 
-    private static func trimmed(_ range: Range<String.Index>, in line: String) -> Range<String.Index> {
+    private static func trimmed(_ range: Range<String.Index>, in text: String) -> Range<String.Index> {
         var end = range.upperBound
-        while end > range.lowerBound, line[line.index(before: end)] == " " || line[line.index(before: end)] == "\t" {
-            end = line.index(before: end)
-        }
+        while end > range.lowerBound, isBlank(text[text.index(before: end)]) { end = text.index(before: end) }
         return range.lowerBound..<end
     }
 
@@ -149,6 +177,12 @@ extension Frontmatter {
         let content = next.drop { $0 == " " || $0 == "\t" }
         guard !content.isEmpty, content.first != "#" else { return false }
         return next.prefix { $0 == " " }.count > rootIndent
+    }
+
+    /// The text after the first `:` of a `key: value` line, without the spaces before it (the key has no colon).
+    private static func valueText(of line: Substring) -> Substring {
+        guard let colon = line.firstIndex(of: ":") else { return "" }
+        return line[line.index(after: colon)...].drop { $0 == " " || $0 == "\t" }
     }
 
     /// The value of a `key: value` line without quotes, as written: the text after the first `:` without a comment.
