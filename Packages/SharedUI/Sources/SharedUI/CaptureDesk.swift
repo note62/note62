@@ -1,4 +1,5 @@
 import Foundation
+import IndexKit
 import LockKit
 import VaultKit
 import os
@@ -368,7 +369,7 @@ extension VaultSession {
                 _ = try vault.readNote(at: path)
                 return false
             } catch VaultError.notFound {
-                return (try? vault.writeNote("", to: path, ifUnchangedFrom: "")) != nil
+                return (try? vault.writeNote(StableNoteID.newNote(""), to: path, ifUnchangedFrom: "")) != nil
             } catch {
                 return false
             }
@@ -422,6 +423,8 @@ extension VaultSession {
         } catch {
             throw QuickCaptureError.failed(message: (error as NSError).localizedDescription)
         }
-        return OpenNote(vault: vault, path: path, text: text, autosaveDelay: autosaveDelay)
+        // The desk neither shows nor assigns the stable ID; a note its first save creates gets a random one, and its
+        // saves keep the ID of the file (docs/02, "New notes").
+        return OpenNote(vault: vault, path: path, text: text, autosaveDelay: autosaveDelay, keepsHiddenStableID: true)
     }
 }

@@ -390,6 +390,8 @@ public final class McpServerModel {
                 audit: AgentWriteAudit(
                     directory: VaultSupportFolders.root(applicationSupport: support, vaultID: vault.id),
                     vault: vault.name))
+        // The app gives the notes agents write a stable ID (docs/02); note62d does not.
+        writes.assignsStableIDs = true
         writeBases[vault.id] = writes
         writes.notes = notes
         // What is specific to a window: its index and its editors.

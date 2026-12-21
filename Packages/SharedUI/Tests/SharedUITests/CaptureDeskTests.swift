@@ -154,7 +154,7 @@ import VaultKit
         #expect(!folder.exists("Inbox"))
         #expect(note.editor.applyTextChange(to: "first\n"))
         note.flushNow()
-        #expect(try text(folder, "Inbox/" + CaptureDesk.defaultNoteName()) == "first\n")
+        #expect(try withoutNewID(text(folder, "Inbox/" + CaptureDesk.defaultNoteName())) == "first\n")
     }
 
     // MARK: The note as a role of the vault (#846)

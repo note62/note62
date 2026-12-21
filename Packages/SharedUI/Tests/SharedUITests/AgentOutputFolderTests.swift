@@ -36,10 +36,10 @@ private let utc = TimeZone(identifier: "UTC") ?? .gmt
         defer { session.stop() }
         let note = try await session.saveAgentOutput(name: "chat-x", text: "# One\n", folder: "/Work//Bots/Agent/")
         #expect(note.path == "Work/Bots/Agent/chat-x.md")
-        #expect(try read(folder, note.path) == "# One\n")
+        #expect(try withoutNewID(read(folder, note.path)) == "# One\n")
         let second = try await session.saveAgentOutput(name: "chat-x", text: "# Two\n", folder: "Work/Bots/Agent")
         #expect(second.path == "Work/Bots/Agent/chat-x 2.md")
-        #expect(try read(folder, note.path) == "# One\n")
+        #expect(try withoutNewID(read(folder, note.path)) == "# One\n")
         #expect(!folder.exists("Inbox"))
     }
 
@@ -172,7 +172,7 @@ private let utc = TimeZone(identifier: "UTC") ?? .gmt
         #expect(second.path.hasPrefix("Work/Bots/chat-") && second.path.hasSuffix("-2026-12-13-2145.md"))
         let text = try String(contentsOf: folder.url.appendingPathComponent(second.path), encoding: .utf8)
         let document = MarkdownDocument(text)
-        #expect(document.frontmatter?.entries.map(\.key) == ["type", "agent", "created"])
+        #expect(document.frontmatter?.entries.map(\.key) == ["note62-id", "type", "agent", "created"])
         #expect(document.callouts.map(\.canonicalType) == ["you", "agent"])
         #expect(text.contains("> > \\[!note] x"))
         // The folder is excluded for the agent afterwards: nothing more is written.

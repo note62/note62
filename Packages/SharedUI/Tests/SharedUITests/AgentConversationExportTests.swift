@@ -131,7 +131,7 @@ private let labels = AgentExportLabels(
         #expect(first.path == "Inbox/Agent/chat-claude-code-2026-12-13-2145.md")
         #expect(second.path == "Inbox/Agent/chat-claude-code-2026-12-13-2145 2.md")
         let firstText = try String(contentsOf: folder.url.appendingPathComponent(first.path), encoding: .utf8)
-        #expect(firstText == "# One\n")
+        #expect(withoutNewID(firstText) == "# One\n")
         #expect(session.openNotePath == nil)
     }
 

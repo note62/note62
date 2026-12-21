@@ -1,5 +1,6 @@
 import Foundation
 import IndexKit
+import MarkdownKit
 import VaultKit
 
 /// The write tools of the Note62 MCP server (docs/08, docs/13). They change the vault, so the host offers them only to
@@ -136,7 +137,9 @@ private func renderTemplate(_ name: String, for path: String, _ writer: NoteWrit
     calendar.timeZone = writer.configuration.notes.timeZone
     let now = writer.configuration.notes.clock()
     let title = String(VaultPath.name(of: path).dropLast(3))
-    return NoteTemplate.render(text, title: title, date: now, now: now, settings: settings, calendar: calendar).text
+    let rendered = NoteTemplate.render(text, title: title, date: now, now: now, settings: settings, calendar: calendar)
+    // The note never takes the stable ID of its template (docs/02, "New notes"); one in 'content' is kept.
+    return NoteIdentity.visibleText(rendered.text)
 }
 
 // MARK: - append_to_note

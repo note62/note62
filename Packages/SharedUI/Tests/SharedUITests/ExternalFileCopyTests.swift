@@ -33,7 +33,7 @@ import VaultKit
         let path = try await session.copyExternalFile(card, intoFolder: "Projects").get()
         #expect(path == "Projects/Trip.md")
         // The files the links name are not there: the links stay as they were.
-        #expect(try text(vault, path) == original)
+        #expect(try withoutNewID(text(vault, path)) == original)
         #expect(!FileManager.default.fileExists(atPath: vault.url.appendingPathComponent("Projects/attachments").path))
         #expect(try text(outside, "Trip.md") == original)
         #expect(session.externalFile == nil)
@@ -80,7 +80,7 @@ import VaultKit
         let failure = await opener.copyExternalFile(card, from: source, toVault: target.vault.id, folder: "Work")
         #expect(failure == nil)
         #expect(source.externalFile == nil)
-        #expect(try text(second, "Work/Note.md") == "![p](pic.png)\n")
+        #expect(try withoutNewID(text(second, "Work/Note.md")) == "![p](pic.png)\n")
         #expect(!FileManager.default.fileExists(atPath: first.url.appendingPathComponent("Note.md").path))
         #expect(await eventually { target.openNote?.path == "Work/Note.md" })
     }

@@ -48,7 +48,7 @@ private let moment: Date = {
         try session.vault.setFolderRole(.journal, unused: true)
         let path = try await session.captureTaskToToday("Pay rent")
         #expect(path == "Inbox/Tasks.md")
-        #expect(try text(folder, path) == "- [ ] Pay rent\n")
+        #expect(try withoutNewID(text(folder, path)) == "- [ ] Pay rent\n")
         #expect(!folder.exists("Journal"))
     }
 

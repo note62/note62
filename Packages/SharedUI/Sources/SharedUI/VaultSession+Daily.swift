@@ -1,5 +1,6 @@
 import EditorKit
 import Foundation
+import IndexKit
 import LockKit
 import VaultKit
 
@@ -67,10 +68,12 @@ extension VaultSession {
                 guard let publicKey else { return nil }
                 key = publicKey
             }
+            let id = UUID()
             guard
-                let path = Self.writeNewNote(vault: vault, name: name, folder: target, text: rendered.text, key: key)
+                let path = Self.writeNewNote(
+                    vault: vault, name: name, folder: target, text: rendered.text, key: key, id: id)
             else { return nil }
-            return (path, rendered.cursorLine)
+            return (path, rendered.cursorLine.map { StableNoteID.line($0, inNewNote: rendered.text, id: id) })
         }.value
         guard let result else { return nil }
         await handle([.changed(result.path)])
@@ -178,7 +181,7 @@ extension VaultSession {
             if let template, let source = try? vault.readNote(at: template) {
                 rendered = NoteTemplate.render(source, title: title, date: day, now: moment, settings: settings)
             }
-            let start = DailyNoteStart.make(title: title, template: rendered, forWriting: reveal)
+            let start = DailyNoteStart.make(title: title, template: rendered, forWriting: reveal).withStableID()
             // The tree may not show a note that was just locked: the disk says.
             if FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + lockedPath) { return .existedLocked }
             return Self.writeDaily(

@@ -133,7 +133,7 @@ import VaultKit
         let second = await session.createNote(named: "Fresh idea", text: "# Second\n")
         #expect(second == "Fresh idea 2.md")
         #expect(
-            try String(contentsOf: folder.url.appendingPathComponent("Fresh idea.md"), encoding: .utf8)
+            try withoutNewID(String(contentsOf: folder.url.appendingPathComponent("Fresh idea.md"), encoding: .utf8))
                 == "# Fresh idea\n")
         // In a folder.
         let nested = await session.createNote(named: "Deeper", in: "Sub")

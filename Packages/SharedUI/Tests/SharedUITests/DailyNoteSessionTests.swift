@@ -174,7 +174,7 @@ private final class CaretBuffer: EditorBuffer {
         let session = try await dailySession(folder)
         let path = await session.openDailyNote()
         #expect(path == "Journal/2026-12-11.md")
-        #expect(try content(folder, "Journal/2026-12-11.md") == "# 2026-12-11\n\n")
+        #expect(try withoutNewID(content(folder, "Journal/2026-12-11.md")) == "# 2026-12-11\n\n")
         #expect(await eventually { session.openNotePath == "Journal/2026-12-11.md" })
         session.stop()
     }
@@ -189,9 +189,9 @@ private final class CaretBuffer: EditorBuffer {
         let note = try #require(session.openNote)
         let buffer = CaretBuffer()
         note.editor.attach(buffer)
-        // The stable ID comes first (the new note does not have one yet, #1028).
+        // The stable ID the new note got comes first (#1028).
         let path = "Journal/2026-12-11.md"
-        #expect(buffer.text == withID("# 2026-12-11\n\n", path: path))
+        #expect(withoutNewID(buffer.text) == "# 2026-12-11\n\n")
         #expect(buffer.caret == (withID("", path: path) as NSString).length + 14)  // the third, empty line
         session.stop()
     }
@@ -231,7 +231,7 @@ private final class CaretBuffer: EditorBuffer {
         _ = await session.openDailyNote(reveal: false)
         #expect(session.editorRequestCount == 0)
         #expect(session.pendingCaret == nil)
-        #expect(try content(folder, "Journal/2026-12-11.md") == "# 2026-12-11\n")
+        #expect(try withoutNewID(content(folder, "Journal/2026-12-11.md")) == "# 2026-12-11\n")
         session.stop()
     }
 
@@ -295,7 +295,7 @@ private final class CaretBuffer: EditorBuffer {
         let path = VaultSession.writeNewNote(vault: vault, name: "Sync", folder: "", text: "new", key: nil)
         #expect(path == "Sync 3.md")
         #expect(try content(folder, "Sync.md") == "mine\n")
-        #expect(try content(folder, "Sync 3.md") == "new\n")
+        #expect(try withoutNewID(content(folder, "Sync 3.md")) == "new\n")
         // Two creators at once get two notes.
         let names = await withTaskGroup(of: String?.self) { group in
             for _ in 0..<6 {
@@ -318,7 +318,7 @@ private final class CaretBuffer: EditorBuffer {
         let created = await session.openDailyNote()
         #expect(created == "Diary/2026/2026-12-11.md")
         #expect(
-            try content(folder, "Diary/2026/2026-12-11.md")
+            try withoutNewID(content(folder, "Diary/2026/2026-12-11.md"))
                 == "# 2026-12-11\n[[2026/2026-12-10]] [[2026/2026-12-12]]\n")
         session.stop()
     }
@@ -328,7 +328,7 @@ private final class CaretBuffer: EditorBuffer {
         try folder.write(".note62/settings.json", #"{"dailyTemplate": "Nowhere"}"#)
         let session = try await dailySession(folder)
         #expect(await session.openDailyNote() == "Journal/2026-12-11.md")
-        #expect(try content(folder, "Journal/2026-12-11.md") == "# 2026-12-11\n\n")
+        #expect(try withoutNewID(content(folder, "Journal/2026-12-11.md")) == "# 2026-12-11\n\n")
         session.stop()
     }
 
@@ -379,7 +379,7 @@ private final class CaretBuffer: EditorBuffer {
         let second = await session.createNote(fromTemplate: "Templates/Meeting.md", named: "Sync")
         #expect(first == "Sync.md")
         #expect(second == "Sync 2.md")
-        #expect(try content(folder, "Sync 2.md") == "# Sync\nDate: 2026-12-11\n")
+        #expect(try withoutNewID(content(folder, "Sync 2.md")) == "# Sync\nDate: 2026-12-11\n")
         session.stop()
     }
 
@@ -389,7 +389,7 @@ private final class CaretBuffer: EditorBuffer {
         let session = try await dailySession(folder)
         let path = await session.createNote(fromTemplate: "Templates/Project.md", named: "Apollo", in: "Elsewhere")
         #expect(path == "Projects/Apollo.md")
-        #expect(try content(folder, "Projects/Apollo.md") == "---\ntags: [project]\n---\n# Apollo\n")
+        #expect(try withoutNewID(content(folder, "Projects/Apollo.md")) == "---\ntags: [project]\n---\n# Apollo\n")
         session.stop()
     }
 

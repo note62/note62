@@ -1,5 +1,6 @@
 import EditorKit
 import Foundation
+import IndexKit
 import LockKit
 import TasksKit
 import VaultKit
@@ -79,8 +80,14 @@ extension VaultSession {
         do {
             try await OffMain.job {
                 let current: String
-                do { current = try vault.readNote(at: path) } catch VaultError.notFound { current = "" }
-                try vault.writeNote(NoteIntentPlanner.appending(line, to: current), to: path, ifUnchangedFrom: current)
+                var created = false
+                do { current = try vault.readNote(at: path) } catch VaultError.notFound {
+                    (current, created) = ("", true)
+                }
+                let appended = NoteIntentPlanner.appending(line, to: current)
+                // A note the line creates gets its stable ID (docs/02, "New notes").
+                let text = created ? StableNoteID.newNote(appended) : appended
+                try vault.writeNote(text, to: path, ifUnchangedFrom: current)
             }.value
         } catch {
             throw NoteIntentFailure.failed

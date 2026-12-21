@@ -169,7 +169,7 @@ private struct Boom: Error {}
         let audio = try Data(
             contentsOf: rig.vault.url.appendingPathComponent("Inbox/attachments/Buy milk-2026-12-13-0905.m4a"))
         #expect(audio == rig.recorder.bytes)
-        #expect(try note(rig, "Inbox/Buy milk.md") == "![[Buy milk-2026-12-13-0905.m4a]]\n\nBuy milk\n")
+        #expect(try withoutNewID(note(rig, "Inbox/Buy milk.md")) == "![[Buy milk-2026-12-13-0905.m4a]]\n\nBuy milk\n")
         #expect(pendingNames(rig).isEmpty)
     }
 
@@ -183,7 +183,7 @@ private struct Boom: Error {}
         #expect(rig.model.state == .done(folder: "Inbox"))
         #expect(rig.model.notice == .languageUnavailable(language: "cs_CZ"))
         #expect(rig.transcriber.asked.isEmpty)
-        #expect(try note(rig, "Inbox/Voice note.md") == "![[Voice note-2026-12-13-0905.m4a]]\n")
+        #expect(try withoutNewID(note(rig, "Inbox/Voice note.md")) == "![[Voice note-2026-12-13-0905.m4a]]\n")
     }
 
     @Test func deniedSpeechFailedRecognitionAndSilenceKeepTheRecording() async throws {
@@ -297,7 +297,7 @@ private struct Boom: Error {}
         try rig.vault.remove("Inbox")
         await rig.model.retry()
         #expect(rig.model.state == .done(folder: "Inbox"))
-        #expect(try note(rig, "Inbox/Buy milk.md") == "![[Buy milk-2026-12-13-0905.m4a]]\n\nBuy milk\n")
+        #expect(try withoutNewID(note(rig, "Inbox/Buy milk.md")) == "![[Buy milk-2026-12-13-0905.m4a]]\n\nBuy milk\n")
         #expect(pendingNames(rig).isEmpty)
     }
 
@@ -437,7 +437,7 @@ private struct Boom: Error {}
         await model.interrupt()
         #expect(model.state == .done(folder: "Inbox"))
         #expect(model.notice == .interrupted)
-        #expect(try note(rig, "Inbox/Voice note.md") == "![[Voice note-2026-12-13-0905.m4a]]\n")
+        #expect(try withoutNewID(note(rig, "Inbox/Voice note.md")) == "![[Voice note-2026-12-13-0905.m4a]]\n")
         #expect(pendingNames(rig).isEmpty)
         // The recognizer answers late: nothing is stored again and nothing changes.
         hanging.answer("Too late")

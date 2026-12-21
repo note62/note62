@@ -120,7 +120,9 @@ import VaultKit
         #expect(!folder.exists("Inbox/" + CaptureDesk.defaultNoteName()))
         let path = try #require(model.finishForOpening())
         #expect(path == "Inbox/" + CaptureDesk.defaultNoteName())
-        #expect(try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8) == "typed just now\n")
+        #expect(
+            try withoutNewID(String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8))
+                == "typed just now\n")
         await session.openAfterRefresh(path)
         #expect(session.openNotePath == "Inbox/" + CaptureDesk.defaultNoteName())
         #expect(model.shownPath == nil)

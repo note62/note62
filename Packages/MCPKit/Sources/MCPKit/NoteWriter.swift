@@ -199,7 +199,18 @@ struct NoteWriter: Sendable {
             let current = try read(path)
             // A BOM is not part of the text the tools see; it is put back, and kept in the history.
             let prefix = hasBOM(path) ? "\u{FEFF}" : ""
-            guard let made = try change(current), made.text != current else {
+            guard var made = try change(current) else {
+                return WriteDone(
+                    outcome: .unchanged, path: path, summary: "The note already has this content.",
+                    bytes: current.utf8.count)
+            }
+            let changed = made.text
+            made.text = stableID(of: changed, replacing: current, at: path)
+            // A line the tool reports (1-based) moves past the lines the ID added.
+            if made.text != changed, let next = made.extra["nextLine"]?.intValue {
+                made.extra["nextLine"] = .int(StableNoteID.line(next - 1, of: changed, in: made.text) + 1)
+            }
+            guard made.text != current else {
                 return WriteDone(
                     outcome: .unchanged, path: path, summary: "The note already has this content.",
                     bytes: current.utf8.count)
@@ -265,6 +276,7 @@ struct NoteWriter: Sendable {
 
     func create(tool: String, path: String, text: String, summary: String) async throws -> WriteDone {
         try policy.allowed(path)
+        let text = stableID(of: text, replacing: nil, at: path)
         try policy.checkText(text, limit: configuration.notes.maxFileBytes)
         if try exists(path) {
             throw ToolError("A note with this path already exists. Use append_to_note or edit_note to change it.")
@@ -288,6 +300,17 @@ struct NoteWriter: Sendable {
             throw Self.describe(error)
         }
         return WriteDone(outcome: .applied, path: path, summary: summary, bytes: data.count)
+    }
+
+    /// `text` with the stable ID it is written with: the valid ID of the note it replaces when `text` has none (an
+    /// agent never drops it); where the host assigns IDs (``NoteWriteConfiguration/assignsStableIDs``) a new note
+    /// without one gets a random ID and a rewritten note the one derived from its path. Only notes (`.md`).
+    func stableID(of text: String, replacing old: String?, at path: String) -> String {
+        guard path.lowercased().hasSuffix(".md") else { return text }
+        let kept = old.map { StableNoteID.keepingID(of: $0, in: text) } ?? text
+        guard configuration.assignsStableIDs else { return kept }
+        if StableNoteID.hasValidID(kept) { return kept }
+        return StableNoteID.applying(old == nil ? UUID() : StableNoteID.derived(path: path), to: kept)
     }
 
     /// True when something is at the path, under any spelling of the names (case, Unicode form): two notes that

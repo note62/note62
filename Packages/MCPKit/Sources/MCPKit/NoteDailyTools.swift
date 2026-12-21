@@ -1,4 +1,5 @@
 import Foundation
+import MarkdownKit
 import VaultKit
 
 // `get_daily_note` (docs/08, docs/03, #681, part 6): the daily note of today or of a given day, optionally created the
@@ -31,7 +32,8 @@ func getDailyNoteTool(_ writer: NoteWriter) -> MCPTool {
             return try writer.dailyAnswer(plan, arguments)
         }
         let output = try await writer.call(tool: "get_daily_note", arguments, pathKey: "date") {
-            let text = try writer.dailyText(plan)
+            // The text as it is stored, with the stable ID the note gets, so the content and the version match it.
+            let text = writer.stableID(of: try writer.dailyText(plan), replacing: nil, at: plan.path)
             let window = try TextWindow(text, arguments, writer.configuration.notes)
             var done = try await writer.create(
                 tool: "get_daily_note", path: plan.path, text: text,
@@ -114,7 +116,8 @@ extension NoteWriter {
             let now = configuration.notes.clock()
             let rendered = NoteTemplate.render(
                 source, title: plan.title, date: plan.date, now: now, settings: settings, calendar: dailyCalendar)
-            return NoteText.normalized(rendered.text)
+            // The note never takes the stable ID of its template (docs/02, "New notes").
+            return NoteText.normalized(NoteIdentity.visibleText(rendered.text))
         }
         return NoteText.normalized("# \(plan.title)\n")
     }

@@ -69,7 +69,7 @@ import VaultKit
         defer { session.stop() }
         let path = try await session.intentAddToInbox("Idea for the garden\nmore")
         #expect(path == "Inbox/Idea for the garden.md")
-        #expect(try read(folder, path) == "Idea for the garden\nmore\n")
+        #expect(try withoutNewID(read(folder, path)) == "Idea for the garden\nmore\n")
         #expect(session.openNote == nil)
         let second = try await session.intentAddToInbox("Idea for the garden")
         #expect(second == "Inbox/Idea for the garden 2.md")
@@ -100,7 +100,8 @@ import VaultKit
         let due = try #require(TaskDate("2026-12-24"))
         #expect(try await session.intentAddTask("Wrap gifts", due: due) == "Inbox/Tasks.md")
         _ = try await session.intentAddTask("Call Eva")
-        let text = try read(folder, "Inbox/Tasks.md")
+        // The note the first task creates gets its stable ID (docs/02, "New notes").
+        let text = try withoutNewID(read(folder, "Inbox/Tasks.md"))
         let lines = text.split(separator: "\n").map(String.init)
         #expect(lines.count == 2)
         #expect(lines[0].hasPrefix("- [ ] Wrap gifts") && lines[0].contains("2026-12-24"))
@@ -124,7 +125,7 @@ import VaultKit
         defer { session.stop() }
         let path = try await session.intentCreateNote(title: "Trip", text: "pack the bag")
         #expect(path == "Inbox/Trip.md")
-        #expect(try read(folder, path) == "# Trip\n\npack the bag\n")
+        #expect(try withoutNewID(read(folder, path)) == "# Trip\n\npack the bag\n")
         #expect(await eventually { session.openNote?.path == path })
         await #expect(throws: NoteIntentFailure.empty) { try await session.intentCreateNote(title: " ", text: "") }
     }

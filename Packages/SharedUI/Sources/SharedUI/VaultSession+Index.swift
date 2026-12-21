@@ -468,10 +468,12 @@ extension VaultSession {
     /// file is returned. A plain note of the name takes the name too.
     nonisolated static func writeNewNote(
         vault: Vault, name: String, folder: String, text: String, key: LockPublicKey?, fileExtension: String = "md",
-        verbatim: Data? = nil
+        verbatim: Data? = nil, id: UUID = UUID()
     ) -> String? {
         let base = fileName(forTitle: name)
         guard !base.isEmpty else { return nil }
+        // A note gets its stable ID now, a new one also for a template or a copied note (docs/02, "New notes").
+        let text = verbatim == nil && fileExtension == "md" ? StableNoteID.newNote(text, id: id) : text
         // A file that is not a note is copied byte for byte (a CSV keeps the line breaks inside its quoted fields).
         let plain = verbatim ?? Data(NoteText.normalized(text).utf8)
         let data: Data
