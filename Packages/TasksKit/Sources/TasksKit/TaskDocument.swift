@@ -12,7 +12,12 @@ extension TaskItem {
 
     /// `parseAll` and the link labels the note defines (`ReferenceLabels`).
     static func parseAllWithLabels(in text: String) -> (tasks: [TaskItem], labels: ReferenceLabels) {
-        let lines = splitLines(text)
+        let scan = scanDocument(splitLines(text))
+        return (scan.tasks, scan.definedLabels)
+    }
+
+    /// The finished scan of the lines of a note: its tasks, labels and the last line of every task's list item.
+    static func scanDocument(_ lines: [SourceLine]) -> DocumentScan {
         let markers = lines.map { commentMarkers($0.content) }
         // A `%%` that is never closed is plain text (docs/02): ignore the last opener and scan again.
         // The same holds for a `$$` block that is never closed.
@@ -32,7 +37,7 @@ extension TaskItem {
                 // `ReferenceLabels`): the lines are read again, once, with the labels the first pass found.
                 references.labels = scan.definedLabels
             } else {
-                return (scan.tasks, scan.definedLabels)
+                return scan
             }
         }
     }
@@ -40,31 +45,6 @@ extension TaskItem {
     /// Whether the text of the task has a bracket that may open a reference link.
     private static func mayHaveReference(_ task: TaskItem) -> Bool {
         task.source.unicodeScalars.reduce(0) { $0 + ($1 == "[" ? 1 : 0) } > 1
-    }
-
-    /// Edits the task on `line` (0-based) of `text` and returns the whole new text; every other character is
-    /// unchanged. Returns nil when `line` is out of range or is not a task (including tasks in code blocks).
-    ///
-    /// ```swift
-    /// let new = TaskItem.edit(in: note, line: 3) { $0.setState(.done, completedOn: today) }
-    /// ```
-    public static func edit(in text: String, line: Int, _ body: (inout TaskItem) -> Void) -> String? {
-        guard line >= 0 else { return nil }
-        let lines = splitLines(text)
-        guard line < lines.count, var task = parseAll(in: text).first(where: { $0.lineNumber == line }) else {
-            return nil
-        }
-        body(&task)
-        var result = String.UnicodeScalarView()
-        for (number, original) in lines.enumerated() {
-            if number == line {
-                result.append(contentsOf: task.rendered.unicodeScalars)
-            } else {
-                result.append(contentsOf: original.content)
-                result.append(contentsOf: original.ending.unicodeScalars)
-            }
-        }
-        return String(result)
     }
 }
 
@@ -190,6 +170,9 @@ struct DocumentScan {
     let ignored: Set<[Int]>
     let ignoredMath: Set<Int>
     var tasks: [TaskItem] = []
+    /// The last non-blank line of the list item of every task (in the order of `tasks`): its subtasks, nested lines
+    /// and lazy continuation lines end there.
+    var lastLines: [Int] = []
     var unclosedOpener: [Int]?
     /// The link labels that the definitions of the note define (see `ReferenceLabels`).
     var definedLabels = ReferenceLabels()
@@ -235,7 +218,11 @@ struct DocumentScan {
     }
 
     mutating func run() {
-        for number in lines.indices.dropFirst(frontmatterLength(of: lines)) { process(number) }
+        for number in lines.indices.dropFirst(frontmatterLength(of: lines)) {
+            process(number)
+            guard lines[number].content.contains(where: { !isSpace($0) }) else { continue }
+            for container in stack { if let task = container.task { lastLines[task] = number } }
+        }
         if mathDepth != nil, let opener = mathOpener { unclosedMath.insert(opener) }
         unclosedOpener = inComment ? opener : nil
     }
@@ -546,6 +533,7 @@ struct DocumentScan {
             }
             stack[stack.count - 1].task = tasks.count
             tasks.append(task)
+            lastLines.append(number)
         } else {
             attach(number)
         }
