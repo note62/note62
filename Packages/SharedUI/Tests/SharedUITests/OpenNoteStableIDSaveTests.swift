@@ -64,23 +64,43 @@ import VaultKit
         let folder = try TempFolder()
         let other = UUID()
         try folder.write("b.md", "---\nnote62-id: \(Self.own)\n---\nBody\n")
-        let (note, buffer) = try open(folder, "b.md")
+        let vault = try Vault.open(at: folder.url)
+        let note = OpenNote(
+            vault: vault, path: "b.md", text: try vault.readNote(at: "b.md"), autosaveDelay: .seconds(60),
+            maxDelay: .seconds(60), assignsStableID: true)
+        let buffer = AppEditBuffer()
+        buffer.session = note.editor
+        note.editor.attach(buffer)
         let pasted = other.uuidString.lowercased()
         note.resolveStableID { id in id == other ? ["a.md", "b.md"] : ["b.md"] }
-        edit("---\nnote62-id: \(pasted)\n---\nBody\n", in: note, buffer)
+        buffer.text = "---\nnote62-id: \(pasted)\n---\nBody\n"
+        note.editor.userDidEdit()
         // The save writes what the user pasted (a valid ID); then the index is asked about it.
         note.flushNow()
         #expect(try onDisk(folder, "b.md") == "---\nnote62-id: \(pasted)\n---\nBody\n")
         try await waitForCheck(of: other, in: note)
-        // a.md sorts first and keeps the ID: the editor shows the one derived for a copy, without an edit.
+        // a.md sorts first and keeps the ID: the editor takes the one derived for a copy as an edit of the app (a
+        // step of undo; replacing the text as from disk would drop the undo history), and the save writes it.
         let copy = StableNoteID.derived(replacing: other, path: "b.md").uuidString.lowercased()
         #expect(buffer.text == "---\nnote62-id: \(copy)\n---\nBody\n")
-        #expect(!note.isDirty)
-        // The next save after an edit writes it.
-        buffer.type("!", in: note)
+        #expect(buffer.appEdits == 1)
+        #expect(buffer.replacedFromDisk == 0)
+        #expect(note.isDirty)
         note.flushNow()
-        #expect(try onDisk(folder, "b.md") == "---\nnote62-id: \(copy)\n---\nBody\n!\n")
-        #expect(buffer.text == "---\nnote62-id: \(copy)\n---\nBody\n!")
+        #expect(try onDisk(folder, "b.md") == "---\nnote62-id: \(copy)\n---\nBody\n")
+    }
+
+    @Test func aDuplicateFoundBeforeAnyEditIsShownWithoutAnEdit() async throws {
+        let folder = try TempFolder()
+        try folder.write("b.md", "---\nnote62-id: \(Self.own)\n---\nBody\n")
+        let (note, buffer) = try open(folder, "b.md")
+        let own = try #require(UUID(uuidString: Self.own))
+        note.resolveStableID { _ in ["a.md", "b.md"] }
+        try await waitForCheck(of: own, in: note)
+        let copy = StableNoteID.derived(replacing: own, path: "b.md").uuidString.lowercased()
+        #expect(buffer.text == "---\nnote62-id: \(copy)\n---\nBody\n")
+        #expect(!note.isDirty)
+        #expect(try onDisk(folder, "b.md") == "---\nnote62-id: \(Self.own)\n---\nBody\n")
     }
 
     /// Waits until a save asked the index about `id` and the answer came.
@@ -139,5 +159,36 @@ import VaultKit
         let again = "---\nnote62-id: \(derived("A.md"))\n---\n# A\n!?\n"
         #expect(try onDisk(folder, "A.md") == again)
         #expect(buffer.text == again)
+    }
+}
+
+/// A text view stand-in that tells the session about an edit, as the real one does, and counts how the text changed:
+/// an edit of the app keeps the undo history, a replace from disk drops it.
+@MainActor
+private final class AppEditBuffer: EditorBuffer {
+    var text = ""
+    weak var session: EditorSession?
+    private(set) var appEdits = 0
+    private(set) var replacedFromDisk = 0
+
+    func replace(_ range: NSRange, with replacement: String) {
+        replacedFromDisk += 1
+        apply(range, replacement)
+    }
+
+    func load(_ text: String) { self.text = text }
+
+    func applyUserEdit(_ edit: TextEdit) {
+        apply(edit.range, edit.replacement)
+        session?.userDidEdit()
+    }
+
+    func applyAppEdit(_ edit: TextEdit) {
+        appEdits += 1
+        applyUserEdit(edit)
+    }
+
+    private func apply(_ range: NSRange, _ replacement: String) {
+        text = (text as NSString).replacingCharacters(in: range, with: replacement)
     }
 }

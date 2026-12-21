@@ -3,12 +3,21 @@ import Foundation
 /// What the app adds to the text of the file before the editor shows it (``EditorSession/prepare``).
 extension EditorSession {
     /// Prepares the text of the file again (``prepare`` changed its answer): only while nothing is unsaved, written or
-    /// in question, so no edit of the user is touched. The buffer takes the change as a change from disk.
+    /// in question, so no edit of the user is touched. Before the first edit the buffer takes the change as a change
+    /// from disk (nothing to undo is lost, the first save writes it). After an edit it is an edit of the app of its own,
+    /// a separate step of undo that the autosave writes: replacing the text as from disk would drop the undo history.
     public func prepareAgain() {
         guard !isDirty, conflict == nil, inFlight == nil else { return }
         let target = prepared(baseline)
+        if revision > 0 {
+            _ = replaceText(with: target, byApp: true)
+            return
+        }
         guard let buffer else {
-            if currentText != target { detachedText = target }
+            if currentText != target {
+                detachedText = target
+                onTextChange?()
+            }
             return
         }
         guard let diff = TextDiff.between(buffer.text, target) else { return }
