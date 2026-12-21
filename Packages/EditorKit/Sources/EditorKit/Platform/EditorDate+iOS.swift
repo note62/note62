@@ -47,11 +47,12 @@ extension EditorController {
             presenter = presented
         }
         let today = todayDate
+        let line = lineText(at: context.range.location)
         weak var host: UIHostingController<DateSheet>?
         let sheet = DateSheet(
             value: DatePicking.startValue(for: context, today: today), allowsRecurrence: context.allowsRecurrence,
             openEditor: false,
-            set: { [weak self] value in self?.acceptDate(value, in: context, at: index) },
+            set: { [weak self] value in self?.acceptDate(value, in: context, at: index, line: line) },
             close: { [weak self] in
                 host?.dismiss(animated: true) { self?.textView.becomeFirstResponder() }
             })
@@ -61,13 +62,21 @@ extension EditorController {
         presenter.present(controller, animated: true)
     }
 
-    /// Puts the value into the text when the date is still where it was (the text may have changed meanwhile, for
-    /// example by a sync); else nothing is written.
-    private func acceptDate(_ value: DatePickerValue, in context: DatePickContext, at index: Int) {
-        guard let now = core.session.dateContext(at: index, typingOnly: context.origin == .typing),
-            now.origin == context.origin, now.range == context.range
+    /// Puts the value into the text when the line is still as it was when the sheet opened (the text may have
+    /// changed meanwhile, for example by a sync: a new date or recurrence must not be overwritten by the values the
+    /// sheet showed); else nothing is written.
+    private func acceptDate(_ value: DatePickerValue, in context: DatePickContext, at index: Int, line: String?) {
+        guard let now = core.session.dateContext(at: index, typingOnly: context.origin == .typing), now == context,
+            let line, lineText(at: index) == line
         else { return }
         core.session.applyDate(value, in: now, today: todayDate)
+    }
+
+    /// The whole line at `index` of the text now.
+    private func lineText(at index: Int) -> String? {
+        let text = textView.text as NSString
+        guard index <= text.length else { return nil }
+        return text.substring(with: text.lineRange(for: NSRange(location: index, length: 0)))
     }
 
     /// The view controller of the editor, from the responder chain.
