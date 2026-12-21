@@ -101,7 +101,7 @@ extension NoteFixture {
 
     /// `changed` with the stable ID an open note shows and writes with its first save after an edit: a key line
     /// added at the top of the frontmatter, with the ending most lines of the note have (docs/02, "Stable note ID").
-    func withStableID(_ changed: Data) -> Data {
+    @MainActor func withStableID(_ changed: Data, of note: OpenNote) -> Data {
         let marker = Data("---".utf8)
         guard let open = changed.range(of: marker) else {
             Issue.record("the fixture has no frontmatter")
@@ -110,9 +110,8 @@ extension NoteFixture {
         var end = open.upperBound
         if changed[end] == 0x0D { end += 1 }
         end += 1
-        let id = StableNoteID.derived(path: "Note.md").uuidString.lowercased()
         var result = changed
-        result.insert(contentsOf: Data(("note62-id: " + id + dominantEnding).utf8), at: end)
+        result.insert(contentsOf: Data(("id: " + (note.stableID?.id ?? "<none>") + dominantEnding).utf8), at: end)
         return result
     }
 
@@ -252,7 +251,7 @@ extension NoteFixture {
         let changed = replacingOnce(
             fixture.bytes, NoteFixture.taskSource, with: "- [x] Call @2026-12-24 #home done:2026-12-11")
         let after = try folder.read("Note.md")
-        #expect(after == fixture.stored(fixture.withStableID(changed)))
+        #expect(after == fixture.stored(fixture.withStableID(changed, of: note)))
         assertForm(after, of: fixture)
     }
 
@@ -287,7 +286,7 @@ extension NoteFixture {
         #expect(
             after
                 == fixture.stored(
-                    fixture.withStableID(fixture.bytes + Data("X".utf8)), ending: fixture.dominantEnding))
+                    fixture.withStableID(fixture.bytes + Data("X".utf8), of: note), ending: fixture.dominantEnding))
         assertForm(after, of: fixture)
     }
 

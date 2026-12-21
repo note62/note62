@@ -312,7 +312,9 @@ import VaultKit
         defer { session.stop() }
         buffer.type(" two", in: note)
         note.flushNow()
-        #expect(note.diskDidChange(withID("one\n two\n")) == false)
+        let written = try folder.readText("A.md")
+        #expect(withoutNewID(written) == "one\n two\n")
+        #expect(note.diskDidChange(written) == false)
         #expect(note.diskDidChange("one\n somebody else\n", readStartedAt: Date().addingTimeInterval(60)))
     }
 }

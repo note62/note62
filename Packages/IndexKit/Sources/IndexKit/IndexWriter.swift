@@ -88,7 +88,7 @@ enum IndexWriter {
             try db.run(
                 """
                 UPDATE notes SET path = ?, path_fold = ?, name_key = ?, title = ?, mtime = ?, size = ?, hash = ?,
-                  frontmatter = ?, note62_id = ?, local_tasks = ? WHERE id = ?
+                  frontmatter = ?, stable_id = ?, local_tasks = ? WHERE id = ?
                 """,
                 [
                     note.path, Keys.fold(path: note.path), nameKey, note.title, note.mtime, note.size, note.hash,
@@ -102,7 +102,7 @@ enum IndexWriter {
             try db.run(
                 """
                 INSERT INTO notes(uid, path, path_key, path_fold, name_key, title, mtime, size, hash, frontmatter,
-                  note62_id, local_tasks) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                  stable_id, local_tasks) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 [
                     uid, note.path, pathKey, Keys.fold(path: note.path), nameKey, note.title, note.mtime, note.size,

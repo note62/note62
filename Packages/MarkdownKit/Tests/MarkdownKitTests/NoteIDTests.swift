@@ -8,102 +8,118 @@ private let id = "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b"
 private func state(_ text: String) -> NoteIDState { NoteIdentity.state(in: text) }
 
 @Test func noteIDValid() {
-    #expect(state("---\nnote62-id: \(id)\n---\nBody\n") == .valid(UUID(uuidString: id)!))
-    #expect(state("---\ntitle: A\nnote62-id: \"\(id)\"\ntags: [x]\n---\n") == .valid(UUID(uuidString: id)!))
-    #expect(state("---\nnote62-id: \(id.uppercased())\n---\n") == .valid(UUID(uuidString: id)!))
-    #expect(state("\u{FEFF}---\r\nnote62-id: \(id)\r\n---\r\nBody\r\n") == .valid(UUID(uuidString: id)!))
+    #expect(state("---\nid: \(id)\n---\nBody\n") == .valid(id))
+    #expect(state("---\ntitle: A\nid: \"\(id)\"\ntags: [x]\n---\n") == .valid(id))
+    // As written: the case and the form are kept.
+    #expect(state("---\nid: \(id.uppercased())\n---\n") == .valid(id.uppercased()))
+    #expect(state("\u{FEFF}---\r\nid: \(id)\r\n---\r\nBody\r\n") == .valid(id))
+}
+
+@Test func anyValueOfOneLineIsTheID() {
+    #expect(state("---\nid: meeting-notes\n---\n") == .valid("meeting-notes"))
+    #expect(state("---\nid: Note one\n---\n") == .valid("Note one"))
+    #expect(state("---\nid: 42\n---\n") == .valid("42"))
+    #expect(state("---\nid: 007 # mine\n---\n") == .valid("007"))
+    #expect(state("---\nid: 2026-12-21\n---\n") == .valid("2026-12-21"))
+    #expect(state("---\nid: true\n---\n") == .valid("true"))
+    #expect(state("---\nid: 0x1F\n---\n") == .valid("0x1F"))
+    #expect(state("---\nid: \" \(id)\"\n---\n") == .valid(" \(id)"))
+    #expect(state("---\nid: 'a: b'\n---\n") == .valid("a: b"))
 }
 
 @Test func noteIDMissing() {
     #expect(state("Body only\n") == .missing)
-    #expect(state("---\ntitle: A\nid: \(id)\n---\n") == .missing)
+    #expect(state("---\ntitle: A\nnote62-id: \(id)\n---\n") == .missing)
     // Not at the start of the note: no frontmatter.
-    #expect(state("Text\n---\nnote62-id: \(id)\n---\n") == .missing)
+    #expect(state("Text\n---\nid: \(id)\n---\n") == .missing)
     // Not closed: no frontmatter.
-    #expect(state("---\nnote62-id: \(id)\nBody\n") == .missing)
+    #expect(state("---\nid: \(id)\nBody\n") == .missing)
     // Nested under another key: not the ID of the note.
-    #expect(state("---\nmeta:\n  note62-id: \(id)\n---\n") == .missing)
+    #expect(state("---\nmeta:\n  id: \(id)\n---\n") == .missing)
+    // Empty: no ID.
+    for empty in ["id:", "id: \"\"", "id: ''", "id: null", "id: ~", "id: \"  \""] {
+        #expect(state("---\n\(empty)\n---\n") == .missing, "\(empty)")
+    }
 }
 
-@Test func noteIDInvalid() {
-    let invalid = [
-        "---\nnote62-id: 42\n---\n",
-        "---\nnote62-id:\n---\n",
-        "---\nnote62-id: \"\"\n---\n",
-        "---\nnote62-id: not-a-uuid\n---\n",
-        "---\nnote62-id: [\(id)]\n---\n",
-        "---\nnote62-id:\n  - \(id)\n---\n",
-        "---\nnote62-id: { a: 1 }\n---\n",
-        "---\nnote62-id: \" \(id)\"\n---\n",
-        "---\nnote62-id: \(id.replacingOccurrences(of: "-", with: ""))\n---\n",
-        "---\nnote62-id: |\n  \(id)\n---\n",
+@Test func noteIDUnreadable() {
+    let unreadable = [
+        "---\nid: [\(id)]\n---\n",
+        "---\nid:\n  - \(id)\n---\n",
+        "---\nid: { a: 1 }\n---\n",
+        "---\nid: |\n  \(id)\n---\n",
+        "---\nid: one\n  two\n---\n",
         // Repeated: the YAML is invalid, the key lines are still found.
-        "---\nnote62-id: \(id)\nnote62-id: \(id)\n---\n",
-        // Valid key, but the YAML around it is not.
-        "---\nnote62-id: \(id)\ntitle: [unclosed\n---\n",
+        "---\nid: \(id)\nid: \(id)\n---\n",
+        // A key, but the YAML around it cannot be read.
+        "---\nid: \(id)\ntitle: [unclosed\n---\n",
     ]
-    for text in invalid { #expect(state(text) == .invalid, "\(text)") }
+    for text in unreadable { #expect(state(text) == .unreadable, "\(text)") }
 }
 
 @Test func noteIDKeyLinesOfRepeatedKey() throws {
-    let text = "---\ntitle: A\nnote62-id: 1\n'note62-id': 2\n---\n"
+    let text = "---\ntitle: A\nid: 1\n'id': 2\n---\n"
     let frontmatter = try #require(MarkdownDocument(text).frontmatter)
     #expect(frontmatter.noteIDKeyLines == [2, 3])
     #expect(frontmatter.hiddenNoteIDLines == nil)
+    // Another key that starts with the same letters is not the key.
+    let other = try #require(MarkdownDocument("---\nidea: x\nid_old: y\n---\n").frontmatter)
+    #expect(other.noteIDKeyLines.isEmpty)
+    #expect(other.noteIDState == .missing)
 }
 
 @Test func hiddenLinesOfTheID() throws {
-    let alone = try #require(MarkdownDocument("---\nnote62-id: \(id)\n---\n# Title\n").frontmatter)
+    let alone = try #require(MarkdownDocument("---\nid: \(id)\n---\n# Title\n").frontmatter)
     #expect(alone.hiddenNoteIDLines == 0...2)
-    let blankAround = try #require(MarkdownDocument("---\n\nnote62-id: \(id)\n  \n---\nx\n").frontmatter)
+    let blankAround = try #require(MarkdownDocument("---\n\nid: \(id)\n  \n---\nx\n").frontmatter)
     #expect(blankAround.hiddenNoteIDLines == 0...4)
-    let withTitle = try #require(MarkdownDocument("---\ntitle: A\nnote62-id: \(id)\n---\n").frontmatter)
+    let withTitle = try #require(MarkdownDocument("---\ntitle: A\nid: \(id)\n---\n").frontmatter)
     #expect(withTitle.hiddenNoteIDLines == 2...2)
     // A comment is something the user wrote: only the key line goes.
-    let withComment = try #require(MarkdownDocument("---\n# mine\nnote62-id: \(id)\n---\n").frontmatter)
+    let withComment = try #require(MarkdownDocument("---\n# mine\nid: \(id)\n---\n").frontmatter)
     #expect(withComment.hiddenNoteIDLines == 2...2)
 }
 
 @Test func visibleTextLeavesOutTheID() {
-    #expect(NoteIdentity.visibleText("---\nnote62-id: \(id)\n---\n# Title\nOne two\n") == "# Title\nOne two\n")
-    #expect(
-        NoteIdentity.visibleText("---\ntitle: A\nnote62-id: \(id)\n---\nBody") == "---\ntitle: A\n---\nBody")
-    #expect(NoteIdentity.visibleText("---\nnote62-id: 7\n---\nBody") == "---\nnote62-id: 7\n---\nBody")
-    #expect(NoteIdentity.visibleText("No frontmatter") == "No frontmatter")
+    #expect(NoteIdentity.visibleText("---\nid: \(id)\n---\n# Title\nOne two\n") == "# Title\nOne two\n")
+    #expect(NoteIdentity.visibleText("---\ntitle: A\nid: \(id)\n---\nBody") == "---\ntitle: A\n---\nBody")
+    #expect(NoteIdentity.visibleText("---\nid: seven\n---\nBody") == "Body")
+    #expect(NoteIdentity.visibleText("---\nid: [7]\n---\nBody") == "---\nid: [7]\n---\nBody")
+    #expect(NoteIdentity.visibleText("No frontmatter, id") == "No frontmatter, id")
 }
 
 @Test func blankingKeepsLineNumbersAndLineEndings() {
-    let text = "---\r\ntitle: A\r\nnote62-id: \(id)\r\n---\r\nBody\r\n"
+    let text = "---\r\ntitle: A\r\nid: \(id)\r\n---\r\nBody\r\n"
     let blanked = NoteIdentity.blankingHiddenLines(text, frontmatter: MarkdownDocument(text).frontmatter)
     #expect(blanked == "---\r\ntitle: A\r\n\r\n---\r\nBody\r\n")
-    let alone = "---\nnote62-id: \(id)\n---\nBody"
+    let alone = "---\nid: \(id)\n---\nBody"
     #expect(NoteIdentity.blankingHiddenLines(alone, frontmatter: MarkdownDocument(alone).frontmatter) == "\n\n\nBody")
 }
 
 @Test func indentedTopLevelKeys() throws {
-    let text = "---\n  title: A\n  note62-id: \(id)\n---\nBody\n"
+    let text = "---\n  title: A\n  id: \(id)\n---\nBody\n"
     let frontmatter = try #require(MarkdownDocument(text).frontmatter)
-    #expect(frontmatter.noteID == UUID(uuidString: id))
+    #expect(frontmatter.noteID == id)
     #expect(frontmatter.hiddenNoteIDLines == 2...2)
     // A deeper key belongs to a nested value, not to the top level.
-    let nested = try #require(MarkdownDocument("---\nnote62-id: \(id)\nparent:\n  note62-id: x\n---\n").frontmatter)
+    let nested = try #require(MarkdownDocument("---\nid: \(id)\nparent:\n  id: x\n---\n").frontmatter)
     #expect(nested.noteIDKeyLines == [1])
-    #expect(nested.noteID == UUID(uuidString: id))
+    #expect(nested.noteID == id)
 }
 
 @Test func standaloneCarriageReturns() {
-    let alone = "---\rnote62-id: \(id)\r---\rBody one\r"
+    let alone = "---\rid: \(id)\r---\rBody one\r"
     #expect(NoteIdentity.visibleText(alone) == "Body one\r")
     #expect(
         NoteIdentity.blankingHiddenLines(alone, frontmatter: MarkdownDocument(alone).frontmatter) == "\r\r\rBody one\r")
-    let withTitle = "---\rtitle: A\rnote62-id: \(id)\r---\rBody"
+    let withTitle = "---\rtitle: A\rid: \(id)\r---\rBody"
     #expect(NoteIdentity.visibleText(withTitle) == "---\rtitle: A\r---\rBody")
 }
 
 @Test func flowMappingID() throws {
-    let text = "---\n{note62-id: \(id), title: A}\n---\nBody\n"
+    let text = "---\n{id: \(id), title: A}\n---\nBody\n"
     let frontmatter = try #require(MarkdownDocument(text).frontmatter)
-    #expect(frontmatter.noteID == UUID(uuidString: id))
+    #expect(frontmatter.noteID == id)
     // It shares its line with other properties: nothing is hidden.
     #expect(frontmatter.hiddenNoteIDLines == nil)
     #expect(NoteIdentity.visibleText(text) == text)
@@ -111,9 +127,9 @@ private func state(_ text: String) -> NoteIDState { NoteIdentity.state(in: text)
 
 @Test func multilineFlowMappingID() throws {
     // The key starts a line, but the line holds another property too: it stays in the search and in the counts.
-    let text = "---\n{\nnote62-id: \(id), summary: orchard\n}\n---\nBody\n"
+    let text = "---\n{\nid: \(id), summary: orchard\n}\n---\nBody\n"
     let frontmatter = try #require(MarkdownDocument(text).frontmatter)
-    #expect(frontmatter.noteID == UUID(uuidString: id))
+    #expect(frontmatter.noteID == id)
     #expect(frontmatter.hiddenNoteIDLines == nil)
     #expect(NoteIdentity.visibleText(text) == text)
     #expect(NoteIdentity.blankingHiddenLines(text, frontmatter: frontmatter) == text)

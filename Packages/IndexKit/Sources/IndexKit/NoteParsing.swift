@@ -121,9 +121,9 @@ struct ParsedNote: Sendable {
     var size: Int
     var hash: String
     var title: String
-    /// Without the `note62-id` key: the ID is in `stableID`, never a property of the note.
+    /// Without the `id` key: the ID is in `stableID`, never a property of the note.
     var frontmatterJSON: String?
-    /// A valid `note62-id`, in lowercase (docs/02).
+    /// The `id` of the frontmatter as written (docs/02).
     var stableID: String?
     /// `task_scope: local` in the frontmatter (docs/07): the tasks of the note are not part of any overview.
     var localTasks: Bool
@@ -163,7 +163,7 @@ enum NoteParser {
             path: path, mtime: mtime, size: size, hash: hash,
             title: title,
             frontmatterJSON: document.frontmatter.flatMap(frontmatterJSON),
-            stableID: document.frontmatter?.noteID?.uuidString.lowercased(),
+            stableID: document.frontmatter?.noteID,
             localTasks: hasLocalTaskScope(document.frontmatter),
             frontmatterProblem: document.frontmatter?.error.map {
                 "line \($0.line), column \($0.column): \($0.message)"

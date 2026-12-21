@@ -172,7 +172,7 @@ private let utc = TimeZone(identifier: "UTC") ?? .gmt
         #expect(second.path.hasPrefix("Work/Bots/chat-") && second.path.hasSuffix("-2026-12-13-2145.md"))
         let text = try String(contentsOf: folder.url.appendingPathComponent(second.path), encoding: .utf8)
         let document = MarkdownDocument(text)
-        #expect(document.frontmatter?.entries.map(\.key) == ["note62-id", "type", "agent", "created"])
+        #expect(document.frontmatter?.entries.map(\.key) == ["id", "type", "agent", "created"])
         #expect(document.callouts.map(\.canonicalType) == ["you", "agent"])
         #expect(text.contains("> > \\[!note] x"))
         // The folder is excluded for the agent afterwards: nothing more is written.

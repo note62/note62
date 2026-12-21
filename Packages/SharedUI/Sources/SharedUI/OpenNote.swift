@@ -136,7 +136,7 @@ public final class OpenNote {
         self.path = path
         // The editor works with `\n` only (a file with CRLF is read as the same text); the write restores the form.
         let text = NoteText.withLineFeeds(text)
-        let stableID = assignsStableID && Self.takesStableID(path) ? StableIDPreparation(path: path) : nil
+        let stableID = assignsStableID && Self.takesStableID(path) ? StableIDPreparation() : nil
         self.stableID = stableID
         editor = EditorSession(
             text: text, autosaveDelay: autosaveDelay, maxDelay: maxDelay, prepare: stableID.map { $0.prepare })
@@ -230,7 +230,6 @@ public final class OpenNote {
             writeFinished(normalizedText(request.text), stored: true)
             editor.didSave(request)
             status = editor.isDirty ? .unsaved : .saved
-            checkStableID()
         case .failure(let failure) where failure.isConflict:
             // The file is not what the editor knew: somebody else changed it and the watcher has not said so yet.
             // Nothing was written. The request stays out until the file is read, so no other save slips in.
@@ -431,7 +430,6 @@ public final class OpenNote {
             status = .saved
             editor.didWriteDirectly(text)
             releaseBlock()
-            checkStableID()
         } catch VaultError.conflict {
             // Somebody else changed the file and nothing was written. The text must not be dropped: the editor
             // gets a conflict, and `close()` keeps what was typed in a copy beside the file.

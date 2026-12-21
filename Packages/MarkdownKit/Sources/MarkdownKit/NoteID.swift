@@ -1,41 +1,67 @@
 import Foundation
 
-/// What a note says about its stable ID (docs/02, "Stabilní ID poznámky"): the `note62-id` key of the frontmatter.
+/// What a note says about its stable ID (docs/02, "Stabilní ID poznámky"): the `id` key of the frontmatter.
 public enum NoteIDState: Sendable, Hashable {
-    /// No `note62-id` key (or no frontmatter at all).
+    /// No `id` key (or no frontmatter at all), or one with an empty value (`id:`, `id: ""`, `id: null`).
     case missing
-    /// One `note62-id` key with a UUID as its value.
-    case valid(UUID)
-    /// The key is there, but its value is no UUID (a number, a list, empty text), it is repeated, or the YAML cannot
-    /// be read. Treated like a missing ID; the app writes a new one the next time it saves the note.
-    case invalid
+    /// One `id` key with a value of one line: the ID is its text, whatever it is (a UUID, a number, a word).
+    case valid(String)
+    /// The key is there, but its value is not one line of text (a list, a map, text over several lines), it is
+    /// repeated, or the YAML cannot be read. The note has no ID, and the app leaves the value as it is: it never
+    /// rewrites or removes what the key holds.
+    case unreadable
 }
 
 extension Frontmatter {
-    /// The key of the stable ID of a note. Namespaced, so that a property `id` of the user is never touched.
-    public static let noteIDKey = "note62-id"
+    /// The key of the stable ID of a note.
+    public static let noteIDKey = "id"
 
     /// The state of the stable ID. The key lines are read from the text, so a repeated key (which makes the YAML
-    /// invalid) is found as well; a key that does not start a line (a flow mapping, `{note62-id: …}`) is read from the
-    /// parsed entries.
+    /// invalid) is found as well; a key that does not start a line (a flow mapping, `{id: …}`) is read from the parsed
+    /// entries.
     public var noteIDState: NoteIDState {
         let lines = noteIDKeyLines
         let parsed = error == nil ? entries.last(where: { $0.key == Self.noteIDKey }) : nil
         guard !lines.isEmpty || parsed != nil else { return .missing }
-        guard error == nil, lines.count <= 1, let entry = parsed, entry.scalarStyle != .block,
-            case .string(let text) = entry.value, let id = Self.noteID(from: text),
-            keyLine(entry.line)?.contains(text) == true
-        else { return .invalid }
-        return .valid(id)
+        guard error == nil, lines.count <= 1, let entry = parsed else { return .unreadable }
+        if case .null = entry.value { return .missing }
+        guard entry.scalarStyle != .block, let text = entry.value.scalarText else { return .unreadable }
+        if text.trimmingCharacters(in: .whitespaces).isEmpty { return .missing }
+        guard !text.contains(where: \.isNewline) else { return .unreadable }
+        guard let keyLine = lines.first else {
+            // A flow mapping: the value has to be in the line of its entry.
+            return self.keyLine(entry.line)?.contains(text) == true ? .valid(text) : .unreadable
+        }
+        guard !continues(after: keyLine) else { return .unreadable }
+        // A number, a date or a boolean is the ID as written: `007` is not `7`.
+        if case .string = entry.value { return .valid(text) }
+        let written = self.keyLine(keyLine).map(Self.plainValue) ?? ""
+        return written.isEmpty ? .unreadable : .valid(written)
     }
 
-    /// The stable ID when it is valid.
-    public var noteID: UUID? {
+    /// Whether the value that starts on `line` goes on in the next one (a deeper line that is no comment).
+    private func continues(after line: Int) -> Bool {
+        guard let next = keyLine(line + 1) else { return false }
+        let content = next.drop { $0 == " " || $0 == "\t" }
+        guard !content.isEmpty, content.first != "#" else { return false }
+        return next.prefix { $0 == " " }.count > rootIndent
+    }
+
+    /// The value of a `key: value` line without quotes, as written: the text after the first `:` without a comment.
+    private static func plainValue(of line: Substring) -> String {
+        guard let colon = line.firstIndex(of: ":") else { return "" }
+        var value = line[line.index(after: colon)...]
+        if let comment = value.range(of: " #") ?? value.range(of: "\t#") { value = value[..<comment.lowerBound] }
+        return value.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The stable ID when the note has one.
+    public var noteID: String? {
         if case .valid(let id) = noteIDState { return id }
         return nil
     }
 
-    /// The lines (0-based, in the note) on which a top level `note62-id` key starts, in the order of the text.
+    /// The lines (0-based, in the note) on which a top level `id` key starts, in the order of the text.
     public var noteIDKeyLines: [Int] {
         let lines = yamlLines
         let indent = rootIndent
@@ -54,21 +80,15 @@ extension Frontmatter {
         yamlLines.first { Self.isEntryLine($0) }.map { $0.prefix { $0 == " " }.count } ?? 0
     }
 
-    /// The lines the app does not show (the editor) or count (words, search): the line of a valid ID, or the whole
-    /// frontmatter when the ID is everything in it. Nil when nothing is hidden (no ID, or one that is not valid: the
-    /// user sees what is wrong; or one in a flow mapping, which may share its line with other properties).
+    /// The lines the app does not count (words, search): the line of the ID, or the whole frontmatter when the ID is
+    /// everything in it. Nil when nothing is hidden (no ID, or a value that cannot be read: the user sees it; or one in
+    /// a flow mapping, which may share its line with other properties).
     public var hiddenNoteIDLines: ClosedRange<Int>? {
         guard case .valid = noteIDState, !isFlowMapping, let line = noteIDKeyLines.first else { return nil }
         let others = yamlLines.enumerated().contains { offset, text in
             yamlStartLine + offset != line && !text.trimmingCharacters(in: .whitespaces).isEmpty
         }
         return others ? line...line : location.lines
-    }
-
-    /// A UUID in its canonical form (`8-4-4-4-12` hexadecimal digits, either case), nothing around it.
-    static func noteID(from text: String) -> UUID? {
-        guard text.utf8.count == 36 else { return nil }
-        return UUID(uuidString: text)
     }
 
     private var yamlLines: [Substring] {
@@ -94,7 +114,7 @@ extension Frontmatter {
         return !content.isEmpty && content.first != "#"
     }
 
-    /// `note62-id:` at the very start of a line (plain or quoted key), followed by a space, a tab or the end.
+    /// `id:` at the very start of a line (plain or quoted key), followed by a space, a tab or the end.
     private static func startsNoteIDKey(_ line: Substring) -> Bool {
         for key in [noteIDKey, "\"\(noteIDKey)\"", "'\(noteIDKey)'"] where line.hasPrefix(key) {
             let rest = line.dropFirst(key.count).drop { $0 == " " || $0 == "\t" }
@@ -114,22 +134,25 @@ public enum NoteIdentity {
         return MarkdownDocument(text).frontmatter?.noteIDState ?? .missing
     }
 
-    /// `text` without the hidden lines of a valid ID (``Frontmatter/hiddenNoteIDLines``), for counting words, characters
+    /// `text` without the hidden lines of the ID (``Frontmatter/hiddenNoteIDLines``), for counting words, characters
     /// and lines as the user sees them.
     public static func visibleText(_ text: String) -> String {
         guard mayHaveID(text), let hidden = MarkdownDocument(text).frontmatter?.hiddenNoteIDLines else { return text }
         return replacingLines(hidden, in: text, keepingLineBreaks: false)
     }
 
-    /// `text` with the hidden lines of a valid ID left empty (their line breaks stay, so line numbers do not move), for
+    /// `text` with the hidden lines of the ID left empty (their line breaks stay, so line numbers do not move), for
     /// the search: the ID is not found and not shown in a snippet.
     public static func blankingHiddenLines(_ text: String, frontmatter: Frontmatter?) -> String {
         guard let hidden = frontmatter?.hiddenNoteIDLines else { return text }
         return replacingLines(hidden, in: text, keepingLineBreaks: true)
     }
 
-    /// Cheap test before the text is parsed: the key has to be somewhere in it.
-    private static func mayHaveID(_ text: String) -> Bool { text.contains(Frontmatter.noteIDKey) }
+    /// Cheap test before the text is parsed: a frontmatter opens the text, and the key is somewhere in it.
+    private static func mayHaveID(_ text: String) -> Bool {
+        let start = text.hasPrefix("\u{FEFF}") ? text.dropFirst() : text[...]
+        return start.hasPrefix("---") && text.contains(Frontmatter.noteIDKey)
+    }
 
     private static func replacingLines(_ lines: ClosedRange<Int>, in text: String, keepingLineBreaks: Bool) -> String {
         // By bytes, with the line breaks MarkdownKit counts: `\n`, `\r\n` and a lone `\r` (a `\r\n` is one `Character`).

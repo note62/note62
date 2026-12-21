@@ -77,7 +77,7 @@ import VaultKit
         #expect(await eventually { session.openNote?.path == "a.md" })
         #expect(session.openDiagram == nil)
         #expect(session.openNote?.editor.suggestionProvider != nil)
-        #expect(session.openNote?.previewSource == withID("# A\n", path: "a.md"))
+        #expect(session.openNote?.previewSource == withID("# A\n"))
     }
 
     @Test func aDiagramFileIsNotANoteForTheIndex() async throws {

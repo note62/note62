@@ -335,7 +335,7 @@ import VaultKit
         session.open("a.md")
         #expect(await eventually { session.openNote?.path == "a.md" })
         // Line 2 of the file: the editor shows the stable ID in 3 lines above it.
-        let frontmatter = (withID("", path: "a.md") as NSString).length
+        let frontmatter = newIDFrontmatterLength
         session.openNote?.editor.selection = NSRange(location: frontmatter + 8, length: 0)
 
         await session.showExternalFile(outside.url.appendingPathComponent("Loose.md"))

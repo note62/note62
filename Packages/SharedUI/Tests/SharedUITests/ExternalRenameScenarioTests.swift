@@ -81,7 +81,7 @@ import VaultKit
         // Saving puts the typed text back where the editor thinks the note is: a new file, the moved ones are untouched.
         note.saveNow()
         #expect(await eventually { note.status == .saved })
-        #expect(try folder.readText("Projects/Plan.md") == withID("# Plan\ntyped\n", path: "Projects/Plan.md"))
+        #expect(try folder.readText("Projects/Plan.md") == withID("# Plan\ntyped\n"))
         try await session.settle(folder)
         #expect(try folder.readText("Archive/Plan.md") == "# Plan\n")
         #expect(try folder.readText("Archive/Other.md") == "other\n")

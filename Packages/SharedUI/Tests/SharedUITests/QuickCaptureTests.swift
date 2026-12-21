@@ -146,7 +146,7 @@ private func pageCount(of pdf: Data) -> Int {
         session.open("Inbox/Tasks.md")
         #expect(await eventually { session.openNote?.path == "Inbox/Tasks.md" })
         try await session.captureTask("Second")
-        #expect(session.openNote?.editor.text == withID("- [ ] First\n- [ ] Second\n", path: "Inbox/Tasks.md"))
+        #expect(session.openNote?.editor.text == withID("- [ ] First\n- [ ] Second\n"))
     }
 
     @Test func photoIsStoredNextToTheNoteWhichLinksIt() async throws {

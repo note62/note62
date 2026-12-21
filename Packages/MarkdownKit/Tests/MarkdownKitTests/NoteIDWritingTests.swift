@@ -3,8 +3,8 @@ import Testing
 
 @testable import MarkdownKit
 
-private let id = UUID(uuidString: "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b")!
-private let line = "note62-id: 3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b"
+private let id = "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b"
+private let line = "id: 3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b"
 
 @Test func settingIDWithoutFrontmatter() {
     #expect(NoteIdentity.settingID(id, in: "# Title\nBody\n") == "---\n\(line)\n---\n# Title\nBody\n")
@@ -23,31 +23,47 @@ private let line = "note62-id: 3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b"
     #expect(NoteIdentity.settingID(id, in: "---\n  title: A\n---\n") == "---\n  \(line)\n  title: A\n---\n")
 }
 
-@Test func settingIDRepairsAnInvalidOne() {
-    #expect(NoteIdentity.settingID(id, in: "---\ntitle: A\nnote62-id: 42\n---\n") == "---\ntitle: A\n\(line)\n---\n")
-    // A value on more lines goes with its key.
-    #expect(
-        NoteIdentity.settingID(id, in: "---\nnote62-id:\n  - a\n\n  - b\ntitle: A\n---\n")
-            == "---\n\(line)\ntitle: A\n---\n")
-    #expect(NoteIdentity.settingID(id, in: "---\nnote62-id:\n- a\ntitle: A\n---\n") == "---\n\(line)\ntitle: A\n---\n")
-    // A repeated key: one line stays, where the first was.
-    let repeated = "---\nnote62-id: \(UUID().uuidString)\ntitle: A\nnote62-id: x\n---\nBody"
-    #expect(NoteIdentity.settingID(id, in: repeated) == "---\n\(line)\ntitle: A\n---\nBody")
+@Test func settingIDFillsAnEmptyKey() {
+    for empty in ["id:", "id: \"\"", "id: null", "'id': ''"] {
+        #expect(NoteIdentity.settingID(id, in: "---\ntitle: A\n\(empty)\n---\n") == "---\ntitle: A\n\(line)\n---\n")
+    }
+    // In a flow mapping the key cannot be filled in its line: left as it is.
+    #expect(NoteIdentity.settingID(id, in: "---\n{title: A, id: \"\"}\n---\n") == nil)
 }
 
-@Test func settingIDReplacesAnotherID() {
-    let other = "---\ntitle: A\nnote62-id: 00000000-0000-4000-8000-000000000000\n---\n"
-    #expect(NoteIdentity.settingID(id, in: other) == "---\ntitle: A\n\(line)\n---\n")
-    let flow = "---\n{title: A, note62-id: 00000000-0000-4000-8000-000000000000}\n---\n"
-    #expect(NoteIdentity.settingID(id, in: flow) == "---\n{title: A, \(line)}\n---\n")
+@Test func settingIDKeepsAnyIDTheNoteHas() {
+    for text in [
+        "---\ntitle: A\nid: 42\n---\n",
+        "---\nid: meeting-notes # mine\n---\nBody",
+        "---\nid: 00000000-0000-4000-8000-000000000000\n---\n",
+        "---\n{title: A, id: x}\n---\n",
+    ] {
+        #expect(NoteIdentity.settingID(id, in: text) == text, "\(text)")
+    }
 }
 
-@Test func settingIDKeepsTheSameOne() {
-    let text = "---\ntitle: A\n\(line.uppercased().replacingOccurrences(of: "NOTE62-ID", with: "note62-id"))\n---\n"
-    #expect(NoteIdentity.settingID(id, in: text) == text)
-}
-
-@Test func settingIDLeavesWhatItCannotRead() {
-    #expect(NoteIdentity.settingID(id, in: "---\ntitle: [A\n---\nBody") == nil)
+@Test func settingIDNeverTouchesAValueItCannotRead() {
+    for text in [
+        "---\nid:\n  - a\n  - b\ntitle: A\n---\n",
+        "---\nid: [a]\n---\n",
+        "---\nid: x\ntitle: A\nid: y\n---\nBody",
+        "---\ntitle: [A\n---\nBody",
+    ] {
+        #expect(NoteIdentity.settingID(id, in: text) == nil, "\(text)")
+        #expect(NoteIdentity.settingID(id, in: text, replacing: true) == nil, "\(text)")
+    }
     #expect(NoteIdentity.settingID(id, in: "---\n{title: A}\n---\nBody") == nil)
+}
+
+@Test func settingIDReplacingAnotherOne() {
+    let other = "---\ntitle: A\nid: template-note # from the template\n---\n"
+    #expect(NoteIdentity.settingID(id, in: other, replacing: true) == "---\ntitle: A\n\(line)\n---\n")
+    let flow = "---\n{title: A, id: 00000000-0000-4000-8000-000000000000}\n---\n"
+    #expect(NoteIdentity.settingID(id, in: flow, replacing: true) == "---\n{title: A, \(line)}\n---\n")
+}
+
+@Test func settingIDQuotesWhatYAMLWouldReadOtherwise() {
+    #expect(NoteIdentity.settingID("null", in: "Body") == "---\nid: \"null\"\n---\nBody")
+    #expect(NoteIdentity.settingID("a: \"b\"", in: "Body") == "---\nid: \"a: \\\"b\\\"\"\n---\nBody")
+    #expect(NoteIdentity.state(in: NoteIdentity.settingID("a: \"b\"", in: "Body") ?? "") == .valid("a: \"b\""))
 }

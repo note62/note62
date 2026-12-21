@@ -302,15 +302,14 @@ struct NoteWriter: Sendable {
         return WriteDone(outcome: .applied, path: path, summary: summary, bytes: data.count)
     }
 
-    /// `text` with the stable ID it is written with: the valid ID of the note it replaces when `text` has none (an
-    /// agent never drops it); where the host assigns IDs (``NoteWriteConfiguration/assignsStableIDs``) a new note
-    /// without one gets a random ID and a rewritten note the one derived from its path. Only notes (`.md`).
+    /// `text` with the stable ID it is written with: the ID of the note it replaces when `text` has none (an agent never
+    /// drops it); where the host assigns IDs (``NoteWriteConfiguration/assignsStableIDs``) a note still without one gets
+    /// a random ID. An ID is never rewritten. Only notes (`.md`).
     func stableID(of text: String, replacing old: String?, at path: String) -> String {
         guard path.lowercased().hasSuffix(".md") else { return text }
         let kept = old.map { StableNoteID.keepingID(of: $0, in: text) } ?? text
         guard configuration.assignsStableIDs else { return kept }
-        if StableNoteID.hasValidID(kept) { return kept }
-        return StableNoteID.applying(old == nil ? UUID() : StableNoteID.derived(path: path), to: kept)
+        return StableNoteID.applying(UUID(), to: kept)
     }
 
     /// True when something is at the path, under any spelling of the names (case, Unicode form): two notes that

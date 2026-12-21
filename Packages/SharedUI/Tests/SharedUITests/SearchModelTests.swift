@@ -349,7 +349,7 @@ import VaultKit
         let buffer = RecordingBuffer()
         note.editor.attach(buffer)
         // The line of the file is below the stable ID the editor shows.
-        let frontmatter = (withID("", path: "Inbox.md") as NSString).length
+        let frontmatter = newIDFrontmatterLength
         #expect(buffer.revealed.map(\.location) == [frontmatter + 8])
     }
 }
