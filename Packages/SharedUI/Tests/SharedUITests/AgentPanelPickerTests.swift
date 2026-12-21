@@ -26,6 +26,15 @@ import Testing
         #expect(AgentPickerGroup.allCases.map(\.title) == ["On this Mac", "Via API", "On the server"])
     }
 
+    @Test func theLabelsAreExactlyTheNameAndOneSuffix() async throws {
+        let setup = try await acp.setup([])
+        defer { acp.finish(setup) }
+        let api = ProviderChoice.allCases.map { setup.panel.pickerLabel(.provider($0)) }
+        #expect(api == ["Anthropic (API)", "OpenAI (API)", "Google Gemini (API)", "Ollama (API)"])
+        #expect(AgentPickerGroup.local.label("Claude") == "Claude (local)")
+        #expect(AgentPickerGroup.server.label("Claude") == "Claude (server)")
+    }
+
     @Test func aSwitchedOffOrMissingAgentIsNotInThePicker() async throws {
         let setup = try await acp.setup([], secrets: anthropicKey)
         defer { acp.finish(setup) }

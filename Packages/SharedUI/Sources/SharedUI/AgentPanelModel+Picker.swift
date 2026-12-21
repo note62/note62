@@ -90,7 +90,7 @@ extension AgentPanelModel {
     /// What the picker of the header shows: the agent of the conversation with where it runs.
     public var currentAgentLabel: String {
         if recipientGone { return currentAgentName }
-        return AgentPickerGroup(currentChoice).label(currentAgentName)
+        return pickerLabel(currentChoice)
     }
 
     /// Switches the conversation to `choice` and keeps it: the messages stay, the new agent gets them as text with
