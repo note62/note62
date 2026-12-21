@@ -130,7 +130,8 @@ extension ViewDefinition {
             if !walked { floor = max(floor, range.lowerBound) }
             var number = 1
             var shown = 0
-            var base = due.date
+            // An overdue `after done` task counts from today, the day completing it now would be on.
+            var base = recurrence.afterDone ? max(due.date, context.today) : due.date
             while shown < 400, number <= 20_000 {
                 guard let next = recurrence.nextOccurrence(after: base, notBefore: floor), next <= range.upperBound,
                     recurrence.allows(number, at: next)

@@ -65,4 +65,21 @@ struct TaskIdentityRecurrenceFormsTests {
         try await write(line + "\n")
         #expect(try await ids() == [original])
     }
+
+    @Test func afterDoneCompletedEarlyWithTheSameDueDateKeepsTheIdentity() async throws {
+        // completed a month early: the next occurrence has the due date of the completed one
+        let line = "- [ ] Filtr @2027-01-21 every month after done"
+        try await write(line + "\n")
+        let original = try #require(await ids().first)
+        let done = try completed(line, today: "2026-12-21")
+        #expect(done == line + "\n- [x] Filtr @2027-01-21 every month after done done:2026-12-21\n")
+        try await write(done)
+        let now = try await ids()
+        #expect(now.count == 2)
+        #expect(now[1] == original)
+        #expect(now[0] != original)
+        // reopened elsewhere: one open line again, with the original identity
+        try await write(line + "\n")
+        #expect(try await ids() == [original])
+    }
 }

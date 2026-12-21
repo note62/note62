@@ -97,6 +97,14 @@ import Testing
         let spring = try await previews("Filtr", day(2027, 2, 1)...day(2027, 3, 31))
         #expect(spring == [day(2027, 2, 28), day(2027, 3, 28)])
         #expect(try await previews("Filtr", day(2027, 3, 1)...day(2027, 3, 31)) == [day(2027, 3, 28)])
+        // overdue: counted from today (2026-12-10), as completing it would, and the end of the series counts
+        try env.write(
+            "Tasks/Pozdě.md",
+            "- [ ] Výměna @2026-10-01 every 3 months after done\n- [ ] Poslední @2026-10-01 every 3 months after done until 2027-02-01\n"
+        )
+        let winter = day(2027, 1, 1)...day(2027, 3, 31)
+        #expect(try await previews("Výměna", winter) == [day(2027, 3, 10)])
+        #expect(try await previews("Poslední", winter).isEmpty)
         // occurrences before the range do not use up the previews
         #expect(try await previews("Denně", day(2028, 5, 1)...day(2028, 5, 31)).count == 31)
     }
