@@ -50,7 +50,7 @@ extension AgentPanelModel {
         if quickProposals == nil { quickExcludedFolders = effective.excludedFolders }
         quickProposals = store
         let make = makeProvider
-        let fallbackSelection = settings.selection(for: effective.provider, vault: vault.id)
+        let fallbackSelection = settings.selection(for: quickActionProvider, vault: vault.id)
         let secrets = settings.secrets
         let runner = QuickActionRunner(provider: { make(fallbackSelection, secrets) })
         let title = QuickActionText.title(action, target)

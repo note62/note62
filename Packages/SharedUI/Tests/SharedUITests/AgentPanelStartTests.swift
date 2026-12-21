@@ -103,19 +103,19 @@ import VaultKit
         #expect(setup.panel.showsAgentIdentity)
     }
 
-    // MARK: The default agent
+    // MARK: Several agents
 
-    @Test func theStartButtonTakesTheDefaultAgentOfTheSettings() async throws {
+    @Test func aProviderWithAKeyAndAnAgentAreOfferedToChooseFrom() async throws {
         let setup = try await setup(keys: [ClaudeConfiguration().apiKeyAccount: "test-key"])
         defer { finish(setup) }
         let id = setup.settings.addACPAgent(preset: Self.codex)
-        setup.settings.setDefaultAgent(id)
         await settle()
-        #expect(setup.panel.startOffer(isFound: { _ in true }) == .start(.acp(id)))
-        #expect(setup.panel.backend == .acp(id))
+        // There is no default agent: nothing is started for the person.
+        #expect(setup.panel.startOffer(isFound: { _ in true }) == .choose([.provider(.anthropic), .acp(id)]))
+        #expect(!setup.panel.canSend)
     }
 
-    @Test func severalAgentsWithoutADefaultAreOfferedToChooseFrom() async throws {
+    @Test func severalAgentsNoneUsedAreOfferedToChooseFrom() async throws {
         let setup = try await setup()
         defer { finish(setup) }
         let first = setup.settings.addACPAgent(preset: Self.codex)

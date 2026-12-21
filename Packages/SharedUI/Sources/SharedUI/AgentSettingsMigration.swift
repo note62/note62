@@ -27,7 +27,7 @@ enum LegacyGeminiPreset {
         } else {
             return
         }
-        if settings.defaultAgentID == oldID { settings.defaultAgentID = newID }
+        if settings.legacyDefaultAgentID == oldID { settings.legacyDefaultAgentID = newID }
         let oldKey = AgentChoiceKey.acp(oldID)
         let newKey = AgentChoiceKey.acp(newID)
         if settings.disabledAgents.contains(oldKey) {

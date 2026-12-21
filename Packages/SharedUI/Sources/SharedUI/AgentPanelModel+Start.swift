@@ -1,7 +1,7 @@
 import Foundation
 
 // The panel before its agent runs (docs/08, "Prázdné stavy panelu", #902). The panel never switches by itself to a
-// provider nobody chose: while nothing runs it follows the default agent of the settings, says that the agent is not
+// provider nobody chose: while nothing runs it holds the agent used last (or the only one), says that the agent is not
 // running and offers to start it. The title names an agent, with its dot, only once one runs.
 
 /// What the empty panel shows.
@@ -22,9 +22,9 @@ public enum AgentEmptyPanel: Equatable, Sendable {
 
 /// What the empty panel offers while the agent does not run.
 public enum AgentStartOffer: Equatable, Sendable {
-    /// One button that starts the default agent of the settings (or the only one).
+    /// One button that starts the agent used last (or the only one).
     case start(AgentStartChoice)
-    /// More agents and no default: a menu to choose from.
+    /// More agents and none used yet: a menu to choose from.
     case choose([AgentStartChoice])
     /// The agent to start is not set up properly (an ACP agent whose program is not found).
     case missing
@@ -52,13 +52,13 @@ extension AgentPanelModel {
     }
 
     /// What the start button of the empty panel starts. The agent the person picked here (or that the panel opened with,
-    /// the one used last) comes first, then the default of the settings, then the only agent set up. `isFound` says
+    /// the one used last) comes first, then the only agent set up. `isFound` says
     /// whether the program of an ACP agent is on this Mac.
     public func startOffer(isFound: (String) -> Bool) -> AgentStartOffer {
         let found = startChoices(isFound: isFound)
         let target =
             (agentPicked ? currentStartChoice : nil)
-            ?? defaultStartChoice(among: startChoices(isFound: { _ in true }))
+            ?? soleStartChoice(among: startChoices(isFound: { _ in true }))
         if let target { return found.contains(target) ? .start(target) : .missing }
         return found.isEmpty ? .missing : .choose(found)
     }
@@ -67,7 +67,7 @@ extension AgentPanelModel {
     /// holds from before (the only one, until a second was added) is no recipient, so nothing is sent until the person
     /// chooses one.
     var awaitsChoiceOfAgent: Bool {
-        !agentPicked && !isAgentRunning && defaultStartChoice(among: startChoices(isFound: { _ in true })) == nil
+        !agentPicked && !isAgentRunning && soleStartChoice(among: startChoices(isFound: { _ in true })) == nil
     }
 
     /// The agent the panel talks to, when it can be used.
@@ -80,29 +80,29 @@ extension AgentPanelModel {
         }
     }
 
-    /// The default agent of the settings among `choices`: the agent marked as default, else the default provider when it
-    /// is set up, else the only one. `nil` for more agents without a default.
-    func defaultStartChoice(among choices: [AgentStartChoice]) -> AgentStartChoice? {
-        let current = effective
-        if let id = current.defaultAgentID {
-            if choices.contains(.acp(id)) { return .acp(id) }
-            if choices.contains(.remote(id)) { return .remote(id) }
-        }
-        if choices.contains(.provider(current.provider)) { return .provider(current.provider) }
-        return choices.count == 1 ? choices[0] : nil
+    /// The provider the quick actions use: the one of the settings, or, when that one is switched off or has no key
+    /// (nothing in the settings selects a provider any more, #1038), the one the panel holds or the first that is set up.
+    var quickActionProvider: ProviderChoice {
+        let choices = providerChoices
+        let preferred = effective.provider
+        if choices.isEmpty || choices.contains(preferred) { return preferred }
+        return choices.contains(provider) ? provider : choices[0]
     }
 
-    /// While nothing runs, the panel follows the default agent of the settings instead of staying with a provider that
-    /// cannot be used (the cause of #902: a panel that started with the API without a key stayed with it after an ACP
-    /// agent was added). An agent the person picked stays as long as it can be used. Nothing is started.
+    /// The only agent among `choices` (there is no default agent, #1038). `nil` for none or for several: the person
+    /// chooses one, unless the panel opens with the agent used last (`restoreLastUsed`).
+    func soleStartChoice(among choices: [AgentStartChoice]) -> AgentStartChoice? {
+        choices.count == 1 ? choices[0] : nil
+    }
+
+    /// While nothing runs, the panel moves to the only agent instead of staying with a provider that cannot be used
+    /// (the cause of #902: a panel that started with the API without a key stayed with it after an ACP agent was
+    /// added). An agent the person picked stays as long as it can be used. Nothing is started.
     func alignIdleAgent() {
         guard !isShutDown, !recipientGone, !isAgentRunning else { return }
         let usable = isUsable(backend, provider: provider)
         guard !agentPicked || !usable else { return }
-        // The key of the default provider is not read yet: whether it is set up is not known, so nothing moves.
-        let fallback = effective.provider.kind
-        if fallback.requiresAPIKey, settings.keyState(for: fallback) == .unknown { return }
-        guard let choice = defaultStartChoice(among: startChoices(isFound: { _ in true })) else { return }
+        guard let choice = soleStartChoice(among: startChoices(isFound: { _ in true })) else { return }
         switch choice {
         case .provider(let choice):
             guard backend != .api || provider != choice else { return }

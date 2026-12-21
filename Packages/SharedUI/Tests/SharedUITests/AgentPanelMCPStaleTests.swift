@@ -37,7 +37,6 @@ import VaultKit
         let session = try await makeIndexedSession(folder)
         let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore([:]))
         settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
-        settings.setDefaultAgent("fake")
         let agent = ScriptedACPAgent([[.text("Hi.")], [.text("Again.")]])
         let servers = Servers()
         servers.list = initial

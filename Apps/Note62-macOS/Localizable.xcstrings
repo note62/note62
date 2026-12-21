@@ -9469,22 +9469,6 @@
         }
       }
     },
-    "Default Agent": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Výchozí agent"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Default Agent"
-          }
-        }
-      }
-    },
     "Default Text Size": {
       "localizations": {
         "cs": {
@@ -11945,22 +11929,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Looking…"
-          }
-        }
-      }
-    },
-    "Make Default": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nastavit jako výchozí"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Make Default"
           }
         }
       }
@@ -17869,22 +17837,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sort"
-          }
-        }
-      }
-    },
-    "Start a new conversation with %@": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Začít novou konverzaci s agentem %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start a new conversation with %@"
           }
         }
       }

@@ -49,6 +49,35 @@ import VaultKit
         panel.entries.compactMap { if case .notice(let notice) = $0.kind { notice } else { nil } }
     }
 
+    @Test func quickActionsUseAProviderThatIsSetUpWhenTheOneOfTheSettingsIsNot() async throws {
+        let folder = try TempFolder()
+        try folder.write("Garden.md", "# Garden\n\n- [ ] Buy sedds\n")
+        let session = try await makeIndexedSession(folder)
+        let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore([:]))
+        #expect(await settings.saveKey("sk-openai", for: .openAI))
+        // Only OpenAI is set up (no radio button chooses a provider any more): Anthropic, the default, has no key.
+        let used = ChoiceBox()
+        let provider = ScriptedAgentProvider([[.text("Buy seeds")]])
+        let context = AgentComposerContext(
+            note: "Garden.md", selection: .init(path: "Garden.md", text: "Buy sedds"))
+        let panel = AgentPanelModel(
+            vault: session.vault, settings: settings, indexProvider: { session.index }, context: { context },
+            providerBuilder: { selection, _ in
+                used.choices.append(selection.choice)
+                return provider
+            })
+        defer {
+            panel.shutdown()
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        panel.runQuickAction(.fixSpelling, on: .selection)
+        #expect(await eventually { !panel.isRunning })
+        #expect(used.choices == [.openAI])
+    }
+
+    final class ChoiceBox: @unchecked Sendable { var choices: [ProviderChoice] = [] }
+
     @Test func fixSpellingOfTheSelectionComesBackAsAProposalAndWritesNothing() async throws {
         let provider = ScriptedAgentProvider([[.text("Buy seeds")]])
         let setup = try await setup(provider: provider)

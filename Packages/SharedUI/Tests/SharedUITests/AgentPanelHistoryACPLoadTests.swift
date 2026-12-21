@@ -15,7 +15,6 @@ extension AgentPanelHistoryACPTests {
         _ = try await session.locks.setUp(password: "pw", withRecovery: false)
         let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
         settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
-        settings.setDefaultAgent("fake")
         let history = folder.url.deletingLastPathComponent().appendingPathComponent("history-" + UUID().uuidString)
         func make(_ agent: ScriptedACPAgent) -> AgentPanelModel {
             AgentPanelModel(

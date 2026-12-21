@@ -124,6 +124,7 @@ import Testing
         let setup = try await base.setup([[.text("One")]], configOptions: base.options)
         defer { helper.finish(setup) }
         setup.settings.addACPAgent(preset: ACPAgentCommand(id: "other", name: "Other", executable: "other-acp"))
+        setup.panel.selectBackend(.acp("fake"))
         // The user chooses another agent while the session of the first one is still being set up.
         var switched = false
         setup.panel.acp.optionsGate = {
