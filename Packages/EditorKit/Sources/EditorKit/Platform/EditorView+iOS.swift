@@ -86,7 +86,7 @@ final class EditorTextView: UITextView {
 
 /// Owns the text view and everything around it. `EditorView` creates one per editor.
 @MainActor
-final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
+final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate, EditorBuffer {
     let textView: EditorTextView
     let core: EditorCore
     private var isApplying = false
@@ -131,6 +131,10 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
         // The availability of the buttons is a guess while the tokenizer works; it is asked again when it is done.
         core.highlight.onFullyStyled = { [weak self] in self?.refreshBar() }
         accessoryBar.perform = { [weak self] action in self?.perform(action) }
+        accessoryBar.pickDate = { [weak self] in self?.pickTypedDate() }
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tappedText(_:)))
+        tap.delegate = self
+        textView.addGestureRecognizer(tap)
         keyboardObservers.append(
             HardwareKeyboard.observe { [weak self] in self?.updateAccessoryBar() })
         let undoNotifications: [Notification.Name] = [
@@ -203,6 +207,7 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
         }
         accessoryBar.update(
             canUndo: manager?.canUndo ?? false, canRedo: manager?.canRedo ?? false, unavailable: unavailable)
+        accessoryBar.showPickDate(typedDateContext() != nil)
     }
 
     /// A button of the bar. The edits are the commands of the shortcuts; undo, redo and the keyboard are the
@@ -296,6 +301,14 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
         }
         return nil
     }
+
+    // MARK: UIGestureRecognizerDelegate
+
+    /// The tap on a date goes along with the taps of the text view (the caret still moves there).
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool { true }
 
     // MARK: UITextViewDelegate
 
