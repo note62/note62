@@ -66,7 +66,8 @@ extension VaultSession {
         } else {
             closeOpenNote()
             let opened = OpenNote(
-                vault: vault, path: path, text: text, autosaveDelay: autosaveDelay, access: access,
+                vault: vault, path: path, text: text, autosaveDelay: autosaveDelay, maxDelay: maxSaveDelay,
+                access: access,
                 lockedCopy: { [weak self] in self?.lockedCopyWriter() }, versions: saveVersionRecorder(for: path),
                 assignsStableID: true)
             openNote = opened

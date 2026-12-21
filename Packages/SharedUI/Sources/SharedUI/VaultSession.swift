@@ -284,6 +284,8 @@ public final class VaultSession {
     @ObservationIgnored let scope: SecurityScope?
     /// The clock of attachment names (tests set it).
     @ObservationIgnored var now: @MainActor () -> Date = { Date() }
+    /// The longest an open note stays unsaved, also between retries of a failed save (tests set it).
+    @ObservationIgnored var maxSaveDelay: Duration = .seconds(10)
 
     public init(
         vault: Vault, scope: SecurityScope? = nil, watcherBackend: VaultWatchBackend = .automatic,

@@ -198,33 +198,51 @@ struct ACPProcessTests {
         await eventually(timeout: .seconds(8), "the read gives up") { finished.isSet }
     }
 
-    @Test func aBackgroundProcessHoldingThePipeDoesNotDelayTheAnswer() async throws {
+    /// Runs a login shell whose startup leaves a process behind that keeps standard output open until the test lets
+    /// it go (at the latest after two minutes), then does `then`. Gives what the read found, or `.stillReading` when
+    /// it had not finished a minute later: a read that waited for the end of the pipe never finishes while the
+    /// process holds it, however slow the machine is, and a correct one finishes as soon as the shell exits.
+    private func readWithAPipeHolder(then: String) async throws -> PipeHolderRead {
         let directory = workingDirectory().appendingPathComponent("acp-shell-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // Removing the folder lets the holder go too.
         defer { try? FileManager.default.removeItem(at: directory) }
+        let release = directory.appendingPathComponent("release")
         let shell = directory.appendingPathComponent("shell")
-        // The startup files leave a process behind that keeps standard output open, then the shell answers and exits.
-        let script = "#!/bin/sh\nsleep 5 &\nprintf '\(LoginShellPath.marker)/first:/second\(LoginShellPath.marker)'\n"
-        try Data(script.utf8).write(to: shell)
+        let holder =
+            "i=0; while [ -d '\(directory.path)' ] && [ ! -e '\(release.path)' ] && [ $i -lt 1200 ]; "
+            + "do sleep 0.1; i=$((i+1)); done"
+        try Data("#!/bin/sh\n(\(holder)) &\n\(then)\n".utf8).write(to: shell)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shell.path)
 
-        let started = ContinuousClock.now
-        let path = await LoginShellPath.read(shell: shell.path, timeout: 10)
-        #expect(path == "/first:/second")
-        #expect(ContinuousClock.now - started < .seconds(3))
+        let done = Flag()
+        let reading = Task {
+            let path = await LoginShellPath.read(shell: shell.path, timeout: 300)
+            done.set()
+            return path
+        }
+        await eventually(timeout: .seconds(60), "the read finishes while the pipe is held") { done.isSet }
+        guard done.isSet else {
+            // Let the holder go, so the read (and the test) ends.
+            FileManager.default.createFile(atPath: release.path, contents: nil)
+            _ = await reading.value
+            return .stillReading
+        }
+        return .finished(await reading.value)
+    }
+
+    private enum PipeHolderRead: Equatable {
+        case finished(String?)
+        case stillReading
+    }
+
+    @Test func aBackgroundProcessHoldingThePipeDoesNotDelayTheAnswer() async throws {
+        let answer = "printf '\(LoginShellPath.marker)/first:/second\(LoginShellPath.marker)'"
+        #expect(try await readWithAPipeHolder(then: answer) == .finished("/first:/second"))
     }
 
     @Test func aShellThatExitsLeavingThePipeOpenWithoutAnAnswerFailsAtOnce() async throws {
-        let directory = workingDirectory().appendingPathComponent("acp-shell-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let shell = directory.appendingPathComponent("shell")
-        try Data("#!/bin/sh\nsleep 5 &\nexit 0\n".utf8).write(to: shell)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shell.path)
-
-        let started = ContinuousClock.now
-        #expect(await LoginShellPath.read(shell: shell.path, timeout: 10) == nil)
-        #expect(ContinuousClock.now - started < .seconds(3))
+        #expect(try await readWithAPipeHolder(then: "exit 0") == .finished(nil))
     }
 
     @Test func theLoginShellAnswersWithAPath() async throws {

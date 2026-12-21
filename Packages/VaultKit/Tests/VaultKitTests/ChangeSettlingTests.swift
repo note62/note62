@@ -60,17 +60,23 @@ import Testing
         let (source, continuation) = AsyncStream<[VaultChange]>.makeStream()
         let settled = source.settled(fast)
         // `git checkout` as the watcher really delivers it: callbacks of three paths, a millisecond apart.
+        let written = WrittenGroups()
         let writer = Task {
             for group in 0..<100 {
                 continuation.yield((0..<3).map { .changed("n\(group * 3 + $0).md") })
+                written.add()
                 try? await Task.sleep(for: .milliseconds(1))
             }
+            written.finish()
             continuation.finish()
         }
         var batches: [[VaultChange]] = []
         for await batch in settled {
             batches.append(batch)
-            try? await Task.sleep(for: .milliseconds(10))  // the session handling a batch
+            // The session handles a batch while the watcher goes on: it is busy until 25 more callbacks came, counted
+            // and not timed, so a slow machine (callbacks far apart) does not turn the burst into many batches.
+            let mark = written.count
+            while written.count < mark + 25, !written.isFinished { try? await Task.sleep(for: .milliseconds(1)) }
         }
         writer.cancel()
         #expect(batches.count <= 6, "got \(batches.count) batches for 300 changes")
@@ -99,4 +105,16 @@ import Testing
         writer.cancel()
         continuation.finish()
     }
+}
+
+/// How many callbacks the writer of a test has sent, and whether it is done.
+private final class WrittenGroups: @unchecked Sendable {
+    private let lock = NSLock()
+    private var sent = 0
+    private var done = false
+
+    var count: Int { lock.withLock { sent } }
+    var isFinished: Bool { lock.withLock { done } }
+    func add() { lock.withLock { sent += 1 } }
+    func finish() { lock.withLock { done = true } }
 }
