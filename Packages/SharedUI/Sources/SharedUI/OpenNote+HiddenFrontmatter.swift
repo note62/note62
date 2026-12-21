@@ -22,9 +22,19 @@ extension OpenNote {
         splitFrontmatter(NoteText.withLineFeeds(disk)).body
     }
 
-    /// The frontmatter and the body as one file: the body starts on a line of its own.
+    /// The frontmatter and the body as one file: the body starts on a line of its own. The body stays the body: when
+    /// it starts with a frontmatter block itself (typed in a note that has none), an empty frontmatter goes before
+    /// it, so the file never takes a frontmatter the user typed and the editor shows what it saved.
     private nonisolated static func joined(_ front: String, _ body: String) -> String {
-        front.isEmpty || body.isEmpty || front.hasSuffix("\n") ? front + body : front + "\n" + body
+        let file = front.isEmpty || body.isEmpty || front.hasSuffix("\n") ? front + body : front + "\n" + body
+        guard front.isEmpty, !splitFrontmatter(file).front.isEmpty else { return file }
+        return "---\n---\n" + body
+    }
+
+    /// Whether two texts are the same file content: compared as bytes after normalizing, so a body whose Unicode
+    /// composition changed (`é` as one or two scalars) is a change, as in the guarded writes of the vault.
+    private nonisolated static func sameContent(_ left: String, _ right: String, at path: String) -> Bool {
+        Array(NoteText.normalized(left, at: path).utf8) == Array(NoteText.normalized(right, at: path).utf8)
     }
 
     /// Writes the body `text` under the frontmatter the file has now. `expected` is the body the editor last saw: a
@@ -38,26 +48,15 @@ extension OpenNote {
         do {
             disk = try vault.readNote(at: path)
         } catch VaultError.notFound {
-            let created =
-                expected.isEmpty && takesStableID(path) && !StableNoteID.hasID(text) ? StableNoteID.newNote(text) : text
-            try vault.writeNote(created, to: path, ifUnchangedFrom: expected)
+            let front = expected.isEmpty && takesStableID(path) ? StableNoteID.newNote("") : ""
+            try vault.writeNote(joined(front, text), to: path, ifUnchangedFrom: expected)
             return NoteText.normalized(text, at: path)
         }
         let lines = NoteText.withLineFeeds(disk)
         let front = splitFrontmatter(lines).front
-        let found = NoteText.normalized(lines, at: path)
-        let kept: String
-        if found == NoteText.normalized(joined(front, expected), at: path) {
-            kept = front
-        } else if found == NoteText.normalized(expected, at: path) {
-            // The body the editor saved starts with a frontmatter block itself (typed in a note that had none): it
-            // was stored as it is, and it is the frontmatter of the file from now on.
-            kept = ""
-        } else {
-            throw VaultError.conflict(path)
-        }
+        guard sameContent(lines, joined(front, expected), at: path) else { throw VaultError.conflict(path) }
         // Checked against the whole file as it was read: a change between the read and the write is not overwritten.
-        try vault.writeNote(joined(kept, text), to: path, ifUnchangedFrom: disk)
+        try vault.writeNote(joined(front, text), to: path, ifUnchangedFrom: disk)
         return NoteText.normalized(text, at: path)
     }
 

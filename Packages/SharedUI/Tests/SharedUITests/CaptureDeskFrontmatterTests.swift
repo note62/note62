@@ -160,6 +160,42 @@ import VaultKit
         #expect(try text(folder, defaultDeskNote) == Self.front + "first\ntyped\n")
     }
 
+    @Test func aFrontmatterTypedInTheDeskStaysTheBody() async throws {
+        let folder = try TempFolder()
+        try folder.write(defaultDeskNote, "plain\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let note = try await session.openCaptureDeskNote()
+        let typed = "---\ntags: [pasted]\n---\nplain\n"
+        #expect(note.editor.applyTextChange(to: typed))
+        note.flushNow()
+        // An empty frontmatter keeps the typed block in the body: the file shows the editor what it saved.
+        let file = try text(folder, defaultDeskNote)
+        #expect(file == "---\n---\n" + typed)
+        #expect(!note.diskDidChange(file))
+        #expect(note.conflict == nil)
+        #expect(note.text == typed)
+        #expect(note.editor.applyTextChange(to: typed + "more\n"))
+        note.flushNow()
+        #expect(note.conflict == nil)
+        #expect(try text(folder, defaultDeskNote) == "---\n---\n" + typed + "more\n")
+    }
+
+    @Test func aBodyWhoseUnicodeCompositionChangedIsAConflict() async throws {
+        let folder = try TempFolder()
+        try folder.write(defaultDeskNote, Self.front + "caf\u{00E9}\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let note = try await session.openCaptureDeskNote()
+        // Another program writes the same word decomposed and the watcher has not said so yet.
+        let decomposed = Self.front + "cafe\u{0301}\n"
+        try folder.write(defaultDeskNote, decomposed)
+        #expect(note.editor.applyTextChange(to: "caf\u{00E9}\ntyped\n"))
+        note.flushNow()
+        #expect(try bytes(folder, defaultDeskNote) == Data(decomposed.utf8))
+        #expect(note.conflict != nil)
+    }
+
     @Test func aNoteTheDeskCreatesGetsARandomIDTheDeskDoesNotShow() async throws {
         let folder = try TempFolder()
         let session = try await makeSession(folder)
