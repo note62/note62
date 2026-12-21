@@ -87,7 +87,7 @@ struct NoteListColumn: View {
             column = .detail
         } label: {
             HStack(spacing: 8) {
-                AppIconView(note.isLocked ? .lock : .note)
+                AppIconView(note.noteIcon)
                     .foregroundStyle(selected ? palette.accentText : palette.muted)
                     .frame(width: 22)
                 Text(verbatim: note.displayName)
