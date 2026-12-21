@@ -12,6 +12,7 @@ enum AppModelFactory {
             store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
             recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: UserDefaultsWorkspaceStore(),
             trashSweepStore: UserDefaultsTrashSweepStore(), lockServices: .app, syncServices: .live(),
-            applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first)
+            applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+            agentTokens: .live)
     }
 }

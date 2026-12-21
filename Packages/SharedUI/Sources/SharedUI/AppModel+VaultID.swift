@@ -50,6 +50,7 @@ extension AppModel {
         do {
             // Before the journal: whatever ID `vault.json` has after a crash, its secrets are there.
             try await VaultIDAdoptionSupport.copySecrets(from: from, to: to, sync: syncServices)
+            try await agentTokens?.copy(from: from, to: to)
             let steps = vaultIDAdoptionSteps(applicationSupport: applicationSupport)
             try await OffMain.job {
                 try VaultIDAdoption.adopt(
@@ -97,6 +98,7 @@ extension AppModel {
         if store.lastVaultID == from { store.lastVaultID = to }
         refreshRecents()
         if let syncServices { await VaultIDAdoptionSupport.removeSecrets(of: from, sync: syncServices) }
+        await agentTokens?.remove(of: from, adoptedAs: to)
         vaultsDidBecomeUnavailable([from])
     }
 }

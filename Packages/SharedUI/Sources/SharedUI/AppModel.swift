@@ -47,6 +47,8 @@ public final class AppModel {
     @ObservationIgnored let applicationSupport: URL?
     /// Where the settings of the vaults are (the adoption of the shared vault ID renames them, #1008).
     @ObservationIgnored let defaults: UserDefaults
+    /// The tokens of remote agents kept under the vault ID (moved by the adoption of the shared vault ID).
+    @ObservationIgnored let agentTokens: RemoteAgentTokens?
     /// The adoption of the shared vault ID in progress, and the vaults whose adoption failed in this run of the app.
     @ObservationIgnored var vaultIDAdoption = VaultIDAdoptionState()
     /// Identifies the latest request to open a vault; results of older requests are dropped.
@@ -75,6 +77,7 @@ public final class AppModel {
         syncServices: SyncServices? = nil,
         applicationSupport: URL? = nil,
         defaults: UserDefaults = .standard,
+        agentTokens: RemoteAgentTokens? = nil,
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.store = store
@@ -93,6 +96,7 @@ public final class AppModel {
         self.syncServices = syncServices
         self.applicationSupport = applicationSupport
         self.defaults = defaults
+        self.agentTokens = agentTokens
         self.now = now
         self.recents = store.recents.sorted { $0.lastOpened > $1.lastOpened }
     }

@@ -1,3 +1,4 @@
+import AgentKit
 import Foundation
 import SyncKit
 import Testing
@@ -34,6 +35,8 @@ private final class RefusingCredentials: SyncCredentialStore, @unchecked Sendabl
         let keys = InMemoryVaultKeyStore()
         let defaults = TestDefaults()
         let bookmarks = FakeBookmarks()
+        /// The Keychain of the agents' tokens (in memory).
+        let agentSecrets = InMemorySecretStore()
         var backend = MemorySyncBackend()
 
         init() async throws {
@@ -53,6 +56,11 @@ private final class RefusingCredentials: SyncCredentialStore, @unchecked Sendabl
             try await secrets.setHeaderValues(["X-Team": "notes"], for: local)
             let key = try VaultKey(rawBytes: Data(repeating: 7, count: 32))
             try await keys.saveKey(key, account: AdapterPreparation.keyAccount(local))
+            // A remote agent in settings of the vault's own: its token is kept under the vault ID.
+            var own = AgentSettings()
+            own.remoteAgents = [RemoteACPAgentSetting(id: "remote-1", name: "Remote", address: "wss://agent.test/")]
+            agentStore.saveOverride(own, for: local)
+            try await agentSecrets.setSecret("remote-token", for: RemoteAgentTokens.account(local, agent: "remote-1"))
         }
 
         func model(credentials: (any SyncCredentialStore)? = nil) -> AppModel {
@@ -62,7 +70,15 @@ private final class RefusingCredentials: SyncCredentialStore, @unchecked Sendabl
                 syncServices: SyncServices(
                     accounts: FileSyncAccountStore(applicationSupport: support.url),
                     credentials: credentials ?? secrets, backend: backend, keys: keys, schedule: fastSchedule),
-                applicationSupport: support.url, defaults: defaults.defaults)
+                applicationSupport: support.url, defaults: defaults.defaults,
+                agentTokens: RemoteAgentTokens(store: agentStore, secrets: agentSecrets))
+        }
+
+        var agentStore: UserDefaultsAgentSettingsStore { UserDefaultsAgentSettingsStore(defaults: defaults.defaults) }
+
+        /// The token of the remote agent under the ID `vault`.
+        func agentToken(_ vault: UUID) async throws -> String? {
+            try await agentSecrets.secret(for: RemoteAgentTokens.account(vault, agent: "remote-1"))
         }
 
         func manifestID() throws -> UUID { try Vault.open(at: folder.url).id }
@@ -102,6 +118,10 @@ private final class RefusingCredentials: SyncCredentialStore, @unchecked Sendabl
         #expect(try await device.secrets.headerValues(for: server) == ["X-Team": "notes"])
         #expect(try await device.keys.loadKey(account: AdapterPreparation.keyAccount(server)) != nil)
         #expect(try await device.keys.loadKey(account: AdapterPreparation.keyAccount(local)) == nil)
+        // The remote agent of the vault's own settings keeps its token.
+        #expect(device.agentStore.loadOverride(for: server)?.remoteAgents.map(\.id) == ["remote-1"])
+        #expect(try await device.agentToken(server) == "remote-token")
+        #expect(try await device.agentToken(local) == nil)
         // The account, the history: moved with the support folder; the vault syncs on without a full run.
         #expect(FileSyncAccountStore(applicationSupport: device.support.url).load(vault: server)?.isEnabled == true)
         let moved = VaultSupportFolders.history(applicationSupport: device.support.url, vaultID: server)
@@ -128,6 +148,8 @@ private final class RefusingCredentials: SyncCredentialStore, @unchecked Sendabl
             from: local, to: server,
             sync: SyncServices(
                 accounts: device.secrets, credentials: device.secrets, backend: device.backend, keys: device.keys))
+        let tokens = RemoteAgentTokens(store: device.agentStore, secrets: device.agentSecrets)
+        try await tokens.copy(from: local, to: server)
         struct Crash: Error {}
         #expect(throws: Crash.self) {
             try VaultIDAdoption.adopt(
@@ -146,6 +168,8 @@ private final class RefusingCredentials: SyncCredentialStore, @unchecked Sendabl
         #expect(defaults.object(forKey: "workspace.\(local.uuidString)") == nil)
         #expect(try await device.secrets.secret(for: server) == testSecret)
         #expect(try await device.secrets.secret(for: local) == nil)
+        #expect(try await device.agentToken(server) == "remote-token")
+        #expect(try await device.agentToken(local) == nil)
         #expect(await eventually { model.session?.sync?.lastRun != nil })
         model.shutdown()
     }
@@ -162,6 +186,7 @@ private final class RefusingCredentials: SyncCredentialStore, @unchecked Sendabl
         #expect(try device.manifestID() == local)
         #expect(device.store.recents.map(\.id) == [local])
         #expect(try await device.secrets.secret(for: local) == testSecret)
+        #expect(try await device.agentToken(local) == "remote-token")
         #expect(VaultIDAdoption.pending(applicationSupport: device.support.url).isEmpty)
         model.shutdown()
     }
