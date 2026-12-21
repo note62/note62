@@ -20,8 +20,7 @@ actor CalendarEndpoint {
 
     private let feeds: [CalendarFeed]
     private let index: VaultIndex
-    private let vaultName: String
-    private let vaultID: UUID?
+    private let vaultID: UUID
     private let timeZone: TimeZone
     private let excluded: [String]
     private let state: ServerState
@@ -36,14 +35,13 @@ actor CalendarEndpoint {
     private var cache: [CacheKey: CacheEntry] = [:]
 
     init(
-        feeds: [CalendarFeed], index: VaultIndex, vaultName: String, vaultID: UUID? = nil, timeZone: TimeZone,
+        feeds: [CalendarFeed], index: VaultIndex, vaultID: UUID, timeZone: TimeZone,
         excludedFolders: [String], state: ServerState, access: NoteAccess,
         clock: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.access = access
         self.feeds = feeds
         self.index = index
-        self.vaultName = vaultName
         self.vaultID = vaultID
         self.timeZone = timeZone
         excluded = excludedFolders.map { Self.key(VaultPath.components($0).joined(separator: "/")) }
@@ -81,10 +79,10 @@ actor CalendarEndpoint {
         let tasks = indexed.filter { shown.contains($0.notePath) }
             .map { ICalTask(id: $0.id, entry: TaskEntry(notePath: $0.notePath, task: $0.task)) }
         let configuration = ICalConfiguration(
-            calendarName: feed.name, vaultName: vaultName, timeZone: timeZone, variant: variant, folder: feed.folder,
+            calendarName: feed.name, vaultID: vaultID, timeZone: timeZone, variant: variant, folder: feed.folder,
             tag: feed.tag, eventMinutes: feed.eventMinutes, alarmMinutesBefore: feed.alarmMinutesBefore,
             includeCompletedDays: feed.completedDays, allDay: feed.allDay,
-            tags: feed.tags, excludeTags: feed.excludeTags, vaultID: vaultID)
+            tags: feed.tags, excludeTags: feed.excludeTags)
         let data = ICalExport.data(tasks, configuration: configuration, generatedAt: stamp)
         let rendered = Rendered(data: data, etag: "\"\(Self.fingerprint(data))\"", modified: stamp)
         cache[key] = CacheEntry(stamp: stamp, visible: shown, rendered: rendered)

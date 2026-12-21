@@ -1,17 +1,14 @@
 import Foundation
 
-/// The link `note62://open?id=<uuid>&path=<path>[&vault=<name>]` (or the older `note62://open?vault=<name>&path=<path>`)
-/// that opens a note from outside the app (docs/10): from an event in Calendar, a reminder or another app.
+/// The link `note62://open?id=<uuid>&path=<path>` that opens a note from outside the app (docs/10): from an event in
+/// Calendar, a reminder or another app. The vault ID names the vault; a link without one is not valid (#1026).
 ///
-/// Parsing is a pure function and decides only what the text says: which vault ID and name and which path. Whether
-/// that vault is known and the note exists is decided by the app. The path is accepted only when it is a relative
-/// path that stays below the root of the vault: no `..`, no absolute path, no empty or backslash components.
+/// Parsing is a pure function and decides only what the text says: which vault ID and which path. Whether that vault
+/// is known and the note exists is decided by the app. The path is accepted only when it is a relative path that
+/// stays below the root of the vault: no `..`, no absolute path, no empty or backslash components.
 public struct NoteLink: Equatable, Sendable {
-    /// The `vaultID` of the vault, the stable way to name it. Read case-insensitively.
-    public let vaultID: UUID?
-    /// The name of the vault as written (not folded): the fallback when the ID is unknown or missing. At least one
-    /// of `vaultID` and `vault` is set.
-    public let vault: String?
+    /// The `vaultID` of the vault. Read case-insensitively.
+    public let vaultID: UUID
     /// The path of the note from the root of the vault, `/`-separated, in NFC.
     public let path: String
 
@@ -21,22 +18,15 @@ public struct NoteLink: Equatable, Sendable {
     /// The only host the app acts on.
     public static let openHost = "open"
 
-    public init?(vault: String, path: String) {
-        self.init(vaultID: nil, vault: vault, path: path)
-    }
-
-    /// A link by ID, with the name as an optional fallback. A name that is given must be valid.
-    public init?(vaultID: UUID?, vault: String?, path: String) {
-        let name = vault.map(Self.cleanedVault)
-        guard let path = Self.cleanedPath(path), name != .some(nil), vaultID != nil || name != nil else { return nil }
+    public init?(vaultID: UUID, path: String) {
+        guard let path = Self.cleanedPath(path) else { return nil }
         self.vaultID = vaultID
-        self.vault = name ?? nil
         self.path = path
     }
 
     /// The link of a URL, or `nil` when it is not a valid open link. Anything but the host `open` is refused, as are
-    /// a user, a password, a port, a path after the host and a missing or empty `vault` or `path`. Other query
-    /// items are ignored; a repeated `vault` or `path` makes the link ambiguous and is refused.
+    /// a user, a password, a port, a path after the host and a missing, empty or malformed `id` or `path`. Other
+    /// query items are ignored; a repeated `id` or `path` makes the link ambiguous and is refused.
     public init?(url: URL) {
         guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
             parts.scheme?.lowercased() == Self.scheme, parts.host?.lowercased() == Self.openHost,
@@ -44,7 +34,6 @@ public struct NoteLink: Equatable, Sendable {
             parts.percentEncodedPath.isEmpty || parts.percentEncodedPath == "/",
             let query = parts.percentEncodedQuery
         else { return nil }
-        var vault: String?
         var path: String?
         var vaultID: UUID?
         for item in query.split(separator: "&", omittingEmptySubsequences: true) {
@@ -58,45 +47,22 @@ public struct NoteLink: Equatable, Sendable {
                     let id = UUID(uuidString: decoded)
                 else { return nil }
                 vaultID = id
-            case "vault":
-                guard vault == nil, let decoded = value.removingPercentEncoding else { return nil }
-                vault = decoded
             case "path":
                 guard path == nil, let decoded = value.removingPercentEncoding else { return nil }
                 path = decoded
             default: continue
             }
         }
-        guard let path else { return nil }
-        self.init(vaultID: vaultID, vault: vault, path: path)
+        guard let vaultID, let path else { return nil }
+        self.init(vaultID: vaultID, path: path)
     }
 
-    /// The text of the link, percent-encoded (everything but unreserved characters and `/` in the path): `id` first
-    /// when there is one, then `path`, then the `vault` name when there is one.
+    /// The text of the link, percent-encoded (everything but unreserved characters and `/` in the path).
     public var urlString: String {
-        var text = "\(Self.scheme)://\(Self.openHost)?"
-        if let vaultID {
-            text += "id=\(vaultID.uuidString.lowercased())&path=\(Self.encode(path, keepingSlash: true))"
-            if let vault { text += "&vault=\(Self.encode(vault, keepingSlash: false))" }
-        } else if let vault {
-            text += "vault=\(Self.encode(vault, keepingSlash: false))&path=\(Self.encode(path, keepingSlash: true))"
-        }
-        return text
-    }
-
-    /// Whether `name` is the name of this link's vault: compared as NFC, ignoring letter case. False without a name.
-    public func names(vault name: String) -> Bool {
-        guard let vault else { return false }
-        return VaultPath.folded(name) == VaultPath.folded(vault)
+        "\(Self.scheme)://\(Self.openHost)?id=\(vaultID.uuidString.lowercased())&path=\(Self.encode(path))"
     }
 
     // MARK: Validation
-
-    private static func cleanedVault(_ name: String) -> String? {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !hasControl(trimmed) else { return nil }
-        return trimmed.precomposedStringWithCanonicalMapping
-    }
 
     private static func cleanedPath(_ raw: String) -> String? {
         guard !raw.isEmpty, !hasControl(raw), !raw.unicodeScalars.contains("\\"), !raw.hasPrefix("/") else {
@@ -112,9 +78,8 @@ public struct NoteLink: Equatable, Sendable {
         text.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x7F }
     }
 
-    private static func encode(_ text: String, keepingSlash: Bool) -> String {
-        var allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-        if keepingSlash { allowed.insert("/") }
+    private static func encode(_ text: String) -> String {
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~/")
         return text.addingPercentEncoding(withAllowedCharacters: allowed) ?? text
     }
 }

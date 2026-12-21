@@ -15,8 +15,8 @@ import VaultKit
             watcherBackend: .polling(interval: 0.1))
     }
 
-    private func url(_ vault: String, _ path: String) -> URL {
-        URL(string: NoteLink(vault: vault, path: path)?.urlString ?? "note62://open")!
+    private func url(_ id: UUID, _ path: String) -> URL {
+        URL(string: NoteLink(vaultID: id, path: path)?.urlString ?? "note62://open")!
     }
 
     @Test func opensTheNoteInTheOpenVault() async throws {
@@ -28,37 +28,14 @@ import VaultKit
         let opener = NoteLinkOpener()
         opener.register(model)
 
-        let failure = await opener.open(url: url(session.vault.name, "Projects/Plan.md"))
+        let failure = await opener.open(url: url(session.vault.id, "Projects/Plan.md"))
         #expect(failure == nil)
         #expect(session.selection == "Projects/Plan.md")
         #expect(await eventually { session.openNote?.path == "Projects/Plan.md" })
         #expect(model.linkFailure == nil)
     }
 
-    @Test func opensTheVaultFromTheRememberedOnes() async throws {
-        let folder = try TempFolder()
-        try folder.write("a.md", "# A\n")
-        let (store, bookmarks) = (InMemoryVaultStore(), FakeBookmarks())
-        let first = makeModel(store: store, bookmarks: bookmarks)
-        await first.open(folder: folder.url)
-        let name = try #require(first.session?.vault.name)
-        first.closeVault()
-        #expect(first.session == nil)
-
-        let opener = NoteLinkOpener()
-        opener.register(first)
-        let failure = await opener.open(url: url(name.uppercased(), "a.md"))
-        #expect(failure == nil)
-        let session = try #require(first.session)
-        #expect(session.selection == "a.md")
-        #expect(await eventually { session.openNote?.path == "a.md" })
-    }
-
-    private func idURL(_ id: UUID?, name: String?, _ path: String) -> URL {
-        URL(string: NoteLink(vaultID: id, vault: name, path: path)?.urlString ?? "note62://open")!
-    }
-
-    @Test func idFindsTheOpenVaultWhateverItsNameIs() async throws {
+    @Test func idFindsTheOpenVault() async throws {
         let folder = try TempFolder()
         try folder.write("a.md", "# A\n")
         let model = makeModel()
@@ -67,7 +44,7 @@ import VaultKit
         let opener = NoteLinkOpener()
         opener.register(model)
 
-        let failure = await opener.open(url: idURL(session.vault.id, name: "second-brain", "a.md"))
+        let failure = await opener.open(url: url(session.vault.id, "a.md"))
         #expect(failure == nil)
         #expect(session.selection == "a.md")
         // The ID in capitals is the same ID.
@@ -75,7 +52,7 @@ import VaultKit
         #expect(await opener.open(url: upper) == nil)
     }
 
-    @Test func idFindsARememberedVaultWhateverItsName() async throws {
+    @Test func idFindsARememberedVault() async throws {
         let folder = try TempFolder()
         try folder.write("a.md", "# A\n")
         let (store, bookmarks) = (InMemoryVaultStore(), FakeBookmarks())
@@ -86,12 +63,13 @@ import VaultKit
 
         let opener = NoteLinkOpener()
         opener.register(model)
-        #expect(await opener.open(url: idURL(id, name: "another name", "a.md")) == nil)
+        #expect(await opener.open(url: url(id, "a.md")) == nil)
         #expect(model.session?.vault.id == id)
         #expect(model.session?.selection == "a.md")
     }
 
-    @Test func idWinsOverANameThatBelongsToAnotherVault() async throws {
+    /// The ID decides, not which vault has a note at the path.
+    @Test func aKnownIDOpensItsVaultWhenAnotherOpenVaultHoldsTheNoteToo() async throws {
         let first = try TempFolder()
         let second = try TempFolder()
         try first.write("a.md", "# First\n")
@@ -100,57 +78,34 @@ import VaultKit
         await model.open(folder: first.url)
         let firstID = try #require(model.session?.vault.id)
         await model.open(folder: second.url)
-        let secondName = try #require(model.session?.vault.name)
         #expect(model.session?.vault.id != firstID)
         let opener = NoteLinkOpener()
         opener.register(model)
 
-        // The name points to the open second vault, the ID to the remembered first one: the ID wins.
-        #expect(await opener.open(url: idURL(firstID, name: secondName, "a.md")) == nil)
+        #expect(await opener.open(url: url(firstID, "a.md")) == nil)
         #expect(model.session?.vault.id == firstID)
     }
 
-    @Test func anUnknownIDFallsBackToTheName() async throws {
-        let folder = try TempFolder()
-        try folder.write("a.md", "# A\n")
+    /// The vault ID is the only way a link finds its vault (#1026): an ID no vault here has opens nothing, even when
+    /// an open vault and a remembered one have a note at the path of the link.
+    @Test func anUnknownIDOpensNothingAndSaysTheVaultIsNotKnown() async throws {
+        let remembered = try TempFolder()
+        let current = try TempFolder()
+        try remembered.write("Inbox/a.md", "# A\n")
+        try current.write("Inbox/a.md", "# A\n")
         let model = makeModel()
-        await model.open(folder: folder.url)
+        await model.open(folder: remembered.url)
+        await model.open(folder: current.url)
         let session = try #require(model.session)
         let opener = NoteLinkOpener()
         opener.register(model)
 
-        #expect(await opener.open(url: idURL(UUID(), name: session.vault.name, "a.md")) == nil)
-        #expect(session.selection == "a.md")
-        #expect(model.linkFailure == nil)
-    }
-
-    @Test func anUnknownIDWithoutANameShowsTheUnknownVaultAlert() async throws {
-        let folder = try TempFolder()
-        try folder.write("a.md")
-        let model = makeModel()
-        await model.open(folder: folder.url)
-        let opener = NoteLinkOpener()
-        opener.register(model)
-
-        let id = UUID()
-        let failure = await opener.open(url: idURL(id, name: nil, "a.md"))
-        #expect(failure == .unknownVault(id.uuidString.lowercased()))
+        let failure = await opener.open(url: url(UUID(), "Inbox/a.md"))
+        #expect(failure == .vaultNotKnownYet)
         #expect(model.linkFailure == failure)
-        #expect(model.session?.openNote == nil)
-    }
-
-    @Test func unknownVaultShowsAMessageAndOpensNothing() async throws {
-        let folder = try TempFolder()
-        try folder.write("a.md")
-        let model = makeModel()
-        await model.open(folder: folder.url)
-        let opener = NoteLinkOpener()
-        opener.register(model)
-
-        let failure = await opener.open(url: url("No such vault", "a.md"))
-        #expect(failure == .unknownVault("No such vault"))
-        #expect(model.linkFailure == failure)
-        #expect(model.session?.openNote == nil)
+        #expect(model.session === session && session.openNote == nil)
+        // The alert names no vault: the link may mean none of them.
+        #expect(!NoteLinkFailureText.message(.vaultNotKnownYet).contains(session.vault.name))
     }
 
     @Test func missingNoteShowsAMessage() async throws {
@@ -162,7 +117,7 @@ import VaultKit
         let opener = NoteLinkOpener()
         opener.register(model)
 
-        let failure = await opener.open(url: url(session.vault.name, "missing.md"))
+        let failure = await opener.open(url: url(session.vault.id, "missing.md"))
         #expect(failure == .noteNotFound(vault: session.vault.name, path: "missing.md"))
         #expect(model.linkFailure == failure)
         #expect(session.openNote == nil)
@@ -183,7 +138,7 @@ import VaultKit
         opener.register(model)
 
         for path in ["dir", "link.md"] {
-            let failure = await opener.open(url: url(session.vault.name, path))
+            let failure = await opener.open(url: url(session.vault.id, path))
             #expect(failure == .noteNotFound(vault: session.vault.name, path: path), "\(path)")
         }
         #expect(session.openNote == nil)
@@ -193,9 +148,11 @@ import VaultKit
         let model = makeModel()
         let opener = NoteLinkOpener()
         opener.register(model)
-        let failure = await opener.open(url: URL(string: "note62://open?vault=V&path=../x.md")!)
+        let failure = await opener.open(url: URL(string: "note62://open?id=\(UUID().uuidString)&path=../x.md")!)
         #expect(failure == .invalidLink)
         #expect(model.linkFailure == .invalidLink)
+        // A link without the vault ID is not valid (#1026), whatever vault its name means.
+        #expect(await opener.open(url: URL(string: "note62://open?vault=V&path=a.md")!) == .invalidLink)
     }
 
     @Test func otherHostsOfTheSchemeAreIgnored() async throws {
