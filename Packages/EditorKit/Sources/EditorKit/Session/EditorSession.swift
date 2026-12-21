@@ -108,10 +108,8 @@ public final class EditorSession {
     /// Called after a suggestion was put into the text (to create the note of a "create" suggestion).
     public var suggestionAccepted: ((LinkSuggestion) -> Void)?
 
-    /// Makes what the buffer shows from a text of the file: the app adds the stable ID of the note there (docs/02,
-    /// "Stable note ID"). Used when the editor opens a text and when it takes in a version of the file without unsaved
-    /// changes. What it adds is no edit: the note stays saved, nothing is written until the user edits, and the
-    /// baseline stays the text of the file.
+    /// Makes what the buffer shows from a text of the file (the stable ID, docs/02). What it adds is no edit: the note
+    /// stays saved, nothing is written until the user edits, and the baseline stays the text of the file.
     public var prepare: ((String) -> String)?
 
     /// The text the editor is opened with; the buffer gets it when it is attached for the first time.

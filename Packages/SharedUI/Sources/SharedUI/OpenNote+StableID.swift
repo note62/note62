@@ -17,7 +17,8 @@ final class StableIDPreparation {
     private var asked: Set<UUID> = []
     /// Who holds an ID, by the index; nil until the session gives the index.
     var holders: (@Sendable (UUID) async throws -> [String])?
-    private var pendingCheck: Task<Void, Never>?
+    /// The question to the index that is under way (tests wait for it).
+    private(set) var pendingCheck: Task<Void, Never>?
 
     init(path: String) { self.path = path }
 
@@ -65,15 +66,17 @@ extension OpenNote {
     public func resolveStableID(holders: @escaping @Sendable (UUID) async throws -> [String]) {
         guard let stableID else { return }
         stableID.holders = holders
-        stableID.check({ [editor] in editor.baseline }) { [weak self] in
-            guard let self, !closed else { return }
-            editor.prepareAgain()
-        }
+        stableID.check(
+            { [editor] in editor.baseline },
+            resolved: { [weak self] in
+                guard let self, !closed else { return }
+                editor.prepareAgain()
+            })
     }
 
     /// The text changed by an edit: an ID that is new to the note is checked once typing pauses.
     func stableIDTextDidChange() {
         guard let stableID, stableID.holders != nil, editor.isDirty else { return }
-        stableID.check({ [editor] in editor.text }, delay: .milliseconds(300)) {}
+        stableID.check({ [editor] in editor.text }, delay: .milliseconds(300), resolved: {})
     }
 }

@@ -68,8 +68,8 @@ import VaultKit
         let pasted = other.uuidString.lowercased()
         note.resolveStableID { id in id == other ? ["a.md"] : ["b.md"] }
         edit("---\nnote62-id: \(pasted)\n---\nBody\n", in: note, buffer)
-        // The index is asked once typing pauses.
-        try await Task.sleep(for: .milliseconds(500))
+        // The index is asked once typing pauses; the test waits for the answer.
+        await note.stableID?.pendingCheck?.value
         note.flushNow()
         let copy = StableNoteID.derived(replacing: other, path: "b.md").uuidString.lowercased()
         let expected = "---\nnote62-id: \(copy)\n---\nBody\n"
@@ -85,7 +85,7 @@ import VaultKit
         let typed = UUID().uuidString.lowercased()
         let text = "---\nnote62-id: \(typed)\n---\nBody\n"
         edit(text, in: note, buffer)
-        try await Task.sleep(for: .milliseconds(500))
+        await note.stableID?.pendingCheck?.value
         note.flushNow()
         #expect(try onDisk(folder, "A.md") == text)
         #expect(buffer.text == text)
