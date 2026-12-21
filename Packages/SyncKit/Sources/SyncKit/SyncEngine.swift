@@ -114,8 +114,12 @@ public actor SyncEngine {
             try? await storage.saveState(state)
             throw error
         }
+        await resolveSharedVaultID()
         return report
     }
+
+    /// What the server said about the ID of the vault (``SyncOptions/vaultID``), `nil` until a run got an answer.
+    public internal(set) var sharedVaultID: SharedVaultID.Outcome?
 
     func loadState() async throws {
         var loaded: SyncState?
@@ -292,8 +296,8 @@ public actor SyncEngine {
             view.entries[path] = normalized
             remoteRacy[path] = entry.isRacy
         }
-        for path in listing.deleted {
-            let normalized = VaultPath.normalized(path)
+        for normalized in listing.deleted.map({ VaultPath.normalized($0) })
+        where !SyncedMetadata.isOutsideEngine(normalized) {
             if narrowsScope(normalized) { remoteScopeNarrowed = true }
             view.deleted.insert(normalized)
         }

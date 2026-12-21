@@ -25,7 +25,7 @@ public enum VaultEncryption {
         if let file = try await readHeaderFile(adapter) {
             return .encrypted(try VaultHeader.parse(file.data), version: file.info.version)
         }
-        return .plain(isEmpty: try await adapter.list(since: nil).entries.isEmpty)
+        return .plain(isEmpty: SyncedMetadata.content(of: try await adapter.list(since: nil)).isEmpty)
     }
 
     /// A new encrypted vault that is not stored anywhere yet: the header and the key it belongs to.

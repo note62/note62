@@ -236,7 +236,7 @@ public struct VaultLocalStore: SyncLocalStore {
 
     /// The URL of a journal file, or `nil` when the journal folder (or a parent) is a symbolic link.
     private func journalURL(_ path: String) throws -> URL {
-        guard LockStatePaths.isSynced(path) || SnippetPaths.isSnippet(path) else { throw VaultError.invalidPath(path) }
+        guard SyncedMetadata.isSyncedByEngine(path) else { throw VaultError.invalidPath(path) }
         var url = vault.rootURL
         for component in path.split(separator: "/").dropLast() {
             url.appendPathComponent(String(component), isDirectory: true)

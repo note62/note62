@@ -70,7 +70,8 @@ struct SyncClientTests {
             let adapter = try await adapter(client)
             let listing = try await adapter.list(since: nil)
             let names = Set(listing.entries.map { $0.path.precomposedStringWithCanonicalMapping })
-            #expect(names == ["Plán.md", "Ostatní.md"], "\(listing.entries.map(\.path))")
+            // The notes and the shared ID of the vault, which the server wrote at the start.
+            #expect(names == ["Plán.md", "Ostatní.md", SyncedMetadata.vaultIDFile], "\(listing.entries.map(\.path))")
 
             let created = try await adapter.write(
                 "Složka/Nová poznámka #1.md", data: Data("# Nová\n".utf8), condition: .createOnly)
@@ -102,7 +103,7 @@ struct SyncClientTests {
             try await adapter.delete("Jiná/Přejmenovaná.md", ifVersion: moved.version)
             #expect(try await adapter.stat("Jiná/Přejmenovaná.md") == nil)
             try await adapter.delete("Jiná/Přejmenovaná.md", ifVersion: nil)  // already gone is fine
-            #expect(try await adapter.list(since: nil).entries.count == 2)
+            #expect(try await adapter.list(since: nil).entries.count == 3)
         }
     }
 

@@ -365,6 +365,7 @@ final class DAVStore: Sendable {
                 let url = try resolve(upload.path)
                 let existing = try attributes(url, path: upload.path.joined(separator: "/"))
                 if let existing, existing.isDirectory { throw Failure.notAllowed }
+                if LockMetadata.isVaultIDFile(upload.path) { try ServerVaultID.check(upload, exists: existing != nil) }
                 try check(condition, existing: existing)
                 // The target's permissions (or the usual ones for a new file) are set before the rename.
                 let permissions =
@@ -421,7 +422,7 @@ final class DAVStore: Sendable {
         try await run(on: changes) { [self] in
             guard let parts = Self.components(of: path), !parts.isEmpty else { throw Failure.forbidden }
             if isHidden(parts) { throw Failure.notFound }
-            if LockMetadata.isFolder(parts) { throw Failure.forbidden }
+            if LockMetadata.isFolder(parts) || LockMetadata.isVaultIDFile(parts) { throw Failure.forbidden }
             if let allowed, !allowed() { throw Failure.forbidden }
             let url = try resolve(parts)
             guard let existing = try attributes(url, path: parts.joined(separator: "/")).map({ versioned($0, parts) })

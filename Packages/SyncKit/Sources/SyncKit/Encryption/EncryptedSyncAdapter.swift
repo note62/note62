@@ -34,6 +34,9 @@ public struct EncryptedSyncAdapter: SyncAdapter {
     /// The store and the vault together: another vault in the same place is another remote for the sync state.
     public var identifier: String { "\(inner.identifier)\(Self.identifierMarker)\(vaultID)" }
 
+    /// The `vaultID` of the header: the server's ID of the vault for ``SharedVaultID``.
+    public var headerVaultID: String { vaultID }
+
     /// What follows the identifier of the store in the identifier of the vault in it.
     static let identifierMarker = "#n62enc:"
 
@@ -68,6 +71,8 @@ public struct EncryptedSyncAdapter: SyncAdapter {
                 try await verifyHeader(entry)
                 continue
             }
+            // Plain metadata of the place, never a file of the vault (the ID of an encrypted vault is its header's).
+            if SyncedMetadata.isOutsideEngine(entry.path) { continue }
             guard let path = decrypted(entry.path) else {
                 let unopenable = Self.looksLikeToken(entry.path)
                 state.noteIssue(ListingIssue(kind: unopenable ? .unopenableName : .foreignName, name: entry.path))
