@@ -219,6 +219,12 @@ public final class AppModel {
         case .failure(let failure):
             fail(failure, token: token)
         case .success(let vault):
+            if Self.adoptingVaultIDs.contains(vault.id) {
+                // Another window is giving the vault the server's ID: open it under the ID it ends with.
+                await Self.waitForAdoption(of: vault.id)
+                await open(scope: scope, name: name, bookmark: bookmark, welcome: welcome, token: token)
+                return
+            }
             if let bookmark { remember(vault, bookmark: bookmark) }
             let session = VaultSession(
                 vault: vault, scope: scope, watcherBackend: watcherBackend, indexLocation: indexLocation,

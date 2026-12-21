@@ -29,8 +29,16 @@ extension SyncService {
         sharedID.handlers.append((SharedIDWatch.WeakOwner(owner), handler))
     }
 
-    /// Whether exactly one session (window) uses the service: only then can the app close it for the adoption.
-    public var isUsedByOneSession: Bool { attachments == 1 }
+    /// Whether `session` is the only window of the vault: no other one uses the service or is about to (every
+    /// session watches the ID from its creation, before it attaches). Only then can the app close it for the
+    /// adoption.
+    func isUsedOnly(by session: VaultSession) -> Bool {
+        attachments <= 1
+            && sharedID.handlers.allSatisfy { entry in
+                guard let owner = entry.owner.object else { return true }
+                return owner === session || (owner as? VaultSession)?.isStopped == true
+            }
+    }
 
     /// Returns when the last run of the vault has let go of the state and the files (after ``stop()``).
     public func waitForLastRun() async {

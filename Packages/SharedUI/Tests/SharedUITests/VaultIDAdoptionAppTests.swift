@@ -191,6 +191,30 @@ private final class RefusingCredentials: SyncCredentialStore, @unchecked Sendabl
         model.shutdown()
     }
 
+    @Test func theSecretsOfAnAccountTheNewIDKeepsStayWithIt() async throws {
+        let (old, new) = (UUID(), UUID())
+        let stores = InMemorySyncStores()
+        let keys = InMemoryVaultKeyStore()
+        let sync = SyncServices(accounts: stores, credentials: stores, backend: MemorySyncBackend(), keys: keys)
+        // The support folder of `new` has an account already; it wins the merge, so its secrets must stay.
+        try stores.save(SyncAccount(kind: .webDAV, isEnabled: true, webDAVURL: "https://new.test/dav/"), vault: new)
+        let kept = SyncSecret.webDAV(user: "new", password: "kept")
+        try await stores.setSecret(kept, for: new)
+        try await stores.setHeaderValues(["X-Team": "new"], for: new)
+        let newKey = try VaultKey(rawBytes: Data(repeating: 2, count: 32))
+        try await keys.saveKey(newKey, account: AdapterPreparation.keyAccount(new))
+        try await stores.setSecret(testSecret, for: old)
+        try await stores.setHeaderValues(["X-Team": "old"], for: old)
+        try await keys.saveKey(
+            try VaultKey(rawBytes: Data(repeating: 1, count: 32)), account: AdapterPreparation.keyAccount(old))
+
+        try await VaultIDAdoptionSupport.copySecrets(from: old, to: new, sync: sync)
+        #expect(try await stores.secret(for: new) == kept)
+        #expect(try await stores.headerValues(for: new) == ["X-Team": "new"])
+        let key = try await keys.loadKey(account: AdapterPreparation.keyAccount(new))
+        #expect(key?.exportedBytes() == newKey.exportedBytes())
+    }
+
     @Test func theRememberedVaultsGetTheNewIDOnce() {
         let (old, new) = (UUID(), UUID())
         let early = Date(timeIntervalSince1970: 10)

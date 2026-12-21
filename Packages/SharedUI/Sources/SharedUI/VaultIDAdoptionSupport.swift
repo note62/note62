@@ -67,7 +67,11 @@ public enum VaultIDAdoptionSupport {
     }
 
     /// Copies the secrets of the vault `from` to `to`; what `from` has not is left alone.
+    ///
+    /// When `to` has a sync account already (a support folder of that ID from earlier), its account wins the merge
+    /// of the folders, so its secrets, headers and key stay with it: they belong to that account.
     public static func copySecrets(from: UUID, to: UUID, sync: SyncServices) async throws {
+        guard sync.accounts.load(vault: to) == nil else { return }
         if let secret = try await sync.credentials.secret(for: from) {
             try await sync.credentials.setSecret(secret, for: to)
         }

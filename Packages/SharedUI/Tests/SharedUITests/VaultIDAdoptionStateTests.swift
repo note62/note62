@@ -18,6 +18,27 @@ private final class RunGate: @unchecked Sendable {
     }
 }
 
+/// Secrets whose writing waits for the gate: an adoption that has begun copying them is held there.
+private final class GatedCredentials: SyncCredentialStore, @unchecked Sendable {
+    let inner: InMemorySyncStores
+    let gate = RunGate()
+    private let lock = NSLock()
+    private var waiting = false
+    init(_ inner: InMemorySyncStores) { self.inner = inner }
+    var isWaiting: Bool { lock.withLock { waiting } }
+    func secret(for vault: UUID) async throws -> SyncSecret? { try await inner.secret(for: vault) }
+    func setSecret(_ secret: SyncSecret, for vault: UUID) async throws {
+        lock.withLock { waiting = true }
+        await gate.wait()
+        try await inner.setSecret(secret, for: vault)
+    }
+    func removeSecret(for vault: UUID) async throws { try await inner.removeSecret(for: vault) }
+    func headerValues(for vault: UUID) async throws -> [String: String] { try await inner.headerValues(for: vault) }
+    func setHeaderValues(_ values: [String: String], for vault: UUID) async throws {
+        try await inner.setHeaderValues(values, for: vault)
+    }
+}
+
 /// What the adoption of the shared vault ID (#1008) must carry along besides the settings and the secrets: the
 /// index, the versions a save is still writing, and the windows of the vault.
 @MainActor
@@ -56,6 +77,29 @@ private final class RunGate: @unchecked Sendable {
         #expect(await eventually { first.session?.vault.id == device.server })
         #expect(try device.manifestID() == device.server)
         first.shutdown()
+    }
+
+    @Test func aWindowThatOpensTheVaultDuringTheAdoptionWaitsForTheNewID() async throws {
+        let device = try await Device()
+        let credentials = GatedCredentials(device.secrets)
+        let first = device.model(credentials: credentials)
+        await first.open(folder: device.folder.url)
+        // The adoption has begun: it is copying the secrets.
+        #expect(await eventually { credentials.isWaiting })
+        let second = device.model()
+        let opening = Task { await second.open(folder: device.folder.url) }
+        try await Task.sleep(for: .milliseconds(300))
+        // Held: the window waits, and nothing else changes the vault in the meantime.
+        #expect(second.session == nil)
+        #expect(try device.manifestID() == device.local)
+        credentials.gate.open()
+        await opening.value
+        // The window did not open the vault under the ID that was going away.
+        #expect(second.session?.vault.id == device.server)
+        #expect(await eventually { first.session?.vault.id == device.server })
+        #expect(first.session?.sync === second.session?.sync)
+        first.shutdown()
+        second.shutdown()
     }
 
     @Test func aVersionASaveIsStillWritingMovesWithTheHistory() async throws {

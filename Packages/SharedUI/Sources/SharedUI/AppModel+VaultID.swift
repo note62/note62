@@ -15,6 +15,11 @@ struct VaultIDAdoptionState {
 /// (``VaultIDAdoptionSupport``), and the vault opens again under it. The notes, the sync state, the history and the
 /// sync account keep their place in the support folder, which moves with the ID: no full synchronization follows.
 extension AppModel {
+    /// The vaults (by the ID they are giving up) an adoption runs for, in any window.
+    private(set) static var adoptingVaultIDs: Set<UUID> = []
+    private static var adoptionWaiters: [CheckedContinuation<Void, Never>] = []
+    private static var lastJournalWork: Task<Void, Never>?
+
     func watchServerVaultID(of session: VaultSession) {
         session.sync?.watchServerVaultID(owner: session) { [weak self, weak session] server in
             guard let self, let session else { return }
@@ -32,12 +37,17 @@ extension AppModel {
     func adoptServerVaultID(_ to: UUID, of session: VaultSession) async -> Bool {
         let from = session.vault.id
         guard !vaultIDAdoption.isRunning, !vaultIDAdoption.failed.contains(from), self.session === session,
-            from != to, let sync = session.sync, sync.isUsedByOneSession, let syncServices, let applicationSupport,
-            let scope = session.scope, let recent = store.recents.first(where: { $0.id == from }),
-            !session.isStopped, !session.hasUnsavedText()
+            from != to, !Self.adoptingVaultIDs.contains(from), let sync = session.sync, sync.isUsedOnly(by: session),
+            let syncServices, let applicationSupport, let scope = session.scope,
+            let recent = store.recents.first(where: { $0.id == from }), !session.isStopped, !session.hasUnsavedText()
         else { return false }
         vaultIDAdoption.isRunning = true
-        defer { vaultIDAdoption.isRunning = false }
+        // Until the vault has its new ID, no window opens it (`open(scope:...)` waits).
+        Self.adoptingVaultIDs.insert(from)
+        defer {
+            vaultIDAdoption.isRunning = false
+            Self.endAdoption(of: from)
+        }
         let root = session.vault.rootURL
         let token = beginOpening()
         // The last run may still be writing the state that moves, and a save its version into the history.
@@ -52,10 +62,10 @@ extension AppModel {
             try await VaultIDAdoptionSupport.copySecrets(from: from, to: to, sync: syncServices)
             try await agentTokens?.copy(from: from, to: to)
             let steps = vaultIDAdoptionSteps(applicationSupport: applicationSupport)
-            try await OffMain.job {
+            try await Self.journalWork {
                 try VaultIDAdoption.adopt(
                     vaultAt: root, from: from, to: to, applicationSupport: applicationSupport, steps: steps)
-            }.value
+            }
             adopted = true
             // Whoever asks for the history next gets it in its new folder.
             _ = SharedVersionHistories.existing(directory: history, remove: true)
@@ -64,6 +74,8 @@ extension AppModel {
             vaultIDAdoption.failed.insert(from)
         }
         if adopted { await didAdoptVaultID(from: from, to: to) }
+        // Before the vault opens again: after a failure it has the old ID still.
+        Self.endAdoption(of: from)
         guard token == openRequest else { return adopted }
         await open(scope: scope, name: recent.name, bookmark: recent.bookmark, welcome: false, token: token)
         return adopted
@@ -74,14 +86,40 @@ extension AppModel {
     func finishPendingVaultIDAdoptions() async {
         guard let applicationSupport else { return }
         let steps = vaultIDAdoptionSteps(applicationSupport: applicationSupport)
-        let finished = await OffMain.job { () -> [VaultIDAdoption.Record] in
+        let finished = try? await Self.journalWork { () -> [VaultIDAdoption.Record] in
             let pending = VaultIDAdoption.pending(applicationSupport: applicationSupport)
             guard !pending.isEmpty else { return [] }
             let left = VaultIDAdoption.finishPending(applicationSupport: applicationSupport, steps: steps)
             // A folder that holds another vault now ends its journal too, but that vault did not adopt anything.
             return pending.filter { !left.contains($0) && $0.hasNewIDInVault }
-        }.value
-        for record in finished { await didAdoptVaultID(from: record.from, to: record.to) }
+        }
+        for record in finished ?? [] { await didAdoptVaultID(from: record.from, to: record.to) }
+    }
+
+    /// Waits while an adoption runs for the vault `id` in any window.
+    static func waitForAdoption(of id: UUID) async {
+        while adoptingVaultIDs.contains(id) {
+            await withCheckedContinuation { adoptionWaiters.append($0) }
+        }
+    }
+
+    private static func endAdoption(of id: UUID) {
+        guard adoptingVaultIDs.remove(id) != nil else { return }
+        let waiters = adoptionWaiters
+        adoptionWaiters = []
+        for waiter in waiters { waiter.resume() }
+    }
+
+    /// Runs `work` off the main thread after the journal work started before it, in any window: an adoption and the
+    /// completion of unfinished ones never handle the same journal at once.
+    private static func journalWork<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+        let previous = lastJournalWork
+        let task = Task.detached { () throws -> T in
+            await previous?.value
+            return try work()
+        }
+        lastJournalWork = Task.detached { _ = try? await task.value }
+        return try await task.value
     }
 
     private func vaultIDAdoptionSteps(applicationSupport: URL) -> [VaultIDAdoption.Step] {
