@@ -75,6 +75,16 @@ import VaultKit
         #expect(runs.second.panel.canSend)
     }
 
+    @Test func aRemovedCopyUsedLastStartsTheCopyThatStayed() async throws {
+        // `codex-2` was an extra copy of ChatGPT; the settings removed it when they were read (#1039).
+        let copy = ACPAgentCommand(id: "codex-2", name: "ChatGPT", executable: "codex-acp")
+        let codex = try #require(ACPAgentCommand.presets.first { $0.id == "codex" })
+        let runs = try await reopen(usedLast: copy, others: [codex, Self.other])
+        defer { close(runs) }
+        #expect(await runs.second.panel.restoreLastUsed())
+        #expect(runs.second.panel.backend == .acp("codex"))
+    }
+
     // MARK: Nothing used yet
 
     @Test func withoutAnAgentUsedTheOnlyEnabledOneIsStarted() async throws {

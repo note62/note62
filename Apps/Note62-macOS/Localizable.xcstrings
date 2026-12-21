@@ -6805,22 +6805,6 @@
         }
       }
     },
-    "A new conversation starts with the agent chosen with the radio button; the panel can switch between the agents that are on. An agent program runs on this Mac with your rights, and Note62 shows the changes it makes.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nová konverzace začne s agentem vybraným přepínačem; panel může přepínat mezi zapnutými agenty. Program agenta běží na tomto Macu s tvými právy a Note62 ukazuje změny, které provede."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A new conversation starts with the agent chosen with the radio button; the panel can switch between the agents that are on. An agent program runs on this Mac with your rights, and Note62 shows the changes it makes."
-          }
-        }
-      }
-    },
     "A new window starts its conversation with this agent. The panel can switch to another one.": {
       "localizations": {
         "cs": {
@@ -7173,22 +7157,6 @@
         }
       }
     },
-    "Add Command": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Přidat příkaz"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add Command"
-          }
-        }
-      }
-    },
     "Add Property": {
       "localizations": {
         "cs": {
@@ -7217,22 +7185,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "After this time without activity the key leaves the memory and protected notes are hidden."
-          }
-        }
-      }
-    },
-    "Agent in the Panel": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent v panelu"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent in the Panel"
           }
         }
       }
@@ -7793,22 +7745,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Areas"
-          }
-        }
-      }
-    },
-    "Arguments": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Argumenty"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arguments"
           }
         }
       }
@@ -8661,22 +8597,6 @@
         }
       }
     },
-    "Claude Code through its ACP adapter (claude-code-acp or claude-agent-acp).": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Claude Code přes ACP adaptér (claude-code-acp nebo claude-agent-acp)."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Claude Code through its ACP adapter (claude-code-acp or claude-agent-acp)."
-          }
-        }
-      }
-    },
     "Claude Desktop": {
       "localizations": {
         "cs": {
@@ -8885,22 +8805,6 @@
         }
       }
     },
-    "Codex through its ACP adapter (codex-acp).": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codex přes ACP adaptér (codex-acp)."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codex through its ACP adapter (codex-acp)."
-          }
-        }
-      }
-    },
     "Collapse": {
       "localizations": {
         "cs": {
@@ -8961,22 +8865,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Combined"
-          }
-        }
-      }
-    },
-    "Command": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Příkaz"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Command"
           }
         }
       }
@@ -19953,22 +19841,6 @@
         }
       }
     },
-    "The program is started without a shell": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Program se spouští bez shellu"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The program is started without a shell"
-          }
-        }
-      }
-    },
     "The frontmatter is written as a flow mapping ({…}), so it is shown here but not edited. Edit it in the editor.": {
       "localizations": {
         "cs": {
@@ -24449,22 +24321,6 @@
         }
       }
     },
-    "Conversations are saved on this Mac only, outside the vault: they are not synchronized and not part of a copy of the vault. A conversation that held a note you protect with a password later is encrypted and shows as a locked conversation.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Konverzace se ukládají jen na tomto Macu, mimo vault: nesynchronizují se a nejsou součástí kopie vaultu. Konverzace, která obsahovala poznámku, kterou později chráníš heslem, se zašifruje a v seznamu je vidět jako zamčená konverzace."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conversations are saved on this Mac only, outside the vault: they are not synchronized and not part of a copy of the vault. A conversation that held a note you protect with a password later is encrypted and shows as a locked conversation."
-          }
-        }
-      }
-    },
     "Delete All": {
       "localizations": {
         "cs": {
@@ -28457,22 +28313,6 @@
         }
       }
     },
-    "A conversation you save from the panel goes to this folder of the vault as a new note. The default is “%@”. A folder that does not exist is created. A folder excluded below is refused, and in a password-protected folder the note is encrypted.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Konverzace, kterou uložíte z panelu, jde jako nová poznámka do této složky vaultu. Výchozí je „%@“. Složka, která neexistuje, se vytvoří. Složku vyloučenou níže aplikace odmítne a ve složce chráněné heslem se poznámka zašifruje."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A conversation you save from the panel goes to this folder of the vault as a new note. The default is “%@”. A folder that does not exist is created. A folder excluded below is refused, and in a password-protected folder the note is encrypted."
-          }
-        }
-      }
-    },
     "The folder for the agent’s notes is locked, so the conversation was not saved.": {
       "localizations": {
         "cs": {
@@ -28485,22 +28325,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The folder for the agent’s notes is locked, so the conversation was not saved."
-          }
-        }
-      }
-    },
-    "Notes of the Agent": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Poznámky agenta"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notes of the Agent"
           }
         }
       }
@@ -32997,6 +32821,166 @@
           "stringUnit": {
             "state": "translated",
             "value": "Note62 does not know the vault of this link yet. Sync the vault on this device first and try the link again."
+          }
+        }
+      }
+    },
+    "Agents on this Mac": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenti na tomto Macu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents on this Mac"
+          }
+        }
+      }
+    },
+    "The panel starts with the last used agent; you switch between the agents that are on in the panel.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panel začne s naposledy použitým agentem; mezi zapnutými agenty se přepíná v panelu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The panel starts with the last used agent; you switch between the agents that are on in the panel."
+          }
+        }
+      }
+    },
+    "Add Custom Agent…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidat vlastního agenta…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Custom Agent…"
+          }
+        }
+      }
+    },
+    "Add Custom Agent": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidat vlastního agenta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Custom Agent"
+          }
+        }
+      }
+    },
+    "My Agent": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Můj agent"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Agent"
+          }
+        }
+      }
+    },
+    "The program is started without a shell and must speak ACP.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Program se spouští bez shellu a musí umět ACP."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The program is started without a shell and must speak ACP."
+          }
+        }
+      }
+    },
+    "No program is set": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Program není nastavený"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No program is set"
+          }
+        }
+      }
+    },
+    "“%@” is not in the PATH of your login shell": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ není v PATH tvého login shellu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is not in the PATH of your login shell"
+          }
+        }
+      }
+    },
+    "Conversations": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konverzace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversations"
+          }
+        }
+      }
+    },
+    "Conversations are saved on this Mac only, outside the vault: they are not synchronized and not part of a copy of the vault. A conversation that held a note you protect with a password later is encrypted and shows as a locked conversation.\n\nA conversation you save from the panel goes to this folder of the vault as a new note. The default is “%@”. A folder that does not exist is created. A folder excluded below is refused, and in a password-protected folder the note is encrypted.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konverzace se ukládají jen na tomto Macu, mimo vault: nesynchronizují se a nejsou součástí kopie vaultu. Konverzace, která obsahovala poznámku, kterou později chráníš heslem, se zašifruje a v seznamu je vidět jako zamčená konverzace.\n\nKonverzace, kterou uložíte z panelu, jde jako nová poznámka do této složky vaultu. Výchozí je „%@“. Složka, která neexistuje, se vytvoří. Složku vyloučenou níže aplikace odmítne a ve složce chráněné heslem se poznámka zašifruje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversations are saved on this Mac only, outside the vault: they are not synchronized and not part of a copy of the vault. A conversation that held a note you protect with a password later is encrypted and shows as a locked conversation.\n\nA conversation you save from the panel goes to this folder of the vault as a new note. The default is “%@”. A folder that does not exist is created. A folder excluded below is refused, and in a password-protected folder the note is encrypted."
           }
         }
       }

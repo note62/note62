@@ -135,7 +135,7 @@ extension AgentPanelModel {
     private func usableTarget(of stored: StoredAgent) -> Target? {
         switch stored.backend {
         case "acp":
-            guard let id = stored.acpID, acpChoices.contains(.acp(id)) else { return nil }
+            guard let id = stored.acpID.map(restoredACPID), acpChoices.contains(.acp(id)) else { return nil }
             return .backend(.acp(id))
         case "remote":
             guard let id = stored.acpID, remoteChoices.contains(.remote(id)) else { return nil }

@@ -355,14 +355,21 @@ extension AgentPanelModel {
         return .opened
     }
 
-    /// The agent a stored conversation continues with. A conversation held with the Gemini CLI preset goes on with
-    /// Antigravity when the settings converted that preset (`LegacyGeminiPreset`), so it does not silently continue
-    /// with another provider; a hand-edited `gemini` record is still there and is used as it is.
-    private func restoredACPID(_ stored: String) -> String {
-        guard stored == LegacyGeminiPreset.oldID, acpAgent(stored) == nil,
-            acpAgent(LegacyGeminiPreset.newID) != nil
+    /// The agent a stored conversation (or the agent used last) continues with. A conversation held with the Gemini
+    /// CLI preset goes on with Antigravity when the settings converted that preset (`LegacyGeminiPreset`), so it does
+    /// not silently continue with another provider; a hand-edited `gemini` record is still there and is used as it
+    /// is. A copy of a known agent removed with the extra copies (`LegacyPresetCopies`, #1039) goes on with the copy
+    /// that stayed.
+    func restoredACPID(_ stored: String) -> String {
+        guard acpAgent(stored) == nil else { return stored }
+        if stored == LegacyGeminiPreset.oldID, acpAgent(LegacyGeminiPreset.newID) != nil {
+            return LegacyGeminiPreset.newID
+        }
+        guard let presetID = LocalAgentRows.presetID(of: stored),
+            let preset = ACPAgentCommand.presets.first(where: { $0.id == presetID }),
+            let position = LocalAgentRows.knownAgentPosition(of: preset, in: effective.acpAgents)
         else { return stored }
-        return LegacyGeminiPreset.newID
+        return effective.acpAgents[position].id
     }
 
     private func restoreRecipient(of record: ConversationRecord) {

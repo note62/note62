@@ -777,6 +777,7 @@ import ThemeKit
     /// light window of a popover). The ones left out are sheets of the settings window, which has no parts.
     @Test func everyPopoverAndSheetHasAPaletteOfItsOwn() throws {
         let exempt: [String: String] = [
+            "AgentSettingsView.swift": "the Add Custom Agent sheet of the settings window",
             "HomePageSettings.swift": "sheet of the settings window, which has its own palette and no part",
             "SecuritySettingsView.swift": "sheet of the settings window",
             "SyncEncryptionViews.swift": "sheets of the settings window",

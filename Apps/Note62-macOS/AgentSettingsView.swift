@@ -8,7 +8,7 @@ import VaultKit
 /// the vault (`AGENTS.md`), the MCP server, and the history with the privacy. The settings are kept on this device,
 /// separately for each vault. The API keys live only in the Keychain.
 ///
-/// The page of the agents: the agent of the panel, the direct API and the remote agents.
+/// The page of the agents: the agents on this Mac, the direct API and the remote agents.
 struct AgentSettingsView: View {
     @Environment(AgentSettingsModel.self) private var settings
     /// The PATH of the login shell, where the agent programs are looked for. It is read for the whole pane here, as a
@@ -19,7 +19,8 @@ struct AgentSettingsView: View {
     var body: some View {
         AgentSettingsPage { vault in
             if let vault {
-                AgentListSection(vaultID: vault.id, searchPath: searchPath, detecting: detecting)
+                LocalAgentsSection(vaultID: vault.id, searchPath: searchPath, detecting: detecting)
+                DirectAPISection(vaultID: vault.id)
                 RemoteAgentsSection(vaultID: vault.id)
             } else {
                 AgentOpenVaultNote()
@@ -83,13 +84,12 @@ struct AgentMcpSettingsView: View {
     }
 }
 
-/// The page of the history of conversations, the output folder and the privacy.
+/// The page of the conversations (how long they are kept, where saved ones go) and the privacy.
 struct AgentHistorySettingsView: View {
     var body: some View {
         AgentSettingsPage { vault in
             if let vault {
-                HistorySection(vaultID: vault.id)
-                OutputFolderSection(vault: vault)
+                ConversationsSection(vault: vault)
                 PrivacySection(vaultID: vault.id)
             } else {
                 AgentOpenVaultNote()
@@ -98,23 +98,28 @@ struct AgentHistorySettingsView: View {
     }
 }
 
-// MARK: - Agent of the panel
+// MARK: - Agents on this Mac
 
-/// The agents of the panel as rows: the programs that speak ACP (found or not found on this Mac), the direct API
-/// of the providers. A radio chooses the one a new conversation starts with, a switch
-/// the ones the panel offers.
-private struct AgentListSection: View {
+/// The agents on this Mac: one row for each known agent (Claude, ChatGPT, Antigravity, Copilot) and for each custom
+/// agent, with its settings under it (`LocalAgentRows`), then "Add Custom Agent…".
+private struct LocalAgentsSection: View {
     let vaultID: UUID?
     /// The PATH of the login shell and whether it is still being read (`AgentSettingsView`).
     let searchPath: String?
     let detecting: Bool
     @Environment(AgentSettingsModel.self) private var settings
     @Environment(\.chrome) private var chrome
-    @State private var customCommand = ""
+    @State private var addingCustom = false
 
-    private var current: AgentSettings { settings.settings(for: vaultID) }
     /// Changes with the vault, so the editors below start over with the settings of the new vault.
     private var scopeID: String { vaultID?.uuidString ?? "-" }
+
+    private var rows: [LocalAgentRow] {
+        let path = searchPath ?? LoginShellPath.fallbackSearchPath
+        return LocalAgentRows.rows(
+            settings: settings.settings(for: vaultID), detecting: detecting, sandboxed: BuildFlavor.isSandboxed
+        ) { LoginShellPath.resolve($0, searchPath: path) }
+    }
 
     var body: some View {
         Section {
@@ -130,14 +135,37 @@ private struct AgentListSection: View {
                 }
                 .chromeFont(12)
             }
-            ForEach(ACPAgentCommand.presets) { preset in presetRow(preset) }
-            ForEach(customAgents) { agent in agentRow(agent, note: nil) }
-            customCommandRow
+            ForEach(rows) { row in
+                LocalAgentRowView(row: row, vaultID: vaultID).id("\(scopeID)-\(row.id)")
+            }
+            HStack {
+                Button("Add Custom Agent…") { addingCustom = true }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                Spacer()
+            }
         } header: {
-            Text("Agent in the Panel")
+            Text("Agents on this Mac")
         } footer: {
-            Text(footer)
+            Text("The panel starts with the last used agent; you switch between the agents that are on in the panel.")
         }
+        .sheet(isPresented: $addingCustom) {
+            CustomAgentSheet(vaultID: vaultID) { addingCustom = false }
+        }
+    }
+}
+
+// MARK: - Direct API
+
+/// The providers of the direct API: a switch shows one in the panel, its key and model are under it.
+private struct DirectAPISection: View {
+    let vaultID: UUID?
+    @Environment(AgentSettingsModel.self) private var settings
+    @Environment(\.chrome) private var chrome
+
+    private var current: AgentSettings { settings.settings(for: vaultID) }
+    private var scopeID: String { vaultID?.uuidString ?? "-" }
+
+    var body: some View {
         Section {
             ForEach(ProviderChoice.allCases, id: \.self) { choice in apiRow(choice) }
         } header: {
@@ -145,106 +173,19 @@ private struct AgentListSection: View {
         }
     }
 
-    private var footer: LocalizedStringKey {
-        """
-        A new conversation starts with the agent chosen with the radio button; the panel can switch between the \
-        agents that are on. An agent program runs on this Mac with your rights, and Note62 shows the changes it makes.
-        """
-    }
-
-    // MARK: Rows
-
-    /// An ACP agent of the list that is not one of the presets (a command of the person's own).
-    private var customAgents: [ACPAgentSetting] {
-        let presets = Set(ACPAgentCommand.presets.map(\.id))
-        return current.acpAgents.filter { !presets.contains($0.id) }
-    }
-
-    @ViewBuilder private func presetRow(_ preset: ACPAgentCommand) -> some View {
-        if let agent = current.acpAgents.first(where: { $0.id == preset.id }) {
-            agentRow(agent, note: Self.note(for: preset.id))
-        } else {
-            LabeledContent {
-                Button("Add") { settings.addACPAgent(preset: preset, for: vaultID) }
-                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: preset.name)
-                    detectionLine(for: preset.executable)
-                }
-            }
-        }
-    }
-
-    private func agentRow(_ agent: ACPAgentSetting, note: LocalizedStringKey?) -> some View {
-        Group {
-            agentCard(agent, note: note)
-            AgentEditor(agentID: agent.id, vaultID: vaultID).id(scopeID)
-        }
-    }
-
-    private func agentCard(_ agent: ACPAgentSetting, note: LocalizedStringKey?) -> some View {
-        let key = AgentChoiceKey.acp(agent.id)
-        return LabeledContent {
-            HStack(spacing: 12) {
-                panelSwitch(key, agent: agent.name)
-            }
-        } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: agent.name)
-                detectionLine(for: agent.executable)
-                if let note { Text(note).chromeFont(11.5).foregroundStyle(chrome.muted) }
-            }
-        }
-    }
-
-    /// The switch that shows the agent in the panel or hides it.
-    private func panelSwitch(_ key: String, agent: String) -> some View {
-        Toggle(
-            "Show \(agent) in the panel",
-            isOn: Binding(
-                get: { current.isAgentEnabled(key) }, set: { settings.setAgent(key, enabled: $0, for: vaultID) })
-        )
-        .labelsHidden()
-        .toggleStyle(.switch)
-        .controlSize(.mini)
-    }
-
-    private var customCommandRow: some View {
-        LabeledContent("Program and arguments") {
-            HStack(spacing: 8) {
-                TextField("Program and arguments", text: $customCommand, prompt: Text(verbatim: ""))
-                    .labelsHidden()
-                    .multilineTextAlignment(.trailing)
-                    .autocorrectionDisabled()
-                    .onSubmit(addCustom)
-                Button("Add Command", action: addCustom)
-                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                    .disabled(ACPArguments.parse(customCommand).isEmpty)
-                    .help("The program is started without a shell")
-            }
-        }
-    }
-
-    private func addCustom() {
-        let parts = ACPArguments.parse(customCommand)
-        guard let program = parts.first else { return }
-        let id = settings.addACPAgent(named: URL(fileURLWithPath: program).lastPathComponent, for: vaultID)
-        if var agent = settings.acpAgent(id, for: vaultID) {
-            agent.executable = program
-            agent.arguments = Array(parts.dropFirst())
-            settings.updateACPAgent(agent, for: vaultID)
-        }
-        customCommand = ""
-    }
-
     private func apiRow(_ choice: ProviderChoice) -> some View {
         let key = AgentChoiceKey.api(choice)
         return Group {
             LabeledContent {
-                HStack(spacing: 12) {
-                    panelSwitch(key, agent: ProviderTitle.text(choice))
-                }
+                Toggle(
+                    "Show \(ProviderTitle.text(choice)) in the panel",
+                    isOn: Binding(
+                        get: { current.isAgentEnabled(key) }, set: { settings.setAgent(key, enabled: $0, for: vaultID) }
+                    )
+                )
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: ProviderTitle.text(choice))
@@ -268,44 +209,6 @@ private struct AgentListSection: View {
         default:
             Text(kind.requiresAPIKey ? "No key" : "Runs on this Mac").chromeFont(11.5)
                 .foregroundStyle(chrome.muted)
-        }
-    }
-
-    // MARK: Detection
-
-    /// "Found" with the path of the program, or "Not found".
-    @ViewBuilder private func detectionLine(for executable: String) -> some View {
-        if BuildFlavor.isSandboxed {
-            Text("Not available in this build").chromeFont(11.5).foregroundStyle(chrome.muted)
-        } else if detecting {
-            Text("Looking…").chromeFont(11.5).foregroundStyle(chrome.muted)
-        } else if let url = resolved(executable) {
-            HStack(spacing: 6) {
-                Text("Found").chromeFont(11, .semibold).foregroundStyle(chrome.accentText)
-                    .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(Capsule().fill(chrome.accentSoft))
-                Text(verbatim: url.path).chromeFont(11.5).foregroundStyle(chrome.muted).lineLimit(1)
-                    .truncationMode(.middle)
-            }
-        } else {
-            HStack(spacing: 6) {
-                Text("Not found").chromeFont(11, .semibold).foregroundStyle(chrome.onTint(.danger).dangerText)
-                    .padding(.horizontal, 6).padding(.vertical, 1)
-                    .tintedSurface(in: Capsule(), .danger)
-                Text(verbatim: executable).chromeFont(11.5).foregroundStyle(chrome.muted)
-            }
-        }
-    }
-
-    private func resolved(_ executable: String) -> URL? {
-        LoginShellPath.resolve(executable, searchPath: searchPath ?? LoginShellPath.fallbackSearchPath)
-    }
-
-    private static func note(for id: String) -> LocalizedStringKey? {
-        switch id {
-        case "claude-code": "Claude Code through its ACP adapter (claude-code-acp or claude-agent-acp)."
-        case "codex": "Codex through its ACP adapter (codex-acp)."
-        default: nil
         }
     }
 }
