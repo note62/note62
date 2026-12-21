@@ -15,6 +15,25 @@ aliases: [Note 62]
 
 - Note62 frontmatter nevynucuje. Rozumí jen polím `tags`, `aliases`, `title` (přepíše název v seznamu), `cssclasses` (třída pro náhled; zatím není: kód ji čte, ale náhled ji na prvek nepřidává), `task_area` (oblast úkolů poznámky) a `task_scope` (`local` vyřadí úkoly poznámky z přehledů), obojí viz [07](07-ukoly.md). V kódu zná `MarkdownKit.Frontmatter` jen `title`, `tags`, `aliases` a `cssclasses`; `task_area` čte TasksKit z hodnot vlastností a `task_scope` čte IndexKit při indexaci poznámky.
 - V editoru je frontmatter zvýrazněný jako YAML. V náhledu se zobrazí jako sbalitelná tabulka vlastností, výchozí stav je sbalený (návrh).
+- `note62-id` is the stable ID of the note, see below. It is not a property: the app does not show it.
+
+### Stable note ID (#1028)
+
+```yaml
+---
+note62-id: 3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b
+---
+```
+
+Every note can have a stable ID that is the same on every device and survives renames and moves. It lives in the file, so it travels with it (sync, backup, Finder, other editors). The key is namespaced, so a property `id` of the user is never touched. Links that use the ID (calendar, Copy Link, agents) come in later issues; until then and for a note without an ID, links use the path.
+
+- **Valid:** exactly one top level key `note62-id` (plain or quoted) whose value is a UUID in its canonical form `8-4-4-4-12` written on the key line, as a plain or quoted string; the app writes it in lowercase, upper case is read as the same ID. `MarkdownKit` reads it as `Frontmatter.noteIDState` (`missing`, `valid`, `invalid`).
+- **Missing:** no key, or no frontmatter. The note is fully usable.
+- **Invalid:** the key is there but the value is not a UUID (a number, a list, a map, empty text, text with spaces around the UUID, a block scalar), the key is repeated (which also makes the YAML invalid), or the YAML around it cannot be read. Treated as missing. A key nested under another key is not the ID. A top level mapping indented as a whole and a flow mapping (`{note62-id: …, title: A}`) are read like any other.
+- **Edited by hand:** the new value is simply the new ID; old links fall back to the path.
+- **Copies:** several notes can have the same ID (a file copied in Finder, restored from a backup). The index answers a lookup with the note whose path sorts first by its bytes (details in [01](01-architektura.md#index-indexkit)); every device that sees the same files picks the same note.
+- **Hidden:** the editor does not show the line of a valid ID, nor a frontmatter that holds nothing else (blank lines aside); `Frontmatter.hiddenNoteIDLines` gives these lines (the editor uses it from the follow-up pull request of #1028, together with the writing). The Properties tab does not list it and does not accept it as the name of a new property; editing other properties keeps its line byte for byte, and removing the last visible property leaves the frontmatter with the ID. The preview and the exports (HTML, PDF, DOCX, clipboard) do not show the frontmatter at all. Word, character and line counts in the status bar, the full-text search and its snippets, and the stored properties in the index leave it out. An ID that is not valid is not hidden: the user sees what is wrong. An ID in a flow mapping is not hidden either (its line holds other properties), so the search finds it there. A full-text index made before the ID existed in the index drops the hidden lines from its stored text when it is upgraded, without reading the files again.
+- **Writing:** opening or reading a note never writes. A note gets an ID, and an invalid or duplicate one is repaired, only when the app saves the note after an edit or when an agent writes it through the app; never in the background, and there is no bulk migration. The deterministic values of the repair come with the follow-up pull request of #1028.
 
 ## Odkazy
 

@@ -105,24 +105,11 @@ public final class URLSessionACPRemoteSocketConnector: ACPRemoteSocketConnector,
         }
 
         func ping() async throws {
-            try await withThrowingTaskGroup(of: Void.self) { group in
-                group.addTask {
-                    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                        self.task.sendPing { error in
-                            if let error { continuation.resume(throwing: error) } else { continuation.resume() }
-                        }
-                    }
-                }
-                group.addTask {
-                    try await Task.sleep(for: .seconds(self.pongTimeout))
-                    // The ping callback only reacts to the end of the connection, not to the cancellation of the
-                    // task: without this the group would wait for a pong that never comes.
-                    self.task.cancel(with: .goingAway, reason: nil)
-                    throw ACPRemoteSocketError.failed
-                }
-                defer { group.cancelAll() }
-                _ = try await group.next()
-            }
+            let task = self.task
+            try await awaitACPPong(
+                timeout: pongTimeout, timeoutError: ACPRemoteSocketError.failed,
+                sendPing: { task.sendPing(pongReceiveHandler: $0) },
+                cancel: { task.cancel(with: .goingAway, reason: nil) })
         }
 
         func close(code: Int) {
