@@ -150,6 +150,18 @@ private func state(_ text: String) -> NoteIDState { NoteIdentity.state(in: text)
     #expect(NoteIdentity.state(in: "---\n{id: plan\n  seven}\n---\n") == .unreadable)
 }
 
+@Test func aCommentInAFlowMappingIsSkipped() {
+    // A `#` at the start or after a blank starts a comment up to the end of the line (#1079).
+    #expect(NoteIdentity.state(in: "---\n{title: A, # }\n id: meeting}\n---\n") == .valid("meeting"))
+    #expect(NoteIdentity.state(in: "---\n{title: A, # {[\"'\n id: meeting}\n---\n") == .valid("meeting"))
+    #expect(NoteIdentity.state(in: "---\n{id: meeting # the template\n}\n---\n") == .valid("meeting"))
+    // A `#` in a quoted scalar or in a plain one without a blank before it is text.
+    #expect(NoteIdentity.state(in: "---\n{title: \"A # }\", id: meeting}\n---\n") == .valid("meeting"))
+    #expect(NoteIdentity.state(in: "---\n{title: 'A #', id: \"a #b\"}\n---\n") == .valid("a #b"))
+    #expect(NoteIdentity.state(in: "---\n{title: a#b, id: meeting}\n---\n") == .valid("meeting"))
+    #expect(NoteIdentity.state(in: "---\n{title: A, id: a#b}\n---\n") == .valid("a#b"))
+}
+
 @Test func multilineFlowMappingID() throws {
     // The key starts a line, but the line holds another property too: it stays in the search and in the counts.
     let text = "---\n{\nid: \(id), summary: orchard\n}\n---\nBody\n"

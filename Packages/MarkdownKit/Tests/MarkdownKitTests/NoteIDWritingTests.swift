@@ -73,6 +73,16 @@ private let line = "id: 3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b"
     #expect(NoteIdentity.settingID(id, in: number, replacing: true) == "---\n{\(line), title: A}\n---\n")
 }
 
+@Test func settingIDPastACommentInAFlowMapping() {
+    // A comment in the mapping is no structure: the ID after it is replaced, the rest stays as it is (#1079).
+    let comment = "---\n{title: A, # }\n id: meeting}\n---\nBody\n"
+    #expect(NoteIdentity.settingID(id, in: comment, replacing: true) == "---\n{title: A, # }\n \(line)}\n---\nBody\n")
+    let after = "---\n{id: meeting # the template\n}\n---\n"
+    #expect(NoteIdentity.settingID(id, in: after, replacing: true) == "---\n{\(line) # the template\n}\n---\n")
+    let plain = "---\n{title: a#b, id: meeting}\n---\n"
+    #expect(NoteIdentity.settingID(id, in: plain, replacing: true) == "---\n{title: a#b, \(line)}\n---\n")
+}
+
 @Test func settingIDQuotesWhatYAMLWouldReadOtherwise() {
     #expect(NoteIdentity.settingID("null", in: "Body") == "---\nid: \"null\"\n---\nBody")
     #expect(NoteIdentity.settingID("a: \"b\"", in: "Body") == "---\nid: \"a: \\\"b\\\"\"\n---\nBody")
