@@ -5,6 +5,13 @@ import VaultKit
 
 @testable import SharedUI
 
+/// Whether `state` is the failure to open `path` because it no longer exists. A typed helper keeps the enum payload
+/// comparison out of the `#expect` closures, which the compiler is slow to type-check on a slower machine.
+@MainActor private func isFailedNotFound(_ state: NoteState, _ path: String) -> Bool {
+    let expected: NoteState = .failed(path: path, .notFound)
+    return state == expected
+}
+
 /// Runs `git` in `folder` (a vault that is a repository, as many are). The user's own configuration is not read.
 private func git(_ arguments: [String], in folder: URL) async throws -> String {
     try await Task.detached {
@@ -154,7 +161,7 @@ private let gitIsInstalled: Bool = {
 
         try await git(["checkout", "-q", "other"], in: folder.url)
 
-        #expect(await eventually { session.note == .failed(path: "Removed.md", .notFound) })
+        #expect(await eventually { isFailedNotFound(session.note, "Removed.md") })
         #expect(session.openNote === note)
         #expect(buffer.text == "# Removed\nonly on main\ntyped")
         try await session.settle(folder)
@@ -230,7 +237,7 @@ private let gitIsInstalled: Bool = {
 
         try FileManager.default.moveItem(at: folder.absolute("A.md"), to: trash.appendingPathComponent("A.md"))
 
-        #expect(await eventually { session.note == .failed(path: "A.md", .notFound) })
+        #expect(await eventually { isFailedNotFound(session.note, "A.md") })
         #expect(session.openNote === note)
         #expect(buffer.text == "# A\ntext\ntyped")
         // What is in the Trash is untouched: the app does not write into it, and does not write A.md by itself.

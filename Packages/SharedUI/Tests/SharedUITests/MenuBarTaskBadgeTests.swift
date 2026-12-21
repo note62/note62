@@ -101,9 +101,12 @@ import Testing
 
     @Test func theDigitIsWhite() {
         let image = render(MenuBarTaskBadge(count: 8, tone: .today))
-        let white = stride(from: 0, to: image.rgba.count, by: 4).filter {
-            image.rgba[$0] > 240 && image.rgba[$0 + 1] > 240 && image.rgba[$0 + 2] > 240 && image.rgba[$0 + 3] == 255
+        let pixels: [UInt8] = image.rgba
+        var whiteCount = 0
+        for offset in stride(from: 0, to: pixels.count, by: 4) {
+            let isWhite: Bool = pixels[offset] > 240 && pixels[offset + 1] > 240 && pixels[offset + 2] > 240
+            if isWhite && pixels[offset + 3] == 255 { whiteCount += 1 }
         }
-        #expect(white.count > 10)
+        #expect(whiteCount > 10)
     }
 }
