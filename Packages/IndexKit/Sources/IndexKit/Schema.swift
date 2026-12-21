@@ -60,8 +60,8 @@ enum Schema {
             try db.execute(
                 sql: "UPDATE notes SET note62_id = ?, frontmatter = ? WHERE id = ?", arguments: [id, json, rowID])
             // The searched text leaves the ID line out (a file that is not edited is not parsed again).
-            if let body = try String.fetchOne(db, sql: "SELECT body FROM notes_fts WHERE rowid = ?", arguments: [rowID])
-            {
+            let body = try String.fetchOne(db, sql: "SELECT body FROM notes_fts WHERE rowid = ?", arguments: [rowID])
+            if let body {
                 let blanked = NoteIdentity.blankingHiddenLines(body, frontmatter: MarkdownDocument(body).frontmatter)
                 if blanked != body {
                     try db.execute(sql: "UPDATE notes_fts SET body = ? WHERE rowid = ?", arguments: [blanked, rowID])
