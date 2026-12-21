@@ -165,24 +165,74 @@ public enum TaskWeekday: String, Sendable, Hashable, CaseIterable {
     }
 }
 
-/// Recurrence token: `every [N] day|week|month|year[s]` or `every mon,thu`. The next occurrence is computed by
-/// `nextOccurrence(after:notBefore:)`, completing a task in a note by `TaskItem.completeRecurring`.
-public enum TaskRecurrence: Sendable, Hashable {
+/// Recurrence token (docs/07): a rule (`every [N] day|week|month|year[s]`, `every mon,thu`,
+/// `every 2 weeks on mon,thu`, `every weekday`), then optionally `after done` and an end (`until YYYY-MM-DD` or
+/// `<N>x`). The next occurrence is computed by `nextOccurrence(after:notBefore:)`, completing a task in a note by
+/// `TaskItem.completeRecurring`.
+public struct TaskRecurrence: Sendable, Hashable {
     public enum Unit: String, Sendable, Hashable, CaseIterable {
         case day, week, month, year
     }
 
-    case interval(count: Int, unit: Unit)
-    case weekdays([TaskWeekday])
+    /// Which days the series falls on.
+    public enum Rule: Sendable, Hashable {
+        /// `every [N] day|week|month|year[s]`.
+        case interval(count: Int, unit: Unit)
+        /// `every mon,thu` (`weeks` 1) or `every 2 weeks on mon,thu`: the listed days of every `weeks`-th week.
+        case weekdays([TaskWeekday], weeks: Int)
+        /// `every weekday`: Monday to Friday.
+        case workdays
+    }
 
-    /// The token as written by the app: `every week`, `every 2 weeks`, `every mon,thu`.
+    /// When the series stops.
+    public enum End: Sendable, Hashable {
+        /// `until YYYY-MM-DD`: no occurrence after this date.
+        case until(TaskDate)
+        /// `<N>x`: occurrences left, this one included.
+        case count(Int)
+    }
+
+    public var rule: Rule
+    /// `after done`: the next date is counted from the day of completion, not from the due date.
+    public var afterDone: Bool
+    public var end: End?
+
+    public init(_ rule: Rule, afterDone: Bool = false, end: End? = nil) {
+        self.rule = rule
+        self.afterDone = afterDone
+        self.end = end
+    }
+
+    /// `every [N] day|week|month|year[s]`.
+    public static func interval(count: Int, unit: Unit) -> TaskRecurrence {
+        TaskRecurrence(.interval(count: count, unit: unit))
+    }
+
+    /// `every mon,thu`, or `every N weeks on mon,thu` for `weeks` above 1.
+    public static func weekdays(_ days: [TaskWeekday], weeks: Int = 1) -> TaskRecurrence {
+        TaskRecurrence(.weekdays(days, weeks: weeks))
+    }
+
+    /// The token as written by the app: `every week`, `every 2 weeks`, `every mon,thu`,
+    /// `every 2 weeks on mon,thu`, `every weekday`, then ` after done`, ` until 2027-06-30` or ` 10x`.
     public var token: String {
-        switch self {
+        var result: String
+        switch rule {
         case .interval(let count, let unit):
-            count == 1 ? "every \(unit.rawValue)" : "every \(count) \(unit.rawValue)s"
-        case .weekdays(let days):
-            "every " + days.map(\.rawValue).joined(separator: ",")
+            result = count == 1 ? "every \(unit.rawValue)" : "every \(count) \(unit.rawValue)s"
+        case .weekdays(let days, let weeks):
+            let list = days.map(\.rawValue).joined(separator: ",")
+            result = weeks == 1 ? "every " + list : "every \(weeks) weeks on " + list
+        case .workdays:
+            result = "every weekday"
         }
+        if afterDone { result += " after done" }
+        switch end {
+        case .until(let date)?: result += " until \(date)"
+        case .count(let count)?: result += " \(count)x"
+        case nil: break
+        }
+        return result
     }
 }
 

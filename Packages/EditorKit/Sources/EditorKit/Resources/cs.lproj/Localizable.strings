@@ -83,6 +83,11 @@
 "recurrence.weekday.sat" = "so";
 "recurrence.weekday.sun" = "ne";
 "recurrence.weekdays" = "Každý týden: %@";
+"recurrence.weeksOn" = "%1$@: %2$@";
+"recurrence.workdays" = "Každý pracovní den";
+"recurrence.afterDone" = "%@ po dokončení";
+"recurrence.until" = "%1$@, do %2$@";
+"recurrence.end" = "%1$@, %2$@";
 "shortcut.toggleTask" = "Přepnout úkol na hotový";
 "shortcut.taskInProgress" = "Úkol rozpracovaný";
 "shortcut.taskCancelled" = "Úkol zrušený";

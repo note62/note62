@@ -83,6 +83,11 @@
 "recurrence.weekday.sat" = "Sat";
 "recurrence.weekday.sun" = "Sun";
 "recurrence.weekdays" = "Every week: %@";
+"recurrence.weeksOn" = "%1$@ on %2$@";
+"recurrence.workdays" = "Every weekday";
+"recurrence.afterDone" = "%@ after completion";
+"recurrence.until" = "%1$@, until %2$@";
+"recurrence.end" = "%1$@, %2$@";
 "shortcut.toggleTask" = "Toggle Task Done";
 "shortcut.taskInProgress" = "Task In Progress";
 "shortcut.taskCancelled" = "Task Cancelled";

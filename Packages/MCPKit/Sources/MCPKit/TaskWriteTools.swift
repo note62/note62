@@ -14,7 +14,9 @@ func addTaskTool(_ writer: NoteWriter) -> MCPTool {
         description:
             "Adds an open task (a checkbox line) to a note, at its end or at the end of a section. The note is "
             + "created when it does not exist (default 'Tasks.md' in the inbox folder). 'due' is 'YYYY-MM-DD' with "
-            + "an optional time 'YYYY-MM-DD HH:MM'.",
+            + "an optional time 'YYYY-MM-DD HH:MM'. A repeating task has its rule in 'text' (docs/07), e.g. 'every week', "
+            + "'every 2 weeks on mon,thu', 'every weekday', 'every 3 months after done' (counted from the completion), "
+            + "'every week until 2027-06-30' or 'every week 10x' (occurrences left).",
         inputSchema: objectSchema(
             [
                 "text": [

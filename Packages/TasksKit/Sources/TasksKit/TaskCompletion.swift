@@ -13,6 +13,21 @@ public struct TaskCompletion: Sendable, Hashable {
 }
 
 extension TaskItem {
+    /// The due date of the occurrence that completing this task on `day` inserts (docs/07, "Opakování"): counted
+    /// from the due date (from `day` with `after done` or without a due date), never before `day`, with the time of
+    /// the due date. Nil when the task does not repeat, the series ends (`until`, `1x`) or the date would be outside
+    /// the years 1...9999.
+    public func nextDue(completedOn day: TaskDate) -> TaskDue? { next(completedOn: day)?.due }
+
+    /// `nextDue(completedOn:)` and the recurrence of that occurrence (`<N>x` counted down).
+    func next(completedOn day: TaskDate) -> (due: TaskDue, recurrence: TaskRecurrence)? {
+        guard let recurrence else { return nil }
+        let base = recurrence.afterDone ? day : due?.date ?? day
+        guard let date = recurrence.nextOccurrence(after: base, notBefore: day), recurrence.allows(1, at: date)
+        else { return nil }
+        return (TaskDue(date: date, time: due?.time), recurrence.advanced(by: 1))
+    }
+
     /// Completes a recurring task on `line` (0-based) of `text` (docs/07, "Opakování"): the line becomes done
     /// (`[x]` and `done:<today>`, the old due date stays as history) and a new open line with the same text,
     /// tags, priority and recurrence and the next due date is inserted **above** it.
@@ -21,7 +36,8 @@ extension TaskItem {
     ///   `TaskRecurrence.nextOccurrence(after:notBefore:)`) and is never before `today`: when the series is behind,
     ///   it jumps to the first occurrence that is today or later, so no run of missed tasks appears. The time of
     ///   the due date is kept as written (it is a wall-clock time without a time zone, so DST changes and a change
-    ///   of the time zone do not move it). A task without a due date gets one counted from `today`.
+    ///   of the time zone do not move it). A task without a due date, or with `after done`, gets one counted from
+    ///   `today` (`nextDue(completedOn:)`). The new line has `<N>x` one lower.
     /// - The new line is a copy of the original: the same indentation, blockquote prefix, bullet and line ending
     ///   (a last line without a line ending gets the ending of the previous line, or `\n`). It is open (`[ ]`),
     ///   has no `done:`, no block ID (it stays with the completed line) and no `%%` comment that is closed only on a
@@ -31,17 +47,17 @@ extension TaskItem {
     ///
     /// Returns nil, and changes nothing, when `line` is out of range, the line is not a task (including a task
     /// in a code block, a comment or a quote that is code), the task is not open, in progress or postponed, it has no
-    /// recurrence, the next date would be outside the years 1...9999, or no copy of the line can be inserted without
-    /// changing which lines of the note are tasks, comments or code, or without losing its due date or recurrence
-    /// (checked by parsing the result; as a last resort the copy loses its one unmatched `%%`).
+    /// recurrence, the series ends (`until` is passed, `1x`: the caller completes it as a plain task), the next date
+    /// would be outside the years 1...9999, or no copy of the line can be inserted without changing which lines of
+    /// the note are tasks, comments or code, or without losing its due date or recurrence (checked by parsing the
+    /// result; as a last resort the copy loses its one unmatched `%%`).
     public static func completeRecurring(in text: String, line: Int, today: TaskDate) -> TaskCompletion? {
         guard line >= 0 else { return nil }
         let lines = splitLines(text)
         guard line < lines.count, let task = parseAll(in: text).first(where: { $0.lineNumber == line }),
-            let recurrence = task.recurrence, [.open, .inProgress, .postponed].contains(task.state),
-            let next = recurrence.nextOccurrence(after: task.due?.date ?? today, notBefore: today)
+            [.open, .inProgress, .postponed].contains(task.state), let next = task.next(completedOn: today)
         else { return nil }
-        let nextDue = TaskDue(date: next, time: task.due?.time)
+        let nextDue = next.due
 
         var completed = task
         completed.setState(.done)
@@ -51,6 +67,7 @@ extension TaskItem {
         reopened.setState(.open)  // removes `done:`
         reopened.removeOpenComment()
         reopened.setDue(nextDue)
+        reopened.setRecurrence(next.recurrence)
         reopened.removeBlockID()
         var ending = task.lineEnding
         if ending.isEmpty { ending = line > 0 ? lines[line - 1].ending : "\n" }
@@ -85,7 +102,7 @@ extension TaskItem {
         if stripped.source != reopened.source { candidates.append(stripped) }
         for candidate in candidates {
             let result = assemble(candidate)
-            if keepsStructure(before: before, after: parseAll(in: result), task: task, nextDue: nextDue) {
+            if keepsStructure(before: before, after: parseAll(in: result), task: task, next: next) {
                 return TaskCompletion(text: result, openLine: line, completedLine: line + 1, nextDue: nextDue)
             }
         }
@@ -108,17 +125,14 @@ extension TaskItem {
         guard state == .open || state == .inProgress, line > 0 else { return nil }
         let tasks = parseAll(in: text)
         guard let task = tasks.first(where: { $0.lineNumber == line }), task.state == .done,
-            let recurrence = task.recurrence,
-            let above = tasks.first(where: { $0.lineNumber == line - 1 }), above.state == .open
+            let above = tasks.first(where: { $0.lineNumber == line - 1 }), above.state == .open,
+            let next = task.next(completedOn: task.completedOn ?? today)
         else { return nil }
-        let doneDay = task.completedOn ?? today
-        guard let next = recurrence.nextOccurrence(after: task.due?.date ?? doneDay, notBefore: doneDay) else {
-            return nil
-        }
         var expected = task
         expected.setState(.open)
         expected.removeOpenComment()
-        expected.setDue(TaskDue(date: next, time: task.due?.time))
+        expected.setDue(next.due)
+        expected.setRecurrence(next.recurrence)
         expected.removeBlockID()
         guard matchesOccurrence(above, expected),
             let reopened = edit(in: text, line: line, { $0.setState(state, completedOn: nil) })
@@ -146,7 +160,7 @@ extension TaskItem {
     /// True when `after` (tasks of the new note) is `before` with the task on `line` completed and a new open task
     /// above it: every other task is on its shifted line with the same source, nothing appeared or disappeared.
     private static func keepsStructure(
-        before: [TaskItem], after: [TaskItem], task: TaskItem, nextDue: TaskDue
+        before: [TaskItem], after: [TaskItem], task: TaskItem, next: (due: TaskDue, recurrence: TaskRecurrence)
     ) -> Bool {
         let line = task.lineNumber
         guard after.count == before.count + 1 else { return false }
@@ -156,7 +170,7 @@ extension TaskItem {
             byLine[line + 1]?.state == .done
         else { return false }
         // the series must go on: the new line has the next due date and the same recurrence, priority and tags
-        guard open.due == nextDue, open.recurrence == task.recurrence, open.priority == task.priority,
+        guard open.due == next.due, open.recurrence == next.recurrence, open.priority == task.priority,
             open.tags == task.tags
         else { return false }
         for other in before where other.lineNumber != line {

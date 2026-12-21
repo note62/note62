@@ -58,12 +58,29 @@ struct TaskColumns: Sendable, Hashable {
     /// digest, because the text of a task of a note that was locked (docs/16) must not stay in the index.
     var keyDigest: String { noteContentHash(fullKey) }
 
+    /// The stored form: `2 week`, `mon,thu` as before #1031, the newer forms as their token without `every `
+    /// (`2 weeks on mon,thu`, `weekday`, `month after done`, `week until 2027-06-30`, `week 10x`).
     static func recurrenceText(_ recurrence: TaskRecurrence?) -> String? {
-        switch recurrence {
-        case nil: return nil
-        case .interval(let count, let unit)?: return "\(count) \(unit.rawValue)"
-        case .weekdays(let days)?: return days.map(\.rawValue).joined(separator: ",")
+        guard let recurrence else { return nil }
+        if !recurrence.afterDone, recurrence.end == nil {
+            switch recurrence.rule {
+            case .interval(let count, let unit): return "\(count) \(unit.rawValue)"
+            case .weekdays(let days, 1): return days.map(\.rawValue).joined(separator: ",")
+            default: break
+            }
         }
+        return String(recurrence.token.dropFirst("every ".count))
+    }
+
+    /// `after done`: the next occurrence counts from the completion, so it can keep the due date.
+    var isAfterDone: Bool { recurrence?.contains("after done") ?? false }
+
+    /// The recurrence without its count (`<N>x`), which the open occurrence has one lower than the done one.
+    var series: String? {
+        guard let recurrence, let space = recurrence.lastIndex(of: " "), recurrence.last == "x",
+            Int(recurrence[recurrence.index(after: space)...].dropLast()) != nil
+        else { return recurrence }
+        return String(recurrence[..<space])
     }
 }
 
@@ -197,11 +214,26 @@ enum TaskIdentityMatcher {
             }
             for olds in groups.values.sorted(by: { $0[0] < $1[0] }) {
                 let columns = old[olds[0]].columns
-                let copies = newFree.filter { new[$0].fullKey == columns.fullKey }
-                var missing = olds.count - copies.count
+                var copies = newFree.filter { new[$0].fullKey == columns.fullKey }
                 var completed: [Int] = []
                 var reopened = Set<Int>()
-                for done in newFree where missing > 0 && isCompletion(of: columns, new[done]) {
+                // `after done` completed early can give the next occurrence the old due date: then it looks like an
+                // unchanged copy. A copy right above a completion is that occurrence, but only as many as the copies
+                // outnumber the old tasks that were not completed (an ended series inserts none).
+                if columns.isAfterDone {
+                    let completions = newFree.filter { isCompletion(of: columns, new[$0]) }
+                    var inserted = copies.count + completions.count - olds.count
+                    for done in completions where inserted > 0 {
+                        guard let copy = copies.first(where: { lines[$0] == lines[done] - 1 }) else { continue }
+                        copies.removeAll { $0 == copy }
+                        completed.append(done)
+                        reopened.insert(copy)
+                        inserted -= 1
+                    }
+                }
+                var missing = olds.count - copies.count - completed.count
+                for done in newFree
+                where missing > 0 && !completed.contains(done) && isCompletion(of: columns, new[done]) {
                     guard let open = reopenedLine(above: done, of: columns, excluding: reopened) else { continue }
                     completed.append(done)
                     if !open.reused { reopened.insert(open.line) }
@@ -223,8 +255,10 @@ enum TaskIdentityMatcher {
                 let done = old[doneIndex].columns
                 guard done.isDone, done.recurrence != nil,
                     let open = oldFree.first(where: { isOccurrence(old[$0], above: old[doneIndex]) }),
-                    // the occurrence has no new line of its own: it was removed, not left alone
-                    !hasSurplus(old[open].columns, besides: [doneIndex, open]),
+                    // the occurrence has no new line of its own: it was removed, not left alone (an `after done`
+                    // occurrence with the date of the done line has the key of the reopened line, which takes one)
+                    surplus(of: old[open].columns, besides: [doneIndex, open])
+                        <= (old[open].columns.due == done.due ? 1 : 0),
                     let line = reopenedLine(of: old[doneIndex], besides: [doneIndex, open])
                 else { continue }
                 pair(doneIndex, line)
@@ -236,7 +270,7 @@ enum TaskIdentityMatcher {
         private func isOccurrence(_ candidate: StoredTask, above done: StoredTask) -> Bool {
             let columns = candidate.columns
             return columns.isOpenLike && candidate.line == done.line - 1 && columns.text == done.columns.text
-                && columns.recurrence == done.columns.recurrence && columns.due != done.columns.due
+                && columns.series == done.columns.series && (columns.due != done.columns.due || columns.isAfterDone)
         }
 
         /// The new line of a reopened task: where the done line was (the removed occurrence above it is gone), else
@@ -251,9 +285,14 @@ enum TaskIdentityMatcher {
         /// Whether `candidate` is a line that no unchanged old task accounts for: of the new lines with its full key,
         /// as many as there are other old tasks with that key are those unchanged tasks, only the surplus is new.
         private func hasSurplus(_ candidate: TaskColumns, besides skipped: [Int]) -> Bool {
+            surplus(of: candidate, besides: skipped) > 0
+        }
+
+        /// How many more new lines have the full key of `candidate` than the other old tasks with that key.
+        private func surplus(of candidate: TaskColumns, besides skipped: [Int]) -> Int {
             let key = candidate.fullKey
             let olds = oldFree.filter { !skipped.contains($0) && old[$0].columns.fullKey == key }.count
-            return newFree.filter { new[$0].fullKey == key }.count > olds
+            return newFree.filter { new[$0].fullKey == key }.count - olds
         }
 
         private func isReopening(of done: TaskColumns, _ candidate: TaskColumns) -> Bool {

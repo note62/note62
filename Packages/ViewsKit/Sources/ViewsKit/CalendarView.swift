@@ -121,17 +121,30 @@ extension ViewDefinition {
             }
             if range.contains(due.date) { byDay[due.date, default: []].append(entry) }
             guard let recurrence = task.recurrence, task.state == .open || task.state == .inProgress else { continue }
-            // Later occurrences are only a preview; the series is counted from the due date, as when completing.
-            var floor = max(context.today, due.date.adding(days: 1) ?? due.date, range.lowerBound)
+            // Later occurrences are only a preview; the series is counted from the due date, as when completing
+            // (`after done` as if each occurrence were done on its due date), and stops at its end (`until`, `<N>x`).
+            // A counted (`<N>x`) or `after done` series is walked from today: the occurrences before the range decide
+            // which ones are in it. At most 400 previews are shown; the walk itself is bounded separately.
+            let walked = recurrence.remaining != nil || recurrence.afterDone
+            var floor = max(context.today, due.date.adding(days: 1) ?? due.date)
+            if !walked { floor = max(floor, range.lowerBound) }
             var number = 1
-            while number <= 400 {
-                guard let next = recurrence.nextOccurrence(after: due.date, notBefore: floor), next <= range.upperBound
+            var shown = 0
+            // An overdue `after done` task counts from today, the day completing it now would be on.
+            var base = recurrence.afterDone ? max(due.date, context.today) : due.date
+            while shown < 400, number <= 20_000 {
+                guard let next = recurrence.nextOccurrence(after: base, notBefore: floor), next <= range.upperBound,
+                    recurrence.allows(number, at: next)
                 else { break }
-                var preview = entry
-                preview.id = "\(entry.id)#\(number)"
-                preview.due = TaskDue(date: next, time: due.time)
-                preview.isPreview = true
-                byDay[next, default: []].append(preview)
+                if recurrence.afterDone { base = next }
+                if next >= range.lowerBound {
+                    var preview = entry
+                    preview.id = "\(entry.id)#\(number)"
+                    preview.due = TaskDue(date: next, time: due.time)
+                    preview.isPreview = true
+                    byDay[next, default: []].append(preview)
+                    shown += 1
+                }
                 number += 1
                 guard let after = next.adding(days: 1) else { break }
                 floor = after

@@ -11,7 +11,7 @@ enum PreviewTaskMenuModel {
         var custom: String?
         var recurrence = PreviewTaskRecurrence.none
         if let value = task.recurrence {
-            if value.isPreset, case .interval(_, let unit) = value {
+            if value.isPreset, case .interval(_, let unit) = value.rule {
                 recurrence = PreviewTaskRecurrence(rawValue: unit.rawValue) ?? .none
             } else {
                 custom = RecurrenceLabel.text(for: value)

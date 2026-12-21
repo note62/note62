@@ -237,12 +237,7 @@ struct TaskJSON: Encodable {
         }
     }
 
-    static func recurrenceText(_ recurrence: TaskRecurrence) -> String {
-        switch recurrence {
-        case .interval(let count, let unit): count == 1 ? "every \(unit.rawValue)" : "every \(count) \(unit.rawValue)s"
-        case .weekdays(let days): "every " + days.map(\.rawValue).joined(separator: ",")
-        }
-    }
+    static func recurrenceText(_ recurrence: TaskRecurrence) -> String { recurrence.token }
 }
 
 struct TaskGroupJSON: Encodable {

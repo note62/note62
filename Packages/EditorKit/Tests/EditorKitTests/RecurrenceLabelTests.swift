@@ -32,6 +32,31 @@ import Testing
         #expect(RecurrenceLabel.text(for: .weekdays([.mon, .thu]), bundle: cs) == "Každý týden: po, čt")
     }
 
+    private func label(_ token: String, _ language: String) throws -> String {
+        let recurrence = try #require(TaskItem.parse(line: "- [ ] a " + token)?.recurrence)
+        return RecurrenceLabel.text(for: recurrence, bundle: try bundle(language), language: language)
+    }
+
+    @Test func englishLabelsOfTheNewerForms() throws {
+        #expect(try label("every 2 weeks on mon,thu", "en") == "Every 2 weeks on Mon, Thu")
+        #expect(
+            try label("every 2 weeks on mon,thu until 2027-06-30", "en")
+                == "Every 2 weeks on Mon, Thu, until Jun 30, 2027")
+        #expect(try label("every 3 months after done", "en") == "Every 3 months after completion")
+        #expect(try label("every weekday 10x", "en") == "Every weekday, 10 times left")
+        #expect(try label("every week after done 1x", "en") == "Every week after completion, 1 time left")
+    }
+
+    @Test func czechLabelsOfTheNewerForms() throws {
+        #expect(try label("every 2 weeks on mon,thu", "cs") == "Každé 2 týdny: po, čt")
+        // the date in the format of the language (the separators differ between systems)
+        let until = try label("every week until 2027-06-30", "cs")
+        #expect(until.hasPrefix("Každý týden, do 30.") && until.hasSuffix("2027"), "got \(until)")
+        #expect(try label("every 3 months after done", "cs") == "Každé 3 měsíce po dokončení")
+        #expect(try label("every weekday 10x", "cs") == "Každý pracovní den, zbývá 10 opakování")
+        #expect(try label("every weekday 3x", "cs") == "Každý pracovní den, zbývají 3 opakování")
+    }
+
     #endif
 
     @Test func theTokenInTheFileIsNotTranslated() {
