@@ -4,7 +4,7 @@ import Foundation
 public enum VaultLocation {
     /// The full folder path with the home folder abbreviated to `~` (`/Users/me/Notes` becomes `~/Notes`).
     public static func displayPath(
-        of folder: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser
+        of folder: URL, home: URL = URL(fileURLWithPath: NSHomeDirectory())
     ) -> String {
         let path = folder.standardizedFileURL.path
         let homePath = home.standardizedFileURL.path
