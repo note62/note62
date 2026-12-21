@@ -187,7 +187,6 @@ private struct AgentListSection: View {
         let key = AgentChoiceKey.acp(agent.id)
         return LabeledContent {
             HStack(spacing: 12) {
-                RadioDot(isOn: current.defaultAgentID == agent.id, agent: agent.name) { choose(acp: agent.id) }
                 panelSwitch(key, agent: agent.name)
             }
         } label: {
@@ -244,10 +243,6 @@ private struct AgentListSection: View {
         return Group {
             LabeledContent {
                 HStack(spacing: 12) {
-                    RadioDot(
-                        isOn: current.defaultAgentID == nil && current.provider == choice,
-                        agent: ProviderTitle.text(choice)
-                    ) { choose(api: choice) }
                     panelSwitch(key, agent: ProviderTitle.text(choice))
                 }
             } label: {
@@ -256,7 +251,7 @@ private struct AgentListSection: View {
                     apiStatus(choice)
                 }
             }
-            if current.defaultAgentID == nil, current.provider == choice {
+            if current.isAgentEnabled(key) {
                 ProviderDetails(kind: choice.kind, vaultID: vaultID).id(scopeID)
             }
         }
@@ -312,43 +307,5 @@ private struct AgentListSection: View {
         case "codex": "Codex through its ACP adapter (codex-acp)."
         default: nil
         }
-    }
-
-    // MARK: Choosing
-
-    private func choose(acp id: String) {
-        settings.updateSettings(for: vaultID) { $0.defaultAgentID = id }
-    }
-
-    private func choose(api choice: ProviderChoice) {
-        settings.updateSettings(for: vaultID) {
-            $0.defaultAgentID = nil
-            $0.provider = choice
-        }
-    }
-}
-
-/// A round radio button in the colors of the theme.
-struct RadioDot: View {
-    let isOn: Bool
-    /// The name of the agent, for the label of the button.
-    let agent: String
-    let action: () -> Void
-    @Environment(\.chrome) private var chrome
-
-    var body: some View {
-        Button(action: action) {
-            ZStack {
-                Circle().strokeBorder(isOn ? chrome.accent : chrome.faint, lineWidth: 1.5)
-                if isOn { Circle().fill(chrome.accent).padding(4) }
-            }
-            .frame(width: 16, height: 16)
-            .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-        .accessibilityLabel(Text("Start a new conversation with \(agent)"))
-        .help("Start a new conversation with \(agent)")
-        .frame(width: 18)
     }
 }

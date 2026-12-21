@@ -19,12 +19,13 @@ enum AgentSetup {
             // (it must be installed; a Direct build runs it). Max a few short questions: it uses the quota of the person.
             let real = UserDefaults.standard.string(forKey: "N62AgentACP")
             if let command = ACPAgentCommand.presets.first(where: { $0.id == real }) {
-                let id = settings.addACPAgent(preset: command)
-                settings.setDefaultAgent(id)
+                settings.addACPAgent(preset: command)
+                // The only agent the panel offers, so it starts with it (there is no default agent).
+                settings.setAgent(AgentChoiceKey.api(.anthropic), enabled: false)
             } else if AgentDemo.acpMode != nil {
                 // The panel starts with an ACP agent (played by a script, see `AgentDemo.makeACP`).
-                let id = settings.addACPAgent(preset: ACPAgentCommand.presets[0])
-                settings.setDefaultAgent(id)
+                settings.addACPAgent(preset: ACPAgentCommand.presets[0])
+                settings.setAgent(AgentChoiceKey.api(.anthropic), enabled: false)
             }
             return settings
         }

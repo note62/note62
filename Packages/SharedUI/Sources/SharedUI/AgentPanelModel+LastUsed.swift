@@ -36,14 +36,22 @@ extension AgentPanelModel {
         guard !isShutDown, entries.isEmpty, conversation == nil, viewed == nil else { return false }
         isRestoringLastUsed = true
         defer { isRestoringLastUsed = false }
-        chooseAgent(last?.agent)
+        // A vault that has none yet takes the default agent an older version stored, once (#1038).
+        let agent = last?.agent ?? legacyDefaultAgent
+        chooseAgent(agent)
+        if last == nil, agent != nil, isUsable(backend, provider: provider) {
+            adoptLegacyDefaultAgent()
+        } else if last != nil, effective.legacyDefaultAgentID != nil {
+            // The agent used last wins; the old default is not needed any more.
+            settings.updateSettings(for: vault.id) { $0.legacyDefaultAgentID = nil }
+        }
         guard let id = last?.conversation else { return true }
         switch openConversation(id) {
         case .opened where recipientGone || viewingOnly || !isUsable(backend, provider: provider):
             // The agent of that conversation is gone, switched off or without a key, or the folders changed since: the
             // panel starts empty with an agent that can be used, and the conversation stays in the history.
             resetConversation(notice: nil)
-            chooseAgent(last?.agent)
+            chooseAgent(agent)
         case .opened:
             isRestoringLastUsed = false
             rememberLastUsed()
@@ -56,9 +64,16 @@ extension AgentPanelModel {
 
     // MARK: Writing
 
+    /// Writes the agent the panel took from the legacy default as the agent used last and drops the legacy value, so
+    /// it is used once.
+    private func adoptLegacyDefaultAgent() {
+        rememberLastUsed(force: true)
+        settings.updateSettings(for: vault.id) { $0.legacyDefaultAgentID = nil }
+    }
+
     /// Keeps the agent (and the open conversation) for the next start of the vault.
-    func rememberLastUsed() {
-        guard let store = historyStore, !isShutDown, !recipientGone, !isRestoringLastUsed else { return }
+    func rememberLastUsed(force: Bool = false) {
+        guard let store = historyStore, !isShutDown, !recipientGone, force || !isRestoringLastUsed else { return }
         let state = LastUsedState(agent: storedAgent, conversation: conversation?.id)
         guard let data = try? JSONEncoder().encode(state) else { return }
         let directory = store.directory
@@ -81,14 +96,23 @@ extension AgentPanelModel {
 
     // MARK: Choosing
 
-    /// Switches to the agent used last when it can still be used, otherwise to one that can (the default of the
-    /// settings may be an agent that is not set up while another one is).
+    /// The default agent of an older version of the settings, as the agent used last (only an ACP agent that is set up).
+    private var legacyDefaultAgent: StoredAgent? {
+        guard let id = effective.legacyDefaultAgentID, effective.acpAgents.contains(where: { $0.id == id }) else {
+            return nil
+        }
+        return StoredAgent(
+            backend: "acp", provider: nil, acpID: id, name: effective.acpAgents.first { $0.id == id }?.name ?? id)
+    }
+
+    /// Switches to the agent used last when it can still be used, otherwise to one that can (the one used last may be an
+    /// agent that is not set up while another one is).
     private func chooseAgent(_ stored: StoredAgent?) {
         if let stored, let target = usableTarget(of: stored) {
             select(target)
         } else if !isUsable(backend, provider: provider) {
-            // A fallback is no choice of the person: the panel takes the default of the settings (or the only agent),
-            // and among more agents without a default it waits for the person to choose one (#902).
+            // A fallback is no choice of the person: the panel takes the only agent, and among
+            // more agents it waits for the person to choose one (#902).
             agentPicked = false
             alignIdleAgent()
         }

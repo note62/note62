@@ -265,7 +265,8 @@ public final class AgentPanelModel {
         self.acpLauncher = acpLauncher
         self.isSandboxed = isSandboxed
         acpMCPServers = mcpServers
-        backend = AgentBackend.initial(start)
+        // There is no default agent (#1038): the agent is chosen right after (`alignIdleAgent`, `restoreLastUsed`).
+        backend = .api
         watchSettings()
         alignIdleAgent()
         syncExcludedFoldersFile()
@@ -372,7 +373,7 @@ public final class AgentPanelModel {
     /// Makes the settings take effect: a changed list of excluded folders starts a new conversation, because the
     /// old one may hold text from folders that are excluded now. The model and the key apply to the next request.
     public func applySettings() {
-        // Whatever ends below, an idle panel follows the default agent when its own cannot be used (#902).
+        // Whatever ends below, an idle panel moves to the only agent when its own cannot be used (#902).
         defer { alignIdleAgent() }
         protectedCache = nil
         syncExcludedFoldersFile()

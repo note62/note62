@@ -89,7 +89,6 @@ private typealias JSONValue = MCPKit.JSONValue
         model.attach(session: session, owner: NSObject())
         let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore([:]))
         settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
-        settings.setDefaultAgent("fake")
         let agent = ScriptedACPAgent([[.text("Hi.")]])
         let panel = model.track(
             AgentPanelModel(

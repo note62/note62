@@ -30,9 +30,9 @@ private let gardenFile: JSONValue = ["file_path": "Garden.md"]
         let session = try await makeIndexedSession(folder)
         let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore(secrets))
         settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: executable))
-        settings.setDefaultAgent("fake")
         let agent = ScriptedACPAgent(
             prompts, modes: modes, notesBeforeSession: notes, agentVersion: agentVersion)
+        await settings.refreshAllKeys()
         let launches = Launches()
         let launcher: ACPAgentLauncher = { command, directory in
             launches.record(command)
@@ -82,7 +82,7 @@ private let gardenFile: JSONValue = ["file_path": "Garden.md"]
 
     // MARK: Conversation
 
-    @Test func theDefaultAgentOfTheSettingsIsChosen() async throws {
+    @Test func theOnlyAgentIsChosen() async throws {
         let setup = try await setup([])
         defer { finish(setup) }
         #expect(setup.panel.backend == .acp("fake"))
@@ -296,6 +296,8 @@ private let gardenFile: JSONValue = ["file_path": "Garden.md"]
     @Test func aSandboxedBuildDoesNotStartAnAgent() async throws {
         let setup = try await setup([[.text("Hi.")]], sandboxed: true)
         defer { finish(setup) }
+        // A sandboxed build offers no agent to start by itself; the one the person picked cannot be started.
+        setup.panel.selectBackend(.acp("fake"))
         #expect(setup.panel.backend == .acp("fake"))
         #expect(setup.panel.availability == .acpSandboxed)
         setup.panel.draft = "Hello"
@@ -354,7 +356,6 @@ private let gardenFile: JSONValue = ["file_path": "Garden.md"]
         await setup.settings.removeACPAgent("fake")
         setup.panel.applySettings()
         #expect(setup.panel.backend == .api)
-        #expect(setup.settings.settings.defaultAgentID == nil)
     }
 
     @Test func changingTheExcludedFoldersStartsANewConversationWithTheAgent() async throws {
@@ -398,7 +399,6 @@ extension AgentPanelACPTests {
         let session = try await makeIndexedSession(folder)
         let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
         settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
-        settings.setDefaultAgent("fake")
         let agents = [ScriptedACPAgent([]), ScriptedACPAgent([[.text("Done.")]])]
         let launches = Launches()
         let launcher: ACPAgentLauncher = { command, directory in
@@ -489,7 +489,8 @@ extension AgentPanelACPTests {
     }
 
     @Test func theAPIChosenInsteadOfTheAgentSurvivesTheNextSettingsCheck() async throws {
-        let setup = try await setup([])
+        // The API has a key: otherwise the panel moves to the only agent that can be used.
+        let setup = try await setup([], secrets: [ClaudeConfiguration().apiKeyAccount: "test-key"])
         defer { finish(setup) }
         let panel = AgentPanelModel(
             session: setup.session, settings: setup.settings, acpLauncher: setup.agent.launcher, isSandboxed: false,

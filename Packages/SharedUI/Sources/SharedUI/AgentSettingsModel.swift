@@ -14,8 +14,9 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     public var acpAgents: [ACPAgentSetting] = []
     /// The remote ACP agents (a server with an agent, `RemoteACPAgentSetting`). The tokens are in the secret store.
     public var remoteAgents: [RemoteACPAgentSetting] = []
-    /// The agent a new conversation starts with: the ID of one of `acpAgents`, `nil` for the direct API.
-    public var defaultAgentID: String?
+    /// The default agent an older version stored (`defaultAgentID`, removed in #1038). Kept under its old key until the panel
+    /// has used it once as the agent used last (when the vault has none yet), then cleared (`AgentPanelModel.restoreLastUsed`).
+    var legacyDefaultAgentID: String?
     /// The provider of the direct API a new conversation starts with (docs/08, "Poskytovatelé").
     public var provider = ProviderChoice.anthropic
     /// The models of the providers other than Claude (the Claude model is `model`), by `ProviderChoice.rawValue`.
@@ -54,6 +55,12 @@ public struct AgentSettings: Sendable, Codable, Equatable {
 
     public init() {}
 
+    private enum CodingKeys: String, CodingKey {
+        case model, excludedFolders, acpAgents, remoteAgents, provider, providerModels, providerEfforts, acpChoices
+        case acpOffers, ollamaURL, disabledAgents, historyRetentionDays, outputFolder, allowsMCPWrites
+        case legacyDefaultAgentID = "defaultAgentID"
+    }
+
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = AgentSettings()
@@ -61,7 +68,7 @@ public struct AgentSettings: Sendable, Codable, Equatable {
         excludedFolders = (try? container.decodeIfPresent([String].self, forKey: .excludedFolders)) ?? []
         acpAgents = (try? container.decodeIfPresent([ACPAgentSetting].self, forKey: .acpAgents)) ?? []
         remoteAgents = (try? container.decodeIfPresent([RemoteACPAgentSetting].self, forKey: .remoteAgents)) ?? []
-        defaultAgentID = try? container.decodeIfPresent(String.self, forKey: .defaultAgentID)
+        legacyDefaultAgentID = (try? container.decodeIfPresent(String.self, forKey: .legacyDefaultAgentID)) ?? nil
         // A stored `apple` (the model of the device, removed in #823) does not decode, so the default provider applies.
         provider = (try? container.decodeIfPresent(ProviderChoice.self, forKey: .provider)) ?? defaults.provider
         providerModels =

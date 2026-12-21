@@ -23,7 +23,6 @@ import VaultKit
         let session = try await makeIndexedSession(folder)
         let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
         settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
-        settings.setDefaultAgent("fake")
         let history = folder.url.deletingLastPathComponent().appendingPathComponent("history-" + UUID().uuidString)
         return Setup(folder: folder, history: history, session: session, settings: settings)
     }
@@ -155,7 +154,6 @@ import VaultKit
         _ = try await session.lockFolder("Private")
         let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
         settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
-        settings.setDefaultAgent("fake")
         let history = folder.url.deletingLastPathComponent().appendingPathComponent("history-" + UUID().uuidString)
         let agent = ScriptedACPAgent([[.read(path: "Secret.md"), .read(path: "Private/One.md"), .text("Tried.")]])
         let panel = AgentPanelModel(
@@ -188,7 +186,6 @@ import VaultKit
         _ = try await session.locks.setUp(password: "pw", withRecovery: false)
         let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
         settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
-        settings.setDefaultAgent("fake")
         let history = folder.url.deletingLastPathComponent().appendingPathComponent("history-" + UUID().uuidString)
         func make(_ agent: ScriptedACPAgent) -> AgentPanelModel {
             AgentPanelModel(
@@ -232,7 +229,6 @@ import VaultKit
         _ = try await session.locks.setUp(password: "pw", withRecovery: false)
         let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
         settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
-        settings.setDefaultAgent("fake")
         let history = folder.url.deletingLastPathComponent().appendingPathComponent("history-" + UUID().uuidString)
         func make(_ agent: ScriptedACPAgent) -> AgentPanelModel {
             AgentPanelModel(
@@ -273,7 +269,6 @@ import VaultKit
         let session = try await makeLockSession(folder, services: lockServices(), indexed: true)
         let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
         settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
-        settings.setDefaultAgent("fake")
         let history = folder.url.deletingLastPathComponent().appendingPathComponent("history-" + UUID().uuidString)
         func make(
             _ agent: ScriptedACPAgent, servers: @escaping @MainActor (ACPAgentCapabilities) -> [ACPMCPServer]

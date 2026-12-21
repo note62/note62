@@ -26,7 +26,7 @@ import Testing
         #expect(settings.model == "claude-opus-5-5")
         #expect(settings.excludedFolders == ["Personal"])
         #expect(settings.acpAgents.map(\.id) == ["claude"])
-        #expect(settings.defaultAgentID == "claude")
+        #expect(settings.legacyDefaultAgentID == "claude")
         #expect(settings.provider == .gemini)
         #expect(settings.providerModels == ["gemini": "gemini-x"])
         #expect(settings.historyRetentionDays == AgentSettings.defaultRetentionDays)
@@ -166,9 +166,6 @@ import Testing
 
         // The vault starts with a copy of the global list; a duplicate preset gets a new ID there only.
         #expect(model.addACPAgent(preset: preset, for: vault) == "\(preset.id)-2")
-        model.setDefaultAgent("\(preset.id)-2", for: vault)
-        #expect(model.settings(for: vault).defaultAgentID == "\(preset.id)-2")
-        #expect(model.settings.defaultAgentID == nil)
         #expect(model.settings.acpAgents.map(\.id) == [preset.id])
 
         var agent = try #require(model.acpAgent("\(preset.id)-2", for: vault))
@@ -179,7 +176,6 @@ import Testing
 
         await model.removeACPAgent("\(preset.id)-2", for: vault)
         #expect(model.settings(for: vault).acpAgents.map(\.id) == [preset.id])
-        #expect(model.settings(for: vault).defaultAgentID == nil)
 
         model.setModel("gpt-x", for: .openAI, vault: vault)
         model.setModel("claude-x", for: .anthropic, vault: vault)
