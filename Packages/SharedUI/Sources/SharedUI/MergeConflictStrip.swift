@@ -17,7 +17,9 @@ struct MergeConflictStrip: View {
                 NoticeStrip(
                     tone: .warning, message: "The note contains an unresolved conflict from Git",
                     detail: Text("\(conflicts.count) conflicts"),
-                    actions: [NoticeStrip.Action(title: "Go to First") { note.editor.reveal(line: first.line) }],
+                    actions: [
+                        NoticeStrip.Action(title: "Go to First") { note.editor.reveal(line: EditorLine(first.line)) }
+                    ],
                     palette: palette)
             }
         }

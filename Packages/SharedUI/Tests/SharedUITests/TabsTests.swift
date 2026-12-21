@@ -174,7 +174,7 @@ private func waitFor(_ session: VaultSession, _ path: String) async -> Bool {
         defer { session.stop() }
         session.open("A.md")
         session.open("B.md", inNewTab: true)
-        session.open("A.md", line: 2)
+        session.open("A.md", line: .disk(DiskLine(2)))
         #expect(session.tabs.count == 2)
         #expect(session.activeTab?.path == "A.md")
         #expect(session.activeTab?.history.current?.line == 2)
@@ -187,7 +187,7 @@ private func waitFor(_ session: VaultSession, _ path: String) async -> Bool {
         defer { session.stop() }
         session.open("A.md")
         #expect(await waitFor(session, "A.md"))
-        session.open("A.md", line: 3, inNewTab: true)
+        session.open("A.md", line: .disk(DiskLine(3)), inNewTab: true)
         #expect(session.tabs.count == 1)
         #expect(session.activeTab?.history.current?.line == 3)
     }
@@ -411,7 +411,7 @@ private func waitFor(_ session: VaultSession, _ path: String) async -> Bool {
         #expect(session.tabs[0].history.entries[0].line == 2)
         session.goBack()
         #expect(session.pendingReveal?.path == "A.md")
-        #expect(session.pendingReveal?.line == 2)
+        #expect(session.pendingReveal?.line == .editor(2))
         #expect(await waitFor(session, "A.md"))
     }
 

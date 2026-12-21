@@ -238,7 +238,7 @@ private final class CaretBuffer: EditorBuffer {
         #expect(plain.caret == .end)
         #expect(DailyNoteStart.make(title: "T", template: nil, forWriting: false).text == "# T\n")
         let marked = NoteTemplate.render("# T\n{{cursor}}\n", title: "T", date: today, now: today)
-        #expect(DailyNoteStart.make(title: "T", template: marked, forWriting: true).caret == .line(1))
+        #expect(DailyNoteStart.make(title: "T", template: marked, forWriting: true).caret == .line(DiskLine(1)))
         let unmarked = NoteTemplate.render("# T\nText", title: "T", date: today, now: today)
         let start = DailyNoteStart.make(title: "T", template: unmarked, forWriting: true)
         #expect(start.text == "# T\nText\n")

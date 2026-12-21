@@ -334,13 +334,13 @@ public final class PreviewHost: PreviewControllerDelegate {
     // MARK: PreviewControllerDelegate
 
     public func preview(_ preview: PreviewController, toggleTaskAtLine line: Int) {
-        if session?.externalFile == nil { session?.openNote?.editor.toggleTask(atLine: line) }
+        if session?.externalFile == nil { session?.openNote?.editor.toggleTask(atLine: EditorLine(line)) }
     }
 
     public func preview(_ preview: PreviewController, toggleTaskInNote path: String, line: Int, source: String) {
         // A refused change (the note changed since the block was drawn) leaves everything as it was; the block is
         // drawn again from the index in a moment.
-        _ = try? session?.toggleTask(inNote: path, line: line, source: source)
+        _ = try? session?.toggleTask(inNote: path, line: .disk(DiskLine(line)), source: source)
     }
 
     public func preview(_ preview: PreviewController, openViewBlock key: String) {
@@ -376,7 +376,7 @@ public final class PreviewHost: PreviewControllerDelegate {
     }
 
     public func preview(_ preview: PreviewController, openNote path: String, atLine line: Int) {
-        session?.open(path, line: line)
+        session?.open(path, line: .disk(DiskLine(line)))
     }
 
     public func preview(_ preview: PreviewController, openURL url: URL) {
@@ -397,19 +397,19 @@ public final class PreviewHost: PreviewControllerDelegate {
     public func preview(_ preview: PreviewController, editLine line: Int) {
         // The mode change that follows must not land by the rule of ⌘E over this jump.
         let line = session?.displayedNote?.sourceLine(ofPreviewLine: line) ?? line
-        jumpToEditor { $0.place(line: line, word: nil) }
+        jumpToEditor { $0.place(line: EditorLine(line), word: nil) }
     }
 
     public func preview(_ preview: PreviewController, editAt point: PreviewEditPoint) {
         if session?.displayedNote?.isCSV == true {
             // The words and columns of the table are not those of the file: only the line is known.
             let line = session?.displayedNote?.sourceLine(ofPreviewLine: point.line) ?? point.line
-            jumpToEditor { $0.place(line: line, word: nil) }
+            jumpToEditor { $0.place(line: EditorLine(line), word: nil) }
             return
         }
         // The strip of an error in front of the source of a data file moves the lines of the preview (#832).
         let note = session?.displayedNote?.dataFile != nil ? session?.displayedNote : nil
-        let fileLine = { (line: Int) in note?.sourceLine(ofPreviewLine: line) ?? line }
+        let fileLine = { (line: Int) in EditorLine(note?.sourceLine(ofPreviewLine: line) ?? line) }
         jumpToEditor { editor in
             editor.place(
                 line: fileLine(point.line), word: point.word, occurrence: point.occurrence, offset: point.offset,
@@ -422,7 +422,7 @@ public final class PreviewHost: PreviewControllerDelegate {
         let range = note.map {
             $0.sourceLine(ofPreviewLine: lines.lowerBound)...$0.sourceLine(ofPreviewLine: lines.upperBound)
         }
-        jumpToEditor { $0.reveal(lines: range ?? lines) }
+        jumpToEditor { $0.reveal(lines: EditorLine.lines(range ?? lines)) }
     }
 
     /// How long the editor needs to come on screen after the mode changed: it takes the keyboard only then.
@@ -493,7 +493,7 @@ public final class PreviewHost: PreviewControllerDelegate {
     func land(from old: ViewMode, to new: ViewMode, editor: EditorSession) {
         guard !takeExplicitJump() else { return }
         let landing = ViewTransition.landing(
-            from: old, to: new, previewSelection: selectedLines, caretLine: editor.caretLine)
+            from: old, to: new, previewSelection: selectedLines, caretLine: editor.caretLine.value)
         switch landing {
         case .none:
             break
@@ -504,7 +504,7 @@ public final class PreviewHost: PreviewControllerDelegate {
             }
             Task { [weak editor] in
                 try? await Task.sleep(for: Self.landingDelay)
-                editor?.reveal(lines: lines)
+                editor?.reveal(lines: EditorLine.lines(lines))
             }
         case .topOfPreview:
             guard isControllerCreated else { return }
@@ -522,14 +522,14 @@ public final class PreviewHost: PreviewControllerDelegate {
         switch task {
         case .line(let line):
             if session?.externalFile == nil {
-                session?.openNote?.editor.setTask(atLine: line, to: Self.markerState(state))
+                session?.openNote?.editor.setTask(atLine: EditorLine(line), to: Self.markerState(state))
             }
         case .viewTask(let path, let line, let source):
             // Like a click on the circle: a refused change (the note changed since the block was drawn) leaves
             // everything as it was.
             guard let today = TaskDate(Date(), in: .current) else { return }
             let change = TaskChange.setState(Self.taskState(state), today: today)
-            _ = try? session?.editTask(inNote: path, line: line, source: source, change: change)
+            _ = try? session?.editTask(inNote: path, line: .disk(DiskLine(line)), source: source, change: change)
         }
     }
 

@@ -1,3 +1,4 @@
+import EditorKit
 import SharedUI
 import SwiftUI
 import TasksKit
@@ -94,7 +95,7 @@ struct OutlinePanel: View {
                 let location = note.editor.selection.location
                 if location != seen {
                     seen = location
-                    outline.follow(caretLine: note.caretLine, location: location)
+                    outline.follow(caretLine: note.caretLine.value, location: location)
                 }
             }
             try? await Task.sleep(for: .milliseconds(250))
@@ -116,7 +117,7 @@ struct OutlinePanel: View {
 
     private func jump(to item: OutlineItem, in note: OpenNote) {
         outline.jump(to: item.line)
-        note.editor.reveal(line: item.line)
+        note.editor.reveal(line: EditorLine(item.line))
         if mode != .editor { host.controller.scroll(toLine: Double(item.line)) }
     }
 }

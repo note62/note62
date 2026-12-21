@@ -1,3 +1,4 @@
+import EditorKit
 import Foundation
 import Testing
 import VaultKit
@@ -81,7 +82,7 @@ import ViewsKit
         second.pathsBeingLocked.insert("A.md")
         #expect(first.pathsBeingLocked == ["A.md"])
         #expect(throws: ViewEditError.noteBeingLocked(path: "A.md")) {
-            try first.editTask(inNote: "A.md", line: 1, source: Self.done, change: .setDue(nil))
+            try first.editTask(inNote: "A.md", line: .disk(DiskLine(1)), source: Self.done, change: .setDue(nil))
         }
         #expect(try text(folder, "A.md") == "# Note\n" + Self.done + "\n")
     }

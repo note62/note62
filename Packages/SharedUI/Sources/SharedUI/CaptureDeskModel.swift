@@ -90,7 +90,8 @@ public final class CaptureDeskModel {
             // The cursor goes to the end of the text (after a final line break: on the empty line), and the editor
             // gets the keyboard.
             let end = CaptureDesk.endOfText(note.text)
-            note.editor.place(line: end.line, word: nil, source: end)
+            note.editor.place(
+                line: EditorLine(end.line), word: nil, source: (line: EditorLine(end.line), column: end.column))
             onNoteShown?()
         } catch QuickCaptureError.locked {
             if generation == mine { state = .locked }

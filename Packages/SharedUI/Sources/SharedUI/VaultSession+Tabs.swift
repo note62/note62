@@ -1,3 +1,4 @@
+import EditorKit
 import Foundation
 import VaultKit
 import ViewsKit
@@ -180,16 +181,19 @@ extension VaultSession {
     }
 
     /// Switches to a tab that shows the note already; `line` (0-based) moves its position in the note.
-    func focusTab(_ id: UUID, line: Int?) {
+    func focusTab(_ id: UUID, line: NoteLine?) {
         guard let target = tabs.firstIndex(where: { $0.id == id }) else { return }
         recordCaret()
-        if let line { tabs[target].history.updateCurrentLine(line) }
+        // The history keeps lines of the editor text (the caret). A line of the file stands there until the editor
+        // places it (the reveal below) and the caret is recorded again.
+        if let line { tabs[target].history.updateCurrentLine(line.rawValue) }
         activeTabID = id
         if let location = tabs[target].history.current {
             showLocation(location)
-            // A line past the top is revealed by showLocation; the top (line 0) is asked for here.
-            if line == 0, location.view == nil {
-                pendingReveal = (location.path, 0)
+            // A line past the top is revealed by showLocation; the top (line 0) and a line of the file are asked for
+            // here.
+            if let line, location.view == nil, line.rawValue == 0 || line.isDisk {
+                pendingReveal = (location.path, line)
                 applyPendingReveal(location.path)
             }
         }
@@ -328,7 +332,7 @@ extension VaultSession {
         }
         expandAncestors(of: location.path)
         selection = location.path
-        startOpening(location.path, line: location.line)
+        startOpening(location.path, line: .editor(EditorLine(location.line)))
     }
 
     /// An empty tab: no note in the editor.
@@ -350,7 +354,7 @@ extension VaultSession {
             let current = tabs[index].history.current,
             VaultPath.normalized(current.path) == VaultPath.normalized(note.path)
         else { return }
-        tabs[index].history.updateCurrentLine(note.caretLine)
+        tabs[index].history.updateCurrentLine(note.caretLine.value)
     }
 
     // MARK: Workspace

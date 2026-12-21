@@ -456,7 +456,7 @@ public final class TaskViewModel {
     public func setText(_ text: String, of row: TaskViewRow) { apply(.setText(text), to: row) }
 
     /// Opens the note with the caret on the line of the task.
-    public func open(_ row: TaskViewRow) { session.open(row.notePath, line: row.line) }
+    public func open(_ row: TaskViewRow) { session.open(row.notePath, line: .disk(DiskLine(row.line))) }
 
     /// Writes the change; returns whether the note was changed.
     @discardableResult
@@ -464,7 +464,7 @@ public final class TaskViewModel {
         failure = nil
         do {
             let changed = try session.editTask(
-                inNote: row.notePath, line: row.line, source: row.task.source, change: change)
+                inNote: row.notePath, line: .disk(DiskLine(row.line)), source: row.task.source, change: change)
             // The edit of the open note is in its editor only; it is written now, so that the index (which reads
             // the files) and with it the view follow the change.
             let key = VaultPath.normalized(row.notePath)

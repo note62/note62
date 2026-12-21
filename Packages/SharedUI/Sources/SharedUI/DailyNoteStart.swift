@@ -18,7 +18,8 @@ struct DailyNoteStart: Equatable {
         if let template {
             // The caret goes to `{{cursor}}`, else to the end of the text the template put in.
             return DailyNoteStart(
-                text: NoteText.normalized(template.text), caret: template.cursorLine.map { .line($0) } ?? .end)
+                text: NoteText.normalized(template.text), caret: template.cursorLine.map { .line(DiskLine($0)) } ?? .end
+            )
         }
         // The date, an empty line and an empty line to write on, where the caret stands. The file keeps both empty
         // lines as they are (the first save normalizes the end of the text, the caret has moved on by then).

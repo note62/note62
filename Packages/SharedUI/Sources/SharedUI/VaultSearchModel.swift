@@ -1,3 +1,4 @@
+import EditorKit
 import Foundation
 import IndexKit
 import Observation
@@ -198,7 +199,7 @@ public final class VaultSearchModel {
             else { return found }
             return LineLocator.firstLine(matching: parsed, in: text) ?? found
         }.value
-        session.open(path, line: line)
+        session.open(path, line: line.map { .disk(DiskLine($0)) })
     }
 
     // MARK: Index query (off the main thread)

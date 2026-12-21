@@ -84,12 +84,15 @@ import VaultKit
         try folder.write("B.md", "text\n- [ ] Zavolat @2026-12-11\n")
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
-        let changed = try session.toggleTask(inNote: "B.md", line: 1, source: "- [ ] Zavolat @2026-12-11")
+        let changed = try session.toggleTask(
+            inNote: "B.md", line: .disk(DiskLine(1)), source: "- [ ] Zavolat @2026-12-11")
         #expect(changed)
         let today = try day(0)
         #expect(try session.vault.readNote(at: "B.md") == "text\n- [x] Zavolat @2026-12-11 done:\(today)\n")
         // and back
-        #expect(try session.toggleTask(inNote: "B.md", line: 1, source: "- [x] Zavolat @2026-12-11 done:\(today)"))
+        #expect(
+            try session.toggleTask(
+                inNote: "B.md", line: .disk(DiskLine(1)), source: "- [x] Zavolat @2026-12-11 done:\(today)"))
         #expect(try session.vault.readNote(at: "B.md") == "text\n- [ ] Zavolat @2026-12-11\n")
     }
 
@@ -100,7 +103,9 @@ import VaultKit
         try folder.write("R.md", "- [ ] Zalít @\(today) every week\n")
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
-        #expect(try session.toggleTask(inNote: "R.md", line: 0, source: "- [ ] Zalít @\(today) every week"))
+        #expect(
+            try session.toggleTask(inNote: "R.md", line: .disk(DiskLine(0)), source: "- [ ] Zalít @\(today) every week")
+        )
         #expect(
             try session.vault.readNote(at: "R.md")
                 == "- [ ] Zalít @\(next) every week\n- [x] Zalít @\(today) every week done:\(today)\n")
@@ -112,7 +117,7 @@ import VaultKit
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
         #expect(throws: (any Error).self) {
-            try session.toggleTask(inNote: "S.md", line: 0, source: "- [ ] Zavolat @2026-12-11")
+            try session.toggleTask(inNote: "S.md", line: .disk(DiskLine(0)), source: "- [ ] Zavolat @2026-12-11")
         }
         #expect(try session.vault.readNote(at: "S.md") == "- [ ] Jiný text\n")
     }
@@ -123,7 +128,7 @@ import VaultKit
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
         // the view saw the task on line 0, a line was added above it since
-        #expect(try session.toggleTask(inNote: "M.md", line: 0, source: "- [ ] Zavolat"))
+        #expect(try session.toggleTask(inNote: "M.md", line: .disk(DiskLine(0)), source: "- [ ] Zavolat"))
         #expect(try session.vault.readNote(at: "M.md").contains("- [x] Zavolat done:"))
     }
 }

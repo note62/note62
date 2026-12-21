@@ -1,3 +1,4 @@
+import EditorKit
 import SharedUI
 import SwiftUI
 import VaultKit
@@ -158,7 +159,7 @@ struct PhoneTasksTab: View {
     var body: some View {
         NavigationStack(path: $path) {
             TasksView(session: session) { row in
-                session.open(row.notePath, line: row.line)
+                session.open(row.notePath, line: .disk(DiskLine(row.line)))
                 if opened(row.notePath, in: session) {
                     // One note at a time: a second tap must not push a second editor.
                     path = [PhoneNoteRoute()]

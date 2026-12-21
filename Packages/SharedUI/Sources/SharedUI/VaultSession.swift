@@ -274,7 +274,7 @@ public final class VaultSession {
     /// The favorite notes (docs/09, ``VaultSession/favoritePaths``).
     @ObservationIgnored lazy var favorites = FavoritesHub.shared(for: vault)
     /// A line to show once the note at `path` is in the editor.
-    @ObservationIgnored var pendingReveal: (path: String, line: Int)?
+    @ObservationIgnored var pendingReveal: (path: String, line: NoteLine)?
     @ObservationIgnored let openRequests = OpenRequests()
     /// The views that were opened from a definition and are not saved yet, by the id of their tab entry.
     @ObservationIgnored var draftViews: [UUID: ViewPanelModel] = [:]
@@ -530,14 +530,14 @@ public final class VaultSession {
 
     /// Shows the note `path` (a line, when given, is selected once the note is in the editor).
     /// - Parameter continuing: the same note under a new path (locked or unlocked): not a note newly opened.
-    func startOpening(_ path: String, line: Int? = nil, continuing: Bool = false) {
+    func startOpening(_ path: String, line: NoteLine? = nil, continuing: Bool = false) {
         guard !isHeldByMove(path) else { return }
         if !continuing, note.path.map(VaultPath.normalized) != VaultPath.normalized(path) { noteOpenCount += 1 }
         dropExternalFile(because: "a note opened")
         openAttachmentPath = nil
         taskView = nil
         openView = nil
-        if let line { pendingReveal = line > 0 ? (path, line) : nil }
+        if let line { pendingReveal = line.rawValue > 0 ? (path, line) : nil }
         noteOpened(path)
         if note.path == path, case .loaded = note {
             applyPendingReveal(path)

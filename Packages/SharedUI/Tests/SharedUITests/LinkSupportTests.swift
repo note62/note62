@@ -155,11 +155,11 @@ import VaultKit
         #expect(await eventually { session.openNote?.path == "Inbox.md" })
         #expect(session.openLink(link("Garden", heading: "Tools"), from: "Inbox.md", inNewTab: false))
         #expect(await eventually { session.openNote?.path == "Garden.md" })
-        #expect(session.targetLine(of: link("Garden", heading: "Tools"), in: "Garden.md") == 9)
+        #expect(session.targetLine(of: link("Garden", heading: "Tools"), in: "Garden.md") == .editor(9))
         #expect(
             session.targetLine(
                 of: EditorLink(kind: .wikilink, range: NSRange(), target: "Garden", blockID: "plant"), in: "Garden.md")
-                == 7)
+                == .editor(7))
         #expect(session.targetLine(of: link("Garden"), in: "Garden.md") == nil)
         #expect(!session.openLink(link("Nowhere"), from: "Inbox.md", inNewTab: false))
     }
@@ -201,7 +201,7 @@ import VaultKit
         session.pendingReveal = nil
         #expect(session.openLink(written: "[[Sad#Plan]]"))
         #expect(session.pendingReveal?.path == "Garden.md" || session.openNote?.path == "Garden.md")
-        if let pending = session.pendingReveal { #expect(pending.line == 5) }
+        if let pending = session.pendingReveal { #expect(pending.line == .disk(DiskLine(5))) }
     }
 
     @Test func theEditorOfAnOpenNoteIsWired() async throws {

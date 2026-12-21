@@ -1,3 +1,4 @@
+import EditorKit
 import Foundation
 import TasksKit
 import Testing
@@ -202,7 +203,8 @@ private func reload(_ model: TaskViewModel, now: Date? = nil, until condition: (
         // Even a stale row of the view cannot write into it.
         #expect(throws: (any Error).self) {
             try session.editTask(
-                inNote: "Secret.md.n62lock", line: 0, source: "- [ ] hidden", change: .setPriority(.high))
+                inNote: "Secret.md.n62lock", line: .disk(DiskLine(0)), source: "- [ ] hidden",
+                change: .setPriority(.high))
         }
     }
 
