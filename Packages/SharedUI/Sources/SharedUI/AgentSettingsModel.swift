@@ -98,6 +98,7 @@ public struct AgentSettings: Sendable, Codable, Equatable {
         allowsMCPWrites = ((try? container.decodeIfPresent(Bool.self, forKey: .allowsMCPWrites)) ?? nil) ?? true
         LegacyGeminiPreset.migrate(&self)
         LegacyPresetNames.migrate(&self)
+        LegacyPresetCopies.migrate(&self)
     }
 }
 

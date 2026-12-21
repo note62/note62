@@ -111,7 +111,24 @@ private struct RemoteAgentEditor: View {
             DisclosureGroup(isExpanded: $expanded) {
                 fields(agent)
             } label: {
-                Label(agent.name, icon: .network)
+                // The same layout as the rows of the agents on this Mac: name and address, and the toggle of the panel.
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: agent.name)
+                        Text(verbatim: agent.address).chromeFont(11.5).foregroundStyle(chrome.muted).lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer()
+                    Toggle(
+                        "Show \(agent.name) in the panel",
+                        isOn: Binding(
+                            get: { settings.settings(for: vaultID).isAgentEnabled(AgentChoiceKey.remote(agent.id)) },
+                            set: { settings.setAgent(AgentChoiceKey.remote(agent.id), enabled: $0, for: vaultID) })
+                    )
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                }
             }
             .onChange(of: expanded) { _, isOpen in
                 if isOpen && !loaded { load(agent) }
@@ -127,17 +144,6 @@ private struct RemoteAgentEditor: View {
         }
         field("Agent on the server", text: $serverAgent, prompt: Text("Default"), focus: .serverAgent)
         tokenRow(agent)
-        LabeledContent("Show \(agent.name) in the panel") {
-            Toggle(
-                "Show \(agent.name) in the panel",
-                isOn: Binding(
-                    get: { settings.settings(for: vaultID).isAgentEnabled(AgentChoiceKey.remote(agent.id)) },
-                    set: { settings.setAgent(AgentChoiceKey.remote(agent.id), enabled: $0, for: vaultID) })
-            )
-            .labelsHidden()
-            .toggleStyle(.switch)
-            .controlSize(.mini)
-        }
         HStack {
             Button("Test Connection") {
                 Task {

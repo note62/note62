@@ -37,23 +37,53 @@ enum LegacyGeminiPreset {
     }
 }
 
-/// Renames the presets saved under the names they shipped with before (Claude Code, Codex, Antigravity, GitHub
+/// Renames the presets saved under the names they shipped with before (Claude Code, Codex, Gemini, GitHub
 /// Copilot CLI) to the names people know the agents by. A name the person changed is left alone. Idempotent.
 enum LegacyPresetNames {
-    static let oldNames: [String: String] = [
-        "claude-code": "Claude Code",
-        "codex": "Codex",
-        "antigravity": "Antigravity",
-        "copilot": "GitHub Copilot CLI",
+    static let oldNames: [String: Set<String>] = [
+        "claude-code": ["Claude Code"],
+        "codex": ["Codex"],
+        "antigravity": ["Gemini"],
+        "copilot": ["GitHub Copilot CLI"],
     ]
 
     static func migrate(_ settings: inout AgentSettings) {
         for index in settings.acpAgents.indices {
             let agent = settings.acpAgents[index]
-            guard oldNames[agent.id] == agent.name,
-                let preset = ACPAgentCommand.presets.first(where: { $0.id == agent.id })
+            // A copy of a preset made in another scope has the ID of the preset with a number (`antigravity-2`).
+            guard let presetID = LocalAgentRows.presetID(of: agent.id),
+                oldNames[presetID]?.contains(agent.name) == true,
+                let preset = ACPAgentCommand.presets.first(where: { $0.id == presetID })
             else { continue }
             settings.acpAgents[index].name = preset.name
+        }
+    }
+}
+
+/// Removes the extra copies of a known agent from a list (#1039): before Settings had one row per known agent, "Add"
+/// could be pressed twice and made `claude-code-2` next to `claude-code`. The copy the row of the agent shows
+/// (`LocalAgentRows.knownAgentPosition`) stays with its settings; custom agents stay. What pointed at a removed copy
+/// (the stored default agent, the switches of the panel, the remembered choices and offers) is dropped or moves to the
+/// kept one. Idempotent.
+enum LegacyPresetCopies {
+    static func migrate(_ settings: inout AgentSettings) {
+        var removed: [String: String] = [:]
+        for preset in ACPAgentCommand.presets {
+            guard let kept = LocalAgentRows.knownAgentPosition(of: preset, in: settings.acpAgents) else { continue }
+            let keptID = settings.acpAgents[kept].id
+            for agent in settings.acpAgents
+            where agent.id != keptID && LocalAgentRows.presetID(of: agent.id) == preset.id {
+                removed[agent.id] = keptID
+            }
+        }
+        guard !removed.isEmpty else { return }
+        settings.acpAgents.removeAll { removed[$0.id] != nil }
+        if let id = settings.legacyDefaultAgentID, let kept = removed[id] { settings.legacyDefaultAgentID = kept }
+        let keys = Set(removed.keys.map(AgentChoiceKey.acp))
+        settings.disabledAgents.removeAll { keys.contains($0) }
+        for id in removed.keys {
+            settings.acpChoices[id] = nil
+            settings.acpOffers[id] = nil
         }
     }
 }

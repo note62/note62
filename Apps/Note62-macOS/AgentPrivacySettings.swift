@@ -3,49 +3,6 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-// MARK: - History
-
-/// How long the saved conversations are kept (docs/08): older ones are deleted when the panel reads the history.
-struct HistorySection: View {
-    let vaultID: UUID?
-    @Environment(AgentSettingsModel.self) private var settings
-    @Environment(\.chrome) private var chrome
-
-    private var days: Int { settings.settings(for: vaultID).historyRetentionDays }
-
-    var body: some View {
-        Section {
-            LabeledContent("Keep conversations") {
-                AppPopup(
-                    options: AgentSettings.retentionChoices.map { (value: $0, title: Text(label($0))) },
-                    selection: Binding(get: { days }, set: { settings.setHistoryRetention(days: $0, for: vaultID) })
-                )
-                .accessibilityLabel(Text("Keep conversations"))
-            }
-        } header: {
-            Text("Conversation History")
-        } footer: {
-            Text(
-                """
-                Conversations are saved on this Mac only, outside the vault: they are not synchronized and not part of a \
-                copy of the vault. A conversation that held a note you protect with a password later is encrypted and \
-                shows as a locked conversation.
-                """)
-        }
-    }
-
-    private func label(_ days: Int) -> String {
-        switch days {
-        case 0: String(localized: "Forever")
-        case 7: String(localized: "7 days")
-        case 30: String(localized: "30 days")
-        case 90: String(localized: "90 days")
-        case 365: String(localized: "1 year")
-        default: String(localized: "\(days) days")
-        }
-    }
-}
-
 // MARK: - Privacy
 
 /// What the agent sees and where the data goes, and the folders it never sees.
