@@ -85,6 +85,9 @@ public final class NoteLinkOpener {
     /// the menu bar): the host opens the main window, which then drains the queue. Called once per wait.
     public var needsWindow: @MainActor () -> Void = {}
     private var requestedWindow = false
+    /// Tests only: runs when the lookup of a note's path in the remembered vaults has finished, before the windows
+    /// are looked at (what the user does meanwhile).
+    var pathLookupDidFinish: (@MainActor () async -> Void)?
 
     public init() {}
 
@@ -209,7 +212,7 @@ public final class NoteLinkOpener {
         guard let recent = candidates.first else {
             // An ID nobody here has yet (#1026): the vault that alone holds the note, else the alert.
             guard link.vaultID != nil else { return .failure(.unknownVault(label)) }
-            return await windowHoldingNote(of: link, live: live, source: source)
+            return await windowHoldingNote(of: link, source: source)
         }
         guard Set(candidates.map(\.id)).count == 1 else { return .failure(.ambiguousVault(label)) }
         return await window(opening: recent, live: live)

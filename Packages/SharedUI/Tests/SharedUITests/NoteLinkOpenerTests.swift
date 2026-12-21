@@ -182,6 +182,44 @@ import VaultKit
         #expect(!message.contains(session.vault.name))
     }
 
+    /// A remembered vault whose ignore rules hide the note does not hold it (its tree does not show it).
+    @Test func anUnknownIDIgnoresANoteThatARememberedVaultIgnores() async throws {
+        let ignoring = try TempFolder()
+        let other = try TempFolder()
+        try ignoring.write("Private/a.md", "# Hidden\n")
+        try ignoring.write(".note62/settings.json", #"{"ignore": ["Private/"]}"#)
+        try other.write("Private/a.md", "# A\n")
+        let model = makeModel()
+        await model.open(folder: ignoring.url)
+        await model.open(folder: other.url)
+        let session = try #require(model.session)
+        let opener = NoteLinkOpener()
+        opener.register(model)
+
+        #expect(await opener.open(url: idURL(UUID(), name: nil, "Private/a.md")) == nil)
+        #expect(model.session === session && session.selection == "Private/a.md")
+    }
+
+    /// The window swaps its vault while the remembered vaults are looked up: what it holds afterwards counts, so a
+    /// note of the vault it opened meanwhile is not taken for the one of the link.
+    @Test func aWindowThatSwapsItsVaultDuringTheLookupIsLookedAtAgain() async throws {
+        let first = try TempFolder()
+        let swapped = try TempFolder()
+        try first.write("a.md", "# First\n")
+        try swapped.write("a.md", "# Swapped\n")
+        let model = makeModel()
+        await model.open(folder: first.url)
+        let opener = NoteLinkOpener()
+        opener.register(model)
+        opener.pathLookupDidFinish = { @MainActor in
+            await model.open(folder: swapped.url)
+        }
+
+        let failure = await opener.open(url: idURL(UUID(), name: nil, "a.md"))
+        #expect(failure == .vaultNotKnownYet)
+        #expect(model.session?.openNote == nil)
+    }
+
     @Test func anUnknownIDWithoutTheNoteAnywhereSaysTheVaultIsNotKnownYet() async throws {
         let folder = try TempFolder()
         try folder.write("a.md")

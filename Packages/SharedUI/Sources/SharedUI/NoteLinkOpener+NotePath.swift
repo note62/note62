@@ -6,18 +6,9 @@ extension NoteLinkOpener {
     /// of its server yet still opens the note when it alone holds a note at the path of the link, open in a window
     /// or remembered. Otherwise the alert says the vault is not known yet; it names no vault, because the link
     /// may mean none of them (an older link with a name gets the alert that names it).
-    func windowHoldingNote(
-        of link: NoteLink, live: [AppModel], source: AppModel
-    ) async -> Result<AppModel?, NoteLinkFailure> {
-        var open: [UUID: AppModel] = [:]
-        for model in live {
-            guard let session = model.session, open[session.vault.id] == nil,
-                session.root.item(at: link.path)?.opensInEditor == true
-            else { continue }
-            open[session.vault.id] = model
-        }
-        let openIDs = Set(live.compactMap { $0.session?.vault.id })
-        let others = source.recents.filter { !openIDs.contains($0.id) && !source.trashedRecents.contains($0.id) }
+    func windowHoldingNote(of link: NoteLink, source: AppModel) async -> Result<AppModel?, NoteLinkFailure> {
+        // Every remembered vault, open ones too: a window may swap its vault while this runs.
+        let others = source.recents.filter { !source.trashedRecents.contains($0.id) }
         let bookmarks = source.bookmarks
         let trash = source.trash
         let path = link.path
@@ -30,27 +21,39 @@ extension NoteLinkOpener {
                 return Self.holdsNote(at: path, in: scope.url)
             }
         }.value
-        guard open.count + Set(held.map(\.id)).count == 1 else {
+        await pathLookupDidFinish?()
+        // The windows are looked at after the lookup: meanwhile one may have opened another vault (or one of those
+        // found on disk), so what they hold now is what counts.
+        let now = windows.compactMap(\.model)
+        var open: [UUID: AppModel] = [:]
+        for model in now {
+            guard let session = model.session, open[session.vault.id] == nil,
+                session.root.item(at: path)?.opensInEditor == true
+            else { continue }
+            open[session.vault.id] = model
+        }
+        let found = Set(open.keys).union(held.map(\.id))
+        guard found.count == 1, let id = found.first else {
             // An older link names its vault too (#1008): the alert that names it.
             return .failure(link.vault.map { .unknownVault($0) } ?? .vaultNotKnownYet)
         }
-        if let model = open.values.first { return .success(model) }
-        return await window(opening: held[0], live: live)
+        if let model = open[id] { return .success(model) }
+        guard let recent = held.first(where: { $0.id == id }), !now.isEmpty else {
+            return .failure(.vaultNotKnownYet)
+        }
+        return await window(opening: recent, live: now)
     }
 
-    /// Whether `folder` has a regular file at `path` that no symbolic link leads to and that is not hidden (the app
-    /// checks the note again in the tree of the vault once it is open).
+    /// Whether the vault in `folder` has a file at `path` that its tree shows: not excluded by its ignore rules (also
+    /// through a folder), no symbolic link on the way, not in `.note62/` (the app checks the note again in the tree
+    /// once the vault is open). Only a folder with its manifest counts, so nothing is created there.
     nonisolated static func holdsNote(at path: String, in folder: URL) -> Bool {
-        var url = folder
-        let parts = path.split(separator: "/").map(String.init)
-        for (index, part) in parts.enumerated() {
-            guard !part.hasPrefix(".") else { return false }
-            url.appendPathComponent(part, isDirectory: index < parts.count - 1)
-            guard let values = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey]),
-                values.isSymbolicLink != true
-            else { return false }
-            if index == parts.count - 1 { return values.isRegularFile == true }
-        }
-        return false
+        let manifest = folder.appendingPathComponent(Vault.metadataFolderName, isDirectory: true)
+            .appendingPathComponent("vault.json")
+        guard FileManager.default.fileExists(atPath: manifest.path), let vault = try? Vault.open(at: folder),
+            !vault.isExcluded(path, isDirectory: false), let url = try? vault.url(for: path),
+            let values = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+        else { return false }
+        return values.isSymbolicLink != true && values.isRegularFile == true
     }
 }
