@@ -84,22 +84,4 @@ import Testing
         #expect(!session.isDirty)
     }
 
-    @Test func preparingAgainOnlyWhileNothingIsUnsaved() async {
-        var line = "id: 1\n"
-        let clock = ManualClock()
-        let session = EditorSession(text: "Body\n", clock: clock, prepare: { line + $0 })
-        let buffer = StringBuffer()
-        let recorder = Recorder()
-        session.onEvent = { recorder.events.append($0) }
-        session.attach(buffer)
-        line = "id: 2\n"
-        session.prepareAgain()
-        #expect(buffer.text == "id: 2\nBody\n")
-        #expect(!session.isDirty)
-        await expectNoSave(recorder, clock)
-        type(session, buffer, "x")
-        line = "id: 3\n"
-        session.prepareAgain()
-        #expect(buffer.text == "id: 2\nBody\nx")
-    }
 }

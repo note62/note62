@@ -265,6 +265,8 @@ import VaultKit
     @Test func ollamaNeedsNoKey() async throws {
         let setup = try await setup(keys: [])
         defer { finish(setup) }
+        // Switched on in "Agents via API" (#1040): fresh settings have it off.
+        setup.settings.setAgent(AgentChoiceKey.api(.ollama), enabled: true)
         setup.panel.selectProvider(.ollama)
         await setup.settings.refreshAllKeys()
         #expect(setup.panel.availability == .ready)

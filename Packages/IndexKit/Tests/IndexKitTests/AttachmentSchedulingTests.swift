@@ -23,6 +23,9 @@ import Testing
         try await indexer.sync()
     }
 
+    /// How long the fakes wait for the test at most: only a test that failed waits that long.
+    static let holdLimit: TimeInterval = 300
+
     /// The models are prepared once per process (`AttachmentModelWarmup.shared`, #907): each test has its own.
     static func ownWarmup() -> IndexEnricher.Configuration {
         var configuration = IndexEnricher.Configuration()
@@ -40,7 +43,8 @@ import Testing
         #expect(extractor.priorities == [.userInitiated, .userInitiated, .userInitiated])
         // `prepare` runs on a thread of its own, nobody waits for it.
         let started = Date()
-        while extractor.preparePriority == nil, Date().timeIntervalSince(started) < 5 {
+        while extractor.preparePriority == nil {
+            try #require(Date().timeIntervalSince(started) < Self.holdLimit, "The models were never prepared.")
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(extractor.preparePriority == .userInitiated)
@@ -79,9 +83,12 @@ import Testing
         let extractor = LoggingExtractor(log: log, holding: "a.png")
         let enricher = IndexEnricher(vault: env.vault, index: index, embedder: embedder, extractor: extractor)
         let run = Task { try await enricher.run() }
-        // The first file is being read: a note changes meanwhile.
+        // The first file is being read: a note changes meanwhile. The test waits for that state however long the notes
+        // take to embed: a run that gave up after a while (on a busy machine) changed the note before the first file,
+        // and the note was rightly embedded before it (#1083).
         let started = Date()
-        while !log.events.contains("read a.png"), Date().timeIntervalSince(started) < 10 {
+        while !log.events.contains("read a.png") {
+            try #require(Date().timeIntervalSince(started) < Self.holdLimit, "The first file was never read.")
             try await Task.sleep(for: .milliseconds(10))
         }
         try env.write("Nova.md", "# Nová\n\nZahrada a rajčata.\n")
@@ -141,8 +148,8 @@ final class LoggingEmbedder: TextEmbedder, @unchecked Sendable {
             warmup.start(extractor, qos: .utility) { done.add("done \(number)") }
         }
         #expect(started.filter { $0 }.count == 1)
-        let begin = Date()
-        while done.events.count < 8, Date().timeIntervalSince(begin) < 10 {
+        // Until everyone heard; the time limit of the test ends a wait that never does.
+        while done.events.count < 8 {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(done.events.count == 8)
@@ -183,7 +190,10 @@ final class LoggingExtractor: AttachmentTextExtractor, @unchecked Sendable {
     func extractText(from url: URL, kind: String, control: ExtractionControl) throws -> ExtractedText? {
         lock.withLock { seen.append(Thread.current.qualityOfService) }
         log.add("read \(url.lastPathComponent)")
-        if url.lastPathComponent == holding { _ = gate.wait(timeout: .now() + 10) }
+        // Held until the test releases it: a short limit let the other files be read before the note that changed.
+        if url.lastPathComponent == holding {
+            _ = gate.wait(timeout: .now() + AttachmentSchedulingTests.holdLimit)
+        }
         return ExtractedText(source: "ocr", text: "text \(url.lastPathComponent)")
     }
 }

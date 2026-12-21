@@ -1,6 +1,5 @@
 import Foundation
 import GRDB
-import MarkdownKit
 
 /// The schema of the index. It is a cache: a database with a schema this build does not know (written by a newer
 /// build), with other contents than `contentVersion` describes, or a damaged one is deleted and rebuilt from the
@@ -9,7 +8,7 @@ import MarkdownKit
 enum Schema {
     /// Changes whenever the way notes are parsed or stored changes in a way that old rows would not match a fresh
     /// index. A different value rebuilds the index.
-    static let contentVersion = 13
+    static let contentVersion = 14
     static let formatName = "note62-index"
 
     static func migrator() -> DatabaseMigrator {
@@ -29,45 +28,28 @@ enum Schema {
         }
         migrator.registerMigration("v5") { db in
             try db.execute(sql: v5)
-            try readStoredStableIDs(db: db)
+        }
+        migrator.registerMigration("v6") { db in
+            try db.execute(sql: v6)
         }
         return migrator
     }
 
-    /// The shared stable ID of a note (`note62-id`, docs/01 and docs/02). Not unique: copies of a file have the same
-    /// one until the app repairs them, and ``VaultIndex/note(stableID:)`` picks one by the path.
+    /// The shared stable ID of a note as the key was first named (`note62-id`). Its rows came from a content version
+    /// that is rebuilt now, so nothing is read again here.
     private static let v5 = """
         ALTER TABLE notes ADD COLUMN note62_id TEXT;
         CREATE INDEX notes_note62_id ON notes(note62_id, path_key);
         """
 
-    /// Notes indexed before the column existed. The ID is read from the stored text of the note (the full-text
-    /// body, which is the whole file) by the same rules as a fresh index; the key leaves the stored frontmatter,
-    /// which no longer lists it (`NoteParser`), and the hidden lines leave the searched text, since a file that is not
-    /// edited is not parsed again. Only a note whose ID the user typed in can have one.
-    private static func readStoredStableIDs(db: Database) throws {
-        let rows = try Row.fetchAll(
-            db, sql: "SELECT id, frontmatter FROM notes WHERE frontmatter LIKE ?", arguments: ["%note62-id%"])
-        for row in rows {
-            let text: String = row["frontmatter"]
-            guard let data = text.data(using: .utf8),
-                var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-                object.removeValue(forKey: Frontmatter.noteIDKey) != nil
-            else { continue }
-            let rowID: Int64 = row["id"]
-            let body = try String.fetchOne(db, sql: "SELECT body FROM notes_fts WHERE rowid = ?", arguments: [rowID])
-            let frontmatter = body.flatMap { MarkdownDocument($0).frontmatter }
-            let id = frontmatter?.noteID?.uuidString.lowercased()
-            try db.execute(
-                sql: "UPDATE notes SET note62_id = ?, frontmatter = ? WHERE id = ?",
-                arguments: [id, NoteParser.json(object: object), rowID])
-            guard let body else { continue }
-            let blanked = NoteIdentity.blankingHiddenLines(body, frontmatter: frontmatter)
-            if blanked != body {
-                try db.execute(sql: "UPDATE notes_fts SET body = ? WHERE rowid = ?", arguments: [blanked, rowID])
-            }
-        }
-    }
+    /// The shared stable ID of a note (`id`, any text, docs/01 and docs/02). Not unique: copies of a file have the same
+    /// one, and ``VaultIndex/note(stableID:)`` picks one by the path. The content version that came with it rebuilds
+    /// the rows.
+    private static let v6 = """
+        DROP INDEX notes_note62_id;
+        ALTER TABLE notes RENAME COLUMN note62_id TO stable_id;
+        CREATE INDEX notes_stable_id ON notes(stable_id, path_key);
+        """
 
     /// Semantic search and the text of attachments (docs/17). Added as a migration, not as a new content version,
     /// so that an existing index keeps the identities of its notes and tasks; the new tables are filled by the next

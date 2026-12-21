@@ -8,7 +8,7 @@ import VaultKit
 /// the vault (`AGENTS.md`), the MCP server, and the history with the privacy. The settings are kept on this device,
 /// separately for each vault. The API keys live only in the Keychain.
 ///
-/// The page of the agents: the agents on this Mac, the direct API and the remote agents.
+/// The page of the agents: the agents on this Mac, the agents via API and the remote agents.
 struct AgentSettingsView: View {
     @Environment(AgentSettingsModel.self) private var settings
     /// The PATH of the login shell, where the agent programs are looked for. It is read for the whole pane here, as a
@@ -20,7 +20,7 @@ struct AgentSettingsView: View {
         AgentSettingsPage { vault in
             if let vault {
                 LocalAgentsSection(vaultID: vault.id, searchPath: searchPath, detecting: detecting)
-                DirectAPISection(vaultID: vault.id)
+                APIAgentsSection(vaultID: vault.id)
                 RemoteAgentsSection(vaultID: vault.id)
             } else {
                 AgentOpenVaultNote()
@@ -127,8 +127,8 @@ private struct LocalAgentsSection: View {
                 Label {
                     Text(
                         """
-                        This build runs in the App Sandbox of the Mac App Store and cannot start local agents. Use the \
-                        direct API with your key, or the version distributed outside the App Store.
+                        This build runs in the App Sandbox of the Mac App Store and cannot start local agents. Use an \
+                        agent via API with your key, or the version distributed outside the App Store.
                         """)
                 } icon: {
                     AppIconView(.alert).foregroundStyle(chrome.danger)
@@ -150,65 +150,6 @@ private struct LocalAgentsSection: View {
         }
         .sheet(isPresented: $addingCustom) {
             CustomAgentSheet(vaultID: vaultID) { addingCustom = false }
-        }
-    }
-}
-
-// MARK: - Direct API
-
-/// The providers of the direct API: a switch shows one in the panel, its key and model are under it.
-private struct DirectAPISection: View {
-    let vaultID: UUID?
-    @Environment(AgentSettingsModel.self) private var settings
-    @Environment(\.chrome) private var chrome
-
-    private var current: AgentSettings { settings.settings(for: vaultID) }
-    private var scopeID: String { vaultID?.uuidString ?? "-" }
-
-    var body: some View {
-        Section {
-            ForEach(ProviderChoice.allCases, id: \.self) { choice in apiRow(choice) }
-        } header: {
-            Text("Direct API")
-        }
-    }
-
-    private func apiRow(_ choice: ProviderChoice) -> some View {
-        let key = AgentChoiceKey.api(choice)
-        return Group {
-            LabeledContent {
-                Toggle(
-                    "Show \(ProviderTitle.text(choice)) in the panel",
-                    isOn: Binding(
-                        get: { current.isAgentEnabled(key) }, set: { settings.setAgent(key, enabled: $0, for: vaultID) }
-                    )
-                )
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: ProviderTitle.text(choice))
-                    apiStatus(choice)
-                }
-            }
-            if current.isAgentEnabled(key) {
-                ProviderDetails(kind: choice.kind, vaultID: vaultID).id(scopeID)
-            }
-        }
-    }
-
-    @ViewBuilder private func apiStatus(_ choice: ProviderChoice) -> some View {
-        let kind = choice.kind
-        switch settings.keyState(for: kind) {
-        case .stored:
-            Label("Key in the Keychain", icon: .checkCircle).foregroundStyle(chrome.accentText)
-                .chromeFont(11.5)
-        case .unavailable:
-            Text("The Keychain is not available").chromeFont(11.5).foregroundStyle(chrome.danger)
-        default:
-            Text(kind.requiresAPIKey ? "No key" : "Runs on this Mac").chromeFont(11.5)
-                .foregroundStyle(chrome.muted)
         }
     }
 }

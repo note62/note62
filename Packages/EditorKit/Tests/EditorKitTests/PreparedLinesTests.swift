@@ -10,7 +10,7 @@ import AppKit
 /// Lines of the file reach the right line of the editor while it shows what ``EditorSession/prepare`` adds (the stable
 /// ID, docs/02), and the save repairs what the user removed, except a text that undo or redo made.
 @MainActor @Suite struct PreparedLinesTests {
-    private static let key = "note62-id: x"
+    private static let key = "id: x"
 
     /// A stand-in for the stable ID: a frontmatter with the key is added, the key goes first into one without it, and a
     /// key with another value is replaced in place.
@@ -19,7 +19,7 @@ import AppKit
         guard lines.first == "---", let closing = lines.dropFirst().firstIndex(of: "---") else {
             return "---\n\(key)\n---\n" + text
         }
-        if let index = lines[1..<closing].firstIndex(where: { $0.hasPrefix("note62-id:") }) {
+        if let index = lines[1..<closing].firstIndex(where: { $0.hasPrefix("id:") }) {
             lines[index] = key
         } else {
             lines.insert(key, at: 1)
@@ -38,7 +38,7 @@ import AppKit
 
     @Test func aFrontmatterAddedAtTheTopMovesEveryLineBy3() {
         let (session, buffer) = open("# A\n- [ ] one\n")
-        #expect(buffer.text == "---\nnote62-id: x\n---\n# A\n- [ ] one\n")
+        #expect(buffer.text == "---\nid: x\n---\n# A\n- [ ] one\n")
         #expect(session.editorLine(DiskLine(0)) == 3)
         #expect(session.editorLine(DiskLine(1)) == 4)
         #expect(session.editorLine(.disk(DiskLine(1))) == 4)
@@ -53,8 +53,8 @@ import AppKit
     }
 
     @Test func aKeyReplacedInPlaceMovesNothing() {
-        let (session, buffer) = open("---\nnote62-id: 42\n---\nBody\n")
-        #expect(buffer.text == "---\nnote62-id: x\n---\nBody\n")
+        let (session, buffer) = open("---\nid: 42\n---\nBody\n")
+        #expect(buffer.text == "---\nid: x\n---\nBody\n")
         #expect(session.editorLine(DiskLine(3)) == 3)
     }
 
@@ -64,7 +64,7 @@ import AppKit
         session.userDidEdit()
         session.flush()
         session.didSave(try #require(session.inFlight))
-        #expect(session.baseline == "---\nnote62-id: x\n---\n# A\nmore\n")
+        #expect(session.baseline == "---\nid: x\n---\n# A\nmore\n")
         #expect(session.editorLine(DiskLine(3)) == 3)
     }
 
@@ -73,17 +73,17 @@ import AppKit
         let buffer = CaretRecorder()
         session.attach(buffer)
         session.placeCaret(.line(DiskLine(1)))
-        // "---\nnote62-id: x\n---\n# A\n" comes before "next".
-        #expect(buffer.caret == ("---\nnote62-id: x\n---\n# A\n" as NSString).length)
+        // "---\nid: x\n---\n# A\n" comes before "next".
+        #expect(buffer.caret == ("---\nid: x\n---\n# A\n" as NSString).length)
     }
 
     @Test func theSaveRepairsTheKeyTheUserRemoved() {
-        let (session, buffer) = open("---\nnote62-id: x\ntitle: A\n---\nBody\n")
+        let (session, buffer) = open("---\nid: x\ntitle: A\n---\nBody\n")
         buffer.text = "---\ntitle: A\n---\nBody\n"
         session.userDidEdit()
         session.flush()
-        #expect(session.inFlight?.text == "---\nnote62-id: x\ntitle: A\n---\nBody\n")
-        #expect(buffer.text == "---\nnote62-id: x\ntitle: A\n---\nBody\n")
+        #expect(session.inFlight?.text == "---\nid: x\ntitle: A\n---\nBody\n")
+        #expect(buffer.text == "---\nid: x\ntitle: A\n---\nBody\n")
     }
 
     @Test func aTextThatUndoMadeIsSavedAsItIs() {
@@ -128,11 +128,11 @@ import AppKit
             step()
             return request.text
         }
-        let repaired = "---\nnote62-id: x\n---\nBody\n"
+        let repaired = "---\nid: x\n---\nBody\n"
         #expect(textView.string == repaired)
 
         // The user deletes the frontmatter: the save puts it back, as a step of undo of its own.
-        textView.setSelectedRange(NSRange(location: 0, length: 21))
+        textView.setSelectedRange(NSRange(location: 0, length: repaired.utf16.count - "Body\n".utf16.count))
         textView.deleteBackward(nil)
         step()
         #expect(textView.string == "Body\n")
@@ -156,8 +156,8 @@ import AppKit
         textView.setSelectedRange(NSRange(location: 5, length: 0))
         textView.insertText("x", replacementRange: NSRange(location: 5, length: 0))
         step()
-        #expect(save() == "---\nnote62-id: x\n---\nBody\nx")
-        #expect(textView.string == "---\nnote62-id: x\n---\nBody\nx")
+        #expect(save() == "---\nid: x\n---\nBody\nx")
+        #expect(textView.string == "---\nid: x\n---\nBody\nx")
     }
     #endif
 }

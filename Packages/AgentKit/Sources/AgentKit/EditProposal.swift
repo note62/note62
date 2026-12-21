@@ -236,7 +236,7 @@ public actor ProposalStore {
                 }
                 var text = NoteText.normalized(editedText ?? proposal.proposedText)
                 // A new note gets its stable ID when the proposal has none (note62d does not assign IDs, docs/02).
-                if proposal.path.lowercased().hasSuffix(".md"), !StableNoteID.hasValidID(text) {
+                if proposal.path.lowercased().hasSuffix(".md"), !StableNoteID.hasID(text) {
                     text = StableNoteID.newNote(text)
                 }
                 try access.vault.createFile(Data(text.utf8), at: proposal.path)

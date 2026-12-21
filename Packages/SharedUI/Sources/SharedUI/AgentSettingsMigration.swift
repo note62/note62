@@ -87,3 +87,30 @@ enum LegacyPresetCopies {
         }
     }
 }
+
+/// Makes the switch of Ollama explicit (#1040). Settings of an older version had every provider of the direct API on
+/// until switched off, and the panel offered Ollama only once it was set up. Since "Agents via API" every switched-on
+/// agent is offered, so an Ollama that was only on by that default, and never set up (no address, no model, not the
+/// default provider), is switched off. One that was set up stays on, and so do the other providers (the panel offers
+/// them only with a key). The settings are read that way (`AgentSettings.isAgentEnabled`) and the switch is written
+/// explicitly the first time a switch of the panel changes (`migrate`, from `setAgent`), so a stored older value
+/// reads the same before and after. Idempotent: once resolved, the switch is what the person chose.
+enum LegacyImplicitOllama {
+    /// Whether Ollama counts as on only by the old default: never switched off, never set up, not resolved yet.
+    static func isImplicitlyOn(_ settings: AgentSettings) -> Bool {
+        !settings.implicitOllamaResolved && !settings.disabledAgents.contains(AgentChoiceKey.api(.ollama))
+            && !isSetUp(settings)
+    }
+
+    /// Something was set up for Ollama: its address, its model, or it is the default provider.
+    static func isSetUp(_ settings: AgentSettings) -> Bool {
+        settings.provider == .ollama || settings.ollamaURL != nil
+            || settings.providerModels[ProviderChoice.ollama.rawValue].map { !$0.isEmpty } == true
+    }
+
+    static func migrate(_ settings: inout AgentSettings) {
+        guard !settings.implicitOllamaResolved else { return }
+        if isImplicitlyOn(settings) { settings.disabledAgents.append(AgentChoiceKey.api(.ollama)) }
+        settings.implicitOllamaResolved = true
+    }
+}

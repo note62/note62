@@ -214,17 +214,29 @@ var defaultDeskNote: String { "Inbox/" + CaptureDesk.defaultNoteName() }
 
 @MainActor func rowIDs(_ session: VaultSession) -> [String] { session.rows.map(\.id) }
 
-/// `text` as an open note shows it and its first save after an edit writes it: with the stable ID derived from
-/// `path` (docs/02, "Stable note ID").
-func withID(_ text: String, path: String = "A.md") -> String {
-    StableNoteID.applying(StableNoteID.derived(path: path), to: text)
+/// `text` as an open note shows it and its first save after an edit writes it: with the random stable ID the note
+/// took when it was opened (docs/02, "Stable note ID"). Compared with `==`, any such ID matches.
+func withID(_ text: String) -> WithNewID { WithNewID(text: text) }
+
+/// The expected text of a note that has a stable ID the app chose (``withID(_:)``).
+struct WithNewID: CustomStringConvertible {
+    let text: String
+    var description: String { "<id>\n" + text }
+
+    static func == (lhs: String, rhs: WithNewID) -> Bool { withoutNewID(lhs) == rhs.text }
+    static func == (lhs: String?, rhs: WithNewID) -> Bool { lhs.map { $0 == rhs } ?? false }
 }
+
+/// The UTF-16 length of the frontmatter a note without one gets with its ID (``withID(_:)``).
+let newIDFrontmatterLength = ("---\nid: \(UUID().uuidString.lowercased())\n---\n" as NSString).length
 
 /// The text of a note the app created, without the stable ID it got at the creation (docs/02, "Stable note ID").
 /// A note without a valid ID comes back marked, so a comparison with the expected text fails.
 func withoutNewID(_ text: String) -> String {
-    guard case .valid(let id) = NoteIdentity.state(in: text) else { return "<no note62-id>\n" + text }
-    let line = "note62-id: \(id.uuidString.lowercased())\n"
+    guard case .valid(let id) = NoteIdentity.state(in: text), UUID(uuidString: id) != nil else {
+        return "<no id>\n" + text
+    }
+    let line = "id: \(id)\n"
     if text.hasPrefix("---\n" + line + "---\n") { return String(text.dropFirst(("---\n" + line + "---\n").count)) }
     return text.replacingOccurrences(of: line, with: "")
 }

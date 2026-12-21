@@ -5,59 +5,63 @@ extension NoteIdentity {
     ///
     /// - no frontmatter: one with only the ID goes before the text (after a BOM),
     /// - a frontmatter without the key: the key line goes first in it,
-    /// - a key that is not valid or is another ID: every top level key line (with the lines of its value) goes, and
-    ///   one key line takes the place of the first,
-    /// - an ID in a flow mapping (`{note62-id: …}`): the value is replaced in its line.
+    /// - an empty key (`id:`, `id: ""`, `id: null`): its line takes the ID.
     ///
-    /// New lines take the line break of the opening line (else `\n`). Returns `text` when it already has `id`, and nil
-    /// when the result would not be read as `id` (YAML that cannot be read, a flow mapping without the key): such a
-    /// note is left as it is.
-    public static func settingID(_ id: UUID, in text: String) -> String? {
-        let value = id.uuidString.lowercased()
-        guard let frontmatter = MarkdownDocument(text).frontmatter else {
-            return verified(prependingFrontmatter(value, to: text), id)
+    /// An ID the note has stays (the text is returned as it is), unless `replacing` (a new note made from a template
+    /// or a copy is another note): its value is replaced in its line. New lines take the line break of the opening line
+    /// (else `\n`). Returns nil when the note cannot take the ID: a value of the key that cannot be read (the app never
+    /// rewrites it), YAML that cannot be read, an empty key in a flow mapping.
+    public static func settingID(_ id: String, in text: String, replacing: Bool = false) -> String? {
+        for value in [id, quoted(id)] {
+            guard let written = writing(value, in: text, replacing: replacing) else { return nil }
+            if written == text { return text }
+            if case .valid(id) = state(in: written) { return written }
         }
-        let state = frontmatter.noteIDState
-        if case .valid(id) = state { return text }
+        return nil
+    }
+
+    /// `text` with `value` (the ID as YAML) written, nil when it cannot be.
+    private static func writing(_ value: String, in text: String, replacing: Bool) -> String? {
+        guard let frontmatter = MarkdownDocument(text).frontmatter else {
+            return prependingFrontmatter(value, to: text)
+        }
         var lines = TextLines(text)
         let indent = String(repeating: " ", count: frontmatter.rootIndent)
         let keyLines = frontmatter.noteIDKeyLines
-        if keyLines.isEmpty, case .valid = state {
-            // A flow mapping: the ID shares its line with other properties.
-            guard let entry = frontmatter.entries.last(where: { $0.key == Frontmatter.noteIDKey }),
-                case .string(let old) = entry.value, lines.contents.indices.contains(entry.line),
-                let range = lines.contents[entry.line].range(of: old)
-            else { return nil }
-            lines.contents[entry.line].replaceSubrange(range, with: value)
-        } else if keyLines.isEmpty {
-            lines.insert(indent + "\(Frontmatter.noteIDKey): " + value, at: frontmatter.yamlStartLine)
-        } else {
-            let closing = frontmatter.location.lines.upperBound
-            var removed = Set<Int>()
-            for key in keyLines {
-                removed.insert(key)
-                var next = key + 1
-                while next < closing, let end = valueEnd(from: next, before: closing, in: lines, indent: indent.count) {
-                    removed.formUnion(next...end)
-                    next = end + 1
+        switch frontmatter.noteIDState {
+        case .unreadable: return nil
+        case .valid:
+            guard replacing else { return text }
+            if frontmatter.isFlowMapping {
+                // A flow mapping: the ID may share its line with other properties.
+                guard let found = frontmatter.flowNoteIDValue, lines.contents.indices.contains(found.line) else {
+                    return nil
                 }
+                let utf16 = lines.contents[found.line].utf16
+                guard let start = utf16.index(utf16.startIndex, offsetBy: found.offset, limitedBy: utf16.endIndex),
+                    let end = utf16.index(start, offsetBy: found.length, limitedBy: utf16.endIndex)
+                else { return nil }
+                lines.contents[found.line].replaceSubrange(start..<end, with: value)
+            } else {
+                lines.contents[keyLines[0]] = indent + "\(Frontmatter.noteIDKey): " + value
             }
-            lines.remove(removed, puttingAt: keyLines[0], indent + "\(Frontmatter.noteIDKey): " + value)
+        case .missing:
+            // An empty key in a flow mapping is not filled: its line may hold other properties.
+            if frontmatter.isFlowMapping, !keyLines.isEmpty { return nil }
+            if let line = keyLines.first {
+                lines.contents[line] = indent + "\(Frontmatter.noteIDKey): " + value
+            } else if frontmatter.entries.contains(where: { $0.key == Frontmatter.noteIDKey }) {
+                return nil
+            } else {
+                lines.insert(indent + "\(Frontmatter.noteIDKey): " + value, at: frontmatter.yamlStartLine)
+            }
         }
-        return verified(lines.joined, id)
+        return lines.joined
     }
 
-    /// The last line of the value that continues at `line` (deeper lines, a sequence at the same indentation, blank
-    /// lines before one of those), nil when `line` starts the next top level entry.
-    private static func valueEnd(from line: Int, before closing: Int, in lines: TextLines, indent: Int) -> Int? {
-        var current = line
-        while current < closing, lines.contents[current].allSatisfy({ $0 == " " || $0 == "\t" }) { current += 1 }
-        guard current < closing else { return nil }
-        let content = lines.contents[current]
-        let depth = content.prefix { $0 == " " }.count
-        let rest = content.dropFirst(depth)
-        let isValue = depth > indent || (depth == indent && (rest == "-" || rest.hasPrefix("- ")))
-        return isValue ? current : nil
+    /// `id` in double quotes, for an ID that YAML would not read as the same text without them (`null`, `a: b`).
+    private static func quoted(_ id: String) -> String {
+        "\"" + id.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 
     private static func prependingFrontmatter(_ value: String, to text: String) -> String {
@@ -65,11 +69,6 @@ extension NoteIdentity {
         let body = text.dropFirst(bom.count)
         let lineBreak = TextLines(text).breaks.first { !$0.isEmpty } ?? "\n"
         return bom + "---" + lineBreak + "\(Frontmatter.noteIDKey): " + value + lineBreak + "---" + lineBreak + body
-    }
-
-    private static func verified(_ text: String, _ id: UUID) -> String? {
-        guard case .valid(let read) = state(in: text), read == id else { return nil }
-        return text
     }
 }
 
@@ -99,23 +98,6 @@ private struct TextLines {
     mutating func insert(_ line: String, at index: Int) {
         contents.insert(line, at: index)
         breaks.insert(lineBreak, at: index)
-    }
-
-    /// Removes `lines` and puts `line` where `position` was.
-    mutating func remove(_ lines: Set<Int>, puttingAt position: Int, _ line: String) {
-        var newContents: [String] = []
-        var newBreaks: [String] = []
-        for index in contents.indices {
-            if index == position {
-                newContents.append(line)
-                newBreaks.append(breaks[index].isEmpty ? lineBreak : breaks[index])
-            }
-            guard !lines.contains(index) else { continue }
-            newContents.append(contents[index])
-            newBreaks.append(breaks[index])
-        }
-        contents = newContents
-        breaks = newBreaks
     }
 
     var joined: String { zip(contents, breaks).map { $0 + $1 }.joined() }

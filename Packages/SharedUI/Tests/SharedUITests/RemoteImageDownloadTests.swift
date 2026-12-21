@@ -95,7 +95,7 @@ private final class FakeTransport: RemoteImageTransport, @unchecked Sendable {
         #expect(result == RemoteImageDownloadResult(total: 2, downloaded: 1))
         let expected =
             "# Clip\n😀 ![a](attachments/photo-2026-12-20-0905.png \"t\")\n<img src='https://e.com/x.jpg' width=3>\nend\n"
-        #expect(session.openNote?.editor.text == withID(expected, path: note))
+        #expect(session.openNote?.editor.text == withID(expected))
         let file = folder.url.appendingPathComponent("Projects/attachments/photo-2026-12-20-0905.png")
         let stored = try Data(contentsOf: file)
         #expect(stored == png)
@@ -108,7 +108,7 @@ private final class FakeTransport: RemoteImageTransport, @unchecked Sendable {
         let transport = FakeTransport(["https://e.com/cover.png": .response(webp, mimeType: "image/webp")])
         let result = await session.downloadRemoteImages(inNote: note, transport: transport)
         #expect(result.downloaded == 1)
-        #expect(session.openNote?.editor.text == withID("![](attachments/cover-2026-12-20-0905.webp)\n", path: note))
+        #expect(session.openNote?.editor.text == withID("![](attachments/cover-2026-12-20-0905.webp)\n"))
         #expect(
             FileManager.default.fileExists(
                 atPath: folder.url.appendingPathComponent("Projects/attachments/cover-2026-12-20-0905.webp").path))
@@ -128,8 +128,7 @@ private final class FakeTransport: RemoteImageTransport, @unchecked Sendable {
         #expect(
             session.openNote?.editor.text
                 == withID(
-                    "![a](attachments/a-2026-12-20-0905.png) ![b](https://e.com/b.png) ![c](https://e.com/c.png)\n",
-                    path: note))
+                    "![a](attachments/a-2026-12-20-0905.png) ![b](https://e.com/b.png) ![c](https://e.com/c.png)\n"))
         let files = try FileManager.default.contentsOfDirectory(
             atPath: folder.url.appendingPathComponent("Projects/attachments").path)
         #expect(files == ["a-2026-12-20-0905.png"])
@@ -144,7 +143,7 @@ private final class FakeTransport: RemoteImageTransport, @unchecked Sendable {
         let transport = FakeTransport(["https://e.com/big.png": .response(png, mimeType: "image/png")])
         let result = await session.downloadRemoteImages(inNote: note, transport: transport, maxSize: png.count - 1)
         #expect(result == RemoteImageDownloadResult(total: 1, downloaded: 0))
-        #expect(session.openNote?.editor.text == withID("![](https://e.com/big.png)\n", path: note))
+        #expect(session.openNote?.editor.text == withID("![](https://e.com/big.png)\n"))
     }
 
     @Test func oneAddressUsedTwiceIsFetchedOnceAndStoredOnce() async throws {
@@ -156,7 +155,7 @@ private final class FakeTransport: RemoteImageTransport, @unchecked Sendable {
         #expect(transport.requests == ["https://e.com/a.png"])
         #expect(
             session.openNote?.editor.text
-                == withID("![](attachments/a-2026-12-20-0905.png)\n\n<img src=\"https://e.com/a.png\">\n", path: note))
+                == withID("![](attachments/a-2026-12-20-0905.png)\n\n<img src=\"https://e.com/a.png\">\n"))
         let files = try FileManager.default.contentsOfDirectory(
             atPath: folder.url.appendingPathComponent("Projects/attachments").path)
         #expect(files.count == 1)
@@ -192,7 +191,7 @@ private final class FakeTransport: RemoteImageTransport, @unchecked Sendable {
         #expect(result == RemoteImageDownloadResult(total: 1, downloaded: 1))
         #expect(
             session.openNote?.editor.text
-                == withID("![p](\nattachments/m-2026-12-20-0905.png\n)\n![h](http://e.com/h.png)\n", path: note))
+                == withID("![p](\nattachments/m-2026-12-20-0905.png\n)\n![h](http://e.com/h.png)\n"))
     }
 
     @Test func aNoteWithoutRemoteImagesFetchesNothing() async throws {

@@ -3,7 +3,7 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-/// The key, the model and the address of the provider that is chosen.
+/// The key, the model and the address of a provider of "Agents via API" (Ollama has no key).
 struct ProviderDetails: View {
     let kind: ProviderKind
     let vaultID: UUID?
@@ -21,24 +21,7 @@ struct ProviderDetails: View {
 
     var body: some View {
         Group {
-            LabeledContent("API Key") {
-                HStack(spacing: 8) {
-                    SecureField("API Key", text: $keyField, prompt: Text(verbatim: Self.prompt(kind)))
-                        .labelsHidden()
-                        .multilineTextAlignment(.trailing)
-                        .onSubmit(saveKey)
-                    Button("Save Key", action: saveKey)
-                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                        .disabled(keyField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || saving)
-                    if settings.keyState(for: kind) == .stored {
-                        Button("Remove Key") { Task { await settings.removeKey(for: kind) } }
-                            .buttonStyle(AppButtonStyle(.text, palette: chrome))
-                    }
-                }
-            }
-            if case .unavailable(let detail) = settings.keyState(for: kind) {
-                Text("The key cannot be stored: \(detail)").chromeFont(11.5).foregroundStyle(chrome.danger)
-            }
+            if kind.requiresAPIKey { keyRow }
             // The loading hangs on this one row, which is always there; on the group it would run for every row,
             // also for the ones that appear later (an error line), and wipe what was typed.
             LabeledContent("Model") {
@@ -51,6 +34,27 @@ struct ProviderDetails: View {
             .onAppear { if !loaded { load() } }
             .onChange(of: vaultID) { load() }
             if kind == .ollama { addressRow }
+        }
+    }
+
+    @ViewBuilder private var keyRow: some View {
+        LabeledContent("API Key") {
+            HStack(spacing: 8) {
+                SecureField("API Key", text: $keyField, prompt: Text(verbatim: Self.prompt(kind)))
+                    .labelsHidden()
+                    .multilineTextAlignment(.trailing)
+                    .onSubmit(saveKey)
+                Button("Save Key", action: saveKey)
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                    .disabled(keyField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || saving)
+                if settings.keyState(for: kind) == .stored {
+                    Button("Remove Key") { Task { await settings.removeKey(for: kind) } }
+                        .buttonStyle(AppButtonStyle(.text, palette: chrome))
+                }
+            }
+        }
+        if case .unavailable(let detail) = settings.keyState(for: kind) {
+            Text("The key cannot be stored: \(detail)").chromeFont(11.5).foregroundStyle(chrome.danger)
         }
     }
 

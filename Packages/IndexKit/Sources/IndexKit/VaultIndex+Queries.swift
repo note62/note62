@@ -3,13 +3,13 @@ import GRDB
 import TasksKit
 import VaultKit
 
-let noteColumns = "n.uid, n.path, n.title, n.mtime, n.size, n.hash, n.frontmatter, n.note62_id"
+let noteColumns = "n.uid, n.path, n.title, n.mtime, n.size, n.hash, n.frontmatter, n.stable_id"
 
 func makeNote(_ row: Row) -> IndexedNote {
     IndexedNote(
         id: UUID(uuidString: row["uid"]) ?? UUID(), path: row["path"], title: row["title"],
         modified: Date(timeIntervalSince1970: row["mtime"]), size: row["size"], hash: row["hash"],
-        frontmatterJSON: row["frontmatter"], stableID: (row["note62_id"] as String?).flatMap(UUID.init(uuidString:)))
+        frontmatterJSON: row["frontmatter"], stableID: row["stable_id"])
 }
 
 /// A task of a note as the view sees it.
@@ -29,20 +29,19 @@ extension VaultIndex {
         }
     }
 
-    /// The note with the shared stable ID `id` (`note62-id`, docs/02). When several notes have it (a file copied outside
-    /// the app), the one whose path key sorts first by its bytes wins: every device that sees the same files picks the
-    /// same note. The others keep the ID until the app saves them, which gives them a new one.
-    public func note(stableID id: UUID) async throws -> IndexedNote? {
+    /// The note with the shared stable ID `id` (the `id` of the frontmatter as written, docs/02). When several notes
+    /// have it (a file copied outside the app), the one whose path key sorts first by its bytes wins: every device that
+    /// sees the same files picks the same note. The app leaves the others as they are.
+    public func note(stableID id: String) async throws -> IndexedNote? {
         try await notes(stableID: id).first
     }
 
     /// Every note with the shared stable ID `id`, the winner (see ``note(stableID:)``) first.
-    public func notes(stableID id: UUID) async throws -> [IndexedNote] {
-        let key = id.uuidString.lowercased()
-        return try await read { db in
+    public func notes(stableID id: String) async throws -> [IndexedNote] {
+        try await read { db in
             try Row.fetchAll(
-                db, sql: "SELECT \(noteColumns) FROM notes n WHERE n.note62_id = ? ORDER BY n.path_key",
-                arguments: [key]
+                db, sql: "SELECT \(noteColumns) FROM notes n WHERE n.stable_id = ? ORDER BY n.path_key",
+                arguments: [id]
             ).map(makeNote)
         }
     }

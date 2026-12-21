@@ -55,8 +55,8 @@ import VaultKit
 
         let plain = try #require(session.locks.currentSession).decrypt(try fileBytes(folder, "Secret.md.n62lock"))
         // The first save after an edit writes the stable ID too, in the form of the note.
-        let id = StableNoteID.derived(path: "Secret.md.n62lock").uuidString.lowercased()
-        let frontmatter = "---\r\nnote62-id: \(id)\r\n---\r\n"
+        let id = try #require(note.stableID?.id)
+        let frontmatter = "---\r\nid: \(id)\r\n---\r\n"
         let body = "# Secret\r\n\r\nline one\r\nline two\r\nline three\r\n"
         #expect(plain == Data(("\u{FEFF}" + frontmatter + body).utf8))
     }

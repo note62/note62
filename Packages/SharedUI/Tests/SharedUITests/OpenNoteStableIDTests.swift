@@ -28,13 +28,14 @@ import VaultKit
     /// Longer than every timer of the editor: a save would have happened.
     private func waitPastAutosave() async throws { try await Task.sleep(for: .milliseconds(150)) }
 
-    private func id(_ path: String) -> String { StableNoteID.derived(path: path).uuidString.lowercased() }
+    /// The ID the open note took for the case that it has none.
+    private func id(_ note: OpenNote) -> String { note.stableID?.id ?? "<none>" }
 
     @Test func openingShowsTheIDAndWritesNothing() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "# A\n")
         let (note, buffer) = try open(folder, "A.md")
-        #expect(buffer.text == "---\nnote62-id: \(id("A.md"))\n---\n# A\n")
+        #expect(buffer.text == "---\nid: \(id(note))\n---\n# A\n")
         #expect(note.text == buffer.text)
         #expect(!note.isDirty)
         #expect(note.status == .saved)
@@ -51,30 +52,52 @@ import VaultKit
         buffer.type("more", in: note)
         #expect(await eventually { note.status == .saved })
         let disk = try onDisk(folder, "A.md")
-        #expect(disk == "---\nnote62-id: \(id("A.md"))\ntitle: A\n---\nBody\nmore\n")
+        #expect(disk == "---\nid: \(id(note))\ntitle: A\n---\nBody\nmore\n")
+        #expect(UUID(uuidString: id(note)) != nil)
         // The echo of the write is no change.
         #expect(!note.diskDidChange(disk))
         #expect(!note.isDirty)
     }
 
-    @Test func anInvalidIDIsRepairedOnlyWithAnEdit() async throws {
+    @Test func anEmptyIDIsFilledOnlyWithAnEdit() async throws {
         let folder = try TempFolder()
-        try folder.write("A.md", "---\nnote62-id: 42\n---\nBody\n")
+        try folder.write("A.md", "---\nid:\n---\nBody\n")
         let (note, buffer) = try open(folder, "A.md")
-        #expect(buffer.text == "---\nnote62-id: \(id("A.md"))\n---\nBody\n")
+        #expect(buffer.text == "---\nid: \(id(note))\n---\nBody\n")
         try await waitPastAutosave()
-        #expect(try onDisk(folder, "A.md") == "---\nnote62-id: 42\n---\nBody\n")
+        #expect(try onDisk(folder, "A.md") == "---\nid:\n---\nBody\n")
         buffer.type("!", in: note)
         note.flushNow()
-        #expect(try onDisk(folder, "A.md") == "---\nnote62-id: \(id("A.md"))\n---\nBody\n!\n")
+        #expect(try onDisk(folder, "A.md") == "---\nid: \(id(note))\n---\nBody\n!\n")
     }
 
-    @Test func aValidIDStaysAsItIs() throws {
+    @Test func anIDThatIsNoUUIDSurvivesAnEditAndASaveByteForByte() async throws {
         let folder = try TempFolder()
-        let text = "---\nnote62-id: 3F2B8C1E-4D5A-4E6F-8A9B-0C1D2E3F4A5B\n---\nBody\n"
-        try folder.write("A.md", text)
-        let (_, buffer) = try open(folder, "A.md")
-        #expect(buffer.text == text)
+        for value in ["42", "meeting-notes # mine", "3F2B8C1E-4D5A-4E6F-8A9B-0C1D2E3F4A5B", "[a, b]", "\"Plan: 7\""] {
+            let text = "---\ntitle: A\nid: \(value)\n---\nBody\n"
+            try folder.write("A.md", text)
+            let (note, buffer) = try open(folder, "A.md")
+            #expect(buffer.text == text)
+            buffer.type("!", in: note)
+            note.flushNow()
+            #expect(try onDisk(folder, "A.md") == text + "!\n", "\(value)")
+            note.close()
+        }
+    }
+
+    @Test func twoNotesWithTheSameIDStayAsTheyAreAfterEdits() async throws {
+        let folder = try TempFolder()
+        let text = "---\nid: shared\n---\nBody\n"
+        try folder.write("a.md", text)
+        try folder.write("b.md", text)
+        for path in ["b.md", "a.md"] {
+            let (note, buffer) = try open(folder, path)
+            buffer.type("!", in: note)
+            note.flushNow()
+            note.close()
+        }
+        #expect(try onDisk(folder, "a.md") == text + "!\n")
+        #expect(try onDisk(folder, "b.md") == text + "!\n")
     }
 
     @Test func aChangeFromDiskIsShownWithTheIDAndWritesNothing() async throws {
@@ -83,7 +106,7 @@ import VaultKit
         let (note, buffer) = try open(folder, "A.md")
         try folder.write("A.md", "# A changed\n")
         _ = note.diskDidChange("# A changed\n")
-        #expect(buffer.text == "---\nnote62-id: \(id("A.md"))\n---\n# A changed\n")
+        #expect(buffer.text == "---\nid: \(id(note))\n---\n# A changed\n")
         #expect(!note.isDirty)
         try await waitPastAutosave()
         note.close()
@@ -98,7 +121,8 @@ import VaultKit
         try await waitPastAutosave()
         first.close()
         let (second, buffer) = try open(folder, "B.md")
-        #expect(buffer.text.contains(id("B.md")))
+        #expect(buffer.text.contains(id(second)))
+        #expect(id(first) != id(second))
         try await waitPastAutosave()
         second.close()
         #expect(try onDisk(folder, "A.md") == "# A\n")
@@ -110,45 +134,5 @@ import VaultKit
         try folder.write("flow.mermaid", "graph TD\n")
         let (_, buffer) = try open(folder, "flow.mermaid")
         #expect(buffer.text == "graph TD\n")
-    }
-
-    @Test func aCopyWhosePathSortsLaterTakesAnotherID() async throws {
-        let folder = try TempFolder()
-        let shared = UUID()
-        let text = "---\nnote62-id: \(shared.uuidString.lowercased())\n---\nBody\n"
-        try folder.write("b.md", text)
-        let (note, buffer) = try open(folder, "b.md")
-        note.resolveStableID { _ in ["a.md", "b.md"] }
-        let copy = StableNoteID.derived(replacing: shared, path: "b.md").uuidString.lowercased()
-        #expect(await eventually { buffer.text.contains(copy) })
-        #expect(!note.isDirty)
-        try await waitPastAutosave()
-        #expect(try onDisk(folder, "b.md") == text)
-        buffer.type("!", in: note)
-        note.flushNow()
-        #expect(try onDisk(folder, "b.md") == "---\nnote62-id: \(copy)\n---\nBody\n!\n")
-    }
-
-    @Test func theNoteWhosePathSortsFirstKeepsItsID() async throws {
-        let folder = try TempFolder()
-        let text = "---\nnote62-id: \(UUID().uuidString.lowercased())\n---\nBody\n"
-        try folder.write("a.md", text)
-        let (note, buffer) = try open(folder, "a.md")
-        note.resolveStableID { _ in ["a.md", "b.md"] }
-        try await waitPastAutosave()
-        #expect(buffer.text == text)
-    }
-
-    @Test func anAnswerAfterAnEditIsWrittenByTheSave() async throws {
-        let folder = try TempFolder()
-        let shared = UUID()
-        try folder.write("b.md", "---\nnote62-id: \(shared.uuidString.lowercased())\n---\nBody\n")
-        let (note, buffer) = try open(folder, "b.md")
-        buffer.type("!", in: note)
-        note.resolveStableID { $0 == shared ? ["a.md", "b.md"] : ["b.md"] }
-        let copy = StableNoteID.derived(replacing: shared, path: "b.md").uuidString.lowercased()
-        // The edit is not touched by the answer; the save writes the new ID, and the editor shows what the disk has.
-        #expect(await eventually { (try? onDisk(folder, "b.md")) == "---\nnote62-id: \(copy)\n---\nBody\n!\n" })
-        #expect(buffer.text == "---\nnote62-id: \(copy)\n---\nBody\n!")
     }
 }
