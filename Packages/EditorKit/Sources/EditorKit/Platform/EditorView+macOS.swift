@@ -173,6 +173,9 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     /// The text is not Markdown: no suggestions, chips, links or attachments (``EditorConfiguration/isPlainText``).
     var isPlainText: Bool { core.configuration.isPlainText }
     private var isProgrammatic = false
+    /// Undo or redo changed the characters and no `textDidChange` has told the session yet: AppKit does not
+    /// always send it for an undo, so the end of the undo reports the edit instead.
+    private var undoEditPending = false
     var popup: CompletionPopupView?
     var completion: LinkCompletionContext?
     /// The badge whose list of colors is shown (instead of the suggestions of a link).
@@ -218,6 +221,10 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         NotificationCenter.default.addObserver(
             self, selector: #selector(textStorageChanged), name: NSTextStorage.didProcessEditingNotification,
             object: textView.textStorage)
+        for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(undoManagerDidUndoOrRedo(_:)), name: name, object: nil)
+        }
         textView.minSize = NSSize(width: 0, height: 0)
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.isVerticallyResizable = true
@@ -397,6 +404,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
 
     func textDidChange(_ notification: Notification) {
         if !isProgrammatic {
+            undoEditPending = false
             let undoing = textView.undoManager.map { $0.isUndoing || $0.isRedoing } ?? false
             core.session.userDidEdit(undoing: undoing)
             scheduleCompletionCheck()
@@ -485,7 +493,19 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         // Only when the characters changed (not the highlighting), and after the edit is done: the search reads the
         // text and draws over it.
         guard textView.textStorage?.editedMask.contains(.editedCharacters) == true else { return }
+        if !isProgrammatic, let manager = textView.undoManager, manager.isUndoing || manager.isRedoing {
+            undoEditPending = true
+        }
         Task { @MainActor [weak self] in self?.core.session.find.textDidChange() }
+    }
+
+    /// An undo or redo whose edit no `textDidChange` reported: the session hears of it here, so that it is dirty
+    /// and knows the text came from undo (``EditorSession/userDidEdit(undoing:)``).
+    @objc private func undoManagerDidUndoOrRedo(_ notification: Notification) {
+        guard undoEditPending, notification.object as AnyObject? === textView.undoManager else { return }
+        undoEditPending = false
+        core.session.userDidEdit(undoing: true)
+        scheduleLinkDecoration()
     }
 
     @objc private func clipDidScroll() {
