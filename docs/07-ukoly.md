@@ -67,6 +67,19 @@ Klikací čtverečky jsou **jen v náhledu**; editor ukazuje značky jako text a
 - **Odložený úkol** (`[~]`) není hotový ani zrušený, jen se na něj teď nepracuje. Nepočítá se mezi aktivní: nepatří do pohledů Dnes, Po termínu, Rozpracované, Nadcházející a Bez termínu ani do jejich počtů a do počtu otevřených úkolů ve stavovém pruhu, nedostává notifikace termínu a v náhledu a v pohledech se nezobrazuje jako po termínu. Termín i ostatní tokeny zůstávají beze změny a po návratu do otevřeného stavu (klik v náhledu, nabídka stavů) platí jako dřív. Vlastní pohled **Odložené** je v postranním panelu. Odložení opakovaného úkolu nevytváří další výskyt, ten vzniká jen dokončením. Dokončení odloženého úkolu se chová jako dokončení otevřeného: u opakovaného úkolu vznikne další výskyt. Index se po aktualizaci na verzi s odloženým stavem přestaví (`Schema.contentVersion`), takže se `[~]` z existujících poznámek objeví hned.
 - Při označení jako hotový se doplní `done:YYYY-MM-DD`, při znovuotevření se odstraní.
 
+### Smazat hotové a zrušené úkoly (Mac, #1097)
+
+Položka **Smazat hotové a zrušené úkoly…** je v kontextovém menu textu editoru (pod oddělovačem za položkami tabulky a nad podnabídkou „Akce AI“) a v kontextovém menu poznámky ve stromu souborů. Smaže z poznámky všechny hotové (`[x]`) a zrušené (`[-]`) úkoly.
+
+- **Potvrzení:** okno s počtem „Smazat 7 hotových a zrušených úkolů?“ (lokalizované s množným číslem) a tlačítky Smazat a Zrušit. Když poznámka nic ke smazání nemá, je položka neaktivní.
+- **S čím úkol odchází:** se všemi vnořenými řádky položky seznamu (podúkoly, text, líné pokračování podle CommonMark). Prázdné řádky na konci položky zůstávají.
+- **Výjimka pro otevřené úkoly (celý podstrom):** když je kdekoli pod hotovým nebo zrušeným úkolem otevřený úkol, nesmaže se z jeho podstromu nic, ani hotové podúkoly uvnitř. Otevřený je každý stav kromě hotového a zrušeného, tedy `[ ]`, `[@]` i `[~]`.
+- **Co zůstává beze změny:** bloky kódu, frontmatter, komentáře `%% %%` a ostatní text. Úkoly v citacích a calloutech se mažou stejně jako jinde. Zbytek souboru zůstane bajtově stejný (konce řádků `\n`, `\r\n`, `\r`, koncový konec řádku i `id`). Hotový výskyt opakovaného úkolu se smaže jako každý jiný hotový úkol.
+- **Otevřená poznámka** se mění přes editor jako jedna úprava, kterou jde vrátit jedním Zpět; zápis a historii verzí obstará běžné ukládání. **Zavřená poznámka** (ze stromu) se zapíše běžnou cestou (`replaceNoteKeepingForm`, zachová BOM a konce řádků) a starý i nový text se uloží do historie verzí.
+- **Zamčená poznámka** se nabízí jen při odemčené relaci, když je otevřená v editoru. Diagramy, CSV a jiné soubory než poznámky položku nemají.
+- **Implementace:** výpočet je čistá funkce `CompletedTaskCleanup.make(in:)` v `TasksKit` (rozsah položky bere ze stejného skeneru jako `TaskItem.parseAll`), testy `CompletedTaskCleanupTests`. Aplikace volá `VaultSession.completedTaskCount(inNote:)` a `deleteCompletedTasks(inNote:)` (`SharedUI`, testy `CompletedTasksSessionTests`).
+- **iOS:** zatím ne; editor na iOS nemá vlastní položky v kontextovém menu a místo stromu má seznam poznámek.
+
 ## Identita úkolu
 
 Exporty (iCal, Připomínky, Kalendář) a notifikace potřebují stabilní ID úkolu, které přežije změnu termínu, ale liší se mezi dvěma úkoly se stejným textem i mezi výskyty opakovaného úkolu.
