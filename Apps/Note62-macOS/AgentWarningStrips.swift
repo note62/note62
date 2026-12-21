@@ -24,6 +24,8 @@ struct AgentNoteToolsStrip: View {
             """
         case .agentCannotUseThem:
             "This agent cannot connect to the Note62 tools."
+        case .serverAgent:
+            "The server agent works with the files of the server’s copy of the vault."
         }
     }
 }
