@@ -405,13 +405,15 @@ private func waitFor(_ session: VaultSession, _ path: String) async -> Bool {
         session.open("A.md")
         #expect(await waitFor(session, "A.md"))
         let note = try #require(session.openNote)
-        note.editor.selection = NSRange(location: 8, length: 0)
-        #expect(note.caretLine == 2)
+        // The editor shows the stable ID in a frontmatter of 3 lines above the text of the file.
+        let frontmatter = (withID("") as NSString).length
+        note.editor.selection = NSRange(location: frontmatter + 8, length: 0)
+        #expect(note.caretLine == 5)
         session.open("B.md")
-        #expect(session.tabs[0].history.entries[0].line == 2)
+        #expect(session.tabs[0].history.entries[0].line == 5)
         session.goBack()
         #expect(session.pendingReveal?.path == "A.md")
-        #expect(session.pendingReveal?.line == .editor(2))
+        #expect(session.pendingReveal?.line == .editor(5))
         #expect(await waitFor(session, "A.md"))
     }
 

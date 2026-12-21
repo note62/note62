@@ -56,7 +56,7 @@ import VaultKit
         try await session.settle(folder)
         #expect(try folder.readText("Renamed.md") == "# A\ntext\n")
         let written = try folder.readText("A.md")
-        #expect(written == "# A\ntext\n typed after the rename\n")
+        #expect(written == withID("# A\ntext\n typed after the rename\n"))
         #expect(note.conflict == nil)
     }
 
@@ -81,7 +81,7 @@ import VaultKit
         // Saving puts the typed text back where the editor thinks the note is: a new file, the moved ones are untouched.
         note.saveNow()
         #expect(await eventually { note.status == .saved })
-        #expect(try folder.readText("Projects/Plan.md") == "# Plan\ntyped\n")
+        #expect(try folder.readText("Projects/Plan.md") == withID("# Plan\ntyped\n", path: "Projects/Plan.md"))
         try await session.settle(folder)
         #expect(try folder.readText("Archive/Plan.md") == "# Plan\n")
         #expect(try folder.readText("Archive/Other.md") == "other\n")
@@ -100,7 +100,7 @@ import VaultKit
         try folder.move("B.md", "A.md")
         try folder.move("Tmp.md", "B.md")
 
-        #expect(await eventually { buffer.text == "# I am B\n" })
+        #expect(await eventually { buffer.text == withID("# I am B\n") })
         #expect(note.conflict == nil)
         try await session.settle(folder)
         #expect(try folder.readText("A.md") == "# I am B\n")

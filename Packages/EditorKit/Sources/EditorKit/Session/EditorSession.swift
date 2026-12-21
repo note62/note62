@@ -108,6 +108,10 @@ public final class EditorSession {
     /// Called after a suggestion was put into the text (to create the note of a "create" suggestion).
     public var suggestionAccepted: ((LinkSuggestion) -> Void)?
 
+    /// Makes what the buffer shows from a text of the file (the stable ID, docs/02). What it adds is no edit: the note
+    /// stays saved, nothing is written until the user edits, and the baseline stays the text of the file.
+    public var prepare: ((String) -> String)?
+
     /// The text the editor is opened with; the buffer gets it when it is attached for the first time.
     public private(set) var initialText: String
     /// The text of the file as far as the editor knows: the text it was opened or last saved with, or the
@@ -132,14 +136,16 @@ public final class EditorSession {
 
     weak var buffer: (any EditorBuffer)?
     /// The text of the buffer that was taken away (`detach()`), for the next one.
-    private var detachedText: String?
+    var detachedText: String?
     private var generation = 0
+    /// The last edit came from undo or redo: the save does not repair the stable ID (``repairForSave()``).
+    private(set) var lastEditUndid = false
     private let autosaveDelay: Duration
     private let maxDelay: Duration
     private let clock: any Clock<Duration>
     private var debounceTask: Task<Void, Never>?
     private var maxWaitTask: Task<Void, Never>?
-    private var inFlight: SaveRequest?
+    private(set) var inFlight: SaveRequest?
     /// The write in progress was overtaken (a conflict, a change from disk): its result says nothing about the
     /// text the editor has now.
     private var inFlightIsStale = false
@@ -149,11 +155,13 @@ public final class EditorSession {
     /// - Parameters:
     ///   - autosaveDelay: how long after the last edit the note is saved.
     ///   - maxDelay: the longest a note stays unsaved while the user keeps typing.
+    ///   - prepare: makes what the buffer shows from a text of the file (``prepare``).
     public init(
         text: String, autosaveDelay: Duration = .seconds(1), maxDelay: Duration = .seconds(10),
-        clock: any Clock<Duration> = ContinuousClock()
+        clock: any Clock<Duration> = ContinuousClock(), prepare: ((String) -> String)? = nil
     ) {
-        initialText = text
+        self.prepare = prepare
+        initialText = prepare?(text) ?? text
         baseline = text
         self.autosaveDelay = autosaveDelay
         self.maxDelay = maxDelay
@@ -241,7 +249,7 @@ public final class EditorSession {
     }
 
     /// The text of the note now: the buffer's, or the retained one while no view is attached.
-    private var currentText: String { buffer?.text ?? detachedText ?? initialText }
+    var currentText: String { buffer?.text ?? detachedText ?? initialText }
 
     // MARK: Links
 
@@ -342,7 +350,7 @@ public final class EditorSession {
         pendingJump = nil
         cancelTimers()
         generation += 1
-        initialText = text
+        initialText = prepared(text)
         detachedText = nil
         baseline = text
         inFlight = nil
@@ -350,14 +358,15 @@ public final class EditorSession {
         conflict = nil
         flushAfterSave = false
         setDirty(false)
-        buffer?.load(text)
+        buffer?.load(initialText)
         onTextChange?()
     }
 
     // MARK: Edits and saving
 
-    /// The platform calls this after every edit of the user.
-    public func userDidEdit() {
+    /// The platform calls this after every edit of the user; `undoing` when undo or redo made it.
+    public func userDidEdit(undoing: Bool = false) {
+        lastEditUndid = undoing
         revision += 1
         setDirty(true)
         onTextChange?()
@@ -433,6 +442,7 @@ public final class EditorSession {
             if reason == .flush { flushAfterSave = true }
             return
         }
+        repairForSave()
         cancelTimers()
         nextToken += 1
         let request = SaveRequest(
@@ -509,7 +519,7 @@ public final class EditorSession {
     @discardableResult
     public func externalChange(_ disk: String) -> ExternalChangeResult {
         let local = buffer?.text ?? detachedText ?? initialText
-        if Self.same(disk, local) {
+        if Self.same(disk, local) || (!isDirty && Self.same(prepared(disk), local)) {
             // The disk has what the editor has: nothing is unsaved, and an open conflict is gone.
             baseline = disk
             conflict = nil
@@ -534,13 +544,14 @@ public final class EditorSession {
             return .unchanged
         }
         if !isDirty {
+            let target = prepared(disk)
             let diff =
-                TextDiff.between(local, disk) ?? TextDiff(range: NSRange(location: 0, length: 0), replacement: "")
+                TextDiff.between(local, target) ?? TextDiff(range: NSRange(location: 0, length: 0), replacement: "")
             if let buffer {
                 buffer.replace(diff.range, with: diff.replacement)
             } else {
                 // No view now: the next one shows the new text.
-                detachedText = disk
+                detachedText = target
             }
             baseline = disk
             overtakeWrite()
@@ -573,12 +584,13 @@ public final class EditorSession {
             scheduleAutosave()
             startMaxWait()
         case .useDisk:
+            let target = prepared(found.disk)
             if let buffer {
-                if let diff = TextDiff.between(buffer.text, found.disk) {
+                if let diff = TextDiff.between(buffer.text, target) {
                     buffer.replace(diff.range, with: diff.replacement)
                 }
             } else {
-                detachedText = found.disk
+                detachedText = target
             }
             cancelTimers()
             setDirty(false)

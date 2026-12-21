@@ -390,7 +390,7 @@ private func reload(_ model: TaskViewModel, now: Date? = nil, until condition: (
         let row = try #require(model.sections.first?.rows.first)
         model.setPriority(.medium, of: row)
         let expected = "- [ ] one @\(try day(0)) !!\n- [ ] two @\(try day(0))\nunsaved line\n"
-        #expect(await eventually { (try? read(session, "A.md")) == expected })
+        #expect(await eventually { (try? read(session, "A.md")) == withID(expected) })
         #expect(session.taskView === model, "editing in the view does not leave it")
     }
 

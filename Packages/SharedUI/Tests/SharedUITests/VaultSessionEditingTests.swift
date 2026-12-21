@@ -30,8 +30,8 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         let session = try await editingSession(folder)
         defer { session.stop() }
         let (note, buffer) = try #require(await openAndAttach(session, "A.md"))
-        #expect(buffer.text == "# A\n")
-        #expect(note.text == "# A\n")
+        #expect(buffer.text == withID("# A\n"))
+        #expect(note.text == withID("# A\n"))
     }
 
     @Test func aNoteThatCannotBeSavedWhenItIsLeftIsKeptUntilItIsWritten() async throws {
@@ -54,7 +54,8 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         try folder.write("Sub/A.md", "# A\n")
         session.saveOpenNote()
         #expect(
-            try String(contentsOf: folder.url.appendingPathComponent("Sub/A.md"), encoding: .utf8) == "# A\n edited\n")
+            try String(contentsOf: folder.url.appendingPathComponent("Sub/A.md"), encoding: .utf8)
+                == withID("# A\n edited\n", path: "Sub/A.md"))
         #expect(session.unsavedClosedNotes.isEmpty)
     }
 
@@ -73,8 +74,9 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         #expect(session.unsavedClosedNotes.count == 1)
         // The change is made in the kept editor, not on disk behind its back: the retry cannot overwrite it.
         let kept = try #require(session.unsavedClosedNotes.first)
+        // The kept editor starts with the stable ID's frontmatter; the task is the first line of the file.
         let keptLines: [Substring] = kept.editor.text.split(separator: "\n")
-        let firstLine: Substring = try #require(keptLines.first)
+        let firstLine: Substring = try #require(keptLines.first { $0.hasPrefix("- [ ]") })
         let source = String(firstLine)
         let edited = try session.editTask(
             inNote: "Sub/A.md", line: .disk(DiskLine(0)), source: source, change: .setText("two"))
@@ -97,7 +99,9 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         buffer.type(" edited", in: note)
         session.select("B.md")
         // Written before the other note is even loaded.
-        #expect(try String(contentsOf: folder.url.appendingPathComponent("A.md"), encoding: .utf8) == "# A\n edited\n")
+        #expect(
+            try String(contentsOf: folder.url.appendingPathComponent("A.md"), encoding: .utf8)
+                == withID("# A\n edited\n"))
         #expect(await eventually { session.openNote?.path == "B.md" })
         #expect(session.openNote !== note)
     }
@@ -111,7 +115,8 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         let (note, buffer) = try #require(await openAndAttach(session, "A.md"))
         buffer.type("!", in: note)
         session.stop()
-        #expect(try String(contentsOf: folder.url.appendingPathComponent("A.md"), encoding: .utf8) == "# A\n!\n")
+        #expect(
+            try String(contentsOf: folder.url.appendingPathComponent("A.md"), encoding: .utf8) == withID("# A\n!\n"))
     }
 
     @Test func aChangeFromOutsideReachesTheEditor() async throws {
@@ -121,7 +126,7 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         defer { session.stop() }
         let (note, buffer) = try #require(await openAndAttach(session, "A.md"))
         try folder.write("A.md", "# A\nfrom outside\n")
-        #expect(await eventually { buffer.text == "# A\nfrom outside\n" })
+        #expect(await eventually { buffer.text == withID("# A\nfrom outside\n") })
         #expect(note.conflict == nil)
     }
 
@@ -137,7 +142,7 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         try folder.write("A.md", "# A\ntheirs\n")
         #expect(await eventually { note.conflict != nil })
         note.resolveConflict(.useDisk)
-        #expect(buffer.text == "# A\ntheirs\n")
+        #expect(buffer.text == withID("# A\ntheirs\n"))
     }
 
     @Test func ourOwnSaveDoesNotComeBackAsAConflict() async throws {
@@ -152,7 +157,7 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         try await Task.sleep(for: .milliseconds(500))
         #expect(note.conflict == nil)
         #expect(await eventually { note.status == .saved })
-        #expect(buffer.text == "# A\nonetwo")
+        #expect(buffer.text == withID("# A\nonetwo"))
     }
 
     @Test func aDeletedNoteWithUnsavedChangesKeepsItsEditor() async throws {
@@ -189,7 +194,7 @@ private func openAndAttach(_ session: VaultSession, _ path: String) async -> (Op
         defer { session.stop() }
         let (note, buffer) = try #require(await openAndAttach(session, "A.md"))
         #expect(try session.toggleTask(inNote: "A.md", line: .disk(DiskLine(2)), source: "- [ ] Napsat"))
-        #expect(buffer.text.hasPrefix("# A\n- [ ] Zavolat\n- [x] Napsat done:"))
+        #expect(buffer.text.hasPrefix(withID("# A\n- [ ] Zavolat\n- [x] Napsat done:")))
         note.editor.userDidEdit()  // what the text view reports after an edit of the user
         #expect(note.isDirty, "an edit of the user: the note is saved by the usual autosave")
         #expect(await eventually { !note.isDirty })

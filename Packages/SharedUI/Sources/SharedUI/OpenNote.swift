@@ -3,8 +3,6 @@ import Foundation
 import Observation
 import VaultKit
 
-import enum SyncKit.Diff3
-
 /// Whether the text of the note is on disk.
 public enum SaveStatus: Equatable, Sendable {
     case saved
@@ -22,6 +20,9 @@ public enum SaveStatus: Equatable, Sendable {
 public final class OpenNote {
     public let path: String
     public let editor: EditorSession
+    /// How the stable ID of the note is prepared: shown from the start, not as an edit (docs/02, "Stable note ID");
+    /// nil for a file that is no note (a diagram source, a data file).
+    @ObservationIgnored let stableID: StableIDPreparation?
     /// The text as the editor has it now, for the preview.
     public private(set) var text: String
     public private(set) var status: SaveStatus = .saved
@@ -65,9 +66,9 @@ public final class OpenNote {
     /// What the file is expected to have for the next write of the queue: the text the newest write stored. A write
     /// that follows another one that has not finished starts from this, not from the baseline of the editor.
     @ObservationIgnored private let expectation = DiskExpectation()
-    @ObservationIgnored private let vault: Vault
+    @ObservationIgnored let vault: Vault
     /// Whether the text goes to the disk as it is (a locked note is encrypted, so it never gets a plain copy).
-    @ObservationIgnored private let isPlain: Bool
+    @ObservationIgnored let isPlain: Bool
     /// Writes of one note never overlap, and a write at closing waits for the ones that started before.
     @ObservationIgnored private let queue = SerialWriter()
     /// What the writes of this editor stored (by hash, a short while): the watcher reports a write more than once, and
@@ -77,16 +78,16 @@ public final class OpenNote {
     /// The saves of this editor as long as `vault.ownWrites` keeps them (longer than `saves`): `vault.ownWrites` holds
     /// them too, and this tells them apart from a write of another part of the app. Never emptied by a newer state of
     /// the file or a merge: it also rejects a late read of an earlier save. States that were taken in are added.
-    @ObservationIgnored private let editorSaves: OwnWrites
+    @ObservationIgnored let editorSaves: OwnWrites
     /// The text (normalized, as bytes) the newest write stored.
     @ObservationIgnored private var newestSave: [UInt8]?
     /// Writes that were started and have not finished; a read made meanwhile can have seen the file before them.
     @ObservationIgnored private var activeWrites = 0
     /// The texts (normalized, as bytes) of the writes that have not finished. A write can take longer than `saves`
     /// remembers (a slow disk, a busy main thread), and its echo is still the app's own write.
-    @ObservationIgnored private var pendingSaves: [[UInt8]] = []
+    @ObservationIgnored private(set) var pendingSaves: [[UInt8]] = []
     @ObservationIgnored private var lastWriteFinished = Date.distantPast
-    @ObservationIgnored private var closed = false
+    @ObservationIgnored private(set) var closed = false
     /// A save was refused because the file is not what the editor knows, and the editor cannot ask the user about it
     /// (what is there cannot be read, or it is the same version that was already offered). Saving is paused until
     /// the file is reported again; `close()` keeps the text in a copy.
@@ -106,7 +107,7 @@ public final class OpenNote {
         vault: Vault, path: String, text: String, autosaveDelay: Duration = .seconds(1),
         maxDelay: Duration = .seconds(10), echoLifetime: TimeInterval = 10, writer: Writer? = nil,
         access: Access? = nil, lockedCopy: (@MainActor () -> CopyWriter?)? = nil,
-        versions: SaveVersionRecorder? = nil
+        versions: SaveVersionRecorder? = nil, assignsStableID: Bool = false
     ) {
         self.lockedCopy = lockedCopy
         saves = OwnWrites(lifetime: echoLifetime)
@@ -132,8 +133,11 @@ public final class OpenNote {
         self.path = path
         // The editor works with `\n` only (a file with CRLF is read as the same text); the write restores the form.
         let text = NoteText.withLineFeeds(text)
-        self.text = text
-        editor = EditorSession(text: text, autosaveDelay: autosaveDelay, maxDelay: maxDelay)
+        let stableID = assignsStableID && Self.takesStableID(path) ? StableIDPreparation(path: path) : nil
+        self.stableID = stableID
+        editor = EditorSession(
+            text: text, autosaveDelay: autosaveDelay, maxDelay: maxDelay, prepare: stableID.map { $0.prepare })
+        self.text = editor.text
         editor.onEvent = { [weak self] event in self?.handle(event) }
         editor.onTextChange = { [weak self] in
             guard let self else { return }
@@ -223,6 +227,7 @@ public final class OpenNote {
             writeFinished(normalizedText(request.text), stored: true)
             editor.didSave(request)
             status = editor.isDirty ? .unsaved : .saved
+            checkStableID()
         case .failure(let failure) where failure.isConflict:
             // The file is not what the editor knew: somebody else changed it and the watcher has not said so yet.
             // Nothing was written. The request stays out until the file is read, so no other save slips in.
@@ -366,14 +371,8 @@ public final class OpenNote {
         return lstat(twin.path, &info) == 0
     }
 
-    /// The `.n62lock` at the end of the path as it is written there (the check ignores case, like the tree does), or
-    /// an empty string for a note that is not locked.
-    nonisolated static func lockedSuffix(of path: String) -> String {
-        LockedNoteName.isLocked(VaultPath.name(of: path)) ? String(path.suffix(Vault.lockedSuffix.count)) : ""
-    }
-
     /// The text as the vault stores it for this file: a data file (#832) keeps the lines at its end.
-    private func normalizedText(_ text: String) -> String { NoteText.normalized(text, at: path) }
+    func normalizedText(_ text: String) -> String { NoteText.normalized(text, at: path) }
 
     private func expectEcho(of written: String) {
         saves.record(written, at: path)
@@ -417,6 +416,7 @@ public final class OpenNote {
     /// One synchronous write. Returns `true` when the file was changed by somebody else and the editor took that in
     /// without a question (merged), so that the text is to be written again.
     private func flushOnce() -> Bool {
+        editor.repairForSave()
         let text = editor.text
         let start = activeWrites > 0 ? nil : editor.baseline
         let (writer, expectation, reader) = (writer, expectation, diskReader)
@@ -428,6 +428,7 @@ public final class OpenNote {
             status = .saved
             editor.didWriteDirectly(text)
             releaseBlock()
+            checkStableID()
         } catch VaultError.conflict {
             // Somebody else changed the file and nothing was written. The text must not be dropped: the editor
             // gets a conflict, and `close()` keeps what was typed in a copy beside the file.
@@ -562,30 +563,6 @@ public final class OpenNote {
     func use(_ access: Access) {
         writer = access.writer
         diskReader = access.reader
-    }
-
-    /// Another part of the app (a view, a link refactor, a task notification) changed the note while it is open and
-    /// the user has typed: that change is merged into the text of the editor, no question is asked. `false` when it
-    /// was not the app's own write, nothing is unsaved (the editor takes the file as it is) or the two changes
-    /// overlap (the user decides).
-    private func absorbOwnChange(_ disk: String) -> Bool {
-        guard isPlain, editor.conflict == nil, editor.isDirty, vault.ownWrites.contains(disk, at: path) else {
-            return false
-        }
-        // `vault.ownWrites` holds the saves of this editor too. An older one that somebody restored is a change of
-        // somebody else, not an edit of another part of the app.
-        guard !editorSaves.contains(disk, at: path), !pendingSaves.contains(Array(normalizedText(disk).utf8))
-        else { return false }
-        let local = editor.text
-        let base = normalizedText(editor.baseline)
-        let ours = normalizedText(local)
-        let merge = Diff3.merge(
-            base: Data(base.utf8), local: Data(ours.utf8), remote: Data(normalizedText(disk).utf8))
-        guard case .merged(let data) = merge, var merged = String(data: data, encoding: .utf8) else { return false }
-        // The trailing newlines are the editor's own (none, or blank lines the user is typing on), not the file's.
-        while merged.hasSuffix("\n") { merged.removeLast() }
-        merged += String(local.reversed().prefix { $0 == "\n" })
-        return editor.absorbOwnChange(disk: disk, merged: merged)
     }
 
     /// The user chose in the conflict dialog.

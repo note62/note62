@@ -414,6 +414,16 @@ public final class TaskNotificationService {
         return (error as NSError).localizedDescription
     }
 
+    /// Saves what was typed in the open note and returns `line` of the file as the file has it after the save: the save
+    /// may give the note what the editor adds (the stable ID, docs/02), and the line of the index is counted without it.
+    private static func save(_ open: OpenNote, movingLine line: Int) -> Int {
+        guard open.conflict == nil, open.isDirty else { return line }
+        open.editor.repairForSave()
+        let written = open.editor.editorLine(DiskLine(line))
+        open.flushNow()
+        return open.isDirty ? line : written.value
+    }
+
     /// Does what the response asks for. Returns when the note is written (or when nothing was changed).
     public func perform(_ response: TaskNotificationResponse, in session: VaultSession) async {
         // The task may have moved or the note been renamed since the notification was planned: the index knows.
@@ -442,7 +452,7 @@ public final class TaskNotificationService {
             if let open = session.openNote, VaultPath.normalized(open.path) == VaultPath.normalized(path) {
                 // What was typed in the editor goes to the file first; the editor takes the change back. When it
                 // cannot be written (a conflict nobody settled, a failed write) the file is not touched.
-                if open.conflict == nil { open.flushNow() }
+                line = Self.save(open, movingLine: line)
                 guard open.conflict == nil, !open.isDirty else {
                     fail(
                         String(localized: "The note has unsaved changes that could not be written."),

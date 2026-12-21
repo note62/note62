@@ -45,7 +45,7 @@ enum OtherProgram: String, CaseIterable, CustomTestStringConvertible, Sendable {
 
         try program.write("# A\nafter, from another program\n", to: "A.md", in: folder)
 
-        #expect(await eventually { buffer.text == "# A\nafter, from another program\n" })
+        #expect(await eventually { buffer.text == withID("# A\nafter, from another program\n") })
         #expect(note.conflict == nil)
         #expect(!note.isDirty)
         try await session.settle(folder)
@@ -63,9 +63,9 @@ enum OtherProgram: String, CaseIterable, CustomTestStringConvertible, Sendable {
         defer { session.stop() }
         let (note, buffer) = try #require(await openForEditing(session, "A.md"))
         for step in 1...5 { try folder.replaceByRename("A.md", "\(step)\n") }
-        #expect(await eventually { buffer.text == "5\n" })
+        #expect(await eventually { buffer.text == withID("5\n") })
         try await session.settle(folder)
-        #expect(buffer.text == "5\n")
+        #expect(buffer.text == withID("5\n"))
         #expect(try folder.readText("A.md") == "5\n")
         #expect(note.conflict == nil)
     }
@@ -88,7 +88,7 @@ enum OtherProgram: String, CaseIterable, CustomTestStringConvertible, Sendable {
         #expect(await eventually { note.conflict != nil })
         try await session.settle(folder)
         // What was typed stays in the editor, the other program's file stays on the disk.
-        #expect(buffer.text == "# A\nbefore\n and mine")
+        #expect(buffer.text == withID("# A\nbefore\n and mine"))
         #expect(try folder.readText("A.md") == "# A\ntheirs\n")
 
         // Neither a save asked for by the user nor the one that closing the window does overwrites it.
@@ -118,7 +118,7 @@ enum OtherProgram: String, CaseIterable, CustomTestStringConvertible, Sendable {
             $0.hasPrefix("A (local copy")
         }
         #expect(copies.count == 1)
-        if let copy = copies.first { #expect(try folder.readText(copy) == "# A\nbefore\n and mine\n") }
+        if let copy = copies.first { #expect(try folder.readText(copy) == withID("# A\nbefore\n and mine\n")) }
     }
 
     @Test(.timeLimit(.minutes(1)))
@@ -135,7 +135,7 @@ enum OtherProgram: String, CaseIterable, CustomTestStringConvertible, Sendable {
         note.resolveConflict(.keepLocal)
         note.saveNow()
 
-        #expect(await eventually { (try? folder.readText("A.md")) == "# A\nbefore\n and mine\n" })
+        #expect(await eventually { (try? folder.readText("A.md")) == withID("# A\nbefore\n and mine\n") })
         #expect(await eventually { note.status == .saved })
         try await session.settle(folder)
         #expect(note.conflict == nil, "our own write does not come back as another conflict")
@@ -157,7 +157,7 @@ enum OtherProgram: String, CaseIterable, CustomTestStringConvertible, Sendable {
         session.saveOpenNote()
         try await session.settle(folder)
 
-        #expect(buffer.text == "# A\ntheirs, with CRLF\n")
+        #expect(buffer.text == withID("# A\ntheirs, with CRLF\n"))
         // Taking their version is not a reason to write the file: the bytes (CRLF) are theirs.
         #expect(try folder.read("A.md") == Data("# A\r\ntheirs, with CRLF\r\n".utf8))
     }

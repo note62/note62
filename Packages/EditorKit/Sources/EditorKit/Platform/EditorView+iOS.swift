@@ -315,7 +315,9 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
     func textViewDidChange(_ textView: UITextView) {
         changeCount += 1
         refreshBar()
-        if !isProgrammatic { core.session.userDidEdit() }
+        if !isProgrammatic {
+            core.session.userDidEdit(undoing: textView.undoManager.map { $0.isUndoing || $0.isRedoing } ?? false)
+        }
     }
 
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {

@@ -61,7 +61,7 @@ import VaultKit
         await expectTreeMatchesDisk(session)
         try await session.settle(folder)
         // The note was not part of it: the typed text is in the editor and nothing was reported against it.
-        #expect(buffer.text == "# A\nbefore\n and mine")
+        #expect(buffer.text == withID("# A\nbefore\n and mine"))
         #expect(note.conflict == nil)
         #expect(try folder.readText("A.md") == "# A\nbefore\n")
     }
@@ -81,7 +81,7 @@ import VaultKit
         await expectTreeMatchesDisk(session)
         try await session.settle(folder)
         // What was typed stays in the editor, what git wrote stays on the disk; saving does not decide between them.
-        #expect(buffer.text == "# A\nbefore\n and mine")
+        #expect(buffer.text == withID("# A\nbefore\n and mine"))
         note.saveNow()
         session.saveOpenNote()
         try await session.settle(folder)
@@ -99,7 +99,7 @@ import VaultKit
 
         try await runBulk(folder, openNoteText: "# A\nfrom the checkout\n")
 
-        #expect(await eventually { buffer.text == "# A\nfrom the checkout\n" })
+        #expect(await eventually { buffer.text == withID("# A\nfrom the checkout\n") })
         await expectTreeMatchesDisk(session)
         try await session.settle(folder)
         #expect(note.conflict == nil)
@@ -120,7 +120,7 @@ import VaultKit
         #expect(await eventually { session.root.item(at: "A.md") == nil })
 
         // The editor still holds the text, and closing the session writes it back instead of dropping it.
-        #expect(buffer.text == "# A\nbefore\n and mine")
+        #expect(buffer.text == withID("# A\nbefore\n and mine"))
         session.stop()
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.url.path).filter { $0.hasSuffix(".md") }
         let holders = try names.filter { try folder.readText($0).contains("and mine") }
