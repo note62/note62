@@ -40,6 +40,10 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     /// Whether agents may change the vault through the MCP server of the app (docs/08). On by default; off leaves
     /// the server read-only.
     public var allowsMCPWrites = true
+    /// Whether the switch of Ollama says what the person chose (#1040). Settings of an older version had every provider
+    /// on until switched off, so Ollama counted as on although it was never set up; such settings read it as off
+    /// (`LegacyImplicitOllama`). It is `true` once the switch is explicit.
+    var implicitOllamaResolved = false
 
     public static let defaultRetentionDays = 90
 
@@ -48,6 +52,7 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     public static var forNewVault: AgentSettings {
         var settings = AgentSettings()
         settings.disabledAgents = ProviderChoice.allCases.map { AgentChoiceKey.api($0) }
+        settings.implicitOllamaResolved = true
         return settings
     }
     /// What the settings offer (`0`: never).
@@ -58,6 +63,7 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case model, excludedFolders, acpAgents, remoteAgents, provider, providerModels, providerEfforts, acpChoices
         case acpOffers, ollamaURL, disabledAgents, historyRetentionDays, outputFolder, allowsMCPWrites
+        case implicitOllamaResolved
         case legacyDefaultAgentID = "defaultAgentID"
     }
 
@@ -96,6 +102,8 @@ public struct AgentSettings: Sendable, Codable, Equatable {
         outputFolder = ((try? container.decodeIfPresent(String.self, forKey: .outputFolder)) ?? nil)
             .flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
         allowsMCPWrites = ((try? container.decodeIfPresent(Bool.self, forKey: .allowsMCPWrites)) ?? nil) ?? true
+        implicitOllamaResolved =
+            ((try? container.decodeIfPresent(Bool.self, forKey: .implicitOllamaResolved)) ?? nil) ?? false
         LegacyGeminiPreset.migrate(&self)
         LegacyPresetNames.migrate(&self)
         LegacyPresetCopies.migrate(&self)
