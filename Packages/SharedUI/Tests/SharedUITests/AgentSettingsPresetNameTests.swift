@@ -10,7 +10,7 @@ import Testing
     }
 
     @Test func presetsUseTheNamesPeopleKnow() {
-        #expect(ACPAgentCommand.presets.map(\.name) == ["Claude", "ChatGPT", "Gemini", "Copilot"])
+        #expect(ACPAgentCommand.presets.map(\.name) == ["Claude", "ChatGPT", "Antigravity", "Copilot"])
     }
 
     @Test func unchangedOldNamesFollowThePresets() throws {
@@ -18,10 +18,10 @@ import Testing
             """
             {"acpAgents":[{"id":"claude-code","name":"Claude Code","executable":"claude-agent-acp"},
             {"id":"codex","name":"Codex","executable":"codex-acp"},
-            {"id":"antigravity","name":"Antigravity","executable":"agy","arguments":["acp"]},
+            {"id":"antigravity","name":"Gemini","executable":"agy","arguments":["acp"]},
             {"id":"copilot","name":"GitHub Copilot CLI","executable":"copilot","arguments":["--acp"]}]}
             """)
-        #expect(settings.acpAgents.map(\.name) == ["Claude", "ChatGPT", "Gemini", "Copilot"])
+        #expect(settings.acpAgents.map(\.name) == ["Claude", "ChatGPT", "Antigravity", "Copilot"])
         #expect(settings.acpAgents.map(\.executable) == ["claude-agent-acp", "codex-acp", "agy", "copilot"])
     }
 
