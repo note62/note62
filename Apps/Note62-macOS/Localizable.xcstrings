@@ -22433,22 +22433,6 @@
         }
       }
     },
-    "Version %@ (%@)": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verze %1$@ (%2$@)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Version %1$@ (%2$@)"
-          }
-        }
-      }
-    },
     "Version unknown": {
       "localizations": {
         "cs": {

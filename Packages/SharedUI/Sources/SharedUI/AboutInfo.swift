@@ -29,11 +29,9 @@ public struct AboutInfo: Sendable, Equatable {
             copyright: infoDictionary?["NSHumanReadableCopyright"] as? String)
     }
 
-    /// The line under the name: "Version 0.1.0 (42)"; the build is left out when it is missing or the same.
+    /// The line under the name: "Version 0.1.0". The build number is shown only when there is no version.
     public var versionLine: String {
         switch (version, build) {
-        case (let version?, let build?) where build != version:
-            String(localized: "Version \(version) (\(build))")
         case (let version?, _):
             String(localized: "Version \(version)")
         case (nil, let build?):
