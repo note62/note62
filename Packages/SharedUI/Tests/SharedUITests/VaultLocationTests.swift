@@ -13,6 +13,11 @@ import Testing
         #expect(VaultLocation.displayPath(of: home, home: home) == "~")
     }
 
+    @Test func defaultHomeIsTheCurrentUsersHome() {
+        let folder = URL(fileURLWithPath: NSHomeDirectory() + "/Notes", isDirectory: true)
+        #expect(VaultLocation.displayPath(of: folder) == "~/Notes")
+    }
+
     @Test func keepsPathsOutsideHome() {
         let folder = URL(fileURLWithPath: "/Volumes/Disk/Notes", isDirectory: true)
         #expect(VaultLocation.displayPath(of: folder, home: home) == "/Volumes/Disk/Notes")
