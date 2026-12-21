@@ -1,0 +1,109 @@
+import EditorKit
+import Foundation
+import Testing
+import VaultKit
+
+@testable import SharedUI
+@testable import SyncKit
+
+/// "Delete Completed and Cancelled Tasks…" of a note (#1097): a closed note is written keeping its form, with its
+/// earlier text in the version history; an open one changes in its editor as one edit.
+@MainActor
+@Suite struct CompletedTasksSessionTests {
+    private static let note = "# Plan\r\n- [ ] Buy milk\r\n- [x] Call Anna\r\n  - [x] Find number\r\n- [-] Old idea\r\n"
+    private static let cleaned = "# Plan\r\n- [ ] Buy milk\r\n"
+
+    private func session(_ folder: TempFolder, _ support: TempFolder) async throws -> (VaultSession, URL) {
+        let vault = try Vault.open(at: folder.url)
+        let directory = VaultSupportFolders.history(applicationSupport: support.url, vaultID: vault.id)
+        let session = VaultSession(
+            vault: vault, watcherBackend: .polling(interval: 0.1), indexLocation: .none,
+            versionHistoryDirectory: directory, dayNotifications: NotificationCenter())
+        await session.start()
+        return (session, directory)
+    }
+
+    private func bytes(_ folder: TempFolder, _ path: String) throws -> Data {
+        try Data(contentsOf: folder.url.appendingPathComponent(path))
+    }
+
+    @Test func aClosedNoteIsWrittenKeepingItsLineEndingsAndItsEarlierTextIsKept() async throws {
+        let folder = try TempFolder()
+        try folder.write("Plan.md", Self.note)
+        let support = try TempFolder()
+        let (session, directory) = try await session(folder, support)
+        defer { session.stop() }
+        #expect(session.completedTaskCount(inNote: "Plan.md") == 3)
+        #expect(try await session.deleteCompletedTasks(inNote: "Plan.md") == 3)
+        #expect(try bytes(folder, "Plan.md") == Data(Self.cleaned.utf8))
+        let history = SharedVersionHistories.history(directory: directory, deviceName: SyncServices.deviceName())
+        var kept: [Data] = []
+        for version in try await history.versions(of: "Plan.md") { kept.append(try await history.data(for: version)) }
+        #expect(kept.contains { String(bytes: $0, encoding: .utf8)?.contains("- [x] Call Anna") == true })
+        #expect(session.completedTaskCount(inNote: "Plan.md") == 0)
+    }
+
+    @Test func aNoteWithoutCompletedTasksIsNotWritten() async throws {
+        let folder = try TempFolder()
+        try folder.write("Open.md", "- [ ] a\n  - [x] b\n")
+        try folder.write("Kept.md", "- [x] A\n  - [x] B\n  - [ ] C\n")
+        let support = try TempFolder()
+        let (session, _) = try await session(folder, support)
+        defer { session.stop() }
+        #expect(session.completedTaskCount(inNote: "Kept.md") == 0)
+        #expect(try await session.deleteCompletedTasks(inNote: "Kept.md") == 0)
+        #expect(try bytes(folder, "Kept.md") == Data("- [x] A\n  - [x] B\n  - [ ] C\n".utf8))
+        #expect(session.completedTaskCount(inNote: "Open.md") == 1)
+    }
+
+    @Test func itIsNotOfferedForWhatIsNoMarkdownNoteOrIsLocked() async throws {
+        let folder = try TempFolder()
+        try folder.write("flow.puml", "- [x] a\n")
+        try folder.write("Secret.n62lock", "sealed")
+        let support = try TempFolder()
+        let (session, _) = try await session(folder, support)
+        defer { session.stop() }
+        #expect(session.completedTaskCount(inNote: "flow.puml") == nil)
+        #expect(session.completedTaskCount(inNote: "Secret.n62lock") == nil)
+        #expect(session.completedTaskCount(inNote: "Missing.md") == nil)
+        #expect(try await session.deleteCompletedTasks(inNote: "Secret.n62lock") == 0)
+    }
+
+    @Test func anOpenNoteChangesInItsEditorAsOneEdit() async throws {
+        let folder = try TempFolder()
+        try folder.write("Plan.md", "# Plan\n- [ ] Buy milk\n- [x] Call Anna\n")
+        let support = try TempFolder()
+        let (session, _) = try await session(folder, support)
+        defer { session.stop() }
+        session.select("Plan.md")
+        #expect(await eventually { session.openNote != nil })
+        let editor = try #require(session.openNote?.editor)
+        let buffer = EditCountingBuffer()
+        editor.attach(buffer)
+        defer { editor.detach(buffer) }
+        let before = buffer.text
+        #expect(session.completedTaskCount(inNote: "Plan.md") == 1)
+        #expect(try await session.deleteCompletedTasks(inNote: "Plan.md") == 1)
+        #expect(buffer.edits == 1)
+        #expect(buffer.text == before.replacingOccurrences(of: "- [x] Call Anna\n", with: ""))
+        #expect(editor.text == buffer.text)
+    }
+}
+
+/// A buffer that counts the edits the app makes (each one is one step of Undo in the text view).
+@MainActor
+private final class EditCountingBuffer: EditorBuffer {
+    var text = ""
+    var edits = 0
+
+    func replace(_ range: NSRange, with replacement: String) {
+        text = (text as NSString).replacingCharacters(in: range, with: replacement)
+    }
+
+    func load(_ text: String) { self.text = text }
+
+    func applyAppEdit(_ edit: TextEdit) {
+        edits += 1
+        replace(edit.range, with: edit.replacement)
+    }
+}
