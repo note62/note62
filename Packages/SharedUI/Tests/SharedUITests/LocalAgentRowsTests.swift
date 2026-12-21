@@ -131,7 +131,7 @@ import Testing
             "disabledAgents":["acp:custom"]}
             """)
         let rows = rows(settings)
-        #expect(rows.map(\.title) == ["Claude", "ChatGPT", "Antigravity", "Copilot", "Mine", "Claude"])
+        #expect(rows.map(\.title) == ["Claude", "ChatGPT", "Antigravity", "Copilot", "Mine"])
         #expect(rows[0].stored?.id == "claude-code")
         #expect(rows[0].stored?.environment == ["MODE": "x"])
         #expect(rows[0].stored?.secretVariables == ["KEY"])
@@ -139,10 +139,42 @@ import Testing
         // A copy of a preset made in another scope is still that agent.
         #expect(rows[3].stored?.id == "copilot-3")
         #expect(rows[3].isEnabled)
-        // A second copy of Claude stays, as a custom row with its settings; it is not offered again.
-        #expect(rows[5].stored?.id == "claude-code-2")
-        #expect(!rows[5].isKnown)
         #expect(!rows[4].isEnabled)
+    }
+
+    @Test func extraCopiesOfAKnownAgentAreRemovedWhenTheSettingsAreRead() throws {
+        let settings = try decode(
+            """
+            {"acpAgents":[
+            {"id":"codex-2","name":"ChatGPT","executable":"codex-acp"},
+            {"id":"codex","name":"ChatGPT","executable":"/opt/codex-acp"},
+            {"id":"codex-3","name":"ChatGPT","executable":"codex-acp"},
+            {"id":"custom","name":"Mine","executable":"codex-acp"}],
+            "defaultAgentID":"codex-2","disabledAgents":["acp:codex-3","acp:custom"],
+            "acpChoices":{"codex-2":{"model":"x"},"codex":{"model":"y"}}}
+            """)
+        // The agent with the ID of the preset stays with its settings; a custom agent with the same program stays.
+        #expect(settings.acpAgents.map(\.id) == ["codex", "custom"])
+        #expect(settings.acpAgents.first?.executable == "/opt/codex-acp")
+        #expect(settings.legacyDefaultAgentID == "codex")
+        #expect(settings.disabledAgents == ["acp:custom"])
+        #expect(settings.acpChoices == ["codex": ["model": "y"]])
+        var again = settings
+        LegacyPresetCopies.migrate(&again)
+        #expect(again == settings)
+    }
+
+    @Test func aSecondCopyAtRuntimeIsACustomRowNotASecondKnownOne() {
+        var settings = AgentSettings()
+        settings.acpAgents = [
+            ACPAgentSetting(id: "claude-code", name: "Claude", executable: "claude-agent-acp"),
+            ACPAgentSetting(id: "claude-code-2", name: "Claude", executable: "claude-agent-acp"),
+        ]
+        let rows = rows(settings)
+        #expect(rows.count == 5)
+        #expect(rows[0].stored?.id == "claude-code")
+        #expect(rows[4].stored?.id == "claude-code-2")
+        #expect(!rows[4].isKnown)
     }
 
     @Test func onlyNumberedCopiesOfAPresetAreThatPreset() {

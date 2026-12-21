@@ -59,3 +59,31 @@ enum LegacyPresetNames {
         }
     }
 }
+
+/// Removes the extra copies of a known agent from a list (#1039): before Settings had one row per known agent, "Add"
+/// could be pressed twice and made `claude-code-2` next to `claude-code`. The copy the row of the agent shows
+/// (`LocalAgentRows.knownAgentPosition`) stays with its settings; custom agents stay. What pointed at a removed copy
+/// (the stored default agent, the switches of the panel, the remembered choices and offers) is dropped or moves to the
+/// kept one. Idempotent.
+enum LegacyPresetCopies {
+    static func migrate(_ settings: inout AgentSettings) {
+        var removed: [String: String] = [:]
+        for preset in ACPAgentCommand.presets {
+            guard let kept = LocalAgentRows.knownAgentPosition(of: preset, in: settings.acpAgents) else { continue }
+            let keptID = settings.acpAgents[kept].id
+            for agent in settings.acpAgents
+            where agent.id != keptID && LocalAgentRows.presetID(of: agent.id) == preset.id {
+                removed[agent.id] = keptID
+            }
+        }
+        guard !removed.isEmpty else { return }
+        settings.acpAgents.removeAll { removed[$0.id] != nil }
+        if let id = settings.legacyDefaultAgentID, let kept = removed[id] { settings.legacyDefaultAgentID = kept }
+        let keys = Set(removed.keys.map(AgentChoiceKey.acp))
+        settings.disabledAgents.removeAll { keys.contains($0) }
+        for id in removed.keys {
+            settings.acpChoices[id] = nil
+            settings.acpOffers[id] = nil
+        }
+    }
+}

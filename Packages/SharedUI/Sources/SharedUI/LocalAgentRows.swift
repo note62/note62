@@ -43,8 +43,8 @@ public struct LocalAgentRow: Equatable, Identifiable, Sendable {
 
 public enum LocalAgentRows {
     /// The rows: the known agents in the order of the presets, then the other agents of the list in their order.
-    /// A known agent takes the first agent of the list made from its preset; another copy of it (an earlier second
-    /// "Add") stays a custom row with its settings, so detection never offers a second copy.
+    /// A known agent takes the agent of the list made from its preset, so detection never offers a second copy. Extra
+    /// copies are removed when the settings are read (`LegacyPresetCopies`); one that still shows up is a custom row.
     /// - Parameters:
     ///   - resolve: finds the program of a command (`LoginShellPath.resolve` with the PATH of the login shell).
     ///   - detecting: the PATH is still being read.
