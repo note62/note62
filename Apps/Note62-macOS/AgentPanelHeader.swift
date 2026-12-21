@@ -122,7 +122,7 @@ private struct AgentPicker: View {
         AppPopup(
             sections: sections,
             selection: Binding(get: { model.currentChoice }, set: { model.switchAgent(to: $0) }),
-            label: Text(verbatim: model.currentAgentLabel), kind: .text
+            label: Text(verbatim: model.currentAgentLabel), kind: .text, fixedWidth: false
         )
         .help("Agent: \(model.currentAgentLabel)")
         .accessibilityLabel(Text("Agent: \(model.currentAgentLabel)"))

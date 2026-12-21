@@ -59,6 +59,8 @@ struct AppPopup<Value: Hashable>: View {
     /// The title of the button; the title of the selected option when `nil`.
     var label: Text?
     var kind: AppButtonStyle.Kind = .secondary
+    /// Whether the button keeps the width of its title; `false` lets the title truncate where space is short.
+    var fixedWidth = true
     @Environment(\.chrome) private var chrome
 
     init(options: [(value: Value, title: Text)], selection: Binding<Value>) {
@@ -67,11 +69,15 @@ struct AppPopup<Value: Hashable>: View {
     }
 
     /// A menu in groups with headings (the agent picker of the panel header).
-    init(sections: [Section], selection: Binding<Value>, label: Text? = nil, kind: AppButtonStyle.Kind = .secondary) {
+    init(
+        sections: [Section], selection: Binding<Value>, label: Text? = nil, kind: AppButtonStyle.Kind = .secondary,
+        fixedWidth: Bool = true
+    ) {
         self.sections = sections
         _selection = selection
         self.label = label
         self.kind = kind
+        self.fixedWidth = fixedWidth
     }
 
     var body: some View {
@@ -98,7 +104,7 @@ struct AppPopup<Value: Hashable>: View {
         .menuStyle(.button)
         .menuIndicator(.hidden)
         .buttonStyle(AppButtonStyle(kind, palette: chrome))
-        .fixedSize()
+        .fixedSize(horizontal: fixedWidth, vertical: true)
     }
 
     private func items(_ options: [(value: Value, title: Text)]) -> some View {
