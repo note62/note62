@@ -82,10 +82,16 @@ import VaultKit
         try await phone.engine.sync()
         try await mac.engine.sync()
 
-        #expect(!mac.exists("Areas") && !mac.exists("Old"))
         #expect(mac.exists("New/Empty"))
         let listing = try await adapter(server).list(since: nil)
-        #expect(listing.folders == ["New", "New/Empty"])
+        if quirks.folderETags {
+            #expect(!mac.exists("Areas") && !mac.exists("Old"))
+            #expect(listing.folders == ["New", "New/Empty"])
+        } else {
+            // A plain server cannot delete a folder safely (#1017): the deleted folders stay there and here.
+            #expect(mac.exists("Areas/Health") && mac.exists("Old/Empty"))
+            #expect(listing.folders == ["Areas", "Areas/Health", "New", "New/Empty", "Old", "Old/Empty"])
+        }
     }
 
     /// The folder's ETag in `If-Match` is what keeps the file: the probe has to have proven that it follows every
@@ -128,9 +134,9 @@ import VaultKit
     }
 
     /// Renaming a folder only in case (`Old` to `old`) on a case-insensitive volume: the old spelling is gone here,
-    /// so it goes from the server, and the server keeps one folder.
+    /// so it goes from the server, and the server keeps one folder (one that deletes folders safely, #1017).
     @Test func aRenameOnlyInCaseLeavesOneFolderOnTheServer() async throws {
-        let server = FakeWebDAVServer()
+        let server = FakeWebDAVServer(quirks: FakeWebDAVServer.Quirks(folderETags: true))
         let mac = try await device("Mac", server: server)
         defer { try? FileManager.default.removeItem(at: mac.root) }
         try mac.makeFolder("Area/Old")
@@ -152,7 +158,7 @@ import VaultKit
     /// A rename only in case against a server that folds case too: `MKCOL Old` answers for `old`, so `Old` waits
     /// until `old` is gone and is made by the next run; the folder here is never deleted.
     @Test func aRenameOnlyInCaseSurvivesAServerThatFoldsCase() async throws {
-        let server = FakeWebDAVServer(quirks: FakeWebDAVServer.Quirks(foldsCase: true))
+        let server = FakeWebDAVServer(quirks: FakeWebDAVServer.Quirks(folderETags: true, foldsCase: true))
         let mac = try await device("Mac", server: server)
         defer { try? FileManager.default.removeItem(at: mac.root) }
         try mac.makeFolder("Area/old")
@@ -178,7 +184,9 @@ import VaultKit
         try mac.makeFolder("Area/old")
         try await mac.engine.sync()
         let other = try await adapter(server)
-        try await other.deleteFolder("Area/old")
+        // Deleted by any client, also on a server where this app would keep it (#1017).
+        _ = try await server.send(
+            WebDAVRequest(method: "DELETE", url: Self.baseURL.appendingPathComponent("Area/old/")))
         try await other.createFolder("Area/Old")
         let area = mac.root.appendingPathComponent("Area")
         let localFoldsCase = FileManager.default.fileExists(atPath: area.appendingPathComponent("OLD").path)

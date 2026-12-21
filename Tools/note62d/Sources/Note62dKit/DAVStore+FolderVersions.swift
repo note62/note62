@@ -28,6 +28,19 @@ extension DAVStore {
     }
 }
 
+extension DAVStore {
+    /// Deletes the folder only when it is empty, in one step with the check (`rmdir`): a file anybody put into it
+    /// meanwhile stays, and so does a file in the folder's place (#1017).
+    func removeEmptyFolder(_ url: URL, isDirectory: Bool) throws {
+        guard isDirectory else { throw Failure.preconditionFailed }
+        guard rmdir(url.path) == 0 else {
+            if [ENOTEMPTY, EEXIST, ENOTDIR].contains(errno) { throw Failure.preconditionFailed }
+            throw Failure.io("delete")
+        }
+        syncFolder(url.deletingLastPathComponent())
+    }
+}
+
 extension FolderVersions {
     /// Records the change of a folder (with everything in it) or of a file.
     func record(_ isFolder: Bool, _ parts: [String]) {

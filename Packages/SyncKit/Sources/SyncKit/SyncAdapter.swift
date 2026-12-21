@@ -158,13 +158,18 @@ public protocol SyncAdapter: Sendable {
     func createFolder(_ path: String) async throws
     /// Deletes the folder only when nothing is in it: a folder with a file or a folder in it stays and the call
     /// throws ``SyncAdapterError/preconditionFailed(_:)``. A missing folder is not an error. Only with
-    /// ``SyncCapabilities/folders``, the default refuses.
-    func deleteFolder(_ path: String) async throws
+    /// ``SyncCapabilities/folders``, the default refuses. Returns false, without deleting anything and without an
+    /// error, when the store cannot check and delete in one step: a file another device puts into the folder meanwhile
+    /// would go with it, so the empty folder stays on the server (#1017). True when the folder is gone.
+    @discardableResult
+    func deleteFolder(_ path: String) async throws -> Bool
 }
 
 extension SyncAdapter {
     public func createFolder(_ path: String) async throws { throw SyncAdapterError.rejected("no folders: \(path)") }
-    public func deleteFolder(_ path: String) async throws { throw SyncAdapterError.rejected("no folders: \(path)") }
+    public func deleteFolder(_ path: String) async throws -> Bool {
+        throw SyncAdapterError.rejected("no folders: \(path)")
+    }
 }
 
 enum RemoteVersion {

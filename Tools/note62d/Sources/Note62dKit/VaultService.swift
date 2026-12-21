@@ -193,7 +193,7 @@ final class VaultService: Sendable {
         let monitor = IgnoredPathsMonitor(vault: vault, store: store, changes: changes)
         var endpoint = DAVEndpoint(
             store: store, changes: changes, maxRequestBytes: server.maxRequestBytes, version: NoteServer.version,
-            features: offersAgents ? ["changes", "notify", "acp"] : ["changes", "notify"])
+            features: ["changes", "notify", "delete-if-empty"] + (offersAgents ? ["acp"] : []))
         endpoint.beforeChanges = { await monitor.refresh() }
         endpoint.beforeRootListing = { await monitor.refresh(force: true) }
         endpoint.transport = transport

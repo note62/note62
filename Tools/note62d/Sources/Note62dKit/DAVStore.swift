@@ -417,8 +417,12 @@ final class DAVStore: Sendable {
     }
 
     /// Deletes a file or a folder with everything in it. The root cannot be deleted, and neither can a folder that
-    /// has a hidden folder in it (the client does not know it is there).
-    func delete(_ path: String, condition: Condition, allowed: (@Sendable () -> Bool)? = nil) async throws {
+    /// has a hidden folder in it (the client does not know it is there). `onlyIfEmpty` deletes only an empty folder,
+    /// in one step with the check (`rmdir`), so a file put into it by anyone meanwhile stays: anything else is
+    /// `preconditionFailed` (#1017).
+    func delete(
+        _ path: String, condition: Condition, onlyIfEmpty: Bool = false, allowed: (@Sendable () -> Bool)? = nil
+    ) async throws {
         try await run(on: changes) { [self] in
             guard let parts = Self.components(of: path), !parts.isEmpty else { throw Failure.forbidden }
             if isHidden(parts) { throw Failure.notFound }
@@ -431,6 +435,7 @@ final class DAVStore: Sendable {
             if existing.isDirectory && containsHidden(parts) { throw Failure.forbidden }
             // Recorded whether or not the removal got through: a folder half deleted has changed too.
             defer { folderVersions.record(existing.isDirectory, parts) }
+            if onlyIfEmpty { return try removeEmptyFolder(url, isDirectory: existing.isDirectory) }
             do {
                 try FileManager.default.removeItem(at: url)
             } catch {
@@ -550,7 +555,7 @@ extension DAVStore {
     }
 
     /// Writes the entry of the folder itself to disk (the rename is only durable after this).
-    fileprivate func syncFolder(_ url: URL) {
+    func syncFolder(_ url: URL) {
         let descriptor = open(url.path, O_RDONLY | O_CLOEXEC)
         guard descriptor >= 0 else { return }
         _ = fsync(descriptor)

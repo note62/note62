@@ -145,6 +145,9 @@ public struct SyncState: Codable, Sendable, Equatable {
     /// when it is here and gone from the other. `nil` in a state from before folders were synchronized: the engine
     /// then lists everything once and deletes no folder in that run.
     public var folders: [String]?
+    /// Folders of `folders` deleted here that the server keeps, because it cannot delete a folder safely (#1017):
+    /// the engine does not make them here again and does not count them as deleted for the safeguards. Sorted.
+    public var keptRemoteFolders: [String] = []
     /// No run of this account has got past the first-sync decision yet (``FirstSyncMode``): set by the engine on a
     /// new state, or one started over for another remote. Cleared by the first run that completes or that applied the user's choice, so
     /// an account whose files were all deleted later is no new join. Stored only while set: a state without the key
@@ -170,7 +173,7 @@ public struct SyncState: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case formatVersion, remoteIdentifier, remoteToken, remoteTokenScope, entries, conflicts, listingIssues
-        case lockRetry, folders, awaitsFirstSync
+        case lockRetry, folders, keptRemoteFolders, awaitsFirstSync
     }
 
     public init(from decoder: any Decoder) throws {
@@ -184,6 +187,7 @@ public struct SyncState: Codable, Sendable, Equatable {
         listingIssues = try container.decodeIfPresent([ListingIssue].self, forKey: .listingIssues)
         lockRetry = try container.decodeIfPresent([String].self, forKey: .lockRetry) ?? []
         folders = try container.decodeIfPresent([String].self, forKey: .folders)
+        keptRemoteFolders = try container.decodeIfPresent([String].self, forKey: .keptRemoteFolders) ?? []
         awaitsFirstSync = try container.decodeIfPresent(Bool.self, forKey: .awaitsFirstSync) ?? false
     }
 
@@ -199,6 +203,7 @@ public struct SyncState: Codable, Sendable, Equatable {
         // Only when something waits: a state without a queue keeps the format it always had.
         if !lockRetry.isEmpty { try container.encode(lockRetry, forKey: .lockRetry) }
         try container.encodeIfPresent(folders, forKey: .folders)
+        if !keptRemoteFolders.isEmpty { try container.encode(keptRemoteFolders, forKey: .keptRemoteFolders) }
         if awaitsFirstSync { try container.encode(true, forKey: .awaitsFirstSync) }
     }
 }
