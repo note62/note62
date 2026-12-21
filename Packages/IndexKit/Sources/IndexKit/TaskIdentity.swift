@@ -218,13 +218,17 @@ enum TaskIdentityMatcher {
                 var completed: [Int] = []
                 var reopened = Set<Int>()
                 // `after done` completed early can give the next occurrence the old due date: then it looks like an
-                // unchanged copy. A copy right above a completion is that occurrence.
+                // unchanged copy. A copy right above a completion is that occurrence, but only as many as the copies
+                // outnumber the old tasks that were not completed (an ended series inserts none).
                 if columns.isAfterDone {
-                    for done in newFree where isCompletion(of: columns, new[done]) {
+                    let completions = newFree.filter { isCompletion(of: columns, new[$0]) }
+                    var inserted = copies.count + completions.count - olds.count
+                    for done in completions where inserted > 0 {
                         guard let copy = copies.first(where: { lines[$0] == lines[done] - 1 }) else { continue }
                         copies.removeAll { $0 == copy }
                         completed.append(done)
                         reopened.insert(copy)
+                        inserted -= 1
                     }
                 }
                 var missing = olds.count - copies.count - completed.count
@@ -252,8 +256,9 @@ enum TaskIdentityMatcher {
                 guard done.isDone, done.recurrence != nil,
                     let open = oldFree.first(where: { isOccurrence(old[$0], above: old[doneIndex]) }),
                     // the occurrence has no new line of its own: it was removed, not left alone (an `after done`
-                    // occurrence with the date of the done line has the key of the reopened line, so it cannot tell)
-                    old[open].columns.due == done.due || !hasSurplus(old[open].columns, besides: [doneIndex, open]),
+                    // occurrence with the date of the done line has the key of the reopened line, which takes one)
+                    surplus(of: old[open].columns, besides: [doneIndex, open])
+                        <= (old[open].columns.due == done.due ? 1 : 0),
                     let line = reopenedLine(of: old[doneIndex], besides: [doneIndex, open])
                 else { continue }
                 pair(doneIndex, line)
@@ -280,9 +285,14 @@ enum TaskIdentityMatcher {
         /// Whether `candidate` is a line that no unchanged old task accounts for: of the new lines with its full key,
         /// as many as there are other old tasks with that key are those unchanged tasks, only the surplus is new.
         private func hasSurplus(_ candidate: TaskColumns, besides skipped: [Int]) -> Bool {
+            surplus(of: candidate, besides: skipped) > 0
+        }
+
+        /// How many more new lines have the full key of `candidate` than the other old tasks with that key.
+        private func surplus(of candidate: TaskColumns, besides skipped: [Int]) -> Int {
             let key = candidate.fullKey
             let olds = oldFree.filter { !skipped.contains($0) && old[$0].columns.fullKey == key }.count
-            return newFree.filter { new[$0].fullKey == key }.count > olds
+            return newFree.filter { new[$0].fullKey == key }.count - olds
         }
 
         private func isReopening(of done: TaskColumns, _ candidate: TaskColumns) -> Bool {

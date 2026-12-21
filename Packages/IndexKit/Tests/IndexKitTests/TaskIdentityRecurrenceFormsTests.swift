@@ -82,4 +82,25 @@ struct TaskIdentityRecurrenceFormsTests {
         try await write(line + "\n")
         #expect(try await ids() == [original])
     }
+
+    @Test func reopeningASameDateAfterDoneCompletionThatKeepsItsOccurrenceKeepsBothIdentities() async throws {
+        let line = "- [ ] Filtr @2027-01-21 every month after done"
+        try await write(line + "\n")
+        try await write(try completed(line, today: "2026-12-21"))
+        let before = try await ids()
+        // only the done line reopened elsewhere: the occurrence above it stays
+        try await write(line + "\n" + line + "\n")
+        #expect(try await ids() == before)
+    }
+
+    @Test func anEndedAfterDoneSeriesKeepsTheIdentityOfAnUnchangedDuplicate() async throws {
+        let line = "- [ ] pill @2026-12-21 every month after done 1x"
+        try await write(line + "\n" + line + "\n")
+        let before = try await ids()
+        // the second one completed elsewhere: the series ends, no occurrence is inserted
+        #expect(TaskItem.completeRecurring(in: line + "\n", line: 0, today: TaskDate("2026-12-21")!) == nil)
+        let done = "- [x] pill @2026-12-21 every month after done 1x done:2026-12-21\n"
+        try await write(line + "\n" + done)
+        #expect(try await ids() == before)
+    }
 }
