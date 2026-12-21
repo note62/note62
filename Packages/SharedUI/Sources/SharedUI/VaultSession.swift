@@ -487,7 +487,7 @@ public final class VaultSession {
         case .attachment where item.opensInEditor: navigate(to: path)
         case .attachment:
             if item.attachmentKind.hasPreview {
-                externalFile = nil
+                dropExternalFile(because: "an attachment selected")
                 openView = nil
                 openAttachmentPath = path
             }
@@ -532,7 +532,7 @@ public final class VaultSession {
     func startOpening(_ path: String, line: Int? = nil, continuing: Bool = false) {
         guard !isHeldByMove(path) else { return }
         if !continuing, note.path.map(VaultPath.normalized) != VaultPath.normalized(path) { noteOpenCount += 1 }
-        externalFile = nil
+        dropExternalFile(because: "a note opened")
         openAttachmentPath = nil
         taskView = nil
         openView = nil

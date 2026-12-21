@@ -168,6 +168,7 @@ public final class PreviewHost: PreviewControllerDelegate {
         }
         guard on != isIsolated else { return }
         isIsolated = on
+        controller.tracesExternalOpen = on
         if on {
             diagramTask?.cancel()
             taskViewsTask?.cancel()

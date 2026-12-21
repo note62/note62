@@ -102,7 +102,7 @@ extension VaultSession {
     func showView(_ target: ViewTarget) {
         noteTask?.cancel()
         pendingReveal = nil
-        externalFile = nil
+        dropExternalFile(because: "a view opened")
         openAttachmentPath = nil
         closeOpenNote()
         note = .none
@@ -335,7 +335,7 @@ extension VaultSession {
     func showEmpty() {
         noteTask?.cancel()
         pendingReveal = nil
-        externalFile = nil
+        dropExternalFile(because: "an empty tab shown")
         openAttachmentPath = nil
         taskView = nil
         openView = nil

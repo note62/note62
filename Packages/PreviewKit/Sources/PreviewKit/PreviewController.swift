@@ -118,9 +118,7 @@ public final class PreviewController {
     }
 
     /// The size of the text of the page (CSS pixels); the host derives it from the size of the editor font.
-    public var fontSize: CGFloat = 15 {
-        didSet { if isReady, fontSize != oldValue { applyTheme() } }
-    }
+    public var fontSize: CGFloat = 15 { didSet { if isReady, fontSize != oldValue { applyTheme() } } }
 
     var theme = PreviewTheme()
     var colorScheme = PreviewColorScheme.system
@@ -130,6 +128,8 @@ public final class PreviewController {
     /// Whether the web view has been shown: it stays invisible until the first document is rendered, so that it never
     /// appears empty or at the wrong place.
     private(set) var isRevealed = false
+    /// The page shows a file from outside the vault: its renders and placements go to the `external-open` log too.
+    public var tracesExternalOpen = false
     private var callCounter = 0
     #if DEBUG
     /// When the note changed, for `-N62DebugPreviewTiming`: the time until the new note is drawn is printed.
@@ -259,7 +259,7 @@ public final class PreviewController {
             do {
                 _ = try await self.perform(text: text, notePath: note, revision: revision)
             } catch {
-                self.log.error("preview update failed: \(String(describing: error), privacy: .public)")
+                self.logUpdateFailure(error)
                 if generation == self.discardGeneration { self.reveal() }
             }
             self.isUpdating = false
