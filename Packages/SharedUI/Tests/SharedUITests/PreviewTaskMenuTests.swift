@@ -1,3 +1,4 @@
+import EditorKit
 import PreviewKit
 import TasksKit
 import Testing
@@ -23,11 +24,13 @@ import ViewsKit
         #expect(details("- [ ] a") == PreviewTaskDetails())
     }
 
-    @Test func priorityAndPresetRepeatAreRead() {
+    @Test func priorityAndQuickRepeatAreRead() {
         let value = details("- [ ] a !!! every month")
-        #expect(value.priority == .high && value.recurrence == .month && value.customRecurrence == nil)
+        #expect(value.priority == .high && value.recurrence == .monthly && value.customRecurrence == nil)
         #expect(details("- [ ] a ! every day").priority == .low)
-        #expect(details("- [ ] a !! every year").recurrence == .year)
+        #expect(details("- [ ] a !! every year").recurrence == .yearly)
+        #expect(details("- [ ] a every weekday").recurrence == .weekdays)
+        #expect(details("- [ ] a Every Week").recurrence == .weekly)
     }
 
     @Test func aRepeatThatIsNoPresetIsCustomAndLocalized() {
@@ -52,8 +55,15 @@ import ViewsKit
         #expect(change(.priority(.none)) == .setPriority(nil))
         #expect(change(.priority(.medium)) == .setPriority(.medium))
         #expect(change(.recurrence(.none)) == .setRecurrence(nil))
-        #expect(change(.recurrence(.week)) == .setRecurrence(.interval(count: 1, unit: .week)))
-        #expect(change(.recurrence(.year)) == .setRecurrence(.interval(count: 1, unit: .year)))
+        #expect(change(.recurrence(.weekly)) == .setRecurrence(.interval(count: 1, unit: .week)))
+        #expect(change(.recurrence(.yearly)) == .setRecurrence(.interval(count: 1, unit: .year)))
+        #expect(change(.recurrence(.weekdays)) == .setRecurrence(TaskRecurrence(.workdays)))
+        // "Custom…" opens the editor; as a change it keeps what the task has.
+        #expect(change(.recurrence(.custom)) == .setRecurrence(nil))
+        let custom = try task("- [ ] a every 2 weeks")
+        #expect(
+            PreviewTaskMenuModel.change(.recurrence(.custom), of: custom, today: today)
+                == .setRecurrence(custom.recurrence))
         #expect(change(.due(.none)) == .setDue(nil))
         // The time of the day stays.
         let time = TaskTime(hour: 18, minute: 0)
@@ -62,8 +72,8 @@ import ViewsKit
         #expect(change(.due(.nextWeek)) == .setDue(TaskDue(date: today.adding(days: 7)!, time: time)))
     }
 
-    @Test func everyPresetRoundTripsThroughTheMenu() throws {
-        for recurrence in TaskRecurrence.presets {
+    @Test func everyQuickChoiceRoundTripsThroughTheMenu() throws {
+        for recurrence in RecurrenceQuickChoice.repeating.compactMap(\.recurrence) {
             let item = try task("- [ ] a \(recurrence.token)")
             let shown = PreviewTaskMenuModel.details(of: item, today: today)
             #expect(shown.recurrence != .none && shown.customRecurrence == nil)

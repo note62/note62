@@ -20,6 +20,9 @@ public enum TaskChange: Sendable, Hashable {
     case setPriority(TaskPriority?)
     /// Sets, replaces or (nil) removes the repeat token (`every week`); the rest of the line stays.
     case setRecurrence(TaskRecurrence?)
+    /// The date picker with its Repeat row: sets or (nil) removes the due date and the repeat in one edit
+    /// (`TaskItem.setDue`, `TaskItem.setRecurrence`).
+    case setSchedule(due: TaskDue?, recurrence: TaskRecurrence?)
     /// Replaces the text of the task (what ``TaskItem/text`` holds) by this one; the tokens (due date, priority,
     /// repeat, `done:`, block ID) stay where they are. Refused when the new text would change anything but the text.
     case setText(String)

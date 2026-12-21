@@ -22,9 +22,10 @@ public enum PreviewTaskPriority: String, Sendable, CaseIterable {
     case none, low, medium, high
 }
 
-/// The repeat of a task as the menu offers it: no repeat, or one of the presets of `TaskRecurrence.presets`.
+/// The repeat of a task as the menu offers it: the quick choices of the date picker (`RecurrenceQuickChoice`), and
+/// `custom` ("Custom…"), which opens the recurrence editor (`PreviewControllerDelegate.preview(_:editRecurrenceOf:)`).
 public enum PreviewTaskRecurrence: String, Sendable, CaseIterable {
-    case none, day, week, month, year
+    case none, daily, weekdays, weekly, monthly, yearly, custom
 }
 
 /// The due date of a task as the menu offers it: a quick choice, or no date.
@@ -43,9 +44,11 @@ public enum PreviewTaskChange: Equatable, Sendable {
 /// (the page does not know the tokens of a line).
 public struct PreviewTaskDetails: Equatable, Sendable {
     public var priority: PreviewTaskPriority
-    /// The preset the task repeats by; `.none` for no repeat and for a custom one (see `customRecurrence`).
+    /// The quick choice the task repeats by; `.none` for no repeat and for one written by hand (see
+    /// `customRecurrence`).
     public var recurrence: PreviewTaskRecurrence
-    /// The localized text of a repeat that is no preset (`Every 2 weeks`); the menu shows it as a checked entry.
+    /// The localized text of a repeat that is no quick choice (`Every 2 weeks`); the menu shows it as a checked
+    /// entry, which opens the recurrence editor like "Custom…".
     public var customRecurrence: String?
     /// The quick choice the due date equals today (`.none`: no date); nil when the date is none of them.
     public var due: PreviewTaskDue?
@@ -153,7 +156,7 @@ public enum PreviewTaskSubmenu: String, Equatable, Sendable, CaseIterable {
 }
 
 /// One choice of a submenu: the change it makes, and whether it is the current value (shown with a check mark).
-/// `customTitle` is the text of a repeat that is no preset.
+/// `customTitle` is the text of a repeat written by hand (its entry opens the recurrence editor).
 public struct PreviewTaskChoice: Equatable, Sendable {
     public var change: PreviewTaskChange
     public var customTitle: String?
@@ -208,19 +211,32 @@ public enum PreviewMenu {
         return items
     }
 
-    /// Priority, repeat and due date. A repeat written by hand is one more choice, checked, after the presets.
+    /// Priority, repeat and due date. The repeat: Don't Repeat, the quick choices, a repeat written by hand as one more
+    /// checked entry, and "Custom…" (docs/07).
     private static func taskSubmenus(_ details: PreviewTaskDetails) -> [PreviewMenuItem] {
         let priorities = PreviewTaskPriority.allCases.map {
             PreviewTaskChoice(.priority($0), isCurrent: $0 == details.priority)
         }
         let custom = details.customRecurrence
-        var recurrences = PreviewTaskRecurrence.allCases.map {
+        var recurrences = PreviewTaskRecurrence.allCases.filter { $0 != .custom }.map {
             PreviewTaskChoice(.recurrence($0), isCurrent: custom == nil && $0 == details.recurrence)
         }
         if let custom {
-            recurrences.append(PreviewTaskChoice(.recurrence(.none), isCurrent: true, customTitle: custom))
+            recurrences.append(PreviewTaskChoice(.recurrence(.custom), isCurrent: true, customTitle: custom))
         }
+        recurrences.append(PreviewTaskChoice(.recurrence(.custom), isCurrent: false))
         let dues = PreviewTaskDue.allCases.map { PreviewTaskChoice(.due($0), isCurrent: $0 == details.due) }
         return [.taskSubmenu(.priority, priorities), .taskSubmenu(.recurrence, recurrences), .taskSubmenu(.due, dues)]
+    }
+
+    /// Whether a separator follows the choice `change` in its submenu (`next` is the choice after it): after "None"
+    /// of the priority, after "Don't Repeat", and before the entries that open the recurrence editor, as the date
+    /// picker groups them.
+    public static func endsGroup(_ change: PreviewTaskChange, before next: PreviewTaskChange?) -> Bool {
+        switch change {
+        case .priority(.none), .recurrence(.none): true
+        case .recurrence(let value): value != .custom && next == .recurrence(.custom)
+        default: false
+        }
     }
 }

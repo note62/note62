@@ -8,17 +8,12 @@ import ViewsKit
 /// now, and the ``TaskChange`` a choice makes. Pure functions of the task and of today's date.
 enum PreviewTaskMenuModel {
     static func details(of task: TaskItem, today: TaskDate) -> PreviewTaskDetails {
-        var custom: String?
-        var recurrence = PreviewTaskRecurrence.none
-        if let value = task.recurrence {
-            if value.isPreset, case .interval(_, let unit) = value.rule {
-                recurrence = PreviewTaskRecurrence(rawValue: unit.rawValue) ?? .none
-            } else {
-                custom = RecurrenceLabel.text(for: value)
-            }
-        }
+        // The Repeat menu of a task row (docs/07): the quick choice it has, or the text of a repeat written by hand.
+        let menu = RecurrenceMenuState(task.recurrence)
+        let recurrence = menu.handWritten == nil ? PreviewTaskRecurrence(rawValue: "\(menu.current)") ?? .none : .none
         return PreviewTaskDetails(
-            priority: priority(task.priority), recurrence: recurrence, customRecurrence: custom,
+            priority: priority(task.priority), recurrence: recurrence,
+            customRecurrence: menu.handWritten.map { RecurrenceLabel.text(for: $0) },
             due: due(of: task, today: today))
     }
 
@@ -27,10 +22,11 @@ enum PreviewTaskMenuModel {
         case .priority(let value):
             return .setPriority(taskPriority(value))
         case .recurrence(let value):
-            guard value != .none, let unit = TaskRecurrence.Unit(rawValue: value.rawValue) else {
-                return .setRecurrence(nil)
-            }
-            return .setRecurrence(.interval(count: 1, unit: unit))
+            // "Custom…" opens the editor (`editRecurrenceOf`) and changes nothing here.
+            guard let choice = RecurrenceQuickChoice.allCases.first(where: { "\($0)" == value.rawValue }),
+                choice != .custom
+            else { return .setRecurrence(task.recurrence) }
+            return .setRecurrence(choice.recurrence)
         case .due(let value):
             let offset: Int
             switch value {
@@ -121,4 +117,33 @@ extension PreviewHost {
         let edit = PreviewTaskMenuModel.change(change, of: found.task, today: today)
         _ = try? session?.editTask(inNote: found.path, line: found.line, source: found.task.source, change: edit)
     }
+
+    /// "Custom…" of the repeat in the menu (Mac): the window opens the date picker of the task with the recurrence
+    /// editor (`editSchedule`); its choice is written as one edit of the due date and the repeat.
+    public func preview(_ preview: PreviewController, editRecurrenceOf task: PreviewTaskTarget, at point: CGPoint) {
+        guard let found = menuTask(task), let editSchedule else { return }
+        let request = TaskScheduleRequest(task: found.task, point: point) { [weak self] value in
+            guard let today = TaskDate(Date(), in: .current) else { return }
+            let change: TaskChange
+            if let value {
+                let due = RecurrenceMenuState.due(for: value, replacing: found.task.due, today: today)
+                change = .setSchedule(due: due, recurrence: value.recurrence)
+            } else {
+                change = .setDue(nil)
+            }
+            // Like the menu: a refused change (the note changed meanwhile) leaves everything as it was.
+            _ = try? self?.session?.editTask(
+                inNote: found.path, line: found.line, source: found.task.source, change: change)
+        }
+        editSchedule(request)
+    }
+}
+
+/// The date picker of a task to open over the preview with its recurrence editor ("Custom…" of the Repeat menu of
+/// a ```` ```tasks ```` block or of a task of the note): the task, the point of the web view, and what writes
+/// the choice (nil: "Remove date", the repeat stays).
+public struct TaskScheduleRequest {
+    public let task: TaskItem
+    public let point: CGPoint
+    public let apply: @MainActor (DatePickerValue?) -> Void
 }

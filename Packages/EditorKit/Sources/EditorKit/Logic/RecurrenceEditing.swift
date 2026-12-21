@@ -143,3 +143,43 @@ extension TaskRecurrence {
         return result
     }
 }
+
+extension RecurrenceQuickChoice {
+    /// The choices between "Don't Repeat" and "Custom…", in the order of the menus.
+    public static let repeating: [RecurrenceQuickChoice] = [.daily, .weekdays, .weekly, .monthly, .yearly]
+
+    /// The localized title (`Daily`, `Custom…`).
+    public var title: String {
+        Bundle.module.localizedString(forKey: "recurrence.quick.\(self)", value: nil, table: nil)
+    }
+}
+
+/// The Repeat menu of a task row (task views, the `tasks` block, iOS; docs/07): Don't Repeat, the quick choices, a
+/// recurrence written by hand as one more checked entry under its own text, and "Custom…", which opens the
+/// recurrence editor with the recurrence of the task. A quick choice is written through `TaskItem.setRecurrence`.
+public struct RecurrenceMenuState: Equatable, Sendable {
+    /// The recurrence of the task.
+    public let recurrence: TaskRecurrence?
+    /// The quick choice the task has: `.custom` for a recurrence that is none of them.
+    public let current: RecurrenceQuickChoice
+
+    public init(_ recurrence: TaskRecurrence?) {
+        self.recurrence = recurrence
+        current = RecurrenceQuickChoice.choice(for: recurrence)
+    }
+
+    /// The recurrence written by hand that the menu shows checked under its own text; nil for a quick choice.
+    public var handWritten: TaskRecurrence? { current == .custom ? recurrence : nil }
+
+    /// Whether the entry of `choice` is checked. "Custom…" never is: a recurrence written by hand is checked as
+    /// its own entry (``handWritten``).
+    public func isChecked(_ choice: RecurrenceQuickChoice) -> Bool { choice != .custom && choice == current }
+
+    /// The due date written with the recurrence after "Custom…": the chosen one, but a task without a due date
+    /// gets one only when a day other than `today`, or a time, was chosen (as after a click on the recurrence in
+    /// the editor).
+    public static func due(for value: DatePickerValue, replacing current: TaskDue?, today: TaskDate) -> TaskDue? {
+        if current == nil, value.date == today, value.time == nil { return nil }
+        return TaskDue(date: value.date, time: value.time)
+    }
+}

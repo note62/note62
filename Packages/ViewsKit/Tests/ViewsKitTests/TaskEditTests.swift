@@ -97,6 +97,25 @@ import Testing
         #expect(same == plan)
     }
 
+    /// The date picker of a view writes the due date and the repeat in one edit, the repeat through `setRecurrence`
+    /// (replaced, never a second token).
+    @Test func changesTheDueDateAndTheRecurrenceTogether() throws {
+        let custom = try #require(TaskItem.parse(line: "- [ ] a every 2 weeks on mon,thu")?.recurrence)
+        let both = try edit(.setSchedule(due: TaskDue(date: day(2026, 12, 14)), recurrence: custom), line: 13, in: plan)
+        expectOnlyChanged(plan, both, lines: [13])
+        #expect(lines(both)[13] == "- [ ] Vynést bioodpad @2026-12-14 every 2 weeks on mon,thu")
+        let dated = try edit(
+            .setSchedule(due: TaskDue(date: day(2026, 12, 12)), recurrence: TaskRecurrence(.workdays)), line: 14,
+            in: plan)
+        #expect(lines(dated)[14] == "- [ ] Bez termínu a bez tagu @2026-12-12 every weekday")
+        let cleared = try edit(.setSchedule(due: nil, recurrence: nil), line: 13, in: plan)
+        #expect(lines(cleared)[13] == "- [ ] Vynést bioodpad")
+        let same = try edit(
+            .setSchedule(due: TaskDue(date: day(2026, 12, 10)), recurrence: .interval(count: 1, unit: .week)),
+            line: 13, in: plan)
+        #expect(same == plan)
+    }
+
     // MARK: Lane tags
 
     private let lanes = ["k-udělání", "čeká", "hotovo"]

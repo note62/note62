@@ -13,6 +13,8 @@ struct TaskRowView: View {
     @State private var editing = false
     @State private var draft = ""
     @State private var datePopover = false
+    /// The date popover opens with the recurrence editor ("Custom…" of the Repeat menu).
+    @State private var customRecurrence = false
     @FocusState private var fieldFocused: Bool
 
     private var task: TaskItem { row.task }
@@ -116,6 +118,7 @@ struct TaskRowView: View {
     /// appears while the pointer is over the row.
     @ViewBuilder private var dueButton: some View {
         Button {
+            customRecurrence = false
             datePopover = true
         } label: {
             if let due = task.due {
@@ -131,10 +134,17 @@ struct TaskRowView: View {
         .help(Text("Change the due date"))
         .accessibilityLabel(task.due == nil ? Text("Set a due date") : Text("Change the due date"))
         .popover(isPresented: $datePopover, arrowEdge: .bottom) {
-            DuePopover(due: task.due) { due in
-                datePopover = false
-                model.setDue(due, of: row)
-            }
+            DuePopover(
+                task: task, customRecurrence: customRecurrence,
+                set: { value in
+                    datePopover = false
+                    model.setSchedule(value, of: row, fromRepeatMenu: customRecurrence)
+                },
+                remove: {
+                    datePopover = false
+                    model.setDue(nil, of: row)
+                }
+            )
             .solidPopover()
         }
     }
@@ -168,7 +178,10 @@ struct TaskRowView: View {
 
     @ViewBuilder private var menu: some View {
         Button("Edit Text", action: beginEditing)
-        Button("Change the due date…") { datePopover = true }
+        Button("Change the due date…") {
+            customRecurrence = false
+            datePopover = true
+        }
         recurrenceMenu
         Divider()
         Button("Mark as Open") { model.setState(.open, of: row) }.disabled(task.state == .open)
@@ -180,21 +193,36 @@ struct TaskRowView: View {
         Button("Open Note") { model.open(row) }
     }
 
-    /// The repeat of the task: none, the presets, and a repeat written by hand as one more checked entry.
+    /// The repeat of the task (docs/07): Don't Repeat, the quick choices of the date picker, a repeat written by hand
+    /// as one more checked entry, and "Custom…", which opens the date popover with the recurrence editor.
     private var recurrenceMenu: some View {
-        Menu("Repeat") {
-            Button("No Repeat") { model.setRecurrence(nil, of: row) }
-            Divider()
-            ForEach(TaskRecurrence.presets, id: \.self) { recurrence in
-                Toggle(
-                    RecurrenceLabel.text(for: recurrence),
-                    isOn: Binding(
-                        get: { task.recurrence == recurrence }, set: { _ in model.setRecurrence(recurrence, of: row) }))
+        let state = RecurrenceMenuState(task.recurrence)
+        return Menu("Repeat") {
+            Section { repeatToggle(.none, state) }
+            Section {
+                ForEach(RecurrenceQuickChoice.repeating, id: \.self) { repeatToggle($0, state) }
             }
-            if let current = task.recurrence, !current.isPreset {
-                Toggle(RecurrenceLabel.text(for: current), isOn: .constant(true))
+            Section {
+                if let written = state.handWritten {
+                    Toggle(
+                        RecurrenceLabel.text(for: written),
+                        isOn: Binding(get: { true }, set: { _ in openCustomRecurrence() }))
+                }
+                Button(RecurrenceQuickChoice.custom.title) { openCustomRecurrence() }
             }
         }
+    }
+
+    private func repeatToggle(_ choice: RecurrenceQuickChoice, _ state: RecurrenceMenuState) -> some View {
+        Toggle(
+            choice.title,
+            isOn: Binding(
+                get: { state.isChecked(choice) }, set: { _ in model.setRecurrence(choice.recurrence, of: row) }))
+    }
+
+    private func openCustomRecurrence() {
+        customRecurrence = true
+        datePopover = true
     }
 
     // MARK: Editing the text

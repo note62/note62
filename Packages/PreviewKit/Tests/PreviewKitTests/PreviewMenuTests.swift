@@ -44,21 +44,46 @@ import Testing
     }
 
     @Test func theCurrentPriorityRepeatAndDueAreChecked() {
-        let details = PreviewTaskDetails(priority: .medium, recurrence: .week, due: .tomorrow)
+        let details = PreviewTaskDetails(priority: .medium, recurrence: .weekly, due: .tomorrow)
         let menus = submenus(details)
         #expect(menus[.priority]?.filter(\.isCurrent).map(\.change) == [.priority(.medium)])
-        #expect(menus[.recurrence]?.filter(\.isCurrent).map(\.change) == [.recurrence(.week)])
+        #expect(menus[.recurrence]?.filter(\.isCurrent).map(\.change) == [.recurrence(.weekly)])
         #expect(menus[.due]?.filter(\.isCurrent).map(\.change) == [.due(.tomorrow)])
         #expect(menus[.priority]?.map(\.change) == PreviewTaskPriority.allCases.map { .priority($0) })
         #expect(menus[.due]?.count == 4)
     }
 
+    /// The repeat offers the quick choices of the date picker and "Custom…"; nothing written by hand, nothing extra.
+    @Test func theRepeatOffersTheQuickChoicesAndCustom() throws {
+        let choices = try #require(submenus(PreviewTaskDetails())[.recurrence])
+        let expected: [PreviewTaskRecurrence] = [.none, .daily, .weekdays, .weekly, .monthly, .yearly, .custom]
+        #expect(choices.map(\.change) == expected.map { .recurrence($0) })
+        #expect(choices.filter(\.isCurrent).map(\.change) == [.recurrence(.none)])
+        #expect(choices.allSatisfy { $0.customTitle == nil })
+        let weekdays = try #require(submenus(PreviewTaskDetails(recurrence: .weekdays))[.recurrence])
+        #expect(weekdays.filter(\.isCurrent).map(\.change) == [.recurrence(.weekdays)])
+    }
+
+    /// A repeat written by hand is one more checked entry before "Custom…"; both open the editor.
     @Test func aRepeatWrittenByHandIsOneMoreCheckedChoice() throws {
         let menus = submenus(PreviewTaskDetails(customRecurrence: "Every 2 weeks"))
         let choices = try #require(menus[.recurrence])
-        #expect(choices.count == 6)
+        #expect(choices.count == 8)
         #expect(choices.filter(\.isCurrent).map(\.customTitle) == ["Every 2 weeks"])
+        #expect(choices[6] == PreviewTaskChoice(.recurrence(.custom), isCurrent: true, customTitle: "Every 2 weeks"))
+        #expect(choices[7] == PreviewTaskChoice(.recurrence(.custom), isCurrent: false))
         #expect(choices.first { $0.change == .recurrence(.none) }?.isCurrent == false)
+    }
+
+    @Test func separatorsGroupTheRepeatLikeTheDatePicker() throws {
+        let choices = try #require(submenus(PreviewTaskDetails(customRecurrence: "Every 2 weeks"))[.recurrence])
+        let ends = choices.indices.filter { index in
+            PreviewMenu.endsGroup(
+                choices[index].change, before: choices.indices.contains(index + 1) ? choices[index + 1].change : nil)
+        }
+        #expect(ends == [0, 5])
+        #expect(PreviewMenu.endsGroup(.priority(.none), before: .priority(.low)))
+        #expect(!PreviewMenu.endsGroup(.due(.today), before: .due(.tomorrow)))
     }
 
     @Test func aDueDateThatIsNoQuickChoiceChecksNothing() {
