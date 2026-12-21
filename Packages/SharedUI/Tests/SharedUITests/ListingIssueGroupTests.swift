@@ -40,8 +40,10 @@ import Testing
 
     @Test func onlyUnopenableNamesPauseDeletionsAndForeignOnesDoNotHurt() {
         let groups = ListingIssueGroup.groups(of: ListingIssue.Kind.allCasesForTests.map { issue($0, "n") })
-        #expect(groups.filter(\.pausesDeletions).map(\.kind) == [.unopenableName])
-        #expect(groups.filter { !$0.affectsSynchronization }.map(\.kind) == [.foreignName])
+        let pausing: [ListingIssue.Kind] = groups.filter(\.pausesDeletions).map(\.kind)
+        let harmless: [ListingIssue.Kind] = groups.filter { !$0.affectsSynchronization }.map(\.kind)
+        #expect(pausing == [.unopenableName])
+        #expect(harmless == [.foreignName])
     }
 }
 

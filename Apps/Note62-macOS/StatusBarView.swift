@@ -1,6 +1,7 @@
 import EditorKit
 import Foundation
 import GitKit
+import MarkdownKit
 import SharedUI
 import SwiftUI
 import ThemeKit
@@ -143,7 +144,9 @@ struct WindowStatusBar: View {
 
         init() {}
 
-        nonisolated init(text: String) {
+        /// Counts what the user sees: the hidden stable ID of the note (docs/02) is left out.
+        nonisolated init(text full: String) {
+            let text = NoteIdentity.visibleText(full)
             words = WindowStatusBar.wordCount(text)
             characters = text.count
             lines = WindowStatusBar.lineCount(text)
