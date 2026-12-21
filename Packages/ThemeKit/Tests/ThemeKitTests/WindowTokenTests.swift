@@ -291,7 +291,7 @@ func theModernThemeHasAGrayFrameABrightPageAndABlueStatusBar(appearance: Appeara
     #expect(colors[.railActiveBG].hex == colors[.hoverBG].hex)
     #expect(colors[.treeSelectionBG].hex == (dark ? "#434D5F" : "#D1D7E3"))
     #expect(colors[.treeDimFolder].hex == (dark ? "#7D7D7D" : "#ACACAC"))
-    #expect(colors[.statusBarBG].hex == (dark ? "#20437C" : "#2F5DA8"))
+    #expect(colors[.statusBarBG].hex == (dark ? "#364964" : "#2F5DA8"))
     #expect(colors[.statusBarFG].hex == "#FFFFFF")
     // The frame is one gray: the rail, the sidebar, the tabs and the panel on the right; the page is the card.
     for token in [ColorToken.railBG, .sidebarBG, .tabBarBG, .inspectorBG] { #expect(colors[token] == colors[.chrome]) }
@@ -351,4 +351,28 @@ func theBadgesOnTheModernStatusBarAreReadable(appearance: Appearance) throws {
     #expect(colors[.statusBarBG].hex == "#D6E4F7")
     #expect(colors[.divider] == colors[.border])
     #expect(!ColorToken.allCases.contains { $0.rawValue == "statusBar.border" })
+}
+
+// MARK: - Modern dark status bar follows the accent (#1071)
+
+private let modernDarkAccents = ["#81A9E2", "#2E9E5B", "#E07A1F", "#FFD60A", "#F4A6C8"]
+
+/// The dark status bar of Modern is the user's accent mixed 45 % with black, not a fixed blue.
+@Test(arguments: modernDarkAccents)
+func modernDarkStatusBarFollowsTheUserAccent(accentHex: String) throws {
+    let accent = try #require(RGBA(hex: accentHex))
+    let studio = try #require(Theme.builtIn.first { $0.id == "studio" })
+    let colors = try #require(studio.resolved(.dark, accent: accent))
+    #expect(colors[.statusBarBG].hex == accent.mixed(with: .black, amount: 0.45).hex)
+    #expect(colors[.statusBarFG].hex == "#FFFFFF")
+}
+
+/// White text on that bar reaches AA for the theme accent and for light and saturated user accents.
+@Test(arguments: modernDarkAccents)
+func modernDarkStatusBarKeepsWhiteTextReadable(accentHex: String) throws {
+    let accent = try #require(RGBA(hex: accentHex))
+    let studio = try #require(Theme.builtIn.first { $0.id == "studio" })
+    let colors = try #require(studio.resolved(.dark, accent: accent))
+    let ratio = Contrast.ratio(colors[.statusBarFG], colors[.statusBarBG])
+    #expect(ratio >= Contrast.aaNormalText, "\(accentHex): \(ratio)")
 }

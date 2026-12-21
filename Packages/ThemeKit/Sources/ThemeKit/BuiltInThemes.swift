@@ -361,7 +361,7 @@ enum BuiltInThemeSources {
               "hover": { "bg": "#4E4E4E" },
               "noteBar": { "fg": "#C0C0C0", "icon": "#AFAFAF" },
               "inspector": { "bg": "chrome", "tabIcon": "#AFAFAF" },
-              "statusBar": { "bg": { "mix": ["#2F5DA8", "#000000", 0.2] }, "fg": "#FFFFFF" },
+              "statusBar": { "bg": { "mix": ["accent", "#000000", 0.45] }, "fg": "#FFFFFF" },
               "tab": { "active": { "indicator": "accent" } }
             }
           }
