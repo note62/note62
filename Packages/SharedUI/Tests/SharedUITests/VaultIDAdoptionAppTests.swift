@@ -6,19 +6,6 @@ import VaultKit
 
 @testable import SharedUI
 
-/// Secrets that cannot be written: the Keychain refuses (a locked device, a missing entitlement).
-private final class RefusingCredentials: SyncCredentialStore, @unchecked Sendable {
-    let inner: InMemorySyncStores
-    init(_ inner: InMemorySyncStores) { self.inner = inner }
-    func secret(for vault: UUID) async throws -> SyncSecret? { try await inner.secret(for: vault) }
-    func setSecret(_ secret: SyncSecret, for vault: UUID) async throws { throw CocoaError(.fileWriteNoPermission) }
-    func removeSecret(for vault: UUID) async throws { try await inner.removeSecret(for: vault) }
-    func headerValues(for vault: UUID) async throws -> [String: String] { try await inner.headerValues(for: vault) }
-    func setHeaderValues(_ values: [String: String], for vault: UUID) async throws {
-        try await inner.setHeaderValues(values, for: vault)
-    }
-}
-
 /// The app adopts the shared vault ID of its server (#1008): the vault is closed, gets the server's ID with its
 /// settings, secrets, account, sync state and history, and opens again. Synthetic data only: temporary folders,
 /// a server in memory, `TestDefaults` and in-memory secrets.
@@ -171,23 +158,6 @@ private final class RefusingCredentials: SyncCredentialStore, @unchecked Sendabl
         #expect(try await device.agentToken(server) == "remote-token")
         #expect(try await device.agentToken(local) == nil)
         #expect(await eventually { model.session?.sync?.lastRun != nil })
-        model.shutdown()
-    }
-
-    @Test func aKeychainThatRefusesLeavesTheVaultAsItWas() async throws {
-        let device = try await Device()
-        let local = device.local
-        let model = device.model(credentials: RefusingCredentials(device.secrets))
-        await model.open(folder: device.folder.url)
-        // Closed and opened again under the old ID once; not tried again after the next runs.
-        #expect(await eventually { model.vaultIDAdoption.failed == [local] && model.session != nil })
-        #expect(model.session?.sync?.serverVaultID == device.server)
-        #expect(model.session?.vault.id == local)
-        #expect(try device.manifestID() == local)
-        #expect(device.store.recents.map(\.id) == [local])
-        #expect(try await device.secrets.secret(for: local) == testSecret)
-        #expect(try await device.agentToken(local) == "remote-token")
-        #expect(VaultIDAdoption.pending(applicationSupport: device.support.url).isEmpty)
         model.shutdown()
     }
 

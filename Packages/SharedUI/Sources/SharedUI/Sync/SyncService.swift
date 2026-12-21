@@ -166,6 +166,8 @@ public final class SyncService {
     @ObservationIgnored var attachments = 0
     /// The ID the server has for the vault when it differs from the local one (#1008); see ``watchServerVaultID(owner:_:)``.
     @ObservationIgnored var sharedID = SharedIDWatch()
+    /// Why the vault has not taken the ID its server has (#1026), for the popover; `nil` while nothing stands in the way.
+    public internal(set) var vaultIDAdoptionIssue: VaultIDAdoptionIssue?
     /// Greater than zero while the account or the secrets are being replaced: no run starts meanwhile.
     @ObservationIgnored var reconfiguring = 0
     /// A failed save could not put the old secrets back: they may not belong to the account, so nothing runs until
@@ -432,7 +434,7 @@ public final class SyncService {
             forgetFirstSync()
             consecutiveFailures = 0
             arm(after: rerunRequested ? schedule.debounce : schedule.interval)
-            noteServerVaultID(shared)
+            noteServerVaultID(shared, failure: report.sharedVaultIDFailure)
         case .failure(let error):
             let failed = SyncFailure(error)
             firstSyncQuestion = FirstSyncQuestion(error)
