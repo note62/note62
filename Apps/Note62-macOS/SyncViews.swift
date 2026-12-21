@@ -145,6 +145,22 @@ struct SyncPopover: View {
 
     private var headline: LocalizedStringKey { service.indicator.headline }
 
+    /// Why the vault has not taken the ID its server has (#1026): links to its notes from other devices wait for it.
+    private static func text(_ issue: VaultIDAdoptionIssue) -> LocalizedStringKey {
+        switch issue {
+        case .failed(let reason):
+            "This vault could not take the ID of its server, so links to its notes may not open (\(reason)). It is tried again later."
+        case .waiting(.otherWindow):
+            "Links to notes wait for this vault to take the ID of its server: close its other windows."
+        case .waiting(.idInUse):
+            "Links to notes wait for this vault to take the ID of its server: another open vault has that ID."
+        case .waiting(.unsavedText):
+            "Links to notes wait for this vault to take the ID of its server: a note is not saved yet."
+        case .waiting(.notRemembered), .waiting(.noWindow):
+            "Links to notes wait for this vault to take the ID of its server: open it once with Open Vault."
+        }
+    }
+
     @ViewBuilder private var details: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let failure = service.failure {
@@ -168,6 +184,10 @@ struct SyncPopover: View {
                     }
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                 }
+            }
+            if let issue = service.vaultIDAdoptionIssue {
+                Label(Self.text(issue), icon: .alert)
+                    .foregroundStyle(.orange)
             }
             if !service.collisions.isEmpty { CollisionRows(groups: service.collisions) }
             ListingIssueRows(groups: service.listingIssueGroups, service: service)
