@@ -40,6 +40,14 @@ extension EditorController {
                 guard let self else { return }
                 textView.window?.makeFirstResponder(textView)
             }
+            model.onLayoutChange = { [weak self] in
+                // The panel is measured after SwiftUI has drawn the new rows.
+                DispatchQueue.main.async {
+                    guard let self, let view = self.datePopup, let context = self.dateContext else { return }
+                    view.remeasure()
+                    self.position(view, at: context.range.location)
+                }
+            }
             view = DatePopupView(model: model, palette: DatePanelPalette(tokens: core.style.tokens))
             textView.addSubview(view)
             datePopup = view
@@ -79,7 +87,7 @@ extension EditorController {
         guard let context = dateContext else { return }
         hideDate()
         suppressCompletion = true
-        core.session.applyDate(value, in: context)
+        core.session.applyDate(value, in: context, today: todayDate)
         suppressCompletion = false
         textView.window?.makeFirstResponder(textView)
     }

@@ -198,6 +198,17 @@ public struct TaskItem: Sendable, Hashable {
         editToken(recurrenceRange, newRecurrence.map { $0.token })
     }
 
+    /// The UTF-16 range of the recurrence token (`every 2 weeks on mon until 2027-06-30`) in `source`, nil without
+    /// one. The editor opens the recurrence editor on a click in it.
+    public var recurrenceSourceRange: NSRange? {
+        guard let range = recurrenceRange else { return nil }
+        let scalars = Array(source.unicodeScalars)
+        guard range.upperBound <= scalars.count else { return nil }
+        let start = scalars[..<range.lowerBound].reduce(0) { $0 + $1.utf16.count }
+        let length = scalars[range].reduce(0) { $0 + $1.utf16.count }
+        return NSRange(location: start, length: length)
+    }
+
     /// Adds `#name` at the end of the text, before a trailing block ID. Nothing changes when the line has the tag
     /// already (``TagKey``), or when the name would not be read as one tag.
     public mutating func addTag(_ name: String) {

@@ -8,7 +8,6 @@
 "date.cancel" = "Zrušit";
 "date.time" = "Čas";
 "date.repeat" = "Opakování";
-"date.repeat.none" = "Žádné";
 "date.repeat.day" = "Každý den";
 "date.repeat.week" = "Každý týden";
 "date.repeat.month" = "Každý měsíc";
@@ -136,3 +135,28 @@
 "table.deleteColumn" = "Smazat sloupec";
 "table.moveColumnLeft" = "Přesunout sloupec vlevo";
 "table.moveColumnRight" = "Přesunout sloupec vpravo";
+
+/* Recurrence editor in the date picker (#1032) */
+"recurrence.quick.none" = "Neopakovat";
+"recurrence.quick.daily" = "Denně";
+"recurrence.quick.weekdays" = "Pracovní dny";
+"recurrence.quick.weekly" = "Týdně";
+"recurrence.quick.monthly" = "Měsíčně";
+"recurrence.quick.yearly" = "Ročně";
+"recurrence.quick.custom" = "Vlastní…";
+"recurrence.custom.every" = "Každých";
+"recurrence.custom.unit.day" = "dní";
+"recurrence.custom.unit.week" = "týdnů";
+"recurrence.custom.unit.month" = "měsíců";
+"recurrence.custom.unit.year" = "let";
+"recurrence.custom.from" = "Od";
+"recurrence.custom.from.due" = "Termínu";
+"recurrence.custom.from.done" = "Dokončení";
+"recurrence.custom.ends" = "Konec";
+"recurrence.custom.ends.never" = "Nikdy";
+"recurrence.custom.ends.onDate" = "Datum";
+"recurrence.custom.ends.afterCount" = "Po";
+"recurrence.custom.ends.until" = "Poslední";
+"recurrence.custom.ends.count" = "Počet";
+"recurrence.custom.times" = "krát";
+"recurrence.custom.next" = "Další: %@";
