@@ -142,15 +142,15 @@ private final class RefusingCredentials: SyncCredentialStore, @unchecked Sendabl
     /// vault by that ID only, the Mac adopts it at its sync and the link from the feed opens the note.
     @Test func aLinkFromTheFeedOfTheServerOpensTheNoteAfterTheAdoption() async throws {
         let device = try await Device()
-        try device.folder.write("Inbox/TODO.md", "# TODO\n\n- [ ] Call back @2026-12-18\n")
-        let model = device.model()
+        try device.folder.write("Inbox/TODO.md", "---\nid: todo-1\n---\n# TODO\n\n- [ ] Call back @2026-12-18\n")
+        let model = device.model(indexLocation: .directory(device.support.url.appendingPathComponent("index")))
         await model.open(folder: device.folder.url)
         #expect(await eventually { model.session?.vault.id == device.server })
 
         // The feed the way note62d writes it: the ID its clients share.
         let task = try #require(TaskItem.parse(line: "- [ ] Call back @2026-12-18"))
         let feed = ICalExport.generate(
-            [ICalTask(id: "t1", entry: TaskEntry(notePath: "Inbox/TODO.md", task: task))],
+            [ICalTask(id: "t1", noteID: "todo-1", entry: TaskEntry(notePath: "Inbox/TODO.md", task: task))],
             configuration: ICalConfiguration(vaultID: device.server, timeZone: .gmt, variant: .event),
             generatedAt: Date())
         let line = try #require(
@@ -158,6 +158,7 @@ private final class RefusingCredentials: SyncCredentialStore, @unchecked Sendabl
                 .first { $0.hasPrefix("URL:") })
         let url = try #require(URL(string: String(line.dropFirst(4))))
         #expect(NoteLink(url: url)?.vaultID == model.session?.vault.id)
+        #expect(NoteLink(url: url)?.noteID == "todo-1")
 
         let opener = NoteLinkOpener()
         opener.register(model)

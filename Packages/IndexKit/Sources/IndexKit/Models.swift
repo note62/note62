@@ -111,6 +111,9 @@ public struct IndexedTask: Sendable, Hashable {
     public var id: String
     public var noteID: UUID
     public var notePath: String
+    /// The stable ID of the note (its `id` key, docs/02), nil for a note without one. Shared by notes that are copies
+    /// of each other.
+    public var noteStableID: String?
     /// 0-based line.
     public var line: Int
     /// The task parsed from the stored line. `task.lineNumber` is 0 and the attached text is empty: the index
@@ -120,6 +123,13 @@ public struct IndexedTask: Sendable, Hashable {
     public var parentLine: Int?
     public var subtaskCount: Int
     public var completedSubtaskCount: Int
+
+    /// The identity of the task within its note: `^<block id>` for a task with a block ID, else ``id`` (a UUID the
+    /// index assigned). Together with ``noteStableID`` it names the task across renames and moves.
+    public var idInNote: String {
+        guard let caret = id.firstIndex(of: "^") else { return id }
+        return String(id[caret...])
+    }
 }
 
 public struct IndexedTaskGroup: Sendable, Hashable {

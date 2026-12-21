@@ -61,7 +61,13 @@ struct VaultIDLinkTests {
         return WebDAVAdapter(baseURL: transportURL, credentials: credentials, profile: profile, transport: transport)
     }
 
-    /// The links (`URL` and the one in `DESCRIPTION`) of the task in `Plán.md` in both variants of the feed.
+    /// A note with a stable ID and a task, so the feed has a link (#1030); the task of `Plán.md` has none.
+    private func writeLinkedNote(_ env: Env) async throws {
+        try Env.write(env.root, "Linked.md", "---\nid: linked\n---\n- [ ] Zavolat @2026-12-18\n")
+        try await env.server.synchronize()
+    }
+
+    /// The links (`URL` and the one in `DESCRIPTION`) of the task in `Linked.md` in both variants of the feed.
     private func feedLinks(_ client: any TestClientProtocol) async throws -> [NoteLink] {
         var links: [NoteLink] = []
         for feed in ["tasks.ics", "tasks-vtodo.ics"] {
@@ -96,6 +102,7 @@ struct VaultIDLinkTests {
         #expect(!FileManager.default.fileExists(atPath: vaultIDFile(env).path))
 
         // The server with the new code starts over the same vault.
+        try Env.write(env.root, "Linked.md", "---\nid: linked\n---\n- [ ] Zavolat @2026-12-18\n")
         let updated = try NoteServer(
             configuration: Env.configuration(root: env.root, index: env.base.appendingPathComponent("index")),
             extraTools: [])
@@ -109,7 +116,7 @@ struct VaultIDLinkTests {
             try mac.adopt(try await mac.sync(try await plainAdapter(client), shares: true))
             let after = try mac.id
             #expect(after == shared)
-            #expect(links.allSatisfy { $0.vaultID == after && $0.path == "Plán.md" })
+            #expect(links.allSatisfy { $0.vaultID == after && $0.noteID == "linked" })
         }
     }
 
@@ -124,6 +131,7 @@ struct VaultIDLinkTests {
                 at: root.appendingPathComponent(".note62"), withIntermediateDirectories: true)
             try SharedVaultID.encode(written).write(to: root.appendingPathComponent(SyncedMetadata.vaultIDFile))
         })
+        try await writeLinkedNote(env)
         try await env.run { client in
             let links = try await feedLinks(client)
             try mac.adopt(try await mac.sync(try await plainAdapter(client), shares: true))
@@ -138,6 +146,7 @@ struct VaultIDLinkTests {
     @Test func anEncryptedTransportVaultOpensFromTheFeed() async throws {
         let mac = try MacVault()
         let setup = try await EncryptedEnv()
+        try await writeLinkedNote(setup.env)
         try await setup.env.run { client in
             let unlocked = try await VaultEncryption.unlock(
                 try await plainAdapter(client), password: transportPassword, configuration: cheapEncryption)
