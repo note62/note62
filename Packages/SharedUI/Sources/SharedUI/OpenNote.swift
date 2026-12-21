@@ -66,7 +66,7 @@ public final class OpenNote {
     /// What the file is expected to have for the next write of the queue: the text the newest write stored. A write
     /// that follows another one that has not finished starts from this, not from the baseline of the editor.
     @ObservationIgnored private let expectation = DiskExpectation()
-    @ObservationIgnored private let vault: Vault
+    @ObservationIgnored let vault: Vault
     /// Whether the text goes to the disk as it is (a locked note is encrypted, so it never gets a plain copy).
     @ObservationIgnored let isPlain: Bool
     /// Writes of one note never overlap, and a write at closing waits for the ones that started before.
@@ -142,7 +142,6 @@ public final class OpenNote {
         editor.onTextChange = { [weak self] in
             guard let self else { return }
             self.text = self.editor.text
-            self.stableIDTextDidChange()
         }
     }
 
@@ -228,6 +227,7 @@ public final class OpenNote {
             writeFinished(normalizedText(request.text), stored: true)
             editor.didSave(request)
             status = editor.isDirty ? .unsaved : .saved
+            checkStableID()
         case .failure(let failure) where failure.isConflict:
             // The file is not what the editor knew: somebody else changed it and the watcher has not said so yet.
             // Nothing was written. The request stays out until the file is read, so no other save slips in.
@@ -428,6 +428,7 @@ public final class OpenNote {
             status = .saved
             editor.didWriteDirectly(text)
             releaseBlock()
+            checkStableID()
         } catch VaultError.conflict {
             // Somebody else changed the file and nothing was written. The text must not be dropped: the editor
             // gets a conflict, and `close()` keeps what was typed in a copy beside the file.

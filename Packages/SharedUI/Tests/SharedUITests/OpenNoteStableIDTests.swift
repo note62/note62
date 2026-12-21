@@ -7,7 +7,7 @@ import VaultKit
 
 @testable import SharedUI
 
-/// The stable ID of an open note (docs/02, "Stable note ID"): the editor has it from the start, hidden and not as an
+/// The stable ID of an open note (docs/02, "Stable note ID"): the editor shows it from the start, not as an
 /// edit, so opening, a change from disk and switching notes never write; the first save after an edit carries it.
 @MainActor
 @Suite struct OpenNoteStableIDTests {
@@ -145,7 +145,7 @@ import VaultKit
         try folder.write("b.md", "---\nnote62-id: \(shared.uuidString.lowercased())\n---\nBody\n")
         let (note, buffer) = try open(folder, "b.md")
         buffer.type("!", in: note)
-        note.resolveStableID { _ in ["a.md"] }
+        note.resolveStableID { $0 == shared ? ["a.md", "b.md"] : ["b.md"] }
         let copy = StableNoteID.derived(replacing: shared, path: "b.md").uuidString.lowercased()
         // The edit is not touched by the answer; the save writes the new ID, and the editor shows what the disk has.
         #expect(await eventually { (try? onDisk(folder, "b.md")) == "---\nnote62-id: \(copy)\n---\nBody\n!\n" })

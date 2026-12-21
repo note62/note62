@@ -14,7 +14,7 @@ final class StableIDPreparation {
     /// The IDs the index made the note give up, with the ones it takes instead.
     private var replacements: [UUID: UUID] = [:]
     /// The IDs the index was asked about (or is being asked about).
-    private var asked: Set<UUID> = []
+    private(set) var asked: Set<UUID> = []
     /// Who holds an ID, by the index; nil until the session gives the index.
     var holders: (@Sendable (UUID) async throws -> [String])?
     /// The question to the index that is under way (tests wait for it).
@@ -28,19 +28,15 @@ final class StableIDPreparation {
     }
 
     /// Asks the index about the ID of `text` when it was not asked yet; `resolved` runs when the ID belongs to a note
-    /// whose path sorts first (this note takes another one then). `delay` waits for a pause in typing first.
-    func check(_ text: @escaping @MainActor () -> String, delay: Duration = .zero, resolved: @escaping () -> Void) {
+    /// whose path sorts first (this note takes another one then).
+    func check(_ text: String, resolved: @escaping () -> Void) {
         guard let holders else { return }
-        pendingCheck?.cancel()
         let path = path
+        let id = StableNoteID.candidate(for: text, path: path)
+        guard !asked.contains(id) else { return }
+        asked.insert(id)
         pendingCheck = Task { [weak self] in
-            if delay > .zero {
-                guard (try? await Task.sleep(for: delay)) != nil else { return }
-            }
             guard let self else { return }
-            let id = StableNoteID.candidate(for: text(), path: path)
-            guard !asked.contains(id) else { return }
-            asked.insert(id)
             guard let paths = try? await holders(id) else {
                 asked.remove(id)
                 return
@@ -61,22 +57,19 @@ extension OpenNote {
 
     /// Lets the note ask the index which notes hold its ID (`holders`, ``VaultIndex/notes(stableID:)``). When one whose
     /// path sorts first holds it, the note takes the ID derived for a copy instead: the editor shows it while nothing
-    /// is unsaved (``EditorSession/prepareAgain()``), and the next save writes it. The ID is asked about again when an
-    /// edit changes it (an ID pasted from another note), once typing pauses.
+    /// is unsaved (``EditorSession/prepareAgain()``), and the next save after an edit writes it. A save asks again
+    /// about an ID the index was not asked about (one pasted from another note).
     public func resolveStableID(holders: @escaping @Sendable (UUID) async throws -> [String]) {
         guard let stableID else { return }
         stableID.holders = holders
-        stableID.check(
-            { [editor] in editor.baseline },
-            resolved: { [weak self] in
-                guard let self, !closed else { return }
-                editor.prepareAgain()
-            })
+        checkStableID()
     }
 
-    /// The text changed by an edit: an ID that is new to the note is checked once typing pauses.
-    func stableIDTextDidChange() {
-        guard let stableID, stableID.holders != nil, editor.isDirty else { return }
-        stableID.check({ [editor] in editor.text }, delay: .milliseconds(300), resolved: {})
+    /// Asks the index about the ID of the text on disk (``resolveStableID(holders:)``); after a save too.
+    func checkStableID() {
+        stableID?.check(editor.baseline) { [weak self] in
+            guard let self, !closed else { return }
+            editor.prepareAgain()
+        }
     }
 }

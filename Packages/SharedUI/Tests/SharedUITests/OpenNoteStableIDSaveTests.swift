@@ -60,21 +60,36 @@ import VaultKit
         #expect(buffer.text == expected)
     }
 
-    @Test func aPastedDuplicateIsReplacedBySave() async throws {
+    @Test func aPastedDuplicateIsReplacedAfterTheSave() async throws {
         let folder = try TempFolder()
         let other = UUID()
         try folder.write("b.md", "---\nnote62-id: \(Self.own)\n---\nBody\n")
         let (note, buffer) = try open(folder, "b.md")
         let pasted = other.uuidString.lowercased()
-        note.resolveStableID { id in id == other ? ["a.md"] : ["b.md"] }
+        note.resolveStableID { id in id == other ? ["a.md", "b.md"] : ["b.md"] }
         edit("---\nnote62-id: \(pasted)\n---\nBody\n", in: note, buffer)
-        // The index is asked once typing pauses; the test waits for the answer.
-        await note.stableID?.pendingCheck?.value
+        // The save writes what the user pasted (a valid ID); then the index is asked about it.
         note.flushNow()
+        #expect(try onDisk(folder, "b.md") == "---\nnote62-id: \(pasted)\n---\nBody\n")
+        try await waitForCheck(of: other, in: note)
+        // a.md sorts first and keeps the ID: the editor shows the one derived for a copy, without an edit.
         let copy = StableNoteID.derived(replacing: other, path: "b.md").uuidString.lowercased()
-        let expected = "---\nnote62-id: \(copy)\n---\nBody\n"
-        #expect(try onDisk(folder, "b.md") == expected)
-        #expect(buffer.text == expected)
+        #expect(buffer.text == "---\nnote62-id: \(copy)\n---\nBody\n")
+        #expect(!note.isDirty)
+        // The next save after an edit writes it.
+        buffer.type("!", in: note)
+        note.flushNow()
+        #expect(try onDisk(folder, "b.md") == "---\nnote62-id: \(copy)\n---\nBody\n!\n")
+        #expect(buffer.text == "---\nnote62-id: \(copy)\n---\nBody\n!")
+    }
+
+    /// Waits until a save asked the index about `id` and the answer came.
+    private func waitForCheck(of id: UUID, in note: OpenNote) async throws {
+        for _ in 0..<200 where note.stableID?.asked.contains(id) != true {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(note.stableID?.asked.contains(id) == true)
+        await note.stableID?.pendingCheck?.value
     }
 
     @Test func aValidIDTheUserTypedIsKept() async throws {
@@ -85,9 +100,9 @@ import VaultKit
         let typed = UUID().uuidString.lowercased()
         let text = "---\nnote62-id: \(typed)\n---\nBody\n"
         edit(text, in: note, buffer)
-        await note.stableID?.pendingCheck?.value
         note.flushNow()
         #expect(try onDisk(folder, "A.md") == text)
+        try await waitForCheck(of: try #require(UUID(uuidString: typed)), in: note)
         #expect(buffer.text == text)
     }
 
