@@ -228,6 +228,7 @@ public final class OpenNote {
             // Already expected (see `save`); only a writer that stores something else adds an entry.
             if written != normalizedText(request.text) { expectEcho(of: written) }
             writeFinished(normalizedText(request.text), stored: true)
+            stableID?.remember(request.text)
             editor.didSave(request)
             status = editor.isDirty ? .unsaved : .saved
         case .failure(let failure) where failure.isConflict:
@@ -428,6 +429,7 @@ public final class OpenNote {
             expectEcho(of: written)
             lastWriteFinished = Date()
             status = .saved
+            stableID?.remember(text)
             editor.didWriteDirectly(text)
             releaseBlock()
         } catch VaultError.conflict {

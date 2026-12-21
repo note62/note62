@@ -29,14 +29,96 @@ extension Frontmatter {
         if text.trimmingCharacters(in: .whitespaces).isEmpty { return .missing }
         guard !text.contains(where: \.isNewline) else { return .unreadable }
         guard let keyLine = lines.first else {
-            // A flow mapping: the value has to be in the line of its entry.
-            return self.keyLine(entry.line)?.contains(text) == true ? .valid(text) : .unreadable
+            // A flow mapping: the value of the key has to be whole in the line of its entry.
+            guard let line = self.keyLine(entry.line).map(String.init),
+                let range = Self.flowValueRange(in: line)
+            else { return .unreadable }
+            let written = String(line[range])
+            guard case .string = entry.value else { return .valid(written) }
+            // A plain string is the text as written; a quoted one has to close in the line.
+            if let quote = written.first, quote == "\"" || quote == "'" {
+                return written.count > 1 && written.last == quote ? .valid(text) : .unreadable
+            }
+            return written == text ? .valid(text) : .unreadable
         }
         guard !continues(after: keyLine) else { return .unreadable }
         // A number, a date or a boolean is the ID as written: `007` is not `7`.
         if case .string = entry.value { return .valid(text) }
         let written = self.keyLine(keyLine).map(Self.plainValue) ?? ""
         return written.isEmpty ? .unreadable : .valid(written)
+    }
+
+    /// Where the value of the `id` key is written in a line of a flow mapping (`{title: A, id: 007}`, or a line of one
+    /// over several lines): from after the colon to the next `,` or `}` of the mapping, quotes and nested values
+    /// skipped. Nil when the line has no such key or the value does not end in it.
+    static func flowValueRange(in line: String) -> Range<String.Index>? {
+        let opensMapping = line.drop { $0 == " " || $0 == "\t" }.first == "{"
+        var depth = opensMapping ? 0 : 1
+        var quote: Character?
+        var expectsKey = !opensMapping
+        var found: Range<String.Index>?
+        var valueStart: String.Index?
+        var index = line.startIndex
+        while index < line.endIndex {
+            let character = line[index]
+            if let open = quote {
+                if character == open { quote = nil }
+                index = line.index(after: index)
+                continue
+            }
+            if expectsKey, depth == 1, character != " ", character != "\t" {
+                expectsKey = false
+                if let start = keyValueStart(in: line, at: index) {
+                    valueStart = start
+                    index = start
+                    continue
+                }
+            }
+            switch character {
+            case "\"", "'": quote = character
+            case "{", "[":
+                depth += 1
+                if depth == 1 { expectsKey = true }
+            case "}", "]", ",":
+                if depth == 1, let start = valueStart {
+                    found = trimmed(start..<index, in: line)
+                    valueStart = nil
+                }
+                if character == "," {
+                    if depth == 1 { expectsKey = true }
+                } else {
+                    depth -= 1
+                }
+            default: break
+            }
+            index = line.index(after: index)
+        }
+        // A value still open at the end of the line goes on in the next one.
+        guard valueStart == nil, let found, !found.isEmpty else { return nil }
+        return found
+    }
+
+    /// Where the value starts when a key `id` (plain or quoted) begins at `index`: after its colon and the spaces.
+    private static func keyValueStart(in line: String, at index: String.Index) -> String.Index? {
+        let rest = line[index...]
+        for key in [noteIDKey, "\"\(noteIDKey)\"", "'\(noteIDKey)'"] where rest.hasPrefix(key) {
+            let afterKey = rest.dropFirst(key.count).drop { $0 == " " || $0 == "\t" }
+            guard afterKey.first == ":" else { continue }
+            let afterColon = afterKey.dropFirst()
+            guard afterColon.first.map({ $0 == " " || $0 == "\t" || $0 == "," || $0 == "}" }) ?? true else {
+                continue
+            }
+            return afterColon.drop { $0 == " " || $0 == "\t" }.startIndex
+        }
+        return nil
+    }
+
+    private static func trimmed(_ range: Range<String.Index>, in line: String) -> Range<String.Index> {
+        var end = range.upperBound
+        while end > range.lowerBound, line[line.index(before: end)] == " " || line[line.index(before: end)] == "\t" {
+            end = line.index(before: end)
+        }
+        return range.lowerBound..<end
     }
 
     /// Whether the value that starts on `line` goes on in the next one (a deeper line that is no comment).

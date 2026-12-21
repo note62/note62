@@ -57,6 +57,21 @@ import VaultKit
         #expect(buffer.text == expected)
     }
 
+    @Test func anIDThatUndoBroughtBackIsTheOneASaveRestores() throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "---\nid: first\n---\nBody\n")
+        let (note, buffer) = try open(folder, "A.md")
+        edit("---\nid: second\n---\nBody\n", in: note, buffer)
+        note.flushNow()
+        // ⌘Z brings the first ID back and it is saved; deleting the line afterwards restores that one.
+        edit("---\nid: first\n---\nBody\n", in: note, buffer, undoing: true)
+        note.flushNow()
+        #expect(try onDisk(folder, "A.md") == "---\nid: first\n---\nBody\n")
+        edit("Body\n", in: note, buffer)
+        note.flushNow()
+        #expect(try onDisk(folder, "A.md") == "---\nid: first\n---\nBody\n")
+    }
+
     @Test func anIDTheUserChangedIsKept() throws {
         let folder = try TempFolder()
         try folder.write("A.md", "---\nid: \(Self.own)\n---\nBody\n")

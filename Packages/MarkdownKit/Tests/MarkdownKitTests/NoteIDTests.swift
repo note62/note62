@@ -125,6 +125,16 @@ private func state(_ text: String) -> NoteIDState { NoteIdentity.state(in: text)
     #expect(NoteIdentity.visibleText(text) == text)
 }
 
+@Test func flowMappingIDIsReadAsWritten() {
+    // A number is the ID as written, as in a block mapping; a quoted value may hold the separators of the mapping.
+    #expect(NoteIdentity.state(in: "---\n{id: 007}\n---\n") == .valid("007"))
+    #expect(NoteIdentity.state(in: "---\n{id: 0x1F, title: A}\n---\n") == .valid("0x1F"))
+    #expect(NoteIdentity.state(in: "---\n{title: \"id: x\", id: \"a, b}\"}\n---\n") == .valid("a, b}"))
+    #expect(NoteIdentity.state(in: "---\n{title: id, id: plan}\n---\n") == .valid("plan"))
+    // A value that goes on in the next line is not one line of text.
+    #expect(NoteIdentity.state(in: "---\n{id: plan\n  seven}\n---\n") == .unreadable)
+}
+
 @Test func multilineFlowMappingID() throws {
     // The key starts a line, but the line holds another property too: it stays in the search and in the counts.
     let text = "---\n{\nid: \(id), summary: orchard\n}\n---\nBody\n"

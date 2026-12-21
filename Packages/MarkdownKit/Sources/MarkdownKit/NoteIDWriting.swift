@@ -30,13 +30,13 @@ extension NoteIdentity {
         let keyLines = frontmatter.noteIDKeyLines
         switch frontmatter.noteIDState {
         case .unreadable: return nil
-        case .valid(let old):
+        case .valid:
             guard replacing else { return text }
             if keyLines.isEmpty {
                 // A flow mapping: the ID shares its line with other properties.
                 guard let entry = frontmatter.entries.last(where: { $0.key == Frontmatter.noteIDKey }),
                     lines.contents.indices.contains(entry.line),
-                    let range = lines.contents[entry.line].range(of: old)
+                    let range = Frontmatter.flowValueRange(in: lines.contents[entry.line])
                 else { return nil }
                 lines.contents[entry.line].replaceSubrange(range, with: value)
             } else {

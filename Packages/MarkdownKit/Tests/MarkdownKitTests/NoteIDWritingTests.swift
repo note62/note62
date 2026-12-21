@@ -60,6 +60,11 @@ private let line = "id: 3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b"
     #expect(NoteIdentity.settingID(id, in: other, replacing: true) == "---\ntitle: A\n\(line)\n---\n")
     let flow = "---\n{title: A, id: 00000000-0000-4000-8000-000000000000}\n---\n"
     #expect(NoteIdentity.settingID(id, in: flow, replacing: true) == "---\n{title: A, \(line)}\n---\n")
+    // The value of the key is replaced, not the same text of another property.
+    let same = "---\n{title: meeting, id: meeting}\n---\n"
+    #expect(NoteIdentity.settingID(id, in: same, replacing: true) == "---\n{title: meeting, \(line)}\n---\n")
+    let number = "---\n{id: 007, title: A}\n---\n"
+    #expect(NoteIdentity.settingID(id, in: number, replacing: true) == "---\n{\(line), title: A}\n---\n")
 }
 
 @Test func settingIDQuotesWhatYAMLWouldReadOtherwise() {
