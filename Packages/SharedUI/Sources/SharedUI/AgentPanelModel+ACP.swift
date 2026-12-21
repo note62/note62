@@ -335,7 +335,7 @@ extension AgentPanelModel {
     private func newACPSession(
         client: ACPClient, capabilities: ACPAgentCapabilities
     ) async throws -> ACPSessionID {
-        let servers = acpMCPServers(capabilities)
+        let servers = sessionMCPServers(client: client, capabilities: capabilities)
         do {
             let id = try await client.newSession(mcpServers: servers)
             sessionMCP = (servers, capabilities)

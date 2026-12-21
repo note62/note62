@@ -70,7 +70,7 @@ public actor ACPClient {
     let connection: ACPConnection
     let eventSink: AsyncStream<ACPEvent>.Continuation
     let access: AgentNoteAccess
-    let configuration: ACPClientConfiguration
+    public nonisolated let configuration: ACPClientConfiguration
     let rootPath: String
     let rootPaths: [[String]]
     var initializeResult: ACPInitializeResult?
