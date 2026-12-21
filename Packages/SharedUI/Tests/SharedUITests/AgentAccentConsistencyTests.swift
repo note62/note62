@@ -47,7 +47,9 @@ import ThemeKit
             for (name, palette) in panels(theme, appearance, hex) {
                 let tile = palette.members.selectionTile.composited(over: palette.base)
                 let label = "\(id) \(appearance) \(hex ?? "theme") \(name)"
-                let readsAsAccent = Contrast.ratio(palette.members.accent, tile) >= Contrast.aaNormalText
+                let readsAsAccent =
+                    Contrast.ratio(foreground: palette.members.accent, background: tile, over: tile)
+                    >= Contrast.aaNormalText
                 if readsAsAccent {
                     #expect(palette.accentChipForeground == palette.accent, "chip is the accent \(label)")
                 } else {

@@ -35,7 +35,9 @@ public struct ThemePalette: Equatable, Sendable {
     public var accentChipForeground: Color {
         let tile = members.selectionTile.composited(over: base)
         let accent = members.accent
-        return (Contrast.ratio(accent, tile) >= Contrast.aaNormalText ? accent : members.accentText).color
+        return
+            (Contrast.ratio(foreground: accent, background: tile, over: tile) >= Contrast.aaNormalText
+            ? accent : members.accentText).color
     }
     /// The font of the window (`fonts.ui` of the theme): `system` or the name of an installed family.
     public var uiFont: String
