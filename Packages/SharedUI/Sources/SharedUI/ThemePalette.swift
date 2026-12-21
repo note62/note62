@@ -30,6 +30,15 @@ public struct ThemePalette: Equatable, Sendable {
     public var accentSoft: Color
     /// Text on ``accentSoft``.
     public var accentText: Color
+    /// The text and the dot of a chip on accentSoft (#1036): the accent itself, so that the chip is one color; the
+    /// text of the soft accent only where the accent would not read on the tile.
+    public var accentChipForeground: Color {
+        let tile = members.selectionTile.composited(over: base)
+        let accent = members.accent
+        return
+            (Contrast.ratio(foreground: accent, background: tile, over: tile) >= Contrast.aaNormalText
+            ? accent : members.accentText).color
+    }
     /// The font of the window (`fonts.ui` of the theme): `system` or the name of an installed family.
     public var uiFont: String
     /// The priority of a task (`!!`) and a tag (`#tag`) in a list of tasks.

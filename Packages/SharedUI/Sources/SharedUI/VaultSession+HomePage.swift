@@ -30,6 +30,22 @@ extension VaultSession {
         return homeNotePath(path) == nil
     }
 
+    /// The note the Home button of the ribbon opens: only a home page that names a note which exists. With no home
+    /// page, a missing note or the daily note (it has its own button) there is none.
+    public var homeButtonPath: String? {
+        guard case .note(let path) = homePage else { return nil }
+        return homeNotePath(path)
+    }
+
+    /// The Home button: opens the home note in this window (an open tab with it is activated, like with any other
+    /// note). Returns the path, or `nil` when there is no home note to open.
+    @discardableResult
+    public func openHomeNote() -> String? {
+        guard let path = homeButtonPath else { return nil }
+        open(path)
+        return path
+    }
+
     /// Reads the home page again from `vault.json` (another window or device may have changed it).
     func refreshHomePage() {
         let current = vault.loadHomePage()

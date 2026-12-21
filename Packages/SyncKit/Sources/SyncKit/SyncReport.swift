@@ -66,6 +66,10 @@ public struct SyncReport: Sendable, Equatable {
     public var listingWasComplete = true
     /// The saved state was unreadable or belonged to another remote, so everything was compared by content.
     public var stateWasReset = false
+    /// Why this run got no answer about the shared ID of the vault (#1026): the kind of error of
+    /// ``SharedVaultID/resolve(local:adapter:)`` (``SharedVaultID/reason(_:)``), no path and no name. It never
+    /// fails the run; the next run asks again.
+    public var sharedVaultIDFailure: String?
 
     public init() {}
 

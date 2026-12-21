@@ -72,6 +72,15 @@ public enum SharedVaultID {
         }
     }
 
+    /// The kind of `error` for a log: its type and case or code, never its message (that may hold a path or a host).
+    public static func reason(_ error: any Error) -> String {
+        if let error = error as? SyncAdapterError {
+            return "SyncAdapterError." + (String(describing: error).split(separator: "(").first.map(String.init) ?? "")
+        }
+        let bridged = error as NSError
+        return "\(type(of: error)) \(bridged.domain) \(bridged.code)"
+    }
+
     private static func outcome(local: UUID, server: UUID) -> Outcome {
         server == local ? .same : .differs(server: server)
     }
@@ -98,6 +107,10 @@ extension SyncEngine {
     /// next run asks again.
     func resolveSharedVaultID() async {
         guard let local = options.vaultID, sharedVaultID == nil else { return }
-        sharedVaultID = try? await SharedVaultID.resolve(local: local, adapter: adapter)
+        do {
+            sharedVaultID = try await SharedVaultID.resolve(local: local, adapter: adapter)
+        } catch {
+            report.sharedVaultIDFailure = SharedVaultID.reason(error)
+        }
     }
 }

@@ -5,9 +5,10 @@ import VaultKit
 /// The adoption of the shared vault ID in an ``AppModel`` (#1008).
 struct VaultIDAdoptionState {
     var isRunning = false
-    /// Vaults whose adoption failed before anything changed: not tried again until the app starts again, so a
-    /// failing Keychain does not close and reopen the vault after every run.
-    var failed: Set<UUID> = []
+    /// Vaults whose adoption failed after the vault was closed, with the reason: not tried again until the app
+    /// starts again, so the vault is not closed and reopened after every run. A failure before that (the Keychain)
+    /// keeps the window and is tried again after the next run.
+    var failed: [UUID: String] = [:]
 }
 
 /// The open vault adopts the ID its server has (#1008, `docs/06-sync.md`, "Sdílené ID vaultu"): the session is
@@ -30,25 +31,56 @@ extension AppModel {
 
     /// Gives the open vault `session` the ID `to` and opens it again.
     ///
-    /// Nothing happens (the next run reports the ID again) while another window uses the synchronization of the
+    /// The adoption waits (the next run reports the ID again) while another window uses the synchronization of the
     /// vault, a window has another folder with the ID `to` open (it would share its synchronization), typed text
-    /// could not be saved, or the vault is not in the list of remembered vaults (nothing to open it again with).
+    /// could not be saved, or the vault is not in the list of remembered vaults (nothing to open it again with). The
+    /// secrets are copied while the vault is still open: a Keychain that refuses leaves the window as it is (#1026).
+    /// Every wait and failure is shown on the synchronization (``SyncService/vaultIDAdoptionIssue``) and logged.
     /// - Returns: whether the vault was adopted.
     @discardableResult
     func adoptServerVaultID(_ to: UUID, of session: VaultSession) async -> Bool {
         let from = session.vault.id
-        guard !vaultIDAdoption.isRunning, !vaultIDAdoption.failed.contains(from), self.session === session,
-            from != to, Self.adoptingVaultIDs.isDisjoint(with: [from, to]), !SyncService.isInUse(to),
-            let sync = session.sync, sync.isUsedOnly(by: session),
-            let syncServices, let applicationSupport, let scope = session.scope,
-            let recent = store.recents.first(where: { $0.id == from }), !session.isStopped, !session.hasUnsavedText()
+        guard !vaultIDAdoption.isRunning, self.session === session, from != to, !session.isStopped,
+            let sync = session.sync
         else { return false }
+        if let reason = vaultIDAdoption.failed[from] {
+            // Failed after the vault was closed: not tried again until the app starts again, so a vault is not
+            // closed and reopened after every run. The popover keeps saying so.
+            sync.reportVaultIDAdoption(.failed(reason: reason))
+            return false
+        }
+        if let wait = adoptionWait(to, of: session, sync: sync) {
+            sync.reportVaultIDAdoption(.waiting(wait))
+            return false
+        }
+        guard let syncServices, let applicationSupport, let scope = session.scope,
+            let recent = store.recents.first(where: { $0.id == from })
+        else {
+            sync.reportVaultIDAdoption(.waiting(.notRemembered))
+            return false
+        }
         vaultIDAdoption.isRunning = true
         // Until the vault has its new ID, no window opens it or another vault with that ID (`open(scope:...)` waits).
         Self.adoptingVaultIDs.formUnion([from, to])
         defer {
             vaultIDAdoption.isRunning = false
             Self.endAdoption(of: [from, to])
+        }
+        do {
+            // Before the journal: whatever ID `vault.json` has after a crash, its secrets are there. Before the
+            // vault is closed: what refuses here changes nothing and the window stays.
+            try await VaultIDAdoptionSupport.copySecrets(from: from, to: to, sync: syncServices)
+            try await agentTokens?.copy(from: from, to: to)
+        } catch {
+            sync.reportVaultIDAdoption(.failed(reason: SharedVaultID.reason(error)))
+            return false
+        }
+        guard self.session === session, !session.isStopped else { return false }
+        // The copies suspended: text typed meanwhile that cannot be saved, or another window, stands in the way now
+        // just as before them. The copies stay; the next run makes them again.
+        if let wait = adoptionWait(to, of: session, sync: sync, adopting: true) {
+            sync.reportVaultIDAdoption(.waiting(wait))
+            return false
         }
         let root = session.vault.rootURL
         let token = beginOpening()
@@ -58,29 +90,41 @@ extension AppModel {
         if let pending = SharedVersionHistories.existing(directory: history) {
             await SaveVersionRecorder.drain(pending)
         }
-        var adopted = false
+        var failure: String?
         do {
-            // Before the journal: whatever ID `vault.json` has after a crash, its secrets are there.
-            try await VaultIDAdoptionSupport.copySecrets(from: from, to: to, sync: syncServices)
-            try await agentTokens?.copy(from: from, to: to)
             let steps = vaultIDAdoptionSteps(applicationSupport: applicationSupport)
             try await Self.journalWork {
                 try VaultIDAdoption.adopt(
                     vaultAt: root, from: from, to: to, applicationSupport: applicationSupport, steps: steps)
             }
-            adopted = true
             // Whoever asks for the history next gets it in its new folder.
             _ = SharedVersionHistories.existing(directory: history, remove: true)
+            VaultIDLog.log.notice("adoption: the vault took the server's ID")
+            await didAdoptVaultID(from: from, to: to)
         } catch {
             // Nothing changed, or the journal stays and the next opening completes it.
-            vaultIDAdoption.failed.insert(from)
+            failure = SharedVaultID.reason(error)
+            vaultIDAdoption.failed[from] = failure
+            VaultIDLog.log.error("adoption failed after the vault was closed: \(failure ?? "", privacy: .public)")
         }
-        if adopted { await didAdoptVaultID(from: from, to: to) }
         // Before the vault opens again: after a failure it has the old ID still.
         Self.endAdoption(of: [from, to])
-        guard token == openRequest else { return adopted }
+        guard token == openRequest else { return failure == nil }
+        // The window had to be closed for the move: it opens again either way.
         await open(scope: scope, name: recent.name, bookmark: recent.bookmark, welcome: false, token: token)
-        return adopted
+        if let failure { self.session?.sync?.reportVaultIDAdoption(.failed(reason: failure)) }
+        return failure == nil
+    }
+
+    /// What the adoption waits for, `nil` when nothing. `adopting`: this adoption holds both IDs already.
+    private func adoptionWait(
+        _ to: UUID, of session: VaultSession, sync: SyncService, adopting: Bool = false
+    ) -> VaultIDAdoptionWait? {
+        let otherAdoption = !adopting && !Self.adoptingVaultIDs.isDisjoint(with: [session.vault.id, to])
+        if otherAdoption || !sync.isUsedOnly(by: session) { return .otherWindow }
+        if SyncService.isInUse(to) { return .idInUse }
+        if session.hasUnsavedText() { return .unsavedText }
+        return nil
     }
 
     /// Completes the adoptions a crash or an unreachable folder left unfinished (journals of `VaultIDAdoption`).
