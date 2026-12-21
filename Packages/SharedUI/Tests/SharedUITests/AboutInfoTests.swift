@@ -3,9 +3,9 @@ import Testing
 @testable import SharedUI
 
 @Suite struct AboutInfoTests {
-    @Test func versionWithBuild() {
+    @Test func versionLineHidesTheBuild() {
         let info = AboutInfo(version: "0.1.0", build: "42", copyright: "© 2026 Note62")
-        #expect(info.versionLine == "Version 0.1.0 (42)")
+        #expect(info.versionLine == "Version 0.1.0")
     }
 
     @Test func licenseURLPointsToTheLicenseInTheRepository() {
