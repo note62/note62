@@ -123,12 +123,15 @@ extension ViewDefinition {
             guard let recurrence = task.recurrence, task.state == .open || task.state == .inProgress else { continue }
             // Later occurrences are only a preview; the series is counted from the due date, as when completing
             // (`after done` as if each occurrence were done on its due date), and stops at its end (`until`, `<N>x`).
-            // A counted series (`<N>x`) is walked from today, so the occurrences before the range count too.
+            // A counted (`<N>x`) or `after done` series is walked from today: the occurrences before the range decide
+            // which ones are in it. At most 400 previews are shown; the walk itself is bounded separately.
+            let walked = recurrence.remaining != nil || recurrence.afterDone
             var floor = max(context.today, due.date.adding(days: 1) ?? due.date)
-            if recurrence.remaining == nil { floor = max(floor, range.lowerBound) }
+            if !walked { floor = max(floor, range.lowerBound) }
             var number = 1
+            var shown = 0
             var base = due.date
-            while number <= 400 {
+            while shown < 400, number <= 20_000 {
                 guard let next = recurrence.nextOccurrence(after: base, notBefore: floor), next <= range.upperBound,
                     recurrence.allows(number, at: next)
                 else { break }
@@ -139,6 +142,7 @@ extension ViewDefinition {
                     preview.due = TaskDue(date: next, time: due.time)
                     preview.isPreview = true
                     byDay[next, default: []].append(preview)
+                    shown += 1
                 }
                 number += 1
                 guard let after = next.adding(days: 1) else { break }
