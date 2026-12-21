@@ -13,9 +13,26 @@ typealias PlatformView = UIView
 /// note, another tab): the container then swaps the web view it shows.
 final class PreviewContainerView: PlatformView {
     private(set) weak var shown: WKWebView?
+    /// The controller of the web view shown, for the log of where it is (issue #1022).
+    private weak var controller: PreviewController?
 
-    func show(_ webView: WKWebView) {
-        guard shown !== webView || webView.superview !== self else { return }
+    func show(_ controller: PreviewController) {
+        self.controller = controller
+        let moved = show(controller.webView)
+        if moved { controller.logPlacement("web view placed") }
+    }
+
+    #if os(macOS)
+    // The container (with the web view) came into a window or left it: the log says which one.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let controller, shown === controller.webView { controller.logPlacement("container moved to window") }
+    }
+    #endif
+
+    @discardableResult
+    func show(_ webView: WKWebView) -> Bool {
+        guard shown !== webView || webView.superview !== self else { return false }
         shown?.removeFromSuperview()
         webView.removeFromSuperview()
         webView.frame = bounds
@@ -26,6 +43,7 @@ final class PreviewContainerView: PlatformView {
         #endif
         addSubview(webView)
         shown = webView
+        return true
     }
 }
 
@@ -41,12 +59,12 @@ public struct PreviewView: NSViewRepresentable {
 
     public func makeNSView(context: Context) -> NSView {
         let container = PreviewContainerView()
-        container.show(controller.webView)
+        container.show(controller)
         return container
     }
 
     public func updateNSView(_ nsView: NSView, context: Context) {
-        (nsView as? PreviewContainerView)?.show(controller.webView)
+        (nsView as? PreviewContainerView)?.show(controller)
     }
 }
 #else
@@ -61,12 +79,12 @@ public struct PreviewView: UIViewRepresentable {
 
     public func makeUIView(context: Context) -> UIView {
         let container = PreviewContainerView()
-        container.show(controller.webView)
+        container.show(controller)
         return container
     }
 
     public func updateUIView(_ uiView: UIView, context: Context) {
-        (uiView as? PreviewContainerView)?.show(controller.webView)
+        (uiView as? PreviewContainerView)?.show(controller)
     }
 }
 #endif
