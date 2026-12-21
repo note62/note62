@@ -27,10 +27,9 @@ extension NoteLinkOpener {
         let now = windows.compactMap(\.model)
         var open: [UUID: AppModel] = [:]
         for model in now {
-            guard let session = model.session, open[session.vault.id] == nil,
-                session.root.item(at: path)?.opensInEditor == true
-            else { continue }
-            open[session.vault.id] = model
+            guard let session = model.session, session.root.item(at: path)?.opensInEditor == true else { continue }
+            // Two windows with the vault: the one the user works in, as the lookup by ID and by name does.
+            if open[session.vault.id] == nil || model === lastActive { open[session.vault.id] = model }
         }
         let found = Set(open.keys).union(held.map(\.id))
         guard found.count == 1, let id = found.first else {
@@ -52,8 +51,23 @@ extension NoteLinkOpener {
             .appendingPathComponent("vault.json")
         guard FileManager.default.fileExists(atPath: manifest.path), let vault = try? Vault.open(at: folder),
             !vault.isExcluded(path, isDirectory: false), let url = try? vault.url(for: path),
-            let values = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+            let values = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey]),
+            values.isSymbolicLink != true, values.isRegularFile == true
         else { return false }
-        return values.isSymbolicLink != true && values.isRegularFile == true
+        return spelledAsOnDisk(path, in: vault.rootURL)
+    }
+
+    /// Whether every component of `path` is spelled the way the folder lists it (NFC, letter case counts), as the tree
+    /// matches it: a case-insensitive volume finds `a.md` for `A.md`, which the tree would not open.
+    nonisolated static func spelledAsOnDisk(_ path: String, in root: URL) -> Bool {
+        var folder = root
+        for part in VaultPath.components(path) {
+            let wanted = part.precomposedStringWithCanonicalMapping
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path),
+                names.contains(where: { $0.precomposedStringWithCanonicalMapping == wanted })
+            else { return false }
+            folder.appendPathComponent(part)
+        }
+        return true
     }
 }

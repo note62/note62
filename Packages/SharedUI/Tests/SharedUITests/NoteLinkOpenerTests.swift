@@ -220,6 +220,45 @@ import VaultKit
         #expect(model.session?.openNote == nil)
     }
 
+    /// A remembered vault on a volume that ignores letter case finds `A.md` for `a.md`; its tree would not, so it
+    /// does not count.
+    @Test func anUnknownIDCountsOnlyTheSpellingTheTreeMatches() async throws {
+        let other = try TempFolder()
+        let open = try TempFolder()
+        try other.write("Inbox/A.md", "# Other\n")
+        try open.write("Inbox/a.md", "# A\n")
+        let model = makeModel()
+        await model.open(folder: other.url)
+        await model.open(folder: open.url)
+        let session = try #require(model.session)
+        let opener = NoteLinkOpener()
+        opener.register(model)
+
+        #expect(await opener.open(url: idURL(UUID(), name: nil, "Inbox/a.md")) == nil)
+        #expect(model.session === session && session.selection == "Inbox/a.md")
+    }
+
+    /// Two windows with the vault that holds the note: the one the user works in opens it.
+    @Test func anUnknownIDOpensTheNoteInTheActiveWindowOfTheVault() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "# A\n")
+        let (store, bookmarks) = (InMemoryVaultStore(), FakeBookmarks())
+        let first = makeModel(store: store, bookmarks: bookmarks)
+        let second = makeModel(store: store, bookmarks: bookmarks)
+        await first.open(folder: folder.url)
+        await second.open(folder: folder.url)
+        let firstSession = try #require(first.session)
+        let secondSession = try #require(second.session)
+        let opener = NoteLinkOpener()
+        opener.register(first)
+        opener.register(second)
+        opener.markActive(second)
+
+        #expect(await opener.open(url: idURL(UUID(), name: nil, "a.md")) == nil)
+        #expect(secondSession.selection == "a.md")
+        #expect(firstSession.selection != "a.md")
+    }
+
     @Test func anUnknownIDWithoutTheNoteAnywhereSaysTheVaultIsNotKnownYet() async throws {
         let folder = try TempFolder()
         try folder.write("a.md")
