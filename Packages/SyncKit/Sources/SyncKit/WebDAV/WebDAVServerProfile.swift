@@ -14,6 +14,10 @@ public struct Note62dInfo: Codable, Sendable, Equatable {
 
     public func supports(_ feature: String) -> Bool { features.contains(feature) }
 
+    /// A `DELETE` with the header `X-Note62-Delete-If-Empty` deletes only an empty folder, in one step with the
+    /// check, and answers 412 otherwise (#1017). The server knows this of itself, so no timed probe has to prove it.
+    public static let deleteIfEmpty = "delete-if-empty"
+
     static func parse(headers: [String: String]) -> Note62dInfo? {
         guard let server = headers["x-note62-server"], server.lowercased().hasPrefix("note62d") else { return nil }
         let version = server.split(separator: "/", maxSplits: 1).dropFirst().first.map(String.init) ?? ""
@@ -78,6 +82,15 @@ public struct WebDAVServerProfile: Codable, Sendable, Equatable {
     /// Limited mode (ADR 0003, recommendations 2 and 3): no ETags or no working `If-Match`. The engine checks the
     /// remote version with `stat` before every overwrite; the window between the check and the write remains.
     public var isLimited: Bool { !protectsConcurrentWrites }
+
+    /// `note62d` deletes a folder only when it is empty, in one step (``Note62dInfo/deleteIfEmpty``).
+    var deletesOnlyEmptyFolders: Bool { note62d?.supports(Note62dInfo.deleteIfEmpty) == true }
+
+    /// An empty folder can be deleted so that a file another device puts into it meanwhile makes the deletion fail
+    /// instead of going with the folder: `note62d` deletes only an empty folder, and elsewhere the folder's ETag goes
+    /// in `If-Match`, which needs folder ETags that follow every change below them (proven by the probe) and a
+    /// server that honors `If-Match`. Without either the adapter never deletes a folder (#1017).
+    public var deletesFoldersSafely: Bool { deletesOnlyEmptyFolders || (conditionalMatch && folderETagsDeep) }
 
     /// Text for settings ("ochrana proti souběžným zápisům"): `yes`, `partial` or `no`.
     public enum Protection: String, Sendable { case yes, partial, no }

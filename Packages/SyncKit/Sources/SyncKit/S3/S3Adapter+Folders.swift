@@ -55,8 +55,11 @@ extension S3Adapter {
     /// throws ``SyncAdapterError/preconditionFailed(_:)``. An object of the marker's name with content is no marker and
     /// is never deleted (``SyncAdapterError/rejected(_:)``). The deletion is conditioned on the version of the marker
     /// where the service can do that. Otherwise S3 cannot make the check and the deletion one step: a file written in
-    /// between stays, and the folder it lies in is made again by the device that has it.
-    public func deleteFolder(_ path: String) async throws {
+    /// between stays, and the folder it lies in is made again by the device that has it. That window loses no file:
+    /// deleting a key never takes the keys below it (unlike a WebDAV `DELETE` of a collection), so the folder is
+    /// always deleted here (#1017).
+    @discardableResult
+    public func deleteFolder(_ path: String) async throws -> Bool {
         let marker = session.key(path) + "/"
         let query = [
             (name: "list-type", value: "2"), (name: "encoding-type", value: "url"), (name: "prefix", value: marker),
@@ -66,13 +69,13 @@ extension S3Adapter {
         guard response.status == 200 else { throw S3Session.failure(response, "ListObjectsV2", path: path) }
         let page = try S3ListPage.parse(response.body)
         if page.objects.contains(where: { $0.key != marker }) { throw SyncAdapterError.preconditionFailed(path) }
-        guard let object = page.objects.first else { return }
+        guard let object = page.objects.first else { return true }
         guard object.size == 0 else { throw Self.notAMarker(path) }
         var headers: [String: String] = [:]
         if profile.conditionalDelete, !object.etag.isEmpty { headers["If-Match"] = Self.strong(object.etag) }
         let deletion = try await session.send("DELETE", key: marker, headers: headers)
         switch deletion.status {
-        case 200, 202, 204, 404: return
+        case 200, 202, 204, 404: return true
         default: throw S3Session.failure(deletion, "DeleteObject", path: path)
         }
     }

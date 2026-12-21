@@ -204,10 +204,11 @@ public struct EncryptedSyncAdapter: SyncAdapter {
         }
     }
 
-    public func deleteFolder(_ path: String) async throws {
+    @discardableResult
+    public func deleteFolder(_ path: String) async throws -> Bool {
         try await rejecting {
             let encrypted = try encrypt(path)
-            try await translated(path) { try await inner.deleteFolder(encrypted) }
+            return try await translated(path) { try await inner.deleteFolder(encrypted) }
         }
     }
 
@@ -371,5 +372,5 @@ public struct PlaintextGuardAdapter: SyncAdapter {
     }
 
     public func createFolder(_ path: String) async throws { try await inner.createFolder(path) }
-    public func deleteFolder(_ path: String) async throws { try await inner.deleteFolder(path) }
+    public func deleteFolder(_ path: String) async throws -> Bool { try await inner.deleteFolder(path) }
 }

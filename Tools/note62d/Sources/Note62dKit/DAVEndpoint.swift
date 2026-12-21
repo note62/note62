@@ -155,7 +155,8 @@ struct DAVEndpoint: Sendable {
     }
 
     func delete(_ path: String, _ request: Request) async throws -> Response {
-        try await store.delete(path, condition: Self.condition(request, createOnly: false))
+        let onlyIfEmpty = request.headers[.xNote62DeleteIfEmpty] != nil
+        try await store.delete(path, condition: Self.condition(request, createOnly: false), onlyIfEmpty: onlyIfEmpty)
         await changes.recordOwn([(path: path, etag: nil)])
         return Response(status: .noContent)
     }
@@ -381,4 +382,6 @@ extension HTTPField.Name {
     static let dav = HTTPField.Name("DAV")!
     static let xNote62Server = HTTPField.Name("X-Note62-Server")!
     static let xNote62Features = HTTPField.Name("X-Note62-Features")!
+    /// A `DELETE` with this header deletes only an empty folder (feature `delete-if-empty`, #1017).
+    static let xNote62DeleteIfEmpty = HTTPField.Name("X-Note62-Delete-If-Empty")!
 }

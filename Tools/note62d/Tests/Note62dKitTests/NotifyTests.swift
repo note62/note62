@@ -57,7 +57,7 @@ struct NotifyTests {
             let features = try await client.execute(uri: "/dav/", method: .options, headers: bearer(writeSecret)) {
                 $0.headers[Self.features]
             }
-            #expect(features == "changes, notify")
+            #expect(features == "changes, notify, delete-if-empty")
         }
     }
 

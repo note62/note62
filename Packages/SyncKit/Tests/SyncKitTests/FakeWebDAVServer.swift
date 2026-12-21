@@ -16,6 +16,8 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
         var shallowFolderETags = false
         /// Behaves like `note62d` with the `changes` feature: the headers of `OPTIONS` and the list of changes.
         var changesFeed = false
+        /// With `changesFeed`: `X-Note62-Features` also names `delete-if-empty`, and `DELETE` honors it (#1017).
+        var deletesOnlyIfEmpty = false
         /// Answers for a path in another case with the file of the spelling it has (a case-insensitive file system).
         var foldsCase = false
         var allowsInfinity = false
@@ -154,7 +156,7 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
         var headers = ["dav": "1, 2"]
         if quirks.changesFeed {
             headers["x-note62-server"] = "note62d/test"
-            headers["x-note62-features"] = "changes, notify"
+            headers["x-note62-features"] = "changes, notify" + (quirks.deletesOnlyIfEmpty ? ", delete-if-empty" : "")
         }
         for (name, value) in quirks.extraOptionsHeaders { headers[name.lowercased()] = value }
         return WebDAVResponse(status: 200, headers: headers)
@@ -225,6 +227,10 @@ final class FakeWebDAVServer: WebDAVTransport, @unchecked Sendable {
         if folders.contains(key), !key.isEmpty {
             let current = "\"dir-\(folderToken(key))\""
             if quirks.honorsConditions, quirks.folderETags, let match = request.headers["If-Match"], match != current {
+                return WebDAVResponse(status: 412)
+            }
+            let holds = files.keys.contains { $0.hasPrefix(key + "/") } || folders.contains { $0.hasPrefix(key + "/") }
+            if quirks.deletesOnlyIfEmpty, request.headers["X-Note62-Delete-If-Empty"] != nil, holds {
                 return WebDAVResponse(status: 412)
             }
             record(key)

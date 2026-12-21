@@ -59,7 +59,8 @@ public struct FaultInjectingAdapter: SyncAdapter {
         try await run("createFolder", path) { try await base.createFolder(path) }
     }
 
-    public func deleteFolder(_ path: String) async throws {
+    @discardableResult
+    public func deleteFolder(_ path: String) async throws -> Bool {
         try await run("deleteFolder", path) { try await base.deleteFolder(path) }
     }
 }
