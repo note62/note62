@@ -160,7 +160,7 @@ final class VaultService: Sendable {
         // `vault.json` ID: with the encrypted transport or a file a client wrote first, no device has that one.
         calendar = CalendarEndpoint(
             feeds: server.feeds.filter { $0.vault == name || ($0.vault == nil && server.vaults.count == 1) },
-            index: index, vaultName: vault.name, vaultID: sharedID,
+            index: index, vaultID: sharedID,
             timeZone: server.timeZone, excludedFolders: vaultConfiguration.excludedFolders, state: state,
             access: NoteAccess(configuration: notes))
     }

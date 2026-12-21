@@ -147,12 +147,11 @@ private final class RefusingCredentials: SyncCredentialStore, @unchecked Sendabl
         await model.open(folder: device.folder.url)
         #expect(await eventually { model.session?.vault.id == device.server })
 
-        // The feed the way note62d writes it: the ID its clients share, under another vault name.
+        // The feed the way note62d writes it: the ID its clients share.
         let task = try #require(TaskItem.parse(line: "- [ ] Call back @2026-12-18"))
         let feed = ICalExport.generate(
             [ICalTask(id: "t1", entry: TaskEntry(notePath: "Inbox/TODO.md", task: task))],
-            configuration: ICalConfiguration(
-                vaultName: "server-name", timeZone: .gmt, variant: .event, vaultID: device.server),
+            configuration: ICalConfiguration(vaultID: device.server, timeZone: .gmt, variant: .event),
             generatedAt: Date())
         let line = try #require(
             feed.replacingOccurrences(of: "\r\n ", with: "").components(separatedBy: "\r\n")

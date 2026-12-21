@@ -106,6 +106,7 @@ private func unescape(_ text: String) -> String {
 
 private let prague = TimeZone(identifier: "Europe/Prague")!
 private let stampDate = Date(timeIntervalSince1970: 1_796_990_400)  // 2026-12-11T12:00:00Z
+private let vaultID = UUID(uuidString: "0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D")!
 
 private func task(_ line: String, id: String, path: String = "Work/Plan.md") -> ICalTask {
     ICalTask(id: id, entry: TaskEntry(notePath: path, task: TaskItem.parse(line: line)!))
@@ -117,7 +118,7 @@ private func configuration(
     excludeTags: [String] = []
 ) -> ICalConfiguration {
     ICalConfiguration(
-        vaultName: "Můj vault", timeZone: timeZone, variant: variant, folder: folder, tag: tag, eventMinutes: minutes,
+        vaultID: vaultID, timeZone: timeZone, variant: variant, folder: folder, tag: tag, eventMinutes: minutes,
         alarmMinutesBefore: alarm, includeCompletedDays: completedDays, tags: tags, excludeTags: excludeTags)
 }
 
@@ -239,7 +240,7 @@ private func uids(_ root: ICalNode) -> [String] {
     #expect(event.value("UID") == "a/b c@note62d")
     #expect(event.value("CATEGORIES") == "kolo,servis")
     #expect(event.value("PRIORITY") == "1")
-    let link = "note62://open?vault=M%C5%AFj%20vault&path=Sport/Kolo%20%F0%9F%9A%B2.md"
+    let link = "note62://open?id=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d&path=Sport/Kolo%20%F0%9F%9A%B2.md"
     #expect(event.value("URL") == link)
     #expect(unescape(event.value("DESCRIPTION") ?? "") == "Sport/Kolo 🚲.md\n" + link)
 }
@@ -248,28 +249,26 @@ private func uids(_ root: ICalNode) -> [String] {
     let root = export(
         [task("- [ ] Zavolat @2026-12-12", id: "n1", path: "Sport/Kolo 🚲.md")], configuration(variant: .todo))
     let todo = try #require(root.nodes(named: "VTODO").first)
-    let link = "note62://open?vault=M%C5%AFj%20vault&path=Sport/Kolo%20%F0%9F%9A%B2.md"
+    let link = "note62://open?id=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d&path=Sport/Kolo%20%F0%9F%9A%B2.md"
     #expect(todo.value("URL") == link)
     #expect(unescape(todo.value("DESCRIPTION") ?? "") == "Sport/Kolo 🚲.md\n" + link)
 }
 
-@Test func linkEncodesReservedCharactersAndTheSlashOfTheVaultName() throws {
+@Test func linkEncodesReservedCharactersOfThePath() throws {
     let path = "A & B/Plán #1 (50%)?.md"
     let root = export(
         [task("- [ ] Zavolat @2026-12-12", id: "n1", path: path)],
-        ICalConfiguration(vaultName: "Práce/Dům", timeZone: prague))
+        configuration())
     let event = try #require(root.nodes(named: "VEVENT").first)
     let url = try #require(event.value("URL"))
-    #expect(url == "note62://open?vault=Pr%C3%A1ce%2FD%C5%AFm&path=A%20%26%20B/Pl%C3%A1n%20%231%20%2850%25%29%3F.md")
+    #expect(url == "note62://open?id=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d&path=A%20%26%20B/Pl%C3%A1n%20%231%20%2850%25%29%3F.md")
     #expect(url.unicodeScalars.allSatisfy { $0.isASCII })
 }
 
-@Test func linkWithAVaultIDCarriesOnlyTheID() throws {
-    let id = try #require(UUID(uuidString: "0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D"))
+@Test func linkCarriesTheVaultIDAndThePathInBothVariants() throws {
     for variant in [ICalVariant.event, .todo] {
         let root = export(
-            [task("- [ ] Zavolat @2026-12-12", id: "n1", path: "Sport/Kolo.md")],
-            ICalConfiguration(vaultName: "Můj vault", timeZone: prague, variant: variant, vaultID: id))
+            [task("- [ ] Zavolat @2026-12-12", id: "n1", path: "Sport/Kolo.md")], configuration(variant: variant))
         let item = try #require(root.nodes(named: variant == .event ? "VEVENT" : "VTODO").first)
         let link = "note62://open?id=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d&path=Sport/Kolo.md"
         #expect(item.value("URL") == link)
@@ -289,7 +288,7 @@ private func uids(_ root: ICalNode) -> [String] {
     #expect(physical.allSatisfy { $0.utf8.count <= 75 })
     let root = try #require(parseICal(text))
     let url = try #require(root.nodes(named: "VEVENT").first?.value("URL"))
-    #expect(url.hasPrefix("note62://open?vault=M%C5%AFj%20vault&path=Projekty/P%C5%99%C3%ADli%C5%A1"))
+    #expect(url.hasPrefix("note62://open?id=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d&path=Projekty/P%C5%99%C3%ADli%C5%A1"))
     #expect(url.hasSuffix("Pl%C3%A1n.md"))
     #expect(url.unicodeScalars.allSatisfy { $0.isASCII })
 }

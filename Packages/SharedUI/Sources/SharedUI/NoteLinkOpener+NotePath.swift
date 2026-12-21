@@ -5,7 +5,7 @@ extension NoteLinkOpener {
     /// The window for a link whose vault ID no vault here has yet (#1026): a vault that has not taken the shared ID
     /// of its server yet still opens the note when it alone holds a note at the path of the link, open in a window
     /// or remembered. Otherwise the alert says the vault is not known yet; it names no vault, because the link
-    /// may mean none of them (an older link with a name gets the alert that names it).
+    /// may mean none of them.
     func windowHoldingNote(of link: NoteLink, source: AppModel) async -> Result<AppModel?, NoteLinkFailure> {
         // Every remembered vault, open ones too: a window may swap its vault while this runs.
         let others = source.recents.filter { !source.trashedRecents.contains($0.id) }
@@ -32,10 +32,7 @@ extension NoteLinkOpener {
             if open[session.vault.id] == nil || model === lastActive { open[session.vault.id] = model }
         }
         let found = Set(open.keys).union(held.map(\.id))
-        guard found.count == 1, let id = found.first else {
-            // An older link names its vault too (#1008): the alert that names it.
-            return .failure(link.vault.map { .unknownVault($0) } ?? .vaultNotKnownYet)
-        }
+        guard found.count == 1, let id = found.first else { return .failure(.vaultNotKnownYet) }
         if let model = open[id] { return .success(model) }
         guard let recent = held.first(where: { $0.id == id }), !now.isEmpty else {
             return .failure(.vaultNotKnownYet)

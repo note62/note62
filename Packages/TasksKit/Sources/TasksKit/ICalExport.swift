@@ -28,10 +28,8 @@ public enum ICalVariant: Sendable, Hashable {
 public struct ICalConfiguration: Sendable, Hashable {
     /// `X-WR-CALNAME`.
     public var calendarName: String
-    /// Name of the vault in `note62://open?…&vault=…` (the fallback of the link).
-    public var vaultName: String
-    /// `vaultID` of the vault in `note62://open?id=…`; nil writes the older link with the name only.
-    public var vaultID: UUID?
+    /// `vaultID` of the vault in `note62://open?id=…`, the link of every task.
+    public var vaultID: UUID
     /// Time zone of due times and of "today" (`Europe/Prague`). UTC is written with `Z` and without `VTIMEZONE`.
     public var timeZone: TimeZone
     public var variant: ICalVariant
@@ -56,14 +54,13 @@ public struct ICalConfiguration: Sendable, Hashable {
     public var uidDomain: String
 
     public init(
-        calendarName: String = "Note62", vaultName: String, timeZone: TimeZone, variant: ICalVariant = .event,
+        calendarName: String = "Note62", vaultID: UUID, timeZone: TimeZone, variant: ICalVariant = .event,
         folder: String? = nil, tag: String? = nil, eventMinutes: Int = 15, alarmMinutesBefore: Int? = nil,
         includeCompletedDays: Int? = nil, allDay: Bool = false, tags: [String] = [], excludeTags: [String] = [],
-        uidDomain: String = "note62d", vaultID: UUID? = nil
+        uidDomain: String = "note62d"
     ) {
         self.vaultID = vaultID
         self.calendarName = calendarName
-        self.vaultName = vaultName
         self.timeZone = timeZone
         self.variant = variant
         self.folder = folder
@@ -221,15 +218,11 @@ private struct ItemContext {
         writer.end(component)
     }
 
-    /// `note62://open?id=<uuid>&path=<path>`, the ID only (#1026: the name differs between devices); without an ID
-    /// the older `vault=` form (docs/10).
+    /// `note62://open?id=<uuid>&path=<path>`: the vault ID names the vault (#1026: a name differs between devices;
+    /// docs/10).
     private func noteLink(for path: String) -> String {
-        let encodedPath = ICalWriter.percentEncode(path)
-        guard let id = configuration.vaultID else {
-            let name = ICalWriter.percentEncode(configuration.vaultName, keepingSlash: false)
-            return "note62://open?vault=\(name)&path=\(encodedPath)"
-        }
-        return "note62://open?id=\(id.uuidString.lowercased())&path=\(encodedPath)"
+        let id = configuration.vaultID.uuidString.lowercased()
+        return "note62://open?id=\(id)&path=\(ICalWriter.percentEncode(path))"
     }
 
     private func writeEventTimes(_ due: TaskDue, to writer: inout ICalWriter) {

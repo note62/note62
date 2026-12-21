@@ -54,15 +54,14 @@ struct ICalWriter {
         return String(result)
     }
 
-    /// Percent-encodes UTF-8 bytes except unreserved characters and, with `keepingSlash`, `/`; for the parts of a
-    /// `note62://` link (the path keeps its slashes, the name of the vault does not).
-    static func percentEncode(_ text: String, keepingSlash: Bool = true) -> String {
+    /// Percent-encodes UTF-8 bytes except unreserved characters and `/`; for the path of a `note62://` link.
+    static func percentEncode(_ text: String) -> String {
         let hex = Array("0123456789ABCDEF")
         var result = ""
         for byte in text.utf8 {
             let unreserved =
                 (byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x5A) || (byte >= 0x61 && byte <= 0x7A)
-                || byte == 0x2D || byte == 0x2E || byte == 0x5F || byte == 0x7E || (keepingSlash && byte == 0x2F)
+                || byte == 0x2D || byte == 0x2E || byte == 0x5F || byte == 0x7E || byte == 0x2F
             if unreserved {
                 result.unicodeScalars.append(Unicode.Scalar(byte))
             } else {

@@ -7,10 +7,6 @@ import VaultKit
 public enum NoteLinkFailure: Error, Equatable, Identifiable, Sendable {
     /// The text is not a valid open link (wrong host, missing or unsafe parameters).
     case invalidLink
-    /// No remembered vault has this name.
-    case unknownVault(String)
-    /// More remembered vaults have this name, so the link does not say which one it means.
-    case ambiguousVault(String)
     /// The vault is open but has no note at this path.
     case noteNotFound(vault: String, path: String)
     /// No vault here has the ID of the link yet (a vault that has not synced on this device, or has not taken the
@@ -20,8 +16,6 @@ public enum NoteLinkFailure: Error, Equatable, Identifiable, Sendable {
     public var id: String {
         switch self {
         case .invalidLink: "invalid"
-        case .unknownVault(let name): "unknown:\(name)"
-        case .ambiguousVault(let name): "ambiguous:\(name)"
         case .noteNotFound(let vault, let path): "note:\(vault):\(path)"
         case .vaultNotKnownYet: "not-known-yet"
         }
@@ -36,13 +30,6 @@ public enum NoteLinkFailureText {
         switch failure {
         case .invalidLink:
             String(localized: "This link to a note is not valid.")
-        case .unknownVault(let name):
-            String(
-                localized:
-                    "Note62 does not know a vault called “\(name)”. Open it once with Open Vault and try the link again."
-            )
-        case .ambiguousVault(let name):
-            String(localized: "More vaults are called “\(name)”, so the link does not say which one it means.")
         case .noteNotFound(let vault, let path):
             String(localized: "There is no note “\(path)” in the vault “\(vault)”.")
         case .vaultNotKnownYet:
@@ -54,8 +41,8 @@ public enum NoteLinkFailureText {
     }
 }
 
-/// Opens the notes that links `note62://open?id=…&path=…[&vault=…]` point to (docs/10): finds the vault by its ID,
-/// else by name, among the vaults the windows have open and the remembered ones, and opens the note the way a click in the tree does.
+/// Opens the notes that links `note62://open?id=…&path=…` point to (docs/10): finds the vault by its ID among the
+/// vaults the windows have open and the remembered ones, and opens the note the way a click in the tree does.
 ///
 /// Windows report themselves with ``register(_:)`` once they have restored their vault, so a link that starts the
 /// app waits for that. Only the host `open` is acted on; the other `note62://` URLs (the preview of the app uses
@@ -204,7 +191,7 @@ public final class NoteLinkOpener {
         guard let session = target.session, let item = session.root.item(at: link.path), item.opensInEditor,
             (try? session.vault.url(for: link.path)) != nil
         else {
-            let name = target.session?.vault.name ?? link.vault ?? ""
+            let name = target.session?.vault.name ?? ""
             return report(.noteNotFound(vault: name, path: link.path), on: target)
         }
         session.open(link.path)
@@ -215,29 +202,15 @@ public final class NoteLinkOpener {
     /// that failed to open.
     private func window(for link: NoteLink) async -> Result<AppModel?, NoteLinkFailure> {
         let live = windows.compactMap(\.model)
-        // The ID is looked up first (open vaults, then remembered ones); the name only when the ID matches none.
-        if let id = link.vaultID {
-            let byID = live.filter { $0.session?.vault.id == id }
-            if let model = byID.first(where: { $0 === lastActive }) ?? byID.first { return .success(model) }
-        }
-        let matching = live.filter { $0.session.map { link.names(vault: $0.vault.name) } ?? false }
-        let openByName = matching.first(where: { $0 === lastActive }) ?? matching.first
-        // An open vault with the right name wins over opening a remembered one by ID only when the link has no ID.
+        // An open vault first (the window the user works in when two have it), then a remembered one.
+        let open = live.filter { $0.session?.vault.id == link.vaultID }
+        if let model = open.first(where: { $0 === lastActive }) ?? open.first { return .success(model) }
         guard let source = lastActive ?? live.first else { return .failure(.invalidLink) }
         source.refreshRecents()
-        var candidates: [RecentVault] = []
-        if let id = link.vaultID { candidates = source.recents.filter { $0.id == id } }
-        if candidates.isEmpty {
-            if let openByName { return .success(openByName) }
-            candidates = source.recents.filter { link.names(vault: $0.name) }
-        }
-        let label = link.vault ?? link.vaultID?.uuidString.lowercased() ?? ""
-        guard let recent = candidates.first else {
+        guard let recent = source.recents.first(where: { $0.id == link.vaultID }) else {
             // An ID nobody here has yet (#1026): the vault that alone holds the note, else the alert.
-            guard link.vaultID != nil else { return .failure(.unknownVault(label)) }
             return await windowHoldingNote(of: link, source: source)
         }
-        guard Set(candidates.map(\.id)).count == 1 else { return .failure(.ambiguousVault(label)) }
         return await window(opening: recent, live: live)
     }
 

@@ -4141,22 +4141,6 @@
         }
       }
     },
-    "More vaults are called “%@”, so the link does not say which one it means.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Víc vaultů se jmenuje „%@“, odkaz proto neurčuje, který z nich myslí."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "More vaults are called “%@”, so the link does not say which one it means."
-          }
-        }
-      }
-    },
     "Low Priority": {
       "localizations": {
         "cs": {
@@ -4393,22 +4377,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Note Actions"
-          }
-        }
-      }
-    },
-    "Note62 does not know a vault called “%@”. Open it once with Open Vault and try the link again.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Note62 nezná vault „%@“. Otevři ho jednou přes Otevřít vault a zkus odkaz znovu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Note62 does not know a vault called “%@”. Open it once with Open Vault and try the link again."
           }
         }
       }
