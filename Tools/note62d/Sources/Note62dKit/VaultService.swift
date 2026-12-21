@@ -134,11 +134,6 @@ final class VaultService: Sendable {
             info: MCPServerInfo(name: "note62d", title: "Note62", version: NoteServer.version),
             instructions: Self.serverInstructions,
             log: log)
-        calendar = CalendarEndpoint(
-            feeds: server.feeds.filter { $0.vault == name || ($0.vault == nil && server.vaults.count == 1) },
-            index: index, vaultName: vault.name, vaultID: vault.id,
-            timeZone: server.timeZone, excludedFolders: vaultConfiguration.excludedFolders, state: state,
-            access: NoteAccess(configuration: notes))
         // Before WebDAV serves anything: a client that writes the file first then sees the server's.
         let fileID = ServerVaultID.ensure(in: vault, log: log)
         if server.davEnabled {
@@ -161,6 +156,13 @@ final class VaultService: Sendable {
             notify = nil
             sharedID = fileID
         }
+        // The links of the feed name the vault by the ID the clients adopt (#1026), never by this server's own
+        // `vault.json` ID: with the encrypted transport or a file a client wrote first, no device has that one.
+        calendar = CalendarEndpoint(
+            feeds: server.feeds.filter { $0.vault == name || ($0.vault == nil && server.vaults.count == 1) },
+            index: index, vaultName: vault.name, vaultID: sharedID,
+            timeZone: server.timeZone, excludedFolders: vaultConfiguration.excludedFolders, state: state,
+            access: NoteAccess(configuration: notes))
     }
 
     /// The mode of the encrypted transport (ADR 0008), decided by the files `note62d encryption init` made; what the
