@@ -43,6 +43,8 @@ extension PreviewController {
             level: level,
             "rendered: revision \(revision, privacy: .public), load \(load, privacy: .public), shown: \(shown, privacy: .public)"
         )
+        // Where the page that now holds the note is (issue #1022): a render that is shown but not seen.
+        if isNewToPage { logPlacement("rendered revision \(revision)") }
     }
 
     func logAnswerOfAReplacedPage(revision: Int, load: Int) {

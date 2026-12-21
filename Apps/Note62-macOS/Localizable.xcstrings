@@ -27397,6 +27397,22 @@
         }
       }
     },
+    "Home note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Domovská poznámka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home note"
+          }
+        }
+      }
+    },
     "Home Page": {
       "localizations": {
         "cs": {
@@ -32965,6 +32981,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Every device gets the notes of this Mac. Notes only on the server are deleted; other devices move them to their trash."
+          }
+        }
+      }
+    },
+    "This vault could not take the ID of its server, so links to its notes may not open (%@). It is tried again later.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault nemohl převzít ID svého serveru, takže odkazy na jeho poznámky se nemusí otevřít (%@). Zkusí se to znovu později."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault could not take the ID of its server, so links to its notes may not open (%@). It is tried again later."
+          }
+        }
+      }
+    },
+    "Links to notes wait for this vault to take the ID of its server: close its other windows.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odkazy na poznámky čekají, až tento vault převezme ID svého serveru: zavři jeho další okna."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links to notes wait for this vault to take the ID of its server: close its other windows."
+          }
+        }
+      }
+    },
+    "Links to notes wait for this vault to take the ID of its server: another open vault has that ID.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odkazy na poznámky čekají, až tento vault převezme ID svého serveru: toto ID má jiný otevřený vault."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links to notes wait for this vault to take the ID of its server: another open vault has that ID."
+          }
+        }
+      }
+    },
+    "Links to notes wait for this vault to take the ID of its server: a note is not saved yet.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odkazy na poznámky čekají, až tento vault převezme ID svého serveru: jedna poznámka ještě není uložená."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links to notes wait for this vault to take the ID of its server: a note is not saved yet."
+          }
+        }
+      }
+    },
+    "Links to notes wait for this vault to take the ID of its server: open it once with Open Vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odkazy na poznámky čekají, až tento vault převezme ID svého serveru: otevři ho jednou přes Otevřít vault."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links to notes wait for this vault to take the ID of its server: open it once with Open Vault."
           }
         }
       }

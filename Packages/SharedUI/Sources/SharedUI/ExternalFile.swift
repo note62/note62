@@ -97,6 +97,17 @@ public enum ExternalFileFailure: Error, Equatable, Identifiable, Sendable {
         case .copyFailed(let name): "copy:\(name)"
         }
     }
+
+    /// The kind of the failure without the name of the file, for the log (``ExternalOpenLog``).
+    var logReason: String {
+        switch self {
+        case .unreadable: "unreadable"
+        case .tooLarge: "too large"
+        case .notText: "not UTF-8 text"
+        case .noVault: "no vault"
+        case .copyFailed: "copy failed"
+        }
+    }
 }
 
 /// Texts of ``ExternalFileFailure``, from the string catalog of the app.
@@ -117,6 +128,16 @@ public enum ExternalFileFailureText {
             String(localized: "“\(name)” could not be copied into the vault.")
         }
     }
+}
+
+/// The card a window showed when its vault began opening again (``AppModel/beginOpening()``): the session of the
+/// same folder shows the file again. The card itself is kept until then, it holds the access to the file.
+struct CarriedExternalFile {
+    let card: ExternalFileCard
+    /// The folder of the vault whose session showed the card.
+    let root: URL
+    /// The opening that began then (``AppModel/openRequest``): no later one takes the card.
+    let token: Int
 }
 
 /// A file from outside the vault shown in a card of the window, read-only (docs/09): its text goes nowhere, it is
@@ -155,8 +176,8 @@ public final class ExternalFileCard: Identifiable {
 
 /// The reads of files from outside the vault (``VaultSession/showExternalFile(_:)``).
 struct ExternalFileReads {
-    /// Counts the assignments of ``VaultSession/externalFile`` (each navigation makes one): a file still being read
-    /// is dropped.
+    /// Counts the assignments of ``VaultSession/externalFile`` (each navigation makes one) and the reads begun: a file
+    /// still being read is dropped when either comes after it.
     var request = 0
     /// How many files are being read: a copy that ends meanwhile does not navigate away from the file that is about
     /// to be shown (issue #858).
@@ -176,6 +197,8 @@ extension VaultSession {
         defer { externalReads.inProgress -= 1 }
         let name = url.lastPathComponent
         let scope = SecurityScope(url: url)
+        // A newer file claims the card: an older read still on its way is dropped, not shown over it (Codex on #1034).
+        externalReads.request &+= 1
         let request = externalReads.request
         let limit = Self.externalFileLimit
         await externalReads.gate?()
@@ -192,14 +215,19 @@ extension VaultSession {
             return failure
         case .success(let (text, data)):
             // The user went elsewhere (or another file was opened) while the file was read: nothing is shown.
-            guard request == externalReads.request else { return nil }
+            guard request == externalReads.request else {
+                ExternalOpenLog.notice(
+                    "read \(data.count) bytes, not shown: a navigation or a newer file came meanwhile")
+                return nil
+            }
             // Like a view, the card takes the place of the note: the note of the tab is closed (its changes written),
             // so nothing that works on the open note (the preview, the palette, the inspector, the agent) can reach
             // it while the card is shown; closing the card opens it again. The task view would cover the card.
             recordCaret()
             // The window has no tab (all were closed): the card gets one, it has the name of the file and the cross
             // that closes the card (⌘W would close the window otherwise).
-            if activeTab == nil { insertTab() }
+            let createsTab = activeTab == nil
+            if createsTab { insertTab() }
             noteTask?.cancel()
             pendingReveal = nil
             openAttachmentPath = nil
@@ -208,8 +236,28 @@ extension VaultSession {
             closeOpenNote()
             note = .none
             externalFile = ExternalFileCard(url: url, text: text, data: data, vault: vault, scope: scope)
+            ExternalOpenLog.notice(
+                "card shown in session \(ExternalOpenLog.id(self)): \(data.count) bytes, \(text.count) characters, "
+                    + "tab created \(createsTab), tabs \(tabs.count)")
             return nil
         }
+    }
+
+    /// Takes the card of a file from outside away (a navigation, a copy, the user closing it); the log says why, so a
+    /// card that disappears by itself can be traced (issue #1022). Always assigns: a file being read is not shown
+    /// after any navigation (``ExternalFileReads/request``).
+    func dropExternalFile(because reason: String) {
+        if externalFile != nil {
+            // Who navigated: the frames of the app (symbol names only), for a card that the user did not close.
+            let callers = Thread.callStackSymbols.dropFirst().prefix(12).map { frame in
+                frame.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).joined(separator: " ")
+            }
+            ExternalOpenLog.notice(
+                "card closed in session \(ExternalOpenLog.id(self)): \(reason); "
+                    + "callers: \(callers.joined(separator: " | "))"
+            )
+        }
+        externalFile = nil
     }
 
     /// The preview has nothing to show: a view, an attachment, the task view or no text at all. The card of a file
@@ -234,7 +282,7 @@ extension VaultSession {
     /// tasks; showing the card cleared the task view).
     public func closeExternalFile() {
         guard externalFile != nil else { return }
-        externalFile = nil
+        dropExternalFile(because: "closed by the user")
         if let location = activeTab?.history.current { showLocation(location) } else { showEmpty() }
     }
 }
