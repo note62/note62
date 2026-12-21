@@ -134,6 +134,9 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         accessoryBar.pickDate = { [weak self] in self?.pickTypedDate() }
         let tap = UITapGestureRecognizer(target: self, action: #selector(tappedText(_:)))
         tap.delegate = self
+        // The text view keeps its own touches (caret, selection, links); the tap only looks.
+        tap.cancelsTouchesInView = false
+        tap.delaysTouchesEnded = false
         textView.addGestureRecognizer(tap)
         keyboardObservers.append(
             HardwareKeyboard.observe { [weak self] in self?.updateAccessoryBar() })
