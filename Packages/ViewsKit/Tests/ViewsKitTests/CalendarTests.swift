@@ -69,6 +69,46 @@ import Testing
         #expect(past.days.flatMap(\.entries).allSatisfy { !$0.isPreview })
     }
 
+    @Test func previewsStopAtTheEndOfTheSeries() async throws {
+        let env = try TestVault()
+        try env.write(
+            "Tasks/Konec.md",
+            "- [ ] Pilulka @2026-12-10 every week 3x\n- [ ] Termín @2026-12-10 every week until 2026-12-20\n")
+        func previews(_ text: String, _ range: ClosedRange<TaskDate>) async throws -> [TaskDate?] {
+            try await model(env, range: range).days.flatMap(\.entries).filter { $0.isPreview && $0.text == text }
+                .map { $0.due?.date }
+        }
+        let december = day(2026, 12, 7)...day(2026, 12, 31)
+        #expect(try await previews("Pilulka", december) == [day(2026, 12, 17), day(2026, 12, 24)])
+        // the occurrences before the range count too
+        #expect(try await previews("Pilulka", day(2026, 12, 21)...day(2026, 12, 31)) == [day(2026, 12, 24)])
+        #expect(try await previews("Termín", december) == [day(2026, 12, 17)])
+    }
+
+    @Test func walkedSeriesDoNotDependOnTheRange() async throws {
+        let env = try TestVault()
+        try env.write(
+            "Tasks/Řady.md", "- [ ] Filtr @2027-01-31 every month after done\n- [ ] Denně @2026-12-10 every day 999x\n")
+        func previews(_ text: String, _ range: ClosedRange<TaskDate>) async throws -> [TaskDate?] {
+            try await model(env, range: range).days.flatMap(\.entries).filter { $0.isPreview && $0.text == text }
+                .map { $0.due?.date }
+        }
+        // after done: each occurrence counts from the previous one, so March is the same seen alone
+        let spring = try await previews("Filtr", day(2027, 2, 1)...day(2027, 3, 31))
+        #expect(spring == [day(2027, 2, 28), day(2027, 3, 28)])
+        #expect(try await previews("Filtr", day(2027, 3, 1)...day(2027, 3, 31)) == [day(2027, 3, 28)])
+        // overdue: counted from today (2026-12-10), as completing it would, and the end of the series counts
+        try env.write(
+            "Tasks/Pozdě.md",
+            "- [ ] Výměna @2026-10-01 every 3 months after done\n- [ ] Poslední @2026-10-01 every 3 months after done until 2027-02-01\n"
+        )
+        let winter = day(2027, 1, 1)...day(2027, 3, 31)
+        #expect(try await previews("Výměna", winter) == [day(2027, 3, 10)])
+        #expect(try await previews("Poslední", winter).isEmpty)
+        // occurrences before the range do not use up the previews
+        #expect(try await previews("Denně", day(2028, 5, 1)...day(2028, 5, 31)).count == 31)
+    }
+
     @Test func dragAndDropChangesTheDueDate() async throws {
         let env = try TestVault()
         let model = try await model(env)

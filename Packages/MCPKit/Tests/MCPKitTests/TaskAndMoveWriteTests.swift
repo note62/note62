@@ -1,4 +1,5 @@
 import Foundation
+import TasksKit
 import Testing
 import VaultKit
 
@@ -100,6 +101,36 @@ struct TaskAndMoveWriteTests {
                 == "# Opakované\n\n- [ ] Zalít květiny every week @2026-12-17\n"
                 + "- [x] Zalít květiny every week @2026-12-10 done:2026-12-10\n")
         #expect(result.data?["nextDue"]?.stringValue == "2026-12-17")
+    }
+
+    @Test func completingACountedSeriesCountsDownAndEnds() async throws {
+        let env = try await WriteEnv(prepare: { root in
+            try Data("- [ ] Pilulka every week 2x @2026-12-10\n".utf8).write(to: root.appendingPathComponent("P.md"))
+        })
+        let first = await env.call(
+            "update_task", ["path": "P.md", "line": 1, "expected_text": "Pilulka", "state": "done"])
+        #expect(!first.isError, "\(first.text)")
+        #expect(
+            try env.text("P.md")
+                == "- [ ] Pilulka every week 1x @2026-12-17\n- [x] Pilulka every week 2x @2026-12-10 done:2026-12-10\n")
+        // the last occurrence is completed without a next one
+        let last = await env.call(
+            "update_task", ["path": "P.md", "line": 1, "expected_text": "Pilulka", "state": "done"])
+        #expect(!last.isError, "\(last.text)")
+        #expect(
+            try env.text("P.md")
+                == "- [x] Pilulka every week 1x @2026-12-17 done:2026-12-10\n"
+                + "- [x] Pilulka every week 2x @2026-12-10 done:2026-12-10\n")
+    }
+
+    @Test func addsATaskWithANewerRecurrenceForm() async throws {
+        let env = try await WriteEnv()
+        let result = await env.call(
+            "add_task", ["text": "Běh every 2 weeks on mon,thu after done until 2027-06-30", "path": "B.md"])
+        #expect(!result.isError, "\(result.text)")
+        let task = try #require(TaskItem.parse(line: try env.text("B.md").trimmingCharacters(in: .newlines)))
+        #expect(task.text == "Běh")
+        #expect(task.recurrence?.token == "every 2 weeks on mon,thu after done until 2027-06-30")
     }
 
     @Test func reopeningACompletedRepeatingTaskRemovesTheNextOccurrence() async throws {

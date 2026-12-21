@@ -101,10 +101,19 @@ public enum TaskReminderPlanner {
                 // The occurrence in the note is over: the nearest one is what completing the task would give.
                 // When even that one is over (today, earlier than now), the one after it is.
                 // The original due date stays the base, so a clamped day (31 January -> 28 February) is not lost.
-                let base = due.date
+                // With `after done` it is counted from today, the day a completion now would be on. The end of the
+                // series (`until`, `<N>x`) counts: an occurrence it does not allow gives no reminder.
+                let base = recurrence.afterDone ? today : due.date
                 var floor = today
+                var index = 0
                 for _ in 0..<2 where fire.map({ $0 <= now }) ?? true {
-                    guard let next = recurrence.nextOccurrence(after: base, notBefore: floor) else { break }
+                    index += 1
+                    guard let next = recurrence.nextOccurrence(after: base, notBefore: floor),
+                        recurrence.allows(index, at: next)
+                    else {
+                        fire = nil
+                        break
+                    }
                     date = next
                     later = true
                     fire = instant(next, time, calendar)
