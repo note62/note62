@@ -23,6 +23,9 @@ public final class PreviewHost: PreviewControllerDelegate {
     var linkIndex: NoteLinkIndex?
     /// Switches the window to the editor (double click in the preview).
     public var showEditor: () -> Void = {}
+    /// Opens the date picker of a task with its recurrence editor at a point of the preview ("Custom…" of the menu,
+    /// Mac). Set by the window, which owns the palette.
+    public var editSchedule: (@MainActor (TaskScheduleRequest) -> Void)?
     /// The source line at the top of the preview after the user scrolled it (the outline follows it).
     public var onVisibleLine: ((Int) -> Void)?
     /// The (fractional) source line at the top of the preview after the user scrolled it (the editor follows it
@@ -30,9 +33,7 @@ public final class PreviewHost: PreviewControllerDelegate {
     public var onScrollLine: ((Double) -> Void)?
     /// The user scrolled the editor to this (fractional) source line, in every mode with the editor (the outline
     /// follows it, docs/09). Set by whoever listens; ``NoteWorkspace`` forwards the events of the editor.
-    public var onEditorScroll: ((Double) -> Void)? {
-        didSet { editorScrollListenerDidChange?() }
-    }
+    public var onEditorScroll: ((Double) -> Void)? { didSet { editorScrollListenerDidChange?() } }
     /// Told when ``onEditorScroll`` is set or cleared, so that the editor reports its scroll only while someone
     /// listens (or the preview follows it): ``NoteWorkspace`` sets it.
     var editorScrollListenerDidChange: (() -> Void)?
