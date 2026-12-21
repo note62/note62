@@ -18,6 +18,7 @@
 "date.nextMonth" = "Next month";
 "date.set" = "Set";
 "date.remove" = "Remove date";
+"date.sheet.title" = "Date";
 "badge.gray" = "Gray";
 "badge.blue" = "Blue";
 "badge.green" = "Green";

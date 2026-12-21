@@ -18,6 +18,7 @@
 "date.nextMonth" = "Další měsíc";
 "date.set" = "Nastavit";
 "date.remove" = "Odebrat datum";
+"date.sheet.title" = "Datum";
 "badge.gray" = "Šedá";
 "badge.blue" = "Modrá";
 "badge.green" = "Zelená";
