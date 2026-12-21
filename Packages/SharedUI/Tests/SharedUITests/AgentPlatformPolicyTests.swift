@@ -24,9 +24,9 @@ import VaultKit
         let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
         if defaultAgent {
             settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
-            settings.setDefaultAgent("fake")
         }
         settings.setProvider(provider)
+        await settings.refreshAllKeys()
         let panel = AgentPanelModel(
             session: session, settings: settings,
             acpLauncher: { _, _ in throw ACPError.launchFailed("not used") }, isSandboxed: false,

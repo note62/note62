@@ -155,11 +155,12 @@ import VaultKit
         #expect(await eventually { session.openNote?.path == "Inbox.md" })
         #expect(session.openLink(link("Garden", heading: "Tools"), from: "Inbox.md", inNewTab: false))
         #expect(await eventually { session.openNote?.path == "Garden.md" })
-        #expect(session.targetLine(of: link("Garden", heading: "Tools"), in: "Garden.md") == .editor(9))
+        // Lines of the editor: the stable ID adds one line to the frontmatter of Garden.md.
+        #expect(session.targetLine(of: link("Garden", heading: "Tools"), in: "Garden.md") == .editor(10))
         #expect(
             session.targetLine(
                 of: EditorLink(kind: .wikilink, range: NSRange(), target: "Garden", blockID: "plant"), in: "Garden.md")
-                == .editor(7))
+                == .editor(8))
         #expect(session.targetLine(of: link("Garden"), in: "Garden.md") == nil)
         #expect(!session.openLink(link("Nowhere"), from: "Inbox.md", inNewTab: false))
     }

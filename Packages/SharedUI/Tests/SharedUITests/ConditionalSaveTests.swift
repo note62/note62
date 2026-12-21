@@ -42,7 +42,7 @@ import VaultKit
         #expect(note.conflict == nil)
         note.saveNow()
         #expect(await eventually { note.status == .saved })
-        #expect(try folder.readText("A.md") == "# A\nbefore\nmine\n")
+        #expect(try folder.readText("A.md") == withID("# A\nbefore\nmine\n"))
     }
 
     @Test(.timeLimit(.minutes(1)))
@@ -58,7 +58,7 @@ import VaultKit
 
         note.resolveConflict(.useDisk)
         // The editor holds `\n` only; the file keeps its CRLF.
-        #expect(buffer.text == "# A\ntheirs\n")
+        #expect(buffer.text == withID("# A\ntheirs\n"))
         #expect(!note.isDirty)
         #expect(try folder.read("A.md") == Data("# A\r\ntheirs\r\n".utf8))
     }
@@ -78,7 +78,7 @@ import VaultKit
 
         #expect(note.close())
         #expect(try folder.readText("A.md") == "# A\ntheirs\n")
-        #expect(try folder.readText("A (local copy).md") == "# A\nbefore\nmine\n")
+        #expect(try folder.readText("A (local copy).md") == withID("# A\nbefore\nmine\n"))
     }
 
     // MARK: - Closing and quitting (the synchronous path)
@@ -95,7 +95,7 @@ import VaultKit
         // No save was asked for and the watcher has not reported anything: the write happens in `close()`.
         #expect(note.close())
         #expect(try folder.readText("A.md") == "# A\ntheirs\n")
-        #expect(try folder.readText("A (local copy).md") == "# A\nbefore\nmine\n")
+        #expect(try folder.readText("A (local copy).md") == withID("# A\nbefore\nmine\n"))
     }
 
     @Test(.timeLimit(.minutes(1)))
@@ -107,7 +107,7 @@ import VaultKit
         try folder.replaceByRename("A.md", "# A\ntheirs\n")
         session.stop()
         #expect(try folder.readText("A.md") == "# A\ntheirs\n")
-        #expect(try folder.readText("A (local copy).md") == "# A\nbefore\nmine\n")
+        #expect(try folder.readText("A (local copy).md") == withID("# A\nbefore\nmine\n"))
     }
 
     @Test(.timeLimit(.minutes(1)))
@@ -120,7 +120,7 @@ import VaultKit
         note.flushNow()
         #expect(note.status == .saved)
         #expect(note.conflict == nil)
-        #expect(try folder.readText("A.md") == "# A\nbefore\nmine\n")
+        #expect(try folder.readText("A.md") == withID("# A\nbefore\nmine\n"))
     }
 
     // MARK: - The file is gone or something else
@@ -138,7 +138,7 @@ import VaultKit
         note.saveNow()
         #expect(await eventually { note.status == .saved })
         #expect(note.conflict == nil)
-        #expect(try folder.readText("A.md") == "# A\nbefore\nmine\n")
+        #expect(try folder.readText("A.md") == withID("# A\nbefore\nmine\n"))
     }
 
     @Test(.timeLimit(.minutes(1)))
@@ -200,7 +200,7 @@ import VaultKit
         }
         #expect(await eventually { note.status == .saved && !note.isDirty })
         #expect(note.conflict == nil)
-        #expect(try folder.readText("A.md") == "# A\nbefore\n" + (1...25).map { " \($0)" }.joined() + "\n")
+        #expect(try folder.readText("A.md") == withID("# A\nbefore\n" + (1...25).map { " \($0)" }.joined() + "\n"))
     }
 
     /// A write that takes longer than the editor remembers its own echoes for is still the editor's own.
@@ -250,11 +250,11 @@ import VaultKit
         buffer.type("mine", in: note)
         try session.vault.replaceNote("FIRST\nsecond\nthird\n", at: "A.md", ifUnchangedFrom: "first\nsecond\nthird\n")
         note.saveNow()
-        #expect(await eventually { buffer.text == "FIRST\nsecond\nthird\nmine" })
+        #expect(await eventually { buffer.text == withID("FIRST\nsecond\nthird\nmine") })
         #expect(note.conflict == nil)
         note.saveNow()
         #expect(await eventually { note.status == .saved && !note.isDirty })
-        #expect(try folder.readText("A.md") == "FIRST\nsecond\nthird\nmine\n")
+        #expect(try folder.readText("A.md") == withID("FIRST\nsecond\nthird\nmine\n"))
     }
 
     /// What the other program writes is something the editor wrote itself a while ago (a restored version): it is still
@@ -293,13 +293,13 @@ import VaultKit
         note.saveNow()  // queued, its result comes back to the main thread after the next line
         buffer.type(" three", in: note)
         note.flushNow()  // writes everything, synchronously, behind the first write
-        #expect(try folder.readText("A.md") == "one\n two three\n")
+        #expect(try folder.readText("A.md") == withID("one\n two three\n"))
         #expect(await eventually { note.status == .saved })
         buffer.type(" four", in: note)
         note.saveNow()
         #expect(await eventually { note.status == .saved && !note.isDirty })
         #expect(note.conflict == nil)
-        #expect(try folder.readText("A.md") == "one\n two three four\n")
+        #expect(try folder.readText("A.md") == withID("one\n two three four\n"))
     }
 
     /// The file a read shows is the editor's own write (reported late) or a state of its own: only the second is a
@@ -312,7 +312,7 @@ import VaultKit
         defer { session.stop() }
         buffer.type(" two", in: note)
         note.flushNow()
-        #expect(note.diskDidChange("one\n two\n") == false)
+        #expect(note.diskDidChange(withID("one\n two\n")) == false)
         #expect(note.diskDidChange("one\n somebody else\n", readStartedAt: Date().addingTimeInterval(60)))
     }
 }

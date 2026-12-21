@@ -169,6 +169,8 @@ import VaultKit
                 log.record(selection)
                 return providers[selection.choice]
             })
+        // With several agents set up and none used yet the panel offers the choice; these tests start on the API.
+        panel.selectBackend(.api)
         return Setup(folder: folder, session: session, settings: settings, panel: panel, log: log, providers: providers)
     }
 

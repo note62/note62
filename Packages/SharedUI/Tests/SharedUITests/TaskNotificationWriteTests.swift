@@ -84,6 +84,31 @@ import Testing
         #expect(harness.service.lastActionFailure != nil)
         #expect(try harness.read("A.md").hasPrefix("- [ ] call @2026-12-11 14:30\nedit "))
     }
+
+    /// The save before the action gives the note its stable ID (three lines at the top): the line of the index is moved
+    /// past them, so a task with the same text three lines higher is not taken for the one of the notification.
+    @Test func theTaskLineIsMovedPastTheIDTheSaveBeforeTheActionWrites() async throws {
+        let task = "- [ ] call @2026-12-11 14:30"
+        let harness = try await Harness(["A.md": "\(task)\n\(task)\n\(task)\n\(task)\n"])
+        defer { harness.stop() }
+        harness.service.attach(harness.session)
+        let notes = try #require(await harness.session.index?.notes())
+        let tasks = try await harness.session.index?.tasks(inNote: try #require(notes.first).id) ?? []
+        let last = try #require(tasks.max { $0.line < $1.line })
+        #expect(last.line == 3)
+        let reply = TaskNotificationResponse(
+            kind: .action(.done), vaultID: harness.session.vault.id, taskID: last.id, notePath: "A.md",
+            line: last.line, source: last.task.source)
+        harness.session.open("A.md")
+        #expect(await eventually { harness.session.openNote?.path == "A.md" })
+        let note = try #require(harness.session.openNote)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("typed\n", in: note)
+        await harness.service.perform(reply, in: harness.session)
+        let done = "- [x] call @2026-12-11 14:30 done:2026-12-11"
+        #expect(try harness.read("A.md") == withID("\(task)\n\(task)\n\(task)\n\(done)\ntyped\n"))
+    }
 }
 
 /// A number that counts up, from any thread.

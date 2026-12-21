@@ -25,7 +25,7 @@ import Testing
         let expected = try antigravity()
         #expect(settings.acpAgents == [expected])
         #expect(expected.executable == "agy" && expected.arguments == ["acp"])
-        #expect(settings.defaultAgentID == "antigravity")
+        #expect(settings.legacyDefaultAgentID == "antigravity")
         #expect(settings.disabledAgents == ["acp:antigravity"])
     }
 
@@ -36,7 +36,7 @@ import Testing
             "defaultAgentID":"codex"}
             """)
         #expect(settings.acpAgents.map(\.id) == ["codex", "antigravity"])
-        #expect(settings.defaultAgentID == "codex")
+        #expect(settings.legacyDefaultAgentID == "codex")
     }
 
     @Test func aHandEditedGeminiRecordStays() throws {
@@ -47,7 +47,7 @@ import Testing
             """)
         #expect(settings.acpAgents.map(\.id) == ["gemini"])
         #expect(settings.acpAgents.first?.executable == "/opt/gemini")
-        #expect(settings.defaultAgentID == "gemini")
+        #expect(settings.legacyDefaultAgentID == "gemini")
         #expect(settings.disabledAgents == ["acp:gemini"])
     }
 
@@ -78,7 +78,7 @@ import Testing
             """)
         #expect(settings.acpAgents.map(\.id) == ["antigravity"])
         #expect(settings.acpAgents.first?.name == "Mine")
-        #expect(settings.defaultAgentID == "antigravity")
+        #expect(settings.legacyDefaultAgentID == "antigravity")
     }
 
     @MainActor
@@ -97,15 +97,15 @@ import Testing
         let store = UserDefaultsAgentSettingsStore(defaults: defaults)
 
         #expect(store.load().acpAgents.map(\.id) == ["antigravity"])
-        #expect(store.load().defaultAgentID == "antigravity")
+        #expect(store.load().legacyDefaultAgentID == "antigravity")
         // The vault with its own, edited record keeps it.
         #expect(store.loadOverride(for: vault)?.acpAgents.first?.executable == "/opt/gemini")
-        #expect(store.loadOverride(for: vault)?.defaultAgentID == "gemini")
+        #expect(store.loadOverride(for: vault)?.legacyDefaultAgentID == "gemini")
 
         // A vault that kept the unchanged preset is converted as well.
         let other = UUID()
         defaults.set(Data(json.utf8), forKey: "agentSettings.vault.\(other.uuidString.lowercased())")
         #expect(store.loadOverride(for: other)?.acpAgents.map(\.id) == ["antigravity"])
-        #expect(store.loadOverride(for: other)?.defaultAgentID == "antigravity")
+        #expect(store.loadOverride(for: other)?.legacyDefaultAgentID == "antigravity")
     }
 }

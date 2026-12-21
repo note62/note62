@@ -18,7 +18,6 @@ struct AgentEditor: View {
     @State private var secretValue = ""
     @State private var loaded = false
 
-    private var current: AgentSettings { settings.settings(for: vaultID) }
     private var agent: ACPAgentSetting? { settings.acpAgent(agentID, for: vaultID) }
 
     var body: some View {
@@ -29,9 +28,6 @@ struct AgentEditor: View {
                 HStack {
                     Label(agent.name, icon: .agent)
                     Spacer()
-                    if current.defaultAgentID == agent.id {
-                        Text("Default").foregroundStyle(.secondary).font(.caption)
-                    }
                 }
             }
             .onChange(of: expanded) { _, isOpen in
@@ -57,8 +53,6 @@ struct AgentEditor: View {
         }
         secrets(agent)
         HStack {
-            Button("Make Default") { settings.setDefaultAgent(agent.id, for: vaultID) }
-                .disabled(current.defaultAgentID == agent.id)
             Spacer()
             Button("Remove Agent", role: .destructive) {
                 Task { await settings.removeACPAgent(agent.id, for: vaultID) }

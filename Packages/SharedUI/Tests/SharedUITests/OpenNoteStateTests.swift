@@ -34,7 +34,7 @@ import VaultKit
 
         #expect(note.close())
         #expect(!note.isDirty)
-        #expect(try folder.readText("A.md") == "FIRST\nsecond\nthird\nmine\n")
+        #expect(try folder.readText("A.md") == withID("FIRST\nsecond\nthird\nmine\n"))
     }
 
     /// The same for the other callers of `flushNow` (a note switch, a refactor, a notification action): after it
@@ -51,7 +51,7 @@ import VaultKit
         note.flushNow()
         #expect(!note.isDirty)
         #expect(note.conflict == nil)
-        #expect(try folder.readText("A.md") == "FIRST\nsecond\nthird\nmine\n")
+        #expect(try folder.readText("A.md") == withID("FIRST\nsecond\nthird\nmine\n"))
     }
 
     /// A write that cannot be done is never reported as closed: the note stays open with its text, unless the
@@ -73,7 +73,7 @@ import VaultKit
         #expect(!note.close())
         #expect(note.isDirty)
         #expect(note.close(finally: true))
-        #expect(try folder.readText("A (local copy).md") == "one\n two\n")
+        #expect(try folder.readText("A (local copy).md") == withID("one\n two\n"))
     }
 
     /// An autosave was refused and its read of the file is on its way; a write of the editor stores the text
@@ -110,7 +110,7 @@ import VaultKit
             }
         }
         note.flushNow()
-        #expect(try folder.readText("A.md") == "one\n two\n")
+        #expect(try folder.readText("A.md") == withID("one\n two\n"))
         gate.signal()
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             DispatchQueue.global().async {
@@ -123,8 +123,8 @@ import VaultKit
         #expect(note.status == .saved)
         #expect(note.conflict == nil)
         #expect(!note.isDirty)
-        #expect(buffer.text == "one\n two")
-        #expect(try folder.readText("A.md") == "one\n two\n")
+        #expect(buffer.text == withID("one\n two"))
+        #expect(try folder.readText("A.md") == withID("one\n two\n"))
     }
 }
 

@@ -4,8 +4,8 @@ import SwiftUI
 import ThemeKit
 
 /// The empty panel while the agent of the vault is set up but does not run (docs/08, "Prázdné stavy panelu", #902): it
-/// says so and starts the default agent of the settings with one button, or offers a menu when more agents have no
-/// default. An agent whose program is not found is reported as not set up, with the way to the settings.
+/// says so and starts the agent used last (or the only one) with one button, or offers a menu when more agents are
+/// set up and none was used yet. An agent whose program is not found is reported as not set up, with the way to the settings.
 struct AgentStartState: View {
     let model: AgentPanelModel
     let openSettings: () -> Void

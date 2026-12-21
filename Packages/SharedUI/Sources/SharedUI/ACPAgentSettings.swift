@@ -208,14 +208,8 @@ extension AgentSettingsModel {
         }
         updateSettings(for: vault) {
             $0.acpAgents.removeAll { $0.id == id }
-            if $0.defaultAgentID == id { $0.defaultAgentID = nil }
+            if $0.legacyDefaultAgentID == id { $0.legacyDefaultAgentID = nil }
         }
-    }
-
-    /// The agent a new conversation starts with; `nil` is the direct API.
-    public func setDefaultAgent(_ id: String?, for vault: UUID? = nil) {
-        let valid = id.flatMap { acpAgent($0, for: vault) }?.id
-        updateSettings(for: vault) { $0.defaultAgentID = valid }
     }
 
     // MARK: Secret variables

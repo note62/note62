@@ -16,7 +16,7 @@ import Testing
     @Test func startsWithoutAgentsAndWithTheAPI() {
         let model = model()
         #expect(model.settings.acpAgents.isEmpty)
-        #expect(model.settings.defaultAgentID == nil)
+        #expect(model.settings.legacyDefaultAgentID == nil)
     }
 
     @Test func presetsBecomeAgentsWithoutAnyPath() throws {
@@ -108,10 +108,8 @@ import Testing
         let store = MemoryAgentSettingsStore()
         let first = model(store)
         let id = first.addACPAgent(preset: ACPAgentCommand.presets[2])
-        first.setDefaultAgent(id)
         let second = model(store)
         #expect(second.settings.acpAgents.map(\.id) == [id])
-        #expect(second.settings.defaultAgentID == id)
     }
 
     @Test func oldSettingsWithoutAgentsStillLoad() throws {
@@ -121,15 +119,14 @@ import Testing
         #expect(settings.excludedFolders == ["Personal"])
     }
 
-    @Test func theDefaultAgentMustExist() {
-        let model = model()
-        let id = model.addACPAgent(named: "Mine")
-        model.setDefaultAgent("nothing")
-        #expect(model.settings.defaultAgentID == nil)
-        model.setDefaultAgent(id)
-        #expect(model.settings.defaultAgentID == id)
-        model.setDefaultAgent(nil)
-        #expect(model.settings.defaultAgentID == nil)
+    @Test func aStoredDefaultAgentIsKeptForTheFirstStartOnly() throws {
+        let data = Data(#"{"acpAgents":[],"defaultAgentID":"codex"}"#.utf8)
+        let settings = try JSONDecoder().decode(AgentSettings.self, from: data)
+        #expect(settings.legacyDefaultAgentID == "codex")
+        // It survives a save, so the panel can still use it; there is no way to set it any more.
+        let again = try JSONDecoder().decode(AgentSettings.self, from: JSONEncoder().encode(settings))
+        #expect(again.legacyDefaultAgentID == "codex")
+        #expect(AgentSettings().legacyDefaultAgentID == nil)
     }
 
     @Test func secretsGoToTheSecretStoreAndNeverIntoTheSettings() async throws {
@@ -170,12 +167,12 @@ import Testing
         let secrets = InMemorySecretStore()
         let model = model(secrets: secrets)
         let id = model.addACPAgent(preset: ACPAgentCommand.presets[0])
-        model.setDefaultAgent(id)
+        model.update { $0.legacyDefaultAgentID = id }
         await model.saveACPSecret(agent: id, variable: "FAKE_API_KEY", value: "value")
 
         await model.removeACPAgent(id)
         #expect(model.settings.acpAgents.isEmpty)
-        #expect(model.settings.defaultAgentID == nil)
+        #expect(model.settings.legacyDefaultAgentID == nil)
         #expect(try await secrets.secret(for: model.secretAccount(agent: id, variable: "FAKE_API_KEY")) == nil)
     }
 

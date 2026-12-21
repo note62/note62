@@ -25,8 +25,8 @@ import VaultKit
         let session = try await makeIndexedSession(folder)
         let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
         settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
-        settings.setDefaultAgent("fake")
         let agent = ScriptedACPAgent(prompts, acceptsImages: acceptsImages)
+        await settings.refreshAllKeys()
         let panel = AgentPanelModel(
             session: session, settings: settings,
             acpLauncher: { command, directory in
@@ -119,6 +119,7 @@ import VaultKit
         #expect(setup.panel.imageSupport == .accepted)
         await setup.panel.attachImages([.data(picture, name: "Pasted image")])
         // The person switches to the direct API, which takes no images: the message stays as it is.
+        #expect(await setup.settings.saveKey("sk-test"))
         setup.panel.selectBackend(.api)
         setup.panel.draft = "Look at this"
         let entries = setup.panel.entries.count
@@ -238,8 +239,8 @@ import VaultKit
         let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
         settings.addACPAgent(
             preset: ACPAgentCommand(id: "node", name: "Node Agent", executable: "node", arguments: ["old.js"]))
-        settings.setDefaultAgent("node")
         let agent = ScriptedACPAgent([[.text("Seen.")]], acceptsImages: true)
+        await settings.refreshAllKeys()
         let panel = AgentPanelModel(
             session: session, settings: settings,
             acpLauncher: { command, directory in

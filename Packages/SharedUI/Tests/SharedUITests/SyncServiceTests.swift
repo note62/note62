@@ -387,7 +387,7 @@ struct Rig {
         let (note, buffer) = try #require(await openAndAttach(session, "A.md"))
         _ = await rig.backend.server.put("A.md", "# A\nfrom another device\n")
         await service.syncNow()
-        #expect(await eventually { buffer.text == "# A\nfrom another device\n" })
+        #expect(await eventually { buffer.text == withID("# A\nfrom another device\n") })
         #expect(note.conflict == nil)
     }
 
@@ -405,10 +405,10 @@ struct Rig {
         await service.syncNow()
         // The file on disk is the downloaded one; the editor keeps what was typed and asks the user.
         #expect(await eventually { note.conflict != nil })
-        #expect(buffer.text == "# A\ntyped, not saved yet")
+        #expect(buffer.text == withID("# A\ntyped, not saved yet"))
         #expect(note.isDirty)
         note.resolveConflict(.useDisk)
-        #expect(buffer.text == "# A\nfrom another device\n")
+        #expect(buffer.text == withID("# A\nfrom another device\n"))
     }
 
     @Test func theSessionStopsTheServiceWithTheVault() async throws {

@@ -1,4 +1,5 @@
 import Foundation
+import IndexKit
 import Observation
 import VaultKit
 
@@ -211,3 +212,9 @@ func makeSession(_ folder: TempFolder) async throws -> VaultSession {
 var defaultDeskNote: String { "Inbox/" + CaptureDesk.defaultNoteName() }
 
 @MainActor func rowIDs(_ session: VaultSession) -> [String] { session.rows.map(\.id) }
+
+/// `text` as an open note shows it and its first save after an edit writes it: with the stable ID derived from
+/// `path` (docs/02, "Stable note ID").
+func withID(_ text: String, path: String = "A.md") -> String {
+    StableNoteID.applying(StableNoteID.derived(path: path), to: text)
+}

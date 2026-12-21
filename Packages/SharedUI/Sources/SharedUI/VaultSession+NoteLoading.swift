@@ -2,6 +2,14 @@ import Foundation
 import VaultKit
 
 extension VaultSession {
+    /// Lets the open note ask the index who else holds its stable ID (``OpenNote/resolveStableID(holders:)``), once the
+    /// index is ready: one still being built could lack the note that holds the same ID, and the note asks about an
+    /// ID only once.
+    func connectStableID(of note: OpenNote) {
+        guard let index, indexState == .ready else { return }
+        note.resolveStableID { try await index.notes(stableID: $0).map(\.path) }
+    }
+
     /// A note that is not readable any more keeps its editor while it has unsaved changes (they must not be
     /// lost), otherwise the editor goes away.
     func noteBecameUnreadable(_ path: String) {
@@ -67,8 +75,10 @@ extension VaultSession {
             closeOpenNote()
             let opened = OpenNote(
                 vault: vault, path: path, text: text, autosaveDelay: autosaveDelay, access: access,
-                lockedCopy: { [weak self] in self?.lockedCopyWriter() }, versions: saveVersionRecorder(for: path))
+                lockedCopy: { [weak self] in self?.lockedCopyWriter() }, versions: saveVersionRecorder(for: path),
+                assignsStableID: true)
             openNote = opened
+            connectStableID(of: opened)
             // Attachments of a locked note would have to be encrypted too (docs/16): not yet.
             // A diagram source is plain text: no attachments, links, tags or templates (docs/03).
             if !DiagramFile.isDiagram(path), !CSVFile.isCSV(path), !DataFile.isDataFile(path) {

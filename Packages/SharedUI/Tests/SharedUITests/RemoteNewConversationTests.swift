@@ -14,7 +14,7 @@ import Testing
         defer { setup.finish() }
         let choices = setup.panel.startChoices { _ in false }
         #expect(choices.contains(.remote(setup.agentID)))
-        #expect(!setup.panel.isCurrent(.remote(setup.agentID)))
+        #expect(setup.panel.startOffer(isFound: { _ in false }) == .start(.remote(setup.agentID)))
         setup.panel.startConversation(with: .remote(setup.agentID))
         #expect(setup.panel.backend == .remote(setup.agentID))
         #expect(setup.panel.isCurrent(.remote(setup.agentID)))

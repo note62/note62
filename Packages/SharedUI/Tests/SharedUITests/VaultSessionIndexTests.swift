@@ -1,5 +1,6 @@
 import EditorKit
 import Foundation
+import IndexKit
 import Testing
 import VaultKit
 
@@ -161,9 +162,32 @@ import VaultKit
         #expect(await eventually { session.openNote?.path == "Long.md" })
         let buffer = RecordingBuffer()
         try #require(session.openNote).editor.attach(buffer)
-        #expect(buffer.revealed == [NSRange(location: 8, length: 6)])
+        // Lines of the file: the editor shows the stable ID above them.
+        let frontmatter = (withID("", path: "Long.md") as NSString).length
+        #expect(buffer.revealed == [NSRange(location: frontmatter + 8, length: 6)])
         // The note is already open: the line is shown at once.
         session.open("Long.md", line: .disk(DiskLine(0)))
-        #expect(buffer.revealed.last == NSRange(location: 0, length: 4))
+        #expect(buffer.revealed.last == NSRange(location: frontmatter, length: 4))
+    }
+
+    /// A note opened while the index is being built (the restored workspace, the home page) asks it who else holds its
+    /// stable ID once it is ready: a.md sorts first, so b.md shows the ID derived for a copy.
+    @Test func aNoteOpenedWhileTheIndexIsBuiltAsksItWhenItIsReady() async throws {
+        let folder = try TempFolder()
+        let shared = "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b"
+        try folder.write("a.md", "---\nnote62-id: \(shared)\n---\nA\n")
+        try folder.write("b.md", "---\nnote62-id: \(shared)\n---\nB\n")
+        let vault = try Vault.open(at: folder.url)
+        let location = folder.url.deletingLastPathComponent().appendingPathComponent("index-" + UUID().uuidString)
+        let session = VaultSession(vault: vault, indexLocation: .directory(location))
+        await session.start()
+        defer { session.stop() }
+        session.open("b.md")
+        #expect(await eventually { session.openNote?.path == "b.md" })
+        let note = try #require(session.openNote)
+        await session.waitForIndex()
+        let copy = StableNoteID.derived(replacing: try #require(UUID(uuidString: shared)), path: "b.md")
+        let expected = "---\nnote62-id: \(copy.uuidString.lowercased())\n---\nB\n"
+        #expect(await eventually { note.text == expected })
     }
 }
