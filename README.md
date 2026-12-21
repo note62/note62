@@ -1,9 +1,9 @@
 # Note62
 
-Note62 je nativní Markdown aplikace na poznámky pro macOS a iOS. Návrh a dokumentace jsou v [`docs/`](docs/README.md), pokyny pro vývojáře v [`AGENTS.md`](AGENTS.md).
+Note62 is a native Markdown note-taking app for macOS and iOS. Website: [note62.com](https://note62.com). The design and documentation are in [`docs/`](docs/README.md), instructions for developers in [`AGENTS.md`](AGENTS.md).
 
-## Licence
+## License
 
-Zdroj je k nahlédnutí: kód a dokumentaci si smíš číst, sestavit a spustit vlastní build pro osobní studium, testování a bezpečnostní kontrolu. Oficiální aplikaci Note62 smí kdokoli používat zdarma k čemukoli, i v práci. Kód a dokumentaci ale nesmíš šířit ani upravovat, dělat z nich odvozená díla ani je použít v jiném produktu či službě, placené ani zdarma, bez předchozího písemného svolení autora. Jméno, logo a ikony Note62 licence nezahrnuje. Součásti třetích stran mají vlastní licence ([`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).
+The source is available to read: you may read the code and documentation, and build and run your own build for personal study, testing and security review. Anyone may use the official Note62 app for free for any purpose, including at work. You may not distribute or modify the code and documentation, create derivative works from them, or use them in another product or service, paid or free, without the author's prior written permission. The license does not cover the Note62 name, logo and icons. Third-party components have their own licenses ([`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).
 
-Plné znění (anglicky): [`LICENSE`](LICENSE).
+Full text: [`LICENSE`](LICENSE).
