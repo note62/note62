@@ -8,9 +8,10 @@ extension OpenNote {
     /// Another part of the app (a view, a link refactor, a task notification) changed the note while it is open and
     /// the user has typed: that change is merged into the text of the editor, no question is asked. `false` when it
     /// was not the app's own write, nothing is unsaved (the editor takes the file as it is) or the two changes
-    /// overlap (the user decides).
-    func absorbOwnChange(_ disk: String) -> Bool {
-        guard isPlain, editor.conflict == nil, editor.isDirty, vault.ownWrites.contains(disk, at: path) else {
+    /// overlap (the user decides). `disk` is what the editor shows of the file (the body only for the desk), `file`
+    /// its content, which is what the vault remembers of the app's writes.
+    func absorbOwnChange(_ disk: String, file: String) -> Bool {
+        guard isPlain, editor.conflict == nil, editor.isDirty, vault.ownWrites.contains(file, at: path) else {
             return false
         }
         // `vault.ownWrites` holds the saves of this editor too. An older one that somebody restored is a change of
