@@ -209,12 +209,13 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
             }
             button.configuration = configuration
         }
+        let titleFont = metrics.scaledFont(
+            for: .systemFont(ofSize: 16, weight: .medium), maximumPointSize: 28, compatibleWith: traitCollection)
         var configuration = UIButton.Configuration.plain()
         configuration.baseForegroundColor = tint
         configuration.attributedTitle = AttributedString(
             NSLocalizedString("accessory.pickDate", bundle: .module, comment: ""),
-            attributes: AttributeContainer([.font: metrics.scaledFont(
-                for: .systemFont(ofSize: 16, weight: .medium), maximumPointSize: 28, compatibleWith: traitCollection)]))
+            attributes: AttributeContainer([.font: titleFont]))
         configuration.image = AppIcon.calendar.uiImage(size: iconSize)
         configuration.imagePadding = 8
         suggestion.configuration = configuration
