@@ -384,7 +384,8 @@ import ThemeKit
             // The other parts stay as they were.
             // The sidebar colors the top bar with it (the bar falls back to the sidebar).
             let expected: Set<ThemePalette.Area> = area == .sidebar ? [.sidebar, .toolbar] : [area]
-            #expect(Set(Self.areas.filter { base.isColored($0) }) == expected, "only \(area)")
+            let colored: Set<ThemePalette.Area> = Set(Self.areas.filter { base.isColored($0) })
+            #expect(colored == expected, "only \(area)")
         }
     }
 

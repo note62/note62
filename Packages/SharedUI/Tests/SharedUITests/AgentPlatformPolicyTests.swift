@@ -60,7 +60,8 @@ import VaultKit
         let setup = try await setup(defaultAgent: true)
         defer { finish(setup) }
         #expect(setup.panel.acpChoices == [.acp("fake")])
-        #expect(setup.panel.choices.filter { AgentPlatformPolicy.iOS.offers($0) } == [.api])
+        let offered = setup.panel.choices.filter { AgentPlatformPolicy.iOS.offers($0) }
+        #expect(offered == [.api])
     }
 
     @Test func aLocalDefaultAgentMovesThePanelToTheAPI() async throws {
