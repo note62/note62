@@ -86,6 +86,7 @@ struct StableIDTests {
         let rows: [(Int, String?)] = [
             (1, "{\"note62-id\":\"\(Self.id.uppercased())\",\"title\":\"A\"}"), (2, "{\"note62-id\":42}"),
             (3, "{\"title\":\"note62-id\"}"), (4, nil), (5, "{\"note62-id\":\"\(Self.id)\"}"),
+            (6, "{\"note62-id\":\"\(Self.id)\",\"summary\":\"orchard\"}"),
         ]
         try queue.write { db in
             for (id, json) in rows {
@@ -97,12 +98,15 @@ struct StableIDTests {
                     arguments: [id, "u\(id)", "\(id).md", "\(id).md", "\(id)", "\(id)", "T", 1.0, 1, "h", json])
             }
             try db.execute(
-                sql: "INSERT INTO notes_fts(rowid, title, body) VALUES (1, 'A', ?), (2, 'B', ?), (5, 'E', ?)",
+                sql:
+                    "INSERT INTO notes_fts(rowid, title, body) VALUES (1, 'A', ?), (2, 'B', ?), (5, 'E', ?), (6, 'F', ?)",
                 arguments: [
                     "---\ntitle: A\nnote62-id: \(Self.id.uppercased())\n---\nApple\n",
                     "---\nnote62-id: 42\n---\nPear\n",
                     // A block scalar is a UUID in the stored JSON, but no valid ID (docs/02).
                     "---\nnote62-id: |-\n  \(Self.id)\n---\nPlum\n",
+                    // A multiline flow mapping: the ID line holds another property, so it stays.
+                    "---\n{\nnote62-id: \(Self.id), summary: orchard\n}\n---\nFig\n",
                 ])
         }
         try migrator.migrate(queue)
@@ -114,7 +118,7 @@ struct StableIDTests {
         #expect(
             result == [
                 [Self.id, "{\"title\":\"A\"}"], [nil, "{}"], [nil, "{\"title\":\"note62-id\"}"], [nil, nil],
-                [nil, "{}"],
+                [nil, "{}"], [Self.id, "{\"summary\":\"orchard\"}"],
             ])
         // The searched text of an indexed note leaves the valid ID out at once; an invalid one stays.
         let bodies = try queue.read { db in try String.fetchAll(db, sql: "SELECT body FROM notes_fts ORDER BY rowid") }
@@ -122,6 +126,7 @@ struct StableIDTests {
             bodies == [
                 "---\ntitle: A\n\n---\nApple\n", "---\nnote62-id: 42\n---\nPear\n",
                 "---\nnote62-id: |-\n  \(Self.id)\n---\nPlum\n",
+                "---\n{\nnote62-id: \(Self.id), summary: orchard\n}\n---\nFig\n",
             ])
     }
 

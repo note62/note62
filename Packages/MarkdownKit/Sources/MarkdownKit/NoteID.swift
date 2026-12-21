@@ -52,9 +52,9 @@ extension Frontmatter {
 
     /// The lines the app does not show (the editor) or count (words, search): the line of a valid ID, or the whole
     /// frontmatter when the ID is everything in it. Nil when nothing is hidden (no ID, or one that is not valid: the
-    /// user sees what is wrong; or one in a flow mapping, which shares its line with other properties).
+    /// user sees what is wrong; or one in a flow mapping, which may share its line with other properties).
     public var hiddenNoteIDLines: ClosedRange<Int>? {
-        guard case .valid = noteIDState, let line = noteIDKeyLines.first else { return nil }
+        guard case .valid = noteIDState, !isFlowMapping, let line = noteIDKeyLines.first else { return nil }
         let others = yamlLines.enumerated().contains { offset, text in
             yamlStartLine + offset != line && !text.trimmingCharacters(in: .whitespaces).isEmpty
         }
@@ -77,6 +77,11 @@ extension Frontmatter {
         let lines = yamlLines
         let index = line - yamlStartLine
         return lines.indices.contains(index) ? lines[index] : nil
+    }
+
+    /// The top level is a flow mapping (`{…}`), on one line or several.
+    private var isFlowMapping: Bool {
+        yamlLines.first { Self.isEntryLine($0) }?.drop { $0 == " " || $0 == "\t" }.first == "{"
     }
 
     /// A line with content that is no comment: the first one starts the top level mapping.

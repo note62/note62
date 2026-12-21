@@ -108,3 +108,13 @@ private func state(_ text: String) -> NoteIDState { NoteIdentity.state(in: text)
     #expect(frontmatter.hiddenNoteIDLines == nil)
     #expect(NoteIdentity.visibleText(text) == text)
 }
+
+@Test func multilineFlowMappingID() throws {
+    // The key starts a line, but the line holds another property too: it stays in the search and in the counts.
+    let text = "---\n{\nnote62-id: \(id), summary: orchard\n}\n---\nBody\n"
+    let frontmatter = try #require(MarkdownDocument(text).frontmatter)
+    #expect(frontmatter.noteID == UUID(uuidString: id))
+    #expect(frontmatter.hiddenNoteIDLines == nil)
+    #expect(NoteIdentity.visibleText(text) == text)
+    #expect(NoteIdentity.blankingHiddenLines(text, frontmatter: frontmatter) == text)
+}
