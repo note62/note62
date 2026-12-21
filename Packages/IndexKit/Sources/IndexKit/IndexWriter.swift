@@ -88,11 +88,11 @@ enum IndexWriter {
             try db.run(
                 """
                 UPDATE notes SET path = ?, path_fold = ?, name_key = ?, title = ?, mtime = ?, size = ?, hash = ?,
-                  frontmatter = ?, local_tasks = ? WHERE id = ?
+                  frontmatter = ?, note62_id = ?, local_tasks = ? WHERE id = ?
                 """,
                 [
                     note.path, Keys.fold(path: note.path), nameKey, note.title, note.mtime, note.size, note.hash,
-                    note.frontmatterJSON, note.localTasks ? 1 : 0, rowID,
+                    note.frontmatterJSON, note.stableID, note.localTasks ? 1 : 0, rowID,
                 ])
             state.report.updated += 1
         } else {
@@ -101,12 +101,12 @@ enum IndexWriter {
             if identity.reused { state.report.moved += 1 } else { state.report.added += 1 }
             try db.run(
                 """
-                INSERT INTO notes(uid, path, path_key, path_fold, name_key, title, mtime, size, hash, frontmatter, local_tasks)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                INSERT INTO notes(uid, path, path_key, path_fold, name_key, title, mtime, size, hash, frontmatter,
+                  note62_id, local_tasks) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 [
                     uid, note.path, pathKey, Keys.fold(path: note.path), nameKey, note.title, note.mtime, note.size,
-                    note.hash, note.frontmatterJSON, note.localTasks ? 1 : 0,
+                    note.hash, note.frontmatterJSON, note.stableID, note.localTasks ? 1 : 0,
                 ])
             rowID = db.lastInsertedRowID
         }

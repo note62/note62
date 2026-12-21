@@ -27365,6 +27365,22 @@
         }
       }
     },
+    "Home note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Domovská poznámka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home note"
+          }
+        }
+      }
+    },
     "Home Page": {
       "localizations": {
         "cs": {
