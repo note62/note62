@@ -99,3 +99,12 @@ private func state(_ text: String) -> NoteIDState { NoteIdentity.state(in: text)
     let withTitle = "---\rtitle: A\rnote62-id: \(id)\r---\rBody"
     #expect(NoteIdentity.visibleText(withTitle) == "---\rtitle: A\r---\rBody")
 }
+
+@Test func flowMappingID() throws {
+    let text = "---\n{note62-id: \(id), title: A}\n---\nBody\n"
+    let frontmatter = try #require(MarkdownDocument(text).frontmatter)
+    #expect(frontmatter.noteID == UUID(uuidString: id))
+    // It shares its line with other properties: nothing is hidden.
+    #expect(frontmatter.hiddenNoteIDLines == nil)
+    #expect(NoteIdentity.visibleText(text) == text)
+}
