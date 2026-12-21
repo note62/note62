@@ -348,7 +348,8 @@ public final class VaultSession {
         guard !stopped else { return }  // closed during the scan: nothing may be attached now
         if scanFailure == nil {
             restoreWorkspace()
-            openHomePageOnStart()
+            // A card carried into a vault opened again (#1022) stays over the restored tabs, without a home page.
+            if externalFile == nil { openHomePageOnStart() }
             // The home page is open when the start ends: a link that opens a note right after it (a closed vault
             // opened by `note62://open`) is not replaced by a daily note created in the meantime.
             await homeStartTask?.value

@@ -176,8 +176,8 @@ public final class ExternalFileCard: Identifiable {
 
 /// The reads of files from outside the vault (``VaultSession/showExternalFile(_:)``).
 struct ExternalFileReads {
-    /// Counts the assignments of ``VaultSession/externalFile`` (each navigation makes one): a file still being read
-    /// is dropped.
+    /// Counts the assignments of ``VaultSession/externalFile`` (each navigation makes one) and the reads begun: a file
+    /// still being read is dropped when either comes after it.
     var request = 0
     /// How many files are being read: a copy that ends meanwhile does not navigate away from the file that is about
     /// to be shown (issue #858).
@@ -197,6 +197,8 @@ extension VaultSession {
         defer { externalReads.inProgress -= 1 }
         let name = url.lastPathComponent
         let scope = SecurityScope(url: url)
+        // A newer file claims the card: an older read still on its way is dropped, not shown over it (Codex on #1034).
+        externalReads.request &+= 1
         let request = externalReads.request
         let limit = Self.externalFileLimit
         await externalReads.gate?()
@@ -214,7 +216,7 @@ extension VaultSession {
         case .success(let (text, data)):
             // The user went elsewhere (or another file was opened) while the file was read: nothing is shown.
             guard request == externalReads.request else {
-                ExternalOpenLog.notice("read \(data.count) bytes, not shown: the window went elsewhere meanwhile")
+                ExternalOpenLog.notice("read \(data.count) bytes, not shown: a navigation or a newer file came meanwhile")
                 return nil
             }
             // Like a view, the card takes the place of the note: the note of the tab is closed (its changes written),

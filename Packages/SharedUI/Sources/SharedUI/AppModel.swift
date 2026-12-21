@@ -246,8 +246,10 @@ public final class AppModel {
             trashedRecents.remove(vault.id)
             watchServerVaultID(of: session)
             phase = .vault(session)
-            await session.start()
+            // Before the start: whatever arrives while the session starts (another file, a link, a click) is newer and
+            // replaces the card; the start itself restores the tabs under it (`VaultSession.start()`).
             await showCarriedExternalFile(in: session, token: token)
+            await session.start()
             if let note, session.root.item(at: note.fileName) != nil { session.select(note.fileName) }
         }
     }

@@ -384,6 +384,8 @@ extension VaultSession {
         let active = restored.first { $0.id == saved.activeTab } ?? restored[0]
         activeTabID = active.id
         mergeDuplicateTabs()
+        // A card shown before the start keeps its place; closing it shows what the active tab has.
+        guard externalFile == nil else { return }
         if let location = active.history.current { showLocation(location) } else { showEmpty() }
     }
 }

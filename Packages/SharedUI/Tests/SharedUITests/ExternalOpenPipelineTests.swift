@@ -29,6 +29,17 @@ import VaultKit
             token: token)
     }
 
+    /// Waits for `condition` by yielding, not sleeping: the test acts in the very moment it holds (a session that is
+    /// published but still starting), which a sleeping poll would miss.
+    private func soon(_ condition: () -> Bool) async -> Bool {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while ContinuousClock.now < deadline {
+            if condition() { return true }
+            await Task.yield()
+        }
+        return condition()
+    }
+
     // MARK: Reproductions (fail without the fix)
 
     /// At a cold start the system can hand the file over before `applicationDidFinishLaunching`, where the host
@@ -70,7 +81,76 @@ import VaultKit
         #expect(model.fileFailure == nil)
     }
 
+    /// The tabs of the vault come back under the card; closing the card shows the note of the active tab.
+    @Test func theRestoredTabsAreUnderTheCarriedCard() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "# A\n")
+        try folder.write("b.md", "# B\n")
+        let outside = try TempFolder()
+        try outside.write("Loose.md", "# Loose\n")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        model.session?.open("a.md")
+        model.session?.open("b.md", inNewTab: true)
+        #expect(await eventually { model.session?.openNote?.path == "b.md" })
+        await model.session?.showExternalFile(outside.url.appendingPathComponent("Loose.md"))
+
+        try await reopen(model, folder: folder.url)
+
+        let session = try #require(model.session)
+        #expect(session.externalFile?.name == "Loose.md")
+        #expect(session.tabs.count == 2)
+        session.closeExternalFile()
+        #expect(await eventually { session.openNote?.path == "b.md" })
+    }
+
     // MARK: What the carrying of the card must not do
+
+    /// What arrives while the vault opens again is newer than the carried card and stays (Codex on #1034).
+    @Test func aFileDeliveredWhileTheVaultOpensAgainIsNotReplacedByTheCarriedCard() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "# A\n")
+        let outside = try TempFolder()
+        try outside.write("Loose.md", "# Loose\n")
+        try outside.write("Newer.md", "# Newer\n")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        let opener = NoteLinkOpener()
+        opener.register(model)
+        await opener.openFile(outside.url.appendingPathComponent("Loose.md"))
+        let first = try #require(model.session)
+
+        let reopening = Task { try await reopen(model, folder: folder.url) }
+        // The new session is published before it starts; the file arrives while it starts.
+        #expect(await soon { model.session != nil && model.session !== first })
+        await opener.openFile(outside.url.appendingPathComponent("Newer.md"))
+        try await reopening.value
+
+        #expect(model.session?.externalFile?.name == "Newer.md")
+    }
+
+    @Test func aNoteOpenedWhileTheVaultOpensAgainIsNotCoveredByTheCarriedCard() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", "# A\n")
+        try folder.write("b.md", "# B\n")
+        let outside = try TempFolder()
+        try outside.write("Loose.md", "# Loose\n")
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        await model.session?.showExternalFile(outside.url.appendingPathComponent("Loose.md"))
+        let first = try #require(model.session)
+
+        let reopening = Task { try await reopen(model, folder: folder.url) }
+        #expect(await soon { model.session != nil && model.session !== first })
+        let second = try #require(model.session)
+        // After the start restored the tabs, before it ends (indexing, sync): what the user clicks.
+        #expect(await soon { second.workspaceReady })
+        second.open("b.md")
+        try await reopening.value
+
+        #expect(second.externalFile == nil)
+        #expect(await eventually { second.openNote?.path == "b.md" })
+    }
 
     @Test func aCardTheUserClosedDoesNotComeBackWithTheVault() async throws {
         let folder = try TempFolder()
