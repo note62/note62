@@ -16,7 +16,7 @@ struct VaultIDAdoptionState {
 /// sync account keep their place in the support folder, which moves with the ID: no full synchronization follows.
 extension AppModel {
     func watchServerVaultID(of session: VaultSession) {
-        session.sync?.onServerVaultID = { [weak self, weak session] server in
+        session.sync?.watchServerVaultID(owner: session) { [weak self, weak session] server in
             guard let self, let session else { return }
             Task { await self.adoptServerVaultID(server, of: session) }
         }
@@ -34,24 +34,30 @@ extension AppModel {
         guard !vaultIDAdoption.isRunning, !vaultIDAdoption.failed.contains(from), self.session === session,
             from != to, let sync = session.sync, sync.isUsedByOneSession, let syncServices, let applicationSupport,
             let scope = session.scope, let recent = store.recents.first(where: { $0.id == from }),
-            !session.hasUnsavedText()
+            !session.isStopped, !session.hasUnsavedText()
         else { return false }
         vaultIDAdoption.isRunning = true
         defer { vaultIDAdoption.isRunning = false }
         let root = session.vault.rootURL
         let token = beginOpening()
-        // The last run may still be writing the state that moves.
+        // The last run may still be writing the state that moves, and a save its version into the history.
         await sync.waitForLastRun()
+        let history = VaultSupportFolders.history(applicationSupport: applicationSupport, vaultID: from)
+        if let pending = SharedVersionHistories.existing(directory: history) {
+            await SaveVersionRecorder.drain(pending)
+        }
         var adopted = false
         do {
             // Before the journal: whatever ID `vault.json` has after a crash, its secrets are there.
             try await VaultIDAdoptionSupport.copySecrets(from: from, to: to, sync: syncServices)
-            let steps = [VaultIDAdoptionSupport.defaultsStep(defaults)]
+            let steps = vaultIDAdoptionSteps(applicationSupport: applicationSupport)
             try await OffMain.job {
                 try VaultIDAdoption.adopt(
                     vaultAt: root, from: from, to: to, applicationSupport: applicationSupport, steps: steps)
             }.value
             adopted = true
+            // Whoever asks for the history next gets it in its new folder.
+            _ = SharedVersionHistories.existing(directory: history, remove: true)
         } catch {
             // Nothing changed, or the journal stays and the next opening completes it.
             vaultIDAdoption.failed.insert(from)
@@ -66,7 +72,7 @@ extension AppModel {
     /// Called before a vault opens, when its folder is reachable; the others wait for their turn.
     func finishPendingVaultIDAdoptions() async {
         guard let applicationSupport else { return }
-        let steps = [VaultIDAdoptionSupport.defaultsStep(defaults)]
+        let steps = vaultIDAdoptionSteps(applicationSupport: applicationSupport)
         let finished = await OffMain.job { () -> [VaultIDAdoption.Record] in
             let pending = VaultIDAdoption.pending(applicationSupport: applicationSupport)
             guard !pending.isEmpty else { return [] }
@@ -75,6 +81,13 @@ extension AppModel {
             return pending.filter { !left.contains($0) && $0.hasNewIDInVault }
         }.value
         for record in finished { await didAdoptVaultID(from: record.from, to: record.to) }
+    }
+
+    private func vaultIDAdoptionSteps(applicationSupport: URL) -> [VaultIDAdoption.Step] {
+        [
+            VaultIDAdoptionSupport.defaultsStep(defaults),
+            VaultIDAdoptionSupport.indexStep(applicationSupport: applicationSupport),
+        ]
     }
 
     /// What follows a finished adoption: the old ID is gone from the remembered vaults and from the Keychain, and

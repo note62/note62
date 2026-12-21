@@ -20,4 +20,12 @@ final class SharedVersionHistories: @unchecked Sendable {
             return made
         }
     }
+
+    /// The history of `directory` if one was made; `remove` also takes it out of use (its folder moved, #1008).
+    static func existing(directory: URL, remove: Bool = false) -> StoredVersionHistory? {
+        shared.lock.withLock {
+            let key = directory.standardizedFileURL.path
+            return remove ? shared.histories.removeValue(forKey: key) : shared.histories[key]
+        }
+    }
 }

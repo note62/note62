@@ -164,7 +164,7 @@ public final class SyncService {
     @ObservationIgnored var started = false
     /// How many sessions of the vault (windows) use the service: it stops with the last one.
     @ObservationIgnored var attachments = 0
-    /// The ID the server has for the vault when it differs from the local one (#1008); see ``onServerVaultID``.
+    /// The ID the server has for the vault when it differs from the local one (#1008); see ``watchServerVaultID(owner:_:)``.
     @ObservationIgnored var sharedID = SharedIDWatch()
     /// Greater than zero while the account or the secrets are being replaced: no run starts meanwhile.
     @ObservationIgnored var reconfiguring = 0

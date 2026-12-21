@@ -415,7 +415,7 @@ public struct LiveSyncBackend: SyncBackend {
         options.allowMassRemoteDeletion = allowMassDeletion
         options.allowMassLocalDeletion = allowMassDeletion
         // The shared ID of the vault (#1008): written to a server that has none; another ID on the server is
-        // reported (`SyncEngine.sharedVaultID`, `SyncService.onServerVaultID`) and the app adopts it.
+        // reported (`SyncEngine.sharedVaultID`, `SyncService.watchServerVaultID`) and the app adopts it.
         options.vaultID = vault.id
         // The same instance as the write tools of the MCP server use (`SharedVersionHistories`).
         let history = SharedVersionHistories.history(

@@ -1,4 +1,5 @@
 import Foundation
+import IndexKit
 import SyncKit
 import VaultKit
 
@@ -19,6 +20,18 @@ public enum VaultIDAdoptionSupport {
     public static func defaultsStep(_ defaults: UserDefaults) -> VaultIDAdoption.Step {
         let box = DefaultsBox(defaults: defaults)
         return { from, to in renameDefaults(box.defaults, from: from, to: to) }
+    }
+
+    /// The journaled step for the index of the vault, which moved with the support folder: it keeps the text read
+    /// from attachments and the embeddings instead of being built anew for "another vault". A damaged index is
+    /// built anew when the vault opens anyway, so it never holds the adoption back.
+    public static func indexStep(applicationSupport: URL) -> VaultIDAdoption.Step {
+        { from, to in
+            let folder = applicationSupport.appendingPathComponent("Note62", isDirectory: true)
+                .appendingPathComponent(VaultSupportFolder.name(for: to), isDirectory: true)
+                .appendingPathComponent("index", isDirectory: true)
+            try? VaultIndex.replaceVaultID(from: from, to: to, in: folder)
+        }
     }
 
     /// `UserDefaults` is thread-safe (Apple's documentation), but not marked `Sendable` in every SDK.

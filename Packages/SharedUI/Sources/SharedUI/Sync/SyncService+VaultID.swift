@@ -6,8 +6,13 @@ import VaultKit
 struct SharedIDWatch {
     /// The server's ID when it differs from the local one.
     var server: UUID?
-    /// Who adopts it (the app, ``AppModel``).
-    var handler: (@MainActor (UUID) -> Void)?
+    /// Who adopts it: one handler per session of the vault (``AppModel``), as long as the session lives.
+    var handlers: [(owner: WeakOwner, handler: @MainActor (UUID) -> Void)] = []
+
+    final class WeakOwner {
+        weak var object: AnyObject?
+        init(_ object: AnyObject) { self.object = object }
+    }
 }
 
 extension SyncService {
@@ -15,11 +20,13 @@ extension SyncService {
     /// (`VaultIDAdoption`). `nil` while the IDs are the same or nothing is known yet.
     public var serverVaultID: UUID? { sharedID.server }
 
-    /// Called after every successful run that found another ID on the server. The run itself is not affected: the
-    /// content is the same vault, and the state, the history and the account move with the adoption.
-    public var onServerVaultID: (@MainActor (UUID) -> Void)? {
-        get { sharedID.handler }
-        set { sharedID.handler = newValue }
+    /// `handler` is called after every successful run that found another ID on the server, while `owner` (a
+    /// session) lives; a later call for the same owner replaces it. Every window of the vault has its own, so the
+    /// one that is left adopts the ID when the others are closed. The run itself is not affected: the content is
+    /// the same vault, and the state, the history and the account move with the adoption.
+    public func watchServerVaultID(owner: AnyObject, _ handler: @escaping @MainActor (UUID) -> Void) {
+        sharedID.handlers.removeAll { $0.owner.object == nil || $0.owner.object === owner }
+        sharedID.handlers.append((SharedIDWatch.WeakOwner(owner), handler))
     }
 
     /// Whether exactly one session (window) uses the service: only then can the app close it for the adoption.
@@ -33,6 +40,7 @@ extension SyncService {
     func noteServerVaultID(_ outcome: SharedVaultID.Outcome?) {
         guard case .differs(let server) = outcome, server != vault.id else { return }
         sharedID.server = server
-        sharedID.handler?(server)
+        sharedID.handlers.removeAll { $0.owner.object == nil }
+        for entry in sharedID.handlers { entry.handler(server) }
     }
 }
