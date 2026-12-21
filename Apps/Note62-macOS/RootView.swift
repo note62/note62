@@ -12,7 +12,8 @@ struct RootView: View {
         recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: Self.workspaceStore,
         trashSweepStore: UserDefaultsTrashSweepStore(), gitSyncNoticeStore: UserDefaultsGitSyncNoticeStore(),
         lockServices: .app, syncServices: Self.syncServices,
-        applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first)
+        applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+        agentTokens: .live)
     /// Shown after the installation; what the user chooses afterwards is kept, as with the sidebar.
     @AppStorage("agentPanelVisible") private var agentPanelVisible = true
     /// The tab the panel was left on; a vault with an agent set up opens it on the agent (`MainWindowView.makeAgent`).

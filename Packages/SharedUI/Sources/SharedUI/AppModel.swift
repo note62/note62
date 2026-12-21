@@ -28,7 +28,7 @@ public final class AppModel {
     /// The window shows the "New Vault" dialog.
     public var isCreatingVault = false
 
-    @ObservationIgnored private let store: any VaultStore
+    @ObservationIgnored let store: any VaultStore
     @ObservationIgnored private let bookmarks: BookmarkService
     @ObservationIgnored private let trash: TrashLocation
     @ObservationIgnored private let welcomeNote: @MainActor () -> WelcomeNote
@@ -41,12 +41,18 @@ public final class AppModel {
     @ObservationIgnored private let trashSweepStore: (any TrashSweepStore)?
     @ObservationIgnored private let gitSyncNoticeStore: (any GitSyncNoticeStore)?
     @ObservationIgnored private let lockServices: LockServices
-    @ObservationIgnored private let syncServices: SyncServices?
+    @ObservationIgnored let syncServices: SyncServices?
     /// `Application Support`, where the version history of each vault is; without it moved notes keep their versions
     /// where they are (tests).
-    @ObservationIgnored private let applicationSupport: URL?
+    @ObservationIgnored let applicationSupport: URL?
+    /// Where the settings of the vaults are (the adoption of the shared vault ID renames them, #1008).
+    @ObservationIgnored let defaults: UserDefaults
+    /// The tokens of remote agents kept under the vault ID (moved by the adoption of the shared vault ID).
+    @ObservationIgnored let agentTokens: RemoteAgentTokens?
+    /// The adoption of the shared vault ID in progress, and the vaults whose adoption failed in this run of the app.
+    @ObservationIgnored var vaultIDAdoption = VaultIDAdoptionState()
     /// Identifies the latest request to open a vault; results of older requests are dropped.
-    @ObservationIgnored private var openRequest = 0
+    @ObservationIgnored var openRequest = 0
     /// The session whose lost folder was reported while it still holds unsaved text.
     @ObservationIgnored private var reportedRootLoss: ObjectIdentifier?
     @ObservationIgnored private let now: @MainActor () -> Date
@@ -70,6 +76,8 @@ public final class AppModel {
         lockServices: LockServices = LockServices(),
         syncServices: SyncServices? = nil,
         applicationSupport: URL? = nil,
+        defaults: UserDefaults = .standard,
+        agentTokens: RemoteAgentTokens? = nil,
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.store = store
@@ -87,6 +95,8 @@ public final class AppModel {
         self.lockServices = lockServices
         self.syncServices = syncServices
         self.applicationSupport = applicationSupport
+        self.defaults = defaults
+        self.agentTokens = agentTokens
         self.now = now
         self.recents = store.recents.sorted { $0.lastOpened > $1.lastOpened }
     }
@@ -182,8 +192,10 @@ public final class AppModel {
             token: token)
     }
 
-    private func open(scope: SecurityScope, name: String, bookmark: Data?, welcome: Bool, token: Int) async {
+    func open(scope: SecurityScope, name: String, bookmark: Data?, welcome: Bool, token: Int) async {
         let note = welcome ? welcomeNote() : nil
+        // An adoption of the shared vault ID that a crash left unfinished: the folder is reachable now.
+        await finishPendingVaultIDAdoptions()
         let result = await OffMain.job { () -> Result<Vault, OpenFailure> in
             do {
                 let vault = try Vault.open(at: scope.url)
@@ -207,6 +219,12 @@ public final class AppModel {
         case .failure(let failure):
             fail(failure, token: token)
         case .success(let vault):
+            if Self.adoptingVaultIDs.contains(vault.id) {
+                // Another window is giving the vault the server's ID: open it under the ID it ends with.
+                await Self.waitForAdoption(of: vault.id)
+                await open(scope: scope, name: name, bookmark: bookmark, welcome: welcome, token: token)
+                return
+            }
             if let bookmark { remember(vault, bookmark: bookmark) }
             let session = VaultSession(
                 vault: vault, scope: scope, watcherBackend: watcherBackend, indexLocation: indexLocation,
@@ -222,13 +240,14 @@ public final class AppModel {
                 self.vaultRootDidDisappear(session)
             }
             trashedRecents.remove(vault.id)
+            watchServerVaultID(of: session)
             phase = .vault(session)
             await session.start()
             if let note, session.root.item(at: note.fileName) != nil { session.select(note.fileName) }
         }
     }
 
-    private func beginOpening() -> Int {
+    func beginOpening() -> Int {
         openRequest += 1
         session?.stop()
         phase = .opening

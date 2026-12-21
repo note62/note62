@@ -94,4 +94,20 @@ extension SyncService {
             return !(path == ".note62" || path.hasPrefix(".note62/") || path == ".trash" || path.hasPrefix(".trash/"))
         }
     }
+
+    /// The conflicts that still wait for the user. The popover tells the user to delete the version they do not
+    /// need; a conflict of which either file is gone was resolved by hand, so it is closed here (both files stay as
+    /// they are, nothing is moved), or the pill would show it for ever.
+    func openConflictCount(of engine: SyncEngine) async -> Int? {
+        guard let open = try? await engine.conflicts() else { return nil }
+        let root = vault.rootURL
+        var remaining = open.count
+        for conflict in open {
+            let both = [conflict.path, conflict.copyPath].allSatisfy {
+                FileManager.default.fileExists(atPath: root.appendingPathComponent($0).path)
+            }
+            if !both, (try? await engine.resolve(conflict.id, with: .keepBoth)) != nil { remaining -= 1 }
+        }
+        return remaining
+    }
 }

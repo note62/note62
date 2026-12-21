@@ -414,8 +414,8 @@ public struct LiveSyncBackend: SyncBackend {
         var options = SyncOptions(deviceName: deviceName)
         options.allowMassRemoteDeletion = allowMassDeletion
         options.allowMassLocalDeletion = allowMassDeletion
-        // The shared ID of the vault (#1008): written to a server that has none. Adopting the server's ID is not
-        // done yet; the engine only records it (`SyncEngine.sharedVaultID`).
+        // The shared ID of the vault (#1008): written to a server that has none; another ID on the server is
+        // reported (`SyncEngine.sharedVaultID`, `SyncService.watchServerVaultID`) and the app adopts it.
         options.vaultID = vault.id
         // The same instance as the write tools of the MCP server use (`SharedVersionHistories`).
         let history = SharedVersionHistories.history(
@@ -495,6 +495,9 @@ public struct MemorySyncBackend: SyncBackend {
     public var listingIssues: [ListingIssue] = []
     /// The size limit of the files of the engine (a test makes it small).
     public var maximumFileSize: Int64 = SyncOptions(deviceName: "").maximumFileSize
+    /// Whether the engine shares the ID of the vault through the server (#1008), as the live backend does; off by
+    /// default, so that the listings of the other tests hold only their notes.
+    public var sharesVaultID = false
     /// What the probe was given as headers, the last time (a test looks at it).
     let probedHeaders = RecordedHeaders()
 
@@ -579,6 +582,7 @@ public struct MemorySyncBackend: SyncBackend {
         var options = SyncOptions(deviceName: deviceName, maximumFileSize: maximumFileSize)
         options.allowMassRemoteDeletion = allowMassDeletion
         options.allowMassLocalDeletion = allowMassDeletion
+        if sharesVaultID { options.vaultID = vault.id }
         return SyncEngine(
             local: VaultLocalStore(vault: vault),
             adapter: adapter,

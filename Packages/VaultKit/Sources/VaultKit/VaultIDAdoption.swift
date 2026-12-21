@@ -158,7 +158,7 @@ public enum VaultIDAdoption {
 
 extension VaultIDAdoption.Record {
     /// Whether the `vault.json` of the vault already has `to`.
-    var hasNewIDInVault: Bool {
+    public var hasNewIDInVault: Bool {
         let manifest = URL(fileURLWithPath: vaultPath, isDirectory: true)
             .appendingPathComponent(Vault.metadataFolderName).appendingPathComponent("vault.json")
         return (try? Vault.readManifestAndBytes(at: manifest))?.manifest.vaultID == to

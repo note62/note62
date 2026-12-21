@@ -330,7 +330,8 @@ final class MenuBarController: NSObject {
             trashSweepStore: UserDefaultsTrashSweepStore(), gitSyncNoticeStore: UserDefaultsGitSyncNoticeStore(),
             // The same synchronization as in a window: text typed into the desk without a window goes out at once.
             lockServices: .app, syncServices: RootView.syncServices,
-            applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first)
+            applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+            agentTokens: .live)
     }
 
     // MARK: Menu

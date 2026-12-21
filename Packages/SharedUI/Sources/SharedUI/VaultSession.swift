@@ -281,7 +281,7 @@ public final class VaultSession {
     /// The drafts made by `openFixedView`, so that a second click shows the open one.
     @ObservationIgnored var fixedViewDrafts: [UUID: NewViewKind] = [:]
     /// Keeps security-scoped access to the vault folder open as long as the session lives.
-    @ObservationIgnored private let scope: SecurityScope?
+    @ObservationIgnored let scope: SecurityScope?
     /// The clock of attachment names (tests set it).
     @ObservationIgnored var now: @MainActor () -> Date = { Date() }
 

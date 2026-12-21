@@ -53,7 +53,12 @@ extension AgentSettingsModel {
 
     /// The account of the token of a remote agent in the secret store.
     public func remoteTokenAccount(agent: String, for vault: UUID? = nil) -> String {
-        "acp-remote.\(remoteScope(for: vault)).\(agent).token"
+        Self.remoteTokenAccount(scope: remoteScope(for: vault), agent: agent)
+    }
+
+    /// The account of the token of a remote agent in `scope` (`global` or a lowercased vault ID).
+    nonisolated static func remoteTokenAccount(scope: String, agent: String) -> String {
+        "acp-remote.\(scope).\(agent).token"
     }
 
     public func remoteAgent(_ id: String, for vault: UUID? = nil) -> RemoteACPAgentSetting? {
