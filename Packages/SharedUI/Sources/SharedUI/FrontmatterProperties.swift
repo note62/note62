@@ -66,7 +66,10 @@ public enum FrontmatterEditing {
     public static func state(of text: String) -> PropertiesState {
         guard let frontmatter = MarkdownDocument(text).frontmatter else { return .none }
         if let error = frontmatter.error { return .invalid(message: error.message, line: error.line + 1) }
-        let list = frontmatter.entries.map { Property(key: $0.key, value: value(of: $0)) }
+        // The stable ID of the note (docs/02) belongs to the app: the panel neither shows nor edits it.
+        let list = frontmatter.entries.filter { $0.key != Frontmatter.noteIDKey }.map {
+            Property(key: $0.key, value: value(of: $0))
+        }
         return Layout(text).isSafeToEdit ? .properties(list) : .readOnly(list)
     }
 
@@ -205,7 +208,7 @@ public enum FrontmatterEditing {
         let forbidden = CharacterSet(charactersIn: ":#[]{}&*!|>'\"%@`,?-").union(.controlCharacters)
         if key.unicodeScalars.first.map({ forbidden.contains($0) }) == true { return false }
         return key.unicodeScalars.allSatisfy { !$0.properties.isWhitespace || $0 == " " }
-            && !key.contains(":") && !key.contains("#")
+            && !key.contains(":") && !key.contains("#") && key != Frontmatter.noteIDKey
     }
 
     // MARK: Layout
