@@ -33,7 +33,7 @@ struct AgentWizardWindowSourceTests {
 
     @Test func theWizardIsNotStartedSynchronouslyFromAnAction() throws {
         // every caller waits for the result in a task, none calls the (async) entry points directly in an action
-        for name in ["AgentWizardOfferStrip.swift", "AgentVaultRulesSection.swift"] {
+        for name in ["AgentWarningStrips.swift", "AgentVaultRulesSection.swift"] {
             let text = try Self.macSource(name)
             for line in text.split(separator: "\n")
             where line.contains("AgentInstructionsAction.runWizard") || line.contains("AgentInstructionsAction.edit") {

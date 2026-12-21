@@ -31,7 +31,6 @@ struct DividerRulesSourceTests {
     static let exceptions: [String: Int] = [
         "Apps/Note62-macOS/AgentACPModelPopover.swift": 1,
         "Apps/Note62-macOS/AgentModelPopover.swift": 1,
-        "Apps/Note62-macOS/AgentPanelHeader.swift": 1,
         "Apps/Note62-macOS/FavoritesSection.swift": 1,
         "Apps/Note62-macOS/NoteActions.swift": 1,
         "Apps/Note62-macOS/QuickTaskView.swift": 2,

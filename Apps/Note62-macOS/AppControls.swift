@@ -48,30 +48,66 @@ struct AppSegmentedControl<Value: Hashable>: View {
 /// A choice from a list as a button with a menu in the one style of the app (`AppButtonStyle`), instead of the
 /// system pop-up button.
 struct AppPopup<Value: Hashable>: View {
-    let options: [(value: Value, title: Text)]
+    /// A group of the menu: a heading (none for a plain list) and its options.
+    struct Section {
+        var title: Text?
+        var options: [(value: Value, title: Text)]
+    }
+
+    let sections: [Section]
     @Binding var selection: Value
+    /// The title of the button; the title of the selected option when `nil`.
+    var label: Text?
+    var kind: AppButtonStyle.Kind = .secondary
     @Environment(\.chrome) private var chrome
+
+    init(options: [(value: Value, title: Text)], selection: Binding<Value>) {
+        sections = [Section(title: nil, options: options)]
+        _selection = selection
+    }
+
+    /// A menu in groups with headings (the agent picker of the panel header).
+    init(sections: [Section], selection: Binding<Value>, label: Text? = nil, kind: AppButtonStyle.Kind = .secondary) {
+        self.sections = sections
+        _selection = selection
+        self.label = label
+        self.kind = kind
+    }
 
     var body: some View {
         Menu {
-            ForEach(options.indices, id: \.self) { index in
-                let option = options[index]
-                // A toggle gets the check of the system, in the column all the items share.
-                Toggle(
-                    isOn: Binding(get: { option.value == selection }, set: { _ in selection = option.value })
-                ) {
-                    option.title
+            ForEach(sections.indices, id: \.self) { index in
+                let section = sections[index]
+                if let title = section.title {
+                    SwiftUI.Section {
+                        items(section.options)
+                    } header: {
+                        title
+                    }
+                } else {
+                    items(section.options)
                 }
             }
         } label: {
             HStack(spacing: 6) {
-                (options.first { $0.value == selection }?.title ?? Text("")).lineLimit(1)
+                (label ?? sections.lazy.flatMap(\.options).first { $0.value == selection }?.title ?? Text(""))
+                    .lineLimit(1)
                 AppIconView(.chevronsUpDown, size: 9)
             }
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
-        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+        .buttonStyle(AppButtonStyle(kind, palette: chrome))
         .fixedSize()
+    }
+
+    private func items(_ options: [(value: Value, title: Text)]) -> some View {
+        ForEach(options.indices, id: \.self) { index in
+            let option = options[index]
+            // A toggle gets the check of the system, in the column all the items share.
+            Toggle(isOn: Binding(get: { option.value == selection }, set: { _ in selection = option.value })) {
+                option.title
+            }
+        }
     }
 }

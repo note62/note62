@@ -4,7 +4,7 @@ import SwiftUI
 import ThemeKit
 
 /// The agents a conversation can be given to, as the panel offers them: the choices, their titles and whether the
-/// program of an ACP agent is on this Mac. Shared by the "+" of the header and the continue bar of the composer.
+/// program of an ACP agent is on this Mac. Shared by the picker of the header, the empty panel and the continue bar.
 @MainActor
 struct AgentChoiceCatalog {
     let model: AgentPanelModel
@@ -13,13 +13,8 @@ struct AgentChoiceCatalog {
 
     var choices: [AgentStartChoice] { model.startChoices(isFound: isFound) }
 
-    func title(_ choice: AgentStartChoice) -> String {
-        switch choice {
-        case .provider(let provider): ProviderTitle.text(provider)
-        case .acp(let id): String(localized: "\(model.acpAgentTitle(id)) · ACP · local")
-        case .remote(let id): String(localized: "\(model.remoteAgentTitle(id)) · ACP · remote")
-        }
-    }
+    /// The name with where the agent runs, as the picker of the header shows it: "Claude (local)" (#1041).
+    func title(_ choice: AgentStartChoice) -> String { model.pickerLabel(choice) }
 
     /// The name of an agent on its own, for a button that starts it.
     func name(_ choice: AgentStartChoice) -> String {

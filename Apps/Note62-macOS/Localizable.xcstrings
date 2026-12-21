@@ -3849,22 +3849,6 @@
         }
       }
     },
-    "Delete Conversation…": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Smazat konverzaci…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete Conversation…"
-          }
-        }
-      }
-    },
     "Delete Permanently": {
       "localizations": {
         "cs": {
@@ -3877,22 +3861,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete Permanently"
-          }
-        }
-      }
-    },
-    "Delete this conversation?": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Smazat tuto konverzaci?"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete this conversation?"
           }
         }
       }
@@ -4037,22 +4005,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "High Priority"
-          }
-        }
-      }
-    },
-    "It is removed from the history. Notes you saved from it stay.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odstraní se z historie. Poznámky, které jste z ní uložili, zůstanou."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "It is removed from the history. Notes you saved from it stay."
           }
         }
       }
@@ -5933,22 +5885,6 @@
         }
       }
     },
-    "%@ · ACP · local": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · ACP · lokálně"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · ACP · local"
-          }
-        }
-      }
-    },
     "%@ · API": {
       "localizations": {
         "cs": {
@@ -7457,22 +7393,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Agent Panel"
-          }
-        }
-      }
-    },
-    "Agent Settings…": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nastavení agenta…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent Settings…"
           }
         }
       }
@@ -11977,22 +11897,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Modified"
-          }
-        }
-      }
-    },
-    "More": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Další"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "More"
           }
         }
       }
@@ -26645,22 +26549,6 @@
         }
       }
     },
-    "%@ · ACP · remote": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · ACP · vzdáleně"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · ACP · remote"
-          }
-        }
-      }
-    },
     "The address or the agent of the server changed. Send a message to connect to the new one: the conversation goes on, and the agent gets it as context.": {
       "localizations": {
         "cs": {
@@ -28665,54 +28553,6 @@
         }
       }
     },
-    "Note62 tools": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nástroje Note62"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Note62 tools"
-          }
-        }
-      }
-    },
-    "No Note62 tools": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bez nástrojů Note62"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No Note62 tools"
-          }
-        }
-      }
-    },
-    "The agent can use the Note62 tools (search, read notes, tasks).": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent může používat nástroje Note62 (hledání, čtení poznámek, úkoly)."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent can use the Note62 tools (search, read notes, tasks)."
-          }
-        }
-      }
-    },
     "Agent may write through MCP": {
       "localizations": {
         "cs": {
@@ -28869,54 +28709,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The agent instructions could not be created"
-          }
-        }
-      }
-    },
-    "The vault has rules for agents": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vault má pravidla pro agenty"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The vault has rules for agents"
-          }
-        }
-      }
-    },
-    "Open AGENTS.md": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otevřít AGENTS.md"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open AGENTS.md"
-          }
-        }
-      }
-    },
-    "The vault has rules for agents: open AGENTS.md": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vault má pravidla pro agenty: otevřít AGENTS.md"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The vault has rules for agents: open AGENTS.md"
           }
         }
       }
@@ -30217,54 +30009,6 @@
         }
       }
     },
-    "Tell the agent how to behave in this vault": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Řekněte agentovi, jak se má v tomto vaultu chovat"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tell the agent how to behave in this vault"
-          }
-        }
-      }
-    },
-    "Set Up…": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nastavit…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Set Up…"
-          }
-        }
-      }
-    },
-    "Do not offer again for this vault": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pro tento vault už nenabízet"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Do not offer again for this vault"
-          }
-        }
-      }
-    },
     "Agents": {
       "localizations": {
         "cs": {
@@ -30893,22 +30637,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Applies to the agent in Note62 and to external agents. On, agents can also create, change, move and delete notes (deleted items go to the trash, every change keeps the earlier text in the version history); off, they only read. Locked notes and folders excluded from agents are never returned or changed."
-          }
-        }
-      }
-    },
-    "This conversation has no Note62 tools: the vault had no index yet when it started, or this agent cannot get them. A new conversation tries again.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tato konverzace nemá nástroje Note62: vault při jejím začátku ještě neměl index, nebo je tento agent dostat nemůže. Nová konverzace to zkusí znovu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This conversation has no Note62 tools: the vault had no index yet when it started, or this agent cannot get them. A new conversation tries again."
           }
         }
       }
@@ -32981,6 +32709,214 @@
           "stringUnit": {
             "state": "translated",
             "value": "Conversations are saved on this Mac only, outside the vault: they are not synchronized and not part of a copy of the vault. A conversation that held a note you protect with a password later is encrypted and shows as a locked conversation.\n\nA conversation you save from the panel goes to this folder of the vault as a new note. The default is “%@”. A folder that does not exist is created. A folder excluded below is refused, and in a password-protected folder the note is encrypted."
+          }
+        }
+      }
+    },
+    "Via API": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přes API"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Via API"
+          }
+        }
+      }
+    },
+    "On the server": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na serveru"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the server"
+          }
+        }
+      }
+    },
+    "%@ (local)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (lokálně)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (local)"
+          }
+        }
+      }
+    },
+    "%@ (API)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (API)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (API)"
+          }
+        }
+      }
+    },
+    "%@ (server)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (server)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (server)"
+          }
+        }
+      }
+    },
+    "Agent: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent: %@"
+          }
+        }
+      }
+    },
+    "Agent Settings": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení agenta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent Settings"
+          }
+        }
+      }
+    },
+    "Create…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create…"
+          }
+        }
+      }
+    },
+    "Do Not Warn Again for This Vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro tento vault už neupozorňovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do Not Warn Again for This Vault"
+          }
+        }
+      }
+    },
+    "The vault has no instructions for agents!": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault nemá pokyny pro agenty!"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault has no instructions for agents!"
+          }
+        }
+      }
+    },
+    "The agent has no Note62 tools: it works with the files only.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent nemá nástroje Note62: pracuje jen se soubory."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent has no Note62 tools: it works with the files only."
+          }
+        }
+      }
+    },
+    "Note62 could not offer them when the conversation started (the vault had no index yet). A new conversation tries again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 je na začátku konverzace nemohl nabídnout (vault ještě neměl index). Nová konverzace to zkusí znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 could not offer them when the conversation started (the vault had no index yet). A new conversation tries again."
+          }
+        }
+      }
+    },
+    "This agent cannot connect to the Note62 tools.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento agent se k nástrojům Note62 nedokáže připojit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent cannot connect to the Note62 tools."
           }
         }
       }
