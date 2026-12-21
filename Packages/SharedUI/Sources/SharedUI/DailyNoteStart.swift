@@ -1,5 +1,6 @@
 import EditorKit
 import Foundation
+import IndexKit
 import VaultKit
 
 /// The content of a daily note that is created, and where the caret goes in it (docs/09, "Denní poznámka").
@@ -25,5 +26,14 @@ struct DailyNoteStart: Equatable {
         // lines as they are (the first save normalizes the end of the text, the caret has moved on by then).
         guard forWriting else { return DailyNoteStart(text: NoteText.normalized("# \(title)\n"), caret: .end) }
         return DailyNoteStart(text: "# \(title)\n\n", caret: .end)
+    }
+
+    /// The start with the stable ID of the new note (docs/02, "New notes"); the caret line moves past the lines it adds.
+    func withStableID(_ id: UUID = UUID()) -> DailyNoteStart {
+        var caret = caret
+        if case .line(let line) = caret {
+            caret = .line(DiskLine(StableNoteID.line(line.value, inNewNote: text, id: id)))
+        }
+        return DailyNoteStart(text: StableNoteID.newNote(text, id: id), caret: caret)
     }
 }

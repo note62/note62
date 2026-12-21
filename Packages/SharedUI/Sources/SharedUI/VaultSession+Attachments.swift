@@ -1,5 +1,6 @@
 import EditorKit
 import Foundation
+import IndexKit
 import LockKit
 import VaultKit
 
@@ -146,6 +147,11 @@ extension VaultSession {
             // that break links.
             let stem = AttachmentNaming.sanitized((name as NSString).deletingPathExtension)
             var fileExtension = AttachmentNaming.sanitized((name as NSString).pathExtension, fallback: "")
+            // A note copied in is a new note: it gets a new stable ID (docs/02, "New notes"). One that is not UTF-8
+            // text is copied as it is.
+            if fileExtension.lowercased() == "md", let text = String(data: data, encoding: .utf8) {
+                data = Data(StableNoteID.newNote(text).utf8)
+            }
             // Everything dropped into a protected folder is encrypted before it is written: a note as `.md.n62lock`,
             // any other file (an attachment) as `name.ext.n62lock`. Without the keys it is refused (never stored
             // readable).

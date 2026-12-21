@@ -1,4 +1,5 @@
 import Foundation
+import IndexKit
 import VaultKit
 
 public enum ProposalKind: Sendable, Hashable {
@@ -223,7 +224,8 @@ public actor ProposalStore {
                 // Replaced only while the note is still what the proposal saw, checked at the moment of the
                 // replacement, not before it (`Vault.replaceNoteKeepingForm(_:at:ifUnchangedFrom:)`, which keeps the
                 // BOM and the line endings of the note and decides about the end of the file itself).
-                let text = editedText ?? proposal.proposedText
+                // The note keeps its stable ID also when the edited text dropped it (docs/02).
+                let text = StableNoteID.keepingID(of: proposal.baseText, in: editedText ?? proposal.proposedText)
                 try access.vault.replaceNoteKeepingForm(text, at: proposal.path, ifUnchangedFrom: proposal.baseText)
             case .create:
                 // Published only while the path is free (no replacing rename), so a note that appeared in the
@@ -232,7 +234,11 @@ public actor ProposalStore {
                     setStatus(.conflicted, at: index)
                     throw ProposalError.conflict(proposal.path)
                 }
-                let text = NoteText.normalized(editedText ?? proposal.proposedText)
+                var text = NoteText.normalized(editedText ?? proposal.proposedText)
+                // A new note gets its stable ID when the proposal has none (note62d does not assign IDs, docs/02).
+                if proposal.path.lowercased().hasSuffix(".md"), !StableNoteID.hasValidID(text) {
+                    text = StableNoteID.newNote(text)
+                }
                 try access.vault.createFile(Data(text.utf8), at: proposal.path)
             }
         } catch VaultError.alreadyExists, VaultError.conflict {

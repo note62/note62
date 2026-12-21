@@ -42,9 +42,34 @@ public enum StableNoteID {
         NoteIdentity.settingID(id, in: text) ?? text
     }
 
-    /// The text of a new note: with a random ID.
-    public static func newNote(_ text: String) -> String {
-        applying(UUID(), to: text)
+    /// The text of a new note (docs/02, "New notes"): with `id`, a random one unless given. An ID the text already has
+    /// (a template, a copied note) is replaced: the new note is another note.
+    public static func newNote(_ text: String, id: UUID = UUID()) -> String {
+        applying(id, to: text)
+    }
+
+    /// Whether `text` has a valid stable ID.
+    public static func hasValidID(_ text: String) -> Bool {
+        if case .valid = NoteIdentity.state(in: text) { return true }
+        return false
+    }
+
+    /// `new`, the text that replaces `old` (an agent rewrites a note): when `new` has no valid ID, it keeps the valid ID
+    /// of `old`. A valid ID in `new` stays, also another one (an ID changed on purpose).
+    public static func keepingID(of old: String, in new: String) -> String {
+        if hasValidID(new) { return new }
+        guard case .valid(let id) = NoteIdentity.state(in: old) else { return new }
+        return applying(id, to: new)
+    }
+
+    /// The 0-based `line` of `text` as it is in ``newNote(_:id:)`` with `id`: moved past the lines the ID adds above
+    /// it (the caret line of a template).
+    public static func line(_ line: Int, inNewNote text: String, id: UUID) -> Int {
+        let old = text.components(separatedBy: "\n")
+        let new = newNote(text, id: id).components(separatedBy: "\n")
+        let first =
+            zip(old, new).enumerated().first { $0.element.0 != $0.element.1 }?.offset ?? min(old.count, new.count)
+        return line >= first ? line + new.count - old.count : line
     }
 
     static func version5(_ name: String, in namespace: UUID = namespace) -> UUID {

@@ -1,4 +1,5 @@
 import Foundation
+import IndexKit
 import LockKit
 import VaultKit
 import os
@@ -368,7 +369,7 @@ extension VaultSession {
                 _ = try vault.readNote(at: path)
                 return false
             } catch VaultError.notFound {
-                return (try? vault.writeNote("", to: path, ifUnchangedFrom: "")) != nil
+                return (try? vault.writeNote(StableNoteID.newNote(""), to: path, ifUnchangedFrom: "")) != nil
             } catch {
                 return false
             }
@@ -422,6 +423,7 @@ extension VaultSession {
         } catch {
             throw QuickCaptureError.failed(message: (error as NSError).localizedDescription)
         }
-        return OpenNote(vault: vault, path: path, text: text, autosaveDelay: autosaveDelay)
+        // Like the main editor, the desk shows the stable ID and its first save writes it (docs/02).
+        return OpenNote(vault: vault, path: path, text: text, autosaveDelay: autosaveDelay, assignsStableID: true)
     }
 }

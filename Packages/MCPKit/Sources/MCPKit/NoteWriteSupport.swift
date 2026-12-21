@@ -205,6 +205,10 @@ public struct NoteWriteConfiguration: Sendable {
     /// The largest file `write_attachment` takes. A call is at most 1 MiB with the base64 text, which is a third
     /// bigger than the file.
     public var maxAttachmentBytes = 700_000
+    /// Whether a write gives the note a stable ID when it has none (docs/02, "Stable note ID"): a new note a random one,
+    /// a rewritten note the one derived from its path. Only the app does (`true` there); note62d only reads and keeps
+    /// the IDs. A rewrite keeps the ID the note had either way.
+    public var assignsStableIDs = false
     /// How many times an edit is tried again when somebody changes the note between reading and writing.
     public var maxAttempts = 4
     /// Where proposals go when the vault has no folder with the inbox role.
