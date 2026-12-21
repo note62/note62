@@ -60,13 +60,13 @@ import Testing
         #expect(link("note62://open?id=\(one)&path=a.md&vault=%20") == nil)
     }
 
-    @Test func urlStringWritesTheIDFirstAndRoundTrips() throws {
+    @Test func urlStringWritesOnlyTheIDWhenThereIsOneAndRoundTrips() throws {
         let id = try #require(UUID(uuidString: "0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D"))
         let both = try #require(NoteLink(vaultID: id, vault: "Můj vault", path: "Sport/Kolo.md"))
         #expect(
             both.urlString
-                == "note62://open?id=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d&path=Sport/Kolo.md&vault=M%C5%AFj%20vault")
-        #expect(link(both.urlString) == both)
+                == "note62://open?id=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d&path=Sport/Kolo.md")
+        #expect(link(both.urlString) == NoteLink(vaultID: id, vault: nil, path: "Sport/Kolo.md"))
         let idOnly = try #require(NoteLink(vaultID: id, vault: nil, path: "a.md"))
         #expect(link(idOnly.urlString) == idOnly)
         #expect(NoteLink(vault: "Work", path: "a.md")?.urlString == "note62://open?vault=Work&path=a.md")

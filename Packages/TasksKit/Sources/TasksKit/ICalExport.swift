@@ -221,12 +221,15 @@ private struct ItemContext {
         writer.end(component)
     }
 
-    /// `note62://open?id=<uuid>&path=<path>&vault=<name>`; without an ID the older `vault=` form (docs/10).
+    /// `note62://open?id=<uuid>&path=<path>`, the ID only (#1026: the name differs between devices); without an ID
+    /// the older `vault=` form (docs/10).
     private func noteLink(for path: String) -> String {
-        let name = ICalWriter.percentEncode(configuration.vaultName, keepingSlash: false)
         let encodedPath = ICalWriter.percentEncode(path)
-        guard let id = configuration.vaultID else { return "note62://open?vault=\(name)&path=\(encodedPath)" }
-        return "note62://open?id=\(id.uuidString.lowercased())&path=\(encodedPath)&vault=\(name)"
+        guard let id = configuration.vaultID else {
+            let name = ICalWriter.percentEncode(configuration.vaultName, keepingSlash: false)
+            return "note62://open?vault=\(name)&path=\(encodedPath)"
+        }
+        return "note62://open?id=\(id.uuidString.lowercased())&path=\(encodedPath)"
     }
 
     private func writeEventTimes(_ due: TaskDue, to writer: inout ICalWriter) {

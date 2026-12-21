@@ -1,7 +1,8 @@
 import Foundation
 
-/// The link `note62://open?id=<uuid>&path=<path>[&vault=<name>]` (or the older `note62://open?vault=<name>&path=<path>`)
-/// that opens a note from outside the app (docs/10): from an event in Calendar, a reminder or another app.
+/// The link `note62://open?id=<uuid>&path=<path>` that opens a note from outside the app (docs/10): from an event in
+/// Calendar, a reminder or another app. Older links with `&vault=<name>`, or `note62://open?vault=<name>&path=<path>`
+/// alone, are still read.
 ///
 /// Parsing is a pure function and decides only what the text says: which vault ID and name and which path. Whether
 /// that vault is known and the note exists is decided by the app. The path is accepted only when it is a relative
@@ -71,13 +72,13 @@ public struct NoteLink: Equatable, Sendable {
         self.init(vaultID: vaultID, vault: vault, path: path)
     }
 
-    /// The text of the link, percent-encoded (everything but unreserved characters and `/` in the path): `id` first
-    /// when there is one, then `path`, then the `vault` name when there is one.
+    /// The text of the link, percent-encoded (everything but unreserved characters and `/` in the path): `id` and
+    /// `path` when there is an ID (the name is never written then, #1026: the ID alone names the vault, and a name
+    /// differs between devices), else the older `vault` and `path`.
     public var urlString: String {
         var text = "\(Self.scheme)://\(Self.openHost)?"
         if let vaultID {
             text += "id=\(vaultID.uuidString.lowercased())&path=\(Self.encode(path, keepingSlash: true))"
-            if let vault { text += "&vault=\(Self.encode(vault, keepingSlash: false))" }
         } else if let vault {
             text += "vault=\(Self.encode(vault, keepingSlash: false))&path=\(Self.encode(path, keepingSlash: true))"
         }

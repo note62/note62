@@ -264,14 +264,14 @@ private func uids(_ root: ICalNode) -> [String] {
     #expect(url.unicodeScalars.allSatisfy { $0.isASCII })
 }
 
-@Test func linkWithAVaultIDCarriesTheIDFirstAndTheNameAsFallback() throws {
+@Test func linkWithAVaultIDCarriesOnlyTheID() throws {
     let id = try #require(UUID(uuidString: "0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D"))
     for variant in [ICalVariant.event, .todo] {
         let root = export(
             [task("- [ ] Zavolat @2026-12-12", id: "n1", path: "Sport/Kolo.md")],
             ICalConfiguration(vaultName: "Můj vault", timeZone: prague, variant: variant, vaultID: id))
         let item = try #require(root.nodes(named: variant == .event ? "VEVENT" : "VTODO").first)
-        let link = "note62://open?id=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d&path=Sport/Kolo.md&vault=M%C5%AFj%20vault"
+        let link = "note62://open?id=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d&path=Sport/Kolo.md"
         #expect(item.value("URL") == link)
         #expect(unescape(item.value("DESCRIPTION") ?? "") == "Sport/Kolo.md\n" + link)
     }
