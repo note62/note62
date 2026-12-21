@@ -149,33 +149,95 @@ private struct TokenScanner {
         return (day, q)
     }
 
+    /// `mon,thu` at `p`: the days and the end of the list, or nil.
+    func parseWeekdayList(_ p: Int) -> ([TaskWeekday], Int)? {
+        var days: [TaskWeekday] = []
+        var p = p
+        var stop = p
+        while let day = parseWeekday(p) {
+            days.append(day.0)
+            stop = day.1
+            guard stop + 1 < end, s[stop] == ",", parseWeekday(stop + 1) != nil else { break }
+            p = stop + 1
+        }
+        return days.isEmpty ? nil : (days, stop)
+    }
+
+    /// 1 to 4 ASCII digits at `p` with a value of at least 1, and their end.
+    func parseCount(_ p: Int) -> (Int, Int)? {
+        var q = p
+        while q < end, isASCIIDigit(s[q]) { q += 1 }
+        guard q > p, q - p <= 4, let count = digits(s, p, q - p), count >= 1 else { return nil }
+        return (count, q)
+    }
+
+    /// The end of ` word` (a space, then `word` ending at a boundary) at `p`, or nil.
+    func spacedWord(_ p: Int, _ word: String) -> Int? {
+        guard p < end, s[p] == " ", let e = matchWord(p + 1, word), isBoundary(e) else { return nil }
+        return e
+    }
+
+    /// ` on mon,thu` at `p`: the days and the end, or nil.
+    func parseOnDays(_ p: Int) -> ([TaskWeekday], Int)? {
+        guard let on = spacedWord(p, "on"), on < end, s[on] == " ", let list = parseWeekdayList(on + 1),
+            isBoundary(list.1)
+        else { return nil }
+        return list
+    }
+
+    /// ` until YYYY-MM-DD` at `p`: the date and the end, or nil.
+    func parseUntil(_ p: Int) -> (TaskDate, Int)? {
+        guard let until = spacedWord(p, "until"), until + 11 <= end, s[until] == " ",
+            let date = TaskDate.parse(s, at: until + 1), isBoundary(until + 11)
+        else { return nil }
+        return (date, until + 11)
+    }
+
+    /// ` <N>x` at `p`: the count and the end, or nil.
+    func parseTimes(_ p: Int) -> (Int, Int)? {
+        guard p < end, s[p] == " ", let (count, q) = parseCount(p + 1), q < end, lower(s[q]) == "x", isBoundary(q + 1)
+        else { return nil }
+        return (count, q + 1)
+    }
+
     mutating func scanRecurrence(_ i: Int) -> Int? {
         guard let afterKeyword = matchWord(i, "every"), afterKeyword < end, s[afterKeyword] == " " else { return nil }
-        var p = afterKeyword + 1
-        var recurrence: TaskRecurrence?
+        let p = afterKeyword + 1
+        var rule: TaskRecurrence.Rule?
         var stop = p
         if p < end, isASCIIDigit(s[p]) {
-            var q = p
-            while q < end, isASCIIDigit(s[q]) { q += 1 }
-            guard q - p <= 4, q < end, s[q] == " ", let count = digits(s, p, q - p), count >= 1,
-                let unit = parseUnit(q + 1)
-            else { return nil }
-            recurrence = .interval(count: count, unit: unit.0)
+            guard let (count, q) = parseCount(p), q < end, s[q] == " ", let unit = parseUnit(q + 1) else { return nil }
+            rule = .interval(count: count, unit: unit.0)
             stop = unit.1
+        } else if let e = matchWord(p, "weekday"), isBoundary(e) {
+            rule = .workdays
+            stop = e
         } else if let unit = parseUnit(p) {
-            recurrence = .interval(count: 1, unit: unit.0)
+            rule = .interval(count: 1, unit: unit.0)
             stop = unit.1
-        } else {
-            var days: [TaskWeekday] = []
-            while let day = parseWeekday(p) {
-                days.append(day.0)
-                stop = day.1
-                guard stop + 1 < end, s[stop] == ",", parseWeekday(stop + 1) != nil else { break }
-                p = stop + 1
-            }
-            if !days.isEmpty { recurrence = .weekdays(days) }
+        } else if let (days, e) = parseWeekdayList(p) {
+            rule = .weekdays(days, weeks: 1)
+            stop = e
         }
-        guard let value = recurrence, isBoundary(stop), free(i..<stop), result.recurrence == nil else { return nil }
+        guard var value = rule.map({ TaskRecurrence($0) }), isBoundary(stop), free(i..<stop),
+            result.recurrence == nil
+        else { return nil }
+        // Optional parts in this order; one that does not fit stays plain text, the rule before it still counts.
+        if case .interval(let weeks, .week) = value.rule, let (days, e) = parseOnDays(stop), free(stop..<e) {
+            value.rule = .weekdays(days, weeks: weeks)
+            stop = e
+        }
+        if let after = spacedWord(stop, "after"), let done = spacedWord(after, "done"), free(stop..<done) {
+            value.afterDone = true
+            stop = done
+        }
+        if let (date, e) = parseUntil(stop), free(stop..<e) {
+            value.end = .until(date)
+            stop = e
+        } else if let (count, e) = parseTimes(stop), free(stop..<e) {
+            value.end = .count(count)
+            stop = e
+        }
         result.recurrence = value
         result.recurrenceRange = i..<stop
         result.ranges.append(i..<stop)

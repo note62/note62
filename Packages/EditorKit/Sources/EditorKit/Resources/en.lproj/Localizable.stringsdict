@@ -66,5 +66,21 @@
 			<string>Every %lld years</string>
 		</dict>
 	</dict>
+	<key>recurrence.remaining</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld time left</string>
+			<key>other</key>
+			<string>%lld times left</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

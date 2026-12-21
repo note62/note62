@@ -47,7 +47,8 @@ extension TaskReminderAction {
         guard let today = TaskDate(context.now, in: context.timeZone) else { return nil }
         switch self {
         case .done:
-            if target.recurrence != nil {
+            // A series that goes on gets its next occurrence; the last one (`until`, `1x`) is completed plainly.
+            if target.nextDue(completedOn: today) != nil {
                 return TaskItem.completeRecurring(in: text, line: target.lineNumber, today: today)?.text
             }
             return TaskItem.edit(in: text, line: target.lineNumber) { $0.setState(.done, completedOn: today) }

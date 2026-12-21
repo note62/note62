@@ -82,5 +82,25 @@
 			<string>Každých %lld let</string>
 		</dict>
 	</dict>
+	<key>recurrence.remaining</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>zbývají %lld opakování</string>
+			<key>many</key>
+			<string>zbývá %lld opakování</string>
+			<key>one</key>
+			<string>zbývá %lld opakování</string>
+			<key>other</key>
+			<string>zbývá %lld opakování</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

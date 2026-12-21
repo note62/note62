@@ -447,14 +447,8 @@ public struct DatePickerPanel: View {
     }
 
     private static func title(of recurrence: TaskRecurrence?) -> String {
-        switch recurrence {
-        case nil: String(localized: "date.repeat.none", bundle: .module)
-        case .interval(1, .day): String(localized: "date.repeat.day", bundle: .module)
-        case .interval(1, .week): String(localized: "date.repeat.week", bundle: .module)
-        case .interval(1, .month): String(localized: "date.repeat.month", bundle: .module)
-        case .interval(1, .year): String(localized: "date.repeat.year", bundle: .module)
-        case .some(let other): RecurrenceLabel.text(for: other)
-        }
+        guard let recurrence else { return String(localized: "date.repeat.none", bundle: .module) }
+        return RecurrenceLabel.text(for: recurrence)
     }
 }
 

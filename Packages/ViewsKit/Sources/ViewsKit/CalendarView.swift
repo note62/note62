@@ -121,17 +121,25 @@ extension ViewDefinition {
             }
             if range.contains(due.date) { byDay[due.date, default: []].append(entry) }
             guard let recurrence = task.recurrence, task.state == .open || task.state == .inProgress else { continue }
-            // Later occurrences are only a preview; the series is counted from the due date, as when completing.
-            var floor = max(context.today, due.date.adding(days: 1) ?? due.date, range.lowerBound)
+            // Later occurrences are only a preview; the series is counted from the due date, as when completing
+            // (`after done` as if each occurrence were done on its due date), and stops at its end (`until`, `<N>x`).
+            // A counted series (`<N>x`) is walked from today, so the occurrences before the range count too.
+            var floor = max(context.today, due.date.adding(days: 1) ?? due.date)
+            if recurrence.remaining == nil { floor = max(floor, range.lowerBound) }
             var number = 1
+            var base = due.date
             while number <= 400 {
-                guard let next = recurrence.nextOccurrence(after: due.date, notBefore: floor), next <= range.upperBound
+                guard let next = recurrence.nextOccurrence(after: base, notBefore: floor), next <= range.upperBound,
+                    recurrence.allows(number, at: next)
                 else { break }
-                var preview = entry
-                preview.id = "\(entry.id)#\(number)"
-                preview.due = TaskDue(date: next, time: due.time)
-                preview.isPreview = true
-                byDay[next, default: []].append(preview)
+                if recurrence.afterDone { base = next }
+                if next >= range.lowerBound {
+                    var preview = entry
+                    preview.id = "\(entry.id)#\(number)"
+                    preview.due = TaskDue(date: next, time: due.time)
+                    preview.isPreview = true
+                    byDay[next, default: []].append(preview)
+                }
                 number += 1
                 guard let after = next.adding(days: 1) else { break }
                 floor = after

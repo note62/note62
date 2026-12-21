@@ -69,6 +69,22 @@ import Testing
         #expect(past.days.flatMap(\.entries).allSatisfy { !$0.isPreview })
     }
 
+    @Test func previewsStopAtTheEndOfTheSeries() async throws {
+        let env = try TestVault()
+        try env.write(
+            "Tasks/Konec.md",
+            "- [ ] Pilulka @2026-12-10 every week 3x\n- [ ] Termín @2026-12-10 every week until 2026-12-20\n")
+        func previews(_ text: String, _ range: ClosedRange<TaskDate>) async throws -> [TaskDate?] {
+            try await model(env, range: range).days.flatMap(\.entries).filter { $0.isPreview && $0.text == text }
+                .map { $0.due?.date }
+        }
+        let december = day(2026, 12, 7)...day(2026, 12, 31)
+        #expect(try await previews("Pilulka", december) == [day(2026, 12, 17), day(2026, 12, 24)])
+        // the occurrences before the range count too
+        #expect(try await previews("Pilulka", day(2026, 12, 21)...day(2026, 12, 31)) == [day(2026, 12, 24)])
+        #expect(try await previews("Termín", december) == [day(2026, 12, 17)])
+    }
+
     @Test func dragAndDropChangesTheDueDate() async throws {
         let env = try TestVault()
         let model = try await model(env)

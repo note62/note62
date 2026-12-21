@@ -77,12 +77,18 @@ extension TaskRecurrence {
     ///   the previous result, so the day is never lost over several skipped months (`every month` from 31 January
     ///   with `floor` 31 March gives 31 March). A day that does not exist in the target month becomes the last
     ///   day of that month; 29 February in a non-leap year becomes 28 February.
-    /// - `every mon,thu`: the first listed weekday after `base` that is not before `floor`.
+    /// - `every mon,thu`: the first listed weekday after `base` that is not before `floor`. `every weekday` is
+    ///   `every mon,tue,wed,thu,fri`.
+    /// - `every N weeks on mon,thu`: the same, only in the weeks (Monday to Sunday) that are a multiple of `N` weeks
+    ///   after the week of `base`.
+    ///
+    /// `after done` and the end (`until`, `<N>x`) do not change the result: the caller passes the day of completion
+    /// as `base` (`TaskItem.nextDue`) and asks `allows(_:at:)`.
     ///
     /// Returns nil for an invalid recurrence (`count < 1`, no weekday) and when the result would be outside the
     /// years 1...9999.
     public func nextOccurrence(after base: TaskDate, notBefore floor: TaskDate) -> TaskDate? {
-        switch self {
+        switch rule {
         case .interval(let count, let unit):
             guard count >= 1 else { return nil }
             switch unit {
@@ -107,17 +113,71 @@ extension TaskRecurrence {
                     return overflow ? nil : base.adding(months: months)
                 }
             }
-        case .weekdays(let days):
-            guard !days.isEmpty, let dayAfter = base.adding(days: 1) else { return nil }
-            let wanted = Set(days)
-            var candidate = max(dayAfter, floor)
-            for _ in 0..<7 {
-                if wanted.contains(candidate.weekday) { return candidate }
-                guard let next = candidate.adding(days: 1) else { return nil }
-                candidate = next
-            }
-            return nil
+        case .weekdays(let days, let weeks):
+            return Self.nextWeekday(in: Set(days), everyWeeks: weeks, after: base, notBefore: floor)
+        case .workdays:
+            return Self.nextWeekday(in: [.mon, .tue, .wed, .thu, .fri], everyWeeks: 1, after: base, notBefore: floor)
         }
+    }
+
+    /// Whether the series still has the occurrence on `date` that is `index` occurrences after the one in the
+    /// note (1 is the next one): it is not after `until`, and fewer than `<N>x` occurrences are passed.
+    public func allows(_ index: Int, at date: TaskDate) -> Bool {
+        switch end {
+        case nil: true
+        case .until(let last)?: date <= last
+        case .count(let left)?: index < left
+        }
+    }
+
+    /// The recurrence of the occurrence `index` occurrences later: `<N>x` counts down, the rest stays.
+    public func advanced(by index: Int) -> TaskRecurrence {
+        guard case .count(let left)? = end else { return self }
+        var result = self
+        result.end = .count(left - index)
+        return result
+    }
+
+    /// The occurrences left with `<N>x` (this one included), nil without it.
+    public var remaining: Int? {
+        guard case .count(let left)? = end else { return nil }
+        return left
+    }
+
+    /// The same series without its count (`<N>x`), which changes from one occurrence to the next.
+    public var series: TaskRecurrence {
+        guard case .count? = end else { return self }
+        var result = self
+        result.end = nil
+        return result
+    }
+
+    private static func nextWeekday(
+        in wanted: Set<TaskWeekday>, everyWeeks weeks: Int, after base: TaskDate, notBefore floor: TaskDate
+    ) -> TaskDate? {
+        guard !wanted.isEmpty, weeks >= 1, let dayAfter = base.adding(days: 1) else { return nil }
+        // Weeks start on Monday; 1969-12-29 (day -3) was a Monday, so week 0 starts there.
+        func week(_ date: TaskDate) -> Int {
+            let shifted = date.dayNumber + 3
+            return shifted >= 0 ? shifted / 7 : (shifted - 6) / 7
+        }
+        let baseWeek = week(base)
+        var candidate = max(dayAfter, floor)
+        // At most one jump to a later fitting week and seven days in it, twice.
+        for _ in 0..<16 {
+            let offset = week(candidate) - baseWeek
+            let rest = offset % weeks
+            if rest != 0 {
+                let (target, overflow) = (week(candidate) + weeks - rest).multipliedReportingOverflow(by: 7)
+                guard !overflow, let monday = TaskDate(dayNumber: target - 3) else { return nil }
+                candidate = monday
+                continue
+            }
+            if wanted.contains(candidate.weekday) { return candidate }
+            guard let next = candidate.adding(days: 1) else { return nil }
+            candidate = next
+        }
+        return nil
     }
 
     private func search(from start: Int, floor: TaskDate, _ candidate: (Int) -> TaskDate?) -> TaskDate? {

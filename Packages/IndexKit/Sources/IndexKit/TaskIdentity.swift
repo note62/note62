@@ -58,12 +58,26 @@ struct TaskColumns: Sendable, Hashable {
     /// digest, because the text of a task of a note that was locked (docs/16) must not stay in the index.
     var keyDigest: String { noteContentHash(fullKey) }
 
+    /// The stored form: `2 week`, `mon,thu` as before #1031, the newer forms as their token without `every `
+    /// (`2 weeks on mon,thu`, `weekday`, `month after done`, `week until 2027-06-30`, `week 10x`).
     static func recurrenceText(_ recurrence: TaskRecurrence?) -> String? {
-        switch recurrence {
-        case nil: return nil
-        case .interval(let count, let unit)?: return "\(count) \(unit.rawValue)"
-        case .weekdays(let days)?: return days.map(\.rawValue).joined(separator: ",")
+        guard let recurrence else { return nil }
+        if !recurrence.afterDone, recurrence.end == nil {
+            switch recurrence.rule {
+            case .interval(let count, let unit): return "\(count) \(unit.rawValue)"
+            case .weekdays(let days, 1): return days.map(\.rawValue).joined(separator: ",")
+            default: break
+            }
         }
+        return String(recurrence.token.dropFirst("every ".count))
+    }
+
+    /// The recurrence without its count (`<N>x`), which the open occurrence has one lower than the done one.
+    var series: String? {
+        guard let recurrence, let space = recurrence.lastIndex(of: " "), recurrence.last == "x",
+            Int(recurrence[recurrence.index(after: space)...].dropLast()) != nil
+        else { return recurrence }
+        return String(recurrence[..<space])
     }
 }
 
@@ -236,7 +250,7 @@ enum TaskIdentityMatcher {
         private func isOccurrence(_ candidate: StoredTask, above done: StoredTask) -> Bool {
             let columns = candidate.columns
             return columns.isOpenLike && candidate.line == done.line - 1 && columns.text == done.columns.text
-                && columns.recurrence == done.columns.recurrence && columns.due != done.columns.due
+                && columns.series == done.columns.series && columns.due != done.columns.due
         }
 
         /// The new line of a reopened task: where the done line was (the removed occurrence above it is gone), else
