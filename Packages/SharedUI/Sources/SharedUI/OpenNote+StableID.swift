@@ -17,6 +17,8 @@ final class StableIDPreparation {
     private(set) var asked: Set<UUID> = []
     /// Who holds an ID, by the index; nil until the session gives the index.
     var holders: (@Sendable (UUID) async throws -> [String])?
+    /// An answer of the index that the editor could not show yet (the note was unsaved or being written).
+    var deferred = false
     /// The question to the index that is under way (tests wait for it).
     private(set) var pendingCheck: Task<Void, Never>?
 
@@ -65,11 +67,16 @@ extension OpenNote {
         checkStableID()
     }
 
-    /// Asks the index about the ID of the text on disk (``resolveStableID(holders:)``); after a save too.
+    /// Asks the index about the ID of the text on disk (``resolveStableID(holders:)``); after a save too. An answer
+    /// that came while the note was unsaved or being written is applied after the save that follows.
     func checkStableID() {
-        stableID?.check(editor.baseline) { [weak self] in
+        guard let stableID else { return }
+        if stableID.deferred, !closed {
+            stableID.deferred = !editor.prepareAgain()
+        }
+        stableID.check(editor.baseline) { [weak self] in
             guard let self, !closed else { return }
-            editor.prepareAgain()
+            stableID.deferred = !editor.prepareAgain()
         }
     }
 }

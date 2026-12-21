@@ -6,23 +6,27 @@ extension EditorSession {
     /// in question, so no edit of the user is touched. Before the first edit the buffer takes the change as a change
     /// from disk (nothing to undo is lost, the first save writes it). After an edit it is an edit of the app of its own,
     /// a separate step of undo that the autosave writes: replacing the text as from disk would drop the undo history.
-    public func prepareAgain() {
-        guard !isDirty, conflict == nil, inFlight == nil else { return }
+    /// A text that undo or redo made stays as it is (the rule of ``repairForSave()``). Returns `false` when the note was
+    /// unsaved, being written or in conflict: the caller tries again after the save.
+    @discardableResult
+    public func prepareAgain() -> Bool {
+        guard !isDirty, conflict == nil, inFlight == nil else { return false }
         let target = prepared(baseline)
         if revision > 0 {
-            _ = replaceText(with: target, byApp: true)
-            return
+            if !lastEditUndid { _ = replaceText(with: target, byApp: true) }
+            return true
         }
         guard let buffer else {
             if currentText != target {
                 detachedText = target
                 onTextChange?()
             }
-            return
+            return true
         }
-        guard let diff = TextDiff.between(buffer.text, target) else { return }
+        guard let diff = TextDiff.between(buffer.text, target) else { return true }
         buffer.replace(diff.range, with: diff.replacement)
         onTextChange?()
+        return true
     }
 
     /// `text` with what ``prepare`` adds (the text itself without it).

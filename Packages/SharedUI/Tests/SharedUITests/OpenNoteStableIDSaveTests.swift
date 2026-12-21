@@ -90,6 +90,52 @@ import VaultKit
         #expect(try onDisk(folder, "b.md") == "---\nnote62-id: \(copy)\n---\nBody\n")
     }
 
+    /// The answer of the index comes while a save is being written: it is kept and shown after that save, so the note
+    /// does not stay clean with the duplicate.
+    @Test func aDuplicateAnsweredWhileASaveIsWrittenIsShownAfterIt() async throws {
+        let folder = try TempFolder()
+        try folder.write("b.md", "---\nnote62-id: \(Self.own)\n---\nBody\n")
+        let vault = try Vault.open(at: folder.url)
+        let url = folder.url.appendingPathComponent("b.md")
+        let started = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let note = OpenNote(
+            vault: vault, path: "b.md", text: try vault.readNote(at: "b.md"), autosaveDelay: .seconds(60),
+            maxDelay: .seconds(60),
+            writer: { text in
+                started.signal()
+                release.wait()
+                try Data(text.utf8).write(to: url)
+                return text
+            }, assignsStableID: true)
+        let buffer = AppEditBuffer()
+        buffer.session = note.editor
+        note.editor.attach(buffer)
+        buffer.text += "!"
+        note.editor.userDidEdit()
+        note.editor.flush()
+        await withCheckedContinuation { done in
+            DispatchQueue.global().async {
+                started.wait()
+                done.resume()
+            }
+        }
+        note.resolveStableID { _ in ["a.md", "b.md"] }
+        await note.stableID?.pendingCheck?.value
+        #expect(note.stableID?.deferred == true)
+        // One permit for the save under way, one for the save of the new ID.
+        release.signal()
+        release.signal()
+        let own = try #require(UUID(uuidString: Self.own))
+        let copy = StableNoteID.derived(replacing: own, path: "b.md").uuidString.lowercased()
+        #expect(await eventually { buffer.text == "---\nnote62-id: \(copy)\n---\nBody\n!" })
+        #expect(buffer.appEdits == 1)
+        #expect(note.stableID?.deferred == false)
+        note.flushNow()
+        // The writer of the test stores the text as it gets it.
+        #expect(try onDisk(folder, "b.md") == "---\nnote62-id: \(copy)\n---\nBody\n!")
+    }
+
     @Test func aDuplicateFoundBeforeAnyEditIsShownWithoutAnEdit() async throws {
         let folder = try TempFolder()
         try folder.write("b.md", "---\nnote62-id: \(Self.own)\n---\nBody\n")
