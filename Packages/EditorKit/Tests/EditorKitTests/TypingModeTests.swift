@@ -35,6 +35,10 @@ struct TypingModeTests {
         "Zkratka (viz výše) {} hotovo ‸",
         "```\ncode\n```\n‸",
         "---\ntitle: Note\n---\n‸",
+        "[note](<notes/a(b.md>) Continue writing ‸",
+        "[poznámka](notes/a.md \"(koncept\") a dál ‸",
+        "Stálo to 100$ a ‸",
+        "Vzorec $a$ platí ‸",
     ])
     func prose(_ text: String) {
         #expect(mode(text) == .prose, "\(text)")
@@ -52,6 +56,10 @@ struct TypingModeTests {
         "---\ntags:\n  - prá‸ce\n---\n",
         "$$\nx = y‸\n$$",
         "Vzorec $a + b‸$ platí.",
+        "Formula $\\alpha + \\beta ‸",
+        "Vzorec $x‸",
+        "Vzorec $‸",
+        "Display $$x + ‸",
         // Link targets and URLs.
         "See [notes](notes/mee‸ting.md).",
         "See [notes](notes/mee‸",
