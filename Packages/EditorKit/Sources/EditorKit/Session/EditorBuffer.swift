@@ -44,6 +44,12 @@ public protocol EditorBuffer: AnyObject {
     func showSearchMatches(_ ranges: [NSRange], current: NSRange?)
     /// Gives the keyboard back to the text (the search bar was closed). The default does nothing.
     func focusEditor()
+    /// Shows the find panel of the system, with the row of the replacement when `replace` and it can replace.
+    /// The default does nothing.
+    func presentFindPanel(replace: Bool)
+    /// Goes to the next or the previous match of the panel. The default does nothing.
+    func findAgain(forward: Bool)
+    func dismissFindPanel()
 }
 
 extension EditorBuffer {
@@ -66,6 +72,12 @@ extension EditorBuffer {
     public func showSearchMatches(_ ranges: [NSRange], current: NSRange?) {}
 
     public func focusEditor() {}
+
+    public func presentFindPanel(replace: Bool) {}
+
+    public func findAgain(forward: Bool) {}
+
+    public func dismissFindPanel() {}
 
     public func applyCommand(_ edit: TextEdit) {
         applyUserEdit(edit)

@@ -55,6 +55,21 @@ import Testing
         #expect(!missing)
     }
 
+    @Test func aFindPanelDismissedWhileTheTextIsDrawnIsNotShown() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        _ = try await harness.render("# Stará\n", note: "A.md")
+        var shown: [Int] = []
+        harness.controller.setDocument(text: "# Stará a víc\n", notePath: "A.md")
+        harness.controller.afterRender { shown.append(1) }
+        let dismissed = harness.controller.pendingFind
+        harness.controller.dismissFind()
+        await dismissed?.value
+        harness.controller.afterRender { shown.append(2) }
+        await harness.controller.pendingFind?.value
+        #expect(shown == [2])
+    }
+
     @Test func findOfAnotherNoteDoesNotTouchTheShownOne() async throws {
         let harness = try await PageHarness.make()
         defer { harness.cleanup() }

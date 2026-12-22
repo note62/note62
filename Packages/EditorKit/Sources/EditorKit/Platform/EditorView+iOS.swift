@@ -16,6 +16,7 @@ final class EditorTextView: UITextView {
     /// The width or height of the view changed (the list at the caret is placed again).
     var sizeChanged: (() -> Void)?
     private var laidOutSize = CGSize.zero
+    var findHandler: ((FindCommand) -> Void)?
 
     private static let inputNames: [String: String] = [
         UIKeyCommand.inputUpArrow: "up", UIKeyCommand.inputDownArrow: "down", UIKeyCommand.inputLeftArrow: "left",
@@ -98,6 +99,11 @@ final class EditorTextView: UITextView {
             return shortcutAvailability?(chord) ?? false
         }
         if action == #selector(handleSuggestionKey(_:)) { return suggestionKeyHandler != nil }
+        let findActions = [
+            #selector(find(_:)), #selector(findNext(_:)), #selector(findPrevious(_:)),
+        ]
+        if findActions.contains(action) { return findHandler != nil }
+        if action == #selector(findAndReplace(_:)) { return findHandler != nil && isEditable }
         return super.canPerformAction(action, withSender: sender)
     }
 
@@ -143,6 +149,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
     var suppressCompletion = false
     var announced: String?
     private var keyboardObservers: [ObserverBag] = []
+    private(set) lazy var findInteraction = UIFindInteraction(sessionDelegate: self)
 
     init(session: EditorSession, configuration: EditorConfiguration, appearance: Appearance) {
         textView = EditorTextView(usingTextLayoutManager: true)
@@ -168,6 +175,13 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         textView.shortcutAvailability = { [weak self] chord in self?.canHandle(chord) ?? false }
         textView.horizontalInsetProvider = { [weak self] width in
             self?.core.horizontalInset(forWidth: width, minimum: 16) ?? 16
+        }
+        textView.addInteraction(findInteraction)
+        textView.findHandler = { [weak self] command in
+            switch command {
+            case .open(let replace): self?.presentFindPanel(replace: replace)
+            case .again(let forward): self?.findAgain(forward: forward)
+            }
         }
         core.clipboardURL = {
             guard let url = UIPasteboard.general.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
@@ -214,6 +228,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
     /// SwiftUI may give the same view another session.
     func use(_ session: EditorSession) {
         if core.session !== session { hideCompletion() }
+        if core.session !== session { dismissFindPanel() }
         core.rebind(to: session, buffer: self)
     }
 
@@ -221,6 +236,9 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         if core.update(configuration: configuration, appearance: appearance) { applyStyle() }
         textView.isEditable = configuration.isEditable
         if !configuration.isEditable { hideCompletion() }
+        // Covered by the preview: the panel of the editor goes. A note that is read-only for real only searches.
+        if configuration.isHidden { dismissFindPanel() }
+        core.session.find.isEditable = configuration.isEditable || configuration.isHidden
     }
 
     private func applyStyle() {
@@ -308,6 +326,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         if changeCount == before {
             core.session.userDidEdit()
             scheduleCompletionCheck()
+            refreshFindPanel(textChanged: true)
         }
         if let selection {
             let start = edit.map(selection.location)
@@ -382,6 +401,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
     func textViewDidChangeSelection(_ textView: UITextView) {
         refreshBar()
         if isShowingSuggestions { validateCompletion() }
+        refreshFindPanel(textChanged: false)
         core.selectionDidChange(to: textView.selectedRange) { [weak self] line in
             guard let self, let manager = self.textView.textLayoutManager,
                 let content = manager.textContentManager,
@@ -399,6 +419,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         if !isProgrammatic {
             core.session.userDidEdit(undoing: textView.undoManager.map { $0.isUndoing || $0.isRedoing } ?? false)
             scheduleCompletionCheck()
+            refreshFindPanel(textChanged: true)
         }
     }
 
@@ -444,10 +465,12 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         let start = diff.map(selection.location)
         textView.selectedRange = NSRange(
             location: start, length: max(0, diff.map(selection.location + selection.length) - start))
+        refreshFindPanel(textChanged: true)
     }
 
     func load(_ text: String) {
         hideCompletion()
+        dismissFindPanel()
         isProgrammatic = true
         core.highlight.load(text)
         isProgrammatic = false
@@ -457,7 +480,14 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
 
     func reveal(_ range: NSRange) {
         textView.selectedRange = range
+        // Far away in a long note the lines are not laid out yet, so the first scroll goes by estimated heights:
+        // lay the target out and scroll again.
         textView.scrollRangeToVisible(range)
+        if let target = layoutRange(range) { textView.textLayoutManager?.ensureLayout(for: target) }
+        textView.layoutIfNeeded()
+        textView.scrollRangeToVisible(range)
+        // A selection set by program is not reported: the line it is on shows its source (no chip over a match).
+        textViewDidChangeSelection(textView)
     }
 }
 
@@ -494,7 +524,11 @@ public struct EditorView: UIViewRepresentable {
     }
 
     public static func dismantleUIView(_ view: UITextView, coordinator: Coordinator) {
-        if let controller = coordinator.controller { controller.core.session.detach(controller) }
+        if let controller = coordinator.controller {
+            controller.dismissFindPanel()
+            controller.core.session.find.close()
+            controller.core.session.detach(controller)
+        }
     }
 
     @MainActor
