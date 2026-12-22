@@ -23,38 +23,27 @@ extension EditorController {
 
     private func refreshCompletion() {
         let selection = textView.selectedRange()
-        guard selection.length == 0, textView.isEditable, !textView.hasMarkedText(),
-            !isPlainText || core.configuration.isCSV,
-            core.highlight.lineKind(at: selection.location) == .plain
-        else {
+        let completionNow = core.typingCompletion(
+            at: selection, isEditable: textView.isEditable, isComposing: textView.hasMarkedText())
+        switch completionNow {
+        case .none:
             hideCompletion()
             hideDate()
-            return
-        }
-        // A `@` that starts a date gets the date popover, not a list.
-        if !isPlainText, let context = core.session.dateContext(at: selection.location, typingOnly: true) {
+        case .date(let context):
+            // A `@` that starts a date gets the date popover, not a list.
             hideCompletion()
             showDate(context, at: selection.location)
-            return
+        case .list(let context, let suggestions):
+            hideDate()
+            // The list of a callout or a badge is gone: Return and Tab belong to these suggestions now.
+            let wasMenu = badgeSpan != nil || calloutSpan != nil
+            badgeSpan = nil
+            calloutSpan = nil
+            completion = context
+            show(suggestions, at: selection.location)
+            // The menu had the current color selected; the suggestions start at the first row.
+            if wasMenu { popup?.model.selected = 0 }
         }
-        hideDate()
-        guard let found = core.session.suggestions(at: selection.location) else {
-            hideCompletion()
-            return
-        }
-        // A `/` in a comment or in inline code is only a slash: Return and Tab keep their usual meaning there.
-        if found.context.stage == .slash, core.highlight.isInCommentOrInlineCode(before: selection.location) {
-            hideCompletion()
-            return
-        }
-        // The list of a callout or a badge is gone: Return and Tab belong to these suggestions now.
-        let wasMenu = badgeSpan != nil || calloutSpan != nil
-        badgeSpan = nil
-        calloutSpan = nil
-        completion = found.context
-        show(found.suggestions, at: selection.location)
-        // The menu had the current color selected; the suggestions start at the first row.
-        if wasMenu { popup?.model.selected = 0 }
     }
 
     /// The caret moved: the list stays only while it is in the same `[[`.
@@ -77,8 +66,7 @@ extension EditorController {
             return
         }
         guard let context = completion, selection.length == 0,
-            let now = core.session.completionContext(at: selection.location),
-            now.stage == context.stage, now.range.location == context.range.location
+            let now = core.session.completionContext(at: selection.location), context.continues(in: now)
         else {
             hideCompletion()
             return
@@ -96,11 +84,7 @@ extension EditorController {
             textView.addSubview(view)
             popup = view
         }
-        let keepSelection =
-            view.model.suggestions.first == suggestions.first && badgeSpan == nil
-            && calloutSpan == nil
-        view.model.suggestions = suggestions
-        if !keepSelection || view.model.selected >= suggestions.count { view.model.selected = 0 }
+        view.model.show(suggestions, keepingSelection: badgeSpan == nil && calloutSpan == nil)
         let height = view.height
         let width: CGFloat = 340
         var caretRect = NSRect(x: textView.textContainerInset.width, y: 0, width: 1, height: 16)
@@ -159,15 +143,7 @@ extension EditorController {
         guard let span = core.session.badgeSpan(at: location) else { return }
         hideDate()
         hideCompletion()
-        var rows = BadgeColor.allCases.map { color in
-            LinkSuggestion(
-                kind: .badgeColor,
-                title: Bundle.module.localizedString(forKey: "badge.\(color.rawValue)", value: nil, table: nil),
-                insertText: color.rawValue)
-        }
-        rows.append(
-            LinkSuggestion(
-                kind: .badgeRemove, title: String(localized: "badge.remove", bundle: .module), insertText: "remove"))
+        let rows = LinkSuggestion.badgeRows()
         badgeSpan = span
         show(rows, at: span.range.location)
         popup?.model.selected = BadgeColor.allCases.firstIndex(of: span.color) ?? 0

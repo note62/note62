@@ -109,6 +109,7 @@ extension VaultSession {
     func connectAttachments(of note: OpenNote) {
         let path = note.path
         note.editor.attachmentPicker = { [weak self] in self?.attachmentPicker?(path) }
+        note.editor.hasAttachmentPicker = { [weak self] in self?.attachmentPicker != nil }
         note.editor.attachmentProvider = { [weak self] attachment in
             guard let self else { return nil }
             switch attachment {

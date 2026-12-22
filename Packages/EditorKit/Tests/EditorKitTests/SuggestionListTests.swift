@@ -1,0 +1,170 @@
+import Foundation
+import Testing
+import ThemeKit
+
+@testable import EditorKit
+
+#if canImport(AppKit)
+import AppKit
+#else
+import UIKit
+#endif
+
+/// What the editor offers at the caret, the same for the Mac and iOS.
+@MainActor @Suite struct TypingCompletionTests {
+    private struct Editor {
+        let core: EditorCore
+        let buffer: StringBuffer
+        let storage: NSTextStorage
+    }
+
+    private final class StringBuffer: EditorBuffer {
+        var text: String
+        init(_ text: String) { self.text = text }
+        func replace(_ range: NSRange, with replacement: String) {}
+        func load(_ text: String) { self.text = text }
+        func reveal(_ range: NSRange) {}
+        func linksDidChange() {}
+    }
+
+    private func editor(_ text: String, configuration: EditorConfiguration = EditorConfiguration()) -> Editor {
+        let session = EditorSession(text: text, clock: ManualClock())
+        session.tagProvider = { [EditorTag(name: "work", count: 2)] }
+        session.suggestionProvider = { _ in [LinkSuggestion(kind: .note, title: "Plan")] }
+        let storage = NSTextStorage()
+        let core = EditorCore(storage: storage, session: session, configuration: configuration, appearance: .light)
+        core.highlight.load(text)
+        let buffer = StringBuffer(text)
+        session.attach(buffer)
+        return Editor(core: core, buffer: buffer, storage: storage)
+    }
+
+    private func offered(
+        _ text: String, isEditable: Bool = true, isComposing: Bool = false, length: Int = 0, behindCaret: Int = 0,
+        configuration: EditorConfiguration = EditorConfiguration()
+    ) -> TypingCompletion {
+        let editor = editor(text, configuration: configuration)
+        return editor.core.typingCompletion(
+            at: NSRange(location: (text as NSString).length - length - behindCaret, length: length),
+            isEditable: isEditable, isComposing: isComposing)
+    }
+
+    private func titles(_ completion: TypingCompletion) -> [String] {
+        guard case .list(_, let rows) = completion else { return [] }
+        return rows.map(\.title)
+    }
+
+    @Test func aLinkATagAndTheSlashMenuGiveAList() {
+        #expect(titles(offered("[[Pl")) == ["Plan"])
+        #expect(titles(offered("a #wo")) == ["#work"])
+        #expect(!titles(offered("/")).isEmpty)
+    }
+
+    @Test func aDateIsNeverAList() {
+        guard case .date = offered("due @tom") else {
+            Issue.record("expected the date")
+            return
+        }
+    }
+
+    @Test func nothingIsOfferedWhileAWordIsComposedOverASelectionOrReadOnly() {
+        #expect(offered("[[Pl", isComposing: true) == .none)
+        #expect(offered("[[Pl", isEditable: false) == .none)
+        #expect(offered("[[Pl", length: 1) == .none)
+    }
+
+    @Test func nothingIsOfferedInCodeOrInACommentOrPlainText() {
+        #expect(offered("```\n[[Pl") == .none)
+        #expect(offered("`x /`", behindCaret: 1) == .none)
+        #expect(offered("%% /%%", behindCaret: 2) == .none)
+        #expect(offered("[[Pl", configuration: EditorConfiguration(isPlainText: true)) == .none)
+    }
+
+    @Test func theListStaysOnlyInTheSameCompletion() {
+        let context = LinkCompletionContext(
+            stage: .note, isEmbed: false, query: "a", range: NSRange(location: 2, length: 1), trailing: .open)
+        var typedOn = context
+        typedOn.query = "ab"
+        typedOn.range.length = 2
+        #expect(context.continues(in: typedOn))
+        var elsewhere = context
+        elsewhere.range.location = 9
+        #expect(!context.continues(in: elsewhere))
+        var heading = context
+        heading.stage = .heading(note: "a")
+        #expect(!context.continues(in: heading))
+    }
+
+    @Test func theAttachmentCommandNeedsAPicker() {
+        let editor = editor("/")
+        let session = editor.core.session
+        func ids() -> [String] { session.suggestions(at: 1)?.suggestions.map(\.insertText) ?? [] }
+        let without = ids()
+        #expect(!without.contains("attachment"))
+        session.attachmentPicker = {}
+        let with = ids()
+        // The rest of the menu is the same, in the same order.
+        #expect(with.filter { $0 != "attachment" } == without)
+        #expect(with.contains("attachment"))
+        session.hasAttachmentPicker = { false }
+        #expect(ids() == without)
+    }
+}
+
+@MainActor @Suite struct SuggestionListLayoutTests {
+    private let visible = CGRect(x: 0, y: 100, width: 800, height: 600)
+
+    @Test func theListIsAsHighAsItsRowsAndGroupLines() {
+        let height = SuggestionListLayout.height(
+            rows: 3, separators: [2], rowHeight: 40, separatorHeight: 9, maxHeight: 500)
+        #expect(height == 129)
+    }
+
+    @Test func theListIsCutButKeepsOneRow() {
+        #expect(
+            SuggestionListLayout.height(rows: 30, separators: [], rowHeight: 40, separatorHeight: 9, maxHeight: 100)
+                == 100)
+        #expect(
+            SuggestionListLayout.height(rows: 30, separators: [], rowHeight: 140, separatorHeight: 9, maxHeight: 100)
+                == 140)
+    }
+
+    @Test func thePopupStandsUnderTheCaretOrAboveIt() {
+        let size = CGSize(width: 360, height: 200)
+        let caret = CGRect(x: 100, y: 200, width: 2, height: 20)
+        #expect(
+            SuggestionListLayout.popupFrame(caret: caret, visible: visible, size: size)
+                == CGRect(x: 100, y: 222, width: 360, height: 200))
+        let low = CGRect(x: 700, y: 650, width: 2, height: 20)
+        #expect(
+            SuggestionListLayout.popupFrame(caret: low, visible: visible, size: size)
+                == CGRect(x: 432, y: 448, width: 360, height: 200))
+    }
+
+    @Test func thePopupIsCutToTheRoomItHas() {
+        let small = CGRect(x: 0, y: 0, width: 300, height: 100)
+        let caret = CGRect(x: 10, y: 20, width: 2, height: 20)
+        let frame = SuggestionListLayout.popupFrame(caret: caret, visible: small, size: CGSize(width: 360, height: 200))
+        #expect(frame == CGRect(x: 8, y: 42, width: 284, height: 58))
+    }
+
+    @Test func theRowsOfABadgeAreTheColorsAndRemove() {
+        let rows = LinkSuggestion.badgeRows()
+        #expect(rows.map(\.insertText) == BadgeColor.allCases.map(\.rawValue) + ["remove"])
+        #expect(rows.last?.kind == .badgeRemove)
+    }
+
+    @Test func theSelectionStaysOnlyWhileTheFirstRowDoes() {
+        let model = CompletionPopupModel()
+        let rows = [LinkSuggestion(kind: .note, title: "a"), LinkSuggestion(kind: .note, title: "b")]
+        model.show(rows)
+        model.move(by: 1)
+        model.show(rows)
+        #expect(model.selected == 1)
+        model.show(rows.reversed())
+        #expect(model.selected == 0)
+        model.move(by: 1)
+        model.show(rows.reversed(), keepingSelection: false)
+        #expect(model.selected == 0)
+    }
+}
