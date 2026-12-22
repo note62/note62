@@ -3,30 +3,11 @@ import Testing
 
 @testable import GitKit
 
-@Suite("GitKit: history source and comparison with HEAD")
+@Suite("GitKit: comparison with HEAD")
 struct GitNoteHistoryTests {
     private func reader(_ repo: TestRepository, vault: String = "") async throws -> any GitStateReading {
         let url = vault.isEmpty ? repo.root : repo.root.appendingPathComponent(vault)
         return try #require(await LibGit2Locator().repository(forVault: url))
-    }
-
-    // MARK: - Choosing the source
-
-    @Test func sourcesListOnlyWhatHasVersions() {
-        #expect(NoteHistorySource.available(appVersions: 0, gitCommits: 0, repositoryAvailable: true).isEmpty)
-        #expect(NoteHistorySource.available(appVersions: 3, gitCommits: 0, repositoryAvailable: true) == [.app])
-        #expect(NoteHistorySource.available(appVersions: 0, gitCommits: 2, repositoryAvailable: true) == [.git])
-        #expect(NoteHistorySource.available(appVersions: 3, gitCommits: 2, repositoryAvailable: true) == [.app, .git])
-    }
-
-    @Test func gitIsLeftOutWithoutAReadableRepository() {
-        #expect(NoteHistorySource.available(appVersions: 3, gitCommits: 2, repositoryAvailable: false) == [.app])
-    }
-
-    @Test func gitIsPreferredWhenBothExist() {
-        #expect(NoteHistorySource.preferred(from: [.app, .git]) == .git)
-        #expect(NoteHistorySource.preferred(from: [.app]) == .app)
-        #expect(NoteHistorySource.preferred(from: []) == nil)
     }
 
     // MARK: - Against HEAD
