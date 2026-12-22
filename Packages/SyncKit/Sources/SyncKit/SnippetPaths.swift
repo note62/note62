@@ -49,9 +49,10 @@ enum SnippetPaths {
         var files: [LocalFileInfo] = []
         var unreadable: [String] = []
         // A snippet that is only a placeholder (iCloud Drive) is not deleted: the scan is not complete.
+        let present = Set(names)
         for name in names {
-            guard let real = CloudPlaceholder.realName(of: name), isSnippet(Self.folder + real), !names.contains(real),
-                !isIgnored(Self.folder + real)
+            guard let real = CloudPlaceholder.realName(of: name), !present.contains(real),
+                isSnippet(Self.folder + real), !isIgnored(Self.folder + real)
             else { continue }
             unreadable.append(Self.folder + real)
         }

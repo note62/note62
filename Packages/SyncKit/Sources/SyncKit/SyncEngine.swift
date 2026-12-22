@@ -40,6 +40,8 @@ public actor SyncEngine {
     /// Local files whose content is not on this device, with their size (-1: unknown, a placeholder). They are in
     /// ``skippedPaths`` as well.
     var notDownloaded: [String: Int64] = [:]
+    /// The sizes of those of them that were never synchronized (-1: unknown).
+    var newNotDownloadedSizes: Set<Int64> = []
     /// A remote change was left out of this run for a reason the token's scope does not cover (the ignore rules of the
     /// vault, a name collision). The change token must not move past it: the path may be included again later, and
     /// an incremental listing would never report that change a second time. The filter and the size limit are not
@@ -168,6 +170,7 @@ public actor SyncEngine {
         carriedStateDiscarded = false
         skippedPaths = []
         notDownloaded = [:]
+        newNotDownloadedSizes = []
         remoteScopeNarrowed = false
         unfetchedLockFiles = []
         localHashes = [:]

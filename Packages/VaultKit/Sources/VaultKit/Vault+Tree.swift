@@ -129,10 +129,12 @@ private struct TreeWalker {
         }
         var children: [VaultNode] = []
         children.reserveCapacity(names.count)
+        // A set: a folder of thousands of placeholders would be searched once for each of them.
+        let present = Set(names)
         for childName in names {
             if let real = CloudPlaceholder.realName(of: childName) {
                 // The placeholder is the file it stands for; beside the file itself it is nothing.
-                if !names.contains(real), let node = walkPlaceholder(parent: path, name: childName, real: real) {
+                if !present.contains(real), let node = walkPlaceholder(parent: path, name: childName, real: real) {
                     children.append(node)
                 }
             } else if let node = walkItem(parent: path, name: childName) {

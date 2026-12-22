@@ -179,9 +179,10 @@ public struct VaultLocalStore: SyncLocalStore {
                 continue
             }
             // A record that is only a placeholder must not look deleted: it is downloaded and the run waits.
+            let present = Set(names)
             for name in names {
                 guard let real = CloudPlaceholder.realName(of: name), LockStatePaths.isSynced(relative + real),
-                    !names.contains(real)
+                    !present.contains(real)
                 else { continue }
                 vault.cloud.requestDownload(of: url.appendingPathComponent(real))
                 unreadable.append(relative + real)

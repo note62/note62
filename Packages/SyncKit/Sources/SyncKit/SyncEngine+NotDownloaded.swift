@@ -7,7 +7,9 @@ extension SyncEngine {
     /// synchronized file under a new name. The paths are deferred, so the change token stays. A file that is new here
     /// only is not asked for: it is uploaded once it is downloaded.
     func requestNeededDownloads() async throws {
-        let vanished = state.entries.filter { localInfos[$0.key] == nil && notDownloaded[$0.key] == nil }
+        let vanished = Set(
+            state.entries.filter { localInfos[$0.key] == nil && notDownloaded[$0.key] == nil }.map(\.value.size))
+        newNotDownloadedSizes = Set(notDownloaded.filter { state.entries[$0.key] == nil }.map(\.value))
         for (path, size) in notDownloaded.sorted(by: { $0.key < $1.key }) {
             let base = state.entries[path]
             let changed: Bool
@@ -15,7 +17,7 @@ extension SyncEngine {
             case .present:
                 changed = try await differs(path, from: base)
             case .absent:
-                changed = base != nil || vanished.values.contains { size < 0 || $0.size == size }
+                changed = base != nil || (size < 0 ? !vanished.isEmpty : vanished.contains(size))
             }
             guard changed else { continue }
             await local.requestDownload(path)
@@ -45,8 +47,6 @@ extension SyncEngine {
     /// Whether a file that is new here, not downloaded and of the same size (or of unknown size) may be `path` renamed.
     func mayBeRenamedToNotDownloaded(_ path: String) -> Bool {
         guard let base = state.entries[path] else { return false }
-        return notDownloaded.contains { other, size in
-            state.entries[other] == nil && (size < 0 || size == base.size)
-        }
+        return newNotDownloadedSizes.contains(-1) || newNotDownloadedSizes.contains(base.size)
     }
 }
