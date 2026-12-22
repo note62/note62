@@ -93,7 +93,7 @@ extension VaultSession {
             // Also when nothing changed in the counters: a deleted file that was a problem, or a problem of the
             // folder tree, changes the list without changing the report.
             Task { await refreshIndexProblems(index: index) }
-            guard report.changedAnything else { return }
+            guard report.changedAnything else { return readWaitingAttachments(index: index) }
             if report.removed > 0 { scrubAfterRemoval() }
             if report.attachmentTextRemoved > 0 { requestScrub() }
             indexRevision += 1

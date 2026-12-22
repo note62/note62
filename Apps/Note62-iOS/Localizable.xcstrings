@@ -7141,6 +7141,22 @@
         }
       }
     },
+    "The note is being downloaded. It opens when it is on this device.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka se stahuje. Otevře se, až bude v tomto zařízení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value" : "The note is being downloaded. It opens when it is on this device."
+          }
+        }
+      }
+    },
     "The file is too large to compare here. Choose the version to keep.": {
       "localizations": {
         "cs": {
