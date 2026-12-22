@@ -100,6 +100,9 @@ import VaultKit
         session.select("Public.md")
         #expect(await eventually { session.openNote?.path == "Public.md" })
         #expect(session.unsavedClosedNotes.count == 1)
+        // The tree takes in the file first: otherwise it still has the notes from the start, the wait for the folder
+        // below passes at once and the batch of the file comes after the note is open (issue 1105).
+        #expect(await eventually { session.root.item(at: "Private/One.md") == nil })
         try folder.remove("Private")
         try folder.write("Private/One.md", "# One\n\nchanged by another program\n")
         try folder.write("Private/Deep/Two.md", "# Two\n\n\(secret)\n")
