@@ -207,6 +207,81 @@ import VaultKit
         #expect(await opener.open(url: URL(string: "note62://open?vault=V&note=a")!) == .invalidLink)
     }
 
+    /// A link that starts the app arrives before any window: it waits and opens once the window has its vault.
+    @Test func aLinkThatStartsTheAppWaitsForTheWindow() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.md", note("a") + "# A\n")
+        let (store, bookmarks) = (InMemoryVaultStore(), FakeBookmarks())
+        let first = makeModel(store: store, bookmarks: bookmarks)
+        await first.open(folder: folder.url)
+        let id = try #require(first.session?.vault.id)
+        first.closeVault()
+
+        let model = makeModel(store: store, bookmarks: bookmarks)
+        let opener = NoteLinkOpener()
+        var shown: [AppModel] = []
+        opener.didShow = { shown.append($0) }
+        opener.handle([url(id, "a")])
+        #expect(model.session == nil)
+        opener.register(model)
+
+        #expect(await eventually { model.session?.openNote?.path == "a.md" })
+        #expect(model.linkFailure == nil)
+        #expect(shown.map(ObjectIdentifier.init) == [ObjectIdentifier(model)])
+    }
+
+    /// The host brings forward the window that shows the note, or the message.
+    @Test func theWindowThatShowsTheLinkIsReported() async throws {
+        let first = try TempFolder()
+        let second = try TempFolder()
+        try first.write("a.md", note("a"))
+        try second.write("b.md", note("b"))
+        let (one, two) = (makeModel(), makeModel())
+        await one.open(folder: first.url)
+        await two.open(folder: second.url)
+        let firstID = try #require(one.session?.vault.id)
+        let opener = NoteLinkOpener()
+        var shown: [AppModel] = []
+        opener.didShow = { shown.append($0) }
+        opener.register(one)
+        opener.register(two)
+        opener.markActive(two)
+
+        #expect(await opener.open(url: url(firstID, "a")) == nil)
+        #expect(shown.last === one)
+        #expect(await opener.open(url: url(UUID(), "a")) == .vaultNotKnownYet)
+        #expect(shown.last === two)
+    }
+
+    /// A locked note is encrypted with its ID inside: no link finds it, no text is shown and the message says
+    /// nothing about locking or deleting.
+    @Test func aLinkToALockedNoteShowsNoTextAndDoesNotTellItExists() async throws {
+        let folder = try TempFolder()
+        try folder.write("Secret.md", note("hidden") + "\(secret)\n")
+        let model = AppModel(
+            store: InMemoryVaultStore(), bookmarks: FakeBookmarks().service,
+            welcomeNote: { WelcomeNote(fileName: "Welcome.md", text: "# Welcome\n") },
+            watcherBackend: .polling(interval: 0.1), indexLocation: .directory(indexFolder.url),
+            lockServices: lockServices())
+        await model.open(folder: folder.url)
+        let session = try #require(model.session)
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        try await session.lockNote("Secret.md")
+        #expect(
+            await eventuallyQuery {
+                guard let index = session.index else { return false }
+                return (try? await index.note(stableID: "hidden")) == nil
+            })
+        let opener = NoteLinkOpener()
+        opener.register(model)
+
+        let failure = await opener.open(url: url(session.vault.id, "hidden"))
+        #expect(failure == .noteNotFound(vault: session.vault.name, noteID: "hidden"))
+        let unknown = await opener.open(url: url(session.vault.id, "other"))
+        #expect(unknown == .noteNotFound(vault: session.vault.name, noteID: "other"))
+        #expect(session.openNote == nil && session.openNotePath == nil)
+    }
+
     @Test func otherHostsOfTheSchemeAreIgnored() async throws {
         let model = makeModel()
         let opener = NoteLinkOpener()
