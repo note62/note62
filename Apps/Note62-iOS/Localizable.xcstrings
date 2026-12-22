@@ -14240,6 +14240,310 @@
           }
         }
       }
+    },
+    "Sync Needs Your Decision": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace čeká na vaše rozhodnutí"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync Needs Your Decision"
+          }
+        }
+      }
+    },
+    "Choose How to Join the Notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zvolte, jak spojit poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose How to Join the Notes"
+          }
+        }
+      }
+    },
+    "Files on This iPhone": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory na tomto iPhonu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files on This iPhone"
+          }
+        }
+      }
+    },
+    "Files on This iPad": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory na tomto iPadu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files on This iPad"
+          }
+        }
+      }
+    },
+    "Files on the Server": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory na serveru"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files on the Server"
+          }
+        }
+      }
+    },
+    "Merge": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sloučit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge"
+          }
+        }
+      }
+    },
+    "Keep the notes of both sides. A note that differs on the two sides is merged or kept as a conflict copy.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponechat poznámky z obou stran. Poznámka, která se na obou stranách liší, se sloučí, nebo zůstane jako konfliktní kopie."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep the notes of both sides. A note that differs on the two sides is merged or kept as a conflict copy."
+          }
+        }
+      }
+    },
+    "Use the Server": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Použít server"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the Server"
+          }
+        }
+      }
+    },
+    "Replace the notes on the server?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahradit poznámky na serveru?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace the notes on the server?"
+          }
+        }
+      }
+    },
+    "Replace Notes on the Server": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahradit poznámky na serveru"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace Notes on the Server"
+          }
+        }
+      }
+    },
+    "Moved to the trash for the server's notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunuto do koše kvůli poznámkám serveru"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved to the trash for the server's notes"
+          }
+        }
+      }
+    },
+    "Move the notes of this iPhone to the vault trash and download the notes of the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunout poznámky tohoto iPhonu do koše vaultu a stáhnout poznámky ze serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move the notes of this iPhone to the vault trash and download the notes of the server."
+          }
+        }
+      }
+    },
+    "Use This iPhone…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Použít tento iPhone…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use This iPhone…"
+          }
+        }
+      }
+    },
+    "Overwrite the server with the notes of this iPhone. Notes only on the server are deleted for every device.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přepsat server poznámkami z tohoto iPhonu. Poznámky, které jsou jen na serveru, se smažou pro všechna zařízení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overwrite the server with the notes of this iPhone. Notes only on the server are deleted for every device."
+          }
+        }
+      }
+    },
+    "Every device gets the notes of this iPhone. Notes only on the server are deleted; other devices move them to their trash.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Všechna zařízení dostanou poznámky z tohoto iPhonu. Poznámky, které jsou jen na serveru, se smažou; ostatní zařízení je přesunou do svého koše."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every device gets the notes of this iPhone. Notes only on the server are deleted; other devices move them to their trash."
+          }
+        }
+      }
+    },
+    "Move the notes of this iPad to the vault trash and download the notes of the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunout poznámky tohoto iPadu do koše vaultu a stáhnout poznámky ze serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move the notes of this iPad to the vault trash and download the notes of the server."
+          }
+        }
+      }
+    },
+    "Use This iPad…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Použít tento iPad…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use This iPad…"
+          }
+        }
+      }
+    },
+    "Overwrite the server with the notes of this iPad. Notes only on the server are deleted for every device.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přepsat server poznámkami z tohoto iPadu. Poznámky, které jsou jen na serveru, se smažou pro všechna zařízení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overwrite the server with the notes of this iPad. Notes only on the server are deleted for every device."
+          }
+        }
+      }
+    },
+    "Every device gets the notes of this iPad. Notes only on the server are deleted; other devices move them to their trash.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Všechna zařízení dostanou poznámky z tohoto iPadu. Poznámky, které jsou jen na serveru, se smažou; ostatní zařízení je přesunou do svého koše."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every device gets the notes of this iPad. Notes only on the server are deleted; other devices move them to their trash."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

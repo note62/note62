@@ -9,6 +9,8 @@ struct SyncToolbarButton: View {
     @State private var showsSheet = false
 
     private var indicator: SyncIndicator { session.sync?.indicator ?? .off }
+    /// The first run waits for the user: that is a decision to make, not an error.
+    private var needsDecision: Bool { session.sync?.firstSyncQuestion != nil }
 
     var body: some View {
         if session.sync != nil {
@@ -27,7 +29,8 @@ struct SyncToolbarButton: View {
     }
 
     private var symbol: AppIcon {
-        switch indicator {
+        if needsDecision { return .help }
+        return switch indicator {
         case .off: .cloudOff
         case .synced: .cloudCheck
         case .syncing: .cloudSync
@@ -36,7 +39,8 @@ struct SyncToolbarButton: View {
     }
 
     private var title: LocalizedStringKey {
-        switch indicator {
+        if needsDecision { return "Sync Needs Your Decision" }
+        return switch indicator {
         case .off: "Sync Off"
         case .synced: "Synchronized"
         case .syncing: "Syncing…"
@@ -92,6 +96,9 @@ private struct SyncStatusList: View {
                         .disabled(service.isRunning)
                 }
             }
+            if let question = service.firstSyncQuestion {
+                FirstSyncDecisionSection(question: question, service: service)
+            }
             if service.openConflicts > 0 {
                 Section {
                     NavigationLink {
@@ -118,7 +125,8 @@ private struct SyncStatusList: View {
     }
 
     private var headline: LocalizedStringKey {
-        switch service.indicator {
+        if service.firstSyncQuestion != nil, !service.isRunning { return "Choose How to Join the Notes" }
+        return switch service.indicator {
         case .off: "Synchronization Is Off"
         case .synced: "Everything Is Synchronized"
         case .syncing: "Synchronizing…"
@@ -205,6 +213,7 @@ private struct ReportRows: View {
         count("Uploaded", report.uploaded.count)
         count("Downloaded", report.downloaded.count)
         count("Deleted", report.deletedLocal.count + report.deletedRemote.count)
+        count("Moved to the trash for the server's notes", report.trashedForServer.count)
         count("Merged", report.merged.count)
         count("Skipped, too large", report.skipped.count)
         if !report.failed.isEmpty {
