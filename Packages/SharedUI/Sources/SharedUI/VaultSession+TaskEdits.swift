@@ -39,7 +39,7 @@ extension VaultSession {
     }
 
     /// The editor that holds the newest text of the note: the open note, or one kept after a failed write.
-    private func editor(holding path: String) -> OpenNote? {
+    func editor(holding path: String) -> OpenNote? {
         let key = VaultPath.normalized(path)
         return ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
             .first { VaultPath.normalized($0.path) == key }

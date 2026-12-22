@@ -17,6 +17,8 @@ struct ItemActions {
     /// The same for a selection of several items (docs/09, "Soubory").
     var trashMany: ([String]) -> Void = { _ in }
     var moveMany: ([String]) -> Void = { _ in }
+    /// Asks before it deletes the completed and cancelled tasks of a note (docs/07, #1097).
+    var deleteCompletedTasks: (String) -> Void = { _ in }
     /// Tells the user what could not be done (the alert of the window).
     var fail: (String) -> Void = { _ in }
 }
@@ -40,6 +42,14 @@ final class ItemTrashing {
     }
 
     var folder: Folder?
+    /// The completed and cancelled tasks of a note wait for the confirmation of their deletion (#1097).
+    struct CompletedTasks: Identifiable {
+        let path: String
+        let count: Int
+        var id: String { path }
+    }
+
+    var completedTasks: CompletedTasks?
     /// A selection that includes a folder asks once before it goes to the trash.
     var selection: BulkTrashPlan?
     /// The dialog of a move of a selection into a folder.
@@ -105,6 +115,20 @@ final class ItemTrashing {
         }
     }
 
+    /// Asks to delete the completed and cancelled tasks of the note, with their number; nothing when it has none.
+    func requestCompletedTasks(_ path: String, in session: VaultSession) {
+        guard let count = session.completedTaskCount(inNote: path), count > 0 else { return }
+        completedTasks = CompletedTasks(path: path, count: count)
+    }
+
+    func deleteCompletedTasks(_ path: String, in session: VaultSession) {
+        Task {
+            do { try await session.deleteCompletedTasks(inNote: path) } catch {
+                fail(ItemText.message(.other(error.localizedDescription)))
+            }
+        }
+    }
+
     /// Takes back the last trashed item (⌘Z in the tree, the bar, the palette).
     func undo(in session: VaultSession) {
         Task {
@@ -150,6 +174,7 @@ struct ItemManagement: ViewModifier {
             },
             trashMany: { model.requestMany($0, in: session) },
             moveMany: { model.bulkMove = session.bulkMoveModel(for: $0) },
+            deleteCompletedTasks: { model.requestCompletedTasks($0, in: session) },
             fail: { model.failure = $0 })
     }
 
@@ -180,6 +205,7 @@ struct ItemManagement: ViewModifier {
                     Text("The folder and its notes (\(folder.notes)) go to the trash of the vault.")
                 }
             }
+            .modifier(CompletedTasksDialog(session: session, model: model))
             .confirmationDialog(
                 Text(verbatim: BulkText.trashQuestion(model.selection?.targets.count ?? 0)),
                 isPresented: Binding(get: { model.selection != nil }, set: { if !$0 { model.selection = nil } }),
@@ -231,6 +257,29 @@ struct ItemManagement: ViewModifier {
             } message: {
                 Text(model.failure ?? "")
             }
+    }
+}
+
+/// Asks before the completed and cancelled tasks of a note are deleted (docs/07).
+private struct CompletedTasksDialog: ViewModifier {
+    let session: VaultSession
+    let model: ItemTrashing
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            model.completedTasks.map { Text("Delete \($0.count) completed and cancelled tasks?") }
+                ?? Text(verbatim: ""),
+            isPresented: Binding(get: { model.completedTasks != nil }, set: { if !$0 { model.completedTasks = nil } }),
+            titleVisibility: .visible, presenting: model.completedTasks
+        ) { request in
+            Button("Delete", role: .destructive) { model.deleteCompletedTasks(request.path, in: session) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text(
+                // swiftlint:disable:next line_length
+                "Each task goes with its subtasks and nested lines. A task with an unfinished task under it stays, with everything under it."
+            )
+        }
     }
 }
 

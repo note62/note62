@@ -15,7 +15,6 @@ final class MenuBarController: NSObject {
     private var item: NSStatusItem?
     /// The badge with the number of tasks over the icon (#930); the rules and the drawing are `MenuBarTaskBadge`.
     private var badge: MenuBarTaskBadge?
-    private var badgeView: BadgeOverlayView?
     private var appearance: AppearanceModel?
     /// Opens the Settings scene (`@Environment(\.openSettings)` of a window, see `OpenSettingsHandoff`).
     var openSettings: (@MainActor () -> Void)?
@@ -85,7 +84,6 @@ final class MenuBarController: NSObject {
             showBadge()
         } else if let item {
             closeDesk()
-            badgeView = nil
             NSStatusBar.system.removeStatusItem(item)
             self.item = nil
         }
@@ -100,27 +98,9 @@ final class MenuBarController: NSObject {
 
     private func showBadge() {
         guard let button = item?.button else { return }
-        guard let badge else {
-            badgeView?.isHidden = true
-            button.setAccessibilityValue(nil)
-            return
-        }
-        let view: BadgeOverlayView
-        if let existing = badgeView, existing.superview === button {
-            view = existing
-        } else {
-            view = BadgeOverlayView()
-            view.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
-            button.addSubview(view)
-            badgeView = view
-        }
-        let size = MenuBarIcon.size
-        view.frame = NSRect(
-            x: (button.bounds.width - size.width) / 2, y: (button.bounds.height - size.height) / 2,
-            width: size.width, height: size.height)
-        view.image = MenuBarIcon.badgeImage(badge)
-        view.isHidden = false
-        button.setAccessibilityValue(badge.label)
+        // The overlay is in the button only while a badge is shown (#1069).
+        MenuBarIconOverlayView.show(badge.map(MenuBarIcon.badgeImage), size: MenuBarIcon.size, in: button)
+        button.setAccessibilityValue(badge?.label)
     }
 
     @objc private func clicked() {
@@ -513,9 +493,4 @@ private final class ClosureMenuItem: NSMenuItem {
     required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     @objc private func run() { handler() }
-}
-
-/// Holds the colored badge over the template image of the icon; it takes no clicks, they go to the button.
-private final class BadgeOverlayView: NSImageView {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }

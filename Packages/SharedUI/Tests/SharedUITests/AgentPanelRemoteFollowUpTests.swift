@@ -483,20 +483,26 @@ private final class Once: @unchecked Sendable {
     @Test(arguments: ChangeSource.allCases, ConnectionPhase.allCases)
     func aMessageNeverGoesToACopyThatLacksAChange(source: ChangeSource, phase: ConnectionPhase) async throws {
         let feed = SyncReportFeed()
-        let box = PanelBox()
-        let setup = try await RemoteSetup.make(mcpServers: { _ in
-            if phase == .duringInitialize, box.once.take(), let panel = box.panel {
-                switch source {
-                case .watcher: panel.noteVaultChange()
-                case .download: feed.publish(SyncPull(paths: ["Garden.md"]))
-                case .upload: feed.publish(SyncPull(paths: [], uploaded: ["Garden.md"]))
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        let panel = setup.panel
+        // The change comes while the client of the new connection is set up, before `initialize` and `session/new`.
+        // (A remote session never asks for the MCP servers since #1092, so that is no place for it any more.)
+        let initializeChanges = CallCounter()
+        if phase == .duringInitialize {
+            let once = Once()
+            panel.acp.configureClient = { _ in
+                guard once.take() else { return }
+                initializeChanges.add()
+                MainActor.assumeIsolated {
+                    switch source {
+                    case .watcher: panel.noteVaultChange()
+                    case .download: feed.publish(SyncPull(paths: ["Garden.md"]))
+                    case .upload: feed.publish(SyncPull(paths: [], uploaded: ["Garden.md"]))
+                    }
                 }
             }
-            return []
-        })
-        defer { setup.finish() }
-        box.panel = setup.panel
-        let panel = setup.panel
+        }
         let turnHangs = phase == .duringTurn
         let agents = [
             ScriptedACPAgent([turnHangs ? [.text("A1"), .hang] : [.text("A1")]]),
@@ -521,6 +527,8 @@ private final class Once: @unchecked Sendable {
             #expect(await setup.ask("One"))
             #expect(setup.connector.requests.count == (inCopy ? 1 : 2))
             #expect(promptTexts(agents[0]).isEmpty == !inCopy)
+            // The change really came while the connection was set up.
+            #expect(initializeChanges.count == (phase == .duringInitialize ? 1 : 0))
         case .betweenMessages:
             #expect(await setup.ask("One"))
             await change(source, panel, feed)
@@ -543,10 +551,4 @@ private final class Once: @unchecked Sendable {
         #expect(await setup.ask("Again"))
         #expect(setup.connector.requests.count == before)
     }
-}
-
-@MainActor
-private final class PanelBox {
-    var panel: AgentPanelModel?
-    let once = Once()
 }

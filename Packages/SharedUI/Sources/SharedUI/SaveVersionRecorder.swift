@@ -36,6 +36,17 @@ public struct SaveVersionRecorder: Sendable {
         }
     }
 
+    /// Runs `work` (writes to `history`) off the main thread as a write that ``drain(_:)`` and forgetting versions
+    /// wait for, like the saves handed over. It is registered before this returns, so a locking that starts after the
+    /// call forgets what `work` keeps.
+    static func tracked(
+        _ history: StoredVersionHistory, _ work: @escaping @Sendable () async throws -> Void
+    ) -> Task<Void, Error> {
+        let task = Task.detached(priority: .userInitiated) { try await work() }
+        _ = PendingRecords.shared.start(for: history) { _ = try? await task.value }
+        return task
+    }
+
     /// Waits for the saves of the history that were handed over and have not ended (before its paths are moved).
     static func drain(_ history: StoredVersionHistory) async {
         await PendingRecords.shared.drain(history)

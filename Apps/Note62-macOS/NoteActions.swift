@@ -1,3 +1,4 @@
+import AppKit
 import SharedUI
 import SwiftUI
 import VaultKit
@@ -21,6 +22,9 @@ struct NoteAction: Identifiable {
     var isEnabled = true
     /// A row that only tells something (no action): shown first in its group.
     var status: String?
+    /// Decides `isEnabled` when the button is drawn in the menu, not when the list is made: for a check that reads
+    /// the note (the list of every row of the tree is made with the tree).
+    var enabledWhenShown: (@MainActor () -> Bool)?
     let perform: () -> Void
 }
 
@@ -99,6 +103,21 @@ struct NoteActionList {
         return list
     }
 
+    /// Copy Link (docs/09): the link with the ID of the note goes to the pasteboard. A note without an ID gets one
+    /// first, written into that note only.
+    private func copyLink(_ path: String) {
+        let (session, fail) = (session, items.fail)
+        Task { @MainActor in
+            switch await session.linkForCopy(path) {
+            case .success(let link):
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(link.urlString, forType: .string)
+            case .failure(let failure):
+                fail(failure.message)
+            }
+        }
+    }
+
     func actions(for path: String) -> [NoteAction] {
         guard let item = session.root.item(at: path), !path.isEmpty else { return [] }
         var list: [NoteAction] = [
@@ -151,6 +170,13 @@ struct NoteActionList {
         case .attachment:
             break
         }
+        if item.kind == .note, !item.isLocked, session.canCopyLink(path) {
+            list.append(
+                NoteAction(
+                    id: "copyLink", group: .export, title: "Copy Link",
+                    places: [.noteMenu, .contextMenu, .tabMenu, .fileMenu]
+                ) { copyLink(path) })
+        }
         if item.kind == .note, path == session.openNotePath, let exportPDF {
             list.append(
                 NoteAction(id: "exportPDF", group: .export, title: "Export as PDF…", places: [.noteMenu]) {
@@ -162,6 +188,14 @@ struct NoteActionList {
                 NoteAction(id: "exportDOCX", group: .export, title: "Export as Word…", places: [.noteMenu]) {
                     exportDOCX()
                 })
+        }
+        if item.kind == .note, session.offersCompletedTaskCleanup(path) {
+            list.append(
+                NoteAction(
+                    id: "deleteCompletedTasks", group: .remove, title: "Delete Completed and Cancelled Tasks…",
+                    places: [.contextMenu],
+                    enabledWhenShown: { (session.completedTaskCount(inNote: path) ?? 0) > 0 },
+                    perform: { items.deleteCompletedTasks(path) }))
         }
         if item.kind != .attachment {
             list.append(
@@ -189,6 +223,8 @@ struct NoteActionButtons: View {
                 ForEach(members) { action in
                     if let status = action.status {
                         Text(verbatim: status)
+                    } else if let enabled = action.enabledWhenShown {
+                        LazilyEnabledButton(action: action, enabled: enabled)
                     } else {
                         Button(role: action.role, action: action.perform) { Text(action.title) }
                             .optionalShortcut(action.shortcut)
@@ -197,6 +233,18 @@ struct NoteActionButtons: View {
                 }
             }
         }
+    }
+}
+
+/// A button whose state is decided when it is drawn (``NoteAction/enabledWhenShown``).
+private struct LazilyEnabledButton: View {
+    let action: NoteAction
+    let enabled: @MainActor () -> Bool
+
+    var body: some View {
+        Button(role: action.role, action: action.perform) { Text(action.title) }
+            .optionalShortcut(action.shortcut)
+            .disabled(!action.isEnabled || !enabled())
     }
 }
 
