@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Tests of changed_files() in scripts/packages.py: `python3 scripts/test-packages-changed.py`. No network."""
+"""Tests of scripts/packages.py (changed files and the plan): `python3 scripts/test-packages-changed.py`. No network."""
 import argparse
+import io
 import os
 import subprocess
 import sys
@@ -104,6 +105,162 @@ class LightTests(unittest.TestCase):
 
     def test_no_files_run_everything(self):
         self.assertEqual(self.plan([])["build_macos"], "true")
+
+
+PROJECT_YML = """packages:
+  EditorKit:
+    path: Packages/EditorKit
+  OtherKit:
+    path: Packages/OtherKit
+targets:
+  Note62-macOS:
+    sources:
+      - path: Apps/Note62-macOS
+    dependencies:
+      - package: EditorKit
+      - package: OtherKit
+  Note62-macOS-Direct:
+    sources:
+      - path: Apps/Note62-macOS
+    dependencies:
+      - package: EditorKit
+  Note62-iOS:
+    sources:
+      - path: Apps/Note62-iOS
+    dependencies:
+      - package: EditorKit
+"""
+
+VIEW = "Packages/EditorKit/Sources/EditorKit/View+iOS.swift"
+UIKIT = "#if canImport(UIKit) && !canImport(AppKit)\n"
+WRAPPED = "// A view.\n\n" + UIKIT + "import UIKit\nlet a = 1\n#endif  // UIKit\n"
+
+
+class IOSOnlyTests(unittest.TestCase):
+    """A synthetic repository: EditorKit is used by all apps, OtherKit by the Mac app only."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = directory.name
+        original = packages.ROOT
+        packages.ROOT = self.root
+        self.addCleanup(setattr, packages, "ROOT", original)
+        self.git("init", "-q", "-b", "main")
+        self.write("project.yml", PROJECT_YML)
+        for name in ("EditorKit", "OtherKit"):
+            self.write(f"Packages/{name}/Package.swift", "// package\n")
+
+    def git(self, *args):
+        ChangedFilesTests.git(self, self.root, *args)
+
+    def write(self, path, text):
+        full = os.path.join(self.root, path)
+        if text is None:
+            os.remove(full)
+            return
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def plan(self, before, after, unless_light=False, files=None, base="HEAD~1"):
+        """Commits `before`, then `after` (path -> text, None deletes) and plans the last commit."""
+        for changes, message in ((before, "before"), (after, "after")):
+            for path, text in changes.items():
+                self.write(path, text)
+            self.git("add", "-A")
+            self.git("commit", "-q", "--allow-empty", "-m", message)
+        args = argparse.Namespace(all=False, all_unless_light=unless_light, files=files, base=base, skip_ios=False)
+        saved = sys.stdin, sys.stdout
+        sys.stdin = io.StringIO("".join(f + "\n" for f in after))
+        sys.stdout = out = io.StringIO()
+        try:
+            packages.plan(args)
+        finally:
+            sys.stdin, sys.stdout = saved
+        return dict(line.split("=", 1) for line in out.getvalue().splitlines() if "=" in line)
+
+    def assert_ios_only(self, result):
+        expected = {"run_macos": "true", "build_ios": "true", "lint": "true", "build_macos": "false",
+                    "build_macos_direct": "false", "macos_packages": "", "run_linux": "false", "linux_packages": "",
+                    "web": "false", "run_sync_integration": "false", "build_note62d_image": "false"}
+        self.assertEqual(result, expected)
+
+    def assert_mac_too(self, result):
+        self.assertEqual(result["build_macos"], "true")
+        self.assertIn("Packages/EditorKit", result["macos_packages"])
+        self.assertIn("Packages/EditorKit", result["linux_packages"])
+
+    def test_change_inside_the_condition(self):
+        for condition in (UIKIT, "#if os(iOS)\n"):
+            text = condition + "let a = 1\n#endif\n"
+            self.assert_ios_only(self.plan({VIEW: text}, {VIEW: text.replace("1", "2")}))
+
+    def test_added_and_deleted_file(self):
+        self.assert_ios_only(self.plan({}, {VIEW: WRAPPED}))
+        self.assert_ios_only(self.plan({}, {VIEW: None}))
+
+    def test_nested_conditions_may_have_an_else(self):
+        text = UIKIT + "#if DEBUG\nlet a = 1\n#else\nlet a = 2\n#endif\n#endif\n"
+        self.assert_ios_only(self.plan({}, {VIEW: text}))
+
+    def test_code_moved_out_of_the_condition(self):
+        self.assert_mac_too(self.plan({VIEW: WRAPPED}, {VIEW: WRAPPED + "let b = 1\n"}))
+
+    def test_code_moved_into_the_condition(self):
+        self.assert_mac_too(self.plan({VIEW: "let b = 1\n" + WRAPPED}, {VIEW: WRAPPED}))
+
+    def test_deleted_file_that_was_not_wrapped(self):
+        self.assert_mac_too(self.plan({VIEW: "let b = 1\n"}, {VIEW: None}))
+
+    def test_content_that_does_not_prove_it(self):
+        for text in [
+            "#if canImport(UIKit)\nlet a = 1\n#endif\n",
+            "#if os(iOS) || os(macOS)\nlet a = 1\n#endif\n",
+            "import Foundation\n" + WRAPPED,
+            UIKIT + "let a = 1\n#else\nlet a = 2\n#endif\n",
+            UIKIT + "let a = 1\n#elseif os(macOS)\nlet a = 2\n#endif\n",
+            UIKIT + "#endif\nlet b = 1\n#if os(iOS)\n#endif\n",
+            UIKIT + "let a = 1\n",
+            UIKIT + 'let a = """\n#if X\n"""\n#endif\nlet b = 1\n#endif\n',
+            UIKIT + "/*\n#if X\n*/\n#endif\nlet b = 1\n/*\n#endif\n*/\n",
+            "",
+        ]:
+            with self.subTest(text=text):
+                self.assert_mac_too(self.plan({VIEW: WRAPPED}, {VIEW: text}))
+
+    def test_wrapped_file_with_another_name(self):
+        path = "Packages/EditorKit/Sources/EditorKit/View.swift"
+        self.assert_mac_too(self.plan({}, {path: WRAPPED}))
+
+    def test_rename_to_the_ios_name(self):
+        path = "Packages/EditorKit/Sources/EditorKit/View.swift"
+        self.assert_mac_too(self.plan({path: "let b = 1\n"}, {path: None, VIEW: WRAPPED}))
+
+    def test_test_files_are_not_covered(self):
+        self.assert_mac_too(self.plan({}, {"Packages/EditorKit/Tests/EditorKitTests/View+iOS.swift": WRAPPED}))
+
+    def test_another_file_of_the_package(self):
+        other = "Packages/EditorKit/Sources/EditorKit/Shared.swift"
+        self.assert_mac_too(self.plan({}, {VIEW: WRAPPED, other: "let b = 1\n"}))
+
+    def test_another_package_runs_as_before(self):
+        result = self.plan({}, {VIEW: WRAPPED, "Packages/OtherKit/Sources/OtherKit/A.swift": "let a = 1\n"})
+        self.assertEqual(result["build_ios"], "true")
+        self.assertEqual(result["build_macos"], "true")
+        self.assertEqual(result["build_macos_direct"], "false")
+        self.assertEqual(result["macos_packages"], "Packages/OtherKit")
+        self.assertEqual(result["linux_packages"], "Packages/OtherKit")
+
+    def test_package_the_ios_app_does_not_use(self):
+        result = self.plan({}, {"Packages/OtherKit/Sources/OtherKit/A+iOS.swift": WRAPPED})
+        self.assertEqual(result["macos_packages"], "Packages/OtherKit")
+
+    def test_main_after_a_merge_builds_everything(self):
+        self.assert_mac_too(self.plan({}, {VIEW: WRAPPED}, unless_light=True))
+
+    def test_unknown_content_runs_everything(self):
+        self.assert_mac_too(self.plan({}, {VIEW: WRAPPED}, files="-"))
 
 
 if __name__ == "__main__":

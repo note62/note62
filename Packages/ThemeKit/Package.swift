@@ -5,7 +5,7 @@ import PackageDescription
 let package = Package(
     name: "ThemeKit",
     defaultLocalization: "en",
-    platforms: [.macOS("26.0"), .iOS(.v18)],
+    platforms: [.macOS("26.0"), .iOS("26.0")],
     products: [
         .library(name: "ThemeKit", targets: ["ThemeKit"])
     ],

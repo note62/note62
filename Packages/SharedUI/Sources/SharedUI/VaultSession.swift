@@ -554,9 +554,10 @@ public final class VaultSession {
         case .failure(let message):
             scanFailure = message
         }
+        let kept = openNoteMissingFromTreeButOnDisk()
         if let open = note.path {
             // The open note disappeared or its content may have changed.
-            if root.item(at: open) == nil, note.path == open {
+            if root.item(at: open) == nil, note.path == open, kept == nil {
                 noteTask?.cancel()
                 note = .failed(path: open, .notFound)
                 noteBecameUnreadable(open)
@@ -565,8 +566,7 @@ public final class VaultSession {
                 loadNote(open)
             }
         }
-        changeSelection { $0.prune { [root] in root.item(at: $0) != nil } }
-        if let selected = selection, root.item(at: selected) == nil { selection = nil }
+        pruneSelection(keeping: kept)
         refreshOpenAttachment(after: outcome)
     }
 }

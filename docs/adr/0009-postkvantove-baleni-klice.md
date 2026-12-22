@@ -2,6 +2,7 @@
 
 - Stav: navrženo (issue #307; swift-crypto 4.x pro Linux potvrzeno vlastníkem a provedeno v #603; tento PR dodává jádro a výchozí volbu sady při zakládání páru, UI přechodu stávajících poznámek zůstává)
 - Datum: 2026-12-13
+- Aktualizace (#1108): minimum je macOS 26 i iOS / iPadOS 26, takže hybridní sadu umí každý podporovaný systém. Body níže o zařízeních bez X-Wing popisují chování, které dnes vyvolá jen testovací háček `LockTesting`; klasické páry a soubory se dál čtou.
 
 ## Kontext
 
@@ -11,7 +12,7 @@ Zamčená poznámka (`.md.n62lock`, [16](../16-zamcene-poznamky.md)) má obsah v
 
 Žádný údaj není z paměti; zdroje jsou uvedené.
 
-- **Deployment targety:** macOS 15 a iOS 18 (`project.yml`, `deploymentTarget: "15.0"` u macOS aplikace; `Package.swift` LockKitu `.macOS(.v15), .iOS(.v18)`, `Tools/n62` `.macOS(.v15)`).
+- **Deployment targety (v době rozhodnutí, dnes macOS 26 a iOS 26):** macOS 15 a iOS 18 (`project.yml`, `deploymentTarget: "15.0"` u macOS aplikace; `Package.swift` LockKitu `.macOS(.v15), .iOS(.v18)`, `Tools/n62` `.macOS(.v15)`).
 - **CryptoKit (Xcode 27.2, SDK MacOSX27.2 a iPhoneOS27.2):** v rozhraní `CryptoKit.swiftinterface` je `HPKE.KEM.XWingMLKEM768X25519` a `HPKE.Ciphersuite.XWingMLKEM768X25519_SHA256_AES_GCM_256` označené `@available(iOS 26.0, macOS 26.0, …)`, stejně tak typ `XWingMLKEM768X25519` (`PublicKey` 1216 B, `PrivateKey` ze 32B seedu, HPKE `Sender`/`Recipient` pro `HPKEKEMPublicKey`/`HPKEKEMPrivateKey` od 26.0). `MLKEM768`/`MLKEM1024` jsou taky od 26.0. **Minimum aplikace (15/18) hybridní sadu nepokrývá.**
 - **swift-crypto:** repo mělo rozsah `"3.10.0"..<"4.0.0"` v `Packages/LockKit`, `Packages/SyncKit` a `Packages/IndexKit` (verze 3.15.1); od #603 je `"4.0.0"..<"5.0.0"` (vyřešeno 4.5.2, vyžaduje swift-tools-version 6.0, což CI image `swift:6.2-noble` splňují). Ve 3.15.1 je v Swift API jen `HPKE.KEM` s P-256/384/521 a Curve25519; BoringSSL v balíčku má C kód ML-KEM a X-Wing, ale Swift rozhraní ne. `XWingMLKEM768X25519` a `HPKE.KEM.XWingMLKEM768X25519` přidala až verze 4.0.0 (ověřeno v tagech 4.0.0, 4.1.0, 5.0.0 a 5.2.0; API odpovídá CryptoKitu 26). Na Apple platformách `Crypto` jen přeposílá CryptoKit, takže tam platí tabulka výše.
 - **Linux:** CI (`ubuntu-24.04`, `ubuntu-24.04-arm`) a `note62d` / `n62` sestavují LockKit proti swift-crypto 4, které má stejné API jako CryptoKit 26 (`XWingMLKEM768X25519`, `HPKE.Ciphersuite.XWingMLKEM768X25519_SHA256_AES_GCM_256`, `PrivateKey(seedRepresentation:publicKey:)`); hybridní sada tam je bez omezení verze systému. Formát je bajtově shodný: testy čtou na obou implementacích uložený soubor vytvořený CryptoKitem i soubor vytvořený swift-crypto a odvozený veřejný klíč a soubor páru se shodují bajt po bajtu.
@@ -34,7 +35,7 @@ Použije se hotová HPKE sada `XWingMLKEM768X25519` / HKDF-SHA256 / AES-256-GCM 
 
 - Zapisuje se vždy sadou páru, ke kterému se šifruje. Hybridní pár nikdy nezapíše klasický soubor. Přebalení hybridního souboru na klasický pár (`LockedFile.rewrap`, `LockSession.migrate`) i vyřazení hybridního páru pod klasický vrací `downgradeRefused`.
 - Zařízení bez X-Wing (macOS 15–25, iOS 18–25): hybridní pár neodemkne, nezašifruje do něj a nezaloží ho, vždy `hybridUnsupported`. Nic se nepřepíše. Strukturu souboru (`kid`, sada) a soubor páru jde i tam přečíst, takže soubor jde rozpoznat a vypsat a klasické páry vedle hybridního se načtou.
-- Knihovna sama sadu nevolí: `LockKeyFile.create` má výchozí sadu hybridní a na zařízení bez ní selže, klasickou je třeba výslovně žádat. Volbu podle schopností zařízení dělají jen volající, kteří ji uživateli oznámí (`LockKeySuite.preferredForNewPairs`): **aplikace** při zakládání zámku (`VaultLockModel.setUp`: hybridní, kde to systém umí, jinde klasická) a **`n62 lock`** při prvním použití. Model vystavuje `suite` primárního páru a `hybridSupported`; Nastavení › Zabezpečení u klasického páru ukáže upozornění (cs i en), u hybridního stav. Důvod: minimum aplikace (macOS 15 / iOS 18) se nemění a zámek musí jít založit i na starších systémech; jinak by `n62` na Linuxu a aplikace na macOS 15–25 zámek nezaložily vůbec.
+- Knihovna sama sadu nevolí: `LockKeyFile.create` má výchozí sadu hybridní a na zařízení bez ní selže, klasickou je třeba výslovně žádat. Volbu podle schopností zařízení dělají jen volající, kteří ji uživateli oznámí (`LockKeySuite.preferredForNewPairs`): **aplikace** při zakládání zámku (`VaultLockModel.setUp`: hybridní, kde to systém umí, jinde klasická) a **`n62 lock`** při prvním použití. Model vystavuje `suite` primárního páru a `hybridSupported`; Nastavení › Zabezpečení u klasického páru ukáže upozornění (cs i en), u hybridního stav. Důvod (v době rozhodnutí): minimum aplikace (macOS 15 / iOS 18) se nemění a zámek musí jít založit i na starších systémech; jinak by `n62` na Linuxu a aplikace na macOS 15–25 zámek nezaložily vůbec.
 - Existující hybridní pár se nikdy nepřebalí na klasický a hybridní soubor se nikdy nezapíše klasicky (`downgradeRefused`, `hybridUnsupported`). Klasický pár na novém systému zůstane klasický, dokud ho uživatel nepřevede (UI převodu zatím není).
 - Aplikace má pro `hybridUnsupported` a `downgradeRefused` lokalizovaný text („tento vault používá novější ochranu klíčů, kterou tento systém neumí; otevřete ho na macOS nebo iOS 26 či novějších“).
 
@@ -52,14 +53,14 @@ Původně nezměněno (nová nativní závislost, rozhodnutí F1-8). Nahrazeno [
 
 - **Vlastní složení ML-KEM-768 a X25519 (dvojí HPKE nebo vlastní KDF):** odmítnuto. Vlastní kombinátor je přesně to, co se nemá dělat bez nezávislé kontroly; X-Wing je hotové, zveřejněné schéma s důkazem.
 - **Samostatný ML-KEM-768 bez X25519:** odmítnuto, ztratilo by se krytí pro případ chyby v mladším ML-KEM.
-- **Zvednout minimum aplikace na macOS / iOS 26:** vyřešilo by Apple platformy, ale ne Linux, a vyřadilo by uživatele; nerozhodnuto, viz K potvrzení.
+- **Zvednout minimum aplikace na macOS / iOS 26:** vyřešilo by Apple platformy, ale ne Linux, a vyřadilo by uživatele; tehdy nerozhodnuto, později rozhodnuto (#601, #1108).
 - **Zvednout swift-crypto na 4.x hned:** dává X-Wing i na Linuxu, ale měnilo by rozsah verzí v `SyncKit` a `IndexKit`. V původním PR (#322) se to odložilo; vlastník to později rozhodl a provedlo se to v #603.
 - **Tichý návrat ke klasické sadě na zařízení bez X-Wing:** odmítnuto (požadavek issue: žádná tichá degradace; „nic neříkající“ klasické soubory by znehodnotily celé zabalení).
 
 ## K potvrzení vlastníkem
 
 1. **swift-crypto 4.x: POTVRZENO vlastníkem (#603), provedeno.** Rozsah verzí je `"4.0.0"..<"5.0.0"` v `LockKit`, `SyncKit` a `IndexKit`, takže hybridní sada jde i na Linuxu (`note62d`, `n62`, CI) a nové páry tam vznikají hybridní (`preferredForNewPairs`).
-2. **Klasické páry na starších systémech:** zda je později (až bude UI přechodu) zakázat zakládat a ponechat jen hybridní pár s minimem macOS / iOS 26. Dnes se na macOS 15–25 / iOS 18–25 zakládá klasický pár s viditelným upozorněním v nastavení.
+2. **Klasické páry:** starší systémy už nejsou podporované (#601, #1108), takže aplikace i `n62` zakládají jen hybridní pár. Zbývá převod existujících klasických párů (UI zatím není).
 3. **Oznámení nekompatibility starších verzí aplikace:** starší verze hybridní vault neotevřou (viz bod 2 Rozhodnutí). Je potřeba to oznámit uživatelům; zkušební provoz je jen Mac.
 
 ## Důsledky
