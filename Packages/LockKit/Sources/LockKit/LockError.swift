@@ -18,8 +18,8 @@ public enum LockError: Error, Equatable, Sendable {
     /// No unlocked key for this key ID is available in the session.
     case keyUnavailable(String)
     /// The file or key pair uses the hybrid post-quantum suite (X-Wing: ML-KEM-768 + X25519), which this device or build cannot
-    /// do (Apple platforms need macOS / iOS 26 or newer; Linux builds have swift-crypto 4, which has it). Nothing was changed and no
-    /// weaker suite was used instead; open it on a device that supports the suite.
+    /// do. Every supported system can (macOS / iOS 26, Linux with swift-crypto 4); only the test hook produces it today.
+    /// Nothing was changed and no weaker suite was used instead.
     case hybridUnsupported
     /// Re-wrapping would move the data key of a hybrid file to a classical (X25519) key pair, which is never done silently.
     case downgradeRefused

@@ -12,7 +12,6 @@ struct DocumentStamp: Equatable {
 /// every number, path and URL is checked here, and line-bound messages carry the stamp of their document.
 enum BridgeMessage {
     case ready
-    case result(id: Int, value: Any?, error: String?)
     case console(String)
     case rendered([String: Any])
     case diagramsDone([String: Any])
@@ -52,7 +51,7 @@ enum BridgeMessage {
         switch type {
         case "ready":
             return .ready
-        case "result", "console", "rendered", "diagramsDone":
+        case "console", "rendered", "diagramsDone":
             return parseDiagnostics(type, body)
         case "toggleTask":
             guard let line = integer(body["line"], in: 0...maxLine), let stamp = stamp(body) else { return nil }
@@ -128,13 +127,9 @@ enum BridgeMessage {
         return .toggleViewTask(path: path, line: line, source: source, stamp: stamp)
     }
 
-    /// Replies to our own script calls and reports of the page (errors, timings).
+    /// Reports of the page (errors, timings).
     private static func parseDiagnostics(_ type: String, _ body: [String: Any]) -> BridgeMessage? {
         switch type {
-        case "result":
-            guard let id = integer(body["id"], in: 0...Int.max) else { return nil }
-            if let error = body["error"] as? String { return .result(id: id, value: nil, error: error) }
-            return .result(id: id, value: body["value"] is NSNull ? nil : body["value"], error: nil)
         case "console":
             guard let text = body["text"] as? String else { return nil }
             return .console(String(text.prefix(maxConsoleLength)))

@@ -114,7 +114,7 @@ jobs:
         id: xcode
         run: |
           echo "Available Xcode:"; ls -d /Applications/Xcode*.app
-          # Newest full Xcode (not beta): Swift 6 and SDKs for macOS 15 / iOS 18.
+          # Newest full Xcode (not beta): Swift 6 and SDKs for macOS 26 / iOS 26.
           XCODE=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
           [ -n "$XCODE" ] || XCODE=/Applications/Xcode.app
           echo "DEVELOPER_DIR=$XCODE/Contents/Developer" >> "$GITHUB_ENV"

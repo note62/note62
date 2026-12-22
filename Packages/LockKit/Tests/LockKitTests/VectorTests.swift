@@ -37,6 +37,39 @@ import Testing
         #expect(try key.decrypt(data) == Self.plaintext)
     }
 
+    /// A key pair file of the classical suite as older versions wrote it (version 1, no `suite`): the password wrap is
+    /// the one of `passwordWrapWithFixedInputs`.
+    static let keyFileJSON = #"""
+        {
+          "createdAt" : "2027-01-15T08:00:00Z",
+          "kid" : "n62-test-vector",
+          "passwordWrap" : {
+            "kdf" : {
+              "alg" : "Argon2id",
+              "iterations" : 5,
+              "memoryKiB" : 8,
+              "parallelism" : 1,
+              "salt" : "EBESExQVFhcYGRobHB0eHw=="
+            },
+            "wrap" : {
+              "ciphertext" : "slg/1ZcLzK0vxsdCa/+m+Gqn+uC9jldXKYTIhkRXTSjc/Rmon/6Qzne6/zUGHhv5",
+              "nonce" : "sLGys7S1tre4ubq7"
+            }
+          },
+          "publicKey" : "B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9/AsrhtHHw=",
+          "version" : 1
+        }
+        """#
+
+    @Test func storedClassicalKeyPairStillOpensItsNotes() throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let file = try decoder.decode(LockKeyFile.self, from: Data(Self.keyFileJSON.utf8))
+        #expect(file.suite == .classical)
+        let key = try file.unlock(password: "pw", policy: Fixtures.policy)
+        #expect(try key.decrypt(Data((Self.lockedFile + "\n").utf8)) == Self.plaintext)
+    }
+
     @Test func contentLayerWithFixedKeyAndNonce() throws {
         // data key 00 01 ... 1f, nonce a0 ... ab
         let random = ScriptedRandom([(0..<32).map { UInt8($0) }, (0..<12).map { UInt8(0xA0 + $0) }])
