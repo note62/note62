@@ -56,8 +56,8 @@ public enum TypingMode: Sendable, Equatable {
         }
     }
 
-    /// Whether the line before the caret leaves a code span, a wikilink target, a link destination, `{` or a
-    /// formula open: while it is typed the tokenizer has no token for it yet.
+    /// Whether the line before the caret leaves a code span, a wikilink target, a link destination, `{`, an HTML
+    /// tag or a formula open: while it is typed the tokenizer has no token for it yet.
     private static func isUnfinished(_ units: [UInt16]) -> Bool {
         var open = Open()
         var index = 0
@@ -74,8 +74,9 @@ public enum TypingMode: Sendable, Equatable {
         private var parentheses = 0
         private var braces = 0
         private var math = false
+        private var html = false
 
-        var isAny: Bool { fence > 0 || wikiTarget || parentheses > 0 || braces > 0 || math }
+        var isAny: Bool { fence > 0 || wikiTarget || parentheses > 0 || braces > 0 || math || html }
 
         /// Reads what starts at `index` and returns the index after it.
         mutating func read(_ units: [UInt16], at index: Int) -> Int {
@@ -91,6 +92,10 @@ public enum TypingMode: Sendable, Equatable {
                 return end
             }
             guard fence == 0 else { return index + 1 }
+            if html {
+                html = unit != ">"
+                return index + 1
+            }
             switch (unit, next) {
             case ("\\", _): return index + 2
             case ("$", "$"):
@@ -103,6 +108,9 @@ public enum TypingMode: Sendable, Equatable {
                     math = Open.opensMath(
                         after: character(index - 1), before: next, isLast: index + 1 == units.count)
                 }
+            // A tag, closing tag or comment (`a < b` is text).
+            case ("<", _) where next.isLetter || next == "/" || next == "!":
+                html = true
             case ("[", "["):
                 wikiTarget = true
                 return index + 2

@@ -39,6 +39,8 @@ struct TypingModeTests {
         "[poznámka](notes/a.md \"(koncept\") a dál ‸",
         "Stálo to 100$ a ‸",
         "Vzorec $a$ platí ‸",
+        "Platí a < b a také <3 ‸",
+        "A <b>bold</b> word and ‸",
     ])
     func prose(_ text: String) {
         #expect(mode(text) == .prose, "\(text)")
@@ -60,6 +62,9 @@ struct TypingModeTests {
         "Vzorec $x‸",
         "Vzorec $‸",
         "Display $$x + ‸",
+        "Text <span class=\\\"custom ‸",
+        "Konec </spa‸",
+        "Poznámka <!-- dopsat ‸",
         // Link targets and URLs.
         "See [notes](notes/mee‸ting.md).",
         "See [notes](notes/mee‸",
