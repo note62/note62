@@ -53,7 +53,7 @@ Poznámka s `![](https://…)` nebo `<img src="https://…">` (typicky výstři�
 
 - A photo from the library, the camera or the pasteboard is named after the note; JPEG, PNG and GIF stay as they are, anything else (HEIC) becomes JPEG. A scan is one PDF. A picked or dropped file keeps its name. Downscaling and removing the location are not done yet (as in quick capture).
 - Files picked in the Files app ask "page or link" like on the Mac (`AttachmentInsertPreference`); everything else goes into the page.
-- The note is remembered when the picker opens (for paste and drop when they happen). The links go to the caret as it is when the file is ready. If another note is open by then, nothing is stored and the app says so.
+- The note is remembered when the picker opens (for paste and drop when they happen). The links go to the caret as it is when the file is ready. If another note is open by then, nothing is written into a note that is not open: what still exists elsewhere (library, Files, pasteboard, drop) is not stored and the app says so; a photo from the camera or a scan is saved as a new note in the Inbox, as quick capture does, and the app says where (provisional, the owner has not decided yet).
 - A protected note and a note in a protected folder take no attachments: nothing is stored or copied, and the app says why.
 
 ## Kresby (Apple Pencil)

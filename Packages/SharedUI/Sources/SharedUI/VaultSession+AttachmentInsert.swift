@@ -1,5 +1,6 @@
 import EditorKit
 import Foundation
+import LockKit
 import VaultKit
 
 /// Putting something picked, pasted or dropped into the open note when it takes a while to load (iOS, docs/05).
@@ -46,6 +47,35 @@ extension VaultSession {
         }
         note.editor.insertAtSelection(links.joined(separator: "\n"))
         return true
+    }
+
+    /// Inserts a photo or a scan made for the note `path`. Unlike a file of the library or of Files it exists nowhere
+    /// else: when that note was closed meanwhile, it is saved as quick capture saves it, into a new note `title` of
+    /// the Inbox (``capturedElsewhere``). A note that was protected meanwhile still takes nothing, not even as a
+    /// plain copy elsewhere. (Provisional, #1130: the owner decides what happens to a capture of a closed note.)
+    public func insertCapture(
+        _ data: Data, fileExtension: String, into path: String, title: String
+    ) async {
+        guard openNote?.path != path else {
+            insertAttachments([.image(data, fileExtension: fileExtension)], into: path)
+            return
+        }
+        guard !takesNoAttachments(path), root.item(at: path + "." + LockedFile.pathExtension) == nil else {
+            reportProtectedAttachment()
+            return
+        }
+        do {
+            capturedElsewhere = try await capturePhoto(data, fileExtension: fileExtension, title: title).path
+        } catch {
+            let message =
+                switch error as? QuickCaptureError {
+                case .locked:
+                    String(localized: "The Inbox folder is protected, so nothing is written to it from here.")
+                case .failed(let message) where !message.isEmpty: message
+                default: String(localized: "The capture could not be written to the vault.")
+                }
+            attachmentFailure = AttachmentFailure(name: nil, message: message)
+        }
     }
 
     /// A protected note has no attachment provider (as on the Mac), so a paste, a drop or the button of the bar

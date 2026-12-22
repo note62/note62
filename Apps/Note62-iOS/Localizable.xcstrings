@@ -957,6 +957,22 @@
         }
       }
     },
+    "The note was closed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka se zavřela"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note was closed"
+          }
+        }
+      }
+    },
     "The note was closed before the file was ready, so nothing was added.": {
       "localizations": {
         "cs": {

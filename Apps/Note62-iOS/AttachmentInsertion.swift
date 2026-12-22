@@ -77,20 +77,6 @@ private struct AttachmentInsertionModifier: ViewModifier {
             } message: {
                 Text("Images and PDFs can be shown in the page or linked. Other files are always linked.")
             }
-            .alert(
-                "The attachment cannot be stored",
-                isPresented: Binding(
-                    get: { session.attachmentFailure != nil }, set: { if !$0 { session.attachmentFailure = nil } }),
-                presenting: session.attachmentFailure
-            ) { _ in
-                Button("OK", role: .cancel) {}
-            } message: { failure in
-                if let name = failure.name {
-                    Text("“\(name)”: \(failure.message)")
-                } else {
-                    Text(failure.message)
-                }
-            }
     }
 
     // MARK: The editor
@@ -141,7 +127,7 @@ private struct AttachmentInsertionModifier: ViewModifier {
             session.reportUnreadableAttachment(name: nil)
             return
         }
-        session.insertAttachments([.image(data, fileExtension: "jpg")], into: target)
+        await session.insertCapture(data, fileExtension: "jpg", into: target, title: String(localized: "Photo"))
     }
 
     private func insert(pages: [UIImage], into target: String) async {
@@ -151,7 +137,8 @@ private struct AttachmentInsertionModifier: ViewModifier {
             session.reportUnreadableAttachment(name: nil)
             return
         }
-        session.insertAttachments([scan], into: target)
+        guard case .image(let pdf, let fileExtension) = scan else { return }
+        await session.insertCapture(pdf, fileExtension: fileExtension, into: target, title: String(localized: "Scan"))
     }
 
     private func insert(files urls: [URL], into target: String) async {
@@ -296,7 +283,46 @@ private final class LoadedFiles {
     }
 }
 
+/// What went wrong with an attachment, and where a photo or a scan of a closed note went. On the whole vault view:
+/// the note may not be on screen any more.
+private struct AttachmentAlertsModifier: ViewModifier {
+    let session: VaultSession
+
+    func body(content: Content) -> some View {
+        content
+            .alert(
+                "The attachment cannot be stored",
+                isPresented: Binding(
+                    get: { session.attachmentFailure != nil }, set: { if !$0 { session.attachmentFailure = nil } }),
+                presenting: session.attachmentFailure
+            ) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { failure in
+                if let name = failure.name {
+                    Text("“\(name)”: \(failure.message)")
+                } else {
+                    Text(failure.message)
+                }
+            }
+            .alert(
+                "The note was closed",
+                isPresented: Binding(
+                    get: { session.capturedElsewhere != nil }, set: { if !$0 { session.capturedElsewhere = nil } }),
+                presenting: session.capturedElsewhere
+            ) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { path in
+                Text("Saved to \(path)")
+            }
+    }
+}
+
 extension View {
+    /// The alerts of attachments.
+    func attachmentAlerts(session: VaultSession) -> some View {
+        modifier(AttachmentAlertsModifier(session: session))
+    }
+
     /// Lets the editor of the open note take images and files.
     func attachmentInsertion(session: VaultSession) -> some View {
         modifier(AttachmentInsertionModifier(session: session))

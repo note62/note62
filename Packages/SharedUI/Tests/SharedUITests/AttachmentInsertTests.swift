@@ -80,6 +80,48 @@ import VaultKit
         #expect(session.openNote?.editor.text.contains("![[") == false)
     }
 
+    @Test func aCaptureOfAClosedNoteBecomesANewNoteOfTheInbox() async throws {
+        let folder = try TempFolder()
+        let session = try await opened(folder)
+        defer { session.stop() }
+        session.select("Other.md")
+        _ = await eventually { session.openNote?.path == "Other.md" }
+        await session.insertCapture(Data([1]), fileExtension: "jpg", into: "Plan.md", title: "Photo")
+        let path = try #require(session.capturedElsewhere)
+        #expect(path.hasSuffix("Photo.md"))
+        let text = try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8)
+        #expect(text.contains("![[Photo-2026-12-10-1530.jpg]]"))
+        #expect(session.attachmentFailure == nil)
+        // Neither the closed note nor the open one was written into.
+        let plan = try String(contentsOf: folder.url.appendingPathComponent("Plan.md"), encoding: .utf8)
+        #expect(plan == "# Plan\n\ntail\n")
+        #expect(session.openNote?.editor.isDirty == false)
+    }
+
+    @Test func aCaptureOfTheOpenNoteGoesIntoIt() async throws {
+        let folder = try TempFolder()
+        let session = try await opened(folder)
+        defer { session.stop() }
+        await session.insertCapture(Data([1]), fileExtension: "pdf", into: "Plan.md", title: "Scan")
+        #expect(session.openNote?.editor.text.contains("![[Plan-2026-12-10-1530.pdf]]") == true)
+        #expect(session.capturedElsewhere == nil)
+    }
+
+    @Test func aCaptureOfANoteProtectedMeanwhileLeavesNoPlainCopy() async throws {
+        let folder = try TempFolder()
+        try folder.write("Private/Secret.md", "# Secret\n")
+        let session = try await opened(folder, "Private/Secret.md")
+        defer { session.stop() }
+        session.select("Other.md")
+        _ = await eventually { session.openNote?.path == "Other.md" }
+        try LockedFolderStorage(vaultRoot: folder.url).mark("Private")
+        await session.insertCapture(Data([1]), fileExtension: "jpg", into: "Private/Secret.md", title: "Photo")
+        #expect(session.capturedElsewhere == nil)
+        #expect(session.attachmentFailure != nil)
+        #expect(!folder.exists("Private/attachments"))
+        #expect(!folder.exists("Inbox"))
+    }
+
     @Test func aFailedWriteSaysSoAndInsertsNothing() async throws {
         let folder = try TempFolder()
         // A file where the folder of attachments would be: nothing can be written into it.

@@ -117,6 +117,7 @@ struct VaultView: View {
         // The folder of the list follows a rename or a move, and gives way to its parent when it is deleted.
         .onChange(of: session.pathChange.revision) { folder = session.pathChange.followed(folder: folder) }
         .quickLookPreview($attachmentPreview)
+        .attachmentAlerts(session: session)
         .alert(
             "The attachment could not be opened",
             isPresented: Binding(get: { attachmentIssue != nil }, set: { if !$0 { attachmentIssue = nil } })
