@@ -1,3 +1,4 @@
+#if canImport(AppKit) || canImport(UIKit)
 import Foundation
 
 // What the editor offers at the caret (docs/03), decided once for the Mac and iOS; the platforms only show it.
@@ -29,3 +30,4 @@ extension EditorCore {
         return .list(found.context, found.suggestions)
     }
 }
+#endif

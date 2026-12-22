@@ -1,3 +1,4 @@
+#if canImport(AppKit) || canImport(UIKit)
 import SwiftUI
 
 /// The colors of a badge in the list of colors: those of the chip of the preview (`.badge-<color>`).
@@ -26,3 +27,4 @@ enum BadgeChip {
         }
     }
 }
+#endif

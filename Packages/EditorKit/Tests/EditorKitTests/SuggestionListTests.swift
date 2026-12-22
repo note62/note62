@@ -1,3 +1,4 @@
+#if canImport(AppKit) || canImport(UIKit)
 import Foundation
 import Testing
 import ThemeKit
@@ -187,3 +188,4 @@ import UIKit
         #expect(model.selected == 0)
     }
 }
+#endif
