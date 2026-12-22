@@ -94,6 +94,8 @@ public final class OpenNote {
     /// (what is there cannot be read, or it is the same version that was already offered). Saving is paused until
     /// the file is reported again; `close()` keeps the text in a copy.
     public private(set) var writeBlocked = false
+    /// Told after each write that stored text, at once: the watcher of the vault reports it only later.
+    @ObservationIgnored var didStore: (@MainActor () -> Void)?
     /// The request that is held back while `writeBlocked`.
     @ObservationIgnored private var blockedRequest: SaveRequest?
     /// The file as the last refused save found it.
@@ -400,6 +402,7 @@ public final class OpenNote {
         if stored {
             saves.record(predicted, at: path)
             editorSaves.record(predicted, at: path)
+            didStore?()
         }
         lastWriteFinished = Date()
     }
@@ -435,6 +438,7 @@ public final class OpenNote {
             status = .saved
             stableID?.remember(text)
             editor.didWriteDirectly(text)
+            didStore?()
             releaseBlock()
         } catch VaultError.conflict {
             // Somebody else changed the file and nothing was written. The text must not be dropped: the editor
