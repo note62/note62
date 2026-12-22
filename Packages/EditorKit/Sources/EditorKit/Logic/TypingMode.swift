@@ -59,62 +59,77 @@ public enum TypingMode: Sendable, Equatable {
     /// Whether the line before the caret leaves a code span, a wikilink target, a link destination, `{` or a
     /// formula open: while it is typed the tokenizer has no token for it yet.
     private static func isUnfinished(_ units: [UInt16]) -> Bool {
-        var fence = 0
-        var wikiTarget = false
-        var parentheses = 0
-        var braces = 0
-        var math = false
+        var open = Open()
         var index = 0
-        func isSpace(_ at: Int) -> Bool { Character(Unicode.Scalar(units[at]) ?? "x").isWhitespace }
-        /// A `$` that may open a formula: at a boundary and not followed by a space, a digit (a price) or `{`.
-        func opensMath(_ at: Int) -> Bool {
-            guard at == 0 || isSpace(at - 1) || units[at - 1] == UInt16(UInt8(ascii: "(")) else { return false }
-            guard at + 1 < units.count else { return true }
-            let next = Character(Unicode.Scalar(units[at + 1]) ?? "x")
-            return !next.isWhitespace && !next.isNumber && next != "{"
-        }
-        func matches(_ first: Character, _ second: Character) -> Bool {
-            index + 1 < units.count && units[index] == first.utf16.first && units[index + 1] == second.utf16.first
-        }
         while index < units.count {
-            let unit = Character(Unicode.Scalar(units[index]) ?? " ")
+            index = open.read(units, at: index)
+        }
+        return open.isAny
+    }
+
+    /// What the line has opened and not closed so far.
+    private struct Open {
+        private var fence = 0
+        private var wikiTarget = false
+        private var parentheses = 0
+        private var braces = 0
+        private var math = false
+
+        var isAny: Bool { fence > 0 || wikiTarget || parentheses > 0 || braces > 0 || math }
+
+        /// Reads what starts at `index` and returns the index after it.
+        mutating func read(_ units: [UInt16], at index: Int) -> Int {
+            func character(_ at: Int) -> Character {
+                at >= 0 && at < units.count ? Character(Unicode.Scalar(units[at]) ?? "x") : " "
+            }
+            let unit = character(index)
+            let next = character(index + 1)
             if unit == "`" {
                 var end = index
-                while end < units.count, units[end] == units[index] { end += 1 }
+                while character(end) == "`" { end += 1 }
                 if fence == 0 { fence = end - index } else if fence == end - index { fence = 0 }
-                index = end
-                continue
+                return end
             }
-            if fence == 0 {
-                if unit == "\\" {
-                    index += 2
-                    continue
+            guard fence == 0 else { return index + 1 }
+            switch (unit, next) {
+            case ("\\", _): return index + 2
+            case ("$", "$"):
+                math.toggle()
+                return index + 2
+            case ("$", _):
+                if math {
+                    math = false
+                } else {
+                    math = Open.opensMath(
+                        after: character(index - 1), before: next, isLast: index + 1 == units.count)
                 }
-                if unit == "$" {
-                    let isDouble = matches("$", "$")
-                    if math { math = false } else if isDouble || opensMath(index) { math = true }
-                    index += isDouble ? 2 : 1
-                    continue
-                }
-                if matches("[", "[") {
-                    wikiTarget = true
-                    index += 2
-                    continue
-                }
-                if matches("]", "(") {
-                    parentheses = 1
-                    index += 2
-                    continue
-                }
-                if unit == "|" || unit == "]" { wikiTarget = false }
-                if parentheses > 0, unit == "(" { parentheses += 1 }
-                if parentheses > 0, unit == ")" { parentheses -= 1 }
-                if unit == "{" { braces += 1 }
-                if unit == "}", braces > 0 { braces -= 1 }
+            case ("[", "["):
+                wikiTarget = true
+                return index + 2
+            case ("]", "("):
+                parentheses = 1
+                return index + 2
+            default: count(unit)
             }
-            index += 1
+            return index + 1
         }
-        return fence > 0 || wikiTarget || parentheses > 0 || braces > 0 || math
+
+        private mutating func count(_ unit: Character) {
+            switch unit {
+            case "|", "]": wikiTarget = false
+            case "(" where parentheses > 0: parentheses += 1
+            case ")" where parentheses > 0: parentheses -= 1
+            case "{": braces += 1
+            case "}" where braces > 0: braces -= 1
+            default: break
+            }
+        }
+
+        /// Whether a `$` may open a formula: at a boundary and not followed by a space, a digit (a price) or `{`.
+        private static func opensMath(after: Character, before next: Character, isLast: Bool) -> Bool {
+            guard after.isWhitespace || after == "(" else { return false }
+            return isLast || !(next.isWhitespace || next.isNumber || next == "{")
+        }
     }
 
     /// Whether the word at the caret is a tag, a date or an address that is still being typed.
