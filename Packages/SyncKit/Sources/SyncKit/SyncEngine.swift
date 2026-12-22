@@ -233,13 +233,13 @@ public actor SyncEngine {
         for info in scan.files {
             let path = VaultPath.normalized(info.path)
             guard inScope(path) else { continue }
-            if !info.isDownloaded {
-                notDownloaded[path] = info.size
+            if info.size > options.sizeLimit(for: path) {
+                report.skipped.append(path)
                 skippedPaths.insert(path)
                 continue
             }
-            if info.size > options.sizeLimit(for: path) {
-                report.skipped.append(path)
+            if !info.isDownloaded {
+                notDownloaded[path] = info.size
                 skippedPaths.insert(path)
                 continue
             }
@@ -300,6 +300,7 @@ public actor SyncEngine {
             if entry.size > options.sizeLimit(for: path) {
                 report.skipped.append(path)
                 skippedPaths.insert(path)
+                notDownloaded[path] = nil  // left out for its size, like any such file
                 continue
             }
             var normalized = entry

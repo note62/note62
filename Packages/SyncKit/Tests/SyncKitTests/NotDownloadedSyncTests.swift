@@ -153,6 +153,40 @@ enum NotDownloaded: CaseIterable, Sendable {
         #expect(report.failed.isEmpty)
     }
 
+    @Test func anIgnoredSnippetPlaceholderDoesNotStopTheScan() throws {
+        let server = InMemoryRemoteServer()
+        let phone = try device("Phone", server)
+        defer { remove(phone) }
+        try FileManager.default.createDirectory(
+            at: phone.url(".note62/snippets"), withIntermediateDirectories: true)
+        try phone.write(".note62/snippets/.wide.css.icloud", "")
+
+        let scan = SnippetPaths.scan(in: phone.root) { $0.hasSuffix("wide.css") }
+
+        #expect(scan.unreadable.isEmpty)
+    }
+
+    @Test func evictedFilesGrownOverTheLimitAreNoMassDeletion() async throws {
+        let server = InMemoryRemoteServer()
+        let clock = TestClock()
+        let mac = TestDevice("Mac", server: server, clock: clock)
+        let phone = TestDevice("Phone", server: server, clock: clock) { $0.maximumFileSize = 100 }
+        let names = (1...12).map { "Note \($0).md" }
+        for name in names { await mac.local.put(name, "small\n") }
+        try await mac.sync()
+        try await phone.sync()
+        for name in names {
+            await mac.edit(name, String(repeating: "large\n", count: 50))
+            await phone.local.evict(name)
+        }
+        try await mac.sync()
+
+        let report = try await phone.sync()
+
+        #expect(Set(report.skipped) == Set(names))
+        #expect(report.deletedRemote.isEmpty)
+    }
+
     @Test func aSnippetPlaceholderIsAskedForAndStopsTheRun() async throws {
         let server = InMemoryRemoteServer()
         let phone = try device("Phone", server)
