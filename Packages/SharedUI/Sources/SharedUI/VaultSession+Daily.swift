@@ -52,33 +52,48 @@ extension VaultSession {
     /// note cannot be written.
     @discardableResult
     public func createNote(fromTemplate template: String, named name: String, in folder: String = "") async -> String? {
-        guard !isHeldByMove(folder) else { return nil }
+        try? await makeNote(fromTemplate: template, named: name, in: folder).get()
+    }
+
+    /// ``createNote(fromTemplate:named:in:)`` that also says why no note was made.
+    public func makeNote(
+        fromTemplate template: String, named name: String, in folder: String = ""
+    ) async -> Result<String, TemplateNoteFailure> {
+        guard !isHeldByMove(folder) else { return .failure(.notWritten) }
         let vault = vault
         let settings = settings
         let moment = now()
         // The folder of the template is known only after it is rendered: the locked folders and the key come along.
         let marked = markedFolders
+        if !marked.isEmpty { locks.refresh() }
         let publicKey = marked.isEmpty ? nil : try? locks.publicKey()
-        let result = await OffMain.job { () -> (path: String, line: Int?)? in
-            guard let source = try? vault.readNote(at: template) else { return nil }
+        let result = await OffMain.job { () -> Result<(path: String, line: Int?), TemplateNoteFailure> in
+            guard let source = try? vault.readNote(at: template) else {
+                return .failure(.unreadableTemplate(template))
+            }
             let rendered = NoteTemplate.render(source, title: name, date: moment, now: moment, settings: settings)
             let target = rendered.folder ?? folder
             var key: LockPublicKey?
             if LockedFolderStorage.isLocked(folder: target, among: marked) {
-                guard let publicKey else { return nil }
+                guard let publicKey, publicKey.suite.isSupportedHere else { return .failure(.keysUnavailable) }
                 key = publicKey
             }
             let id = UUID()
             guard
                 let path = Self.writeNewNote(
                     vault: vault, name: name, folder: target, text: rendered.text, key: key, id: id)
-            else { return nil }
-            return (path, rendered.cursorLine.map { StableNoteID.line($0, inNewNote: rendered.text, id: id) })
+            else { return .failure(.notWritten) }
+            let line = rendered.cursorLine.map { StableNoteID.line($0, inNewNote: rendered.text, id: id) }
+            return .success((path, line))
         }.value
-        guard let result else { return nil }
-        await handle([.changed(result.path)])
-        open(result.path, line: result.line.map { .disk(DiskLine($0)) })
-        return result.path
+        switch result {
+        case .failure(let failure):
+            return .failure(failure)
+        case .success(let note):
+            await handle([.changed(note.path)])
+            open(note.path, line: note.line.map { .disk(DiskLine($0)) })
+            return .success(note.path)
+        }
     }
 
     // MARK: Daily notes
@@ -236,6 +251,13 @@ extension VaultSession {
     public var dailyBaseDate: Date {
         if let path = openNotePath, let date = DailyNote.date(forPath: path, settings: settings) { return date }
         return now()
+    }
+
+    /// The day of the open note when it is a daily note (and the daily notes are on): the previous and the next
+    /// day are offered for it.
+    public var openDailyNoteDate: Date? {
+        guard dailyNotesEnabled, let path = openNotePath else { return nil }
+        return DailyNote.date(forPath: path, settings: settings)
     }
 
     /// Opens the daily note `days` days after (negative: before) the open daily note, or after today when

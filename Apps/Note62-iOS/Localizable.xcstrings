@@ -269,6 +269,22 @@
         }
       }
     },
+    "A file with this name exists already in this folder." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soubor s tímto názvem už v této složce je."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A file with this name exists already in this folder."
+          }
+        }
+      }
+    },
     "A message can hold up to %lld images.": {
       "localizations": {
         "cs": {
@@ -381,6 +397,38 @@
         }
       }
     },
+    "New Note from Template" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nová poznámka ze šablony"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Note from Template"
+          }
+        }
+      }
+    },
+    "Next Day" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Další den"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Day"
+          }
+        }
+      }
+    },
     "Only the password opens the vault from now on, and a forgotten password cannot be reset. The old words stop working, except on a copy of the server made before (a backup).": {
       "localizations": {
         "cs": {
@@ -393,6 +441,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Only the password opens the vault from now on, and a forgotten password cannot be reset. The old words stop working, except on a copy of the server made before (a backup)."
+          }
+        }
+      }
+    },
+    "Previous Day" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Předchozí den"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Day"
           }
         }
       }

@@ -29,6 +29,7 @@ struct NoteColumn: View {
             )
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .dailyNoteTitleMenu(session, mode: $mode)
             .toolbar {
                 if session.openNote != nil {
                     ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
