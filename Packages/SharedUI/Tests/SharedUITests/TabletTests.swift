@@ -36,6 +36,8 @@ import Testing
         #expect(TabletShortcut.back.chord == KeyChord("[", .command))
         #expect(TabletShortcut.forward.chord == KeyChord("]", .command))
         #expect(TabletShortcut.today.chord == KeyChord("d", .command))
+        #expect(TabletShortcut.previousDay.chord == KeyChord("left", [.command, .option]))
+        #expect(TabletShortcut.nextDay.chord == KeyChord("right", [.command, .option]))
         #expect(TabletShortcut.closeWindow.chord == KeyChord("w", .command))
     }
 

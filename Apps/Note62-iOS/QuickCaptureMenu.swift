@@ -4,13 +4,20 @@ import SwiftUI
 import UIKit
 import VaultKit
 
+/// Where the "+" of a tab makes a new note, and how the tab shows it.
+struct NewNotePlace {
+    /// The folder that is open (`""` is the top level of the vault).
+    let folder: String
+    /// Runs the job that writes the note and shows what it made; says whether it made one.
+    let show: @MainActor (_ make: @MainActor () async -> String?) async -> Bool
+}
+
 /// The "+" of the quick capture (docs/09): a menu in the bar of a tab with New Note, To Inbox, Task, Photo and Scan.
 /// The logic is `VaultSession.captureToInbox`, `captureTask`, `capturePhoto` and `captureScan`; this only asks for
 /// the input and shows the result.
 private struct QuickCaptureModifier: ViewModifier {
     let session: VaultSession
-    /// Makes a new note in the folder of the tab and shows it (the tab knows how); says whether it did.
-    let newNote: () async -> Bool
+    let newNote: NewNotePlace
 
     @State private var model: QuickCaptureModel
     @State private var voice: VoiceNoteModel
@@ -18,10 +25,11 @@ private struct QuickCaptureModifier: ViewModifier {
     @State private var photo: PhotosPickerItem?
     @State private var takingPhoto = false
     @State private var scanning = false
+    @State private var templateNote: NewItemModel?
     @Environment(\.themePalette) private var palette
     @Environment(\.scenePhase) private var scenePhase
 
-    init(session: VaultSession, newNote: @escaping () async -> Bool) {
+    init(session: VaultSession, newNote: NewNotePlace) {
         self.session = session
         self.newNote = newNote
         let titles = QuickCaptureModel.Titles(
@@ -36,6 +44,7 @@ private struct QuickCaptureModifier: ViewModifier {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { menu }
             }
+            .templateNoteSheet($templateNote, show: newNote.show)
             .sheet(item: $model.textKind) { kind in
                 CaptureTextSheet(model: model, kind: kind)
             }
@@ -106,7 +115,10 @@ private struct QuickCaptureModifier: ViewModifier {
 
     private var menu: some View {
         Menu {
-            Button("New Note", icon: .newNote) { Task { await model.newNote(newNote) } }
+            Button("New Note", icon: .newNote) { Task { await model.newNote(makeNote) } }
+            TemplateMenu(templates: session.templates) {
+                templateNote = session.newItemModel(.template($0.path), in: newNote.folder)
+            }
             Button("To Inbox", icon: .inbox) { model.beginText(.inbox) }
             Button("Task", icon: .tasks) { model.beginText(.task) }
             Menu("Photo", icon: .camera) {
@@ -122,6 +134,11 @@ private struct QuickCaptureModifier: ViewModifier {
         } label: {
             Label("Quick Capture", icon: .add)
         }
+    }
+
+    private func makeNote() async -> Bool {
+        let name = String(localized: "Untitled")
+        return await newNote.show { await session.createNote(named: name, in: newNote.folder) }
     }
 
     @ViewBuilder private var toast: some View {
@@ -200,8 +217,8 @@ enum QuickCaptureText {
 }
 
 extension View {
-    /// Adds the "+" of the quick capture to the bar of the view. `newNote` makes a new note in the folder of the tab.
-    func quickCapture(session: VaultSession, newNote: @escaping () async -> Bool) -> some View {
+    /// Adds the "+" of the quick capture to the bar of the view. `newNote` says where a new note goes.
+    func quickCapture(session: VaultSession, newNote: NewNotePlace) -> some View {
         modifier(QuickCaptureModifier(session: session, newNote: newNote))
     }
 }

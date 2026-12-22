@@ -7,6 +7,9 @@ import UIKit
 struct TabletScene {
     let context: TabletShortcutContext
     let perform: (TabletShortcut) -> Void
+    /// The templates of the vault, offered next to "New Note".
+    let templates: [TemplateItem]
+    let newFromTemplate: (TemplateItem) -> Void
 }
 
 extension FocusedValues {
@@ -19,7 +22,10 @@ struct TabletCommands: Commands {
     @FocusedValue(\.tabletScene) private var scene
 
     var body: some Commands {
-        CommandGroup(replacing: .newItem) { items(.file) }
+        CommandGroup(replacing: .newItem) {
+            items(.file)
+            TemplateMenu(templates: scene?.templates ?? []) { scene?.newFromTemplate($0) }
+        }
         CommandGroup(after: .toolbar) { items(.view) }
         CommandMenu("Go") { items(.go) }
     }
@@ -47,10 +53,18 @@ extension TabletShortcut {
         case .back: "Back"
         case .forward: "Forward"
         case .today: "Today"
+        case .previousDay: "Previous Day"
+        case .nextDay: "Next Day"
         }
     }
 
-    var keyEquivalent: KeyEquivalent { KeyEquivalent(chord.key.first ?? " ") }
+    var keyEquivalent: KeyEquivalent {
+        switch chord.key {
+        case "left": .leftArrow
+        case "right": .rightArrow
+        default: KeyEquivalent(chord.key.first ?? " ")
+        }
+    }
 
     var eventModifiers: EventModifiers {
         var result: EventModifiers = []

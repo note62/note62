@@ -39,6 +39,8 @@ public final class NewItemModel: Identifiable {
     public let folder: String
     public var name: String
     public private(set) var isCreating = false
+    /// Why the last ``create()`` of a note from a template made nothing.
+    public private(set) var failure: TemplateNoteFailure?
 
     @ObservationIgnored private weak var session: VaultSession?
 
@@ -93,10 +95,17 @@ public final class NewItemModel: Identifiable {
         guard canCreate, let session else { return nil }
         isCreating = true
         defer { isCreating = false }
+        failure = nil
         let base = baseName
         switch kind {
         case .note: return await session.createNote(named: base, in: folder)
-        case .template(let path): return await session.createNote(fromTemplate: path, named: base, in: folder)
+        case .template(let path):
+            switch await session.makeNote(fromTemplate: path, named: base, in: folder) {
+            case .success(let created): return created
+            case .failure(let reason):
+                failure = reason
+                return nil
+            }
         case .diagram(let language): return await session.createDiagram(language, named: base, in: folder)
         }
     }

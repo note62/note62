@@ -138,7 +138,7 @@ struct ConflictDetailView: View {
                         ForEach(preview.rows) { row in
                             let line = side == .mine ? row.mine : row.remote
                             Text(line.map { $0.isEmpty ? " " : $0 } ?? " ")
-                                .font(.system(size: 13, design: .monospaced))
+                                .font(.system(.footnote, design: .monospaced))
                                 .foregroundStyle(palette.text)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 2)

@@ -9,6 +9,15 @@ struct CaptureTextSheet: View {
     @Environment(\.themePalette) private var palette
 
     var body: some View {
+        ScrollsAtLargeText { sheet }
+            .background(palette.background)
+            .mediumDetentForTextSize()
+            // A swipe must not throw away what was typed; Cancel does that on purpose.
+            .interactiveDismissDisabled(!model.draft.isEmpty)
+            .onAppear { focused = true }
+    }
+
+    private var sheet: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(kind == .inbox ? "To Inbox" : "New Task")
                 .font(.headline)
@@ -35,11 +44,6 @@ struct CaptureTextSheet: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(palette.background)
-        .presentationDetents([.medium])
-        // A swipe must not throw away what was typed; Cancel does that on purpose.
-        .interactiveDismissDisabled(!model.draft.isEmpty)
-        .onAppear { focused = true }
     }
 
     @ViewBuilder private var field: some View {
