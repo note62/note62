@@ -8,10 +8,14 @@ import Foundation
 public struct ICalTask: Sendable, Hashable {
     /// Identity of the task, unique within one feed. Becomes the `UID` together with `ICalConfiguration.uidDomain`.
     public var id: String
+    /// The stable ID of the note (its `id` key, docs/02): the link of the task names the note by it. Nil for a note
+    /// without one: the task is written without a link (#1030).
+    public var noteID: String?
     public var entry: TaskEntry
 
-    public init(id: String, entry: TaskEntry) {
+    public init(id: String, noteID: String? = nil, entry: TaskEntry) {
         self.id = id
+        self.noteID = noteID
         self.entry = entry
     }
 }
@@ -28,7 +32,7 @@ public enum ICalVariant: Sendable, Hashable {
 public struct ICalConfiguration: Sendable, Hashable {
     /// `X-WR-CALNAME`.
     public var calendarName: String
-    /// `vaultID` of the vault in `note62://open?id=…`, the link of every task.
+    /// `vaultID` of the vault in `note62://open?vault=…`, the link of every task.
     public var vaultID: UUID
     /// Time zone of due times and of "today" (`Europe/Prague`). UTC is written with `Z` and without `VTIMEZONE`.
     public var timeZone: TimeZone
@@ -208,9 +212,12 @@ private struct ItemContext {
         if !task.tags.isEmpty {
             writer.add("CATEGORIES", task.tags.map { ICalWriter.escapeText($0) }.joined(separator: ","))
         }
-        let link = noteLink(for: item.entry.notePath)
-        writer.add("DESCRIPTION", ICalWriter.escapeText(item.entry.notePath + "\n" + link))
-        writer.add("URL", link)
+        if let link = noteLink(for: item) {
+            writer.add("DESCRIPTION", ICalWriter.escapeText(item.entry.notePath + "\n" + link))
+            writer.add("URL", link)
+        } else {
+            writer.add("DESCRIPTION", ICalWriter.escapeText(item.entry.notePath))
+        }
         // A postponed task is exported without an alarm: nobody is working on it now.
         if due.time != nil, task.state != .postponed, let minutes = configuration.alarmMinutesBefore {
             writeAlarm(minutes, summary: summary, isEvent: isEvent, to: &writer)
@@ -218,11 +225,13 @@ private struct ItemContext {
         writer.end(component)
     }
 
-    /// `note62://open?id=<uuid>&path=<path>`: the vault ID names the vault (#1026: a name differs between devices;
-    /// docs/10).
-    private func noteLink(for path: String) -> String {
-        let id = configuration.vaultID.uuidString.lowercased()
-        return "note62://open?id=\(id)&path=\(ICalWriter.percentEncode(path))"
+    /// `note62://open?vault=<uuid>&note=<note id>` (docs/10): the vault ID names the vault (#1026: a name differs
+    /// between devices) and the stable ID the note, so the link survives a rename or a move (#1030). A note without
+    /// an ID has no link: nothing names it by its path.
+    private func noteLink(for item: ICalTask) -> String? {
+        guard let noteID = item.noteID, !noteID.isEmpty else { return nil }
+        let vault = configuration.vaultID.uuidString.lowercased()
+        return "note62://open?vault=\(vault)&note=\(ICalWriter.percentEncode(noteID))"
     }
 
     private func writeEventTimes(_ due: TaskDue, to writer: inout ICalWriter) {

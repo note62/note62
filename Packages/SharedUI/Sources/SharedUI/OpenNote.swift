@@ -23,6 +23,8 @@ public final class OpenNote {
     /// How the stable ID of the note is prepared: shown from the start, not as an edit (docs/02, "Stable note ID");
     /// nil for a file that is no note (a diagram source, a data file).
     @ObservationIgnored let stableID: StableIDPreparation?
+    /// Whether the editor shows the body only and every write keeps the frontmatter of the file (the quick note desk).
+    @ObservationIgnored let hidesFrontmatter: Bool
     /// The text as the editor has it now, for the preview.
     public private(set) var text: String
     public private(set) var status: SaveStatus = .saved
@@ -107,7 +109,7 @@ public final class OpenNote {
         vault: Vault, path: String, text: String, autosaveDelay: Duration = .seconds(1),
         maxDelay: Duration = .seconds(10), echoLifetime: TimeInterval = 10, writer: Writer? = nil,
         access: Access? = nil, lockedCopy: (@MainActor () -> CopyWriter?)? = nil,
-        versions: SaveVersionRecorder? = nil, assignsStableID: Bool = false, keepsHiddenStableID: Bool = false
+        versions: SaveVersionRecorder? = nil, assignsStableID: Bool = false, hidesFrontmatter: Bool = false
     ) {
         self.lockedCopy = lockedCopy
         saves = OwnWrites(lifetime: echoLifetime)
@@ -121,9 +123,9 @@ public final class OpenNote {
             diskReader = { DiskRead(try vault.readNote(at: path)) }
         } else {
             self.writer = { text, expected in  // only a plain note keeps versions, never a locked one
-                let (text, expected) =
-                    keepsHiddenStableID
-                    ? Self.hiddenIDWrite(text, expected: expected, vault: vault, path: path) : (text, expected)
+                guard !hidesFrontmatter else {
+                    return try Self.writeKeepingFrontmatter(text, expected: expected, vault: vault, path: path)
+                }
                 let written = try vault.writeNote(text, to: path, ifUnchangedFrom: expected)
                 versions?.record(path: path, text: written)
                 return written
@@ -134,8 +136,9 @@ public final class OpenNote {
         self.vault = vault
         isPlain = writer == nil && access == nil
         self.path = path
+        self.hidesFrontmatter = hidesFrontmatter
         // The editor works with `\n` only (a file with CRLF is read as the same text); the write restores the form.
-        let text = NoteText.withLineFeeds(text)
+        let text = hidesFrontmatter ? Self.body(of: text) : NoteText.withLineFeeds(text)
         let stableID = assignsStableID && Self.takesStableID(path) ? StableIDPreparation() : nil
         self.stableID = stableID
         editor = EditorSession(
@@ -306,7 +309,7 @@ public final class OpenNote {
     /// The editor takes in a version of the file that a read found (main actor, the read is current): the editor
     /// settles it, and what the writer checks against moves to it now, or when the user chooses if there is a question.
     private func take(_ read: DiskRead) {
-        settleChangedDisk(read.text)
+        settleChangedDisk(shownText(read.text), file: read.text)
         if editor.conflict == nil { read.adopt?() } else { conflictAdopt = read.adopt }
     }
 
@@ -504,7 +507,8 @@ public final class OpenNote {
     @discardableResult
     public func diskDidChange(_ disk: String, readStartedAt: Date = Date()) -> Bool {
         guard !closed else { return false }
-        let disk = NoteText.withLineFeeds(disk)
+        let file = disk
+        let disk = shownText(file)
         let bytes = Array(normalizedText(disk).utf8)
         let mayBeOlder = activeWrites > 0 || readStartedAt < lastWriteFinished
         let isOwnSave = pendingSaves.contains(bytes) || saves.contains(disk, at: path)
@@ -520,7 +524,7 @@ public final class OpenNote {
             }
             return false
         }
-        settleChangedDisk(disk)
+        settleChangedDisk(disk, file: file)
         releaseBlock()
         return !mayBeOlder
     }
@@ -537,7 +541,8 @@ public final class OpenNote {
     }
 
     /// The file has content that is not a write of this editor: the editor takes it, merges it or asks the user.
-    private func settleChangedDisk(_ disk: String) {
+    /// `disk` is what the editor shows of it, `file` the content of the file.
+    private func settleChangedDisk(_ disk: String, file: String) {
         stateChanged()
         if editor.conflict == nil, disk != editor.text, disk == normalizedText(editor.text) {
             // A newer state of the file is taken in: the finished writes before it are over, their text restored later
@@ -547,7 +552,7 @@ public final class OpenNote {
             editor.acknowledgeDisk(disk)
             return
         }
-        if absorbOwnChange(disk) {
+        if absorbOwnChange(disk, file: file) {
             saves.forget(path)
             newestSave = nil
             // The state that the editor took in is not a write of another part of the app any more: a report of it

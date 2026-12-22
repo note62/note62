@@ -5313,18 +5313,18 @@
         }
       }
     },
-    "There is no note “%@” in the vault “%@”.": {
+    "There is no note with the ID “%@” in the vault “%@”.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "V vaultu „%2$@“ není poznámka „%1$@“."
+            "value": "V vaultu „%2$@“ není poznámka s ID „%1$@“."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "There is no note “%@” in the vault “%@”."
+            "value": "There is no note with the ID “%@” in the vault “%@”."
           }
         }
       }

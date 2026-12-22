@@ -108,8 +108,10 @@ private let prague = TimeZone(identifier: "Europe/Prague")!
 private let stampDate = Date(timeIntervalSince1970: 1_796_990_400)  // 2026-12-11T12:00:00Z
 private let vaultID = UUID(uuidString: "0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D")!
 
-private func task(_ line: String, id: String, path: String = "Work/Plan.md") -> ICalTask {
-    ICalTask(id: id, entry: TaskEntry(notePath: path, task: TaskItem.parse(line: line)!))
+private func task(
+    _ line: String, id: String, path: String = "Work/Plan.md", noteID: String? = "plan-1"
+) -> ICalTask {
+    ICalTask(id: id, noteID: noteID, entry: TaskEntry(notePath: path, task: TaskItem.parse(line: line)!))
 }
 
 private func configuration(
@@ -144,7 +146,7 @@ private func uids(_ root: ICalNode) -> [String] {
 }
 
 @Test func percentEncodesLinkParts() {
-    #expect(ICalWriter.percentEncode("Work/Plán č.1 & co.md") == "Work/Pl%C3%A1n%20%C4%8D.1%20%26%20co.md")
+    #expect(ICalWriter.percentEncode("Work/Plán č.1 & co") == "Work%2FPl%C3%A1n%20%C4%8D.1%20%26%20co")
 }
 
 @Test func shortLineIsNotFolded() {
@@ -240,7 +242,7 @@ private func uids(_ root: ICalNode) -> [String] {
     #expect(event.value("UID") == "a/b c@note62d")
     #expect(event.value("CATEGORIES") == "kolo,servis")
     #expect(event.value("PRIORITY") == "1")
-    let link = "note62://open?id=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d&path=Sport/Kolo%20%F0%9F%9A%B2.md"
+    let link = "note62://open?vault=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d&note=plan-1"
     #expect(event.value("URL") == link)
     #expect(unescape(event.value("DESCRIPTION") ?? "") == "Sport/Kolo 🚲.md\n" + link)
 }
@@ -249,38 +251,57 @@ private func uids(_ root: ICalNode) -> [String] {
     let root = export(
         [task("- [ ] Zavolat @2026-12-12", id: "n1", path: "Sport/Kolo 🚲.md")], configuration(variant: .todo))
     let todo = try #require(root.nodes(named: "VTODO").first)
-    let link = "note62://open?id=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d&path=Sport/Kolo%20%F0%9F%9A%B2.md"
+    let link = "note62://open?vault=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d&note=plan-1"
     #expect(todo.value("URL") == link)
     #expect(unescape(todo.value("DESCRIPTION") ?? "") == "Sport/Kolo 🚲.md\n" + link)
 }
 
-@Test func linkEncodesReservedCharactersOfThePath() throws {
-    let path = "A & B/Plán #1 (50%)?.md"
+@Test func linkEncodesReservedCharactersOfTheNoteID() throws {
     let root = export(
-        [task("- [ ] Zavolat @2026-12-12", id: "n1", path: path)],
-        configuration())
+        [task("- [ ] Zavolat @2026-12-12", id: "n1", path: "A.md", noteID: "A & B/Plán #1 (50%)?")], configuration())
     let event = try #require(root.nodes(named: "VEVENT").first)
     let url = try #require(event.value("URL"))
     let id = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
-    #expect(url == "note62://open?id=\(id)&path=A%20%26%20B/Pl%C3%A1n%20%231%20%2850%25%29%3F.md")
+    #expect(url == "note62://open?vault=\(id)&note=A%20%26%20B%2FPl%C3%A1n%20%231%20%2850%25%29%3F")
     #expect(url.unicodeScalars.allSatisfy { $0.isASCII })
 }
 
-@Test func linkCarriesTheVaultIDAndThePathInBothVariants() throws {
+/// The link names the note by its stable ID, not by the path (#1030): a renamed or moved note keeps its link.
+@Test func linkCarriesTheVaultIDAndTheNoteIDInBothVariants() throws {
     for variant in [ICalVariant.event, .todo] {
-        let root = export(
+        let before = export(
             [task("- [ ] Zavolat @2026-12-12", id: "n1", path: "Sport/Kolo.md")], configuration(variant: variant))
-        let item = try #require(root.nodes(named: variant == .event ? "VEVENT" : "VTODO").first)
-        let link = "note62://open?id=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d&path=Sport/Kolo.md"
+        let after = export(
+            [task("- [ ] Zavolat @2026-12-12", id: "n1", path: "Archiv/Jízdy/Kolo 2027.md")],
+            configuration(variant: variant))
+        let name = variant == .event ? "VEVENT" : "VTODO"
+        let item = try #require(before.nodes(named: name).first)
+        let moved = try #require(after.nodes(named: name).first)
+        let link = "note62://open?vault=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d&note=plan-1"
         #expect(item.value("URL") == link)
+        #expect(moved.value("URL") == link)
         #expect(unescape(item.value("DESCRIPTION") ?? "") == "Sport/Kolo.md\n" + link)
     }
 }
 
+/// A task of a note without an ID is in the feed as usual, without a link: the path names no note (#1030).
+@Test func aNoteWithoutAnIDGivesNoLink() throws {
+    for variant in [ICalVariant.event, .todo] {
+        let root = export(
+            [task("- [ ] Zavolat @2026-12-12", id: "n1", path: "Sport/Kolo.md", noteID: nil)],
+            configuration(variant: variant))
+        let item = try #require(root.nodes(named: variant == .event ? "VEVENT" : "VTODO").first)
+        #expect(item.value("UID") == "n1@note62d")
+        #expect(item.value("SUMMARY") == "Zavolat")
+        #expect(item.value("URL") == nil)
+        #expect(unescape(item.value("DESCRIPTION") ?? "") == "Sport/Kolo.md")
+    }
+}
+
 @Test func longLinkIsFoldedAndUnfoldsToTheSameUrl() throws {
-    let path = "Projekty/" + String(repeating: "Příliš žluťoučký kůň ", count: 6) + "Plán.md"
+    let noteID = String(repeating: "Příliš žluťoučký kůň ", count: 4) + "plán"
     let text = ICalExport.generate(
-        [task("- [ ] Zavolat @2026-12-12", id: "n1", path: path)], configuration: configuration(),
+        [task("- [ ] Zavolat @2026-12-12", id: "n1", noteID: noteID)], configuration: configuration(),
         generatedAt: stampDate)
     // At least one folded physical line of the URL property, none over 75 octets.
     let physical = text.components(separatedBy: "\r\n")
@@ -289,8 +310,8 @@ private func uids(_ root: ICalNode) -> [String] {
     #expect(physical.allSatisfy { $0.utf8.count <= 75 })
     let root = try #require(parseICal(text))
     let url = try #require(root.nodes(named: "VEVENT").first?.value("URL"))
-    #expect(url.hasPrefix("note62://open?id=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d&path=Projekty/P%C5%99%C3%ADli%C5%A1"))
-    #expect(url.hasSuffix("Pl%C3%A1n.md"))
+    #expect(url.hasPrefix("note62://open?vault=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d&note=P%C5%99%C3%ADli%C5%A1"))
+    #expect(url.hasSuffix("pl%C3%A1n"))
     #expect(url.unicodeScalars.allSatisfy { $0.isASCII })
 }
 

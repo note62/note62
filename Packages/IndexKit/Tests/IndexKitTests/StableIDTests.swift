@@ -65,6 +65,19 @@ struct StableIDTests {
     }
 
     /// Duplicates are left alone: a link by the ID opens the note whose path sorts first, on every device.
+    /// The tasks carry the stable ID of their note and their identity within it (iCal, #1030).
+    @Test func tasksCarryTheStableIDOfTheirNote() async throws {
+        try env.write("a.md", "---\nid: plan\n---\n- [ ] One\n- [ ] Two ^b2\n")
+        try env.write("plain.md", "- [ ] Three\n")
+        try await indexer.sync()
+        let tasks = try await index.allTasks()
+        #expect(tasks.map(\.noteStableID) == ["plan", "plan", nil])
+        #expect(tasks[0].idInNote == tasks[0].id)
+        #expect(!tasks[0].id.contains("^"))
+        #expect(tasks[1].idInNote == "^b2")
+        #expect(tasks[1].id.hasSuffix("^b2") && tasks[1].id != "^b2")
+    }
+
     @Test func copiesOfAFileHaveOneWinnerByPath() async throws {
         let text = "---\nid: shared\n---\nBody\n"
         for path in ["b/copy.md", "a.md", "B.md", "a 2.md"] { try env.write(path, text) }
