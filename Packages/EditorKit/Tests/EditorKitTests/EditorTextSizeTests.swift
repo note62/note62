@@ -80,5 +80,44 @@ import ThemeKit
 
         #expect(highlight.styledEnd > heading)
     }
+
+    @Test func theEndOfTheNoteIsAPlaceToStyleUpToAsWell() {
+        let text = String(repeating: "plain text of one line\n", count: 3_000) + "# Far\n"
+        let storage = NSTextStorage()
+        let highlight = HighlightController(storage: storage, style: EditorStyle(theme: .note62, appearance: .light))
+        highlight.load(text)
+
+        highlight.style(through: (text as NSString).length)
+
+        #expect(highlight.styledEnd == (text as NSString).length)
+    }
+
+    /// The first line shown is found by its height alone: an indented continuation of a list item or a line written
+    /// right to left does not reach the left margin.
+    @Test(
+        arguments: [
+            "- an item that is long enough to wrap onto more lines of a narrow view, again and again\n",
+            "שלום עולם\n",
+        ])
+    func theFirstLineShownIsFoundWithoutAGlyphAtTheMargin(line: String) throws {
+        let (controller, _) = makeController(String(repeating: line, count: 20))
+        controller.scrollView.setFrameSize(NSSize(width: 260, height: 400))
+        controller.textView.setFrameSize(NSSize(width: 260, height: 400))
+        let manager = try #require(controller.textView.textLayoutManager)
+        manager.ensureLayout(for: manager.documentRange)
+        var lines: [(index: Int, middle: CGFloat)] = []
+        manager.enumerateTextLayoutFragments(from: manager.documentRange.location, options: []) { fragment in
+            guard let start = fragment.textElement?.elementRange?.location else { return true }
+            let base = manager.offset(from: manager.documentRange.location, to: start)
+            for part in fragment.textLineFragments {
+                let top = fragment.layoutFragmentFrame.minY + part.typographicBounds.minY
+                lines.append((base + part.characterRange.location, top + part.typographicBounds.height / 2))
+            }
+            return true
+        }
+        let shown = lines[3]
+
+        #expect(manager.firstIndex(atHeight: shown.middle) == shown.index)
+    }
 }
 #endif

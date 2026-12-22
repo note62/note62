@@ -178,8 +178,8 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         var index = textView.selectedRange.location
         var rect = caretRect(at: index)
         if rect.map({ $0.minY < textView.contentOffset.y || $0.minY >= bottom }) ?? true {
-            let corner = CGPoint(x: textView.textContainerInset.left + 1, y: top + 1)
-            guard let first = hitIndex(at: corner) else { return nil }
+            let y = top + 1 - textView.textContainerInset.top
+            guard let first = textView.textLayoutManager?.firstIndex(atHeight: y) else { return nil }
             index = first
             rect = caretRect(at: first)
         }
