@@ -8,6 +8,7 @@ import VaultKit
 enum ContentSection: Hashable {
     case notes
     case tasks
+    case tags
 }
 
 /// An open vault: folders, the notes of a folder and the open note. Three columns on the tablet; on the phone
@@ -61,7 +62,7 @@ struct VaultView: View {
                 NotesSplitView(
                     session: session, model: model, host: host, mode: $mode, search: search, isPhone: false,
                     showsNote: true, folder: $folder, section: $section, column: $column, visibility: $visibility,
-                    searchRequest: searchRequest)
+                    searchRequest: searchRequest, openTag: showTag)
             }
         }
         .sheet(isPresented: Bindable(agent).showsSheet) { AgentSheet(model: agent.panel, settings: agent.settings) }
@@ -154,6 +155,12 @@ extension VaultView {
         chosenFile = nil
     }
 
+    /// The notes with a tag, in the search of the first column (the tablet; the phone has its Search tab).
+    private func showTag(_ name: String) {
+        search.query = TagSearch.query(for: name)
+        perform(.search)
+    }
+
     /// A note opened by the window itself or by an intent shows in the note column (in a narrow window the columns are
     /// a stack), on the Notes tab of the phone.
     private func showOpenedNote() {
@@ -237,6 +244,9 @@ struct NotesSplitView: View {
     var searchRequest = 0
     /// Of the window: inside a column of the split view the size class is that of the column.
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// Shows the notes with a tag.
+    let openTag: (String) -> Void
+    @Environment(\.openOwner) private var owner
 
     var body: some View {
         NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
@@ -247,9 +257,20 @@ struct NotesSplitView: View {
             )
             .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 320)
         } content: {
-            switch isPhone ? .notes : section {
+            // The phone has the tasks in a tab of their own.
+            switch isPhone && section == .tasks ? .notes : section {
             case .notes:
                 NoteListColumn(session: session, folder: folder, column: $column)
+                    .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
+            case .tags:
+                TagsColumn(session: session, openTag: openTag)
+                    .quickCapture(session: session) {
+                        // Owned by the tab: a note ready after another tab was chosen only waits for this one.
+                        let name = String(localized: "Untitled")
+                        let created = await OpenOwner.run(owner) { await session.createNote(named: name, in: folder) }
+                        if created != nil { column = .detail }
+                        return created != nil
+                    }
                     .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
             case .tasks:
                 TasksView(session: session) { row in

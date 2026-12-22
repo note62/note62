@@ -20,6 +20,7 @@ struct FolderColumn: View {
     var searchRequest = 0
     @FocusState private var searchFocused: Bool
     @Environment(\.chooseFolder) private var chooseFolder
+    @Environment(\.scenePhase) private var scenePhase
     @State private var trashBrowser: TrashModel?
     @State private var showsProtection = false
     @State private var showsSpotlight = false
@@ -39,6 +40,11 @@ struct FolderColumn: View {
             }
         }
         .onChange(of: searchRequest) { searchFocused = true }
+        // A synchronization or a program may have written the favorites since they were last read.
+        .task { await session.refreshFavorites() }
+        .onChange(of: scenePhase) {
+            if scenePhase == .active { Task { await session.refreshFavorites() } }
+        }
         .navigationTitle(session.vault.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarTitleMenu { vaultMenu }
@@ -151,6 +157,11 @@ private struct FolderList: View {
                     icon: .tasks)
             }
         }
+        Section {
+            SelectableRow(
+                selected: section == .tags, select: choose(section: .tags), title: Text("Tags"), icon: .tag)
+        }
+        FavoritesSection(session: session) { column = .detail }
         Section {
             SelectableRow(
                 selected: section == .notes && folder == "", select: choose(""), title: Text("Top Level"),
