@@ -10,25 +10,30 @@ enum TaskNotifications {
         // The dialog of the permission can only be shown to an app in front.
         service.mayAskPermission = { UIApplication.shared.applicationState != .background }
         service.noteOpened = { SceneOpenedNotes.announce($0) }
-        service.openForAction = { await openInBackground($0) }
+        service.openForAction = { await openWindowless($0) }
+        service.sendChanges = { await send($0) }
         return service
     }()
 
-    /// A button pressed while the app was not on the screen: there may be no window to open the vault, so it gets a
-    /// model of its own, as the background synchronization does.
-    private static func openInBackground(_ vaultID: UUID) async -> BackgroundVault? {
-        guard UIApplication.shared.applicationState == .background else { return nil }
+    /// A button for a vault that no window shows: there may be no window at all, and the window of the user is not
+    /// switched for a button. The vault gets a model of its own, as the background synchronization does.
+    private static func openWindowless(_ vaultID: UUID) async -> BackgroundVault? {
         let model = AppModelFactory.make()
         model.remembersOpenedVaults = false
         guard await model.open(recentID: vaultID), let session = model.session else {
             model.shutdown()
             return nil
         }
-        return BackgroundVault(session: session) {
-            // The changed task goes to the server with the next run.
-            SyncBackgroundRefresh.schedule(for: session)
-            model.shutdown()
-        }
+        return BackgroundVault(session: session) { model.shutdown() }
+    }
+
+    /// Sends what a button changed, under background time. The refresh is asked for first: it sends what is left when
+    /// the time runs out.
+    private static func send(_ session: VaultSession) async -> Bool {
+        let time = BackgroundTime()
+        defer { time.end() }
+        SyncBackgroundRefresh.schedule(for: session)
+        return await session.sync?.sendPendingChanges() ?? true
     }
 }
 

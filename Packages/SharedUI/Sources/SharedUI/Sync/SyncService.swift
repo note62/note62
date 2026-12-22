@@ -353,6 +353,17 @@ public final class SyncService {
         }
     }
 
+    /// Runs until a run that started after this call has ended, so what was written before the call is in it.
+    /// - Returns: `false` when it is not known to be on the server (no run, a failure, files that failed).
+    public func sendPendingChanges() async -> Bool {
+        guard isEnabled else { return true }
+        let before = runCount
+        await syncNow()
+        // The run that was going may have read the folder before the change.
+        if lastCompletedRun <= before { await syncNow() }
+        return lastCompletedRun > before && failure == nil && failedFiles.isEmpty
+    }
+
     // MARK: Scheduling
 
     func arm(after delay: Duration) {

@@ -46,6 +46,11 @@ public final class TaskNotificationService {
     /// no window to open it, and the app is suspended again when the response is done. `nil` (the default, or returned
     /// by the closure): the response waits for a window.
     @ObservationIgnored public var openForAction: (@MainActor (UUID) async -> BackgroundVault?)?
+    /// Sends what a button wrote to the synchronization of the vault. `false`: it did not get there, and the vault stays
+    /// in ``unsentVaults``.
+    @ObservationIgnored public var sendChanges: @MainActor (VaultSession) async -> Bool = { session in
+        await session.sync?.sendPendingChanges() ?? true
+    }
 
     @ObservationIgnored private let center: any TaskNotificationCenter
     @ObservationIgnored private let defaults: UserDefaults
@@ -133,7 +138,10 @@ public final class TaskNotificationService {
     /// A window that just switched vaults says so before it attaches the new session.
     public func activate(_ session: VaultSession) {
         activeSession = session
-        if !waiting.isEmpty { revision += 1 }
+        guard !waiting.isEmpty else { return }
+        // A click that waited may be for the window that has just come to the front. A window that has not attached its
+        // new session yet gets it with the attach.
+        if sessions[ObjectIdentifier(session)] != nil { flushWaiting() } else { revision += 1 }
     }
 
     /// The vault is closed: its tasks no longer count (what is already scheduled stays with the system).
@@ -146,6 +154,8 @@ public final class TaskNotificationService {
         if !keepingFailures, !attachOrder.contains(where: { $0.vault.id == session.vault.id }) {
             actionFailures.removeAll { $0.vaultID == session.vault.id }
         }
+        // A click that waited for the window that is gone goes to another one.
+        if !waiting.isEmpty { flushWaiting() }
     }
 
     private func watch(_ session: VaultSession) {
@@ -368,7 +378,7 @@ public final class TaskNotificationService {
         }
         inFlight += 1
         return Task {
-            await perform(response, in: session)
+            await carryOut(response, in: session)
             inFlight -= 1
             revision += 1
         }
@@ -385,13 +395,45 @@ public final class TaskNotificationService {
         if !shown, let background = await openForAction?(response.vaultID) {
             await withWindowless(background.session) {
                 await background.session.waitForIndex()
-                await perform(response, in: background.session)
+                await carryOut(response, in: background.session)
             }
             background.close()
-        } else if let done = handle(response) {
-            await done.value
-            await replanFromDisk()
+        } else {
+            await handle(response)?.value
         }
+    }
+
+    /// A response in a session that is ready. What a button wrote is planned from and sent at once: the app may be
+    /// suspended before the pause of the synchronization is over.
+    private func carryOut(_ response: TaskNotificationResponse, in session: VaultSession) async {
+        guard await perform(response, in: session) else { return }
+        await replanFromDisk()
+        await send(session)
+    }
+
+    // MARK: Changes to send
+
+    private static let unsentKey = "taskNotifications.unsentVaults"
+
+    /// The vaults with a change of a button that has not reached the synchronization. Kept across launches: the time of
+    /// the app may end in the middle of sending.
+    public var unsentVaults: Set<UUID> {
+        Set((defaults.stringArray(forKey: Self.unsentKey) ?? []).compactMap(UUID.init(uuidString:)))
+    }
+
+    /// Sends the changes of the vault of `session`; it is in ``unsentVaults`` until that succeeded.
+    public func send(_ session: VaultSession) async {
+        setUnsent(session.vault.id, true)
+        if await sendChanges(session) { setUnsent(session.vault.id, false) }
+    }
+
+    /// The vault was sent some other way, or it is not remembered any more.
+    public func forgetUnsent(_ vaultID: UUID) { setUnsent(vaultID, false) }
+
+    private func setUnsent(_ vaultID: UUID, _ unsent: Bool) {
+        var vaults = unsentVaults
+        if unsent { vaults.insert(vaultID) } else { vaults.remove(vaultID) }
+        defaults.set(vaults.map(\.uuidString).sorted(), forKey: Self.unsentKey)
     }
 
     /// The session that answers for the vault: the one of the window used last, otherwise the one attached first.

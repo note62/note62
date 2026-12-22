@@ -47,7 +47,9 @@ extension TaskNotificationService {
     }
 
     /// Does what the response asks for. Returns when the note is written (or when nothing was changed).
-    public func perform(_ response: TaskNotificationResponse, in session: VaultSession) async {
+    /// - Returns: whether a button wrote to the note.
+    @discardableResult
+    public func perform(_ response: TaskNotificationResponse, in session: VaultSession) async -> Bool {
         // The task may have moved or the note been renamed since the notification was planned: the index knows.
         // Only the place comes from the index: the line that was shown in the notification stays the one the action
         // looks for, so a task that was edited since (a new due date, done in the editor) is not changed by a
@@ -63,7 +65,7 @@ extension TaskNotificationService {
             let alive = found.task.state == .open || found.task.state == .inProgress
             if case .action = response.kind, !alive || found.task.source != source {
                 fail(Self.taskGoneText, in: session.vault.id)
-                return
+                return false
             }
         }
         switch response.kind {
@@ -73,7 +75,7 @@ extension TaskNotificationService {
                 noteOpened?(session)
             }
         case .action(let action):
-            if refusesLockedNote(path, in: session) { return }
+            if refusesLockedNote(path, in: session) { return false }
             if let open = session.openNote, VaultPath.normalized(open.path) == VaultPath.normalized(path) {
                 // What was typed in the editor goes to the file first; the editor takes the change back. When it
                 // cannot be written (a conflict nobody settled, a failed write) the file is not touched.
@@ -82,7 +84,7 @@ extension TaskNotificationService {
                     fail(
                         String(localized: "The note has unsaved changes that could not be written."),
                         in: session.vault.id)
-                    return
+                    return false
                 }
             }
             let context = ReminderActionContext(
@@ -111,7 +113,9 @@ extension TaskNotificationService {
                 }
             }.value
             switch outcome {
-            case .success(true): await session.handle([.changed(path)])
+            case .success(true):
+                await session.handle([.changed(path)])
+                return true
             case .success(false): fail(Self.taskGoneText, in: vault.id)
             case .failure(is ActionConflict):
                 fail(
@@ -122,6 +126,7 @@ extension TaskNotificationService {
             case .failure(let error): fail(Self.failureText(error), in: vault.id)
             }
         }
+        return false
     }
 }
 
