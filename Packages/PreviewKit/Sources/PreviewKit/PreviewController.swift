@@ -221,6 +221,7 @@ public final class PreviewController {
         if changedNote { noteChangeStarted = Date() }
         #endif
         documentRevision += 1
+        if changedNote { dismissFind() }
         documentNote = notePath
         lastText = text
         pendingText = text

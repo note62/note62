@@ -42,12 +42,73 @@ struct NoteColumn: View {
                         .labelStyle(.iconOnly)
                         .frame(width: CGFloat(modes.count) * 52)
                     }
+                    if findOffer != .nothing {
+                        ToolbarItem(placement: .topBarTrailing) { noteMenu }
+                    }
                 }
             }
             // The preview keeps the text of the last note: it must not outlive the note.
             .onChange(of: session.openNote == nil, initial: true) { if session.openNote == nil { host.clear() } }
             // Going back to the list: nothing typed is lost.
             .onDisappear { session.openNote?.saveNow() }
+            // ⌘F, ⌘G and ⇧⌘G while neither the editor nor the preview has the keyboard (they answer them themselves).
+            .background { findShortcuts }
+            .onChange(of: session.openNote?.conflict != nil) { _, conflict in if conflict { dismissFind() } }
+            .onChange(of: effectiveMode) { old, _ in if old == .preview { host.controller.dismissFind() } }
+    }
+
+    private var findOffer: NoteFindOffer {
+        guard let note = session.openNote else { return .nothing }
+        return NoteFindOffer.offer(
+            shown: effectiveMode, hasConflict: note.conflict != nil, canReplace: note.editor.find.canReplace)
+    }
+
+    private var noteMenu: some View {
+        Menu {
+            Button {
+                find()
+            } label: {
+                Label("Find in Note…", icon: .search)
+            }
+            if findOffer == .searchAndReplace {
+                Button {
+                    find(replace: true)
+                } label: {
+                    Label("Find and Replace…", icon: .edit)
+                }
+            }
+        } label: {
+            Label("Note Actions", icon: .more).labelStyle(.iconOnly)
+        }
+    }
+
+    @ViewBuilder private var findShortcuts: some View {
+        if findOffer != .nothing {
+            Group {
+                Button("Find in Note…") { find() }.keyboardShortcut("f", modifiers: .command)
+                if effectiveMode != .preview {
+                    Button("Find Next") { session.openNote?.editor.findAgain(forward: true) }
+                        .keyboardShortcut("g", modifiers: .command)
+                    Button("Find Previous") { session.openNote?.editor.findAgain(forward: false) }
+                        .keyboardShortcut("g", modifiers: [.command, .shift])
+                }
+            }
+            .opacity(0)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func find(replace: Bool = false) {
+        if effectiveMode == .preview {
+            host.controller.presentFind()
+        } else {
+            session.openNote?.editor.presentFindPanel(replace: replace)
+        }
+    }
+
+    private func dismissFind() {
+        session.openNote?.editor.dismissFindPanel()
+        if effectiveMode != .editor { host.controller.dismissFind() }
     }
 
     private var title: String {

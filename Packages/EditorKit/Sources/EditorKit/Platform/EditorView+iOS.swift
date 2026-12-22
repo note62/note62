@@ -11,6 +11,7 @@ final class EditorTextView: UITextView {
     /// the key from the system (Tab would insert no tab).
     var shortcutAvailability: ((KeyChord) -> Bool)?
     var horizontalInsetProvider: ((CGFloat) -> CGFloat)?
+    var findHandler: ((FindCommand) -> Void)?
 
     private static let inputNames: [String: String] = [
         UIKeyCommand.inputUpArrow: "up", UIKeyCommand.inputDownArrow: "down", UIKeyCommand.inputLeftArrow: "left",
@@ -73,6 +74,11 @@ final class EditorTextView: UITextView {
             guard let command = sender as? UIKeyCommand, let chord = chord(of: command) else { return false }
             return shortcutAvailability?(chord) ?? false
         }
+        let findActions = [
+            #selector(find(_:)), #selector(findNext(_:)), #selector(findPrevious(_:)),
+        ]
+        if findActions.contains(action) { return findHandler != nil }
+        if action == #selector(findAndReplace(_:)) { return findHandler != nil && isEditable }
         return super.canPerformAction(action, withSender: sender)
     }
 
@@ -96,6 +102,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
     private var chipClock: MinuteTicker?
     private let accessoryBar = AccessoryBar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
     private var keyboardObservers: [ObserverBag] = []
+    private(set) lazy var findInteraction = UIFindInteraction(sessionDelegate: self)
 
     init(session: EditorSession, configuration: EditorConfiguration, appearance: Appearance) {
         textView = EditorTextView(usingTextLayoutManager: true)
@@ -121,6 +128,13 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         textView.shortcutAvailability = { [weak self] chord in self?.canHandle(chord) ?? false }
         textView.horizontalInsetProvider = { [weak self] width in
             self?.core.horizontalInset(forWidth: width, minimum: 16) ?? 16
+        }
+        textView.addInteraction(findInteraction)
+        textView.findHandler = { [weak self] command in
+            switch command {
+            case .open(let replace): self?.presentFindPanel(replace: replace)
+            case .again(let forward): self?.findAgain(forward: forward)
+            }
         }
         core.clipboardURL = {
             guard let url = UIPasteboard.general.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
@@ -158,12 +172,16 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
 
     /// SwiftUI may give the same view another session.
     func use(_ session: EditorSession) {
+        if core.session !== session { dismissFindPanel() }
         core.rebind(to: session, buffer: self)
     }
 
     func update(configuration: EditorConfiguration, appearance: Appearance) {
         if core.update(configuration: configuration, appearance: appearance) { applyStyle() }
         textView.isEditable = configuration.isEditable
+        // Covered by the preview: the panel of the editor goes. A note that is read-only for real only searches.
+        if configuration.isHidden { dismissFindPanel() }
+        core.session.find.isEditable = configuration.isEditable || configuration.isHidden
     }
 
     private func applyStyle() {
@@ -248,7 +266,10 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         let before = changeCount
         if let range = textRange(for: edit.range) { textView.replace(range, withText: edit.replacement) }
         // The text input may or may not call the delegate for this; the session must hear about it once.
-        if changeCount == before { core.session.userDidEdit() }
+        if changeCount == before {
+            core.session.userDidEdit()
+            refreshFindPanel(textChanged: true)
+        }
         if let selection {
             let start = edit.map(selection.location)
             textView.selectedRange = NSRange(
@@ -317,6 +338,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
 
     func textViewDidChangeSelection(_ textView: UITextView) {
         refreshBar()
+        refreshFindPanel(textChanged: false)
         core.selectionDidChange(to: textView.selectedRange) { [weak self] line in
             guard let self, let manager = self.textView.textLayoutManager,
                 let content = manager.textContentManager,
@@ -333,6 +355,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         refreshBar()
         if !isProgrammatic {
             core.session.userDidEdit(undoing: textView.undoManager.map { $0.isUndoing || $0.isRedoing } ?? false)
+            refreshFindPanel(textChanged: true)
         }
     }
 
@@ -350,6 +373,12 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
 
     // MARK: EditorBuffer
 
+    func applyCommand(_ edit: TextEdit) {
+        apply(edit)
+    }
+
+    func currentSelection() -> NSRange? { textView.selectedRange }
+
     func applyUserEdit(_ edit: TextEdit) {
         apply(edit, keeping: textView.selectedRange)
     }
@@ -366,9 +395,11 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         let start = diff.map(selection.location)
         textView.selectedRange = NSRange(
             location: start, length: max(0, diff.map(selection.location + selection.length) - start))
+        refreshFindPanel(textChanged: true)
     }
 
     func load(_ text: String) {
+        dismissFindPanel()
         isProgrammatic = true
         core.highlight.load(text)
         isProgrammatic = false
@@ -378,7 +409,14 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
 
     func reveal(_ range: NSRange) {
         textView.selectedRange = range
+        // Far away in a long note the lines are not laid out yet, so the first scroll goes by estimated heights:
+        // lay the target out and scroll again.
         textView.scrollRangeToVisible(range)
+        if let target = layoutRange(range) { textView.textLayoutManager?.ensureLayout(for: target) }
+        textView.layoutIfNeeded()
+        textView.scrollRangeToVisible(range)
+        // A selection set by program is not reported: the line it is on shows its source (no chip over a match).
+        textViewDidChangeSelection(textView)
     }
 }
 
@@ -415,7 +453,11 @@ public struct EditorView: UIViewRepresentable {
     }
 
     public static func dismantleUIView(_ view: UITextView, coordinator: Coordinator) {
-        if let controller = coordinator.controller { controller.core.session.detach(controller) }
+        if let controller = coordinator.controller {
+            controller.dismissFindPanel()
+            controller.core.session.find.close()
+            controller.core.session.detach(controller)
+        }
     }
 
     @MainActor
