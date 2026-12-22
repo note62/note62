@@ -28,6 +28,9 @@ struct VaultView: View {
     /// The note an intent opened while another tab of the phone was shown, until the Notes tab takes it.
     @State private var handoff: String?
     @State private var overlay: TabletOverlay?
+    /// The name dialog of a note from a template, asked for by the menu of the hardware keyboard.
+    @State private var templateNote: NewItemModel?
+    @State private var dailyFailed = false
     @State private var searchRequest = 0
     @State private var windowCount = NoteWindows.count
     @State private var metrics = NoteColumnMetrics()
@@ -72,7 +75,13 @@ struct VaultView: View {
         .onChange(of: scenePhase) { if scenePhase != .active { agent.saveHistory() } }
         .background(WindowSceneReader(handle: window))
         // The shortcuts of the hardware keyboard and the menu that ⌘ shows (the iPad only).
-        .focusedSceneValue(\.tabletScene, isPhone ? nil : TabletScene(context: shortcutContext, perform: perform))
+        .focusedSceneValue(\.tabletScene, isPhone ? nil : tabletScene)
+        .templateNoteSheet($templateNote) { make in
+            let created = await make()
+            if created != nil { column = .detail }
+            return created != nil
+        }
+        .noDailyNoteAlert($dailyFailed)
         // Quick Look cannot come up over a sheet: a file chosen there is opened when the sheet is gone.
         .sheet(item: $overlay, onDismiss: openChosenFile) { _ in
             QuickOpenSheet(session: session) { outcome in
@@ -180,6 +189,25 @@ extension VaultView {
         NoteLayoutPolicy.canSplit(isRegularWidth: sizeClass == .regular, columnWidth: metrics.width)
     }
 
+    private var tabletScene: TabletScene {
+        TabletScene(
+            context: shortcutContext, perform: perform, templates: session.templates,
+            newFromTemplate: { templateNote = session.newItemModel(.template($0.path), in: folder) })
+    }
+
+    private func openAdjacentDay(_ days: Int) {
+        Task {
+            let before = session.editorRequestCount
+            guard await session.openAdjacentDailyNote(days) != nil else {
+                dailyFailed = true
+                return
+            }
+            // A note that was just created is there to be written in.
+            if session.editorRequestCount != before { mode = .editor }
+            column = .detail
+        }
+    }
+
     private var shortcutContext: TabletShortcutContext {
         TabletShortcutContext(
             hasNote: session.openNote != nil, canGoBack: session.canGoBack, canGoForward: session.canGoForward,
@@ -221,6 +249,8 @@ extension VaultView {
             column = .detail
         case .today:
             Task { if await session.openDailyNote() != nil { column = .detail } }
+        case .previousDay, .nextDay:
+            openAdjacentDay(shortcut == .previousDay ? -1 : 1)
         }
     }
 }
@@ -264,24 +294,29 @@ struct NotesSplitView: View {
                     .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
             case .tags:
                 TagsColumn(session: session, openTag: openTag)
-                    .quickCapture(session: session) {
-                        // Owned by the tab: a note ready after another tab was chosen only waits for this one.
-                        let name = String(localized: "Untitled")
-                        let created = await OpenOwner.run(owner) { await session.createNote(named: name, in: folder) }
-                        if created != nil { column = .detail }
-                        return created != nil
-                    }
+                    .quickCapture(
+                        session: session,
+                        newNote: NewNotePlace(folder: folder) { make in
+                            // Owned by the tab: a note ready after another tab was chosen only waits for this one.
+                            let created = await OpenOwner.run(owner) { await make() }
+                            if created != nil { column = .detail }
+                            return created != nil
+                        }
+                    )
                     .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
             case .tasks:
                 TasksView(session: session) { row in
                     session.open(row.notePath, line: .disk(DiskLine(row.line)))
                     column = .detail
                 }
-                .quickCapture(session: session) {
-                    let created = await session.createNote(named: String(localized: "Untitled"), in: folder)
-                    if created != nil { column = .detail }
-                    return created != nil
-                }
+                .quickCapture(
+                    session: session,
+                    newNote: NewNotePlace(folder: folder) { make in
+                        let created = await make()
+                        if created != nil { column = .detail }
+                        return created != nil
+                    }
+                )
                 .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
             }
         } detail: {

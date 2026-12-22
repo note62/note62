@@ -1,0 +1,19 @@
+import Foundation
+
+/// Why a note could not be made from a template.
+public enum TemplateNoteFailure: Error, Sendable, Equatable {
+    /// The template note (at this vault path) cannot be read.
+    case unreadableTemplate(String)
+    /// The note goes to a locked folder and the keys of the vault cannot be read.
+    case keysUnavailable
+    /// The note cannot be written.
+    case notWritten
+
+    public var message: String {
+        switch self {
+        case .unreadableTemplate(let path): String(localized: "“\(path)” cannot be read.")
+        case .keysUnavailable: String(localized: "The keys of this vault cannot be read.")
+        case .notWritten: String(localized: "The note cannot be written.")
+        }
+    }
+}

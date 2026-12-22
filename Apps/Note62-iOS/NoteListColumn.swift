@@ -50,12 +50,14 @@ struct NoteListColumn: View {
             }
         }
         .noteHistory($historyPath, in: session)
-        .quickCapture(session: session) {
-            let name = String(localized: "Untitled")
-            let created = await OpenOwner.run(owner) { await session.createNote(named: name, in: folder) }
-            if created != nil { column = .detail }
-            return created != nil
-        }
+        .quickCapture(
+            session: session,
+            newNote: NewNotePlace(folder: folder) { make in
+                let created = await OpenOwner.run(owner) { await make() }
+                if created != nil { column = .detail }
+                return created != nil
+            }
+        )
         .alert("New Folder", isPresented: $askingFolderName) {
             TextField("Name", text: $folderName)
             Button("Create") { createFolder() }

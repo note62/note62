@@ -17,6 +17,8 @@ public enum TabletShortcut: String, CaseIterable, Identifiable, Sendable {
     case back
     case forward
     case today
+    case previousDay
+    case nextDay
 
     public var id: String { rawValue }
 
@@ -31,7 +33,7 @@ public enum TabletShortcut: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .newNote, .newWindow, .openNoteInNewWindow, .quickOpen, .search, .closeWindow: .file
         case .editorPreview, .sideBySide: .view
-        case .back, .forward, .today: .go
+        case .back, .forward, .today, .previousDay, .nextDay: .go
         }
     }
 
@@ -50,6 +52,8 @@ public enum TabletShortcut: String, CaseIterable, Identifiable, Sendable {
         case .back: KeyChord("[", .command)
         case .forward: KeyChord("]", .command)
         case .today: KeyChord("d", .command)
+        case .previousDay: KeyChord("left", [.command, .option])
+        case .nextDay: KeyChord("right", [.command, .option])
         }
     }
 
@@ -93,7 +97,7 @@ public struct TabletShortcutContext: Equatable, Sendable {
         case .closeWindow: windowCount > 1
         case .back: canGoBack
         case .forward: canGoForward
-        case .today: hasDailyNotes
+        case .today, .previousDay, .nextDay: hasDailyNotes
         }
     }
 }

@@ -50,20 +50,20 @@ struct PhoneTabs: View {
             Tab("Tasks", icon: .tasks, value: PhoneTab.tasks) {
                 PhoneTasksTab(
                     session: session, host: host, mode: $mode, isActive: tab == .tasks,
-                    memory: $memory, newNote: startNote
+                    memory: $memory, newNote: newNotePlace
                 )
                 .environment(\.openOwner, owner(for: .tasks))
             }
             Tab("Search", icon: .search, value: PhoneTab.search) {
                 PhoneSearchTab(
                     session: session, search: search, host: host, mode: $mode, isActive: tab == .search,
-                    memory: $memory, newNote: startNote
+                    memory: $memory, newNote: newNotePlace
                 )
                 .environment(\.openOwner, owner(for: .search))
             }
             Tab("Today", icon: .calendar, value: PhoneTab.today) {
                 PhoneTodayTab(
-                    session: session, host: host, mode: $mode, isActive: tab == .today, newNote: startNote
+                    session: session, host: host, mode: $mode, isActive: tab == .today, newNote: newNotePlace
                 )
                 .environment(\.openOwner, owner(for: .today))
             }
@@ -114,11 +114,12 @@ extension PhoneTabs {
 
     /// A new note from the "+" of a tab other than Notes: made in the folder of the Notes tab, which then shows it
     /// (the note is parked for that tab until it is chosen).
-    func startNote() async -> Bool {
-        let name = String(localized: "Untitled")
-        let created = await OpenOwner.run(owner(for: .notes)) { await session.createNote(named: name, in: folder) }
-        if created != nil { tab = .notes }
-        return created != nil
+    var newNotePlace: NewNotePlace {
+        NewNotePlace(folder: folder) { make in
+            let created = await OpenOwner.run(owner(for: .notes)) { await make() }
+            if created != nil { tab = .notes }
+            return created != nil
+        }
     }
 
     /// Opens the note that the tab showed last; a note that is gone sends the tab back to its list.
@@ -159,7 +160,7 @@ struct PhoneTasksTab: View {
     @Binding var mode: ViewMode
     let isActive: Bool
     @Binding var memory: NoteTabMemory<PhoneTab>
-    let newNote: () async -> Bool
+    let newNote: NewNotePlace
     @State private var path: [PhoneNoteRoute] = []
     @State private var missing = false
 
@@ -205,7 +206,7 @@ struct PhoneSearchTab: View {
     @Binding var mode: ViewMode
     let isActive: Bool
     @Binding var memory: NoteTabMemory<PhoneTab>
-    let newNote: () async -> Bool
+    let newNote: NewNotePlace
     @State private var path: [PhoneNoteRoute] = []
     @State private var missing = false
     @Environment(\.openOwner) private var owner
@@ -271,7 +272,7 @@ struct PhoneTodayTab: View {
     let host: PreviewHost
     @Binding var mode: ViewMode
     let isActive: Bool
-    let newNote: () async -> Bool
+    let newNote: NewNotePlace
     @State private var failed = false
     @Environment(\.openOwner) private var owner
 
