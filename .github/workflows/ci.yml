@@ -19,10 +19,10 @@ on:
         default: false
 
 env:
-  # Switch for the iOS build (issue #673). Only the Mac app is developed now, and the iOS simulator build costs
-  # about 4.5 minutes of a scarce macOS runner. Set to "true" to bring it back; nothing else has to change (the step
-  # "Build iOS (simulator)" below stays, the plan just never asks for it). Documented in docs/11-distribuce.md.
-  BUILD_IOS: "false"
+  # Switch for the iOS build (issues #673 and #1107). "true": the step "Build iOS (simulator)" below runs whenever
+  # the change concerns the iOS app. "false": the plan never asks for it, which saves about 4.5 minutes of a scarce
+  # macOS runner. Documented in docs/11-distribuce.md.
+  BUILD_IOS: "true"
 
 # The macOS runners are few, so no run that decides nothing any more may hold one. A new push to a pull request
 # cancels the run of the previous one, and a new manual run (the full CI before a merge) cancels the older one of the
@@ -193,7 +193,7 @@ jobs:
         if: needs.changes.outputs.build_macos_direct == 'true'
         run: make build-macos-direct
 
-      # Switched off by BUILD_IOS at the top of this file (the plan then reports build_ios=false).
+      # Can be switched off by BUILD_IOS at the top of this file (the plan then reports build_ios=false).
       - name: Build iOS (simulator)
         if: needs.changes.outputs.build_ios == 'true'
         run: make build-ios
