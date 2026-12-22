@@ -35,6 +35,8 @@ struct VaultView: View {
     /// The attachment shown by Quick Look, and why an attachment could not be opened.
     @State private var attachmentPreview: URL?
     @State private var attachmentIssue: AttachmentOpening?
+    /// The file chosen in Quick Open, opened once its sheet is closed.
+    @State private var chosenFile: String?
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
     /// The phone gets the tab bar, whatever its orientation; the tablet always the columns (they fold by themselves
@@ -62,6 +64,7 @@ struct VaultView: View {
                     searchRequest: searchRequest)
             }
         }
+        .sheet(isPresented: Bindable(agent).showsSheet) { AgentSheet(model: agent.panel, settings: agent.settings) }
         .environment(metrics)
         .environment(agent)
         .onDisappear { agent.shutdown() }
@@ -69,10 +72,15 @@ struct VaultView: View {
         .background(WindowSceneReader(handle: window))
         // The shortcuts of the hardware keyboard and the menu that ⌘ shows (the iPad only).
         .focusedSceneValue(\.tabletScene, isPhone ? nil : TabletScene(context: shortcutContext, perform: perform))
-        .sheet(item: $overlay) { _ in
-            QuickOpenSheet(session: session) { opened in
+        // Quick Look cannot come up over a sheet: a file chosen there is opened when the sheet is gone.
+        .sheet(item: $overlay, onDismiss: openChosenFile) { _ in
+            QuickOpenSheet(session: session) { outcome in
                 overlay = nil
-                if opened { column = .detail }
+                switch outcome {
+                case .note: column = .detail
+                case .file(let path): chosenFile = path
+                case .nothing: break
+                }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIScene.didActivateNotification)) { _ in
@@ -139,6 +147,11 @@ extension VaultView {
     private func openAttachment(_ path: String) {
         let opening = session.attachmentOpening(for: path)
         if case .file(let url) = opening { attachmentPreview = url } else { attachmentIssue = opening }
+    }
+
+    private func openChosenFile() {
+        if let path = chosenFile { session.open(path) }
+        chosenFile = nil
     }
 
     /// A note opened by the window itself or by an intent shows in the note column (in a narrow window the columns are
@@ -222,12 +235,15 @@ struct NotesSplitView: View {
     @Binding var visibility: NavigationSplitViewVisibility
     /// Counts the requests (⌘K) to put the cursor in the search field of the first column.
     var searchRequest = 0
+    /// Of the window: inside a column of the split view the size class is that of the column.
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
             FolderColumn(
-                session: session, model: model, search: search, isPhone: isPhone, folder: $folder,
-                section: $section, column: $column, searchRequest: searchRequest
+                session: session, model: model, search: search, isPhone: isPhone,
+                isCompact: sizeClass == .compact, folder: $folder, section: $section, column: $column,
+                searchRequest: searchRequest
             )
             .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 320)
         } content: {

@@ -196,6 +196,7 @@ extension VaultSession {
         case .failure(let error):
             return error
         case .success(let definition):
+            guard abilities.showsViews else { return nil }
             let id = UUID()
             // The text of the block is kept as it is (comments), until the user edits it.
             draftViews[id] = ViewPanelModel(
