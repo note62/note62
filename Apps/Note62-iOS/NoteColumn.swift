@@ -11,6 +11,7 @@ struct NoteColumn: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.themePalette) private var palette
     @Environment(NoteColumnMetrics.self) private var metrics: NoteColumnMetrics?
+    @State private var historyPath: String?
 
     /// Side by side needs room (docs/09): the regular width of a window and a column wide enough for two halves.
     private var modes: [ViewMode] {
@@ -42,7 +43,7 @@ struct NoteColumn: View {
                         .labelStyle(.iconOnly)
                         .frame(width: CGFloat(modes.count) * 52)
                     }
-                    if findOffer != .nothing {
+                    if findOffer != .nothing || historyOffer != nil {
                         ToolbarItem(placement: .topBarTrailing) { noteMenu }
                     }
                 }
@@ -51,6 +52,7 @@ struct NoteColumn: View {
             .onChange(of: session.openNote == nil, initial: true) { if session.openNote == nil { host.clear() } }
             // Going back to the list: nothing typed is lost.
             .onDisappear { session.openNote?.saveNow() }
+            .noteHistory($historyPath, in: session)
             // ⌘F, ⌘G and ⇧⌘G while neither the editor nor the preview has the keyboard (they answer them themselves).
             .background { findShortcuts }
             .onChange(of: session.openNote?.conflict != nil) { _, conflict in if conflict { dismissFind() } }
@@ -63,6 +65,12 @@ struct NoteColumn: View {
             shown: effectiveMode, hasConflict: note.conflict != nil, canReplace: note.editor.find.canReplace)
     }
 
+    /// The open note when it has a history to show (a locked note has none).
+    private var historyOffer: String? {
+        session.openNotePath.flatMap { session.offersHistory(for: $0) ? $0 : nil }
+    }
+
+    /// The actions of the open note.
     private var noteMenu: some View {
         Menu {
             Button {
@@ -75,6 +83,13 @@ struct NoteColumn: View {
                     find(replace: true)
                 } label: {
                     Label("Find and Replace…", icon: .edit)
+                }
+            }
+            if let path = historyOffer {
+                Button {
+                    historyPath = path
+                } label: {
+                    Label("Version History…", icon: .history)
                 }
             }
         } label: {
