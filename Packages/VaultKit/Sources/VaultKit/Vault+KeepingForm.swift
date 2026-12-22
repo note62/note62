@@ -12,6 +12,7 @@ extension Vault {
         _ text: String, at path: String, ifUnchangedFrom expected: String
     ) throws {
         let url = try url(for: path)
+        try requireDownloaded(path)
         let parts = try VaultPath.validatedComponents(path)
         let directory = try openDirectory(Array(parts.dropLast()), create: false, path: path)
         defer { close(directory) }

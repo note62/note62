@@ -37,6 +37,9 @@ public actor SyncEngine {
     /// Files left out of this run because they exceed ``SyncOptions/maximumFileSize`` on either side. They are not
     /// "absent": neither the decisions nor the deletion safeguard see them, so nothing is deleted because of them.
     var skippedPaths: Set<String> = []
+    /// Local files whose content is not on this device, with their size (-1: unknown, a placeholder). They are in
+    /// ``skippedPaths`` as well.
+    var notDownloaded: [String: Int64] = [:]
     /// A remote change was left out of this run for a reason the token's scope does not cover (the ignore rules of the
     /// vault, a name collision). The change token must not move past it: the path may be included again later, and
     /// an incremental listing would never report that change a second time. The filter and the size limit are not
@@ -164,6 +167,7 @@ public actor SyncEngine {
         localFolderNames = [:]
         carriedStateDiscarded = false
         skippedPaths = []
+        notDownloaded = [:]
         remoteScopeNarrowed = false
         unfetchedLockFiles = []
         localHashes = [:]
@@ -179,6 +183,8 @@ public actor SyncEngine {
         excludeIgnoredPaths()
         await removeUntouchedStarterFiles()
         try await applyFirstSyncMode()
+        // After the choice: a run that only asks it downloads nothing.
+        await requestNeededDownloads()
         try await resolveCaseGroups()
         try guardAgainstBrokenListing()
         try guardAgainstEmptyLocalScan()
@@ -227,6 +233,11 @@ public actor SyncEngine {
         for info in scan.files {
             let path = VaultPath.normalized(info.path)
             guard inScope(path) else { continue }
+            if !info.isDownloaded {
+                notDownloaded[path] = info.size
+                skippedPaths.insert(path)
+                continue
+            }
             if info.size > options.sizeLimit(for: path) {
                 report.skipped.append(path)
                 skippedPaths.insert(path)
@@ -327,28 +338,6 @@ public actor SyncEngine {
         }
     }
 
-    /// A complete listing that lacks most of the known files is more likely a broken server than a mass deletion.
-    private func guardAgainstBrokenListing() throws {
-        guard !options.allowMassRemoteDeletion else { return }
-        // Only what this run synchronizes: not the files the filter now excludes, not the oversized ones.
-        // The journal records are metadata that are pruned in bulk: they are not what the safeguard protects.
-        let tracked = state.entries.keys.filter {
-            inScope($0) && !skippedPaths.contains($0) && !LockStatePaths.isSynced($0)
-        }
-        let known = tracked.count
-        // An incremental listing says what is deleted; for a complete one everything it does not show is missing.
-        // A file whose twin is on the server was locked (`X` with `X.n62lock`) or unlocked for good (`X.n62lock` with
-        // `X`), not deleted: the lock journal checks it before anything is erased here, so a transition of a note
-        // with many attachments is not a mass deletion in either direction.
-        let missing = tracked.filter {
-            remoteView.entries[$0] == nil && (remoteView.isComplete || remoteView.deleted.contains($0))
-                && !isReplacedByLockTransition($0)
-        }.count
-        if missing >= 10 && missing * 2 >= known {
-            throw SyncError.suspiciousRemoteDeletion(missing: missing, known: known)
-        }
-    }
-
     /// Paths the local store ignores on purpose are not decided about, whatever the base and the server say.
     private func excludeIgnoredPaths() {
         var known = Set(state.entries.keys)
@@ -359,25 +348,6 @@ public actor SyncEngine {
         }
         for path in remoteView.deleted where local.isIgnored(path) { remoteScopeNarrowed = true }
         if ignoresRemoteFolders() { remoteScopeNarrowed = true }
-    }
-
-    /// A local scan that lacks most of the known files is more likely an unmounted or emptied folder than a user
-    /// who deleted them; the deletions would reach the server and every other device. A rename of many files
-    /// (as many new local files as missing ones) is not counted.
-    private func guardAgainstEmptyLocalScan() throws {
-        guard !options.allowMassLocalDeletion else { return }
-        let tracked = state.entries.keys.filter {
-            inScope($0) && !skippedPaths.contains($0) && !LockStatePaths.isSynced($0)
-        }
-        let gone = tracked.filter { path in
-            guard localInfos[path] == nil, case .present = initialRemote(path) else { return false }
-            return true
-        }.count
-        let created = localInfos.keys.filter { state.entries[$0] == nil && !LockStatePaths.isSynced($0) }.count
-        let missing = max(0, gone - created)
-        if missing >= 10 && missing * 2 >= tracked.count {
-            throw SyncError.suspiciousLocalDeletion(missing: missing, known: tracked.count)
-        }
     }
 
     private func collectPaths() -> [String] {
@@ -476,6 +446,9 @@ public actor SyncEngine {
             if current == nil, localNames[path] != nil {  // recreated under the normalized spelling
                 localNames[path] = nil
                 current = try await local.stat(path)
+            }
+            if let info = current, !info.isDownloaded {
+                throw VaultError.notDownloaded(path)  // evicted meanwhile: neither changed nor deleted
             }
             if let info = current, info.size > options.sizeLimit(for: path) {
                 throw SyncAdapterError.tooLarge(path)  // grown beyond the limit meanwhile: not "deleted"

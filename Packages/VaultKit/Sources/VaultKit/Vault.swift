@@ -46,6 +46,8 @@ public struct Vault: Sendable {
     /// in this process, and kept current by ``setFolderRole(_:to:)`` and by moves, see ``folderRoles``. (`manifest` stays as it was read when the vault was opened.)
     let folderRoleStore: FolderRoleStore
     public let ignoreRules: IgnoreRules
+    /// What knows which files are not downloaded and downloads them (``SystemCloudFileSource``).
+    public let cloud: any CloudFileSource
     /// Open descriptor of the root folder, shared by all copies of this value, see ``verifyRoot()``.
     let rootHandle: RootHandle
     /// The notes this app wrote lately, shared by all copies of this value: what the watcher reports back of them
@@ -57,7 +59,11 @@ public struct Vault: Sendable {
     public var id: UUID { manifest.vaultID }
     public var name: String { manifest.name }
 
-    init(rootURL: URL, manifest: VaultManifest, ignoreRules: IgnoreRules, rootHandle: RootHandle) {
+    init(
+        rootURL: URL, manifest: VaultManifest, ignoreRules: IgnoreRules, rootHandle: RootHandle,
+        cloud: any CloudFileSource
+    ) {
+        self.cloud = cloud
         self.rootHandle = rootHandle
         self.rootURL = rootURL
         self.manifest = manifest
@@ -78,7 +84,9 @@ public struct Vault: Sendable {
     ///   patterns".
     /// - Throws: ``VaultError/invalidManifest(_:)`` when `vault.json` exists but is unreadable,
     ///   ``VaultError/unsupportedFormatVersion(_:)`` when it comes from a newer format.
-    public static func open(at folder: URL, ignore: IgnoreRules? = nil) throws -> Vault {
+    public static func open(
+        at folder: URL, ignore: IgnoreRules? = nil, cloud: any CloudFileSource = SystemCloudFileSource()
+    ) throws -> Vault {
         var root = URL(fileURLWithPath: folder.standardizedFileURL.path, isDirectory: true)
         // A root that is itself a symbolic link is resolved once, here; from then on the root must be a real
         // folder (see `verifyRoot`).
@@ -100,6 +108,13 @@ public struct Vault: Sendable {
         for item in [metadata, manifestURL] where FileKind.of(path: item.path) == .symbolicLink {
             throw VaultError.symbolicLink(item.path)
         }
+        // A manifest or settings that are only a placeholder must not be taken for missing: a new manifest would
+        // give the vault another identity, and no ignore rules would let ignored files be synchronized.
+        for item in [manifestURL, metadata.appendingPathComponent("settings.json")]
+        where CloudPlaceholder.standsIn(for: item.path) {
+            cloud.requestDownload(of: item)
+            throw VaultError.notDownloaded(item.lastPathComponent)
+        }
         let manifest: VaultManifest
         if FileKind.of(path: manifestURL.path) != .missing {
             manifest = try readManifest(at: manifestURL)
@@ -119,7 +134,7 @@ public struct Vault: Sendable {
             }
         }
         let rules = ignore ?? IgnoreRules(patterns: readIgnorePatterns(in: metadata))
-        return Vault(rootURL: root, manifest: manifest, ignoreRules: rules, rootHandle: handle)
+        return Vault(rootURL: root, manifest: manifest, ignoreRules: rules, rootHandle: handle, cloud: cloud)
     }
 
     /// Reads the manifest of an existing vault. An empty or half-written file (another opener is just

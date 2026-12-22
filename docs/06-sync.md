@@ -110,6 +110,10 @@ A synchronized vault has one `vaultID` on every device and on the server, so tha
   - **Mac:** aplikace nastaví `ask` (`RootView.syncServices`). Popover synchronizace u zastaveného běhu ukáže počty souborů na Macu a na serveru a tři volby (`FirstSyncDecisionRows`): „Sloučit“, „Použít server“ a „Použít tento Mac…“, která se ještě jednou zeptá („Nahradit poznámky na serveru?“, destruktivní tlačítko) a teprve potom běží s potvrzením. Výsledek „Použít server“ ukáže řádek s počtem souborů přesunutých do koše. iOS zatím slučuje bez dotazu.
 - Testy: tabulka případů, diff3, přesuny, chyby sítě uprostřed běhu, 412 a náhodný (fuzz) test 2 až 3 zařízení se serverem v paměti. Seed je vidět ve výstupu při selhání; delší běh: `SYNCKIT_FUZZ_SEEDS=3000 SYNCKIT_FUZZ_STEPS=150 swift test --package-path Packages/SyncKit --filter fuzz`, jeden seed: `SYNCKIT_FUZZ_SEED=<seed> SYNCKIT_FUZZ_SEEDS=1`.
 
+### Files that are not downloaded (#1131)
+
+A file that is not on this device (iCloud Drive and other providers, [01](01-architektura.md)) is present: a run neither uploads, replaces nor deletes it, on either side, and the mass-deletion safeguards count it as present. The run asks the system to download it only when it needs the content: the server changed or deleted the file, or it may be a synchronized file renamed (a new file of the same size, or a placeholder of unknown size). Those paths are deferred, so the change token stays; the deletion of the old name on the server waits. A file that is new here only is not asked for and is uploaded once it is downloaded. The first synchronization counts it in its question; "Use this device" keeps its copy on the server and "Use the server" leaves the file here (it is compared by content once it is downloaded). A lock journal or CSS snippet that is only a placeholder makes the scan incomplete.
+
 ## Kdy se synchronizuje
 
 - Po lokální změně s prodlevou 3 s, po návratu aplikace do popředí, pravidelně každých 5 min v popředí.

@@ -14,6 +14,8 @@ public struct VaultNode: Sendable, Hashable {
     /// Size in bytes (0 for folders).
     public let size: Int64
     public let modified: Date?
+    /// `false` for a file whose content is not on this device: dataless, or only a placeholder (its size is then 0).
+    public var isDownloaded = true
     /// Children, folders first, then by name. Empty for files.
     public let children: [VaultNode]
 
@@ -128,11 +130,29 @@ private struct TreeWalker {
         var children: [VaultNode] = []
         children.reserveCapacity(names.count)
         for childName in names {
-            if let node = walkItem(parent: path, name: childName) { children.append(node) }
+            if let real = CloudPlaceholder.realName(of: childName) {
+                // The placeholder is the file it stands for; beside the file itself it is nothing.
+                if !names.contains(real), let node = walkPlaceholder(parent: path, name: childName, real: real) {
+                    children.append(node)
+                }
+            } else if let node = walkItem(parent: path, name: childName) {
+                children.append(node)
+            }
         }
         children = Self.sorted(children)
         return VaultNode(
             name: name, path: path, kind: .directory, size: 0, modified: status?.modified, children: children)
+    }
+
+    private func walkPlaceholder(parent: String, name: String, real: String) -> VaultNode? {
+        let path = VaultPath.join(parent, real)
+        if parent.isEmpty && VaultPath.folded(real) == Vault.metadataFolderName { return nil }
+        if vault.ignoreRules.isIgnored(path, isDirectory: false) { return nil }
+        guard let status = FileStatus(path: absolute(VaultPath.join(parent, name))), status.kind == .regular
+        else { return nil }
+        var node = VaultNode(name: real, path: path, kind: .file, size: 0, modified: status.modified, children: [])
+        node.isDownloaded = false
+        return node
     }
 
     private mutating func walkItem(parent: String, name: String) -> VaultNode? {
@@ -153,9 +173,10 @@ private struct TreeWalker {
         case .directory:
             return walkDirectory(path: path, name: name, status: status)
         case .regular:
-            let node = VaultNode(
+            var node = VaultNode(
                 name: name, path: path, kind: .file, size: status.size, modified: status.modified, children: [])
-            if verifyNotes && node.isNote { verify(node) }
+            node.isDownloaded = !vault.cloud.isDataless(path: absolute(path), flags: status.flags)
+            if verifyNotes && node.isNote && node.isDownloaded { verify(node) }
             return node
         case .other:
             return nil
@@ -206,6 +227,8 @@ struct FileStatus {
     let size: Int64
     let modified: Date
     let identity: FileIdentity
+    /// `st_flags` (0 where there is none).
+    let flags: UInt32
 
     init?(path: String) {
         var info = stat()
@@ -227,5 +250,10 @@ struct FileStatus {
             timeIntervalSinceReferenceDate: TimeInterval(Int64(time.tv_sec) - 978_307_200) + TimeInterval(time.tv_nsec)
                 / 1e9)
         identity = FileIdentity(device: info.st_dev, inode: info.st_ino)
+        #if canImport(Darwin)
+        flags = UInt32(info.st_flags)
+        #else
+        flags = 0
+        #endif
     }
 }
