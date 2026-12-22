@@ -21,7 +21,7 @@ struct Note62App: App {
     @State private var appearance = AppearanceSetup.makeModel()
     @State private var mcp = McpServerSetup.makeModel()
     @State private var activeSync = ActiveSync()
-    @State private var taskNotifications = TaskNotificationSetup.makeService()
+    @State private var taskNotifications = TaskNotificationService.system()
     @State private var agentSettings = AgentSetup.makeSettings()
     @State private var updater = AppUpdater()
 

@@ -77,8 +77,9 @@ public struct TaskNotificationStrings: Sendable {
 /// fake, so no test needs `UNUserNotificationCenter`.
 @MainActor
 public protocol TaskNotificationCenter: AnyObject {
-    /// Called for a click on a notification or on one of its buttons.
-    var onResponse: (@MainActor (TaskNotificationResponse) -> Void)? { get set }
+    /// Called for a click on a notification or on one of its buttons. The system is told that the response is done
+    /// when it returns.
+    var onResponse: (@MainActor (TaskNotificationResponse) async -> Void)? { get set }
 
     func authorization() async -> NotificationAuthorization
     /// Asks the user (the system shows its dialog once). Returns whether notifications are allowed.

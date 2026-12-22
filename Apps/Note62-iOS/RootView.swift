@@ -79,6 +79,7 @@ struct RootView: View {
             await start()
         }
         .sceneState(model: model)
+        .taskNotifications(for: model)
     }
 
     private func start() async {

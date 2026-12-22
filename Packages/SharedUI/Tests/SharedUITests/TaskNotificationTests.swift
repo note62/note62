@@ -8,7 +8,7 @@ import VaultKit
 /// A notification center that remembers what it was asked.
 @MainActor
 final class FakeNotificationCenter: TaskNotificationCenter {
-    var onResponse: (@MainActor (TaskNotificationResponse) -> Void)?
+    var onResponse: (@MainActor (TaskNotificationResponse) async -> Void)?
     var status = NotificationAuthorization.notDetermined
     var allowsWhenAsked = true
     var asked = 0
@@ -470,7 +470,7 @@ final class Harness {
         defer { harness.stop() }
         harness.service.attach(harness.session)
         let reply = try await response(harness, .open, text: "call")
-        harness.center.onResponse?(reply)
+        await harness.center.onResponse?(reply)
         #expect(await eventually { harness.session.selection == "A.md" })
     }
 
@@ -478,7 +478,7 @@ final class Harness {
         let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
         defer { harness.stop() }
         let reply = try await response(harness, .action(.done), text: "call")
-        harness.center.onResponse?(reply)
+        await harness.center.onResponse?(reply)
         #expect(try harness.read("A.md") == "- [ ] call @2026-12-11 14:30\n")
         harness.service.attach(harness.session)
         #expect(await eventually { (try? harness.read("A.md"))?.contains("[ ]") == false })

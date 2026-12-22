@@ -264,6 +264,12 @@ extension VaultSession {
         }
     }
 
+    /// Indexes what changed on the disk and returns when the index has it, without waiting for the watcher.
+    func bringIndexUpToDate() async {
+        await waitForIndex()
+        _ = try? await indexer?.sync()
+    }
+
     /// Waits until the first run of the indexer is done (tests, screenshots).
     public func waitForIndex() async {
         await indexTask?.value

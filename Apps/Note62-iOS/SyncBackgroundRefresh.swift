@@ -59,6 +59,9 @@ enum SyncBackgroundRefresh {
                 await service.syncNow()
                 // Expired while the run was going: `expire()` has finished the task and interrupted the run.
                 guard !finished, !Task.isCancelled else { return }
+                // Another device may have changed the tasks.
+                if let session { await TaskNotifications.service.replanFromDisk(adding: session) }
+                guard !finished, !Task.isCancelled else { return }
                 finish(success: service.failure == nil)
             }
         }

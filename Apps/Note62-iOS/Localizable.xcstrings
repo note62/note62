@@ -381,6 +381,70 @@
         }
       }
     },
+    "Notifications are turned off for Note62 in Settings.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oznámení aplikace Note62 jsou v Nastavení vypnutá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications are turned off for Note62 in Settings."
+          }
+        }
+      }
+    },
+    "Notify of tasks with a due date": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upozorňovat na úkoly s termínem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notify of tasks with a due date"
+          }
+        }
+      }
+    },
+    "Notify of tasks without a time": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upozorňovat na úkoly bez času"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notify of tasks without a time"
+          }
+        }
+      }
+    },
+    "Notification hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol s časem upozorní v daný čas. Tlačítka Hotovo, Odložit a Zítra změní úkol v jeho poznámce. Úkoly ze zamčených poznámek nikdy nevyvolají notifikaci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A task with a due time reminds at that time. The buttons Done, Snooze and Tomorrow change the task in its note. Tasks of locked notes never produce a notification."
+          }
+        }
+      }
+    },
     "Only the password opens the vault from now on, and a forgotten password cannot be reset. The old words stop working, except on a copy of the server made before (a backup).": {
       "localizations": {
         "cs": {
@@ -557,6 +621,38 @@
         }
       }
     },
+    "Snooze for %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odložit o %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snooze for %@"
+          }
+        }
+      }
+    },
+    "Snooze for": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odložit o"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snooze for"
+          }
+        }
+      }
+    },
     "Synchronization in Note62 and Git can change the same files, so check what changed before you commit or pull. The .git folder is not synchronized.": {
       "localizations": {
         "cs": {
@@ -569,6 +665,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Synchronization in Note62 and Git can change the same files, so check what changed before you commit or pull. The .git folder is not synchronized."
+          }
+        }
+      }
+    },
+    "Task Notifications": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upozornění na úkoly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task Notifications"
+          }
+        }
+      }
+    },
+    "Task Notifications…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upozornění na úkoly…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task Notifications…"
           }
         }
       }
@@ -8833,6 +8961,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This vault was created by a newer version of Note62. Update the app to open it."
+          }
+        }
+      }
+    },
+    "Time for tasks without a time": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čas upozornění u úkolů bez času"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time for tasks without a time"
           }
         }
       }

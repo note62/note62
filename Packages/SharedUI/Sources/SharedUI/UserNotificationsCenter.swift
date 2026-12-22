@@ -10,7 +10,7 @@ public final class UserNotificationsCenter: NSObject, TaskNotificationCenter {
     static let categoryIdentifier = "note62.task"
     static let identifierPrefix = "note62.task."
 
-    public var onResponse: (@MainActor (TaskNotificationResponse) -> Void)?
+    public var onResponse: (@MainActor (TaskNotificationResponse) async -> Void)?
     private let center: UNUserNotificationCenter
 
     public override init() {
@@ -137,7 +137,7 @@ extension UserNotificationsCenter: UNUserNotificationCenterDelegate {
             in: response.notification.request.content.userInfo, action: response.actionIdentifier)
         nonisolated(unsafe) let finish = completionHandler
         Task { @MainActor in
-            if let parsed { self.onResponse?(parsed) }
+            if let parsed { await self.onResponse?(parsed) }
             finish()
         }
     }

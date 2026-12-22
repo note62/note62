@@ -23,6 +23,7 @@ struct FolderColumn: View {
     @State private var showsSpotlight = false
     @State private var showsAppearance = false
     @State private var showsLicenses = false
+    @State private var showsNotifications = false
     @Environment(\.itemActions) private var actions
 
     var body: some View {
@@ -50,6 +51,7 @@ struct FolderColumn: View {
         .sheet(isPresented: $showsSpotlight) { SpotlightSettingsSheet(session: session) }
         .sheet(isPresented: $showsAppearance) { AppearanceSettingsSheet() }
         .sheet(isPresented: $showsLicenses) { LicensesSheet() }
+        .sheet(isPresented: $showsNotifications) { TaskNotificationSettingsSheet() }
     }
 
     /// Switch between the remembered vaults, open a folder, create a vault.
@@ -73,6 +75,7 @@ struct FolderColumn: View {
         protectionItems
         Button("Appearance…") { showsAppearance = true }
         Button("Spotlight…") { showsSpotlight = true }
+        Button("Task Notifications…") { showsNotifications = true }
         Button("Licenses…") { showsLicenses = true }
         Button("Close Vault") { model.closeVault() }
     }

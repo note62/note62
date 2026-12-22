@@ -7,12 +7,15 @@ struct Note62App: App {
 
     init() {
         SyncBackgroundRefresh.register()
+        // Made now: a button of a notification that launched the app is delivered right after the launch.
+        _ = TaskNotifications.service
     }
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(appearance)
+                .environment(TaskNotifications.service)
         }
         .commands { TabletCommands() }
     }

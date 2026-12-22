@@ -1,4 +1,3 @@
-import EditorKit
 import Foundation
 import IndexKit
 import Observation
@@ -38,11 +37,21 @@ public final class TaskNotificationService {
     /// The text of the newest failure that waits.
     public var lastActionFailure: String? { actionFailures.last?.message }
 
+    /// Whether the system dialog for the permission may be shown now. It cannot be shown to an app in the background
+    /// (iOS), so the plan made there waits for the app to come to the front.
+    @ObservationIgnored public var mayAskPermission: @MainActor () -> Bool = { true }
+    /// Called after a click on a notification opened its note, so the window can bring the note to the screen.
+    @ObservationIgnored public var noteOpened: (@MainActor (VaultSession) -> Void)?
+    /// Opens a vault that no window has open, for a button pressed while the app is in the background (iOS): there is
+    /// no window to open it, and the app is suspended again when the response is done. `nil` (the default, or returned
+    /// by the closure): the response waits for a window.
+    @ObservationIgnored public var openForAction: (@MainActor (UUID) async -> BackgroundVault?)?
+
     @ObservationIgnored private let center: any TaskNotificationCenter
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let strings: @MainActor () -> TaskNotificationStrings
-    @ObservationIgnored private let now: @MainActor () -> Date
-    @ObservationIgnored private let timeZone: @MainActor () -> TimeZone
+    @ObservationIgnored let now: @MainActor () -> Date
+    @ObservationIgnored let timeZone: @MainActor () -> TimeZone
     @ObservationIgnored private let debounce: Duration
     @ObservationIgnored private var sessions: [ObjectIdentifier: VaultSession] = [:]
     /// The attached windows in the order they came (observed: it decides which window shows a failure).
@@ -50,6 +59,12 @@ public final class TaskNotificationService {
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var running = false
+    /// The callers of ``replan()`` that came while a plan was being made.
+    @ObservationIgnored private var planWaiters: [CheckedContinuation<Void, Never>] = []
+    /// The vault of the window the user used last (iOS): a notification opens its note there.
+    @ObservationIgnored private weak var activeSession: VaultSession?
+    /// Sessions opened without a window: they are planned for, but never show a note.
+    @ObservationIgnored private var windowless = Set<ObjectIdentifier>()
     @ObservationIgnored private var again = false
     @ObservationIgnored private var handedOver = false
     private var waiting: [TaskNotificationResponse] = []
@@ -85,7 +100,7 @@ public final class TaskNotificationService {
         self.debounce = debounce
         self.preferences = TaskNotificationPreferences.load(from: defaults)
         center.configureActions(strings())
-        center.onResponse = { [weak self] response in self?.handle(response) }
+        center.onResponse = { [weak self] response in await self?.receive(response) }
         for name in Self.clockNotifications {
             observers.append(
                 notifications.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -113,12 +128,18 @@ public final class TaskNotificationService {
         refresh()
     }
 
+    /// The window of `session` is the one the user is looking at: of several windows of a vault, it shows the note of
+    /// a notification.
+    public func activate(_ session: VaultSession) { activeSession = session }
+
     /// The vault is closed: its tasks no longer count (what is already scheduled stays with the system).
-    public func detach(_ session: VaultSession) {
+    /// - Parameter keepingFailures: a vault opened only for a button keeps its failure for the window that opens it.
+    public func detach(_ session: VaultSession, keepingFailures: Bool = false) {
         sessions[ObjectIdentifier(session)] = nil
+        windowless.remove(ObjectIdentifier(session))
         attachOrder.removeAll { $0 === session }
         // The last window of the vault is gone: a failure that nobody saw is not shown days later.
-        if !attachOrder.contains(where: { $0.vault.id == session.vault.id }) {
+        if !keepingFailures, !attachOrder.contains(where: { $0.vault.id == session.vault.id }) {
             actionFailures.removeAll { $0.vaultID == session.vault.id }
         }
     }
@@ -151,18 +172,49 @@ public final class TaskNotificationService {
         }
     }
 
-    /// Plans now. A call while a plan is being made only makes sure another one follows.
+    /// Plans now. A call while a plan is being made makes sure another one follows and returns after it.
     public func replan() async {
         if running {
             again = true
+            await withCheckedContinuation { planWaiters.append($0) }
             return
         }
         running = true
-        defer { running = false }
         repeat {
             again = false
             await plan()
         } while again
+        running = false
+        let waiters = planWaiters
+        planWaiters = []
+        for waiter in waiters { waiter.resume() }
+    }
+
+    /// Plans from the files as they are now: the indexes are brought up to date first. For the moments after which the
+    /// app may not run for a long time (it leaves the foreground, a background synchronization is over), when the
+    /// watcher may not have told the index about the last changes yet.
+    public func replanFromDisk() async {
+        refreshTask?.cancel()
+        for session in attachOrder { await session.bringIndexUpToDate() }
+        await replan()
+    }
+
+    /// Plans with the vault of `session` too, a session that no window shows (the background synchronization of iOS).
+    public func replanFromDisk(adding session: VaultSession) async {
+        await withWindowless(session) {}
+    }
+
+    private func withWindowless(_ session: VaultSession, _ work: () async -> Void) async {
+        windowless.insert(ObjectIdentifier(session))
+        attach(session)
+        await work()
+        await replanFromDisk()
+        detach(session, keepingFailures: true)
+    }
+
+    /// Reads what the system says about the permission (a settings screen shows it, also when nothing is planned).
+    public func refreshAuthorization() async {
+        authorization = await center.authorization()
     }
 
     private func plan() async {
@@ -218,7 +270,9 @@ public final class TaskNotificationService {
         if !reminders.isEmpty {
             // The permission is asked for when there is something to remind of, not before.
             var status = await center.authorization()
-            if status == .notDetermined { status = await center.requestAuthorization() ? .authorized : .denied }
+            if status == .notDetermined, mayAskPermission() {
+                status = await center.requestAuthorization() ? .authorized : .denied
+            }
             authorization = status
             guard status == .authorized else { return }
         }
@@ -295,22 +349,56 @@ public final class TaskNotificationService {
 
     /// A click on a notification or on one of its buttons. A response that arrives before its vault is open (the
     /// button launched the app) waits for it.
-    public func handle(_ response: TaskNotificationResponse) {
-        let session = sessions.values.first(where: { $0.vault.id == response.vaultID })
+    @discardableResult
+    public func handle(_ response: TaskNotificationResponse) -> Task<Void, Never>? {
+        let session = session(of: response.vaultID)
         guard let session, Self.isReady(session) else {
             waiting.append(response)
             if waiting.count > 20 { waiting.removeFirst() }
             // A window that is just sitting there has to ask again (a response for a vault that is not open).
             revision += 1
-            return
+            return nil
         }
         inFlight += 1
-        Task {
+        return Task {
             await perform(response, in: session)
             inFlight -= 1
             revision += 1
         }
     }
+
+    /// ``handle(_:)`` for the system: returns when the response is carried out, so the app is not suspended in the
+    /// middle of a button, and the plan that follows from it (the next occurrence of a task) is made.
+    public func receive(_ response: TaskNotificationResponse) async {
+        guard case .action = response.kind else {
+            await handle(response)?.value
+            return
+        }
+        let shown = session(of: response.vaultID).map(Self.isReady) == true
+        if !shown, let background = await openForAction?(response.vaultID) {
+            await withWindowless(background.session) {
+                await background.session.waitForIndex()
+                await perform(response, in: background.session)
+            }
+            background.close()
+        } else if let done = handle(response) {
+            await done.value
+            await replanFromDisk()
+        }
+    }
+
+    /// The session that answers for the vault: the one of the window used last, otherwise the one attached first.
+    private func session(of vaultID: UUID) -> VaultSession? {
+        if let activeSession, activeSession.vault.id == vaultID, sessions[ObjectIdentifier(activeSession)] != nil {
+            return activeSession
+        }
+        return windows.first { $0.vault.id == vaultID }
+    }
+
+    private var windows: [VaultSession] { attachOrder.filter { !windowless.contains(ObjectIdentifier($0)) } }
+
+    /// Whether a click on a notification still waits for its note: a window must not restore another one over it.
+    public var hasWaitingOpen: Bool { waiting.contains { $0.kind == .open } }
 
     /// The vault has been scanned and its index is built (or there is none): a response can find its note.
     private static func isReady(_ session: VaultSession) -> Bool {
@@ -320,7 +408,7 @@ public final class TaskNotificationService {
     /// The vault of the oldest waiting response that no window has open: the app has to open it, or the response
     /// waits for ever.
     public var requestedVaultID: UUID? {
-        let open = Set(sessions.values.map(\.vault.id))
+        let open = Set(windows.map(\.vault.id))
         return waiting.first { !open.contains($0.vaultID) }?.vaultID
     }
 
@@ -364,7 +452,7 @@ public final class TaskNotificationService {
     }
 
     /// The failure of an action waits for the window of its vault.
-    private func fail(_ message: String, in vault: UUID) {
+    func fail(_ message: String, in vault: UUID) {
         // The vault was closed while the action ran: nobody is left to see it, and it must not come back with the vault.
         guard attachOrder.contains(where: { $0.vault.id == vault }) else { return }
         actionFailures.append(TaskActionFailure(message: message, vaultID: vault))
@@ -384,124 +472,18 @@ public final class TaskNotificationService {
         }
         return actionFailures.first { $0.vaultID == session.vault.id }
     }
-
-    private static var taskGoneText: String { String(localized: "The task is no longer where the notification says.") }
-
-    /// A task of a locked note, or of one that is being locked, is not changed from a notification; the user is told.
-    private func refusesLockedNote(_ path: String, in session: VaultSession) -> Bool {
-        if LockedNoteName.isLocked(VaultPath.name(of: path)) {
-            fail(
-                String(localized: "The task is in a locked note, so the notification cannot change it."),
-                in: session.vault.id)
-            return true
-        }
-        return refusesWhileLocking(path, in: session)
-    }
-
-    /// A note that is being encrypted is replaced by its locked file, so a change written now would be lost.
-    private func refusesWhileLocking(_ path: String, in session: VaultSession) -> Bool {
-        guard session.isHeldByMove(path) else { return false }
-        fail(String(localized: "The note is being locked, so nothing was written."), in: session.vault.id)
-        return true
-    }
-
-    /// What the user is told when the write failed: the note began to be locked after the action had checked it (the
-    /// vault refused the write), or the system's own text.
-    private static func failureText(_ error: any Error) -> String {
-        if case VaultError.noteBeingLocked = error {
-            return String(localized: "The note is being locked, so nothing was written.")
-        }
-        return (error as NSError).localizedDescription
-    }
-
-    /// Saves what was typed in the open note and returns `line` of the file as the file has it after the save: the save
-    /// may give the note what the editor adds (the stable ID, docs/02), and the line of the index is counted without it.
-    private static func save(_ open: OpenNote, movingLine line: Int) -> Int {
-        guard open.conflict == nil, open.isDirty else { return line }
-        open.editor.repairForSave()
-        let written = open.editor.editorLine(DiskLine(line))
-        open.flushNow()
-        return open.isDirty ? line : written.value
-    }
-
-    /// Does what the response asks for. Returns when the note is written (or when nothing was changed).
-    public func perform(_ response: TaskNotificationResponse, in session: VaultSession) async {
-        // The task may have moved or the note been renamed since the notification was planned: the index knows.
-        // Only the place comes from the index: the line that was shown in the notification stays the one the action
-        // looks for, so a task that was edited since (a new due date, done in the editor) is not changed by a
-        // notification that no longer describes it.
-        var path = response.notePath
-        var line = response.line
-        let source = response.source
-        if let found = try? await session.index?.task(id: response.taskID) {
-            path = found.notePath
-            line = found.line
-            // The task of this identity is finished or was edited: the notification describes something that is
-            // gone, so a task with the same text elsewhere must not be taken for it.
-            let alive = found.task.state == .open || found.task.state == .inProgress
-            if case .action = response.kind, !alive || found.task.source != source {
-                fail(Self.taskGoneText, in: session.vault.id)
-                return
-            }
-        }
-        switch response.kind {
-        case .open:
-            session.open(path, line: .disk(DiskLine(line)))
-        case .action(let action):
-            if refusesLockedNote(path, in: session) { return }
-            if let open = session.openNote, VaultPath.normalized(open.path) == VaultPath.normalized(path) {
-                // What was typed in the editor goes to the file first; the editor takes the change back. When it
-                // cannot be written (a conflict nobody settled, a failed write) the file is not touched.
-                line = Self.save(open, movingLine: line)
-                guard open.conflict == nil, !open.isDirty else {
-                    fail(
-                        String(localized: "The note has unsaved changes that could not be written."),
-                        in: session.vault.id)
-                    return
-                }
-            }
-            let context = ReminderActionContext(
-                now: now(), timeZone: timeZone(), snooze: TimeInterval(preferences.snoozeMinutes * 60))
-            let vault = session.vault
-            let (path, line) = (path, line)
-            let outcome = await Task.detached(priority: .userInitiated) { () -> Result<Bool, any Error> in
-                Result {
-                    // Only the line of the task changes: the note is read as bytes (the BOM stays), changed as text
-                    // and replaced only while it is still what was read. A note that changed meanwhile is read and
-                    // changed again, so a change of somebody else is never overwritten.
-                    for _ in 0..<4 {
-                        let (text, hasBOM) = try vault.readNoteKeepingBOM(at: path)
-                        guard
-                            let changed = action.apply(
-                                to: text, line: line, expectedSource: source, context: context)
-                        else { return false }
-                        do {
-                            try vault.replaceNote((hasBOM ? "\u{FEFF}" : "") + changed, at: path, ifUnchangedFrom: text)
-                            return true
-                        } catch VaultError.conflict {
-                            continue
-                        }
-                    }
-                    throw ActionConflict()
-                }
-            }.value
-            switch outcome {
-            case .success(true): await session.handle([.changed(path)])
-            case .success(false): fail(Self.taskGoneText, in: vault.id)
-            case .failure(is ActionConflict):
-                fail(
-                    String(
-                        localized:
-                            "The note was changed by someone else while the task was being changed. Nothing was overwritten."
-                    ), in: vault.id)
-            case .failure(let error): fail(Self.failureText(error), in: vault.id)
-            }
-        }
-    }
 }
 
-/// The note kept changing under the action, so nothing was written.
-private struct ActionConflict: Error {}
+/// A vault opened only to carry out a button of a notification, and how to close it again.
+public struct BackgroundVault {
+    public let session: VaultSession
+    public let close: @MainActor () -> Void
+
+    public init(session: VaultSession, close: @escaping @MainActor () -> Void) {
+        self.session = session
+        self.close = close
+    }
+}
 
 /// A notification action that did not change the task, with the reason for the user.
 public struct TaskActionFailure: Equatable, Identifiable, Sendable {
