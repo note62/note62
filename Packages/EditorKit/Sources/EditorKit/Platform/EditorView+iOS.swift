@@ -17,6 +17,8 @@ final class EditorTextView: UITextView {
     var sizeChanged: (() -> Void)?
     private var laidOutSize = CGSize.zero
     var findHandler: ((FindCommand) -> Void)?
+    /// Takes what is on the pasteboard instead of the text view when it is an attachment.
+    var attachmentPaste: (([NSItemProvider]) -> Void)?
 
     private static let inputNames: [String: String] = [
         UIKeyCommand.inputUpArrow: "up", UIKeyCommand.inputDownArrow: "down", UIKeyCommand.inputLeftArrow: "left",
@@ -104,7 +106,29 @@ final class EditorTextView: UITextView {
         ]
         if findActions.contains(action) { return findHandler != nil }
         if action == #selector(findAndReplace(_:)) { return findHandler != nil && isEditable }
+        if action == #selector(paste(_:)), offersAttachmentPaste { return true }
         return super.canPerformAction(action, withSender: sender)
+    }
+
+    /// Whether "Paste" is offered for an attachment. Only the types are asked for: reading the items would count
+    /// as reading the pasteboard.
+    private var offersAttachmentPaste: Bool {
+        let pasteboard = UIPasteboard.general
+        guard isEditable, attachmentPaste != nil, let items = pasteboard.types(forItemSet: nil) else { return false }
+        let hasText = pasteboard.hasStrings
+        return items.contains { AttachmentTypes.isAttachment($0, hasName: false, hasText: hasText) }
+    }
+
+    /// The items of the pasteboard that become attachments.
+    private func pastedAttachments() -> [NSItemProvider] {
+        guard isEditable, attachmentPaste != nil else { return [] }
+        return AttachmentTypes.attachments(in: .general)
+    }
+
+    override func paste(_ sender: Any?) {
+        let items = pastedAttachments()
+        guard !items.isEmpty, let attachmentPaste else { return super.paste(sender) }
+        attachmentPaste(items)
     }
 
     /// A touch on the list at the caret is the list's: the text view must not move the caret under it.
@@ -183,6 +207,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
             case .again(let forward): self?.findAgain(forward: forward)
             }
         }
+        textView.textDropDelegate = self
         core.clipboardURL = {
             guard let url = UIPasteboard.general.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
                 return nil
@@ -223,36 +248,13 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         applyStyle()
         updateAccessoryBar()
         session.attach(self)
+        connectPaste(to: session)
     }
 
-    /// SwiftUI may give the same view another session.
-    func use(_ session: EditorSession) {
-        if core.session !== session { hideCompletion() }
-        if core.session !== session { dismissFindPanel() }
-        core.rebind(to: session, buffer: self)
-    }
+    // MARK: Attachments
 
-    func update(configuration: EditorConfiguration, appearance: Appearance) {
-        if core.update(configuration: configuration, appearance: appearance) { applyStyle() }
-        textView.isEditable = configuration.isEditable
-        if !configuration.isEditable { hideCompletion() }
-        // Covered by the preview: the panel of the editor goes. A note that is read-only for real only searches.
-        if configuration.isHidden { dismissFindPanel() }
-        core.session.find.isEditable = configuration.isEditable || configuration.isHidden
-    }
-
-    private func applyStyle() {
-        let style = core.style
-        // Setting the font of a text view sets it on all the text and so wipes the fonts of headings and
-        // emphasis; the restyle of the highlighting has put the base font on the text already. Only an empty
-        // view needs it (for the first characters typed).
-        if textView.textStorage.length == 0 { textView.font = style.baseFont }
-        textView.backgroundColor = style.backgroundColor
-        textView.overrideUserInterfaceStyle = style.appearance == .dark ? .dark : .light
-        textView.tintColor = style.cursorColor
-        textView.typingAttributes = style.baseAttributes
-        accessoryBar.apply(style: style)
-        textView.setNeedsLayout()
+    private func connectPaste(to session: EditorSession) {
+        textView.attachmentPaste = { [weak session] items in session?.attachmentItemHandler?(items, false) }
     }
 
     // MARK: Bar above the keyboard
@@ -295,6 +297,8 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         case .undo: textView.undoManager?.undo()
         case .redo: textView.undoManager?.redo()
         case .dismissKeyboard: textView.resignFirstResponder()
+        case .image where textView.isEditable && core.session.attachmentPicker != nil:
+            core.session.requestAttachmentPicker()
         default:
             guard let command = action.command else { break }
             // A command with no edit here (`#` in code) types its text, as the key would.
@@ -488,6 +492,63 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         textView.scrollRangeToVisible(range)
         // A selection set by program is not reported: the line it is on shows its source (no chip over a match).
         textViewDidChangeSelection(textView)
+    }
+}
+
+extension EditorController: UITextDropDelegate {
+    private func droppedAttachments(_ drop: UITextDropRequest) -> [NSItemProvider] {
+        // A drag inside the text view moves text.
+        guard textView.isEditable, !drop.isSameView, core.session.attachmentItemHandler != nil else { return [] }
+        return AttachmentTypes.attachments(in: drop.dropSession.items.map(\.itemProvider))
+    }
+
+    func textDroppableView(
+        _ textDroppableView: UIView & UITextDroppable, proposalForDrop drop: UITextDropRequest
+    ) -> UITextDropProposal {
+        guard !droppedAttachments(drop).isEmpty else { return drop.suggestedProposal }
+        let proposal = UITextDropProposal(operation: .copy)
+        proposal.dropPerformer = .delegate
+        return proposal
+    }
+
+    func textDroppableView(_ textDroppableView: UIView & UITextDroppable, willPerformDrop drop: UITextDropRequest) {
+        let items = droppedAttachments(drop)
+        guard !items.isEmpty else { return }
+        // The links go to the caret when the files are loaded: the caret goes to where they were dropped.
+        let offset = textView.offset(from: textView.beginningOfDocument, to: drop.dropPosition)
+        textView.selectedRange = NSRange(location: offset, length: 0)
+        core.session.attachmentItemHandler?(items, true)
+    }
+
+    /// SwiftUI may give the same view another session.
+    func use(_ session: EditorSession) {
+        connectPaste(to: session)
+        if core.session !== session { hideCompletion() }
+        if core.session !== session { dismissFindPanel() }
+        core.rebind(to: session, buffer: self)
+    }
+
+    func update(configuration: EditorConfiguration, appearance: Appearance) {
+        if core.update(configuration: configuration, appearance: appearance) { applyStyle() }
+        textView.isEditable = configuration.isEditable
+        if !configuration.isEditable { hideCompletion() }
+        // Covered by the preview: the panel of the editor goes. A note that is read-only for real only searches.
+        if configuration.isHidden { dismissFindPanel() }
+        core.session.find.isEditable = configuration.isEditable || configuration.isHidden
+    }
+
+    private func applyStyle() {
+        let style = core.style
+        // Setting the font of a text view sets it on all the text and so wipes the fonts of headings and
+        // emphasis; the restyle of the highlighting has put the base font on the text already. Only an empty
+        // view needs it (for the first characters typed).
+        if textView.textStorage.length == 0 { textView.font = style.baseFont }
+        textView.backgroundColor = style.backgroundColor
+        textView.overrideUserInterfaceStyle = style.appearance == .dark ? .dark : .light
+        textView.tintColor = style.cursorColor
+        textView.typingAttributes = style.baseAttributes
+        accessoryBar.apply(style: style)
+        textView.setNeedsLayout()
     }
 }
 

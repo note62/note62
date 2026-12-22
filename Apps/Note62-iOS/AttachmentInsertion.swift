@@ -1,0 +1,304 @@
+import PhotosUI
+import SharedUI
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+/// Putting an image or a file into the open note (docs/05): the choice behind the image button of the keyboard bar
+/// and the command "Attachment…", paste and drop. This only asks and loads; storing and inserting is
+/// `VaultSession.insertAttachments`. The note is remembered when the picker opens.
+private struct AttachmentInsertionModifier: ViewModifier {
+    let session: VaultSession
+
+    @State private var target = ""
+    @State private var choosing = false
+    @State private var choosingPhotos = false
+    @State private var photos: [PhotosPickerItem] = []
+    @State private var takingPhoto = false
+    @State private var scanning = false
+    @State private var importing = false
+    /// Picked files that wait for the answer "page or link".
+    @State private var waiting: (files: LoadedFiles, target: String)?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: session.openNote.map(ObjectIdentifier.init), initial: true) { connect() }
+            .onAppear { connect() }
+            .confirmationDialog("Add Attachment", isPresented: $choosing) {
+                Button("Choose from Library") { choosingPhotos = true }
+                if CameraPicker.isAvailable {
+                    Button("Take Photo") { takingPhoto = true }
+                }
+                if DocumentScanner.isAvailable {
+                    Button("Scan Document") { scanning = true }
+                }
+                Button("Choose File…") { importing = true }
+            }
+            .photosPicker(isPresented: $choosingPhotos, selection: $photos, matching: .images)
+            .onChange(of: photos) { _, items in
+                guard !items.isEmpty else { return }
+                photos = []
+                let target = target
+                Task { await insert(items, into: target) }
+            }
+            .fullScreenCover(isPresented: $takingPhoto) {
+                CameraPicker(
+                    onImage: { image in
+                        let target = target
+                        Task { await insert(image, into: target) }
+                    },
+                    onFailure: { _ in session.reportUnreadableAttachment(name: nil) },
+                    onClose: { takingPhoto = false }
+                )
+                .ignoresSafeArea()
+            }
+            .fullScreenCover(isPresented: $scanning) {
+                DocumentScanner(
+                    onPages: { pages in
+                        let target = target
+                        Task { await insert(pages: pages, into: target) }
+                    },
+                    onFailure: { _ in session.reportUnreadableAttachment(name: nil) },
+                    onClose: { scanning = false }
+                )
+                .ignoresSafeArea()
+            }
+            .fileImporter(
+                isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true,
+                onCompletion: picked
+            )
+            .confirmationDialog(
+                "How should the files be inserted?",
+                isPresented: Binding(get: { waiting != nil }, set: { if !$0 { discardWaiting() } }),
+                titleVisibility: .visible
+            ) {
+                Button("Insert into page") { insertWaiting(.embed) }
+                Button("As link") { insertWaiting(.link) }
+            } message: {
+                Text("Images and PDFs can be shown in the page or linked. Other files are always linked.")
+            }
+            .alert(
+                "The attachment cannot be stored",
+                isPresented: Binding(
+                    get: { session.attachmentFailure != nil }, set: { if !$0 { session.attachmentFailure = nil } }),
+                presenting: session.attachmentFailure
+            ) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { failure in
+                if let name = failure.name {
+                    Text("“\(name)”: \(failure.message)")
+                } else {
+                    Text(failure.message)
+                }
+            }
+    }
+
+    // MARK: The editor
+
+    /// The editor of the open note asks this view for the picker and hands it what was pasted and dropped.
+    private func connect() {
+        session.attachmentPicker = { _ in open() }
+        guard let note = session.openNote, !note.isPlainText else { return }
+        note.editor.attachmentItemHandler = { items, dropped in
+            guard let target = session.attachmentTarget() else { return }
+            Task { await insert(items, dropped: dropped, into: target) }
+        }
+        session.connectAttachmentRefusal(of: note) { open() }
+    }
+
+    private func open() {
+        guard let path = session.attachmentTarget() else { return }
+        target = path
+        choosing = true
+    }
+
+    // MARK: Loading
+
+    private func picked(_ result: Result<[URL], any Error>) {
+        guard case .success(let urls) = result else { return }
+        let target = target
+        Task { await insert(files: urls, into: target) }
+    }
+
+    private func insert(_ items: [PhotosPickerItem], into target: String) async {
+        var sources: [AttachmentSource] = []
+        var unreadable = false
+        for item in items {
+            guard let data = try? await item.loadTransferable(type: Data.self),
+                let source = await ImageAttachment.source(data, type: item.supportedContentTypes.first)
+            else {
+                unreadable = true
+                continue
+            }
+            sources.append(source)
+        }
+        session.insertAttachments(sources, into: target)
+        if unreadable { session.reportUnreadableAttachment(name: nil) }
+    }
+
+    private func insert(_ image: UIImage, into target: String) async {
+        guard let data = await JPEG.encode([image], quality: 0.9)?.first else {
+            session.reportUnreadableAttachment(name: nil)
+            return
+        }
+        session.insertAttachments([.image(data, fileExtension: "jpg")], into: target)
+    }
+
+    private func insert(pages: [UIImage], into target: String) async {
+        guard let data = await JPEG.encode(pages, quality: 0.85),
+            let scan = await VaultSession.scannedAttachment(pages: data)
+        else {
+            session.reportUnreadableAttachment(name: nil)
+            return
+        }
+        session.insertAttachments([scan], into: target)
+    }
+
+    private func insert(files urls: [URL], into target: String) async {
+        let files = LoadedFiles()
+        var unreadable: String?
+        for url in urls where await !files.copy(url) {
+            unreadable = url.lastPathComponent
+        }
+        if let unreadable { session.reportUnreadableAttachment(name: unreadable) }
+        guard !files.urls.isEmpty else { return files.remove() }
+        switch AttachmentInsertPreference.current().decision(forFileNames: files.urls.map(\.lastPathComponent)) {
+        case .use(let mode): finish(files, into: target, mode: mode)
+        case .ask: waiting = (files, target)
+        }
+    }
+
+    private func insert(_ items: [NSItemProvider], dropped: Bool, into target: String) async {
+        let files = LoadedFiles()
+        defer { files.remove() }
+        var sources: [AttachmentSource] = []
+        var unreadable: String?
+        for item in items {
+            if let source = await files.load(item, dropped: dropped) {
+                sources.append(source)
+            } else {
+                unreadable = item.suggestedName ?? ""
+            }
+        }
+        session.insertAttachments(sources, into: target)
+        if let unreadable { session.reportUnreadableAttachment(name: unreadable.isEmpty ? nil : unreadable) }
+    }
+
+    private func finish(_ files: LoadedFiles, into target: String, mode: AttachmentInsertMode) {
+        session.insertAttachments(files.urls.map { .file($0) }, into: target, mode: mode)
+        files.remove()
+    }
+
+    private func insertWaiting(_ mode: AttachmentInsertMode) {
+        guard let (files, target) = waiting else { return }
+        waiting = nil
+        mode.remember()
+        finish(files, into: target, mode: mode)
+    }
+
+    private func discardWaiting() {
+        waiting?.files.remove()
+        waiting = nil
+    }
+}
+
+/// An image without a file (the library, the pasteboard) as an attachment: JPEG, PNG and GIF stay as they are,
+/// anything else (HEIC) becomes JPEG (docs/05).
+private enum ImageAttachment {
+    static func source(_ data: Data, type: UTType?) async -> AttachmentSource? {
+        for kept in [UTType.jpeg, .png, .gif] where type?.conforms(to: kept) == true {
+            return .image(data, fileExtension: kept == .jpeg ? "jpg" : kept.preferredFilenameExtension ?? "")
+        }
+        guard let image = UIImage(data: data), let jpeg = await JPEG.encode([image], quality: 0.9)?.first else {
+            return nil
+        }
+        return .image(jpeg, fileExtension: "jpg")
+    }
+}
+
+/// Copies of picked and dropped files in the temporary directory, under their own names. A file of another app or
+/// of iCloud is only there while it is being handed over; ``remove()`` deletes the copies once they are stored.
+private final class LoadedFiles {
+    private(set) var urls: [URL] = []
+    private let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("attachments-\(UUID().uuidString)", isDirectory: true)
+
+    func remove() { try? FileManager.default.removeItem(at: directory) }
+
+    /// Copies a file picked in the Files app; a file that is in iCloud only is downloaded first.
+    @MainActor
+    func copy(_ url: URL) async -> Bool {
+        let destination = newFolder().appendingPathComponent(url.lastPathComponent)
+        let copied = await Task.detached(priority: .userInitiated) {
+            let didStart = url.startAccessingSecurityScopedResource()
+            defer { if didStart { url.stopAccessingSecurityScopedResource() } }
+            var coordination: NSError?
+            var done = false
+            NSFileCoordinator().coordinate(readingItemAt: url, error: &coordination) { readable in
+                done = Self.copyItem(readable, to: destination)
+            }
+            return done
+        }.value
+        if copied { urls.append(destination) }
+        return copied
+    }
+
+    /// A pasted or dropped item. A pasted image is named after the note (docs/05); what was dropped, and every
+    /// other file, keeps its name.
+    @MainActor
+    func load(_ item: NSItemProvider, dropped: Bool) async -> AttachmentSource? {
+        let types = item.registeredTypeIdentifiers.compactMap { UTType($0) }
+        let content = types.first { !$0.conforms(to: .url) }
+        if let content, content.conforms(to: .image), !dropped || item.suggestedName == nil {
+            guard let data = await Self.data(of: item, type: content) else { return nil }
+            return await ImageAttachment.source(data, type: content)
+        }
+        guard let content else {
+            // Only the address of a file.
+            let url = await withCheckedContinuation { continuation in
+                _ = item.loadObject(ofClass: URL.self) { url, _ in continuation.resume(returning: url) }
+            }
+            guard let url, url.isFileURL, await copy(url), let copied = urls.last else { return nil }
+            return .file(copied)
+        }
+        let folder = newFolder()
+        let copied: URL? = await withCheckedContinuation { continuation in
+            _ = item.loadFileRepresentation(forTypeIdentifier: content.identifier) { url, _ in
+                // The file is deleted when this returns; the system names it after the item.
+                guard let url else { return continuation.resume(returning: nil) }
+                let target = folder.appendingPathComponent(url.lastPathComponent)
+                continuation.resume(returning: Self.copyItem(url, to: target) ? target : nil)
+            }
+        }
+        guard let copied else { return nil }
+        urls.append(copied)
+        return .file(copied)
+    }
+
+    /// A directory of its own for every file, so two files of one name do not meet.
+    private func newFolder() -> URL {
+        let folder = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    private nonisolated static func copyItem(_ source: URL, to destination: URL) -> Bool {
+        (try? FileManager.default.copyItem(at: source, to: destination)) != nil
+    }
+
+    @MainActor
+    private static func data(of item: NSItemProvider, type: UTType) async -> Data? {
+        await withCheckedContinuation { continuation in
+            _ = item.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in
+                continuation.resume(returning: data)
+            }
+        }
+    }
+}
+
+extension View {
+    /// Lets the editor of the open note take images and files.
+    func attachmentInsertion(session: VaultSession) -> some View {
+        modifier(AttachmentInsertionModifier(session: session))
+    }
+}
