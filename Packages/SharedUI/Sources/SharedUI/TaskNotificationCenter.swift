@@ -73,6 +73,39 @@ public struct TaskNotificationStrings: Sendable {
     }
 }
 
+/// A notification the system holds and has not shown yet.
+struct PendingNotification {
+    var identifier: String
+    var vaultID: UUID?
+    var fireDate: Date?
+}
+
+/// What a new plan does to the pending notifications, by identifier.
+struct PendingReplacement: Equatable {
+    var remove: [String]
+    var add: Set<String>
+
+    /// - Parameters:
+    ///   - pending: the notifications the system holds.
+    ///   - wanted: the reminders of the plan and their instants.
+    ///   - vaults: the vaults the plan speaks for (`nil`: all). What is pending for other vaults stays, as long as it
+    ///     is among the `limit` nearest ones.
+    init(
+        pending: [PendingNotification], wanted: [String: Date],
+        vaults: Set<UUID>?, limit: Int
+    ) {
+        var all = wanted
+        for request in pending where wanted[request.identifier] == nil {
+            guard let vaults, let vault = request.vaultID, !vaults.contains(vault), let date = request.fireDate
+            else { continue }
+            all[request.identifier] = date
+        }
+        let kept = Set(all.sorted { ($0.value, $0.key) < ($1.value, $1.key) }.prefix(limit).map(\.key))
+        remove = pending.map(\.identifier).filter { !kept.contains($0) }
+        add = kept.intersection(wanted.keys)
+    }
+}
+
 /// The system notification center as the app uses it. `UserNotificationsCenter` is the real one; the tests use a
 /// fake, so no test needs `UNUserNotificationCenter`.
 @MainActor
@@ -87,7 +120,8 @@ public protocol TaskNotificationCenter: AnyObject {
     /// Sets the titles of the buttons.
     func configureActions(_ strings: TaskNotificationStrings)
     /// Makes `reminders` the pending notifications of the app: the ones that are not in the list are removed.
-    func replacePending(with reminders: [ScheduledReminder]) async
+    /// - Parameter vaults: the vaults the list speaks for; the notifications of other vaults stay. `nil`: all.
+    func replacePending(with reminders: [ScheduledReminder], ofVaults vaults: Set<UUID>?) async
     /// The notifications that were delivered and are still in the notification center.
     func deliveredReminders() async -> [DeliveredReminder]
     func removeDelivered(_ reminders: [DeliveredReminder]) async

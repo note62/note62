@@ -144,6 +144,10 @@ public final class AppModel {
         await open(recent: recent)
     }
 
+    /// Off for a model that opens a vault behind the user's back (a button of a notification in the background): the
+    /// vault used last and the order of the list stay as they are.
+    @ObservationIgnored public var remembersOpenedVaults = true
+
     /// Opens a vault from the list of remembered vaults.
     public func open(recent: RecentVault) async {
         let name = recent.name
@@ -168,7 +172,7 @@ public final class AppModel {
         var fresh: Data?
         if resolved.isStale { fresh = try? bookmarks.make(resolved.url) }
         await open(
-            scope: scope, name: name, bookmark: fresh ?? recent.bookmark, welcome: false,
+            scope: scope, name: name, bookmark: remembersOpenedVaults ? fresh ?? recent.bookmark : nil, welcome: false,
             token: token)
         // The folder is gone: nothing in the system search could be opened any more.
         if token == openRequest, failure == .folderMissing(name: name) { vaultsDidBecomeUnavailable([recent.id]) }

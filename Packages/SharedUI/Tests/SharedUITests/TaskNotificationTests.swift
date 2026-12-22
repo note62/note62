@@ -28,7 +28,11 @@ final class FakeNotificationCenter: TaskNotificationCenter {
     }
 
     func configureActions(_ strings: TaskNotificationStrings) { self.strings = strings }
-    func replacePending(with reminders: [ScheduledReminder]) async { replaced.append(reminders) }
+    var replacedVaults: [Set<UUID>?] = []
+    func replacePending(with reminders: [ScheduledReminder], ofVaults vaults: Set<UUID>?) async {
+        replaced.append(reminders)
+        replacedVaults.append(vaults)
+    }
     func deliveredReminders() async -> [DeliveredReminder] { delivered }
     func removeDelivered(_ reminders: [DeliveredReminder]) async { removed += reminders }
 }

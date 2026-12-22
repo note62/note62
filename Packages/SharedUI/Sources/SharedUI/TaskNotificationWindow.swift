@@ -31,7 +31,7 @@ private final class SilentNotificationCenter: TaskNotificationCenter {
     func authorization() async -> NotificationAuthorization { .denied }
     func requestAuthorization() async -> Bool { false }
     func configureActions(_ strings: TaskNotificationStrings) {}
-    func replacePending(with reminders: [ScheduledReminder]) async {}
+    func replacePending(with reminders: [ScheduledReminder], ofVaults vaults: Set<UUID>?) async {}
     func deliveredReminders() async -> [DeliveredReminder] { [] }
     func removeDelivered(_ reminders: [DeliveredReminder]) async {}
 }

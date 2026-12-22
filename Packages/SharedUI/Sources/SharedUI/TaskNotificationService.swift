@@ -226,7 +226,7 @@ public final class TaskNotificationService {
             // Switching off removes what is planned, also when no vault is open (the last window was closed) and
             // when the app starts with the switch off (what an earlier run left is removed once).
             if !handedOver || !scheduled.isEmpty {
-                await center.replacePending(with: [])
+                await center.replacePending(with: [], ofVaults: nil)
                 handedOver = true
                 scheduled = []
             }
@@ -281,8 +281,11 @@ public final class TaskNotificationService {
             guard status == .authorized else { return }
         }
         if !handedOver || reminders != scheduled {
-            await center.replacePending(with: reminders)
-            handedOver = true
+            // Without a window only the vaults opened for the moment are known: the others keep what they have, and
+            // the next plan with a window is handed over whole.
+            let only = windows.isEmpty ? Set(open.map(\.vault.id)) : nil
+            await center.replacePending(with: reminders, ofVaults: only)
+            handedOver = only == nil
             scheduled = reminders
         }
         scheduleReplenish(after: reminders, limit: settings.limit, now: moment)

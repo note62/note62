@@ -19,6 +19,7 @@ enum TaskNotifications {
     private static func openInBackground(_ vaultID: UUID) async -> BackgroundVault? {
         guard UIApplication.shared.applicationState == .background else { return nil }
         let model = AppModelFactory.make()
+        model.remembersOpenedVaults = false
         guard await model.open(recentID: vaultID), let session = model.session else {
             model.shutdown()
             return nil

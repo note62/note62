@@ -45,13 +45,23 @@ public final class UserNotificationsCenter: NSObject, TaskNotificationCenter {
         center.setNotificationCategories([category])
     }
 
-    public func replacePending(with reminders: [ScheduledReminder]) async {
+    public func replacePending(with reminders: [ScheduledReminder], ofVaults vaults: Set<UUID>?) async {
         let wanted = Dictionary(
             reminders.map { (Self.identifierPrefix + $0.reminder.id, $0) }, uniquingKeysWith: { first, _ in first })
         let pending = await center.pendingNotificationRequests()
-        let stale = pending.map(\.identifier).filter { $0.hasPrefix(Self.identifierPrefix) && wanted[$0] == nil }
-        if !stale.isEmpty { center.removePendingNotificationRequests(withIdentifiers: stale) }
-        for (identifier, scheduled) in wanted {
+            .filter { $0.identifier.hasPrefix(Self.identifierPrefix) }
+            .map { request in
+                PendingNotification(
+                    identifier: request.identifier,
+                    vaultID: Self.reminder(in: request.content.userInfo)?.vaultID,
+                    fireDate: (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate()
+                )
+            }
+        let change = PendingReplacement(
+            pending: pending, wanted: wanted.mapValues(\.reminder.fireDate), vaults: vaults,
+            limit: ReminderSettings.defaultLimit)
+        if !change.remove.isEmpty { center.removePendingNotificationRequests(withIdentifiers: change.remove) }
+        for (identifier, scheduled) in wanted where change.add.contains(identifier) {
             // Adding a request with an identifier that exists replaces it.
             try? await center.add(
                 UNNotificationRequest(identifier: identifier, content: content(scheduled), trigger: trigger(scheduled)))

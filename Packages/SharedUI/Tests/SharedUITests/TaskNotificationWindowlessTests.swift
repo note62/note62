@@ -150,6 +150,57 @@ struct TaskNotificationWindowlessTests {
         #expect(harness.service.requestedVaultID == click.vaultID)
     }
 
+    @Test func aPlanWithoutAWindowSpeaksOnlyForItsVault() async throws {
+        let harness = try await Harness(["a.md": note])
+        defer { harness.stop() }
+        await harness.service.replanFromDisk(adding: harness.session)
+        #expect(harness.center.replacedVaults.last == [harness.session.vault.id])
+        // The first window hands over the whole plan, also when it is the same one.
+        await harness.plan()
+        #expect(harness.center.replaced.count == 2)
+        #expect(harness.center.replacedVaults.last == .some(nil))
+    }
+
+    @Test func theRemindersOfOtherVaultsStayWithinTheLimit() {
+        let mine = UUID()
+        let other = UUID()
+        func date(_ seconds: Double) -> Date { Date(timeIntervalSince1970: seconds) }
+        let pending = [
+            PendingNotification(identifier: "gone", vaultID: mine, fireDate: date(1)),
+            PendingNotification(identifier: "near", vaultID: other, fireDate: date(2)),
+            PendingNotification(identifier: "far", vaultID: other, fireDate: date(9)),
+        ]
+        let change = PendingReplacement(pending: pending, wanted: ["new": date(3)], vaults: [mine], limit: 2)
+        #expect(change.remove == ["gone", "far"])
+        #expect(change.add == ["new"])
+        let whole = PendingReplacement(pending: pending, wanted: ["new": date(3)], vaults: nil, limit: 2)
+        #expect(whole.remove == ["gone", "near", "far"])
+    }
+
+    @Test func aVaultOpenedInTheBackgroundIsNotTheLastUsedOne() async throws {
+        let store = InMemoryVaultStore()
+        let bookmarks = FakeBookmarks()
+        let first = try TempFolder()
+        let second = try TempFolder()
+        func model() -> AppModel {
+            AppModel(
+                store: store, bookmarks: bookmarks.service,
+                welcomeNote: { WelcomeNote(fileName: "Welcome.md", text: "") }, watcherBackend: .polling(interval: 0.1))
+        }
+        let foreground = model()
+        await foreground.open(folder: first.url)
+        let other = try #require(foreground.session?.vault.id)
+        await foreground.open(folder: second.url)
+        let last = try #require(foreground.session?.vault.id)
+        foreground.shutdown()
+
+        let background = model()
+        background.remembersOpenedVaults = false
+        #expect(await background.open(recentID: other))
+        background.shutdown()
+        #expect(store.lastVaultID == last)
+    }
+
     @Test func theSettingsOfferTheStoredSnoozeAndKeepTheTime() {
         var preferences = TaskNotificationPreferences()
         #expect(preferences.snoozeChoices == [15, 30, 60, 120])
