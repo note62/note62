@@ -92,6 +92,8 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
     private var isApplying = false
     private var isProgrammatic = false
     private var changeCount = 0
+    private var typingMode = TypingMode.prose
+    private var isTypingModeScheduled = false
     /// Redraws the date chips every minute (a time that has come turns the chip overdue).
     private var chipClock: MinuteTicker?
     private let accessoryBar = AccessoryBar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
@@ -102,8 +104,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         core = EditorCore(
             storage: textView.textStorage, session: session, configuration: configuration, appearance: appearance)
         super.init()
-        textView.autocorrectionType = .no
-        textView.autocapitalizationType = .none
+        applyTypingTraits()
         textView.smartQuotesType = .no
         textView.smartDashesType = .no
         textView.smartInsertDeleteType = .no
@@ -129,7 +130,10 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
             return url.absoluteString
         }
         // The availability of the buttons is a guess while the tokenizer works; it is asked again when it is done.
-        core.highlight.onFullyStyled = { [weak self] in self?.refreshBar() }
+        core.highlight.onFullyStyled = { [weak self] in
+            self?.refreshBar()
+            self?.scheduleTypingMode()
+        }
         accessoryBar.perform = { [weak self] action in self?.perform(action) }
         accessoryBar.pickDate = { [weak self] in self?.pickTypedDate() }
         let tap = UITapGestureRecognizer(target: self, action: #selector(tappedText(_:)))
@@ -164,6 +168,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
     func update(configuration: EditorConfiguration, appearance: Appearance) {
         if core.update(configuration: configuration, appearance: appearance) { applyStyle() }
         textView.isEditable = configuration.isEditable
+        scheduleTypingMode()
     }
 
     private func applyStyle() {
@@ -178,6 +183,39 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         textView.typingAttributes = style.baseAttributes
         accessoryBar.apply(style: style)
         textView.setNeedsLayout()
+    }
+
+    // MARK: Keyboard
+
+    /// Autocorrect and capitalization follow what is at the caret. Smart quotes, dashes and insert/delete stay
+    /// off everywhere (set once in `init`), they change Markdown.
+    private func applyTypingTraits() {
+        let isProse = typingMode == .prose
+        textView.autocorrectionType = isProse ? .default : .no
+        textView.autocapitalizationType = isProse ? .sentences : .none
+        textView.spellCheckingType = isProse ? .default : .no
+        textView.inlinePredictionType = isProse ? .default : .no
+    }
+
+    /// Looks at the caret after the current keystroke is through: the keyboard must not be reloaded from inside
+    /// the text input.
+    private func scheduleTypingMode() {
+        guard !isTypingModeScheduled else { return }
+        isTypingModeScheduled = true
+        Task { [weak self] in
+            self?.isTypingModeScheduled = false
+            self?.updateTypingMode()
+        }
+    }
+
+    /// The keyboard is reloaded only when the mode changes, never while a word is being composed.
+    func updateTypingMode() {
+        guard textView.markedTextRange == nil,
+            let mode = core.highlight.settledTypingMode(at: textView.selectedRange), mode != typingMode
+        else { return }
+        typingMode = mode
+        applyTypingTraits()
+        if textView.isFirstResponder { textView.reloadInputViews() }
     }
 
     // MARK: Bar above the keyboard
@@ -317,6 +355,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
 
     func textViewDidChangeSelection(_ textView: UITextView) {
         refreshBar()
+        scheduleTypingMode()
         core.selectionDidChange(to: textView.selectedRange) { [weak self] line in
             guard let self, let manager = self.textView.textLayoutManager,
                 let content = manager.textContentManager,
@@ -331,6 +370,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
     func textViewDidChange(_ textView: UITextView) {
         changeCount += 1
         refreshBar()
+        scheduleTypingMode()
         if !isProgrammatic {
             core.session.userDidEdit(undoing: textView.undoManager.map { $0.isUndoing || $0.isRedoing } ?? false)
         }
@@ -366,6 +406,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         let start = diff.map(selection.location)
         textView.selectedRange = NSRange(
             location: start, length: max(0, diff.map(selection.location + selection.length) - start))
+        scheduleTypingMode()
     }
 
     func load(_ text: String) {
@@ -374,6 +415,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         isProgrammatic = false
         textView.undoManager?.removeAllActions()
         textView.selectedRange = NSRange(location: 0, length: 0)
+        scheduleTypingMode()
     }
 
     func reveal(_ range: NSRange) {
