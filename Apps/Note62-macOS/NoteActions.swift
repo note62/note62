@@ -21,6 +21,9 @@ struct NoteAction: Identifiable {
     var isEnabled = true
     /// A row that only tells something (no action): shown first in its group.
     var status: String?
+    /// Decides `isEnabled` when the button is drawn in the menu, not when the list is made: for a check that reads
+    /// the note (the list of every row of the tree is made with the tree).
+    var enabledWhenShown: (@MainActor () -> Bool)?
     let perform: () -> Void
 }
 
@@ -163,6 +166,14 @@ struct NoteActionList {
                     exportDOCX()
                 })
         }
+        if item.kind == .note, session.offersCompletedTaskCleanup(path) {
+            list.append(
+                NoteAction(
+                    id: "deleteCompletedTasks", group: .remove, title: "Delete Completed and Cancelled Tasks…",
+                    places: [.contextMenu],
+                    enabledWhenShown: { (session.completedTaskCount(inNote: path) ?? 0) > 0 },
+                    perform: { items.deleteCompletedTasks(path) }))
+        }
         if item.kind != .attachment {
             list.append(
                 NoteAction(
@@ -189,6 +200,8 @@ struct NoteActionButtons: View {
                 ForEach(members) { action in
                     if let status = action.status {
                         Text(verbatim: status)
+                    } else if let enabled = action.enabledWhenShown {
+                        LazilyEnabledButton(action: action, enabled: enabled)
                     } else {
                         Button(role: action.role, action: action.perform) { Text(action.title) }
                             .optionalShortcut(action.shortcut)
@@ -197,6 +210,18 @@ struct NoteActionButtons: View {
                 }
             }
         }
+    }
+}
+
+/// A button whose state is decided when it is drawn (``NoteAction/enabledWhenShown``).
+private struct LazilyEnabledButton: View {
+    let action: NoteAction
+    let enabled: @MainActor () -> Bool
+
+    var body: some View {
+        Button(role: action.role, action: action.perform) { Text(action.title) }
+            .optionalShortcut(action.shortcut)
+            .disabled(!action.isEnabled || !enabled())
     }
 }
 

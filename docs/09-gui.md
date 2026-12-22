@@ -282,6 +282,12 @@ Archivovat je přesun poznámky nebo složky do **kořene** složky s rolí Arch
 - **Mac:** položka Archivovat je ve sdíleném seznamu akcí (`NoteActionList`) vedle Přejmenovat a Přesunout, takže je v nabídce „…“, v kontextové nabídce stromu a karty, v menu Soubor (cíl je vybraná položka stromu, jinak otevřená poznámka) a v paletě příkazů. Zkratka ⌃⌘A (nekoliduje s žádnou zkratkou aplikace ani editoru) patří jen položce v menu Soubor, jako ⌘⌫ u koše; ostatní nabídky ji neuvádějí, aby ji žádná klávesa neměla dvakrát. Tlačítko Otevřít nastavení v okně bez složky archivu otevře sekci Složky a role.
 - **iOS:** swipe doleva u poznámky (vedle Přesunout do koše a Přesunout…), nabídka dlouhého stisku u poznámky i složky.
 
+### Smazat hotové a zrušené úkoly (Mac, #1097)
+
+- **Kde:** kontextové menu textu editoru (za položkami tabulky po oddělovači, nad podnabídkou „Akce AI“; `EditorContextMenu.noteItems`) a kontextové menu poznámky ve stromu souborů (položka sdíleného seznamu `NoteActionList` jen pro kontextové menu, ve skupině s Přesunout do koše). Pravidla mazání jsou v [07](07-ukoly.md#smazat-hotové-a-zrušené-úkoly-mac-1097).
+- **Aktivní** jen tehdy, když poznámka má co smazat. Ve stromu se počet spočítá až při otevření menu, ne při kreslení řádku. Položka editoru se kontroluje přes `NSMenuItemValidation`, takže ji automatické povolování menu nepřepíše.
+- **Potvrzení:** `confirmationDialog` s nadpisem „Smazat N hotových a zrušených úkolů?“, vysvětlením, co s úkolem odchází, a tlačítky Smazat (destruktivní) a Zrušit. Chyba zápisu se ukáže v okně jako u ostatních akcí položky.
+
 ### Synchronizace (Mac, F4-5)
 
 Logika je ve `SharedUI` (`SyncService`, `SyncSettingsModel`, `SyncServices`), v aplikaci je jen UI (`SyncViews.swift`). Podrobnosti chování služby jsou v [06](06-sync.md#napojení-v-aplikaci).

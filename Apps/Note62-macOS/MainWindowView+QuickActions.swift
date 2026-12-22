@@ -173,9 +173,21 @@ extension MainWindowView {
         }
     }
 
-    /// The submenu "AI" of the context menu of the editor, made when the menu opens (so it follows the selection).
+    /// What the window adds to the context menu of the editor, made when the menu opens (so it follows the selection
+    /// and the note): "Delete Completed and Cancelled Tasks…" (docs/07, #1097) and the submenu "AI".
     func editorContextMenu() -> EditorContextMenu? {
-        guard let agent else { return nil }
+        var noteItems: [EditorMenuItem] = []
+        if let path = session.openNotePath, let count = session.completedTaskCount(inNote: path) {
+            noteItems.append(
+                EditorMenuItem(
+                    title: String(localized: "Delete Completed and Cancelled Tasks…"), isEnabled: count > 0
+                ) {
+                    trashing.requestCompletedTasks(path, in: session)
+                })
+        }
+        guard let agent else {
+            return noteItems.isEmpty ? nil : EditorContextMenu(title: "", items: [], noteItems: noteItems)
+        }
         agent.refreshContext()
         let items = QuickActionTarget.allCases.flatMap { target in
             QuickAction.allCases.filter { $0.worksOnSelection || target == .note }.map { action in
@@ -186,7 +198,7 @@ extension MainWindowView {
                 }
             }
         }
-        return EditorContextMenu(title: String(localized: "AI Actions"), items: items)
+        return EditorContextMenu(title: String(localized: "AI Actions"), items: items, noteItems: noteItems)
     }
 
     /// With an agent set up the panel opens on it, with the last agent and conversation (nothing is sent, the agent

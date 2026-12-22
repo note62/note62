@@ -23,14 +23,18 @@ public struct EditorMenuItem {
     }
 }
 
-/// A submenu of the context menu: asked every time the menu opens, so the items can follow the selection.
+/// What the app adds to the context menu: a submenu (`title`, `items`) and actions on the note shown in the menu
+/// itself (`noteItems`, such as deleting the completed tasks, #1097). Asked every time the menu opens, so the items
+/// can follow the selection and the note; an empty part adds nothing.
 public struct EditorContextMenu {
     public var title: String
     public var items: [EditorMenuItem]
+    public var noteItems: [EditorMenuItem]
 
-    public init(title: String, items: [EditorMenuItem]) {
+    public init(title: String, items: [EditorMenuItem], noteItems: [EditorMenuItem] = []) {
         self.title = title
         self.items = items
+        self.noteItems = noteItems
     }
 }
 
