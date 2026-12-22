@@ -158,7 +158,7 @@ private struct FailureBar: View {
             Text(verbatim: TaskEditFailureText.message(failure)).font(.footnote)
             Spacer(minLength: 0)
             Button(action: dismiss) {
-                AppIconView(.close).frame(width: 44, height: 44)
+                AppIconView(.close).frame(minWidth: 44, minHeight: 44)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Dismiss"))

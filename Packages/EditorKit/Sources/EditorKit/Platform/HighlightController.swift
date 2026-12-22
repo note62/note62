@@ -143,6 +143,15 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         styleNext(maxUnits: Int.max)
     }
 
+    /// Styles the note at least up to `offset` now, without waiting for the slices: the view measures a position
+    /// there (the place to stay at after a restyle).
+    func style(through offset: Int) {
+        guard offset >= styledEnd, offset < storage.length else { return }
+        if isPlainText && fileModel == nil { return }
+        finishRecompute()
+        styleNext(maxUnits: offset - styledEnd + 1)
+    }
+
     private func restyleAll() {
         guard storage.length > 0 else { return }
         storage.setAttributes(style.baseAttributes, range: NSRange(location: 0, length: storage.length))

@@ -118,7 +118,9 @@ public final class PreviewController {
     }
 
     /// The size of the text of the page (CSS pixels); the host derives it from the size of the editor font.
-    public var fontSize: CGFloat = 15 { didSet { if isReady, fontSize != oldValue { applyTheme() } } }
+    public var fontSize: CGFloat = 15 { didSet { if isReady, fontSize != oldValue { fontSizeChanged() } } }
+    /// Whether another `fontSize` leaves the same source line at the top.
+    var keepsPlaceOnResize = PreviewController.followsSystemTextSize
 
     var theme = PreviewTheme()
     var colorScheme = PreviewColorScheme.system

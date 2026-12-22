@@ -79,15 +79,26 @@ public struct AppButtonStyle: ButtonStyle {
         let colors: AppButtonColors
         @State private var hovering = false
         @Environment(\.isEnabled) private var isEnabled
+        #if os(iOS)
+        // iPhone and iPad: the button grows with the text size of the system (at Large it is 12 and 24 pt).
+        @ScaledMetric(relativeTo: .caption) private var textSize: CGFloat = 12
+        @ScaledMetric(relativeTo: .caption) private var height: CGFloat = AppButtonStyle.height
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+        private var lineLimit: Int { dynamicTypeSize.isAccessibilitySize ? 3 : 1 }
+        #else
+        private let textSize: CGFloat = 12
+        private let height = AppButtonStyle.height
+        private let lineLimit = 1
+        #endif
 
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: AppButtonStyle.radius, style: .continuous)
             configuration.label
-                .font(colors.font(12, .medium))
+                .font(colors.font(textSize, .medium))
                 .foregroundStyle(foreground)
-                .lineLimit(1)
+                .lineLimit(lineLimit)
                 .padding(.horizontal, 10)
-                .frame(height: AppButtonStyle.height)
+                .frame(minHeight: height, maxHeight: lineLimit == 1 ? height : nil)
                 .background(shape.fill(background))
                 .overlay(shape.strokeBorder(border))
                 .contentShape(shape)

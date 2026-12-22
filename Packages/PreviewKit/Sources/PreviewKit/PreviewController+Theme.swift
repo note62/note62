@@ -34,7 +34,21 @@ extension PreviewController {
         #endif
     }
 
-    func applyTheme() {
+    /// On iPhone and iPad the size follows the system and can change under an open note, which must not move the
+    /// reader; the Mac keeps the scroll position of the page.
+    #if os(iOS)
+    static let followsSystemTextSize = true
+    #else
+    static let followsSystemTextSize = false
+    #endif
+
+    func fontSizeChanged() {
+        applyTheme(keepingPlace: keepsPlaceOnResize)
+    }
+
+    func applyTheme(keepingPlace: Bool = false) {
+        // The scroll that keeps the place is not the reader scrolling.
+        if keepingPlace { scrollSuppressedUntil = Date().addingTimeInterval(Self.scrollEchoWindow) }
         var variables = theme.variables
         variables["--n62-content-top"] = "\(Int(contentTopInset))px"
         variables["--n62-font-size"] = "\(Int(fontSize.rounded()))px"
@@ -43,11 +57,15 @@ extension PreviewController {
         Task { [weak self] in
             _ = try? await self?.callJS(
                 """
+                const place = keepingPlace && window.scrollY > 0 ? window.note62.firstVisibleLine() : null;
                 window.note62.setThemeVariables(variables); window.note62.setTheme(scheme);
+                if (typeof place === "number") window.note62.scrollToLine(place);
                 \(Self.customStyleScript)
                 return true
                 """,
-                arguments: ["variables": variables, "scheme": scheme, "custom": custom])
+                arguments: [
+                    "variables": variables, "scheme": scheme, "custom": custom, "keepingPlace": keepingPlace,
+                ])
         }
     }
 
