@@ -25,7 +25,7 @@ id: 3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b
 ---
 ```
 
-Every note can have a stable ID that is the same on every device and survives renames and moves. It lives in the file, so it travels with it (sync, backup, Finder, other editors). Links that use the ID (calendar, Copy Link, agents) come in later issues; they use the ID only and do not fall back to the path. The key is `id` (#1076); the first form of the key, `note62-id`, is not read any more.
+Every note can have a stable ID that is the same on every device and survives renames and moves. It lives in the file, so it travels with it (sync, backup, Finder, other editors). Links use the ID only and never fall back to the path: `note62://open?vault=<vault ID>&note=<note ID>` and the events of the calendar feed of `note62d` (#1030, [10](10-integrace.md#url-schéma-a-handoff), [13](13-headless.md)); Copy Link and agents come in later issues. The key is `id` (#1076); the first form of the key, `note62-id`, is not read any more.
 
 - **The ID:** exactly one top level key `id` (plain or quoted) whose value is one line of text, written on the key line: any non-empty value is the ID, as written (a UUID in any case, a number, a word, a sentence). A number, a date or a boolean is the text written in the file (`007`, not `7`). `MarkdownKit` reads it as `Frontmatter.noteIDState` (`missing`, `valid`, `unreadable`).
 - **Missing:** no key, no frontmatter, or an empty value (`id:`, `id: ""`, `id: null`, only spaces). The note is fully usable.

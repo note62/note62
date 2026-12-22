@@ -329,7 +329,8 @@ extension VaultIndex {
     // MARK: Tasks
 
     private static let taskColumns = """
-        t.task_id, t.line, t.source, t.parent_line, t.subtask_count, t.done_subtask_count, t.needs_context, n.uid, n.path
+        t.task_id, t.line, t.source, t.parent_line, t.subtask_count, t.done_subtask_count, t.needs_context, n.uid, n.path,
+        n.stable_id
         """
 
     private static func indexedTask(_ row: Row) -> IndexedTask? {
@@ -338,8 +339,8 @@ extension VaultIndex {
         }
         return IndexedTask(
             id: row["task_id"], noteID: UUID(uuidString: row["uid"]) ?? UUID(), notePath: row["path"],
-            line: row["line"], task: item, parentLine: row["parent_line"], subtaskCount: row["subtask_count"],
-            completedSubtaskCount: row["done_subtask_count"])
+            noteStableID: row["stable_id"], line: row["line"], task: item, parentLine: row["parent_line"],
+            subtaskCount: row["subtask_count"], completedSubtaskCount: row["done_subtask_count"])
     }
 
     /// The task as `TaskItem.parseAll` saw it in the note. The stored line alone is enough, except when it opens a

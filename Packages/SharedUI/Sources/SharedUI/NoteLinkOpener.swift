@@ -1,4 +1,5 @@
 import Foundation
+import IndexKit
 import Observation
 import VaultKit
 
@@ -7,8 +8,9 @@ import VaultKit
 public enum NoteLinkFailure: Error, Equatable, Identifiable, Sendable {
     /// The text is not a valid open link (wrong host, missing or unsafe parameters).
     case invalidLink
-    /// The vault is open but has no note at this path.
-    case noteNotFound(vault: String, path: String)
+    /// The vault is open but no note in it has this stable ID (the `id` key, docs/02): nothing is looked up by a
+    /// path or a title (#1030).
+    case noteNotFound(vault: String, noteID: String)
     /// No open or remembered vault here has the ID of the link (#1026): nothing is looked up any other way. The
     /// alert names no vault.
     case vaultNotKnownYet
@@ -16,7 +18,7 @@ public enum NoteLinkFailure: Error, Equatable, Identifiable, Sendable {
     public var id: String {
         switch self {
         case .invalidLink: "invalid"
-        case .noteNotFound(let vault, let path): "note:\(vault):\(path)"
+        case .noteNotFound(let vault, let noteID): "note:\(vault):\(noteID)"
         case .vaultNotKnownYet: "not-known-yet"
         }
     }
@@ -30,8 +32,8 @@ public enum NoteLinkFailureText {
         switch failure {
         case .invalidLink:
             String(localized: "This link to a note is not valid.")
-        case .noteNotFound(let vault, let path):
-            String(localized: "There is no note “\(path)” in the vault “\(vault)”.")
+        case .noteNotFound(let vault, let noteID):
+            String(localized: "There is no note with the ID “\(noteID)” in the vault “\(vault)”.")
         case .vaultNotKnownYet:
             String(
                 localized:
@@ -41,8 +43,9 @@ public enum NoteLinkFailureText {
     }
 }
 
-/// Opens the notes that links `note62://open?id=…&path=…` point to (docs/10): finds the vault by its ID among the
-/// vaults the windows have open and the remembered ones, and opens the note the way a click in the tree does.
+/// Opens the notes that links `note62://open?vault=…&note=…` point to (docs/10): finds the vault by its ID among the
+/// vaults the windows have open and the remembered ones, finds the note by its stable ID in the index of the vault and
+/// opens it the way a click in the tree does. Of notes that share the ID, the one whose path sorts first opens.
 ///
 /// Windows report themselves with ``register(_:)`` once they have restored their vault, so a link that starts the
 /// app waits for that. Only the host `open` is acted on; the other `note62://` URLs (the preview of the app uses
@@ -185,14 +188,24 @@ public final class NoteLinkOpener {
         case .success(nil): return nil  // the vault did not open: that window shows why
         case .success(let model?): target = model
         }
-        guard let session = target.session, let item = session.root.item(at: link.path), item.opensInEditor,
-            (try? session.vault.url(for: link.path)) != nil
-        else {
+        guard let session = target.session, let path = await notePath(of: link.noteID, in: session) else {
             let name = target.session?.vault.name ?? ""
-            return report(.noteNotFound(vault: name, path: link.path), on: target)
+            return report(.noteNotFound(vault: name, noteID: link.noteID), on: target)
         }
-        session.open(link.path)
+        session.open(path)
         return nil
+    }
+
+    /// The path of the note with the stable ID, by the index of the vault only: of notes that share it, the one
+    /// whose path sorts first (``VaultIndex/note(stableID:)``). A link that starts the app waits for the first run of
+    /// the index. Nil when no note has the ID, or the note it names is not one the tree opens.
+    private func notePath(of noteID: String, in session: VaultSession) async -> String? {
+        await session.waitForIndex()
+        guard let index = session.index, let note = try? await index.note(stableID: noteID),
+            let item = session.root.item(at: note.path), item.opensInEditor,
+            (try? session.vault.url(for: note.path)) != nil
+        else { return nil }
+        return note.path
     }
 
     /// The window whose vault is the one of the link: an open one, else the one that opens it. `nil` for a vault

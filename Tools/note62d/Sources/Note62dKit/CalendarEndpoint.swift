@@ -76,8 +76,7 @@ actor CalendarEndpoint {
         for path in Set(indexed.map(\.notePath)) { visible[path] = access.canReveal(path) }
         let shown = Set(visible.filter(\.value).keys)
         if let cached = cache[key], cached.stamp == stamp, cached.visible == shown { return cached.rendered }
-        let tasks = indexed.filter { shown.contains($0.notePath) }
-            .map { ICalTask(id: $0.id, entry: TaskEntry(notePath: $0.notePath, task: $0.task)) }
+        let tasks = Self.calendarTasks(indexed).filter { shown.contains($0.entry.notePath) }
         let configuration = ICalConfiguration(
             calendarName: feed.name, vaultID: vaultID, timeZone: timeZone, variant: variant, folder: feed.folder,
             tag: feed.tag, eventMinutes: feed.eventMinutes, alarmMinutesBefore: feed.alarmMinutesBefore,
@@ -98,6 +97,26 @@ actor CalendarEndpoint {
     private func isExcluded(_ path: String) -> Bool {
         let comparable = Self.key(path)
         return excluded.contains { VaultPath.isDescendant(comparable, of: $0) }
+    }
+
+    /// The tasks as the feed writes them (#1030): the link names the note by its stable ID, and the identity of the
+    /// event is that ID with the identity of the task within the note, so a rename or a move keeps the event.
+    ///
+    /// - A note without an ID: the task is written without a link and keeps the identity the index gave it. Nothing
+    ///   is written into the note.
+    /// - Copies of a note share the ID: the first task to take an identity keeps it (the tasks come in the order of
+    ///   the paths), a later one with the same identity keeps the one the index gave it, so no event is lost.
+    static func calendarTasks(_ tasks: [IndexedTask]) -> [ICalTask] {
+        var taken = Set<String>()
+        return tasks.map { task in
+            var id = task.id
+            if let noteID = task.noteStableID, !noteID.isEmpty {
+                let derived = NoteLink.encode(noteID) + "/" + task.idInNote
+                if taken.insert(derived).inserted { id = derived }
+            }
+            return ICalTask(
+                id: id, noteID: task.noteStableID, entry: TaskEntry(notePath: task.notePath, task: task.task))
+        }
     }
 
     /// Case and Unicode spelling aside, like the exclusions of the MCP tools.
