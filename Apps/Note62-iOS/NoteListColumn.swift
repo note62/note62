@@ -10,6 +10,7 @@ struct NoteListColumn: View {
     @State private var askingFolderName = false
     @State private var folderName = ""
     @State private var folderFailure: String?
+    @State private var historyPath: String?
     @Environment(\.itemActions) private var actions
     @Environment(\.themePalette) private var palette
     @Environment(\.openOwner) private var owner
@@ -48,6 +49,7 @@ struct NoteListColumn: View {
                 }
             }
         }
+        .noteHistory($historyPath, in: session)
         .quickCapture(session: session) {
             let name = String(localized: "Untitled")
             let created = await OpenOwner.run(owner) { await session.createNote(named: name, in: folder) }
@@ -174,6 +176,13 @@ struct NoteListColumn: View {
                 actions.archive(note.id)
             } label: {
                 Label("Move to Archive", icon: .archive)
+            }
+        }
+        if session.offersHistory(for: note.id) {
+            Button {
+                historyPath = note.id
+            } label: {
+                Label("Version History…", icon: .history)
             }
         }
         Divider()

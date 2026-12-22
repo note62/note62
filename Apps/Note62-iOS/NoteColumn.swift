@@ -11,6 +11,7 @@ struct NoteColumn: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.themePalette) private var palette
     @Environment(NoteColumnMetrics.self) private var metrics: NoteColumnMetrics?
+    @State private var historyPath: String?
 
     /// Side by side needs room (docs/09): the regular width of a window and a column wide enough for two halves.
     private var modes: [ViewMode] {
@@ -42,12 +43,29 @@ struct NoteColumn: View {
                         .labelStyle(.iconOnly)
                         .frame(width: CGFloat(modes.count) * 52)
                     }
+                    if let path = session.openNotePath, session.offersHistory(for: path) {
+                        ToolbarItem(placement: .topBarTrailing) { noteMenu(path) }
+                    }
                 }
             }
             // The preview keeps the text of the last note: it must not outlive the note.
             .onChange(of: session.openNote == nil, initial: true) { if session.openNote == nil { host.clear() } }
             // Going back to the list: nothing typed is lost.
             .onDisappear { session.openNote?.saveNow() }
+            .noteHistory($historyPath, in: session)
+    }
+
+    /// The actions of the open note.
+    private func noteMenu(_ path: String) -> some View {
+        Menu {
+            Button {
+                historyPath = path
+            } label: {
+                Label("Version History…", icon: .history)
+            }
+        } label: {
+            Label("Note Actions", icon: .more).labelStyle(.iconOnly)
+        }
     }
 
     private var title: String {
