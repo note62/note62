@@ -120,8 +120,8 @@ struct RefactorSheet: View {
                 Color.clear.frame(width: CGFloat(depth) * 16, height: 1)
                 AppIconView(path.isEmpty ? .inbox : .folder)
                     .foregroundStyle(chosen ? palette.accentText : palette.muted)
-                    .frame(width: 22)
-                Text(verbatim: name).lineLimit(1)
+                    .iconColumn()
+                Text(verbatim: name).lineLimitForTextSize()
                 Spacer(minLength: 4)
                 if current {
                     Text("Here").font(.footnote).foregroundStyle(palette.muted)
@@ -149,7 +149,7 @@ struct RefactorSheet: View {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(preview.plan.edits, id: \.path) { edit in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: edit.path).fontWeight(.medium).lineLimit(1)
+                            Text(verbatim: edit.path).fontWeight(.medium).lineLimitForTextSize()
                             Text("Links: \(edit.rewrites.count)")
                                 .font(.caption)
                                 .foregroundStyle(palette.muted)
@@ -157,7 +157,7 @@ struct RefactorSheet: View {
                                 Text(verbatim: "\(first.before) → \(first.after)")
                                     .font(.caption.monospaced())
                                     .foregroundStyle(palette.muted)
-                                    .lineLimit(1)
+                                    .lineLimitForTextSize()
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)

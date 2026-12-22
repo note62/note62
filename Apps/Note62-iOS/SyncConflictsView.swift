@@ -120,10 +120,10 @@ private struct ConflictRowView: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 5) {
                 if row.isLocked { AppIconView(.lock, size: 13).foregroundStyle(.secondary) }
-                Text(LockedNoteName.stem(row.name)).fontWeight(.medium).lineLimit(1)
+                Text(LockedNoteName.stem(row.name)).fontWeight(.medium).lineLimitForTextSize()
             }
             HStack(spacing: 4) {
-                if !row.folder.isEmpty { Text(row.folder).lineLimit(1).truncationMode(.head) }
+                if !row.folder.isEmpty { Text(row.folder).lineLimitForTextSize().truncationMode(.head) }
                 if let resolution = row.resolution {
                     Text(resolution.title)
                 } else {

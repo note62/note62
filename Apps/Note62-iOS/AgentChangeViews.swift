@@ -16,7 +16,7 @@ struct AgentExternalChangesView: View {
             Text("The agent changed these files with its own tools, not through Note62. Check them in the notes.")
                 .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ForEach(paths, id: \.self) { path in
-                Text(path).font(.footnote).lineLimit(2).truncationMode(.middle)
+                Text(path).font(.footnote).lineLimitForTextSize(2).truncationMode(.middle)
             }
             if rescan {
                 Text("The list may be incomplete: more files could have changed.")
@@ -48,7 +48,7 @@ struct AgentRemoteConflictsView: View {
             .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ForEach(conflicts, id: \.path) { conflict in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(conflict.path).font(.footnote).lineLimit(2).truncationMode(.middle)
+                    Text(conflict.path).font(.footnote).lineLimitForTextSize(2).truncationMode(.middle)
                     if let copy = conflict.copy {
                         Text("Agent's version, saved when the session ends: \(copy)")
                             .font(.footnote).foregroundStyle(.secondary)

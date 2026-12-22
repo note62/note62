@@ -33,7 +33,7 @@ struct AgentProposalCard: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 3) {
             Label(title, icon: proposal.kind == .create ? .noteAdd : .edit)
-                .font(.subheadline.weight(.semibold)).lineLimit(1)
+                .font(.subheadline.weight(.semibold)).lineLimitForTextSize()
             if !proposal.summary.isEmpty {
                 Text(proposal.summary).font(.footnote).foregroundStyle(.secondary)
             }
