@@ -5,34 +5,25 @@ import SwiftUI
 /// change is applied to what the defaults hold right now and written at once, and the sheet follows the defaults, so
 /// a second window (iPad) does not overwrite the first; the app notices the change and brings the system index in
 /// line (`SpotlightService`), without a restart.
-struct SpotlightSettingsSheet: View {
+struct SpotlightSettingsPage: View {
     let session: VaultSession
     @State private var settings = SpotlightSettingsStore.load()
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.themePalette) private var palette
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Toggle("Search Notes in Spotlight", isOn: enabled)
-                } footer: {
-                    Text(
-                        "Titles, tags and the first lines of notes can appear in the system search. Protected notes never do."
-                    )
-                }
-                if settings.isEnabled { foldersSection }
+        Form {
+            Section {
+                Toggle("Search Notes in Spotlight", isOn: enabled)
+            } footer: {
+                Text(
+                    "Titles, tags and the first lines of notes can appear in the system search. Protected notes never do."
+                )
             }
-            .scrollContentBackground(.hidden)
-            .background(palette.background)
-            .navigationTitle("Spotlight")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
-                settings = SpotlightSettingsStore.load()
-            }
+            if settings.isEnabled { foldersSection }
+        }
+        .settingsPage("Spotlight")
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+            settings = SpotlightSettingsStore.load()
         }
     }
 
