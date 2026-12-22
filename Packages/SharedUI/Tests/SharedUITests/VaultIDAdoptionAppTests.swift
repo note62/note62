@@ -50,10 +50,12 @@ import VaultKit
             try await agentSecrets.setSecret("remote-token", for: RemoteAgentTokens.account(local, agent: "remote-1"))
         }
 
-        func model(credentials: (any SyncCredentialStore)? = nil) -> AppModel {
+        func model(
+            credentials: (any SyncCredentialStore)? = nil, indexLocation: IndexLocation = .none
+        ) -> AppModel {
             AppModel(
                 store: store, bookmarks: bookmarks.service, welcomeNote: { WelcomeNote(fileName: "w.md", text: "w") },
-                watcherBackend: .polling(interval: 0.1),
+                watcherBackend: .polling(interval: 0.1), indexLocation: indexLocation,
                 syncServices: SyncServices(
                     accounts: FileSyncAccountStore(applicationSupport: support.url),
                     credentials: credentials ?? secrets, backend: backend, keys: keys, schedule: fastSchedule),

@@ -14,12 +14,18 @@ extension AgentPanelModel {
         return loaded ? earlier : nil
     }
 
+    /// The MCP servers a session of this client really gets: none for a remote agent, which the client sends none
+    /// to and note62d gives none either (docs/08, #1088), so the panel does not claim tools that never reached it.
+    func sessionMCPServers(client: ACPClient, capabilities: ACPAgentCapabilities) -> [ACPMCPServer] {
+        client.configuration.isRemote ? [] : acpMCPServers(capabilities)
+    }
+
     /// `session/load` of a session the agent kept; `false` when it does not know it any more (then a new session starts and
     /// gets the conversation as text).
     private func loadACPSession(
         _ id: ACPSessionID, client: ACPClient, capabilities: ACPAgentCapabilities
     ) async -> Bool {
-        let servers = acpMCPServers(capabilities)
+        let servers = sessionMCPServers(client: client, capabilities: capabilities)
         do {
             try await client.loadSession(id, mcpServers: servers)
             sessionMCP = (servers, capabilities)

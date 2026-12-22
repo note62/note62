@@ -5213,18 +5213,18 @@
         }
       }
     },
-    "There is no note “%@” in the vault “%@”.": {
+    "There is no note with the ID “%@” in the vault “%@”.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "V vaultu „%2$@“ není poznámka „%1$@“."
+            "value": "V vaultu „%2$@“ není poznámka s ID „%1$@“."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "There is no note “%@” in the vault “%@”."
+            "value": "There is no note with the ID “%@” in the vault “%@”."
           }
         }
       }
@@ -32933,6 +32933,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This agent cannot connect to the Note62 tools."
+          }
+        }
+      }
+    },
+    "The server agent works with the files of the server’s copy of the vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent na serveru pracuje se soubory kopie vaultu na serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server agent works with the files of the server’s copy of the vault."
           }
         }
       }

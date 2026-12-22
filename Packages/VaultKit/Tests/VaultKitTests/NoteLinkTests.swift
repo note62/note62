@@ -11,78 +11,82 @@ import Testing
         URL(string: text).flatMap { NoteLink(url: $0) }
     }
 
-    /// A link with the vault ID and `query` after it.
-    private func link(path query: String) -> NoteLink? {
-        link("note62://open?id=\(Self.idText)&path=\(query)")
+    /// A link with the vault ID and `query` as the note ID.
+    private func link(note query: String) -> NoteLink? {
+        link("note62://open?vault=\(Self.idText)&note=\(query)")
     }
 
     @Test func parsesAValidLink() {
-        let parsed = link(path: "Projects/Plan.md")
-        #expect(parsed == NoteLink(vaultID: id, path: "Projects/Plan.md"))
+        let parsed = link(note: "7f3c2a10-1111-4222-8333-944455556666")
+        #expect(parsed == NoteLink(vaultID: id, noteID: "7f3c2a10-1111-4222-8333-944455556666"))
         #expect(parsed?.vaultID == id)
-        #expect(parsed?.path == "Projects/Plan.md")
+        #expect(parsed?.noteID == "7f3c2a10-1111-4222-8333-944455556666")
     }
 
     @Test func schemeAndHostIgnoreLetterCase() {
-        #expect(link("NOTE62://OPEN?id=\(Self.idText)&path=a.md")?.path == "a.md")
+        #expect(link("NOTE62://OPEN?vault=\(Self.idText)&note=a")?.noteID == "a")
     }
 
-    @Test func decodesSpacesDiacriticsAndSlashes() {
-        #expect(link(path: "Sport/Kolo%20%F0%9F%9A%B2.md")?.path == "Sport/Kolo 🚲.md")
-        // An encoded slash is a separator of the path as well.
-        #expect(link(path: "Sport%2FKolo.md")?.path == "Sport/Kolo.md")
-    }
-
-    @Test func plusIsNotASpace() {
-        #expect(link(path: "a+b.md")?.path == "a+b.md")
-    }
-
-    @Test func composedAndDecomposedSpellingsGiveTheSameLink() {
-        let composed = link(path: "Caf%C3%A9.md")
-        #expect(composed != nil)
-        #expect(composed == link(path: "Cafe%CC%81.md"))
+    /// The note ID is any text of one line (docs/02) and is compared exactly: case and spelling are kept.
+    @Test func theNoteIDIsKeptAsWritten() {
+        #expect(link(note: "Plan%20%F0%9F%9A%B2")?.noteID == "Plan 🚲")
+        #expect(link(note: "a%2Fb")?.noteID == "a/b")
+        #expect(link(note: "a+b")?.noteID == "a+b")
+        #expect(link(note: "007")?.noteID == "007")
+        #expect(link(note: "ABC")?.noteID != link(note: "abc")?.noteID)
     }
 
     @Test func parsesTheVaultIDCaseInsensitively() {
-        #expect(link("note62://open?id=0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D&path=a.md")?.vaultID == id)
-        #expect(link("note62://open?path=a.md&id=\(Self.idText)")?.vaultID == id)
+        #expect(link("note62://open?vault=0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D&note=a")?.vaultID == id)
+        #expect(link("note62://open?note=a&vault=\(Self.idText)")?.vaultID == id)
     }
 
-    /// The vault ID is the only way a link names its vault (#1026): a link with a name only is not valid.
-    @Test func aLinkWithoutTheVaultIDIsRefused() {
-        #expect(link("note62://open?vault=Work&path=a.md") == nil)
-        #expect(link("note62://open?path=a.md") == nil)
+    /// The only form of the link names the note by its ID (#1030): the old form with a path opens nothing.
+    @Test func theOldFormWithAPathIsRefused() {
+        #expect(link("note62://open?id=\(Self.idText)&path=a.md") == nil)
+        #expect(link("note62://open?vault=\(Self.idText)&path=a.md") == nil)
+        #expect(link("note62://open?id=\(Self.idText)&note=a") == nil)
     }
 
     @Test func malformedOrRepeatedIDsAreRefused() {
-        #expect(link("note62://open?id=nope&path=a.md") == nil)
-        #expect(link("note62://open?id=&path=a.md") == nil)
-        #expect(link("note62://open?id&path=a.md") == nil)
-        #expect(link("note62://open?id=\(Self.idText)&id=\(Self.idText)&path=a.md") == nil)
-        // A valid ID does not excuse an invalid path.
-        #expect(link(path: "../a.md") == nil)
+        #expect(link("note62://open?vault=nope&note=a") == nil)
+        #expect(link("note62://open?vault=Work&note=a") == nil)
+        #expect(link("note62://open?vault=&note=a") == nil)
+        #expect(link("note62://open?vault&note=a") == nil)
+        #expect(link("note62://open?vault=\(Self.idText)&vault=\(Self.idText)&note=a") == nil)
+        #expect(link(note: "a&note=b") == nil)
     }
 
-    @Test func urlStringWritesTheIDAndThePathAndRoundTrips() throws {
-        let original = try #require(NoteLink(vaultID: id, path: "Sport/Kolo & 🚲 (1)?.md"))
+    @Test func emptyOrMultiLineNoteIDsAreRefused() {
+        #expect(link(note: "") == nil)
+        #expect(link("note62://open?vault=\(Self.idText)&note") == nil)
+        #expect(link(note: "a%0Ab") == nil)
+        #expect(link(note: "a%00") == nil)
+        #expect(link(note: "a%E2%80%A8b") == nil)
+        #expect(link(note: "%FF") == nil)
+        #expect(NoteLink(vaultID: id, noteID: "") == nil)
+        #expect(NoteLink(vaultID: id, noteID: "a\nb") == nil)
+    }
+
+    @Test func urlStringWritesBothIDsAndRoundTrips() throws {
+        let original = try #require(NoteLink(vaultID: id, noteID: "Kolo & 🚲 (1)?/#=%+"))
         let text = original.urlString
-        #expect(text.hasPrefix("note62://open?id=\(Self.idText)&path=Sport/Kolo%20%26"))
+        #expect(text.hasPrefix("note62://open?vault=\(Self.idText)&note=Kolo%20%26"))
         #expect(text.unicodeScalars.allSatisfy { $0.isASCII })
         #expect(!text.contains(" "))
         #expect(link(text) == original)
-        #expect(NoteLink(vaultID: id, path: "a.md")?.urlString == "note62://open?id=\(Self.idText)&path=a.md")
+        #expect(NoteLink(vaultID: id, noteID: "a-1")?.urlString == "note62://open?vault=\(Self.idText)&note=a-1")
     }
 
-    @Test func missingOrEmptyParametersAreRefused() {
+    @Test func missingParametersAreRefused() {
         #expect(link("note62://open") == nil)
         #expect(link("note62://open?") == nil)
-        #expect(link("note62://open?id=\(Self.idText)") == nil)
-        #expect(link(path: "") == nil)
-        #expect(link("note62://open?id=\(Self.idText)&path") == nil)
+        #expect(link("note62://open?vault=\(Self.idText)") == nil)
+        #expect(link("note62://open?note=a") == nil)
     }
 
     @Test func otherHostsAndSchemesAreRefused() {
-        let query = "?id=\(Self.idText)&path=a.md"
+        let query = "?vault=\(Self.idText)&note=a"
         #expect(link("note62://new\(query)") == nil)
         #expect(link("note62://daily") == nil)
         #expect(link("note62://app/index.html") == nil)
@@ -95,41 +99,8 @@ import Testing
         #expect(link("note62:open\(query)") == nil)
     }
 
-    @Test func invalidPercentEncodingIsRefused() {
-        #expect(link(path: "%FF.md") == nil)
-    }
-
-    @Test func repeatedParametersAreRefused() {
-        #expect(link(path: "a.md&path=b.md") == nil)
-    }
-
     @Test func otherParametersAreIgnored() {
-        #expect(link(path: "a.md&x=1&line=3")?.path == "a.md")
-        // `vault` is no parameter of the link any more: like any other, it changes nothing.
-        #expect(link(path: "a.md&vault=Work") == NoteLink(vaultID: id, path: "a.md"))
-    }
-
-    @Test func pathsLeavingTheVaultAreRefused() {
-        let paths = [
-            "../secret.md", "a/../../secret.md", "a/..", "..", ".", "./a.md", "a/./b.md",
-            "%2e%2e/secret.md", "a/%2E%2E/b.md", "..%2Fsecret.md", "/etc/passwd", "%2Fetc%2Fpasswd",
-            "//host/share", "a//b.md", "a/", "a%5Cb.md", "..%5Csecret.md", "a%00.md", "a%0Ab.md",
-        ]
-        for path in paths {
-            #expect(link(path: path) == nil, "\(path)")
-        }
-    }
-
-    @Test func symbolicLinksAreNotFollowedByTheLinkItself() {
-        // A symbolic link is a name like any other here; the vault tree leaves symbolic links out and
-        // `Vault.url(for:)` refuses them, so a link that names one finds no note (see the handler of the app).
-        #expect(link(path: "link/outside.md")?.path == "link/outside.md")
-    }
-
-    @Test func invalidValuesGiveNoLink() {
-        #expect(NoteLink(vaultID: id, path: "") == nil)
-        #expect(NoteLink(vaultID: id, path: "../a.md") == nil)
-        #expect(NoteLink(vaultID: id, path: "/a.md") == nil)
-        #expect(NoteLink(vaultID: id, path: "a\u{0}.md") == nil)
+        #expect(link(note: "a&x=1&line=3") == NoteLink(vaultID: id, noteID: "a"))
+        #expect(link(note: "a&path=b.md") == NoteLink(vaultID: id, noteID: "a"))
     }
 }
