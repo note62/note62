@@ -74,7 +74,7 @@ Soubory s příponou `.mermaid`, `.mmd` (Mermaid) a `.puml`, `.plantuml` (PlantU
 
 **Nový diagram:** Soubor › „Nový diagram“ (Mermaid, PlantUML), kontextová nabídka složky ve stromu a paleta příkazů založí v aktuální složce (složka vybrané položky) soubor `Untitled.mermaid` nebo `Untitled.puml` (při kolizi `Untitled 2…`, nic se nepřepíše) s minimální kostrou (`flowchart TD` s dvěma uzly, `@startuml` s jednou zprávou `@enduml`) a otevře ho v editoru. V zamčené složce se soubor zapíše nešifrovaný jako každá příloha.
 
-**Stav:** hotové na Macu; na iOS jsou soubory diagramů zatím jen přílohy (nenabízejí se v rychlém otevření a netvoří záložku, `TreeItem.editsDiagrams`), dokud editor iOS nemá režim prostého textu (navazující issue). Kopie při konfliktu uložení si ponechá příponu diagramu (`tok (local copy).puml`); `LockedNoteName.stem` vrací u diagramu celou cestu s příponou.
+**Stav:** hotové na Macu; na iOS jsou soubory diagramů zatím jen přílohy (rychlé otevření je nabízí a ukáže je Quick Look, netvoří záložku, `TreeItem.editsDiagrams`), dokud editor iOS nemá režim prostého textu (navazující issue). Kopie při konfliktu uložení si ponechá příponu diagramu (`tok (local copy).puml`); `LockedNoteName.stem` vrací u diagramu celou cestu s příponou.
 
 ## Soubory CSV
 
