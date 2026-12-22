@@ -167,4 +167,23 @@ import UIKit
         model.show(rows.reversed(), keepingSelection: false)
         #expect(model.selected == 0)
     }
+
+    @Test func theAnnouncementSaysHowManyThereAre() {
+        let rows = (1...5).map { LinkSuggestion(kind: .note, title: "n\($0)") }
+        let message = CompletionPopupModel.announcement(of: rows) ?? ""
+        #expect(message.contains("5"))
+        #expect(!message.contains("completion.count"))
+        #expect(message.hasSuffix(": n1"))
+        #expect(CompletionPopupModel.announcement(of: []) == nil)
+    }
+
+    @Test func aListOpenedAgainStartsAtItsFirstRow() {
+        let model = CompletionPopupModel()
+        let rows = [LinkSuggestion(kind: .note, title: "a"), LinkSuggestion(kind: .note, title: "b")]
+        model.show(rows)
+        model.move(by: 1)
+        model.clear()
+        model.show(rows)
+        #expect(model.selected == 0)
+    }
 }

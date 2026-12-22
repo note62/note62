@@ -69,6 +69,7 @@ extension EditorController {
         completion = nil
         badgeSpan = nil
         announced = nil
+        suggestionPanel.model.clear()
         guard suggestionPanel.superview != nil else { return }
         textView.suggestionKeyHandler = nil
         accessoryBar.hideSuggestions()
@@ -176,11 +177,9 @@ extension EditorController {
 
     /// VoiceOver says how many suggestions there are and the first of them, once for each change.
     private func announceSuggestions() {
-        let rows = suggestionPanel.model.suggestions
-        guard let first = rows.first else { return }
-        let count = String(localized: "completion.count \(rows.count)", bundle: .module)
-        let message = "\(count): \(first.title)"
-        guard message != announced else { return }
+        guard let message = CompletionPopupModel.announcement(of: suggestionPanel.model.suggestions),
+            message != announced
+        else { return }
         announced = message
         announce(message)
     }

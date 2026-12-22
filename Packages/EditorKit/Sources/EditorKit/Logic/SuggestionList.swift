@@ -64,6 +64,22 @@ extension LinkSuggestion {
     }
 }
 
+extension CompletionPopupModel {
+    /// The sentence VoiceOver is told about `rows`.
+    static func announcement(of rows: [LinkSuggestion], bundle: Bundle = .module) -> String? {
+        guard let first = rows.first else { return nil }
+        let format = bundle.localizedString(forKey: "completion.count", value: nil, table: nil)
+        let count = String.localizedStringWithFormat(format, rows.count)
+        return "\(count): \(first.title)"
+    }
+
+    /// The list was closed.
+    func clear() {
+        suggestions = []
+        selected = 0
+    }
+}
+
 extension LinkCompletionContext {
     /// Whether the caret is still in the same completion, so that the list of `self` may stay.
     func continues(in now: LinkCompletionContext) -> Bool {
