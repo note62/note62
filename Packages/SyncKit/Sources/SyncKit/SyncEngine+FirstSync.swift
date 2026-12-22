@@ -35,8 +35,10 @@ extension SyncEngine {
         guard state.awaitsFirstSync, state.entries.isEmpty, !stateCarriedOver, !carriedStateDiscarded,
             firstSyncMode != .merge
         else { return }
-        let localFiles = localInfos.keys.filter { !skippedPaths.contains($0) && !LockStatePaths.isSynced($0) }
-        let remoteFiles = remoteView.entries.keys.filter { !skippedPaths.contains($0) && !LockStatePaths.isSynced($0) }
+        // Files that are not downloaded are held by this device all the same: they are counted, and no choice
+        // touches them or their copy on the server.
+        let localFiles = Set(localInfos.keys).union(notDownloaded.keys).filter { isGuarded($0) }
+        let remoteFiles = remoteView.entries.keys.filter { isGuarded($0) }
         guard !localFiles.isEmpty, !remoteFiles.isEmpty else { return }
         switch firstSyncMode {
         case .merge:
@@ -44,7 +46,7 @@ extension SyncEngine {
         case .ask:
             throw SyncError.firstSyncNeedsDecision(localFiles: localFiles.count, remoteFiles: remoteFiles.count)
         case .useServer:
-            try await trashLocalFilesTheServerReplaces(localFiles.sorted())
+            try await trashLocalFilesTheServerReplaces(localFiles.filter { notDownloaded[$0] == nil }.sorted())
         case .useThisMac:
             try await adoptServerAsBase(remoteFiles)
         }
@@ -87,14 +89,14 @@ extension SyncEngine {
     /// ``SyncError/suspiciousLocalDeletion(missing:known:)``), without its allowance for renames: a first run knows of
     /// no renames. When it stops the run, nothing has been recorded, so the next run asks again.
     private func adoptServerAsBase(_ remoteFiles: [String]) async throws {
-        let deletions = remoteFiles.filter { localInfos[$0] == nil }.count
+        let deletions = remoteFiles.filter { localInfos[$0] == nil && notDownloaded[$0] == nil }.count
         if !options.allowMassLocalDeletion && deletions >= 10 && deletions * 2 >= remoteFiles.count {
             throw SyncError.suspiciousLocalDeletion(missing: deletions, known: remoteFiles.count)
         }
         let now = clock()
         // Everything is looked at first and recorded at once: a run that fails on the way records nothing of it.
         var seeds: [String: SyncBaseEntry] = [:]
-        for path in remoteFiles {
+        for path in remoteFiles where notDownloaded[path] == nil {
             guard let entry = remoteView.entries[path] else { continue }
             // A racy version without a hash cannot be trusted for a conditional write or deletion (another write may
             // carry it): the file is left to the usual decisions, which never lose it (download or conflict copy).

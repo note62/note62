@@ -23,34 +23,6 @@ public struct TreeRow: Identifiable, Hashable, Sendable {
     }
 }
 
-/// Why a note cannot be shown.
-public enum NoteFailure: Error, Equatable, Sendable {
-    case notFound
-    case notUTF8
-    case symbolicLink
-    /// The file is bigger than VaultKit reads (`VaultError.fileTooLarge`).
-    case tooLarge
-    case other(String)
-
-    init(_ error: Error) {
-        switch error as? VaultError {
-        case .notFound?: self = .notFound
-        case .notUTF8?: self = .notUTF8
-        case .symbolicLink?: self = .symbolicLink
-        case .fileTooLarge?: self = .tooLarge
-        default: self = .other((error as NSError).localizedDescription)
-        }
-    }
-
-    /// The system description of the failure (the app shows its own localized text for the known cases).
-    var message: String {
-        switch self {
-        case .other(let message): message
-        default: String(describing: self)
-        }
-    }
-}
-
 /// What the middle column shows.
 public enum NoteState: Equatable, Sendable {
     case none
