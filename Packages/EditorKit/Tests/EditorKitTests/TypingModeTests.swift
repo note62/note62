@@ -89,6 +89,58 @@ struct TypingModeTests {
         #expect(mode(text) == .literal, "\(text)")
     }
 
+    /// Every construct that holds a target, an address, a name or code, while it is still being typed (and the
+    /// same text once the construct is closed or where it only looks like one).
+    @Test(arguments: [
+        // Inline links and images, reference links and images, wikilinks and embeds.
+        ("[notes](meet‸", TypingMode.literal),
+        ("![photo](img/ca‸", .literal),
+        ("[notes](a_(b) c‸", .literal),
+        ("[notes][release candid‸", .literal),
+        ("![photo][cover‸", .literal),
+        ("[notes][‸", .literal),
+        ("[release notes‸", .prose),
+        ("[notes][rc] and ‸", .prose),
+        ("[notes][] and ‸", .prose),
+        ("[[Porady/Le‸", .literal),
+        ("![[obraz‸", .literal),
+        ("[[Porady|led‸", .prose),
+        // Link definitions, footnotes, callout types.
+        ("[rc]:‸", .literal),
+        ("[rc]: ‸", .literal),
+        ("[rc]: notes/meet‸", .literal),
+        ("[rc]: notes/a.md \"Release ‸", .prose),
+        ("Text[^pozn‸", .literal),
+        ("Text[^‸", .literal),
+        ("[^1]: Poznámka pod čarou ‸", .prose),
+        ("> [!no‸", .literal),
+        ("> [!note] Nadpis ‸", .prose),
+        // Autolinks, bare addresses, e-mail addresses.
+        ("<https://exa‸", .literal),
+        ("<mailto:ja‸", .literal),
+        ("https://exa‸", .literal),
+        ("www.exa‸", .literal),
+        ("jan@exam‸", .literal),
+        // Code spans, math, HTML, attributes.
+        ("`npm ru‸", .literal),
+        ("``a ` b‸", .literal),
+        ("`a` and ‸", .prose),
+        ("$\\frac‸", .literal),
+        ("$$ \\sum‸", .literal),
+        ("$$x$$ and ‸", .prose),
+        ("<span cla‸", .literal),
+        ("<!-- todo ‸", .literal),
+        ("[x]{.bad‸", .literal),
+        ("${to‸", .literal),
+        // Tags, dates, block ids.
+        ("#prac‸", .literal),
+        ("@2026-1‸", .literal),
+        ("Odstavec ^‸", .literal),
+    ])
+    func unfinished(_ text: String, _ expected: TypingMode) {
+        #expect(mode(text) == expected, "\(text)")
+    }
+
     @Test func plainTextFileIsLiteral() {
         #expect(mode("flowchart LR\n  a --> b‸", plainText: true) == .literal)
     }

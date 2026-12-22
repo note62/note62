@@ -153,7 +153,7 @@ Vim režim není v plánu pro první verzi (otevřená otázka).
 
 In ordinary text the software keyboard behaves as the user has it set in iOS Settings: sentence capitalization, autocorrect, spell checking and inline predictions. The app has no setting of its own. All of it is off where a correction would damage the content: code blocks and inline code, math, frontmatter, link targets and URLs, tags, `@` dates, `{…}` attributes, block IDs, inline HTML and plain-text files. Smart quotes, smart dashes and smart insert/delete are off everywhere, because they change Markdown.
 
-`TypingMode.at` (`EditorKit`) decides from the tokens of the caret line, plus the constructs that have no token while they are typed (an open code span, `[[`, `](`, `{`, a word starting with `#` or `@`). The keyboard is reloaded only when the mode changes, never while a word is being composed. Capitalization after a list marker or a checkbox is left to the system.
+`TypingMode.at` (`EditorKit`) decides from the tokens of the caret line, plus one rule for what has no token while it is typed: something opened before the caret and not closed (code span, link, image, reference or wiki target, footnote name, callout type, formula, HTML tag or autolink, `{`), a link definition destination, and a word that is a tag, date, block ID or address. The keyboard is reloaded only when the mode changes, never while a word is being composed. Capitalization after a list marker or a checkbox is left to the system.
 
 ## Lomítkové menu
 
