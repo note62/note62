@@ -118,6 +118,32 @@ struct NoteActionList {
         }
     }
 
+    /// The password protection of a note: its state and removing it, or protecting it.
+    private func protectionActions(forNote path: String, isLocked: Bool) -> [NoteAction] {
+        let unlocked = session.locks.state == .unlocked
+        var list: [NoteAction] = []
+        if isLocked {
+            let state = unlocked ? String(localized: "Unlocked for this session") : String(localized: "Locked")
+            list.append(
+                NoteAction(
+                    id: "protectionState", group: .protection, title: "Protected with a password",
+                    places: [.noteMenu],
+                    status: "\(String(localized: "Protected with a password")) · \(state)"
+                ) {})
+            list.append(
+                NoteAction(
+                    id: "unprotect", group: .protection, title: "Remove Password Protection…",
+                    isEnabled: unlocked && lockFlow != nil
+                ) { lockFlow?.wrappedValue = .unlockForGood(path: path, isFolder: false) })
+        } else {
+            list.append(
+                NoteAction(
+                    id: "protect", group: .protection, title: "Protect with Password…", isEnabled: lockFlow != nil
+                ) { lockFlow?.wrappedValue = .lock(path: path, isFolder: false) })
+        }
+        return list
+    }
+
     func actions(for path: String) -> [NoteAction] {
         guard let item = session.root.item(at: path), !path.isEmpty else { return [] }
         var list: [NoteAction] = [
@@ -129,25 +155,7 @@ struct NoteActionList {
         let unlocked = session.locks.state == .unlocked
         switch item.kind {
         case .note:
-            if item.isLocked {
-                let state = unlocked ? String(localized: "Unlocked for this session") : String(localized: "Locked")
-                list.append(
-                    NoteAction(
-                        id: "protectionState", group: .protection, title: "Protected with a password",
-                        places: [.noteMenu],
-                        status: "\(String(localized: "Protected with a password")) · \(state)"
-                    ) {})
-                list.append(
-                    NoteAction(
-                        id: "unprotect", group: .protection, title: "Remove Password Protection…",
-                        isEnabled: unlocked && lockFlow != nil
-                    ) { lockFlow?.wrappedValue = .unlockForGood(path: path, isFolder: false) })
-            } else {
-                list.append(
-                    NoteAction(
-                        id: "protect", group: .protection, title: "Protect with Password…", isEnabled: lockFlow != nil
-                    ) { lockFlow?.wrappedValue = .lock(path: path, isFolder: false) })
-            }
+            list += protectionActions(forNote: path, isLocked: item.isLocked)
         case .folder:
             if session.canChangeLocalTasks(path) {
                 let marked = session.hasLocalTasks(path)
