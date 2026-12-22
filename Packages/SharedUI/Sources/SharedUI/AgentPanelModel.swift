@@ -66,10 +66,15 @@ public final class AgentPanelModel {
     public internal(set) var hasNoteTools: Bool? {
         didSet {
             guard (oldValue == nil) != (hasNoteTools == nil) else { return }
-            if hasNoteTools == nil { mcpConfigurationStale = false }
+            if hasNoteTools == nil {
+                mcpConfigurationStale = false
+                noteToolsRefused = false
+            }
             acpSessionObserver?(hasNoteTools != nil)
         }
     }
+    /// The agent of the running session refused the MCP server of Note62 (`noteToolsMissing`).
+    var noteToolsRefused = false
     /// The MCP configuration changed after the running session started (docs/08, #872): the session keeps what it was
     /// given, so the panel offers a new conversation. Never set without a session; a new conversation clears it.
     public internal(set) var mcpConfigurationStale = false

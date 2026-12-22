@@ -99,7 +99,8 @@ struct CalendarTests {
     /// its `UID` and its link, and the link still names the note.
     @Test func aRenamedAndMovedNoteKeepsItsEventsAndItsLink() async throws {
         let env = try await Env()
-        let text = "---\nid: 7f3c2a10-1111-4222-8333-944455556666\n---\n# Kolo\n\n"
+        let text =
+            "---\nid: 7f3c2a10-1111-4222-8333-944455556666\n---\n# Kolo\n\n"
             + "- [ ] Promazat řetěz @2026-12-18\n- [ ] Nafouknout kola @2026-12-19 ^kola\n"
         try Env.write(env.root, "Inbox/Kolo.md", text)
         try await env.server.synchronize()

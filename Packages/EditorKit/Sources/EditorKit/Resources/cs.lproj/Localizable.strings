@@ -43,6 +43,7 @@
 "accessory.image" = "Vložit obrázek";
 "accessory.dismissKeyboard" = "Skrýt klávesnici";
 "accessory.bar" = "Lišta úprav";
+"accessory.pickDate" = "Vybrat datum";
 "slash.h1" = "Nadpis 1";
 "slash.h2" = "Nadpis 2";
 "slash.h3" = "Nadpis 3";

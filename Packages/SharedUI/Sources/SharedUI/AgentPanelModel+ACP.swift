@@ -335,10 +335,11 @@ extension AgentPanelModel {
     private func newACPSession(
         client: ACPClient, capabilities: ACPAgentCapabilities
     ) async throws -> ACPSessionID {
-        let servers = acpMCPServers(capabilities)
+        let servers = sessionMCPServers(client: client, capabilities: capabilities)
         do {
             let id = try await client.newSession(mcpServers: servers)
             sessionMCP = (servers, capabilities)
+            noteToolsRefused = false
             hasNoteTools = !servers.isEmpty
             // The settings may have changed while the agent was answering.
             mcpConfigurationChanged()
@@ -347,6 +348,7 @@ extension AgentPanelModel {
             // The agent cannot connect to this kind of MCP server: it works without it.
             let id = try await client.newSession(mcpServers: [])
             sessionMCP = ([], capabilities)
+            noteToolsRefused = true
             hasNoteTools = false
             mcpConfigurationChanged()
             return id

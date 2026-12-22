@@ -21,8 +21,8 @@ struct AgentPanelView: View {
         VStack(spacing: 0) {
             AgentHeader(model: model, session: session) { openAgentSettings() }
             ThinDivider(palette: chrome)
-            AgentRulesStrip(session: session)
-            AgentWizardOfferStrip(session: session)
+            AgentNoteToolsStrip(model: model)
+            AgentInstructionsStrip(session: session)
             AgentUpdateCard(model: model)
             AgentMcpChangedStrip(model: model)
             if model.entries.isEmpty {
