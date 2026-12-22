@@ -117,7 +117,64 @@ Přímá verze není sandboxovaná a nadřazené složky čte rovnou, bez dotazu
 - Repo je veřejné, proto v něm **nesmí být Team ID** ani jiné podpisové údaje.
 - `project.yml` načítá `Config/Shared.xcconfig`, ten volitelně (`#include?`) vloží necommitovaný soubor `Config/Local.xcconfig`. Ten je v `.gitignore`.
 - Vývojář s účtem Apple Developer: `cp Config/Local.xcconfig.example Config/Local.xcconfig`, doplní vlastní `DEVELOPMENT_TEAM`, spustí `make generate` a sestaví s `SIGNING=` (prázdné), např. `make build-macos SIGNING=`.
-- Bez `Local.xcconfig` (CI, noví přispěvatelé) se sestavuje jako dosud bez podpisu: `Makefile` předává `CODE_SIGNING_ALLOWED=NO`. Přímá verze se vydává lokálně přes `make release-direct` (viz [Přímá verze: vydání a aktualizace](#přímá-verze-vydání-a-aktualizace-sparkle)), TestFlight se podepisuje v CI z tajemství repa (viz CI/CD), ne z tohoto souboru.
+- Bez `Local.xcconfig` (CI, noví přispěvatelé) se sestavuje jako dosud bez podpisu: `Makefile` předává `CODE_SIGNING_ALLOWED=NO`. Přímá verze se vydává lokálně přes `make release-direct` (viz [Přímá verze: vydání a aktualizace](#přímá-verze-vydání-a-aktualizace-sparkle)). The owner signs the iOS build for TestFlight on their Mac with the same file (see [iOS and iPadOS: TestFlight](#ios-and-ipados-testflight)).
+
+## iOS and iPadOS: TestFlight
+
+The owner signs and uploads from their own Mac. CI neither archives nor uploads. No Team ID or other account data belongs in the repository.
+
+### Check without an account
+
+`make archive-ios` generates the project, archives `Note62-iOS` for a device without signing and runs `scripts/check-ios-archive.sh` on the result: `Info.plist` (identifier, version, build number, orientations: three on iPhone, all four on iPad), the privacy manifest of the app and of the third-party packages, the app icon and the usage texts with their Czech translation. It uploads nothing and does not run in CI. The archive is `.build/ios-archive/Note62.xcarchive`.
+
+### Version and build number
+
+The same source as for the Mac release (`scripts/release-lib.sh`): the **version** (`CFBundleShortVersionString`) is the `vN` tag, the **build number** (`CFBundleVersion`) is the commit count. `make archive-ios` passes both to Xcode; the values in `project.yml` are placeholders for development builds, so do not archive for upload with Product › Archive in Xcode. App Store Connect accepts a build number only once, so every upload needs a new commit.
+
+### One-time setup (owner)
+
+1. Membership in the Apple Developer Program, and the Apple ID added in Xcode › Settings › Accounts. Accept any pending agreements on [developer.apple.com](https://developer.apple.com/account) and in App Store Connect.
+2. Certificates, Identifiers & Profiles › Identifiers: register the App ID `com.note62.app` (platform iOS). No capability has to be switched on.
+3. Register at least one iPhone or iPad in the account (connecting it to Xcode does it). Automatic signing of an archive needs it.
+4. App Store Connect › Apps › New App: platform iOS, name, primary language, bundle ID `com.note62.app`, any SKU.
+5. App Store Connect › App Privacy: “Data Not Collected”, and the URL of the privacy policy.
+6. `cp Config/Local.xcconfig.example Config/Local.xcconfig` and fill in your own `DEVELOPMENT_TEAM` (the file is not committed).
+
+### Every upload
+
+1. `git checkout main && git pull`, a clean working tree.
+2. The release tag `vN` is on this commit or an earlier one (`git describe --tags --match 'v[0-9]*'`). The version must not be lower than the one uploaded before.
+3. `make archive-ios SIGNING=-allowProvisioningUpdates`: a signed archive, checked the same way as the unsigned one.
+4. `open .build/ios-archive/Note62.xcarchive` opens the Organizer: Distribute App › TestFlight & App Store (or “App Store Connect”) › Upload, with automatic signing.
+5. Answer the export compliance question (below), in the Organizer or later in App Store Connect next to the build.
+6. When the build is processed, App Store Connect › TestFlight: add it to a group of internal testers (no review). External testers need the test information and a Beta App Review.
+
+### Privacy manifest
+
+No tracking, no tracking domains, no collected data. Required-reason APIs of the app and of the packages of this repository:
+
+| Category | Reason | What uses it |
+| --- | --- | --- |
+| File timestamp | `C617.1` | `stat`, `lstat`, `fstat`, `fstatat` and file attributes of vaults and support files in the app container |
+| File timestamp | `3B52.1` | the same for vaults and files in folders the person picked |
+| File timestamp | `DDA9.1` | dates shown to the person (note and attachment information, conflicts) |
+| System boot time | `35F9.1` | `ProcessInfo.systemUptime` for elapsed time in the agent history |
+| User defaults | `CA92.1` | settings and state of the app |
+
+Disk space and active keyboard APIs are not used. GRDB, swift-crypto and ZIPFoundation bring their own manifests (ZIPFoundation declares file timestamps, `0A2A.1`); Yams and swift-asn1 have none, and the app does not ship Sparkle or libgit2 on iOS.
+
+### Export compliance
+
+Not decided: `ITSAppUsesNonExemptEncryption` is not set, so App Store Connect asks with every build. Facts for the decision:
+
+| Use | Algorithms | Implementation |
+| --- | --- | --- |
+| Locked (protected) notes and attachments | AES-256-GCM; key wrapping with HPKE, X-Wing (ML-KEM-768 + X25519) on iOS 26, X25519 for older keys and systems; HKDF-SHA256; Argon2id for the password | CryptoKit; Argon2id is the reference C code built into the app |
+| Encrypted synchronization | AES-256-GCM for contents, AES-256-GCM-SIV for names, HKDF-SHA256, HMAC-SHA256, Argon2id | CryptoKit / swift-crypto; GCM-SIV comes from BoringSSL built into the app (`_CryptoExtras`) |
+| Network | TLS (HTTPS); HMAC-SHA256 signing of S3 requests | URLSession; CryptoKit |
+| Integrity | SHA-256 hashes | CryptoKit |
+
+So the app encrypts user data, and part of the implementation (Argon2id, AES-GCM-SIV) is not the one built into the operating system. All are published algorithms (X-Wing is still an IETF draft), none is proprietary. See Apple's [Complying with encryption export regulations](https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations).
 
 ## Přímá verze: vydání a aktualizace (Sparkle)
 
@@ -195,7 +252,7 @@ Skript nic nenahrává, nahrání dělá vlastník ručně.
 - Balíčky se testují postupně v jedné sdílené build složce (`.build/spm`, `scripts/test-packages.sh`), závislosti první, SharedUI (časově citlivé testy) poslední a samostatně. Lokálně totéž dělá `make test`, jde zúžit: `make test TEST_PACKAGES="Packages/VaultKit"`. Na macOS runneru (pomalý, málo jader) běží PreviewKit (WebKit) a SharedUI (hlavní aktor, sledování souborů) po jednom testu (`NO_PARALLEL`, `swift test --no-parallel`), protože v paralelním běhu padají jen na čase, který jim berou ostatní testy. Balíček, který se zasekne, se zastaví po `PACKAGE_TIMEOUT` sekundách (v CI 900) a skript ho jmenuje v řádku `FAILED:`; krok „Package tests“ má navíc vlastní limit 35 minut, hluboko pod limitem jobu.
 - macOS runnerů je málo, takže je nesmí držet běh, který už nic nerozhoduje (`concurrency`). Nový push do PR zruší předchozí běh a nový ruční běh (plné CI před sloučením, `workflow_dispatch`) zruší starší ruční běh téže větve. Běhy na `main` sdílí jednu skupinu: běžící doběhne a ve frontě čeká jen nejnovější commit; commity mezi nimi prošly plným CI už jako PR.
 - Cache (stažené závislosti a build složky) čtou PR, zapisuje ji jen push do `main` při změně `Package.swift`, `project.yml` nebo verze Xcode.
-- TestFlight: Xcode Cloud nebo fastlane z GitHub Actions (návrh: Xcode Cloud – jednodušší podpisy).
+- TestFlight: manual upload by the owner ([iOS and iPadOS: TestFlight](#ios-and-ipados-testflight)); Xcode Cloud or fastlane are a possible later step.
 - Přímá verze: zatím lokálně `make release-direct` (podpis Developer ID → notarizace → DMG → appcast), nahrání do GitHub Releases dělá vlastník ručně. CI varianta je možný krok navíc.
 
 ## Testování
@@ -211,8 +268,8 @@ Skript nic nenahrává, nahrání dělá vlastník ručně.
 
 ## Soukromí a App Store (iOS)
 
-- Privacy manifest (`PrivacyInfo.xcprivacy`): žádné sledování, žádná analytika. Data na API modelů jen na akci uživatele – uvést v App Privacy jako „data se neshromažďují“ (ověřit, zda posílání do API třetí strany na pokyn uživatele něco vyžaduje).
-- Šifrování: CryptoKit pro šifrování vaultu = standardní šifrování, v App Store Connect odpovídající prohlášení o exportu.
+- Privacy manifest (`Apps/Note62-iOS/PrivacyInfo.xcprivacy`): no tracking, no collected data, see [Privacy manifest](#privacy-manifest). Data goes to model APIs only on the person’s action; App Privacy says “Data Not Collected” (check whether sending to a third-party API on the person’s request requires anything).
+- Encryption: the export compliance answer is the owner’s decision, the facts are in [Export compliance](#export-compliance).
 - Recenze App Store: přímá API vyžadují klíč uživatele – připravit testovací režim nebo popis pro recenzenta.
 
 ## Web note62.com
