@@ -70,6 +70,7 @@ extension VaultSession {
                 lockedCopy: { [weak self] in self?.lockedCopyWriter() }, versions: saveVersionRecorder(for: path),
                 assignsStableID: true)
             openNote = opened
+            opened.didStore = { [weak sync] in sync?.noteWasWritten() }
             // Attachments of a locked note would have to be encrypted too (docs/16): not yet.
             // A diagram source is plain text: no attachments, links, tags or templates (docs/03).
             if !DiagramFile.isDiagram(path), !CSVFile.isCSV(path), !DataFile.isDataFile(path) {

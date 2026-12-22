@@ -314,6 +314,11 @@ public final class SyncService {
         arm(after: max(.zero, min(schedule.debounce, schedule.maxDebounce - waited)))
     }
 
+    /// The editor stored a note. No run is planned here (the watcher does that); the change only counts as unsent.
+    func noteWasWritten() {
+        if account.isEnabled { unsentChanges = true }
+    }
+
     /// The app came back to the foreground: a run follows after the pause (unless one is going or backing off).
     public func appDidBecomeActive() {
         refreshProbeInBackground()

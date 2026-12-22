@@ -57,7 +57,9 @@ public final class BackgroundSync {
     }
 
     private func update() {
-        let allAway = !windows.isEmpty && windows.values.allSatisfy { $0.phase == .background }
+        // No window left is no return to the foreground: the work that has been started goes on.
+        guard !windows.isEmpty else { return }
+        let allAway = windows.values.allSatisfy { $0.phase == .background }
         guard allAway != away else { return }
         away = allAway
         if allAway { leave() } else { finish() }
@@ -109,7 +111,9 @@ extension SyncService {
     func sendPendingChanges() async {
         // A run that is going may have looked at the vault before the last change: let it end first.
         if isRunning { await runTask?.value }
-        guard !Task.isCancelled, unsentChanges || !failedFiles.isEmpty else { return }
+        // Files that failed or were left for later may hold changes of this device too.
+        let pending = unsentChanges || !failedFiles.isEmpty || !deferredFiles.isEmpty
+        guard !Task.isCancelled, pending else { return }
         await syncNow()
     }
 }

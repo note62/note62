@@ -108,6 +108,65 @@ import VaultKit
         service.detach()
     }
 
+    /// The watcher (here one that never reports in time) is not what tells that the note was written.
+    @Test(.timeLimit(.minutes(1)))
+    func aNoteTheEditorStoredIsSentAlthoughTheWatcherHasNotReportedIt() async throws {
+        let rig = try await Rig()
+        let session = VaultSession(
+            vault: rig.vault, watcherBackend: .polling(interval: 3600), autosaveDelay: .seconds(3600),
+            sync: services(rig))
+        await session.start()
+        defer { session.stop() }
+        let service = try #require(session.sync)
+        #expect(await eventually { service.indicator == .synced })
+        session.select("A.md")
+        #expect(await eventually { session.openNote?.path == "A.md" })
+        let note = try #require(session.openNote)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("typed", in: note)
+        let time = FakeBackgroundTime()
+        let background = BackgroundSync(time: time, settle: .zero)
+
+        background.windowChanged(
+            UUID(), phase: .background,
+            vault: BackgroundSceneVault(save: { session.saveOpenNote() }, sync: { session.sync }))
+        #expect(await eventually { time.ended == 1 })
+        #expect(await rig.backend.server.text("A.md")?.contains("typed") == true)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func filesLeftForLaterAreSomethingToSend() async throws {
+        let rig = try await Rig()
+        let service = await synced(rig)
+        service.deferredFiles = ["A.md"]
+        let time = FakeBackgroundTime()
+        let background = BackgroundSync(time: time, settle: .zero)
+
+        background.windowChanged(UUID(), phase: .background, vault: window(rig, service))
+        #expect(await eventually { time.ended == 1 })
+        #expect(service.runCount == 2)
+        service.detach()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func closingTheLastWindowLetsTheStartedWorkFinish() async throws {
+        let rig = try await Rig()
+        let service = await synced(rig)
+        let time = FakeBackgroundTime()
+        let background = BackgroundSync(time: time, settle: .milliseconds(300))
+        let id = UUID()
+
+        background.windowChanged(id, phase: .background, vault: window(rig, service, writes: "# B\n"))
+        background.windowClosed(id)
+        // The session of the window lets go of the service.
+        service.detach()
+        #expect(time.ended == 0)
+        #expect(await eventually { time.ended == 1 })
+        #expect(await rig.backend.server.text("A.md") == "# B\n")
+        #expect(!service.started)
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func oneWindowLeftWhileAnotherIsActiveDoesNotTouchTheSynchronization() async throws {
         let rig = try await Rig()
