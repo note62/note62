@@ -41,8 +41,9 @@ enum NoteLinkCopy {
     nonisolated static func closedNoteID(in vault: Vault, at path: String) -> Result<String, NoteLinkCopyFailure> {
         for _ in 0..<3 {
             let text: String
+            let hasBOM: Bool
             do {
-                text = try vault.readNote(at: path)
+                (text, hasBOM) = try vault.readNoteKeepingBOM(at: path)
             } catch {
                 return .failure(.failed(NoteFailureText.message(NoteFailure(error))))
             }
@@ -56,7 +57,9 @@ enum NoteLinkCopy {
                 let changed = StableNoteID.applying(id, to: text)
                 guard changed != text else { return .failure(.noUsableID) }
                 do {
-                    try vault.replaceNoteKeepingForm(changed, at: path, ifUnchangedFrom: text)
+                    // Written as it is: the ID lines take the line ending of the file, and nothing else of the
+                    // file (BOM, line endings, blank lines at the end) changes.
+                    try vault.replaceNote((hasBOM ? "\u{FEFF}" : "") + changed, at: path, ifUnchangedFrom: text)
                     return .success(id.uuidString.lowercased())
                 } catch VaultError.conflict {
                     continue
@@ -96,16 +99,18 @@ extension VaultSession {
     public func canCopyLink(_ path: String) -> Bool { NoteLinkCopy.offered(for: path) }
 
     /// The link to the note at `path` (docs/09, "Copy Link"): `note62://open?vault=…&note=…` with the `id` of the note.
-    /// A note without one gets a random UUID first, written into that note only. An open note is written through its
-    /// editor; a closed note with unsaved text kept from an editor is saved first.
+    /// A note without one gets a random UUID first, written into that note only. Unsaved text of the note in any window
+    /// of the vault is saved first; an open note is written through its editor.
     public func linkForCopy(_ path: String) async -> Result<NoteLink, NoteLinkCopyFailure> {
         guard NoteLinkCopy.offered(for: path) else { return .failure(.notANote) }
-        let key = VaultPath.normalized(path)
-        let editors = ([openNote].compactMap { $0 } + unsavedClosedNotes).filter {
-            !$0.closed && VaultPath.normalized($0.path) == key
-        }
+        // The editors of the note in every window of the vault: each one saves its text first, so that the link
+        // takes the ID the note will keep. One that cannot save (a conflict, a failed write) gives no link.
+        let editors = Self.editors(ofVault: vault.id, at: path)
+        for editor in editors { editor.flushNow() }
+        guard editors.allSatisfy({ !$0.isDirty && $0.editor.conflict == nil }) else { return .failure(.notSaved) }
+        let open = editors.filter { !$0.closed }
         let found: Result<String, NoteLinkCopyFailure>
-        if let editor = editors.first {
+        if let editor = open.first(where: { $0 === openNote }) ?? open.first {
             found = editor.savedStableID()
         } else {
             let vault = vault

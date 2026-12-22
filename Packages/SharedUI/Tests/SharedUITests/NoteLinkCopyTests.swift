@@ -8,10 +8,10 @@ import VaultKit
 /// into that one note first, through the save path of the note, keeping the rest of the file byte for byte.
 @MainActor
 @Suite struct NoteLinkCopyTests {
-    private func session(_ folder: TempFolder) async throws -> VaultSession {
+    private func session(_ folder: TempFolder, autosave: Duration = .milliseconds(60)) async throws -> VaultSession {
         let session = VaultSession(
             vault: try Vault.open(at: folder.url), watcherBackend: .polling(interval: 0.1),
-            autosaveDelay: .milliseconds(60), dayNotifications: NotificationCenter())
+            autosaveDelay: autosave, dayNotifications: NotificationCenter())
         await session.start()
         return session
     }
@@ -141,6 +141,65 @@ import VaultKit
         #expect(await session.linkForCopy("Secret.md.n62lock") == .failure(.notANote))
         #expect(await session.linkForCopy("data.csv") == .failure(.notANote))
         #expect(try text(folder, "data.csv") == "a,b\n")
+    }
+
+    @Test func trailingBlankLinesOfAClosedNoteAreKept() async throws {
+        let folder = try TempFolder()
+        try put(folder, "Plan.md", "# Plan\n\n\n")
+        try put(folder, "Titled.md", "\u{FEFF}---\r\ntitle: T\r\n---\r\nBody\r\n\r\n\r\n")
+        let session = try await session(folder)
+        defer { session.stop() }
+
+        let plan = try #require(noteID(await session.linkForCopy("Plan.md")))
+        #expect(try text(folder, "Plan.md") == "---\nid: \(plan)\n---\n# Plan\n\n\n")
+        let titled = try #require(noteID(await session.linkForCopy("Titled.md")))
+        #expect(try text(folder, "Titled.md") == "\u{FEFF}---\r\nid: \(titled)\r\ntitle: T\r\n---\r\nBody\r\n\r\n\r\n")
+    }
+
+    @Test func anEditInAnotherWindowIsSavedBeforeTheIDIsTaken() async throws {
+        let folder = try TempFolder()
+        try put(folder, "A.md", "---\nid: old\n---\n# A\n")
+        let first = try await session(folder)
+        let second = try await session(folder, autosave: .seconds(30))
+        defer {
+            first.stop()
+            second.stop()
+        }
+        second.open("A.md")
+        #expect(await eventually { second.openNote?.path == "A.md" })
+        let note = try #require(second.openNote)
+        let buffer = RecordingBuffer()
+        note.editor.attach(buffer)
+        buffer.text = "---\nid: new\n---\n# A\nmore\n"
+        note.editor.userDidEdit()
+        #expect(note.isDirty)
+
+        #expect(noteID(await first.linkForCopy("A.md")) == "new")
+        #expect(try text(folder, "A.md") == "---\nid: new\n---\n# A\nmore\n")
+        #expect(!note.isDirty)
+    }
+
+    @Test func aConflictInAnotherWindowGivesNoLink() async throws {
+        let folder = try TempFolder()
+        try put(folder, "A.md", "---\nid: a\n---\n# A\n")
+        let first = try await session(folder)
+        let second = try await session(folder, autosave: .seconds(30))
+        defer {
+            first.stop()
+            second.stop()
+        }
+        second.open("A.md")
+        #expect(await eventually { second.openNote?.path == "A.md" })
+        let note = try #require(second.openNote)
+        let buffer = RecordingBuffer()
+        note.editor.attach(buffer)
+        buffer.text = "---\nid: a\n---\n# A\nmine\n"
+        note.editor.userDidEdit()
+        try put(folder, "A.md", "---\nid: a\n---\n# A\ntheirs\n")
+        #expect(await eventually { note.editor.conflict != nil })
+
+        #expect(await first.linkForCopy("A.md") == .failure(.notSaved))
+        #expect(try text(folder, "A.md") == "---\nid: a\n---\n# A\ntheirs\n")
     }
 
     @Test func aMissingNoteIsAnError() async throws {
