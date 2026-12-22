@@ -91,7 +91,7 @@ private struct SuggestionRows: View {
                         ForEach(Array(model.suggestions.enumerated()), id: \.element.id) { index, suggestion in
                             VStack(spacing: 0) {
                                 if separators.contains(index) {
-                                    Divider()
+                                    ThinDivider(color: Color(uiColor: .separator))
                                         .padding(.horizontal, 12)
                                         .frame(height: SuggestionPanel.separatorHeight)
                                         .accessibilityHidden(true)
