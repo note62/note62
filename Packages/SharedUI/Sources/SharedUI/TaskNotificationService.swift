@@ -130,7 +130,11 @@ public final class TaskNotificationService {
 
     /// The window of `session` is the one the user is looking at: of several windows of a vault, it shows the note of
     /// a notification.
-    public func activate(_ session: VaultSession) { activeSession = session }
+    /// A window that just switched vaults says so before it attaches the new session.
+    public func activate(_ session: VaultSession) {
+        activeSession = session
+        if !waiting.isEmpty { revision += 1 }
+    }
 
     /// The vault is closed: its tasks no longer count (what is already scheduled stays with the system).
     /// - Parameter keepingFailures: a vault opened only for a button keeps its failure for the window that opens it.
@@ -351,7 +355,7 @@ public final class TaskNotificationService {
     /// button launched the app) waits for it.
     @discardableResult
     public func handle(_ response: TaskNotificationResponse) -> Task<Void, Never>? {
-        let session = session(of: response.vaultID)
+        let session = target(of: response)
         guard let session, Self.isReady(session) else {
             waiting.append(response)
             if waiting.count > 20 { waiting.removeFirst() }
@@ -397,6 +401,20 @@ public final class TaskNotificationService {
 
     private var windows: [VaultSession] { attachOrder.filter { !windowless.contains(ObjectIdentifier($0)) } }
 
+    /// The window of the user: the one of ``activate(_:)`` while it is attached (iOS; the Mac does not say).
+    private var frontWindow: VaultSession? {
+        activeSession.flatMap { sessions[ObjectIdentifier($0)] == nil ? nil : $0 }
+    }
+
+    /// The session a response is carried out in, or `nil` when it has to wait. A click shows its note in the window
+    /// of the user, which switches vaults for it, also when another window has the vault of the note.
+    private func target(of response: TaskNotificationResponse) -> VaultSession? {
+        guard response.kind == .open else { return session(of: response.vaultID) }
+        if let frontWindow { return frontWindow.vault.id == response.vaultID ? frontWindow : nil }
+        // A window is opening the vault for it: it must not go to another one meanwhile.
+        return claimedVaultID == response.vaultID ? nil : session(of: response.vaultID)
+    }
+
     /// Whether a click on a notification still waits for its note: a window must not restore another one over it.
     public var hasWaitingOpen: Bool { waiting.contains { $0.kind == .open } }
 
@@ -405,19 +423,27 @@ public final class TaskNotificationService {
         !session.isLoading && session.indexState != .building
     }
 
-    /// The vault of the oldest waiting response that no window has open: the app has to open it, or the response
-    /// waits for ever.
-    public var requestedVaultID: UUID? {
+    /// The vault of the oldest waiting response that no window has open (a click: that the window of the user does not
+    /// show): the app has to open it, or the response waits for ever.
+    public var requestedVaultID: UUID? { requested?.vaultID }
+
+    private var requested: TaskNotificationResponse? {
         let open = Set(windows.map(\.vault.id))
-        return waiting.first { !open.contains($0.vaultID) }?.vaultID
+        return waiting.first { response in
+            if response.kind == .open, let frontWindow { return frontWindow.vault.id != response.vaultID }
+            return !open.contains(response.vaultID)
+        }
     }
 
     /// The vault a window should open now, or `nil`. One vault at a time: nothing while the window is opening a
     /// vault, while its vault is still loading, has responses to replay or is carrying them out (switching would
     /// stop the vault under them). Asked again when `revision` or the end of an opening changes.
     public func vaultToOpen(current: VaultSession?, isOpening: Bool) -> UUID? {
-        guard !isOpening, inFlight == 0, claimedVaultID == nil, let wanted = requestedVaultID else { return nil }
+        guard !isOpening, inFlight == 0, claimedVaultID == nil, let response = requested else { return nil }
+        let wanted = response.vaultID
         if let current {
+            // Only the window of the user switches for a click.
+            if response.kind == .open, let frontWindow, frontWindow !== current { return nil }
             guard Self.isReady(current), !waiting.contains(where: { $0.vaultID == current.vault.id }),
                 // An error of the vault is shown in its window; switching would remove it unseen.
                 !actionFailures.contains(where: { $0.vaultID == current.vault.id })

@@ -40,14 +40,15 @@ private final class SilentNotificationCenter: TaskNotificationCenter {
 /// asks for and shows that a button did not change its task.
 public struct TaskNotificationsModifier: ViewModifier {
     let model: AppModel
-    /// Whether this window may switch to the vault of a notification: on iOS only a window on the screen does.
-    let mayOpenVault: Bool
+    /// Whether the window is on the screen (iOS): only then does it switch to the vault of a notification, and it is
+    /// the window a click goes to. `nil` (the Mac): any window may open a vault.
+    let isInFront: Bool?
     @Environment(TaskNotificationService.self) private var service
     @State private var attached: VaultSession?
 
-    public init(model: AppModel, mayOpenVault: Bool = true) {
+    public init(model: AppModel, isInFront: Bool? = nil) {
         self.model = model
-        self.mayOpenVault = mayOpenVault
+        self.isInFront = isInFront
     }
 
     public func body(content: Content) -> some View {
@@ -55,12 +56,16 @@ public struct TaskNotificationsModifier: ViewModifier {
             .onChange(of: model.session.map(ObjectIdentifier.init), initial: true) { _, _ in
                 if let old = attached, old !== model.session { service.detach(old) }
                 attached = model.session
+                if isInFront == true, let session = model.session { service.activate(session) }
                 if let session = model.session { service.attach(session) }
                 Task { await openRequestedVault() }
             }
             .onChange(of: service.revision) { _, _ in Task { await openRequestedVault() } }
             .onChange(of: model.isOpening) { _, _ in Task { await openRequestedVault() } }
-            .onChange(of: mayOpenVault) { _, _ in Task { await openRequestedVault() } }
+            .onChange(of: isInFront) { _, _ in
+                if isInFront == true, let session = model.session { service.activate(session) }
+                Task { await openRequestedVault() }
+            }
             .onDisappear { if let session = attached { service.detach(session) } }
             // The window of the vault tells the user that the button of a notification did not change the task.
             .alert(
@@ -82,7 +87,7 @@ public struct TaskNotificationsModifier: ViewModifier {
 
     /// A notification of a vault that is not open: the window opens it from the remembered vaults, one at a time.
     private func openRequestedVault() async {
-        guard mayOpenVault,
+        guard isInFront != false,
             let id = service.claimVaultToOpen(current: model.session, isOpening: model.isOpening)
         else { return }
         guard let recent = model.recents.first(where: { $0.id == id }) else {

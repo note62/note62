@@ -40,20 +40,16 @@ private struct SceneTaskNotifications: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .modifier(TaskNotificationsModifier(model: model, mayOpenVault: scenePhase == .active))
+            .modifier(TaskNotificationsModifier(model: model, isInFront: scenePhase == .active))
             .onChange(of: scenePhase, initial: true) {
                 switch scenePhase {
                 case .active:
-                    if let session = model.session { service.activate(session) }
                     service.refresh()
                 case .background:
                     planBeforeSuspension()
                 default:
                     break
                 }
-            }
-            .onChange(of: model.session.map(ObjectIdentifier.init)) {
-                if scenePhase == .active, let session = model.session { service.activate(session) }
             }
     }
 

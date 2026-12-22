@@ -40,7 +40,9 @@ struct TaskNotificationWindowlessTests {
         defer { harness.stop() }
         await harness.plan()
         try harness.folder.write("b.md", "- [ ] call @2026-12-13 10:00\n")
+        let revision = harness.session.indexRevision
         await harness.service.replanFromDisk()
+        #expect(harness.session.indexRevision > revision)
         #expect(harness.center.pending.map(\.reminder.text) == ["water the plants", "call"])
     }
 
@@ -76,6 +78,30 @@ struct TaskNotificationWindowlessTests {
         harness.service.activate(second)
         await harness.service.receive(try response(harness, .open))
         #expect(second.openNotePath == "a.md")
+        #expect(harness.session.openNotePath == nil)
+    }
+
+    @Test func aClickSwitchesTheWindowUsedLastThoughAnotherOneHasTheVault() async throws {
+        let harness = try await Harness(["a.md": note])
+        defer { harness.stop() }
+        await harness.plan()
+        let other = try await Harness(["b.md": "b\n"])
+        defer { other.stop() }
+        harness.service.attach(other.session)
+        harness.service.activate(other.session)
+        let click = try response(harness, .open)
+        await harness.service.receive(click)
+        #expect(harness.session.openNotePath == nil)
+        #expect(harness.service.vaultToOpen(current: harness.session, isOpening: false) == nil)
+        #expect(harness.service.claimVaultToOpen(current: other.session, isOpening: false) == click.vaultID)
+
+        // The window of the user opens the vault: the note goes there, not to the window that had it.
+        harness.service.detach(other.session)
+        let opened = try await makeIndexedSession(harness.folder)
+        defer { opened.stop() }
+        harness.service.activate(opened)
+        harness.service.attach(opened)
+        #expect(await eventually { opened.openNotePath == "a.md" })
         #expect(harness.session.openNotePath == nil)
     }
 
