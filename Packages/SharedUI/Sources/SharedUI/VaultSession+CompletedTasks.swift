@@ -32,16 +32,25 @@ extension VaultSession {
             return CompletedTaskCleanup.make(in: current).map { (current, $0) }
         }.value
         guard let (current, cleanup) = read else { return 0 }
-        // Not the save snapshot (at most one per ten minutes): there is no Undo here, so the text before the cleanup
-        // is always kept, and the note is not written when that fails.
-        let history = versionHistoryDirectory.map {
-            SharedVersionHistories.history(directory: $0, deviceName: SyncServices.deviceName())
+        // A locking that started while the note was read must not get its plain text back into the history: the
+        // check and the registration below happen together on the main actor, so a locking either is seen here or
+        // starts later and waits for the writes (it forgets the saved versions after them, docs/16).
+        guard !isHeldByMove(path), !isLockedPath(path) else { return 0 }
+        guard let directory = versionHistoryDirectory else {
+            try await OffMain.job {
+                try vault.replaceNoteKeepingForm(cleanup.text, at: path, ifUnchangedFrom: current)
+            }.value
+            await handle([.changed(path)])
+            return cleanup.count
         }
-        try await history?.preserve(path: path, data: Data(current.utf8), reason: .saved)
-        try await OffMain.job {
+        let history = SharedVersionHistories.history(directory: directory, deviceName: SyncServices.deviceName())
+        try await SaveVersionRecorder.tracked(history) {
+            // Not the save snapshot (at most one per ten minutes): there is no Undo here, so the text before the
+            // cleanup is always kept, and the note is not written when that fails.
+            try await history.preserve(path: path, data: Data(current.utf8), reason: .saved)
             try vault.replaceNoteKeepingForm(cleanup.text, at: path, ifUnchangedFrom: current)
+            try? await history.preserve(path: path, data: Data(cleanup.text.utf8), reason: .saved)
         }.value
-        try? await history?.preserve(path: path, data: Data(cleanup.text.utf8), reason: .saved)
         await handle([.changed(path)])
         return cleanup.count
     }

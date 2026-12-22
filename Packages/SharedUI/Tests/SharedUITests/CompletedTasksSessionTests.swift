@@ -88,6 +88,39 @@ import VaultKit
         #expect(try await session.deleteCompletedTasks(inNote: "Secret.n62lock") == 0)
     }
 
+    @Test func aLockingThatStartsDuringTheReadGetsNoPlainTextIntoTheHistory() async throws {
+        let folder = try TempFolder()
+        try folder.write("Plan.md", Self.note)
+        let support = try TempFolder()
+        let (session, directory) = try await session(folder, support)
+        defer { session.stop() }
+        let cleanup = Task { try await session.deleteCompletedTasks(inNote: "Plan.md") }
+        await Task.yield()  // the cleanup now reads the note off the main thread
+        session.pathsBeingLocked = ["Plan.md"]
+        defer { session.pathsBeingLocked = [] }
+        _ = try? await cleanup.value
+        let history = SharedVersionHistories.history(directory: directory, deviceName: SyncServices.deviceName())
+        #expect(try await history.versions(of: "Plan.md").isEmpty)
+        #expect(try bytes(folder, "Plan.md") == Data(Self.note.utf8))
+    }
+
+    @Test func aLockingThatStartsDuringTheCleanupWaitsForItsHistoryWrites() async throws {
+        let folder = try TempFolder()
+        try folder.write("Plan.md", Self.note)
+        let support = try TempFolder()
+        let (session, directory) = try await session(folder, support)
+        defer { session.stop() }
+        let history = SharedVersionHistories.history(directory: directory, deviceName: SyncServices.deviceName())
+        let cleanup = Task { try await session.deleteCompletedTasks(inNote: "Plan.md") }
+        // As soon as the cleanup has handed its writes over, the locking forgets the saved versions.
+        var polls = 0
+        while try await history.versions(of: "Plan.md").isEmpty, polls < 2_000 { polls += 1 }
+        let recorder = SaveVersionRecorder(history: history)
+        try await recorder.forgetVersions(of: ["Plan.md"])
+        _ = try await cleanup.value
+        #expect(try await history.versions(of: "Plan.md").isEmpty)
+    }
+
     @Test func anOpenNoteChangesInItsEditorAsOneEdit() async throws {
         let folder = try TempFolder()
         try folder.write("Plan.md", "# Plan\n- [ ] Buy milk\n- [x] Call Anna\n")
