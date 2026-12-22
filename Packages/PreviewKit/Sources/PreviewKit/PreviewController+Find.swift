@@ -43,18 +43,23 @@ extension PreviewController {
     #if !canImport(AppKit)
     /// Shows the find panel of the system over the preview (searching only). Waits for what was just typed.
     public func presentFind() {
-        let note = documentNote
-        Task { @MainActor [weak self] in
+        afterRender { [weak self] in self?.webView.findInteraction?.presentFindNavigator(showingReplace: false) }
+    }
+    #endif
+
+    /// Runs `present` when what was just typed is on the page, unless the search was dismissed meanwhile (the
+    /// preview was left, another note shown).
+    func afterRender(_ present: @escaping @MainActor () -> Void) {
+        pendingFind?.cancel()
+        pendingFind = Task { @MainActor [weak self] in
             await self?.waitUntilRendered()
-            guard let self, note == documentNote else { return }
-            webView.findInteraction?.presentFindNavigator(showingReplace: false)
+            if !Task.isCancelled { present() }
         }
     }
 
-    #endif
-
     /// The panel of the search belongs to the note it was opened for. The Mac has a bar of its own.
     public func dismissFind() {
+        pendingFind?.cancel()
         #if !canImport(AppKit)
         webView.findInteraction?.dismissFindNavigator()
         #endif

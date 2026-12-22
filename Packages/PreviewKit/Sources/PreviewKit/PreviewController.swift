@@ -73,7 +73,8 @@ public final class PreviewController {
     /// Revision of the text of the note: every `setDocument` bumps it. A click in a preview that was rendered from
     /// an older revision (or from another note) refers to stale line numbers and is dropped.
     public private(set) var documentRevision = 0
-    public private(set) var documentNote = ""
+    public private(set) var documentNote = "" { didSet { if documentNote != oldValue { dismissFind() } } }
+    var pendingFind: Task<Void, Never>?
     public private(set) var isReady = false
 
     /// Page errors, CSP violations and `console.error` output (newest last, capped).
@@ -221,7 +222,6 @@ public final class PreviewController {
         if changedNote { noteChangeStarted = Date() }
         #endif
         documentRevision += 1
-        if changedNote { dismissFind() }
         documentNote = notePath
         lastText = text
         pendingText = text
