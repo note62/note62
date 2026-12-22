@@ -179,6 +179,29 @@ import VaultKit
         #expect(!note.isDirty)
     }
 
+    @Test func theNoteOpenInBothWindowsGivesTheIDTheOtherWindowSaved() async throws {
+        let folder = try TempFolder()
+        try put(folder, "A.md", "---\nid: old\n---\n# A\n")
+        let first = try await session(folder)
+        let second = try await session(folder, autosave: .seconds(30))
+        defer {
+            first.stop()
+            second.stop()
+        }
+        first.open("A.md")
+        #expect(await eventually { first.openNote?.path == "A.md" })
+        second.open("A.md")
+        #expect(await eventually { second.openNote?.path == "A.md" })
+        let note = try #require(second.openNote)
+        let buffer = RecordingBuffer()
+        note.editor.attach(buffer)
+        buffer.text = "---\nid: new\n---\n# A\n"
+        note.editor.userDidEdit()
+
+        #expect(noteID(await first.linkForCopy("A.md")) == "new")
+        #expect(try text(folder, "A.md") == "---\nid: new\n---\n# A\n")
+    }
+
     @Test func aConflictInAnotherWindowGivesNoLink() async throws {
         let folder = try TempFolder()
         try put(folder, "A.md", "---\nid: a\n---\n# A\n")

@@ -108,15 +108,31 @@ extension VaultSession {
         let editors = Self.editors(ofVault: vault.id, at: path)
         for editor in editors { editor.flushNow() }
         guard editors.allSatisfy({ !$0.isDirty && $0.editor.conflict == nil }) else { return .failure(.notSaved) }
-        let open = editors.filter { !$0.closed }
-        let found: Result<String, NoteLinkCopyFailure>
-        if let editor = open.first(where: { $0 === openNote }) ?? open.first {
-            found = editor.savedStableID()
-        } else {
-            let vault = vault
-            found = await OffMain.job { NoteLinkCopy.closedNoteID(in: vault, at: path) }.value
-        }
         unsavedClosedNotes.removeAll { !$0.isDirty }
+        // The ID comes from the file, not from an editor: an editor that had nothing to save may still show a text
+        // another window has just replaced.
+        let disk: String
+        do {
+            disk = try vault.readNote(at: path)
+        } catch {
+            return .failure(.failed(NoteFailureText.message(NoteFailure(error))))
+        }
+        let found: Result<String, NoteLinkCopyFailure>
+        switch NoteIdentity.state(in: disk) {
+        case .valid(let id): found = .success(id)
+        case .unreadable: found = .failure(.noUsableID)
+        case .missing:
+            // An open editor that has the text of the file writes the ID it shows; otherwise the file gets one.
+            let current = editors.filter {
+                !$0.closed && NoteText.normalized($0.editor.baseline) == NoteText.normalized(disk)
+            }
+            if let editor = current.first(where: { $0 === openNote }) ?? current.first {
+                found = editor.savedStableID()
+            } else {
+                let vault = vault
+                found = await OffMain.job { NoteLinkCopy.closedNoteID(in: vault, at: path) }.value
+            }
+        }
         return found.flatMap { id in
             guard let link = NoteLink(vaultID: vault.id, noteID: id) else { return .failure(.noUsableID) }
             return .success(link)
