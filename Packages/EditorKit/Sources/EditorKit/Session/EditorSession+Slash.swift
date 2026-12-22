@@ -22,6 +22,14 @@ extension EditorSession {
         SlashMenu.context(in: text, caret: caret)
     }
 
+    /// The commands the menu offers here: "Attachment…" only where there is a picker.
+    func slashItems(_ slash: SlashContext) -> [SlashItem] {
+        let items = SlashMenu.items(
+            matching: slash.query, isLineStart: slash.isLineStart, templates: templateProvider?() ?? [])
+        let picks = hasAttachmentPicker?() ?? (attachmentPicker != nil)
+        return picks ? items : items.filter { $0.followUp != .attachment }
+    }
+
     /// A command of the slash menu: its text goes in place of the `/` and what was typed behind it. A badge then
     /// asks for its color; a date and a link go on with the popover or the suggestions the text starts.
     func acceptCommand(_ id: String, in context: LinkCompletionContext, buffer: EditorBuffer) {

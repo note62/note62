@@ -11,6 +11,11 @@ final class EditorTextView: UITextView {
     /// the key from the system (Tab would insert no tab).
     var shortcutAvailability: ((KeyChord) -> Bool)?
     var horizontalInsetProvider: ((CGFloat) -> CGFloat)?
+    /// Set only while the list of suggestions floats at the caret: it takes the arrows, Return, Tab and Esc.
+    var suggestionKeyHandler: ((SuggestionKey) -> Void)?
+    /// The width or height of the view changed (the list at the caret is placed again).
+    var sizeChanged: (() -> Void)?
+    private var laidOutSize = CGSize.zero
 
     private static let inputNames: [String: String] = [
         UIKeyCommand.inputUpArrow: "up", UIKeyCommand.inputDownArrow: "down", UIKeyCommand.inputLeftArrow: "left",
@@ -47,7 +52,26 @@ final class EditorTextView: UITextView {
             }
             commands.append(command)
         }
+        guard suggestionKeyHandler != nil, markedTextRange == nil else { return commands }
+        // While the list is shown its keys are its own (Tab does not indent).
+        let inputs = Self.suggestionKeys.map(\.input)
+        commands.removeAll { $0.modifierFlags.isEmpty && inputs.contains($0.input ?? "") }
+        for (input, _) in Self.suggestionKeys {
+            let command = UIKeyCommand(input: input, modifierFlags: [], action: #selector(handleSuggestionKey(_:)))
+            command.wantsPriorityOverSystemBehavior = true
+            commands.append(command)
+        }
         return commands
+    }
+
+    private static let suggestionKeys: [(input: String, key: SuggestionKey)] = [
+        (UIKeyCommand.inputUpArrow, .up), (UIKeyCommand.inputDownArrow, .down), ("\r", .accept), ("\t", .accept),
+        (UIKeyCommand.inputEscape, .dismiss),
+    ]
+
+    @objc func handleSuggestionKey(_ sender: UIKeyCommand) {
+        guard let found = Self.suggestionKeys.first(where: { $0.input == sender.input }) else { return }
+        suggestionKeyHandler?(found.key)
     }
 
     private func chord(of command: UIKeyCommand) -> KeyChord? {
@@ -73,13 +97,29 @@ final class EditorTextView: UITextView {
             guard let command = sender as? UIKeyCommand, let chord = chord(of: command) else { return false }
             return shortcutAvailability?(chord) ?? false
         }
+        if action == #selector(handleSuggestionKey(_:)) { return suggestionKeyHandler != nil }
         return super.canPerformAction(action, withSender: sender)
+    }
+
+    /// A touch on the list at the caret is the list's: the text view must not move the caret under it.
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        let point = gestureRecognizer.location(in: self)
+        if gestureRecognizer !== panGestureRecognizer, isOnSuggestions(point) { return false }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+
+    func isOnSuggestions(_ point: CGPoint) -> Bool {
+        subviews.contains { $0 is SuggestionPanel && $0.frame.contains(point) }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         if let inset = horizontalInsetProvider?(bounds.width), textContainerInset.left != inset {
             textContainerInset = UIEdgeInsets(top: 16, left: inset, bottom: 16, right: inset)
+        }
+        if bounds.size != laidOutSize {
+            laidOutSize = bounds.size
+            sizeChanged?()
         }
     }
 }
@@ -94,7 +134,14 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
     private var changeCount = 0
     /// Redraws the date chips every minute (a time that has come turns the chip overdue).
     private var chipClock: MinuteTicker?
-    private let accessoryBar = AccessoryBar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
+    let accessoryBar = AccessoryBar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
+    let suggestionPanel = SuggestionPanel()
+    /// The completion the list shows; `nil` without a list and for the colors of a badge (`badgeSpan`).
+    var completion: LinkCompletionContext?
+    var badgeSpan: BadgeSpan?
+    var completionCheck: Task<Void, Never>?
+    var suppressCompletion = false
+    var announced: String?
     private var keyboardObservers: [ObserverBag] = []
 
     init(session: EditorSession, configuration: EditorConfiguration, appearance: Appearance) {
@@ -132,6 +179,10 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         core.highlight.onFullyStyled = { [weak self] in self?.refreshBar() }
         accessoryBar.perform = { [weak self] action in self?.perform(action) }
         accessoryBar.pickDate = { [weak self] in self?.pickTypedDate() }
+        accessoryBar.sizeChanged = { [weak self] in self?.layoutSuggestions() }
+        textView.sizeChanged = { [weak self] in self?.layoutSuggestions() }
+        suggestionPanel.model.onAccept = { [weak self] index in self?.acceptSuggestion(at: index) }
+        suggestionPanel.close = { [weak self] in self?.hideCompletion() }
         let tap = UITapGestureRecognizer(target: self, action: #selector(tappedText(_:)))
         tap.delegate = self
         // The text view keeps its own touches (caret, selection, links); the tap only looks.
@@ -139,7 +190,11 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         tap.delaysTouchesEnded = false
         textView.addGestureRecognizer(tap)
         keyboardObservers.append(
-            HardwareKeyboard.observe { [weak self] in self?.updateAccessoryBar() })
+            HardwareKeyboard.observe { [weak self] in
+                // The list moves between the bar and the caret with the keyboard: the next key opens it there.
+                self?.hideCompletion()
+                self?.updateAccessoryBar()
+            })
         let undoNotifications: [Notification.Name] = [
             .NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange, .NSUndoManagerDidCloseUndoGroup,
         ]
@@ -158,12 +213,14 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
 
     /// SwiftUI may give the same view another session.
     func use(_ session: EditorSession) {
+        if core.session !== session { hideCompletion() }
         core.rebind(to: session, buffer: self)
     }
 
     func update(configuration: EditorConfiguration, appearance: Appearance) {
         if core.update(configuration: configuration, appearance: appearance) { applyStyle() }
         textView.isEditable = configuration.isEditable
+        if !configuration.isEditable { hideCompletion() }
     }
 
     private func applyStyle() {
@@ -248,7 +305,10 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         let before = changeCount
         if let range = textRange(for: edit.range) { textView.replace(range, withText: edit.replacement) }
         // The text input may or may not call the delegate for this; the session must hear about it once.
-        if changeCount == before { core.session.userDidEdit() }
+        if changeCount == before {
+            core.session.userDidEdit()
+            scheduleCompletionCheck()
+        }
         if let selection {
             let start = edit.map(selection.location)
             textView.selectedRange = NSRange(
@@ -307,6 +367,10 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
 
     // MARK: UIGestureRecognizerDelegate
 
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        !textView.isOnSuggestions(touch.location(in: textView))
+    }
+
     /// The tap on a date goes along with the taps of the text view (the caret still moves there).
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
@@ -317,6 +381,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
 
     func textViewDidChangeSelection(_ textView: UITextView) {
         refreshBar()
+        if isShowingSuggestions { validateCompletion() }
         core.selectionDidChange(to: textView.selectedRange) { [weak self] line in
             guard let self, let manager = self.textView.textLayoutManager,
                 let content = manager.textContentManager,
@@ -333,6 +398,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         refreshBar()
         if !isProgrammatic {
             core.session.userDidEdit(undoing: textView.undoManager.map { $0.isUndoing || $0.isRedoing } ?? false)
+            scheduleCompletionCheck()
         }
     }
 
@@ -348,7 +414,17 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         return !run(.typed(text), selection: range)
     }
 
+    func textViewDidEndEditing(_ textView: UITextView) {
+        hideCompletion()
+    }
+
     // MARK: EditorBuffer
+
+    func applyCommand(_ edit: TextEdit) {
+        apply(edit)
+    }
+
+    func currentSelection() -> NSRange? { textView.selectedRange }
 
     func applyUserEdit(_ edit: TextEdit) {
         apply(edit, keeping: textView.selectedRange)
@@ -358,6 +434,8 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
 
     func replace(_ range: NSRange, with replacement: String) {
         let selection = textView.selectedRange
+        // The range a suggestion would replace is stale after a change from the disk.
+        hideCompletion()
         isProgrammatic = true
         textView.textStorage.replaceCharacters(in: range, with: replacement)
         isProgrammatic = false
@@ -369,6 +447,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
     }
 
     func load(_ text: String) {
+        hideCompletion()
         isProgrammatic = true
         core.highlight.load(text)
         isProgrammatic = false
