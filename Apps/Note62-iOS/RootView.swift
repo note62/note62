@@ -13,6 +13,8 @@ struct RootView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.scenePhase) private var scenePhase
+    /// This window, for the decisions that depend on all of them (``BackgroundSync``).
+    @State private var windowID = UUID()
 
     var body: some View {
         let theme = appearance.active(colorScheme, contrast)
@@ -59,13 +61,19 @@ struct RootView: View {
             Text(OpenFailureText.message(failure))
         }
         // Nothing typed is lost: the note is written when the app goes to the background.
-        // The synchronization follows the app: a run after the return to the foreground, and the next background
-        // refresh is asked for when the app leaves it.
-        .onChange(of: scenePhase) {
-            if scenePhase != .active { model.session?.saveOpenNote() }
-            if scenePhase == .active { model.session?.sync?.appDidBecomeActive() }
-            if scenePhase == .background { SyncBackgroundRefresh.schedule(for: model.session) }
+        // The synchronization follows the app: a run after the return to the foreground; when the last window leaves
+        // it, the changes are sent in the background time, and the next background refresh is asked for.
+        .onChange(of: scenePhase, initial: true) { previous, phase in
+            if phase != .active { model.session?.saveOpenNote() }
+            // Not at the start, when the session opens and starts its own run.
+            if phase == .active, previous != phase { model.session?.sync?.appDidBecomeActive() }
+            if phase == .background { SyncBackgroundRefresh.schedule(for: model.session) }
+            SystemBackgroundTime.sync.windowChanged(
+                windowID, phase: phase,
+                vault: BackgroundSceneVault(
+                    save: { [model] in model.session?.saveOpenNote() }, sync: { [model] in model.session?.sync }))
         }
+        .onDisappear { SystemBackgroundTime.sync.windowClosed(windowID) }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
             model.refreshRecents()
             SpotlightService.settingsMayHaveChanged()

@@ -82,7 +82,7 @@ import VaultKit
 
 /// Holds the first build of an engine until the run is cancelled (optionally after a first build that fails); later
 /// builds are immediate.
-private final class StallingBackend: SyncBackend, @unchecked Sendable {
+final class StallingBackend: SyncBackend, @unchecked Sendable {
     private let base: MemorySyncBackend
     private let lock = NSLock()
     private var count = 0
