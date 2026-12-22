@@ -231,6 +231,7 @@ struct NotesSplitView: View {
     var searchRequest = 0
     /// Shows the notes with a tag.
     let openTag: (String) -> Void
+    @Environment(\.openOwner) private var owner
 
     var body: some View {
         NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
@@ -248,7 +249,9 @@ struct NotesSplitView: View {
             case .tags:
                 TagsColumn(session: session, openTag: openTag)
                     .quickCapture(session: session) {
-                        let created = await session.createNote(named: String(localized: "Untitled"), in: folder)
+                        // Owned by the tab: a note ready after another tab was chosen only waits for this one.
+                        let name = String(localized: "Untitled")
+                        let created = await OpenOwner.run(owner) { await session.createNote(named: name, in: folder) }
                         if created != nil { column = .detail }
                         return created != nil
                     }
