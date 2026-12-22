@@ -153,6 +153,20 @@ enum NotDownloaded: CaseIterable, Sendable {
         #expect(report.failed.isEmpty)
     }
 
+    @Test func aSnippetPlaceholderIsAskedForAndStopsTheRun() async throws {
+        let server = InMemoryRemoteServer()
+        let phone = try device("Phone", server)
+        defer { remove(phone) }
+        let folder = phone.url(".note62/snippets")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try phone.write(".note62/snippets/.wide.css.icloud", "")
+
+        await #expect(throws: LocalScanError.incomplete(unreadable: [".note62/snippets/wide.css"])) {
+            try await phone.engine.sync()
+        }
+        #expect(phone.cloud.requested == ["wide.css"])
+    }
+
     @Test(arguments: NotDownloaded.allCases, [FirstSyncMode.useThisMac, .useServer])
     func aFirstSyncChoiceKeepsTheFileAndItsServerCopy(_ kind: NotDownloaded, _ mode: FirstSyncMode) async throws {
         let server = InMemoryRemoteServer()

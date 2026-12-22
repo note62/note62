@@ -7,9 +7,13 @@ import Testing
 private final class EvictedCloud: CloudFileSource, @unchecked Sendable {
     private let lock = NSLock()
     private var requests: [String] = []
+    private var arrived = false
     var requested: [String] { lock.withLock { requests } }
+    func arrive() { lock.withLock { arrived = true } }
 
-    func isDataless(path: String, flags: UInt32) -> Bool { path.hasSuffix("/Evicted.md") }
+    func isDataless(path: String, flags: UInt32) -> Bool {
+        path.hasSuffix("/Evicted.md") && !lock.withLock { arrived }
+    }
     func requestDownload(of url: URL) { lock.withLock { requests.append(url.lastPathComponent) } }
 }
 
@@ -70,6 +74,25 @@ private final class EvictedCloud: CloudFileSource, @unchecked Sendable {
         #expect(throws: VaultError.notDownloaded(path)) { try vault.replaceNote("new", at: path) }
         #expect(try names() == before)
         #expect(cloud.requested.contains(path))
+    }
+
+    @Test func thePollingWatcherReportsTheArrivalOfTheContent() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let vault = try Vault.open(at: root, cloud: cloud)
+        try put("Evicted.md")
+        let watcher = vault.makeWatcher(backend: .polling(interval: 0.05))
+        let stream = try watcher.startStream()
+        defer { watcher.stop() }
+
+        // Size, time and inode stay: only the availability differs.
+        cloud.arrive()
+
+        var changes: [VaultChange] = []
+        for await batch in stream {
+            changes = batch
+            break
+        }
+        #expect(changes == [.changed("Evicted.md")])
     }
 
     @Test func aManifestThatIsNotDownloadedIsNotReplaced() throws {

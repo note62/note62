@@ -184,7 +184,7 @@ public actor SyncEngine {
         await removeUntouchedStarterFiles()
         try await applyFirstSyncMode()
         // After the choice: a run that only asks it downloads nothing.
-        await requestNeededDownloads()
+        try await requestNeededDownloads()
         try await resolveCaseGroups()
         try guardAgainstBrokenListing()
         try guardAgainstEmptyLocalScan()

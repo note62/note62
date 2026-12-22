@@ -238,6 +238,8 @@ public struct VaultLocalStore: SyncLocalStore {
         }
         let journal = journalFiles()
         let snippets = SnippetPaths.scan(in: vault.rootURL, ignoring: isIgnoredByRules)
+        // Asks for the download of the placeholders among them, or no later run would be complete either.
+        for path in snippets.unreadable { _ = isPlaceholder(path) }
         let complete = try Self.requireComplete(
             files + journal.files + snippets.files,
             unreadable: tree.issues.filter { $0.kind == .unreadable }.map(\.path) + journal.unreadable

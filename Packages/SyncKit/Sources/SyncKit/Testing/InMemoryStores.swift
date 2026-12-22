@@ -98,6 +98,7 @@ public actor InMemoryLocalStore: SyncLocalStore {
     /// Everything the engine moved to the trash, in order.
     public private(set) var trashed: [(path: String, data: Data)] = []
     private var forgetFails = false
+    private var evicted: Set<String> = []
     private let clock: TestClock
     /// Called before every store operation (the fuzz test uses it to change files in the middle of a run).
     private var beforeOperation: (@Sendable (InMemoryLocalStore, String) async -> Void)?
@@ -185,19 +186,27 @@ public actor InMemoryLocalStore: SyncLocalStore {
 
     public func data(_ path: String) -> Data? { files[path]?.data }
 
+    /// The system removes the local content of a file (iCloud Drive).
+    public func evict(_ path: String) { evicted.insert(path) }
+
     public func text(_ path: String) -> String? { files[path].flatMap { String(data: $0.data, encoding: .utf8) } }
 
     public func paths() -> [String] { files.keys.sorted() }
 
     public func scan() async throws -> [LocalFileInfo] {
         await beforeOperation?(self, "scan")
-        return files.map { LocalFileInfo(path: $0.key, size: Int64($0.value.data.count), modified: $0.value.modified) }
+        return files.map { info($0.key, $0.value) }
             .sorted { $0.path < $1.path }
     }
 
     public func stat(_ path: String) async throws -> LocalFileInfo? {
         await beforeOperation?(self, "stat")
-        return files[path].map { LocalFileInfo(path: path, size: Int64($0.data.count), modified: $0.modified) }
+        return files[path].map { info(path, $0) }
+    }
+
+    private func info(_ path: String, _ item: Item) -> LocalFileInfo {
+        LocalFileInfo(
+            path: path, size: Int64(item.data.count), modified: item.modified, isDownloaded: !evicted.contains(path))
     }
 
     public func read(_ path: String) async throws -> Data {
