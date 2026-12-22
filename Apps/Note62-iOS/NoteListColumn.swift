@@ -159,6 +159,7 @@ struct NoteListColumn: View {
         } label: {
             Label(pinned ? "Unpin" : "Pin", icon: pinned ? .unpin : .pin)
         }
+        favoriteButton(note.id)
         Button {
             actions.rename(note.id)
         } label: {
@@ -184,6 +185,18 @@ struct NoteListColumn: View {
         } label: {
             Label("Move to Trash", icon: .trash)
         }
+    }
+
+    @ViewBuilder private func favoriteButton(_ path: String) -> some View {
+        let favorite = session.isFavorite(path)
+        Button {
+            session.toggleFavorite(path)
+        } label: {
+            Label(
+                favorite ? "Remove from Favorites" : "Add to Favorites",
+                icon: favorite ? .favoriteFilled : .favorite)
+        }
+        .disabled(!session.canChangeFavorites)
     }
 
     /// Protect a note with a password, or remove the protection (which needs the notes unlocked, as on the Mac).
