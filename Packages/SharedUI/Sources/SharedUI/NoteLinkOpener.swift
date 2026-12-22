@@ -68,6 +68,9 @@ public final class NoteLinkOpener {
     private var isDraining = false
     /// Called after a link was handled, so the host can bring the app to the front.
     public var didHandle: @MainActor () -> Void = {}
+    /// Called with the window that shows what a link led to (the note or the message), for a host with several
+    /// windows on screen to bring it to the front.
+    public var didShow: @MainActor (AppModel) -> Void = { _ in }
     /// Asks the user for read access to a folder (the folder of a file from Finder, whose neighbours a sandboxed
     /// app cannot read); returns the folder the user chose, nil when the user refused.
     public var folderAccessRequest: (@MainActor (URL) async -> URL?)?
@@ -193,6 +196,7 @@ public final class NoteLinkOpener {
             return report(.noteNotFound(vault: name, noteID: link.noteID), on: target)
         }
         session.open(path)
+        didShow(target)
         return nil
     }
 
@@ -235,6 +239,7 @@ public final class NoteLinkOpener {
     private func report(_ failure: NoteLinkFailure, on model: AppModel?) -> NoteLinkFailure {
         let shown = model ?? lastActive ?? windows.compactMap(\.model).first
         shown?.linkFailure = failure
+        if let shown { didShow(shown) }
         return failure
     }
 }

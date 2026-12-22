@@ -15,6 +15,9 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     /// This window, for the decisions that depend on all of them (``BackgroundSync``).
     @State private var windowID = UUID()
+    /// The window has opened its vault, and brought back its note; links wait for both.
+    @State private var hasStarted = false
+    @State private var isRestoring = true
 
     var body: some View {
         let theme = appearance.active(colorScheme, contrast)
@@ -85,8 +88,10 @@ struct RootView: View {
             model.vaultsDidBecomeUnavailable = { SpotlightService.remove($0) }
             SpotlightService.reconcile(model)
             await start()
+            hasStarted = true
         }
-        .sceneState(model: model)
+        .sceneState(model: model, isRestoring: $isRestoring)
+        .noteLinks(for: model, isReady: hasStarted && !isRestoring)
     }
 
     private func start() async {

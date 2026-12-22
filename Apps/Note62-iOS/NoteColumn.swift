@@ -11,6 +11,7 @@ struct NoteColumn: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.themePalette) private var palette
     @Environment(NoteColumnMetrics.self) private var metrics: NoteColumnMetrics?
+    @State private var linkFailure: String?
     @State private var historyPath: String?
 
     /// Side by side needs room (docs/09): the regular width of a window and a column wide enough for two halves.
@@ -43,7 +44,7 @@ struct NoteColumn: View {
                         .labelStyle(.iconOnly)
                         .frame(width: CGFloat(modes.count) * 52)
                     }
-                    if findOffer != .nothing || historyOffer != nil {
+                    if findOffer != .nothing || linkOffer != nil || historyOffer != nil {
                         ToolbarItem(placement: .topBarTrailing) { noteMenu }
                     }
                 }
@@ -53,6 +54,14 @@ struct NoteColumn: View {
             // Going back to the list: nothing typed is lost.
             .onDisappear { session.openNote?.saveNow() }
             .noteHistory($historyPath, in: session)
+            .alert(
+                "The change could not be made",
+                isPresented: Binding(get: { linkFailure != nil }, set: { if !$0 { linkFailure = nil } })
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(linkFailure ?? "")
+            }
             // ⌘F, ⌘G and ⇧⌘G while neither the editor nor the preview has the keyboard (they answer them themselves).
             .background { findShortcuts }
             .onChange(of: session.openNote?.conflict != nil) { _, conflict in if conflict { dismissFind() } }
@@ -63,6 +72,11 @@ struct NoteColumn: View {
         guard let note = session.openNote else { return .nothing }
         return NoteFindOffer.offer(
             shown: effectiveMode, hasConflict: note.conflict != nil, canReplace: note.editor.find.canReplace)
+    }
+
+    /// The open note when a link to it can be copied.
+    private var linkOffer: String? {
+        session.openNotePath.flatMap { session.canCopyLink($0) ? $0 : nil }
     }
 
     /// The open note when it has a history to show (a locked note has none).
@@ -83,6 +97,13 @@ struct NoteColumn: View {
                     find(replace: true)
                 } label: {
                     Label("Find and Replace…", icon: .edit)
+                }
+            }
+            if let path = linkOffer {
+                Button {
+                    Task { linkFailure = await copyNoteLink(path, in: session) }
+                } label: {
+                    Label("Copy Link", icon: .link)
                 }
             }
             if let path = historyOffer {
