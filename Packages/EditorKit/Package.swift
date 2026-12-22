@@ -11,7 +11,7 @@ drawingDependencies.append(.product(name: "IconKitUI", package: "IconKit"))
 let package = Package(
     name: "EditorKit",
     defaultLocalization: "en",
-    platforms: [.macOS("26.0"), .iOS(.v18)],
+    platforms: [.macOS("26.0"), .iOS("26.0")],
     products: [
         .library(name: "EditorKit", targets: ["EditorKit"])
     ],

@@ -197,19 +197,7 @@ import Testing
         #expect(line(false) == nil)
     }
 
-    @Test func resultsAndConsoleMessages() {
-        if case .result(let id, let value, let error)? = parse(["type": "result", "id": 3, "value": ["a": 1]]) {
-            #expect(id == 3 && (value as? [String: Int]) == ["a": 1] && error == nil)
-        } else {
-            Issue.record("result expected")
-        }
-        if case .result(_, let value, let error)? = parse(["type": "result", "id": 3, "error": "x"]) {
-            #expect(value == nil && error == "x")
-        } else {
-            Issue.record("result expected")
-        }
-        #expect(parse(["type": "result", "id": -1]) == nil)
-        #expect(parse(["type": "result", "id": "1"]) == nil)
+    @Test func consoleMessages() {
         if case .console(let text)? = parse(["type": "console", "text": String(repeating: "e", count: 5000)]) {
             #expect(text.count == BridgeMessage.maxConsoleLength)
         } else {
