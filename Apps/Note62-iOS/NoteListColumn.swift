@@ -178,6 +178,13 @@ struct NoteListColumn: View {
                 Label("Move to Archive", icon: .archive)
             }
         }
+        if !note.isLocked, session.canCopyLink(note.id) {
+            Button {
+                actions.copyLink(note.id)
+            } label: {
+                Label("Copy Link", icon: .link)
+            }
+        }
         if session.offersHistory(for: note.id) {
             Button {
                 historyPath = note.id

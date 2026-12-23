@@ -11,6 +11,18 @@
 	<string>Note62 uses the microphone to record a voice note that you save to your vault.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Note62 turns your voice notes into text on this device. The audio is never sent anywhere.</string>
+	<!-- The scheme note62:// opens notes from outside (docs/10). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.note62.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>note62</string>
+			</array>
+		</dict>
+	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.note62.app.sync-refresh</string>
