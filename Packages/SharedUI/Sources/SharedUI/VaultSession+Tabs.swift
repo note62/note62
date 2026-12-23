@@ -83,6 +83,15 @@ extension VaultSession {
     /// activated instead.
     func openInTab(_ target: ViewTarget) {
         guard abilities.showsViews else { return }
+        if !abilities.showsTabs {
+            recordCaret()
+            if activeTabIndex == nil { insertTab() }
+            guard let index = activeTabIndex else { return }
+            tabs[index].history.visit(view: target)
+            showView(target)
+            persistWorkspace()
+            return
+        }
         if let existing = tabShowing(view: target) {
             focusTab(existing, line: nil)
             return

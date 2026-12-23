@@ -10,12 +10,14 @@ struct TasksView: View {
     let session: VaultSession
     /// A tap on the row of a task.
     let open: (TaskViewRow) -> Void
+    /// The button of the board of tasks.
+    let showBoard: () -> Void
     /// Made once, when the view appears (a view is built many times, its state only once).
     @State private var model: TaskViewModel?
 
     var body: some View {
         if let model {
-            TasksContent(session: session, model: model, open: open)
+            TasksContent(session: session, model: model, open: open, showBoard: showBoard)
         } else {
             Color.clear.onAppear { model = TaskViewModel(session: session, kind: .today) }
         }
@@ -27,6 +29,7 @@ private struct TasksContent: View {
     let session: VaultSession
     let model: TaskViewModel
     let open: (TaskViewRow) -> Void
+    let showBoard: () -> Void
     @Environment(\.themePalette) private var palette
     @Environment(\.scenePhase) private var scenePhase
 
@@ -52,6 +55,11 @@ private struct TasksContent: View {
         .background(palette.background)
         .navigationTitle("Tasks")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(action: showBoard) { Label("Board of Tasks", icon: .kanban) }
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let failure = model.failure { FailureBar(failure: failure) { model.dismissFailure() } }
         }

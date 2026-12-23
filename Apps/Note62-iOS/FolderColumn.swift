@@ -152,6 +152,7 @@ private struct FolderList: View {
                 selected: section == .tags, select: choose(section: .tags), title: Text("Tags"), icon: .tag)
         }
         FavoritesSection(session: session) { column = .detail }
+        SavedViewsSection(session: session) { column = .detail }
         Section {
             SelectableRow(
                 selected: section == .notes && folder == "", select: choose(""), title: Text("Top Level"),

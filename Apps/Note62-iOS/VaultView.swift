@@ -310,10 +310,17 @@ struct NotesSplitView: View {
                     )
                     .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
             case .tasks:
-                TasksView(session: session) { row in
-                    session.open(row.notePath, line: .disk(DiskLine(row.line)))
-                    column = .detail
-                }
+                TasksView(
+                    session: session,
+                    open: { row in
+                        session.open(row.notePath, line: .disk(DiskLine(row.line)))
+                        column = .detail
+                    },
+                    showBoard: {
+                        session.openFixedView(.taskBoard)
+                        column = .detail
+                    }
+                )
                 .quickCapture(
                     session: session,
                     newNote: NewNotePlace(folder: folder) { make in
@@ -326,7 +333,7 @@ struct NotesSplitView: View {
             }
         } detail: {
             if showsNote {
-                NoteColumn(session: session, host: host, mode: $mode)
+                NoteOrView(session: session, host: host, mode: $mode)
             } else {
                 PhoneNotePlaceholder()
             }
