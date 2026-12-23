@@ -6,10 +6,12 @@ import VaultKit
 
 /// The link of the second version of a drawing (docs/05): where it goes in the note that showed the first one.
 @Suite struct DrawingLinkTests {
-    private static let targets: Set<String> = ["d.sketch.png"]
+    private func targets(_ text: String) -> Set<DrawingLink.Written> {
+        DrawingLink.targets(in: text) { target, _ in target == "d.sketch.png" }
+    }
 
     private func inserting(_ text: String, behind occurrence: Int? = 0) -> String {
-        DrawingLink.inserting("![[new.sketch.png]]", into: text, behind: occurrence, of: Self.targets)
+        DrawingLink.inserting("![[new.sketch.png]]", into: text, behind: occurrence, of: targets(text))
     }
 
     @Test func itGoesOnItsOwnLineBehindTheEmbedInTheMiddleOfTheText() {
@@ -37,7 +39,7 @@ import VaultKit
 
     @Test func aReferenceImageIsFoundWhereItIsUsed() {
         let text = "![one][D]\n\nx ![d] y\n\n[d]: d.sketch.png\n"
-        #expect(DrawingLink.targets(in: text) { target, _ in target == "d.sketch.png" } == Self.targets)
+        #expect(targets(text) == [DrawingLink.Written(target: "d.sketch.png", isWikilink: false)])
         #expect(inserting(text, behind: 1) == "![one][D]\n\nx ![d] y\n![[new.sketch.png]]\n\n[d]: d.sketch.png\n")
         #expect(inserting(text, behind: 0) == "![one][D]\n![[new.sketch.png]]\n\nx ![d] y\n\n[d]: d.sketch.png\n")
     }
@@ -157,6 +159,24 @@ import VaultKit
         #expect(await save(session, opened) == .savedAsNew(copy, link: .note))
         #expect(try text(folder, "Sub/Plan.md")?.hasSuffix("]]\nz\n") == true)
         #expect(try text(folder, "Sub/Plan.md")?.hasPrefix("![](../attachments/d.sketch.png)\n!") == true)
+    }
+
+    @Test func aMarkdownImageOfTheSameTextThatShowsAnotherFileIsNotCounted() async throws {
+        let folder = try TempFolder()
+        try FileManager.default.createDirectory(
+            at: folder.url.appendingPathComponent("Sub/attachments"), withIntermediateDirectories: true)
+        try Self.drawn(9).write(to: folder.url.appendingPathComponent("Sub/" + drawing))
+        let text = "![](attachments/d.sketch.png)\n\n![[attachments/d.sketch.png]]\n"
+        try folder.write("Sub/Plan.md", text)
+        let (session, _) = try await edited(folder, text: "root\n")
+        defer { session.stop() }
+        session.select("Sub/Plan.md")
+        _ = await eventually { session.openNote?.path == "Sub/Plan.md" }
+        let opened = try #require(await session.drawingToEdit(at: drawing, occurrence: 0))
+        try Self.drawn(4).write(to: folder.url.appendingPathComponent(drawing))
+        #expect(await save(session, opened) == .savedAsNew(copy, link: .note))
+        let after = try #require(session.openNote?.editor.text)
+        #expect(after.contains("![](attachments/d.sketch.png)\n\n![[attachments/d.sketch.png]]\n![["))
     }
 
     @Test func aNoteProtectedMeanwhileTakesNothing() async throws {

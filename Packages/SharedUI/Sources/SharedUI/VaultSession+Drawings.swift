@@ -27,13 +27,14 @@ public final class DrawingOrigin {
     /// The stable ID, which finds a note that was moved outside the app.
     let noteID: String?
     /// The destinations of its embeds that show the drawing, as written.
-    let targets: Set<String>
+    let targets: Set<DrawingLink.Written>
     /// Which of those embeds was tapped, in the order the preview draws them; `nil` when none of them was.
     let occurrence: Int?
     private var stop: (() -> Void)?
 
     init(
-        path: String, drawing: String, noteID: String?, targets: Set<String>, occurrence: Int?, session: VaultSession
+        path: String, drawing: String, noteID: String?, targets: Set<DrawingLink.Written>, occurrence: Int?,
+        session: VaultSession
     ) {
         self.path = path
         drawingPath = drawing
@@ -133,13 +134,19 @@ extension VaultSession {
         return takesNoAttachments(path)
     }
 
-    /// The destinations of the embeds of `text`, the text of `note`, that show the drawing at `path`. A relative path
-    /// counts also when the file is gone.
-    private func drawingTargets(of path: String, in text: String, of note: String) -> Set<String> {
+    /// The destinations of the embeds of `text`, the text of `note`, that show the drawing at `path`. When the file is
+    /// gone, those that showed it (`known`) and a Markdown path that leads to it still count.
+    private func drawingTargets(
+        of path: String, in text: String, of note: String, known: Set<DrawingLink.Written> = []
+    ) -> Set<DrawingLink.Written> {
         let index = NoteLinkIndex(root: root)
+        let exists = root.item(at: path) != nil
         return DrawingLink.targets(in: text) { target, isWikilink in
-            Self.relativePath(target, from: note) == path
-                || index.resolveAttachment(linkTarget: target, isWikilink: isWikilink, from: note)?.path == path
+            if exists {
+                return index.resolveAttachment(linkTarget: target, isWikilink: isWikilink, from: note)?.path == path
+            }
+            return known.contains(DrawingLink.Written(target: target, isWikilink: isWikilink))
+                || !isWikilink && Self.relativePath(target, from: note) == path
         }
     }
 
@@ -181,7 +188,7 @@ extension VaultSession {
         let link = AttachmentLink.text(for: copy, from: path, style: attachmentLinkStyle)
         let linked = { (text: String) -> String in
             // A move rewrites relative destinations, so the note is read again for how it writes them now.
-            let targets = origin.targets.union(self.drawingTargets(of: origin.drawingPath, in: text, of: path))
+            let targets = self.drawingTargets(of: origin.drawingPath, in: text, of: path, known: origin.targets)
             return DrawingLink.inserting(link, into: text, behind: origin.occurrence, of: targets)
         }
         let key = VaultPath.normalized(path)

@@ -3,19 +3,25 @@ import MarkdownKit
 
 /// Where the second version of a drawing is linked in the note that showed the first one (docs/05).
 enum DrawingLink {
+    /// A destination as it is written. A wiki embed and a Markdown image of the same text can show different files.
+    struct Written: Hashable {
+        let target: String
+        let isWikilink: Bool
+    }
+
     /// The destinations, as written, of the embeds of `text` that `names` takes for the drawing.
-    static func targets(in text: String, where names: (_ target: String, _ isWikilink: Bool) -> Bool) -> Set<String> {
-        Set(embeds(in: MarkdownDocument(text)).filter { names($0.target, $0.isWikilink) }.map(\.target))
+    static func targets(in text: String, where names: (_ target: String, _ isWikilink: Bool) -> Bool) -> Set<Written> {
+        Set(embeds(in: MarkdownDocument(text)).map(\.written).filter { names($0.target, $0.isWikilink) })
     }
 
     /// `text` with `link` on its own line right behind the embed number `occurrence` (from 0, as the preview draws
     /// them) of the embeds whose destination is in `targets`; behind the last one when there are fewer now. With no
     /// embed left, or none that is known to be the edited one, the link goes to the end of the note.
     static func inserting(
-        _ link: String, into text: String, behind occurrence: Int?, of targets: Set<String>
+        _ link: String, into text: String, behind occurrence: Int?, of targets: Set<Written>
     ) -> String {
         let document = MarkdownDocument(text)
-        let matching = drawnOrder(embeds(in: document).filter { targets.contains($0.target) }, of: document)
+        let matching = drawnOrder(embeds(in: document).filter { targets.contains($0.written) }, of: document)
         guard let occurrence, !matching.isEmpty else { return appending(link, to: text) }
         let embed = matching[min(max(occurrence, 0), matching.count - 1)]
 
@@ -40,6 +46,7 @@ enum DrawingLink {
         let target: String
         let isWikilink: Bool
         let range: Range<Int>
+        var written: Written { Written(target: target, isWikilink: isWikilink) }
     }
 
     /// The pictures of `document` in the order of the text. A reference image (`![a][label]`) is where it is used,
