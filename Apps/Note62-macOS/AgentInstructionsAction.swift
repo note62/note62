@@ -13,9 +13,7 @@ import VaultKit
 enum AgentInstructionsAction {
     /// True when the vault has an `AGENTS.md` (a locked one too).
     static func hasInstructions(_ vault: Vault) -> Bool {
-        [AgentInstructionsFile.agentsName, AgentInstructionsFile.agentsName + ".n62lock"].contains { name in
-            (try? vault.url(for: name)).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
-        }
+        vault.hasAgentInstructionsFile
     }
 
     /// The command of the palette: the wizard, then `AGENTS.md` opens in the window.
@@ -84,18 +82,12 @@ enum AgentInstructionsAction {
                 vault: vault, initial: current.answers ?? AgentWizardAnswers(), folders: folders,
                 updatesExisting: current.hasFile, appearance: appearance)
         else { return }
-        let language = AgentWizardLanguage(code: Bundle.main.preferredLocalizations.first)
-        let layout = AgentInstructionsFile.Folders(vault: vault)
-        let structure = AgentVaultStructure.Layout(vault: vault)
+        let language = Bundle.main.preferredLocalizations.first
         do {
-            var outcome = try AgentWizard.write(
-                in: vault, answers: answers, language: language, folders: layout, structure: structure,
-                allowAppend: false)
+            var outcome = try vault.writeAgentInstructions(answers, languageCode: language, allowAppend: false)
             if outcome == .needsConfirmation {
                 guard confirmAppend() else { return }
-                outcome = try AgentWizard.write(
-                    in: vault, answers: answers, language: language, folders: layout, structure: structure,
-                    allowAppend: true)
+                outcome = try vault.writeAgentInstructions(answers, languageCode: language, allowAppend: true)
             }
             switch outcome {
             case .untouched:

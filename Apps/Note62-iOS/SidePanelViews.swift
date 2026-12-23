@@ -31,6 +31,8 @@ struct SidePanelPresentation: ViewModifier {
     /// The view mode on screen.
     let mode: ViewMode
     let isPhone: Bool
+    /// Runs after any of the sheets is gone.
+    let onSheetDismiss: () -> Void
     /// What a tap in a sheet asked for, done once the sheet is gone: the editor takes it when nothing covers it.
     @State private var afterSheet: (() -> Void)?
     @State private var windowWidth: CGFloat?
@@ -129,6 +131,7 @@ struct SidePanelPresentation: ViewModifier {
     private func runAfterSheet() {
         afterSheet?()
         afterSheet = nil
+        onSheetDismiss()
     }
 }
 

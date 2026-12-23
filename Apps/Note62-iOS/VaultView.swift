@@ -80,7 +80,8 @@ struct VaultView: View {
         }
         .modifier(
             SidePanelPresentation(
-                panel: panel, session: session, agent: agent, host: host, mode: shownMode, isPhone: isPhone)
+                panel: panel, session: session, agent: agent, host: host, mode: shownMode, isPhone: isPhone,
+                onSheetDismiss: openAgentNote)
         )
         .environment(panel)
         // Here and not on the note column: the pickers, the camera and the scanner stay when that column is rebuilt.
@@ -92,6 +93,11 @@ struct VaultView: View {
         .environment(listSelection)
         .environment(noteRequests)
         .environment(agent)
+        .environment(\.openAgentNote) { path in
+            agent.noteToOpen = path
+            // The sheet closes and then the note is shown; the panel stays beside it.
+            if panel.sheetPart == .agent { panel.close() } else { openAgentNote() }
+        }
         .onDisappear { agent.shutdown() }
         .onChange(of: scenePhase) { if scenePhase != .active { agent.saveHistory() } }
         .background(WindowSceneReader(handle: window))
@@ -185,6 +191,20 @@ extension VaultView {
     private func openAttachment(_ path: String) {
         let opening = session.attachmentOpening(for: path)
         if case .file(let url) = opening { attachmentPreview = url } else { attachmentIssue = opening }
+    }
+
+    /// The note the settings of the agent asked for, in the editor, once their sheets are gone.
+    private func openAgentNote() {
+        guard let path = agent.noteToOpen else { return }
+        agent.noteToOpen = nil
+        session.open(path)
+        mode = .editor
+        if isPhone {
+            handoff = path
+            phoneTab = .notes
+        }
+        folder = VaultPath.parent(of: path)
+        column = .detail
     }
 
     private func openChosenFile() {

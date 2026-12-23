@@ -133,7 +133,7 @@ struct SidePanelTests {
         let folder = try TempFolder()
         try folder.write("A.md", "A\n")
         try folder.write("B.md", "B\n")
-        let session = try await makeSession(folder)
+        let session = try await makeIndexedSession(folder)
         defer { session.stop() }
         session.open("A.md")
         #expect(await eventually { session.openNote?.path == "A.md" })

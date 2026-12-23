@@ -15,6 +15,9 @@ final class AgentSheetHost {
     @ObservationIgnored private let session: VaultSession
     @ObservationIgnored private var made: AgentPanelModel?
 
+    /// A note to show once the sheet is gone (the rules of the vault from the settings of the agent).
+    @ObservationIgnored var noteToOpen: String?
+
     init(session: VaultSession) { self.session = session }
 
     var settings: AgentSettingsModel { Self.settings }
@@ -50,4 +53,9 @@ final class AgentSheetHost {
         made?.shutdown()
         made = nil
     }
+}
+
+extension EnvironmentValues {
+    /// Closes the agent and shows a note of the vault (the rules of the vault, from the settings of the agent).
+    @Entry var openAgentNote: (String) -> Void = { _ in }
 }
