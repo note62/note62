@@ -15,7 +15,7 @@ enum DrawingLink {
         _ link: String, into text: String, behind occurrence: Int?, of targets: Set<String>
     ) -> String {
         let document = MarkdownDocument(text)
-        let matching = embeds(in: document).filter { targets.contains($0.target) }
+        let matching = drawnOrder(embeds(in: document).filter { targets.contains($0.target) }, of: document)
         guard let occurrence, !matching.isEmpty else { return appending(link, to: text) }
         let embed = matching[min(max(occurrence, 0), matching.count - 1)]
 
@@ -104,6 +104,43 @@ enum DrawingLink {
         return lines.min().map { document.lineRange($0).lowerBound }
     }
 
+    private static var footnoteDefinition: Regex<(Substring, Substring)> { /\[\^([^\]\s]+)\]:[ \t]*/ }
+
+    /// `embeds` in the order the preview draws them: a footnote goes to the bottom of the page, the footnotes in the
+    /// order of their first reference, and one that nothing refers to is not drawn at all.
+    private static func drawnOrder(_ embeds: [Embed], of document: MarkdownDocument) -> [Embed] {
+        var body: [Embed] = []
+        var notes: [(reference: Int, embed: Embed)] = []
+        for embed in embeds {
+            guard let label = footnote(around: document.line(at: embed.range.lowerBound), of: document) else {
+                body.append(embed)
+                continue
+            }
+            // A reference is the label without the colon of its definition.
+            let reference = document.text.ranges(of: "[^\(label)]").first { found in
+                !document.text[found.upperBound...].hasPrefix(":")
+            }
+            if let reference {
+                notes.append((reference.lowerBound.utf16Offset(in: document.text), embed))
+            }
+        }
+        notes.sort { ($0.reference, $0.embed.range.lowerBound) < ($1.reference, $1.embed.range.lowerBound) }
+        return body + notes.map(\.embed)
+    }
+
+    /// The label of the footnote whose definition holds `line`, or `nil`.
+    private static func footnote(around line: Int, of document: MarkdownDocument) -> String? {
+        var number = line
+        while number >= 0 {
+            let text = document.lineText(number)
+            if let definition = text.prefixMatch(of: footnoteDefinition) { return String(definition.1) }
+            // Further lines of a definition are indented, with blank lines between its paragraphs.
+            guard text.hasPrefix("    ") || text.hasPrefix("\t") || text.allSatisfy(\.isWhitespace) else { break }
+            number -= 1
+        }
+        return nil
+    }
+
     private static func quotePrefix(of line: String) -> String {
         String(line.prefix { $0 == ">" || $0 == " " || $0 == "\t" })
     }
@@ -112,6 +149,7 @@ enum DrawingLink {
     private static func continuationPrefix(of line: String) -> String {
         let quote = quotePrefix(of: line)
         let rest = line.dropFirst(quote.count)
+        if rest.prefixMatch(of: footnoteDefinition) != nil { return quote + "    " }
         guard let marker = rest.prefixMatch(of: /(?:[-*+]|[0-9]{1,9}[.)])[ \t]+/) else { return quote }
         return quote + String(repeating: " ", count: marker.output.count)
     }

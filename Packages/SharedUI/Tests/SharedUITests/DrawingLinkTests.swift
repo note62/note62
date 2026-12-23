@@ -42,6 +42,14 @@ import VaultKit
         #expect(inserting(text, behind: 0) == "![one][D]\n![[new.sketch.png]]\n\nx ![d] y\n\n[d]: d.sketch.png\n")
     }
 
+    @Test func aFootnoteCountsWhereThePreviewDrawsIt() {
+        let text = "a[^1]\n\n[^1]: ![[d.sketch.png]]\n\n![[d.sketch.png]]\n"
+        #expect(inserting(text, behind: 0) == text + "![[new.sketch.png]]\n")
+        #expect(
+            inserting(text, behind: 1)
+                == "a[^1]\n\n[^1]: ![[d.sketch.png]]\n    ![[new.sketch.png]]\n\n![[d.sketch.png]]\n")
+    }
+
     @Test func atTheEndItIsNotSwallowedByAnUnclosedBlock() {
         #expect(inserting("a\n\n```\ncode\n") == "a\n\n![[new.sketch.png]]\n\n```\ncode\n")
         #expect(inserting("a\n\n<!--\nhidden\n") == "a\n\n![[new.sketch.png]]\n\n<!--\nhidden\n")
@@ -133,6 +141,22 @@ import VaultKit
         session.remapPaths([(from: "Plan.md", to: "Done.md")])
         #expect(await save(session, opened) == .savedAsNew(copy, link: .note))
         #expect(try text(folder, "Done.md") == "![[d.sketch.png]]\n![[d-2.sketch.png]]\n")
+    }
+
+    @Test func aMovedNoteWhoseRelativeLinkWasRewrittenStillHasItsEmbed() async throws {
+        let folder = try TempFolder()
+        let (session, opened) = try await edited(folder, text: "![](attachments/d.sketch.png)\nz\n")
+        defer { session.stop() }
+        session.select("Other.md")
+        _ = await eventually { session.openNote?.path == "Other.md" }
+        try FileManager.default.createDirectory(
+            at: folder.url.appendingPathComponent("Sub"), withIntermediateDirectories: true)
+        try folder.write("Sub/Plan.md", "![](../attachments/d.sketch.png)\nz\n")
+        try FileManager.default.removeItem(at: folder.url.appendingPathComponent("Plan.md"))
+        session.remapPaths([(from: "Plan.md", to: "Sub/Plan.md")])
+        #expect(await save(session, opened) == .savedAsNew(copy, link: .note))
+        #expect(try text(folder, "Sub/Plan.md")?.hasSuffix("]]\nz\n") == true)
+        #expect(try text(folder, "Sub/Plan.md")?.hasPrefix("![](../attachments/d.sketch.png)\n!") == true)
     }
 
     @Test func aNoteProtectedMeanwhileTakesNothing() async throws {

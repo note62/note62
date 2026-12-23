@@ -23,6 +23,7 @@ public final class DrawingOrigin {
     /// Where the note is now.
     private(set) var path: String
     let openedPath: String
+    let drawingPath: String
     /// The stable ID, which finds a note that was moved outside the app.
     let noteID: String?
     /// The destinations of its embeds that show the drawing, as written.
@@ -31,8 +32,11 @@ public final class DrawingOrigin {
     let occurrence: Int?
     private var stop: (() -> Void)?
 
-    init(path: String, noteID: String?, targets: Set<String>, occurrence: Int?, session: VaultSession) {
+    init(
+        path: String, drawing: String, noteID: String?, targets: Set<String>, occurrence: Int?, session: VaultSession
+    ) {
         self.path = path
+        drawingPath = drawing
         openedPath = path
         self.noteID = noteID
         self.targets = targets
@@ -129,16 +133,23 @@ extension VaultSession {
         return takesNoAttachments(path)
     }
 
+    /// The destinations of the embeds of `text`, the text of `note`, that show the drawing at `path`. A relative path
+    /// counts also when the file is gone.
+    private func drawingTargets(of path: String, in text: String, of note: String) -> Set<String> {
+        let index = NoteLinkIndex(root: root)
+        return DrawingLink.targets(in: text) { target, isWikilink in
+            Self.relativePath(target, from: note) == path
+                || index.resolveAttachment(linkTarget: target, isWikilink: isWikilink, from: note)?.path == path
+        }
+    }
+
     private func drawingOrigin(of path: String, in note: OpenNote, occurrence: Int?) -> DrawingOrigin {
         let text = note.editor.text
-        let index = NoteLinkIndex(root: root)
-        let targets = DrawingLink.targets(in: text) { target, isWikilink in
-            index.resolveAttachment(linkTarget: target, isWikilink: isWikilink, from: note.path)?.path == path
-        }
+        let targets = drawingTargets(of: path, in: text, of: note.path)
         var noteID: String?
         if case .valid(let id) = NoteIdentity.state(in: text) { noteID = id }
         return DrawingOrigin(
-            path: note.path, noteID: noteID, targets: targets, occurrence: occurrence, session: self)
+            path: note.path, drawing: path, noteID: noteID, targets: targets, occurrence: occurrence, session: self)
     }
 
     /// A note that was protected while its drawing was on the canvas takes nothing, wherever it is.
@@ -168,8 +179,10 @@ extension VaultSession {
             return false
         }
         let link = AttachmentLink.text(for: copy, from: path, style: attachmentLinkStyle)
-        let linked = { (text: String) in
-            DrawingLink.inserting(link, into: text, behind: origin.occurrence, of: origin.targets)
+        let linked = { (text: String) -> String in
+            // A move rewrites relative destinations, so the note is read again for how it writes them now.
+            let targets = origin.targets.union(self.drawingTargets(of: origin.drawingPath, in: text, of: path))
+            return DrawingLink.inserting(link, into: text, behind: origin.occurrence, of: targets)
         }
         let key = VaultPath.normalized(path)
         let editors = [openNote].compactMap { $0 } + unsavedClosedNotes
