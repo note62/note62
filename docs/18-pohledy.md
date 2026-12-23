@@ -107,8 +107,8 @@ Složka nebo tag jako tabulka podle vlastností z frontmatteru.
 
 ## Kalendář úkolů
 
-- **Týden a měsíc**, na iPhonu den a seznam. Úkoly podle `@datum`, úkoly s časem na časové ose, bez času nahoře v řádku dne.
-- **Přetažení** úkolu na jiný den / čas přepíše `@datum` v řádku úkolu. Přetažení z pohledu „Bez termínu“ termín přidá.
+- **Měsíc** v celých týdnech (týdenní pohled zatím není), na iPhonu dny měsíce a seznam zvoleného dne. Úkoly podle `@datum`, v buňce dne nejdřív bez času, potom podle času.
+- **Přetažení** úkolu na jiný den přepíše `@datum` v řádku úkolu (čas zůstane). Přetažení z pohledu „Bez termínu“ termín přidá.
 - Opakované úkoly: zobrazí se nejbližší výskyt a další budoucí výskyty šedě (jen náhled, v souboru je jeden řádek).
 - V kalendáři jsou vidět i dny s denní poznámkou (tečka), klik otevře denní poznámku.
 - **Text úkolu (#897):** v kalendáři, ve sloupci „Bez termínu“ i na kartách Kanbanu úkolů je text vykreslený jako v poznámce, jedním společným kódem (`TaskLineMarkdown`, `SharedUI`): `[[cíl]]` a `[[cíl|popis]]` je jen text odkazu (popis, jinak název cíle) bez závorek, markdown odkaz `[text](url)` je jeho text, nic z toho není klikací; `**tučně**`, `*kurzíva*`, `` `kód` `` a `~~přeškrtnutí~~` se vykreslí, i kombinované. Neuzavřený `[[` nebo `**` zůstane tak, jak je napsaný. Tagy, termín a priorita se zobrazují jako dosud. Celý text bez značek je v bublině při najetí myší.
@@ -120,13 +120,14 @@ Složka nebo tag jako tabulka podle vlastností z frontmatteru.
 
 ## iPhone and iPad (#1163)
 
-iPhone and iPad show views read-only, apart from moving cards of a board. The evaluation, the texts and the writing are the shared ones (`ViewEngine`, `ViewEditor`, `ViewPanelModel`), so a move that no longer fits the file is refused with the same message as on the Mac; a change can be taken back through the history of the note, as on the Mac.
+iPhone and iPad show views read-only, apart from moving cards of a board and tasks of the calendar. The evaluation, the texts and the writing are the shared ones (`ViewEngine`, `ViewEditor`, `ViewPanelModel`), so a move that no longer fits the file is refused with the same message as on the Mac; a change can be taken back through the history of the note, as on the Mac.
 
-- **Where:** the saved views are in the **Views** section of the first column (also in the Notes tab of the iPhone), the board of tasks is behind the button of the Tasks view (**Board of Tasks**), and **Open as View** in the preview works too. A view takes the place of the note; there are no tabs, so it goes into the history and **Back** returns (also from a note opened from the view).
+- **Where:** the saved views are in the **Views** section of the first column (also in the Notes tab of the iPhone), the board and the calendar of tasks are behind the buttons of the Tasks view (**Board of Tasks**, **Calendar**), and **Open as View** in the preview works too. A view takes the place of the note; there are no tabs, so it goes into the history and **Back** returns (also from a note opened from the view).
 - **Board:** lanes are scrolled sideways, on the iPhone one lane is nearly as wide as the screen. Cards, order, limits and empty lanes are those of the Mac. A tap opens the note at its place. A card moves by a long press and drag, by **Move to** in its menu and by an accessibility action.
 - **Table:** a list of cards with the chosen columns, on a wide window of the iPad a table. Sorting is that of the definition, a tap opens the note. Cells cannot be edited.
+- **Calendar** (#1173): the month of the calendar of the region, weeks from its first day of the week. On a window of the iPad at least 700 points wide (and not at the accessibility sizes of the text) the days hold their tasks as on the Mac and **No due date** stands beside them. Otherwise, always on the iPhone, the days are chosen from a grid (a dot for tasks, a ring for a daily note) and the chosen day is listed below: tasks without a time first, then by time, followed by **No due date**. The daily note opens from the day. **Show Done** is the switch and the key of the Mac; later occurrences of a repeated task are dimmed and cannot be moved. A task moves by a long press and drag onto a day, by **Move to Date…** in its menu and by an accessibility action (the date picker of the tasks, without the repeat row); the time stays unless it is changed in the picker. A move that no longer fits the file is refused with the message of the Mac.
 - A saved view that is deleted while shown stays as **Not saved**, as on the Mac. An unreadable view or a wrong definition gets the same message as on the Mac. Locked notes never appear.
-- **Not yet:** the calendar (a saved view of this type says so), editing cells, making, editing, saving, renaming and deleting views, synchronization of saved views.
+- **Not yet:** a week view of the calendar (the Mac has none either), editing cells, making, editing, saving, renaming and deleting views, synchronization of saved views.
 
 ## Jádro (ViewsKit)
 
