@@ -80,18 +80,20 @@ import VaultKit
         session.drawingOverwritten = { redrawn += 1 }
 
         let first = try #require(await session.drawingToEdit(at: stored))
-        #expect(session.saveDrawing(Self.drawn(Data([2])), over: first) == .overwritten)
+        #expect(await session.saveDrawing(Self.drawn(Data([2])), over: first, title: "Drawing") == .overwritten)
         #expect(try Data(contentsOf: url) == Self.drawn(Data([2])))
         #expect(redrawn == 1)
 
         // The same request again: the file is not the one that was opened any more.
         let copy = "attachments/Drawing-2026-12-10-1530-2.sketch.png"
-        #expect(session.saveDrawing(Self.drawn(Data([3])), over: first) == .savedAsNew(copy))
+        let changed = await session.saveDrawing(Self.drawn(Data([3])), over: first, title: "Drawing")
+        #expect(changed == .savedAsNew(copy, link: .note))
         #expect(try Data(contentsOf: url) == Self.drawn(Data([2])))
 
         let second = try #require(await session.drawingToEdit(at: stored))
         try FileManager.default.removeItem(at: url)
-        guard case .savedAsNew(let path) = session.saveDrawing(Self.drawn(Data([4])), over: second) else {
+        let removed = await session.saveDrawing(Self.drawn(Data([4])), over: second, title: "Drawing")
+        guard case .savedAsNew(let path, _) = removed else {
             Issue.record("a removed drawing was not saved as a new file")
             return
         }

@@ -22072,6 +22072,54 @@
           }
         }
       }
+    },
+    "Both versions of the drawing are in the note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V poznámce jsou obě verze kresby."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both versions of the drawing are in the note."
+          }
+        }
+      }
+    },
+    "The new drawing is linked in a new note: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nová kresba je vložená v nové poznámce: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new drawing is linked in a new note: %@"
+          }
+        }
+      }
+    },
+    "The drawing changed meanwhile": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kresba se mezitím změnila"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The drawing changed meanwhile"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

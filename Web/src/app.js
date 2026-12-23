@@ -264,6 +264,17 @@ function positionedTwin() {
 
 installEditClick(document, { post: (message) => post(forDocument(message)), twin: positionedTwin });
 
+// Which of the pictures of one file in this note a picture is (from 0, in the order of the text), so that the host
+// finds its embed. A picture of an embedded note is not one of them.
+function occurrenceOf(picture) {
+  if (picture.closest(".transclusion")) return {};
+  const same = Array.from(content.querySelectorAll("img[data-path]")).filter(
+    (other) => other.dataset.path === picture.dataset.path && !other.closest(".transclusion")
+  );
+  const occurrence = same.indexOf(picture);
+  return occurrence < 0 ? {} : { occurrence };
+}
+
 document.addEventListener("click", (event) => {
   const target = event.target instanceof Element ? event.target : null;
   if (!target) return;
@@ -313,7 +324,7 @@ document.addEventListener("click", (event) => {
     // a tap on a picture of the vault: the host opens it when it is a drawing (docs/05)
     const picture = target.closest("img[data-path]");
     if (picture && String(window.getSelection() || "") === "") {
-      post({ type: "openImage", path: picture.dataset.path });
+      post({ type: "openImage", path: picture.dataset.path, ...occurrenceOf(picture) });
       return;
     }
     // a click on a table from a CSV file (not on a link in a cell, not a selection) opens the file (docs/22)
