@@ -24,7 +24,7 @@ struct PrivacySection: View {
                     Label(folder, icon: .folder).chromeFont(12.5)
                     Spacer()
                     AppIconButton(.minusCircle, label: "Remove the folder “\(folder)”") {
-                        settings.updateSettings(for: vaultID) { $0.excludedFolders.removeAll { $0 == folder } }
+                        settings.removeExcludedFolder(folder, for: vaultID)
                     }
                 }
             }
@@ -56,8 +56,6 @@ struct PrivacySection: View {
     }
 
     private func addFolder() {
-        guard let folder = AgentSettingsModel.normalizedFolder(folderField), !folders.contains(folder) else { return }
-        settings.updateSettings(for: vaultID) { $0.excludedFolders.append(folder) }
-        folderField = ""
+        if settings.addExcludedFolder(folderField, for: vaultID) { folderField = "" }
     }
 }

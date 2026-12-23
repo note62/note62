@@ -25,8 +25,8 @@ struct NoteColumn: View {
     /// (the tabs of the phone), where `itemActions` does nothing.
     @State private var completedTasks: ItemManagement.CompletedTasks?
     @State private var cleanupFailure: String?
-    @State private var showsLinksAndOutline = false
-    @State private var showsProperties = false
+    @Environment(SidePanelModel.self) private var panel: SidePanelModel?
+    @Environment(NoteColumnRequests.self) private var requests: NoteColumnRequests?
 
     /// Side by side needs room (docs/09): the regular width of a window and a column wide enough for two halves.
     private var modes: [ViewMode] {
@@ -69,7 +69,6 @@ struct NoteColumn: View {
             // Going back to the list: nothing typed is lost.
             .onDisappear { session.openNote?.saveNow() }
             .noteHistory($historyPath, in: session)
-            .attachmentInsertion(session: session)
             .modifier(CompletedTasksDialog(request: $completedTasks, delete: deleteCompletedTasks))
             .alert(
                 "The change could not be made",
@@ -79,9 +78,8 @@ struct NoteColumn: View {
             } message: {
                 Text(cleanupFailure ?? "")
             }
-            .linksAndOutline($showsLinksAndOutline, in: session, mode: effectiveMode, host: host)
+            .onChange(of: requests?.pending) { answerRequest() }
             .noteExport(export)
-            .noteProperties($showsProperties, in: session)
             .alert(
                 "The change could not be made",
                 isPresented: Binding(get: { linkFailure != nil }, set: { if !$0 { linkFailure = nil } })
@@ -150,7 +148,7 @@ struct NoteColumn: View {
             }
             if offersLinks {
                 Button {
-                    showsLinksAndOutline = true
+                    panel?.show(.outline)
                 } label: {
                     Label("Links and Outline…", icon: .outline)
                 }
@@ -158,7 +156,7 @@ struct NoteColumn: View {
             if let path = favoriteOffer { favoriteButton(path) }
             if propertiesOffered {
                 Button {
-                    showsProperties = true
+                    panel?.show(.properties)
                 } label: {
                     Label("Properties and Information…", icon: .info)
                 }
@@ -179,15 +177,27 @@ struct NoteColumn: View {
             }
             if exportOffered {
                 Divider()
-                NoteExportItems { action in
-                    export.run(
-                        action, session: session, host: host,
-                        surface: appearance.surface(colorScheme, contrast), printing: appearance.printing())
-                }
-                .disabled(export.isBusy)
+                NoteExportItems(run: runExport)
+                    .disabled(export.isBusy)
             }
         } label: {
             Label("Note Actions", icon: .more).labelStyle(.iconOnly)
+        }
+    }
+
+    private func runExport(_ action: NoteExportAction) {
+        export.run(
+            action, session: session, host: host, surface: appearance.surface(colorScheme, contrast),
+            printing: appearance.printing())
+    }
+
+    /// Does what a shortcut of the hardware keyboard asked of the note column.
+    private func answerRequest() {
+        guard let request = requests?.pending else { return }
+        requests?.pending = nil
+        switch request {
+        case .print where exportOffered && !export.isBusy: runExport(.print)
+        default: break
         }
     }
 
@@ -347,6 +357,13 @@ private struct SaveStatusFooter: View {
         .overlay(alignment: .top) { Rectangle().fill(palette.border).frame(height: 1 / 3) }
         .background(palette.background)
     }
+}
+
+/// A shortcut of the hardware keyboard that only the note column can answer (it has the sheets).
+@MainActor
+@Observable
+final class NoteColumnRequests {
+    var pending: TabletShortcut?
 }
 
 /// The width of the note column, measured by the column and read by the window: it decides whether "side by side"

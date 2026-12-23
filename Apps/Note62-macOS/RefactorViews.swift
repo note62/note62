@@ -2,20 +2,10 @@ import IndexKit
 import SharedUI
 import SwiftUI
 import ThemeKit
-import UniformTypeIdentifiers
 import VaultKit
 
 // Renaming and moving with the links fixed (docs/02, docs/09): the dialog with the preview of what changes, the bar
-// that takes it back, and the item that is dragged in the tree.
-
-/// An item of the tree dragged to another folder.
-struct DraggedItem: Codable, Transferable {
-    let path: String
-
-    static var transferRepresentation: some TransferRepresentation {
-        CodableRepresentation(contentType: .json)
-    }
-}
+// that takes it back. The item that is dragged in the tree is `DraggedItem` (SharedUI).
 
 /// Shows the dialog of a rename or a move; when it asked to unlock the notes, the unlocking follows once it is gone.
 private struct RefactorSheetHost: ViewModifier {

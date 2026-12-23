@@ -6,63 +6,43 @@ import ThemeKit
 // "Properties and Information…" of the open note on the iPhone and the iPad (docs/09): the two sections of the Note
 // tab of the Mac as a form. What is shown and changed is the shared logic of the Mac (`NotePropertiesModel`).
 
-extension View {
-    /// Shows the properties and the information of the open note while `isPresented` is set.
-    func noteProperties(_ isPresented: Binding<Bool>, in session: VaultSession) -> some View {
-        modifier(NotePropertiesPresentation(session: session, isPresented: isPresented))
-    }
-}
-
-private struct NotePropertiesPresentation: ViewModifier {
+struct NotePropertiesSheet: View {
     let session: VaultSession
-    @Binding var isPresented: Bool
-    /// The link to open once the sheet is gone, so a heading of the note can be shown.
-    @State private var link: String?
-    @Environment(\.openURL) private var openURL
-
-    func body(content: Content) -> some View {
-        content
-            .sheet(isPresented: $isPresented, onDismiss: open) {
-                NotePropertiesSheet(session: session) { target in
-                    link = target
-                    isPresented = false
-                }
-            }
-            // Another note, no note (it was locked or deleted): what the sheet shows is not of this note any more.
-            .onChange(of: session.openNote?.path) { isPresented = false }
-    }
-
-    private func open() {
-        guard let target = link else { return }
-        link = nil
-        if let url = URL(string: target), url.scheme == "http" || url.scheme == "https" {
-            openURL(url)
-        } else {
-            session.openLink(written: target)
-        }
-    }
-}
-
-private struct NotePropertiesSheet: View {
-    let session: VaultSession
+    let panel: SidePanelModel
     /// Closes the sheet, and opens the link when there is one.
     let close: (String?) -> Void
+
+    var body: some View {
+        NavigationStack {
+            NotePropertiesForm(session: session, panel: panel, isInPanel: false, close: close)
+                .navigationTitle("Properties and Information")
+                .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationSizing(.form)
+    }
+}
+
+/// The two sections, in a sheet or in the panel beside the note. A sheet stays with the note it was opened for and
+/// has a "Done" button; the panel follows the open note. In both, a typed value never lands in another note.
+struct NotePropertiesForm: View {
+    let session: VaultSession
+    @Bindable var panel: SidePanelModel
+    let isInPanel: Bool
+    /// Opens a link (the sheet closes first); nil just closes the sheet.
+    let close: (String?) -> Void
     @State private var model = NotePropertiesModel()
-    @State private var adding: NewPropertyKind?
-    @State private var newName = ""
     @FocusState private var focus: PropertyFocus?
     @Environment(\.themePalette) private var palette
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        NavigationStack {
-            Form {
-                properties
-                NoteInformationSection(session: session)
-            }
-            .navigationTitle("Properties and Information")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+        Form {
+            properties
+            NoteInformationSection(session: session)
+        }
+        .toolbar {
+            if !isInPanel {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         model.commitAll(in: session)
@@ -71,13 +51,11 @@ private struct NotePropertiesSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
-        .presentationSizing(.form)
         // The first reading is at once, a change of the text (undo, sync) is followed.
-        // The sheet stays with the note it was opened for, also while it is closing after another one took its place.
-        .onChange(of: session.openNote?.text, initial: true) {
-            if model.notePath == nil || model.notePath == session.openNote?.path { model.read(session.openNote) }
-        }
+        // A sheet stays with its note through a rename or a move. Another note, or none (it was locked or deleted):
+        // what a sheet shows is not of this note any more, and the panel goes on with the note that is open.
+        .onChange(of: session.note, initial: true) { follow() }
+        .onChange(of: session.openNote?.text) { follow() }
         // Leaving a field writes it; so does leaving the sheet or the app.
         .onChange(of: focus) { old, _ in
             switch old {
@@ -88,6 +66,18 @@ private struct NotePropertiesSheet: View {
         }
         .onChange(of: scenePhase) { if scenePhase != .active { model.commitAll(in: session) } }
         .onDisappear { model.commitAll(in: session) }
+    }
+
+    private func follow() {
+        if model.follow(session) { return }
+        panel.forgetAddedProperty()
+        if isInPanel {
+            // What was typed for the previous note is gone with its model.
+            model = NotePropertiesModel()
+            _ = model.follow(session)
+        } else {
+            close(nil)
+        }
     }
 
     @ViewBuilder private var properties: some View {
@@ -105,14 +95,14 @@ private struct NotePropertiesSheet: View {
                         "The change was not saved: it would have damaged other properties. Edit the frontmatter in the editor."
                     )
                 }
-                if model.state.properties.isEmpty && adding == nil {
+                if model.state.properties.isEmpty && panel.addedKind == nil {
                     notice("This note has no properties.")
                 }
                 ForEach(model.state.properties) { property in
                     row(property)
                 }
                 if !model.state.isReadOnly {
-                    if let kind = adding {
+                    if let kind = panel.addedKind {
                         newProperty(kind)
                     } else {
                         addMenu
@@ -152,8 +142,8 @@ private struct NotePropertiesSheet: View {
         Menu {
             ForEach(NewPropertyKind.allCases) { kind in
                 Button {
-                    newName = ""
-                    adding = kind
+                    panel.addedName = ""
+                    panel.addedKind = kind
                     focus = .newName
                 } label: {
                     Label(kind.title, icon: kind.symbol)
@@ -165,10 +155,10 @@ private struct NotePropertiesSheet: View {
     }
 
     @ViewBuilder private func newProperty(_ kind: NewPropertyKind) -> some View {
-        let problem = NewPropertyKind.problem(of: newName, existing: model.state.properties.map(\.key))
+        let problem = NewPropertyKind.problem(of: panel.addedName, existing: model.state.properties.map(\.key))
         VStack(alignment: .leading, spacing: 4) {
             Label {
-                TextField("Name of the property", text: $newName)
+                TextField("Name of the property", text: $panel.addedName)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .focused($focus, equals: .newName)
@@ -183,7 +173,7 @@ private struct NotePropertiesSheet: View {
             }
         }
         HStack {
-            Button("Cancel", role: .cancel) { adding = nil }
+            Button("Cancel", role: .cancel) { panel.addedKind = nil }
             Spacer()
             Button("Add") { add(kind) }.disabled(problem != nil)
         }
@@ -191,9 +181,10 @@ private struct NotePropertiesSheet: View {
     }
 
     private func add(_ kind: NewPropertyKind) {
-        guard NewPropertyKind.problem(of: newName, existing: model.state.properties.map(\.key)) == nil else { return }
-        model.add(kind, named: newName, in: session)
-        adding = nil
+        let name = panel.addedName
+        guard NewPropertyKind.problem(of: name, existing: model.state.properties.map(\.key)) == nil else { return }
+        model.add(kind, named: name, in: session)
+        panel.addedKind = nil
     }
 }
 

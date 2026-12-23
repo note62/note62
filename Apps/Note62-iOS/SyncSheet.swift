@@ -6,7 +6,7 @@ import SyncKit
 /// the sheet with the last run, the error, "Sync Now", the conflicts and the settings.
 struct SyncToolbarButton: View {
     let session: VaultSession
-    @State private var showsSheet = false
+    @Environment(WindowSheets.self) private var sheets
 
     private var indicator: SyncIndicator { session.sync?.indicator ?? .off }
     /// The first run waits for the user: that is a decision to make, not an error.
@@ -15,7 +15,7 @@ struct SyncToolbarButton: View {
     var body: some View {
         if session.sync != nil {
             Button {
-                showsSheet = true
+                sheets.shown = .sync
             } label: {
                 if indicator == .syncing {
                     ProgressView()
@@ -24,7 +24,6 @@ struct SyncToolbarButton: View {
                 }
             }
             .accessibilityLabel(Text(title))
-            .sheet(isPresented: $showsSheet) { SyncSheet(session: session) }
         }
     }
 

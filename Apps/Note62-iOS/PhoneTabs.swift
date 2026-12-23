@@ -177,7 +177,8 @@ struct PhoneTasksTab: View {
     @Binding var memory: NoteTabMemory<PhoneTab>
     let newNote: NewNotePlace
     @State private var path: [PhoneTasksRoute] = []
-    @State private var board: ViewPanelModel?
+    /// The board and the calendar of tasks, kept so that they come back as they were left.
+    @State private var views: [NewViewKind: ViewPanelModel] = [:]
     @State private var missing = false
 
     var body: some View {
@@ -185,18 +186,18 @@ struct PhoneTasksTab: View {
             TasksView(
                 session: session,
                 open: { row in openNote(row.notePath, line: row.line, under: []) },
-                showBoard: {
-                    board = board ?? session.detachedViewModel(.taskBoard)
-                    path = [.board]
+                show: { kind in
+                    views[kind] = views[kind] ?? session.detachedViewModel(kind)
+                    path = [.view(kind)]
                 }
             )
             .quickCapture(session: session, newNote: newNote)
             .navigationDestination(for: PhoneTasksRoute.self) { route in
                 switch route {
-                case .board:
-                    if let board {
-                        DetachedViewScreen(session: session, model: board) { notePath, line in
-                            openNote(notePath, line: line, under: [.board])
+                case .view(let kind):
+                    if let model = views[kind] {
+                        DetachedViewScreen(session: session, model: model) { notePath, line in
+                            openNote(notePath, line: line, under: [.view(kind)])
                         }
                     }
                 case .note:
@@ -229,7 +230,7 @@ struct PhoneTasksTab: View {
 
 /// What the tasks tab of the phone pushes.
 enum PhoneTasksRoute: Hashable {
-    case board
+    case view(NewViewKind)
     case note
 }
 

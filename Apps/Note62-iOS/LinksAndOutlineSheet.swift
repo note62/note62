@@ -10,67 +10,27 @@ import VaultKit
 // right panel. What is listed is the shared logic of the Mac (`OutlineModel`, `NoteReferencesReader`, the backlinks
 // of the index).
 
-extension View {
-    /// Shows the links and the outline of the open note while `isPresented` is set.
-    func linksAndOutline(
-        _ isPresented: Binding<Bool>, in session: VaultSession, mode: ViewMode, host: PreviewHost
-    ) -> some View {
-        modifier(LinksAndOutlinePresentation(session: session, isPresented: isPresented, mode: mode, host: host))
-    }
-}
-
-private struct LinksAndOutlinePresentation: ViewModifier {
+struct LinksAndOutlineSheet: View {
     let session: VaultSession
-    @Binding var isPresented: Bool
-    let mode: ViewMode
-    let host: PreviewHost
-    /// The line to show once the sheet is gone: the editor takes it when nothing covers it.
-    @State private var line: EditorLine?
-
-    func body(content: Content) -> some View {
-        content
-            .sheet(isPresented: $isPresented, onDismiss: reveal) {
-                LinksAndOutlineSheet(session: session) { target in
-                    line = target
-                    isPresented = false
-                }
-            }
-            // Another note, no note (it was locked or deleted): what the sheet lists is not of this note any more.
-            .onChange(of: session.openNote?.path) { isPresented = false }
-    }
-
-    private func reveal() {
-        guard let target = line else { return }
-        line = nil
-        revealInNote(line: target, session: session, mode: mode, host: host)
-    }
-}
-
-private enum LinksAndOutlineTab: Hashable {
-    case outline
-    case links
-}
-
-private struct LinksAndOutlineSheet: View {
-    let session: VaultSession
+    @Binding var tab: SidePanelPart
     /// Closes the sheet, and shows the line of the note when there is one.
     let close: (EditorLine?) -> Void
-    @State private var tab = LinksAndOutlineTab.outline
     @Environment(\.themePalette) private var palette
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 Picker("Show", selection: $tab) {
-                    Text("Outline").tag(LinksAndOutlineTab.outline)
-                    Text("Links").tag(LinksAndOutlineTab.links)
+                    Text("Outline").tag(SidePanelPart.outline)
+                    Text("Links").tag(SidePanelPart.links)
                 }
                 .pickerStyle(.segmented)
                 .padding(.horizontal)
                 .padding(.vertical, 8)
-                switch tab {
-                case .outline: OutlineList(session: session, close: close)
-                case .links: LinksList(session: session, close: close)
+                if tab == .links {
+                    LinksList(session: session, close: close)
+                } else {
+                    OutlineList(session: session, close: close)
                 }
             }
             .background(palette.background)
@@ -86,7 +46,7 @@ private struct LinksAndOutlineSheet: View {
 }
 
 /// The headings of the note, indented by level.
-private struct OutlineList: View {
+struct OutlineList: View {
     let session: VaultSession
     let close: (EditorLine?) -> Void
     @State private var outline = OutlineModel()
@@ -124,7 +84,7 @@ private struct OutlineList: View {
 }
 
 /// The three sections of the Links tab of the Mac.
-private struct LinksList: View {
+struct LinksList: View {
     let session: VaultSession
     let close: (EditorLine?) -> Void
     @State private var backlinks = BacklinksResult()

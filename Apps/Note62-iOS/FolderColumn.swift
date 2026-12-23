@@ -22,7 +22,7 @@ struct FolderColumn: View {
     @Environment(\.chooseFolder) private var chooseFolder
     @Environment(\.scenePhase) private var scenePhase
     @State private var trashBrowser: TrashModel?
-    @State private var showsSettings = false
+    @Environment(WindowSheets.self) private var sheets
     @Environment(\.itemActions) private var actions
 
     var body: some View {
@@ -56,7 +56,6 @@ struct FolderColumn: View {
         .sheet(item: $trashBrowser) { model in
             TrashSheet(model: model) { trashBrowser = nil }
         }
-        .sheet(isPresented: $showsSettings) { SettingsSheet(session: session) }
     }
 
     /// Switch between the remembered vaults, open a folder, create a vault.
@@ -78,7 +77,7 @@ struct FolderColumn: View {
         Divider()
         Button("Trash…") { trashBrowser = session.makeTrashModel() }
         protectionItems
-        Button("Settings…") { showsSettings = true }
+        Button("Settings…") { sheets.shown = .settings(start: nil) }
         Button("Close Vault") { model.closeVault() }
     }
 
@@ -157,7 +156,9 @@ private struct FolderList: View {
             SelectableRow(
                 selected: section == .notes && folder == "", select: choose(""), title: Text("Top Level"),
                 icon: .inbox,
-                count: session.root.childDocuments.count)
+                count: session.root.childDocuments.count
+            )
+            .modifier(FolderDragDrop(vault: session.vault.id, path: ""))
         }
         let rows = session.root.folderRows(
             expanded: session.expanded, showsAttachmentFolders: session.showsAttachmentFolders)
@@ -172,6 +173,7 @@ private struct FolderList: View {
                         disclosure: row.isExpandable ? (row.isExpanded, { session.toggle(row.id) }) : nil
                     )
                     .contextMenu { folderMenu(row.id) }
+                    .modifier(FolderDragDrop(vault: session.vault.id, path: row.id))
                 }
             } header: {
                 SectionTitle("Folders")
