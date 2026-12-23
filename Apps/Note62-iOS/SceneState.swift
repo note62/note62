@@ -15,6 +15,8 @@ struct SceneState: ViewModifier {
     @State private var pending: SceneRestoration?
     @State private var loaded = false
     @State private var switched = false
+    @Environment(TaskNotificationService.self) private var notifications
+    @Environment(\.scenePhase) private var scenePhase
 
     /// Everything the next step depends on.
     private struct Progress: Equatable {
@@ -55,6 +57,10 @@ struct SceneState: ViewModifier {
                 pending = SceneRestoration(vaultID: target.vault, notePath: target.path)
             }
             .onChange(of: progress, initial: true) { advance() }
+            // A note that something else opened (a click on a notification) is not replaced by the restored one.
+            .onReceive(NotificationCenter.default.publisher(for: SceneOpenedNotes.notification)) { opened in
+                if let session = model.session, opened.object as? VaultSession === session { pending = nil }
+            }
             .onChange(of: pending == nil) { isRestoring = pending != nil }
             .onChange(of: model.session?.openNotePath) { record() }
             .onChange(of: model.session.map(ObjectIdentifier.init)) { record() }
@@ -66,6 +72,11 @@ struct SceneState: ViewModifier {
 
     private func advance() {
         guard let wanted = pending else { return }
+        // The window on the screen is the one that shows the note of a notification: it restores nothing over it.
+        if scenePhase == .active, notifications.hasWaitingOpen {
+            pending = nil
+            return
+        }
         let session = model.session
         let step = wanted.step(
             openVault: session?.vault.id, isOpening: progress.isOpening || progress.isLoading,

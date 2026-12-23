@@ -116,4 +116,16 @@ extension SyncService {
         guard !Task.isCancelled, pending else { return }
         await syncNow()
     }
+
+    /// Runs until a run that started after this call has ended, so what was written before the call is in it.
+    /// - Returns: `false` when it is not known to be on the server (no run, a failure, files that
+    ///   failed or were left for a later run).
+    public func sendWrittenChanges() async -> Bool {
+        guard isEnabled else { return true }
+        let before = runCount
+        await syncNow()
+        // The run that was going may have read the folder before the change.
+        if lastCompletedRun <= before { await syncNow() }
+        return lastCompletedRun > before && failure == nil && failedFiles.isEmpty && deferredFiles.isEmpty
+    }
 }

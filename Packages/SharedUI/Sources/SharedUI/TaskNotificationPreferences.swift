@@ -14,6 +14,32 @@ public struct TaskNotificationPreferences: Sendable, Equatable {
 
     public init() {}
 
+    private static let offeredSnoozeMinutes = [15, 30, 60, 120]
+
+    /// The lengths a settings screen offers; the stored one is among them also when it is none of the usual ones.
+    public var snoozeChoices: [Int] {
+        let usual = Self.offeredSnoozeMinutes
+        return usual.contains(snoozeMinutes) ? usual : (usual + [snoozeMinutes]).sorted()
+    }
+
+    /// ``defaultTime`` as a date of today, for a time picker.
+    public var defaultTimeDate: Date {
+        get {
+            Calendar.current.date(
+                bySettingHour: defaultTime.hour, minute: defaultTime.minute, second: 0, of: Date()) ?? Date()
+        }
+        set {
+            let parts = Calendar.current.dateComponents([.hour, .minute], from: newValue)
+            guard let hour = parts.hour, let minute = parts.minute else { return }
+            if let time = TaskTime(hour: hour, minute: minute) { defaultTime = time }
+        }
+    }
+
+    /// The length of a snooze as a text ("1 h").
+    public static func durationText(minutes: Int) -> String {
+        Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
+    }
+
     /// What the planner needs.
     public var reminderSettings: ReminderSettings {
         ReminderSettings(defaultTime: notifyWithoutTime ? defaultTime : nil)
