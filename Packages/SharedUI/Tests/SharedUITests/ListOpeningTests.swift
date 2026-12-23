@@ -35,7 +35,9 @@ import VaultKit
     }
 
     @Test func tappingTheNoteLeftOpenInTheSessionAppliesTheDefaultMode() async throws {
-        let session = try await opened(vault(), "A.md")
+        let folder = try vault()
+        defer { withExtendedLifetime(folder) {} }
+        let session = try await opened(folder, "A.md")
         defer { session.stop() }
         var rule = OpenedNoteModeRule()
         let shown = mode(
@@ -45,7 +47,9 @@ import VaultKit
     }
 
     @Test func tappingTheNoteShownBesideTheListKeepsTheMode() async throws {
-        let session = try await opened(vault(), "A.md")
+        let folder = try vault()
+        defer { withExtendedLifetime(folder) {} }
+        let session = try await opened(folder, "A.md")
         defer { session.stop() }
         var rule = OpenedNoteModeRule()
         let shown = mode(
@@ -55,7 +59,9 @@ import VaultKit
     }
 
     @Test func anotherNoteCountsOnce() async throws {
-        let session = try await opened(vault(), "A.md")
+        let folder = try vault()
+        defer { withExtendedLifetime(folder) {} }
+        let session = try await opened(folder, "A.md")
         defer { session.stop() }
         let before = session.noteOpenCount
         session.openFromList("B.md", besideList: false) { session.select("B.md") }
@@ -63,7 +69,9 @@ import VaultKit
     }
 
     @Test func aViewOverTheNoteMakesItNotShown() async throws {
-        let session = try await opened(vault(), "A.md")
+        let folder = try vault()
+        defer { withExtendedLifetime(folder) {} }
+        let session = try await opened(folder, "A.md")
         defer { session.stop() }
         session.openFixedView(.taskBoard)
         let before = session.noteOpenCount
@@ -72,7 +80,9 @@ import VaultKit
     }
 
     @Test func aRowThatOpensNoNoteCountsNothing() async throws {
-        let session = try await opened(vault(), "A.md")
+        let folder = try vault()
+        defer { withExtendedLifetime(folder) {} }
+        let session = try await opened(folder, "A.md")
         defer { session.stop() }
         let before = session.noteOpenCount
         session.openFromList("Missing.png", besideList: false) {}
@@ -80,7 +90,9 @@ import VaultKit
     }
 
     @Test func lastUsedKeepsTheMode() async throws {
-        let session = try await opened(vault(), "A.md")
+        let folder = try vault()
+        defer { withExtendedLifetime(folder) {} }
+        let session = try await opened(folder, "A.md")
         defer { session.stop() }
         var rule = OpenedNoteModeRule()
         let shown = mode(
@@ -94,6 +106,7 @@ import VaultKit
     @Test func returningToTheDailyNoteKeepsTheMode() async throws {
         let folder = try vault()
         try folder.write("Journal/2026-01-01.md", "# Day\n")
+        defer { withExtendedLifetime(folder) {} }
         let session = try await opened(folder, "Journal/2026-01-01.md")
         defer { session.stop() }
         let count = session.noteOpenCount

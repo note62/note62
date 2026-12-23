@@ -29,7 +29,9 @@ import VaultKit
 
     /// `make` ends in the editor, and the note opened next follows the setting again.
     private func expectEditor(_ make: (VaultSession) async throws -> Void) async throws {
-        let session = try await makeIndexedSession(vault())
+        let folder = try vault()
+        defer { withExtendedLifetime(folder) {} }
+        let session = try await makeIndexedSession(folder)
         defer { session.stop() }
         var rule = OpenedNoteModeRule()
         let made = try await mode(after: { try await make(session) }, in: session, rule: &rule)
@@ -77,11 +79,19 @@ import VaultKit
     }
 
     @Test func aNewDailyNote() async throws {
-        try await expectEditor { _ = await $0.openDailyNote() }
+        try await expectEditor { session in
+            try FileManager.default.createDirectory(
+                at: session.vault.rootURL.appendingPathComponent("Journal"), withIntermediateDirectories: true)
+            try session.vault.setFolderRole(.journal, to: "Journal")
+            session.folderRolesDidChange()
+            #expect(await session.openDailyNote() != nil)
+        }
     }
 
     @Test func theCaretIsAtTheEndOfTheNewNote() async throws {
-        let session = try await makeSession(vault())
+        let folder = try vault()
+        defer { withExtendedLifetime(folder) {} }
+        let session = try await makeSession(folder)
         defer { session.stop() }
         _ = await session.createNote(named: "New", text: "# New\n")
         #expect(await eventually { session.openNote != nil && session.pendingCaret == nil })
@@ -91,7 +101,9 @@ import VaultKit
     }
 
     @Test func aNoteMadeInTheBackgroundDoesNotSwitchTheMode() async throws {
-        let session = try await makeSession(vault())
+        let folder = try vault()
+        defer { withExtendedLifetime(folder) {} }
+        let session = try await makeSession(folder)
         defer { session.stop() }
         _ = try await session.intentAddToInbox("From a shortcut")
         _ = await session.createNote(named: "Quiet", opening: false)
@@ -101,7 +113,9 @@ import VaultKit
 
     /// The phone: the tab that made the note is not on screen any more.
     @Test func aNoteOfAHiddenTabKeepsItsRequestAndCaretUntilShown() async throws {
-        let session = try await makeSession(vault())
+        let folder = try vault()
+        defer { withExtendedLifetime(folder) {} }
+        let session = try await makeSession(folder)
         defer { session.stop() }
         var parked: String?
         let hidden = OpenOwner(isActive: { false }, park: { path, _ in parked = path })

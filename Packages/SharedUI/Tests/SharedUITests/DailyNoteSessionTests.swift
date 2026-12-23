@@ -24,7 +24,7 @@ private func content(_ folder: TempFolder, _ path: String) throws -> String {
 
 /// A text view stand-in that remembers where the caret was put.
 @MainActor
-private final class CaretBuffer: EditorBuffer {
+final class CaretBuffer: EditorBuffer {
     var text = ""
     var caret: Int?
 

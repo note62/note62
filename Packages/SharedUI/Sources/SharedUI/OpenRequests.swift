@@ -18,11 +18,11 @@ extension VaultSession {
     /// Shows a note the person has just made: in the editor whatever the default view mode is, with the caret (and the
     /// keyboard) in its text (docs/09). Every way to make a note opens it through here. A note of a tab of the phone
     /// that is not on screen keeps the request until the tab shows it.
-    public func openCreated(_ path: String, caret: CaretTarget = .end) {
+    public func openCreated(_ path: String, line: NoteLine? = nil, caret: CaretTarget = .end) {
         pendingCaret = (path, caret)
         let opened = noteOpenCount
         openRequests.editorCount += 1
-        open(path)
+        open(path, line: line)
         guard noteOpenCount == opened else { return }
         if let owner = OpenOwner.current, !owner.isActive() {
             openRequests.parkedEditor = (path, caret, false)

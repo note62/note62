@@ -91,7 +91,9 @@ extension VaultSession {
             return .failure(failure)
         case .success(let note):
             await handle([.changed(note.path)])
-            openCreated(note.path, caret: note.line.map { .line(DiskLine($0)) } ?? .end)
+            openCreated(
+                note.path, line: note.line.map { .disk(DiskLine($0)) },
+                caret: note.line.map { .line(DiskLine($0)) } ?? .end)
             return .success(note.path)
         }
     }
