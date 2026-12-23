@@ -2,6 +2,7 @@ import EditorKit
 import Foundation
 import IndexKit
 import LockKit
+import Observation
 import VaultKit
 
 // Search index, quick open and new notes of a `VaultSession`.
@@ -261,6 +262,20 @@ extension VaultSession {
                 self.scrubCount += 1
             } while self?.scrubPending == true
             self?.scrubRunning = false
+        }
+    }
+
+    /// Waits until the vault has been read for the first time and its index started, or until it is closed. The
+    /// window has its session before that.
+    func waitForStart() async {
+        while isLoading, !isStopped {
+            await withCheckedContinuation { continuation in
+                withObservationTracking {
+                    _ = (isLoading, isStopped)
+                } onChange: {
+                    continuation.resume()
+                }
+            }
         }
     }
 

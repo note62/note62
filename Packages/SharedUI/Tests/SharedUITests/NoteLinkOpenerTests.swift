@@ -47,6 +47,43 @@ import VaultKit
         #expect(model.linkFailure == nil)
     }
 
+    /// The window shows the vault while it is still being read: the link waits for it.
+    @Test func aLinkThatComesWhileTheVaultIsStillReadWaitsForIt() async throws {
+        let folder = try TempFolder()
+        try folder.write("Projects/Plan.md", note("plan") + "# Plan\n")
+        let model = makeModel()
+        let opening = Task { await model.open(folder: folder.url) }
+        while model.session == nil { await Task.yield() }
+        let session = try #require(model.session)
+        #expect(session.isLoading)
+        let opener = NoteLinkOpener()
+        opener.register(model)
+
+        let failure = await opener.open(url: url(session.vault.id, "plan"))
+        #expect(failure == nil)
+        #expect(model.linkFailure == nil)
+        #expect(await eventually { session.openNote?.path == "Projects/Plan.md" })
+        await opening.value
+        #expect(session.openNote?.path == "Projects/Plan.md")
+    }
+
+    /// The window closes the vault before it is read: the link ends instead of waiting for ever.
+    @Test func aLinkEndsWhenTheVaultClosesBeforeItIsRead() async throws {
+        let folder = try TempFolder()
+        try folder.write("Plan.md", note("plan") + "# Plan\n")
+        let model = makeModel()
+        let opening = Task { await model.open(folder: folder.url) }
+        while model.session == nil { await Task.yield() }
+        let session = try #require(model.session)
+        #expect(session.isLoading)
+        let waiting = Task { await session.waitForStart() }
+        await Task.yield()
+        session.stop()
+        await waiting.value
+        await opening.value
+        #expect(session.isStopped)
+    }
+
     @Test func idFindsTheOpenVault() async throws {
         let folder = try TempFolder()
         try folder.write("a.md", note("a") + "# A\n")
