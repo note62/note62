@@ -131,6 +131,20 @@ private struct SilentTranscriber: VoiceTranscribing {
         #expect(model.itemText(of: "tags").isEmpty)
     }
 
+    @Test func aTaskKeptOverAnotherVaultIsWrittenToTheDisk() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox/Tasks.md", "- [ ] first\n")
+        let session = try await makeSession(folder)
+        session.open("Inbox/Tasks.md")
+        #expect(await eventually { session.openNote != nil })
+        // Another vault opened in the window: the editor of this one is closed, the capture sheet is still there.
+        session.stop()
+        try await session.captureTask("second")
+        let text = try String(contentsOf: folder.url.appendingPathComponent("Inbox/Tasks.md"), encoding: .utf8)
+        #expect(text.contains("first"))
+        #expect(text.contains("second"))
+    }
+
     private func host() -> QuickCaptureHost {
         QuickCaptureHost { session in
             let titles = QuickCaptureModel.Titles(quickNote: "Note", photo: "Photo", scan: "Scan")

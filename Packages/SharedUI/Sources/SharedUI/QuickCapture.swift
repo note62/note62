@@ -153,8 +153,10 @@ extension VaultSession {
             throw QuickCaptureError.failed(message: "")
         }
         let key = VaultPath.normalized(path)
-        let editor = ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
-            .first { VaultPath.normalized($0.path) == key }
+        // A stopped session (another vault opened while the capture sheet stayed) has closed its editors: they take
+        // text and never write it, so the line goes to the file.
+        let editors = isStopped ? [] : [openNote].compactMap { $0 } + unsavedClosedNotes
+        let editor = editors.first { VaultPath.normalized($0.path) == key }
         if let editor {
             let updated = QuickCapture.appending(line, to: editor.editor.text)
             guard editor.editor.applyTextChange(to: updated) else { throw QuickCaptureError.failed(message: "") }
