@@ -10,11 +10,8 @@ import TasksKit
 /// takes it back, and nothing writes the file behind the editor.
 struct PropertiesPanel: View {
     let session: VaultSession
-    @State private var state = PropertiesState.none
-    @State private var loadedPath: String?
-    @State private var adding: AddKind?
-    /// The last change was refused (it would have damaged the text), so it was not applied.
-    @State private var refused = false
+    @State private var model = NotePropertiesModel()
+    @State private var adding: NewPropertyKind?
     /// The folding of the section (the key of `PanelSection`): adding a property unfolds it.
     @AppStorage("N62PanelSectionFolded.note.properties") private var folded = false
     @Environment(\.chrome) private var chrome
@@ -33,21 +30,20 @@ struct PropertiesPanel: View {
         )
         .task(id: session.openNote?.text) {
             guard let note = session.openNote else {
-                state = .none
-                loadedPath = nil
+                model.read(nil)
                 return
             }
             // The first reading is at once, typing in the editor is followed after a short pause.
-            if loadedPath == note.path { try? await Task.sleep(for: .milliseconds(150)) }
+            if model.notePath == note.path { try? await Task.sleep(for: .milliseconds(150)) }
             guard !Task.isCancelled else { return }
-            state = FrontmatterEditing.state(of: note.text)
-            loadedPath = note.path
+            model.read(note)
         }
         .onChange(of: session.openNote?.path) {
             adding = nil
-            refused = false
         }
     }
+
+    private var state: PropertiesState { model.state }
 
     private var isInvalid: Bool {
         if case .invalid = state { return true }
@@ -64,7 +60,7 @@ struct PropertiesPanel: View {
                     notice(
                         "The frontmatter is written as a flow mapping ({…}), so it is shown here but not edited. Edit it in the editor."
                     )
-                } else if refused {
+                } else if model.isRefused {
                     notice(
                         "The change was not saved: it would have damaged other properties. Edit the frontmatter in the editor."
                     )
@@ -99,16 +95,12 @@ struct PropertiesPanel: View {
     }
 
     private func apply(_ change: (String) -> String?, to note: OpenNote) {
-        // A refused change (nil) is told to the user; an unchanged text is not a refusal.
-        refused = change(note.editor.text) == nil
-        note.editProperties(change)
-        // The panel shows the change at once, not after the pause of the reading.
-        state = FrontmatterEditing.state(of: note.editor.text)
+        model.apply(change, to: note)
     }
 
     private var addMenu: some View {
         Menu {
-            ForEach(AddKind.allCases) { kind in
+            ForEach(NewPropertyKind.allCases) { kind in
                 Button {
                     folded = false
                     adding = kind
@@ -128,18 +120,8 @@ struct PropertiesPanel: View {
     }
 }
 
-/// The types a new property can have.
-private enum AddKind: String, CaseIterable, Identifiable {
-    case text
-    case number
-    case date
-    case checkbox
-    case list
-    case tags
-
-    var id: String { rawValue }
-
-    var title: LocalizedStringKey {
+extension NewPropertyKind {
+    fileprivate var title: LocalizedStringKey {
         switch self {
         case .text: "Text"
         case .number: "Number"
@@ -150,7 +132,7 @@ private enum AddKind: String, CaseIterable, Identifiable {
         }
     }
 
-    var symbol: AppIcon {
+    fileprivate var symbol: AppIcon {
         switch self {
         case .text: .textType
         case .number: .number
@@ -158,17 +140,6 @@ private enum AddKind: String, CaseIterable, Identifiable {
         case .checkbox: .checkSquare
         case .list: .bulletList
         case .tags: .tag
-        }
-    }
-
-    var defaultValue: PropertyValue {
-        switch self {
-        case .text: .text("")
-        case .number: .number("0")
-        case .date: .date((TaskDates.day(Date())?.description ?? "1970-01-01"))
-        case .checkbox: .bool(false)
-        case .list: .list([])
-        case .tags: .tags([])
         }
     }
 }
@@ -398,13 +369,9 @@ private struct ChipsEditor: View {
     }
 
     private func add() {
-        let words = draft.split(whereSeparator: { $0 == "," || (isTags && $0.isWhitespace) })
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .map { isTags && $0.hasPrefix("#") ? String($0.dropFirst()) : $0 }
-            .filter { !$0.isEmpty }
+        let changed = PropertyChips.adding(draft, to: items, isTags: isTags)
         draft = ""
-        guard !words.isEmpty else { return }
-        change(items + words)
+        if let changed { change(changed) }
     }
 }
 
@@ -448,7 +415,7 @@ private struct ChipFlow: Layout {
 
 /// The row that asks for the name of a new property.
 private struct NewPropertyRow: View {
-    fileprivate let kind: AddKind
+    fileprivate let kind: NewPropertyKind
     let existing: Set<String>
     let add: (String) -> Void
     let cancel: () -> Void
@@ -458,10 +425,11 @@ private struct NewPropertyRow: View {
 
     private var trimmed: String { key.trimmingCharacters(in: .whitespaces) }
     private var problem: LocalizedStringKey? {
-        if trimmed.isEmpty { return nil }
-        if existing.contains(trimmed) { return "A property with this name exists." }
-        if !FrontmatterEditing.isValidKey(trimmed) { return "This name cannot be used." }
-        return nil
+        switch NewPropertyKind.problem(of: key, existing: Array(existing)) {
+        case .exists: "A property with this name exists."
+        case .unusable: "This name cannot be used."
+        case .empty, nil: nil
+        }
     }
 
     var body: some View {
