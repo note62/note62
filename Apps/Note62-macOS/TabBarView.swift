@@ -251,7 +251,7 @@ private struct TabItemView: View {
 /// The line of the active tab on its top edge: along the round top corners, from the sides of the tab over the top.
 /// It runs inside the tab and covers its outline; the caller fades its ends into the sides.
 private struct TabTopLine: Shape {
-    static let thickness: CGFloat = 2
+    static let thickness: CGFloat = 4
     let radius: CGFloat
 
     func path(in rect: CGRect) -> Path {

@@ -181,12 +181,12 @@ public final class EditorSession {
 
     func replaceText(with updated: String, byApp: Bool) -> Bool {
         guard let buffer else {
-            guard currentText != updated else { return false }
+            guard !currentText.utf8.elementsEqual(updated.utf8) else { return false }
             detachedText = updated
             userDidEdit()
             return true
         }
-        guard buffer.text != updated else { return false }
+        guard !buffer.text.utf8.elementsEqual(updated.utf8) else { return false }  // By bytes, not `==`.
         let caret = min(selection.location, (updated as NSString).length)
         let edit = TextEdit.replacing(buffer.text, with: updated, selection: NSRange(location: caret, length: 0))
         if byApp { buffer.applyAppEdit(edit) } else { buffer.applyUserEdit(edit) }

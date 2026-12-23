@@ -22,7 +22,8 @@ enum SyncBackgroundRefresh {
     /// Asks for the next refresh (only when the synchronization of the open vault is on). A request replaces the
     /// earlier one of the same identifier.
     static func schedule(for session: VaultSession?) {
-        guard session?.sync?.isEnabled == true else { return }
+        let waiting = !TaskNotifications.service.unsentVaults.isEmpty
+        guard waiting || session?.sync?.isEnabled == true else { return }
         let request = BGAppRefreshTaskRequest(identifier: identifier)
         request.earliestBeginDate = Date(timeIntervalSinceNow: earliestStart)
         // Refused in the simulator and when the user turned the refresh of the app off: nothing to do about it.
@@ -41,6 +42,8 @@ enum SyncBackgroundRefresh {
     private final class Run {
         private let task: BGTask
         private let model = AppModelFactory.make()
+        /// The model of another vault whose change is being sent.
+        private var other: AppModel?
         private var work: Task<Void, Never>?
         private var finished = false
 
@@ -55,11 +58,35 @@ enum SyncBackgroundRefresh {
                 guard !finished, !Task.isCancelled else { return }
                 let session = model.session
                 SyncBackgroundRefresh.schedule(for: session)
+                await sendWaitingChanges(except: session?.vault.id)
+                guard !finished, !Task.isCancelled else { return }
                 guard let service = session?.sync, service.isEnabled else { return finish(success: true) }
-                await service.syncNow()
+                if let session { await TaskNotifications.service.synchronize(session) }
                 // Expired while the run was going: `expire()` has finished the task and interrupted the run.
                 guard !finished, !Task.isCancelled else { return }
+                // Another device may have changed the tasks.
+                if let session { await TaskNotifications.service.replanFromDisk(adding: session) }
+                guard !finished, !Task.isCancelled else { return }
                 finish(success: service.failure == nil)
+            }
+        }
+
+        /// A button of a notification changed a task of another vault and the change has not been sent.
+        private func sendWaitingChanges(except current: UUID?) async {
+            let notifications = TaskNotifications.service
+            for vaultID in notifications.unsentVaults where vaultID != current {
+                guard !finished, !Task.isCancelled else { return }
+                let model = AppModelFactory.make()
+                model.remembersOpenedVaults = false
+                other = model
+                if await model.open(recentID: vaultID), let session = model.session {
+                    await notifications.send(session)
+                    await notifications.replanFromDisk(adding: session)
+                } else if !model.recents.contains(where: { $0.id == vaultID }) {
+                    notifications.forgetUnsent(vaultID)
+                }
+                model.shutdown()
+                other = nil
             }
         }
 
@@ -72,6 +99,7 @@ enum SyncBackgroundRefresh {
             work?.cancel()
             // The session of this task, also while it is still starting (its start has begun the first run).
             model.session?.sync?.interruptRun()
+            other?.session?.sync?.interruptRun()
             finish(success: false)
         }
 
@@ -79,6 +107,7 @@ enum SyncBackgroundRefresh {
             guard !finished else { return }
             finished = true
             model.shutdown()
+            other?.shutdown()
             task.setTaskCompleted(success: success)
         }
     }

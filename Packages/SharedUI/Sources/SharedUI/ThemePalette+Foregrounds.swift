@@ -296,6 +296,16 @@ extension ThemePalette {
         return fallback
     }
 
+    /// A `tree.icon` that is the accent (the Modern theme, #1106) stays readable on the sidebar, also when the theme
+    /// does not color it: the same hue, darkened or lightened until it holds on the row at rest and under the pointer.
+    mutating func keepAccentTreeIconReadable(in area: Area) {
+        let token = resolved[.treeIcon]
+        guard area == .sidebar, token == resolved[.accent] else { return }
+        let hovered = members.hoverTile.composited(over: base)
+        let atRest = Self.readableAccent(token, over: base, else: members.muted)
+        applyParts([.treeIcon: Self.readableAccent(atRest, over: hovered, else: members.muted)])
+    }
+
     /// The foregrounds on the surface `token`, or `nil` over the page background itself. Call on the page palette.
     func surfaceForegrounds(_ token: ColorToken) -> Foregrounds? {
         let pageBackground = resolved[.background].withAlpha(1)

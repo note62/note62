@@ -51,6 +51,10 @@ public struct SyncReport: Sendable, Equatable {
     /// Paths still changing on the remote side while the run tried to write them, and folders whose new spelling
     /// waits for the old one to go (a rename only in case); the next run decides again.
     public var deferred: [String] = []
+    /// Files that are not synchronized because their content is not on this device (iCloud Drive and other providers,
+    /// docs/06): new here and never sent, changed here, or waiting for the download of a change of the server. A file
+    /// that is in sync and only has no content here is not listed.
+    public var notDownloaded: [String] = []
     /// Readable files whose encrypted twin arrived (a note or attachment locked on another device), erased without
     /// the trash and the history.
     public var lockErased: [String] = []
