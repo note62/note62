@@ -192,9 +192,8 @@ private struct DrawingSheet: View {
             case .new(let target): target
             case .edit(let drawing): drawing.path
             }
-        guard changed, !isEmpty, !session.isDrawingProtected(target), let png = DrawingImage.png(canvas.drawing)
-        else { return }
-        DrawingDrafts.of(session).keep(png, id: draft)
+        let worthKeeping = changed && !isEmpty && !session.isDrawingProtected(target)
+        DrawingDrafts.of(session).keep(worthKeeping ? DrawingImage.png(canvas.drawing) : nil, id: draft)
     }
 
     private func done() async {

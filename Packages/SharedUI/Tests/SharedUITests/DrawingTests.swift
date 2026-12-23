@@ -98,6 +98,18 @@ import VaultKit
         #expect(try Data(contentsOf: folder.url.appendingPathComponent(path)) == Self.drawn(Data([4])))
     }
 
+    @Test func aDraftWithNothingLeftToKeepIsRemoved() async throws {
+        let folder = try TempFolder()
+        let support = try TempFolder()
+        let session = try await opened(folder)
+        defer { session.stop() }
+        let drafts = DrawingDrafts(applicationSupport: support.url, vaultID: session.vault.id)
+        let id = UUID()
+        drafts.keep(Self.drawn(Data([5])), id: id)
+        drafts.keep(nil, id: id)  // everything was erased or undone before the next background
+        #expect(await drafts.recover(into: session, name: "Drawing").isEmpty)
+    }
+
     @Test func aDraftBecomesANoteOfTheInboxOnce() async throws {
         let folder = try TempFolder()
         let support = try TempFolder()

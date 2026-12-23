@@ -16,7 +16,9 @@ public struct DrawingDrafts: Sendable {
         directory.appendingPathComponent(id.uuidString + "." + DrawingFile.fileExtension)
     }
 
-    public func keep(_ png: Data, id: UUID) {
+    /// Keeps `png` as the draft `id`; `nil` (nothing drawn or nothing changed any more) removes an earlier one.
+    public func keep(_ png: Data?, id: UUID) {
+        guard let png else { return discard(id: id) }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         #if os(iOS)
         try? png.write(to: file(id), options: [.atomic, .completeFileProtection])
