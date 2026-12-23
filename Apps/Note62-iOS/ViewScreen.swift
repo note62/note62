@@ -42,6 +42,7 @@ private struct OpenViewScreen: View {
             session.open(path, line: line.map { .disk(DiskLine($0)) })
         }
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
             // A view opened from a note goes back to it; the system back only leaves the column.
             if session.canGoBack {
                 ToolbarItem(placement: .topBarLeading) {

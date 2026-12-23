@@ -115,6 +115,7 @@ extension VaultSession {
         pendingReveal = nil
         dropExternalFile(because: "a view opened")
         openAttachmentPath = nil
+        commitPendingForms()
         closeOpenNote()
         note = .none
         switch target {
