@@ -162,3 +162,7 @@
 "recurrence.custom.ends.count" = "Počet";
 "recurrence.custom.times" = "krát";
 "recurrence.custom.next" = "Další: %@";
+
+// The list of suggestions on iOS.
+"completion.label" = "Návrhy";
+"completion.close" = "Zavřít návrhy";

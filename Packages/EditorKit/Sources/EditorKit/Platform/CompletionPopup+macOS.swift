@@ -2,27 +2,8 @@
 import AppKit
 import IconKit
 import IconKitUI
-import Observation
 import SwiftUI
 import ThemeKit
-
-/// The state of the list of suggestions under the caret.
-@MainActor
-@Observable
-final class CompletionPopupModel {
-    var suggestions: [LinkSuggestion] = []
-    var selected = 0
-    @ObservationIgnored var onAccept: (Int) -> Void = { _ in }
-
-    /// The rows a thin line is drawn above (the groups of the slash menu). A line is not a row: the selection and
-    /// the clicks only know suggestions, so ↑ ↓ and the mouse skip it.
-    var separators: Set<Int> { SlashMenu.separators(in: suggestions.map(\.group)) }
-
-    func move(by offset: Int) {
-        guard !suggestions.isEmpty else { return }
-        selected = (selected + offset + suggestions.count) % suggestions.count
-    }
-}
 
 private struct CompletionList: View {
     let model: CompletionPopupModel
@@ -64,7 +45,7 @@ private struct CompletionList: View {
 
     private func row(_ suggestion: LinkSuggestion, isSelected: Bool) -> some View {
         HStack(spacing: 6) {
-            if let symbol = suggestion.symbol ?? Self.symbol(for: suggestion.kind) {
+            if let symbol = suggestion.rowSymbol {
                 AppIconView(symbol)
                     .frame(width: 16)
                     .foregroundStyle(isSelected ? Color.white : Color.secondary)
@@ -100,49 +81,6 @@ private struct CompletionList: View {
         .background(isSelected ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 5))
         .contentShape(Rectangle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private static func symbol(for kind: LinkSuggestion.Kind) -> AppIcon? {
-        switch kind {
-        case .note: .note
-        case .attachment: .attachment
-        case .heading: .number
-        case .block: .quote
-        case .create: .add
-        case .recurrence: .sync
-        case .tag: .number
-        case .command: .slash
-        case .badgeColor: .circleFilled
-        case .badgeRemove: .trash
-        case .calloutClass, .tableDirective: nil
-        }
-    }
-}
-
-/// The colors of a badge in the list of colors: those of the chip of the preview (`.badge-<color>`).
-enum BadgeChip {
-    static func background(_ color: BadgeColor) -> Color {
-        switch color {
-        case .gray: Color(red: 0x8E / 255, green: 0x8E / 255, blue: 0x93 / 255).opacity(0.2)
-        case .blue: Color(red: 0x0A / 255, green: 0x84 / 255, blue: 0xFF / 255).opacity(0.15)
-        case .green: Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255).opacity(0.15)
-        case .yellow: Color(red: 0xFF / 255, green: 0xD6 / 255, blue: 0x0A / 255).opacity(0.25)
-        case .orange: Color(red: 0xFF / 255, green: 0x9F / 255, blue: 0x0A / 255).opacity(0.2)
-        case .red: Color(red: 0xFF / 255, green: 0x45 / 255, blue: 0x3A / 255).opacity(0.15)
-        case .purple: Color(red: 0xBF / 255, green: 0x5A / 255, blue: 0xF2 / 255).opacity(0.15)
-        }
-    }
-
-    static func foreground(_ color: BadgeColor) -> Color {
-        switch color {
-        case .gray: Color(nsColor: .secondaryLabelColor)
-        case .blue: Color(red: 0x0A / 255, green: 0x64 / 255, blue: 0xD6 / 255)
-        case .green: Color(red: 0x1B / 255, green: 0x8A / 255, blue: 0x38 / 255)
-        case .yellow: Color(red: 0x8A / 255, green: 0x6D / 255, blue: 0x00 / 255)
-        case .orange: Color(red: 0xB2 / 255, green: 0x5E / 255, blue: 0x00 / 255)
-        case .red: Color(red: 0xC4 / 255, green: 0x25 / 255, blue: 0x1D / 255)
-        case .purple: Color(red: 0x8A / 255, green: 0x38 / 255, blue: 0xB3 / 255)
-        }
     }
 }
 

@@ -75,6 +75,8 @@ public final class EditorSession {
     /// does what it always does); without it no attachments. The picker opens for "Attachment…" (``insertAtSelection(_:)``).
     public var attachmentProvider: ((EditorAttachment) -> String?)?
     public var attachmentPicker: (() -> Void)?
+    /// Whether ``attachmentPicker`` has a picker to show; `nil`: a set one counts. Without: no "Attachment…".
+    public var hasAttachmentPicker: (() -> Bool)?
     /// Opens the link that was ⌘-clicked (the second argument: in a new tab, ⌘⌥-click). Returns `false` when
     /// the link points nowhere, so the click is left to the text view. Without it ⌘-click does nothing special.
     public var linkOpener: ((EditorLink, Bool) -> Bool)?
@@ -305,9 +307,7 @@ public final class EditorSession {
             found = provider(context)
         case .slash:
             guard let buffer, let slash = slashContext(in: buffer.text as NSString, caret: caret) else { return nil }
-            found = SlashMenu.items(
-                matching: slash.query, isLineStart: slash.isLineStart, templates: templateProvider?() ?? []
-            ).map {
+            found = slashItems(slash).map {
                 LinkSuggestion(
                     kind: .command, title: $0.title(), insertText: $0.id, symbol: $0.symbol, group: $0.group)
             }
