@@ -29,7 +29,9 @@ final class FakeNotificationCenter: TaskNotificationCenter {
 
     func configureActions(_ strings: TaskNotificationStrings) { self.strings = strings }
     var replacedVaults: [Set<UUID>?] = []
+    var beforeReplace: (@MainActor () async -> Void)?
     func replacePending(with reminders: [ScheduledReminder], ofVaults vaults: Set<UUID>?) async {
+        await beforeReplace?()
         replaced.append(reminders)
         replacedVaults.append(vaults)
     }

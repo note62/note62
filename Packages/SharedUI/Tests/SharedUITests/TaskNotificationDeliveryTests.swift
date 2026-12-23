@@ -240,4 +240,31 @@ struct TaskNotificationDeliveryTests {
         await second.value
         #expect(harness.service.unsentVaults == [harness.session.vault.id])
     }
+
+    @Test func theChangeOfAButtonWaitsBeforeTheReplanning() async throws {
+        let (harness, _) = try await setUp()
+        defer { harness.stop() }
+        var answers: [CheckedContinuation<Bool, Never>] = []
+        harness.service.sendChanges = { _ in await withCheckedContinuation { answers.append($0) } }
+        var arranged = 0
+        harness.service.changeWaits = { _ in arranged += 1 }
+        let earlier = Task { await harness.service.send(harness.session) }
+        #expect(await eventually { answers.count == 1 })
+        var planning: CheckedContinuation<Void, Never>?
+        harness.center.beforeReplace = { await withCheckedContinuation { planning = $0 } }
+        let click = try response(harness, .action(.done))
+        let button = Task { await harness.service.receive(click) }
+        #expect(await eventually { planning != nil })
+        // The app may be ended here: the retry is arranged, and an earlier send does not answer for this change.
+        #expect(arranged == 1)
+        answers[0].resume(returning: true)
+        await earlier.value
+        #expect(harness.service.unsentVaults == [harness.session.vault.id])
+        harness.center.beforeReplace = nil
+        planning?.resume()
+        #expect(await eventually { answers.count == 2 })
+        answers[1].resume(returning: true)
+        await button.value
+        #expect(harness.service.unsentVaults.isEmpty)
+    }
 }

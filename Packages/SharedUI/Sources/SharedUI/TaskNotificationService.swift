@@ -52,6 +52,9 @@ public final class TaskNotificationService {
         await session.sync?.sendWrittenChanges() ?? true
     }
 
+    /// A change of a button waits to be sent: the app arranges the retry right away (iOS).
+    @ObservationIgnored public var changeWaits: @MainActor (VaultSession) -> Void = { _ in }
+
     @ObservationIgnored private let center: any TaskNotificationCenter
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let strings: @MainActor () -> TaskNotificationStrings
@@ -70,7 +73,7 @@ public final class TaskNotificationService {
     @ObservationIgnored private weak var activeSession: VaultSession?
     /// Sessions opened without a window: they are planned for, but never show a note.
     @ObservationIgnored private var windowless = Set<ObjectIdentifier>()
-    /// How many sends of each vault have started.
+    /// How many times each vault has been marked as unsent.
     @ObservationIgnored private var sendNumbers: [UUID: Int] = [:]
     @ObservationIgnored private var again = false
     @ObservationIgnored private var handedOver = false
@@ -409,6 +412,9 @@ public final class TaskNotificationService {
     /// suspended before the pause of the synchronization is over.
     private func carryOut(_ response: TaskNotificationResponse, in session: VaultSession) async {
         guard await perform(response, in: session) else { return }
+        // Before the replanning: it may take longer than the app has left.
+        markUnsent(session.vault.id)
+        changeWaits(session)
         await replanFromDisk()
         await send(session)
     }
@@ -426,10 +432,8 @@ public final class TaskNotificationService {
     /// Sends the changes of the vault of `session`; it is in ``unsentVaults`` until that succeeded.
     public func send(_ session: VaultSession) async {
         let vaultID = session.vault.id
-        setUnsent(vaultID, true)
-        let number = sendNumbers[vaultID, default: 0] + 1
-        sendNumbers[vaultID] = number
-        // A send that started later may have a newer change to take: only the latest one says it all got out.
+        let number = markUnsent(vaultID)
+        // A newer change may have come meanwhile: only the latest mark is cleared by its send.
         if await sendChanges(session), sendNumbers[vaultID] == number { setUnsent(vaultID, false) }
     }
 
@@ -441,6 +445,15 @@ public final class TaskNotificationService {
         } else {
             await session.sync?.syncNow()
         }
+    }
+
+    /// Returns the number of this mark of the vault.
+    @discardableResult
+    private func markUnsent(_ vaultID: UUID) -> Int {
+        setUnsent(vaultID, true)
+        let number = sendNumbers[vaultID, default: 0] + 1
+        sendNumbers[vaultID] = number
+        return number
     }
 
     /// The vault was sent some other way, or it is not remembered any more.

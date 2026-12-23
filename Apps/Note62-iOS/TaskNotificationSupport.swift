@@ -11,6 +11,7 @@ enum TaskNotifications {
         service.mayAskPermission = { UIApplication.shared.applicationState != .background }
         service.noteOpened = { SceneOpenedNotes.announce($0) }
         service.openForAction = { await openWindowless($0) }
+        service.changeWaits = { SyncBackgroundRefresh.schedule(for: $0) }
         service.sendChanges = { await send($0) }
         return service
     }()
@@ -27,12 +28,11 @@ enum TaskNotifications {
         return BackgroundVault(session: session) { model.shutdown() }
     }
 
-    /// Sends what a button changed, under background time. The refresh is asked for first: it sends what is left when
-    /// the time runs out.
+    /// Sends what a button changed, under background time. The refresh asked for before sends what is left when the
+    /// time runs out.
     private static func send(_ session: VaultSession) async -> Bool {
         let time = BackgroundTime()
         defer { time.end() }
-        SyncBackgroundRefresh.schedule(for: session)
         return await session.sync?.sendWrittenChanges() ?? true
     }
 }
