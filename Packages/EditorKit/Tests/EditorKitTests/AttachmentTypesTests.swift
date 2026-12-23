@@ -1,3 +1,4 @@
+#if canImport(UniformTypeIdentifiers)
 import Foundation
 import Testing
 
@@ -36,3 +37,4 @@ import Testing
         #expect(!takes(["com.apple.flat-rtfd"]))
     }
 }
+#endif

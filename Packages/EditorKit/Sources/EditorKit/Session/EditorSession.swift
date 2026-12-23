@@ -76,7 +76,7 @@ public final class EditorSession {
     public var attachmentPicker: (() -> Void)?
     /// Whether ``attachmentPicker`` has a picker to show; `nil`: a set one counts. Without: no "Attachment…".
     public var hasAttachmentPicker: (() -> Bool)?
-    public var attachmentItemHandler: (([NSItemProvider], Bool) -> Void)?
+    public var attachmentItemHandler: (([AttachmentItem], Bool) -> Void)?
     /// Opens the link that was ⌘-clicked (the second argument: in a new tab, ⌘⌥-click). Returns `false` when
     /// the link points nowhere, so the click is left to the text view. Without it ⌘-click does nothing special.
     public var linkOpener: ((EditorLink, Bool) -> Bool)?

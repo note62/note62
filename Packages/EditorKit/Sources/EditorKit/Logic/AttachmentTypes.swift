@@ -1,3 +1,5 @@
+// EditorKit is built on Linux too, which has no uniform types.
+#if canImport(UniformTypeIdentifiers)
 import Foundation
 import UniformTypeIdentifiers
 
@@ -43,4 +45,5 @@ extension AttachmentTypes {
         dropped(items.map { ($0.registeredTypeIdentifiers, $0.suggestedName != nil) }).map { items[$0] }
     }
 }
+#endif
 #endif
