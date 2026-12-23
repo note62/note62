@@ -56,8 +56,8 @@ enum SearchSettings {
     /// On by default: the key is stored only once the user changes it.
     static let enrichmentKey = "searchByMeaning"
 
-    /// On by default too (Settings › Attachments, #907).
-    static let attachmentsKey = "searchesAttachments"
+    /// On by default too (Settings › Attachments, #907, ``AttachmentSearchPreference``).
+    static let attachmentsKey = AttachmentSearchPreference.key
 
     /// Whether the index also gets the vectors of the semantic search (docs/17). Read when a vault is opened and again
     /// when the setting changes (the open vault follows at once).
@@ -66,7 +66,7 @@ enum SearchSettings {
     }
 
     /// Whether the index also gets the text of images and PDFs (docs/17), read like enrichment.
-    static var readsAttachments: Bool { UserDefaults.standard.object(forKey: attachmentsKey) as? Bool ?? true }
+    static var readsAttachments: Bool { AttachmentSearchPreference.isOn() }
 }
 
 private struct VaultRolesForm: View {
