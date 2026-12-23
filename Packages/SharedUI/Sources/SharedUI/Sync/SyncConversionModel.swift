@@ -30,6 +30,10 @@ public final class SyncConversionModel {
     public internal(set) var leftovers = 0
     /// A step is going on (the buttons wait).
     public private(set) var isWorking = false
+    /// The last conversion was stopped because the app was left in the background for longer than the system allows.
+    public private(set) var wasInterrupted = false
+    /// Set where the system suspends apps (iOS).
+    @ObservationIgnored public var keepAlive: ConversionKeepAlive?
 
     public var kind: SyncAdapterKind
     public var webDAVURL = ""
@@ -147,6 +151,18 @@ public final class SyncConversionModel {
         }
     }
 
+    /// The app went to the background: without time from the system the conversion is stopped at once.
+    public func appDidEnterBackground() {
+        if keepAlive?.isRefused == true { interrupt() }
+    }
+
+    /// The time in the background is up. A switch of the account that has started ends by itself in a moment.
+    private func interrupt() {
+        guard case .running = step, service.conversion?.phase != .switching else { return }
+        wasInterrupted = true
+        service.cancelConversion()
+    }
+
     /// The passwords are not kept after the dialog ends (also not the key of the new vault in the prepared conversion).
     public func finish() {
         prepared = nil
@@ -158,6 +174,8 @@ public final class SyncConversionModel {
 
     private func run(_ ready: PreparedConversion) async {
         step = .running
+        keepAlive?.begin { [weak self] in self?.interrupt() }
+        defer { keepAlive?.end() }
         do {
             let result = try await service.runConversion(ready)
             prepared = nil
@@ -168,10 +186,13 @@ public final class SyncConversionModel {
             prepared = nil
             step = .form
             record(error)
+            // However the cancelled request ended (the network reports it in its own way), it was the interruption.
+            if wasInterrupted { problem = .cancelled }
         }
     }
 
     private func clearErrors() {
+        wasInterrupted = false
         setupError = nil
         problem = nil
         leftovers = 0
