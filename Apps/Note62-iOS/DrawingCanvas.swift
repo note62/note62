@@ -1,0 +1,259 @@
+import PencilKit
+import SharedUI
+import SwiftUI
+import UIKit
+import VaultKit
+
+/// What the canvas was opened for.
+enum DrawingRequest: Identifiable {
+    /// A new drawing for the note `target`.
+    case new(target: String)
+    case edit(EditableDrawing)
+
+    var id: String {
+        switch self {
+        case .new(let target): "new " + target
+        case .edit(let drawing): "edit " + drawing.path
+        }
+    }
+}
+
+/// The canvas of drawings (docs/05): a new one for `request`, and the one behind a tapped picture of the preview.
+struct DrawingCanvasModifier: ViewModifier {
+    let session: VaultSession
+    @Binding var request: DrawingRequest?
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear(perform: connect)
+            .fullScreenCover(item: $request) { request in
+                DrawingSheet(session: session, request: request) { self.request = nil }
+            }
+    }
+
+    private func connect() {
+        let request = $request
+        session.drawingOpener = { [weak session] path in
+            Task {
+                // A picture that is no drawing stays what it was: nothing happens.
+                guard let drawing = await session?.drawingToEdit(at: path), request.wrappedValue == nil,
+                    (try? PKDrawing(data: drawing.drawing)) != nil
+                else { return }
+                request.wrappedValue = .edit(drawing)
+            }
+        }
+    }
+}
+
+extension DrawingDrafts {
+    /// The drafts of the vault of `session`.
+    @MainActor
+    static func of(_ session: VaultSession) -> DrawingDrafts {
+        let support =
+            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return DrawingDrafts(applicationSupport: support, vaultID: session.vault.id)
+    }
+}
+
+/// Saves what an earlier run left on the canvas, once for a vault, and says where.
+struct DrawingRecoveryModifier: ViewModifier {
+    let session: VaultSession
+    @State private var recovered: String?
+    private static var done = Set<UUID>()
+
+    func body(content: Content) -> some View {
+        content
+            .task {
+                guard Self.done.insert(session.vault.id).inserted else { return }
+                let notes = await DrawingDrafts.of(session).recover(
+                    into: session, name: String(localized: "Drawing"))
+                recovered = notes.isEmpty ? nil : notes.joined(separator: "\n")
+            }
+            .alert(
+                "An unfinished drawing was saved",
+                isPresented: Binding(get: { recovered != nil }, set: { if !$0 { recovered = nil } }),
+                presenting: recovered
+            ) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { notes in
+                Text("Saved to \(notes)")
+            }
+    }
+}
+
+/// The picture of a drawing (docs/05): the strokes with a margin on a white background, in the light look, so that it
+/// reads the same in both looks of the app and in other apps. The strokes are kept inside the file (`DrawingFile`).
+private enum DrawingImage {
+    /// The file of `drawing`, or `nil` when it cannot be encoded.
+    @MainActor
+    static func png(_ drawing: PKDrawing) -> Data? {
+        let bounds = drawing.bounds.insetBy(dx: -16, dy: -16).integral
+        // A very big drawing is drawn smaller: at most 4096 pixels on the longer side.
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = min(2, 4096 / max(bounds.width, bounds.height))
+        format.opaque = true
+        var picture: Data?
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+            let strokes = drawing.image(from: bounds, scale: format.scale)
+            picture = UIGraphicsImageRenderer(size: bounds.size, format: format).pngData { context in
+                UIColor.white.setFill()
+                context.fill(CGRect(origin: .zero, size: bounds.size))
+                strokes.draw(at: .zero)
+            }
+        }
+        return picture.flatMap { DrawingFile.embedding(drawing.dataRepresentation(), in: $0) }
+    }
+}
+
+/// The canvas with the system tool picker, for the Pencil and the finger.
+private struct DrawingSheet: View {
+    let session: VaultSession
+    let request: DrawingRequest
+    let close: () -> Void
+
+    @State private var canvas = PKCanvasView()
+    @State private var initial: PKDrawing
+    @State private var working = false
+    @State private var asksToDiscard = false
+    /// Why the drawing could not be stored; the canvas stays.
+    @State private var failure: String?
+    /// Where the drawing went instead; the canvas closes after it.
+    @State private var notice: String?
+    @State private var draft = UUID()
+    @Environment(\.scenePhase) private var scenePhase
+
+    init(session: VaultSession, request: DrawingRequest, close: @escaping () -> Void) {
+        self.session = session
+        self.request = request
+        self.close = close
+        var drawing = PKDrawing()
+        if case .edit(let edited) = request, let strokes = try? PKDrawing(data: edited.drawing) { drawing = strokes }
+        _initial = State(initialValue: drawing)
+    }
+
+    var body: some View {
+        NavigationStack {
+            CanvasView(canvas: canvas, initial: initial)
+                .ignoresSafeArea(edges: .bottom)
+                .navigationTitle("Drawing")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") {
+                            if changed && !isEmpty { asksToDiscard = true } else { finish() }
+                        }
+                        .confirmationDialog(
+                            "Discard the drawing?", isPresented: $asksToDiscard, titleVisibility: .visible
+                        ) {
+                            Button("Discard", role: .destructive) { finish() }
+                        }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { Task { await done() } }.disabled(working)
+                    }
+                }
+        }
+        .alert(
+            "The drawing cannot be stored",
+            isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } }),
+            presenting: failure
+        ) { _ in
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text($0)
+        }
+        .alert(
+            "The drawing was saved elsewhere",
+            isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }),
+            presenting: notice
+        ) { _ in
+            Button("OK", role: .cancel) { finish() }
+        } message: { path in
+            Text("Saved to \(path)")
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { keepDraft() }
+        }
+    }
+
+    private var changed: Bool { canvas.drawing != initial }
+
+    private var isEmpty: Bool { canvas.drawing.strokes.isEmpty }
+
+    private func finish() {
+        DrawingDrafts.of(session).discard(id: draft)
+        close()
+    }
+
+    private func keepDraft() {
+        let target =
+            switch request {
+            case .new(let target): target
+            case .edit(let drawing): drawing.path
+            }
+        guard changed, !isEmpty, !session.isDrawingProtected(target), let png = DrawingImage.png(canvas.drawing)
+        else { return }
+        DrawingDrafts.of(session).keep(png, id: draft)
+    }
+
+    private func done() async {
+        // An empty drawing is not stored, and an unchanged one is not written again.
+        guard changed, !isEmpty else { return finish() }
+        working = true
+        defer { working = false }
+        guard let png = DrawingImage.png(canvas.drawing) else {
+            failure = String(localized: "The drawing could not be turned into a picture.")
+            return
+        }
+        switch request {
+        case .new(let target):
+            let stored = await session.insertDrawing(png, into: target, name: String(localized: "Drawing"))
+            guard stored else { return report() }
+            if let path = session.capturedElsewhere {
+                session.capturedElsewhere = nil
+                notice = path
+            } else {
+                finish()
+            }
+        case .edit(let drawing):
+            switch session.saveDrawing(png, over: drawing) {
+            case .overwritten: finish()
+            case .savedAsNew(let path): notice = path
+            case .failed: report()
+            }
+        }
+    }
+
+    /// The alert of the vault view cannot come up over the canvas: it is shown here.
+    private func report() {
+        failure =
+            session.attachmentFailure?.message ?? String(localized: "The capture could not be written to the vault.")
+        session.attachmentFailure = nil
+    }
+}
+
+private struct CanvasView: UIViewRepresentable {
+    let canvas: PKCanvasView
+    let initial: PKDrawing
+
+    func makeCoordinator() -> PKToolPicker { PKToolPicker() }
+
+    func makeUIView(context: Context) -> PKCanvasView {
+        // Always the light look: the picture has a white background, and the inks are the ones it is saved with.
+        canvas.overrideUserInterfaceStyle = .light
+        canvas.backgroundColor = .white
+        canvas.drawingPolicy = .anyInput
+        canvas.drawing = initial
+        // A drawing from a bigger screen can be scrolled to.
+        if !initial.strokes.isEmpty {
+            canvas.contentSize = CGSize(width: initial.bounds.maxX, height: initial.bounds.maxY)
+        }
+        context.coordinator.addObserver(canvas)
+        context.coordinator.setVisible(true, forFirstResponder: canvas)
+        DispatchQueue.main.async { canvas.becomeFirstResponder() }
+        return canvas
+    }
+
+    func updateUIView(_ view: PKCanvasView, context: Context) {}
+}

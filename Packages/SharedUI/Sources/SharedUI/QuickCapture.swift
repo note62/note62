@@ -215,6 +215,13 @@ extension VaultSession {
     func captureAttachments(
         _ files: [(data: Data, fileExtension: String)], title: String, extraText: String? = nil
     ) async throws -> CapturedNote {
+        try await captureSources(
+            files.map { .image($0.data, fileExtension: $0.fileExtension) }, title: title, extraText: extraText)
+    }
+
+    func captureSources(
+        _ sources: [AttachmentSource], title: String, extraText: String? = nil
+    ) async throws -> CapturedNote {
         let folder = captureFolder
         refreshLockedFolders()
         // The attachments of a protected folder would lie next to its encrypted notes in plain form.
@@ -222,9 +229,8 @@ extension VaultSession {
         let name = QuickCapture.title(from: title, fallback: title)
         let futureNote = VaultPath.join(folder, VaultSession.fileName(forTitle: name) + ".md")
         attachmentFailure = nil
-        let stored = storeAttachments(
-            files.map { .image($0.data, fileExtension: $0.fileExtension) }, forNote: futureNote)
-        guard stored.count == files.count else {
+        let stored = storeAttachments(sources, forNote: futureNote)
+        guard stored.count == sources.count else {
             let message = attachmentFailure?.message ?? ""
             #if os(iOS)
             // The capture shows the failure itself; the alert of the note must not repeat it.

@@ -44,7 +44,6 @@
 | Siri / App Shortcuts v češtině | test na zařízení |
 | Čeština v rozpoznávání textu Vision a v přepisu řeči v zařízení | test na zařízení s aktuálním systémem |
 | Embeddingy pro češtinu: `NLContextualEmbedding` vs. malý model v Core ML | kvalita hledání na testovacím vaultu, velikost, rychlost |
-| Kresba PencilKit uložená uvnitř PNG | prototyp: velikost, zachování dat při kopírování a synchronizaci |
 | Swift na Linuxu arm64: GRDB, Hummingbird, paměť v kontejneru | build v Dockeru, měření v CI (`note62d measure`) |
 
 ## Fáze

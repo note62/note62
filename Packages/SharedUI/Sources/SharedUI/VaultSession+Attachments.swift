@@ -12,6 +12,8 @@ public enum AttachmentSource: Sendable, Equatable {
     case image(Data, fileExtension: String)
     /// Bytes that came from the network ("Download to Vault", #967): named after the address they came from.
     case named(Data, base: String, fileExtension: String)
+    /// A drawing made in the app (docs/05): a PNG with its strokes, stored as `<base>-….sketch.png`.
+    case drawing(Data, base: String)
 }
 
 /// An attachment that could not be stored. The app shows its own localized text around `name` and `message`.
@@ -66,6 +68,10 @@ extension VaultSession {
                 data = bytes
                 base = name
                 fileExtension = AttachmentNaming.cleanExtension(namedExtension)
+            case .drawing(let bytes, let name):
+                data = bytes
+                base = name
+                fileExtension = DrawingFile.fileExtension  // two parts: not to be cleaned
             }
             let date = now()
             let path = create(data, inFolder: folder, failureName: base, taken: &taken, encryptWith: key) { isTaken in
@@ -198,6 +204,20 @@ extension VaultSession {
             selection = first
         }
         return stored
+    }
+
+    /// Stores a drawing that may not replace its file `path` under the next free name beside it.
+    func storeDrawingCopy(_ data: Data, of path: String) -> String? {
+        let folder = VaultPath.parent(of: path)
+        var stem = VaultPath.name(of: path)
+        let suffix = "." + DrawingFile.fileExtension
+        stem =
+            stem.lowercased().hasSuffix(suffix)
+            ? String(stem.dropLast(suffix.count)) : (stem as NSString).deletingPathExtension
+        var taken = root.fileNames
+        return create(data, inFolder: folder, failureName: stem, taken: &taken) { isTaken in
+            AttachmentNaming.firstFree(stem: stem, fileExtension: DrawingFile.fileExtension, isTaken: isTaken)
+        }?.plain
     }
 
     // MARK: - Helpers

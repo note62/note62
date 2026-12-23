@@ -57,17 +57,21 @@ extension VaultSession {
     public func insertCapture(
         _ data: Data, fileExtension: String, into path: String, title: String
     ) async {
-        guard !isStopped else { return }
-        guard openNote?.path != path else {
-            insertAttachments([.image(data, fileExtension: fileExtension)], into: path)
-            return
-        }
+        await insertCapture(.image(data, fileExtension: fileExtension), into: path, title: title)
+    }
+
+    /// ``insertCapture(_:fileExtension:into:title:)`` for any source; says whether it was stored.
+    @discardableResult
+    func insertCapture(_ source: AttachmentSource, into path: String, title: String) async -> Bool {
+        guard !isStopped else { return false }
+        guard openNote?.path != path else { return insertAttachments([source], into: path) }
         guard !takesNoAttachments(path), root.item(at: path + "." + LockedFile.pathExtension) == nil else {
             reportProtectedAttachment()
-            return
+            return false
         }
         do {
-            capturedElsewhere = try await capturePhoto(data, fileExtension: fileExtension, title: title).path
+            capturedElsewhere = try await captureSources([source], title: title).path
+            return true
         } catch {
             let message =
                 switch error as? QuickCaptureError {
@@ -77,6 +81,7 @@ extension VaultSession {
                 default: String(localized: "The capture could not be written to the vault.")
                 }
             attachmentFailure = AttachmentFailure(name: nil, message: message)
+            return false
         }
     }
 
@@ -101,12 +106,12 @@ extension VaultSession {
     }
 
     /// A protected note, or a note in a protected folder: plain attachments must not lie next to it.
-    private func takesNoAttachments(_ path: String) -> Bool {
+    func takesNoAttachments(_ path: String) -> Bool {
         refreshLockedFolders()
         return isLockedPath(path) || isInLockedFolder(VaultPath.parent(of: path))
     }
 
-    private func reportProtectedAttachment() {
+    func reportProtectedAttachment() {
         attachmentFailure = AttachmentFailure(
             name: nil, message: String(localized: "A protected note takes no attachments."))
     }

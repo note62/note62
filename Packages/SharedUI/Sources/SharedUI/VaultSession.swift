@@ -235,6 +235,10 @@ public final class VaultSession {
     @ObservationIgnored public var viewBlockTexts = ViewBlockTexts()
     /// Opens an attachment that a link points to (preview or the system), and the file picker of "Attachment…".
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
+    /// A picture that was tapped in the preview; the app opens it when it is a drawing (``drawingToEdit(at:)``).
+    @ObservationIgnored public var drawingOpener: (@MainActor (String) -> Void)?
+    /// Set by the preview: a drawing was written over under the same name, so the page must read it again.
+    @ObservationIgnored var drawingOverwritten: (@MainActor () -> Void)?
     @ObservationIgnored public var attachmentPicker: (@MainActor (String) -> Void)?
     @ObservationIgnored public var abilities = PlatformAbilities.current
     /// The moves of the same step that came before ``lastRefactor`` (a move of several items); ⌘Z takes them back after it.

@@ -315,6 +315,10 @@ Panel agenta (záložka Agent): hlavička (44 pt; `AgentHeader`, #1041) má vlev
 - **New Note from Template** is in the "+" menu (every tab of the iPhone and the lists of the iPad) and in the File menu of the hardware keyboard, with the templates of the vault (`VaultSession.templates`). Without a template it is not shown. It asks for the name in a sheet with the rules of `NewItemModel`, as on the Mac. The note goes to the folder of the template, otherwise to the folder that is open, and opens in the editor with the caret at `{{cursor}}`. When nothing can be made, the sheet says why: the template cannot be read, the keys of a locked folder cannot be read, or the note cannot be written.
 - **Previous Day / Next Day** are in the title menu of an open daily note; the iPad also has ⌥⌘← and ⌥⌘→, as the Mac. A day without a note creates it and opens it in the editor. Without a folder for the daily notes the message "No daily note" is shown.
 
+## Drawings on iPhone and iPad (#1181)
+
+“New Drawing” is the last button of the choice “Add Attachment”. The canvas covers the screen, with Cancel and Done in the navigation bar and the system tool picker. A tap on a drawing in the preview opens it again. Cancel asks “Discard the drawing?” only when something was drawn. The rules are in [05](05-prilohy.md#kresby-apple-pencil).
+
 ## iPad
 
 - `NavigationSplitView` se třemi sloupci (levý panel, seznam poznámek ve složce, editor), v landscape volitelně i panel agenta jako inspektor.

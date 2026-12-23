@@ -11,6 +11,7 @@ private struct AttachmentInsertionModifier: ViewModifier {
     let session: VaultSession
 
     @State private var target = ""
+    @State private var drawing: DrawingRequest?
     @State private var choosing = false
     @State private var choosingPhotos = false
     @State private var photos: [PhotosPickerItem] = []
@@ -24,6 +25,7 @@ private struct AttachmentInsertionModifier: ViewModifier {
         content
             .onChange(of: session.openNote.map(ObjectIdentifier.init), initial: true) { connect() }
             .onAppear { connect() }
+            .modifier(DrawingCanvasModifier(session: session, request: $drawing))
             .confirmationDialog("Add Attachment", isPresented: $choosing) {
                 Button("Choose from Library") { choosingPhotos = true }
                 if CameraPicker.isAvailable {
@@ -33,6 +35,7 @@ private struct AttachmentInsertionModifier: ViewModifier {
                     Button("Scan Document") { scanning = true }
                 }
                 Button("Choose File…") { importing = true }
+                Button("New Drawing") { drawing = .new(target: target) }
             }
             .photosPicker(isPresented: $choosingPhotos, selection: $photos, matching: .images)
             .onChange(of: photos) { _, items in
@@ -334,6 +337,7 @@ extension View {
     /// The alerts of attachments.
     func attachmentAlerts(session: VaultSession) -> some View {
         modifier(AttachmentAlertsModifier(session: session))
+            .modifier(DrawingRecoveryModifier(session: session))
     }
 
     /// Lets the editor of the open note take images and files.

@@ -91,6 +91,7 @@ public final class PreviewHost: PreviewControllerDelegate {
         // What the page rendered of a protected attachment does not outlive the unlocked session.
         session.locks.onLocked { [weak self] in self?.reloadProtectedResources() }
         session.locks.onUnlocked { [weak self] in self?.reloadProtectedResources() }
+        session.drawingOverwritten = { [weak self] in self?.discardRenderedPage() }
         // Protected attachments (docs/16) are decrypted in memory when the page asks for them.
         installProtectedLoader()
     }
