@@ -3,6 +3,7 @@ import AppKit
 import GitKit
 import SharedUI
 import SwiftUI
+import SyncKit
 import ThemeKit
 
 /// The button of the note bar that opens the history of the open note (docs/09): versions from Git and from the app,
@@ -25,7 +26,12 @@ struct NoteHistoryButton: View {
             .popover(isPresented: $shown, arrowEdge: .bottom) {
                 NoteHistoryView(
                     model: NoteHistoryModel(
-                        path: path, currentText: note.text, vaultID: session.vault.id, git: git)
+                        path: path, currentText: note.text,
+                        historyDirectory: VaultSupportFolders.history(
+                            applicationSupport: FileManager.default.urls(
+                                for: .applicationSupportDirectory, in: .userDomainMask)[0],
+                            vaultID: session.vault.id),
+                        repository: git?.repositoryReader.map(GitNoteHistoryRepository.init))
                 )
                 .solidPopover()
             }
