@@ -9,9 +9,16 @@ final class OpenRequests {
     var caret: (path: String, target: CaretTarget)?
     /// Goes up when a note was opened to be written in: the window shows the editor, whatever mode it was in.
     var editorCount = 0
-    /// The request (and caret) of a note that waits for a tab of the phone which is not on screen (`OpenOwner`). `isWithdrawn`:
+    /// The request (and caret) of a note that waits for a tab of the phone which is not on screen (`OpenOwner`).
+    /// `isWithdrawn`:
     /// another note opened first, so the request was taken back until this one opens.
-    var parkedEditor: (path: String, caret: CaretTarget, isWithdrawn: Bool)?
+    var parkedEditor: ParkedEditorRequest?
+}
+
+struct ParkedEditorRequest {
+    let path: String
+    let caret: CaretTarget
+    var isWithdrawn = false
 }
 
 extension VaultSession {
@@ -25,7 +32,7 @@ extension VaultSession {
         open(path, line: line)
         guard noteOpenCount == opened else { return }
         if let owner = OpenOwner.current, !owner.isActive() {
-            openRequests.parkedEditor = (path, caret, false)
+            openRequests.parkedEditor = ParkedEditorRequest(path: path, caret: caret)
         } else if openNotePath.map(VaultPath.normalized) == VaultPath.normalized(path) {
             // Made again under the path of the open note: it is a new note all the same.
             noteOpenCount += 1
@@ -43,7 +50,7 @@ extension VaultSession {
             openRequests.parkedEditor = nil
         } else if !parked.isWithdrawn {
             openRequests.editorCount -= 1
-            openRequests.parkedEditor = (parked.path, parked.caret, true)
+            openRequests.parkedEditor?.isWithdrawn = true
         }
     }
 

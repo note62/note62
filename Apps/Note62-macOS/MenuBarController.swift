@@ -245,7 +245,9 @@ final class MenuBarController: NSObject {
             for _ in 0..<50 {
                 if let model = NoteLinkOpener.shared.activeModel ?? NoteLinkOpener.shared.openModels.first {
                     await model.open(recent: recent)
-                    if model.session?.vault.id == id { await model.session?.openAfterRefresh(path, asNewNote: asNewNote) }
+                    if model.session?.vault.id == id {
+                        await model.session?.openAfterRefresh(path, asNewNote: asNewNote)
+                    }
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(100))
