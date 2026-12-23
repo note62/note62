@@ -368,6 +368,11 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         return syntax.lineKind(in: line.location..<NSMaxRange(line))
     }
 
+    /// What the keyboard may do at `selection`, `nil` while the tokenizer has work pending.
+    func settledTypingMode(at selection: NSRange) -> TypingMode? {
+        TypingMode.at(selection, in: storage.string as NSString, syntax: syntax, isPlainText: isPlainText)
+    }
+
     /// Whether the line at `location` is the last row of a table, `nil` while the tokenizer has work pending (the
     /// answer would force all of it on the spot): Enter and Tab then do what they always do.
     func settledIsLastTableLine(at location: Int) -> Bool? {
