@@ -57,5 +57,5 @@ final class AgentSheetHost {
 
 extension EnvironmentValues {
     /// Closes the agent and shows a note of the vault (the rules of the vault, from the settings of the agent).
-    @Entry var openAgentNote: (String) -> Void = { _ in }
+    @Entry var openAgentNote = EnvironmentAction<String> { _ in }
 }

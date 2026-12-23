@@ -86,9 +86,10 @@ struct AgentAttachButton: View {
                     UTType($0)?.conforms(to: .image) == true
                 })
             else { return nil }
+            let item = PastedItem(provider: provider)
             return {
                 await withCheckedContinuation { continuation in
-                    _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in
+                    _ = item.provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in
                         continuation.resume(returning: data)
                     }
                 }
@@ -97,6 +98,12 @@ struct AgentAttachButton: View {
         guard !loads.isEmpty else { return model.reportUnreadableImage() }
         Task { await model.attachPhotos(loads, name: String(localized: "Pasted image")) }
     }
+}
+
+/// Carries an item of the pasteboard into the load that reads it later: the provider is safe to use from any thread,
+/// which its type does not say.
+private struct PastedItem: @unchecked Sendable {
+    let provider: NSItemProvider
 }
 
 private func sizeText(_ bytes: Int) -> String {

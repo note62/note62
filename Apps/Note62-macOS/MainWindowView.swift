@@ -154,7 +154,7 @@ struct MainWindowView: View {
             }
         }
         .focusedSceneValue(\.sidebarVisible, dockedBinding)
-        .environment(\.revealSidebarSection) { section in changeSidebar(restoresFocus: false) { $0.reveal(section) } }
+        .environment(\.revealSidebarSection, revealAction)
         .onChange(of: contentKey) {
             changeSidebar { $0.contentChanged() }
             followContent(afterClick: false)
@@ -302,7 +302,7 @@ struct MainWindowView: View {
             if session.locks.state == .notConfigured {
                 _ = try? await session.locks.setUp(password: password, withRecovery: false)
             }
-            try? await session.lockNote(path)
+            _ = try? await session.lockNote(path)
             session.open(path + "." + LockedFile.pathExtension)
         }
         if let password = defaults.string(forKey: "N62UnlockPassword") {
@@ -542,7 +542,7 @@ extension MainWindowView {
 
     /// Applies a transition of `SidebarLayout` and stores the result. When the layer closes for a reason other
     /// than a click elsewhere, the keyboard goes back to the editor.
-    private func changeSidebar(restoresFocus: Bool = true, _ change: (inout SidebarLayout<SidebarSection>) -> Void) {
+    func changeSidebar(restoresFocus: Bool = true, _ change: (inout SidebarLayout<SidebarSection>) -> Void) {
         var layout = sidebarLayout
         change(&layout)
         let layerClosed = sidebarLayerOpen && !layout.layerOpen

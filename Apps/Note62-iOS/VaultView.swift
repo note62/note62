@@ -93,11 +93,14 @@ struct VaultView: View {
         .environment(listSelection)
         .environment(noteRequests)
         .environment(agent)
-        .environment(\.openAgentNote) { path in
-            agent.noteToOpen = path
-            // The sheet closes and then the note is shown; the panel stays beside it.
-            if panel.sheetPart == .agent { panel.close() } else { openAgentNote() }
-        }
+        .environment(
+            \.openAgentNote,
+            EnvironmentAction { path in
+                agent.noteToOpen = path
+                // The sheet closes and then the note is shown; the panel stays beside it.
+                if panel.sheetPart == .agent { panel.close() } else { openAgentNote() }
+            }
+        )
         .onDisappear { agent.shutdown() }
         .onChange(of: scenePhase) { if scenePhase != .active { agent.saveHistory() } }
         .background(WindowSceneReader(handle: window))

@@ -100,8 +100,10 @@ private struct AboutWindowConfigurator: NSViewRepresentable {
             resignObserver = NotificationCenter.default.addObserver(
                 forName: NSWindow.didResignKeyNotification, object: window, queue: .main
             ) { [weak window] _ in
-                guard let window, AboutDismissal.closesOnResignKey(isVisible: window.isVisible) else { return }
-                window.close()
+                MainActor.assumeIsolated {  // delivered on the main queue
+                    guard let window, AboutDismissal.closesOnResignKey(isVisible: window.isVisible) else { return }
+                    window.close()
+                }
             }
         }
 

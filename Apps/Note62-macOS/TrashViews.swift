@@ -22,13 +22,13 @@ private struct TrashBrowser: ViewModifier {
                 TrashHost(session: session) { isShown = false }.solidPopover()
             }
             .focusedSceneValue(\.showTrash, $isShown)
-            .environment(\.openTrash) { isShown = true }
+            .environment(\.openTrash, EnvironmentAction { isShown = true })
     }
 }
 
 extension EnvironmentValues {
     /// Opens the trash of the window (the row in the footer of the sidebar).
-    @Entry var openTrash: (() -> Void)?
+    @Entry var openTrash: EnvironmentAction<Void>?
 }
 
 /// The trash in the footer of the sidebar, above the vault switcher (docs/09): it is there in every section and
@@ -39,7 +39,9 @@ struct SidebarTrashRow: View {
 
     var body: some View {
         if let openTrash {
-            Button(action: openTrash) {
+            Button {
+                openTrash()
+            } label: {
                 SidebarFooterRow(icon: .trash, hovering: hovering) {
                     Text("Trash").chromeFont(12.5).lineLimit(1)
                 } trailing: {

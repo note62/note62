@@ -38,7 +38,7 @@ struct SettingsSheet: View {
             .settingsPage("Settings")
             .navigationDestination(for: Page.self) { page in destination(page) }
         }
-        .environment(\.closeSettings) { dismiss() }
+        .environment(\.closeSettings, EnvironmentAction { dismiss() })
         // On the iPad a sheet of the size of a form; the phone has it full height.
         .presentationSizing(.form)
     }
@@ -65,7 +65,7 @@ struct SettingsSheet: View {
 
 extension EnvironmentValues {
     /// Closes the whole settings sheet (`dismiss` of a pushed page only goes back).
-    @Entry var closeSettings: () -> Void = {}
+    @Entry var closeSettings = EnvironmentAction<Void> {}
 }
 
 extension View {

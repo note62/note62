@@ -156,6 +156,7 @@ public final class SyncService {
     @ObservationIgnored var syncedCursor: String?
     /// Listens to the notifications of the server and starts a run when it says something changed.
     @ObservationIgnored var notifierTask: Task<Void, Never>?
+    deinit { notifierTask?.cancel() }  // nobody is left to stop it, and it would stay connected
     /// Changes the service was told about while a run was going on: another run follows it.
     @ObservationIgnored var rerunRequested = false
     /// Changes that no successful run has taken yet (also while the service backs off); see ``sendPendingChanges()``.
@@ -513,8 +514,7 @@ public final class SyncService {
     }
 
     /// Stops the run in progress and the notifier and waits until both have really ended: until then something may
-    /// still be reading the credentials or talking to the server of the old account. No run starts until
-    /// ``resume()``.
+    /// still read the credentials or talk to the server of the old account. No run starts until ``resume()``.
     func quiesce() async {
         reconfiguring += 1
         let listening = notifierTask

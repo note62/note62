@@ -42,7 +42,10 @@ private final class IdleSocket: ChangeSocket, @unchecked Sendable {
     private let continuation: AsyncThrowingStream<String, any Error>.Continuation
     private var iterator: AsyncThrowingStream<String, any Error>.AsyncIterator
 
-    init() {
+    private let closed: @Sendable () -> Void
+
+    init(closed: @escaping @Sendable () -> Void) {
+        self.closed = closed
         let (stream, continuation) = AsyncThrowingStream<String, any Error>.makeStream()
         self.continuation = continuation
         iterator = stream.makeAsyncIterator()
@@ -56,7 +59,10 @@ private final class IdleSocket: ChangeSocket, @unchecked Sendable {
     }
 
     func ping() async throws {}
-    func close() { continuation.finish() }
+    func close() {
+        continuation.finish()
+        closed()
+    }
 }
 
 /// Remembers who connected where: the address and the password the notifier was made with.
@@ -65,6 +71,10 @@ private final class Connections: @unchecked Sendable {
     private var all: [String] = []
     var value: [String] { lock.withLock { all } }
     func add(_ text: String) { lock.withLock { all.append(text) } }
+
+    private var ended = 0
+    var closedCount: Int { lock.withLock { ended } }
+    func closed() { lock.withLock { ended += 1 } }
 }
 
 private struct TaggedConnector: ChangeSocketConnector {
@@ -73,7 +83,7 @@ private struct TaggedConnector: ChangeSocketConnector {
 
     func connect(_ endpoint: NotificationEndpoint) async throws -> any ChangeSocket {
         connections.add("\(endpoint.url.absoluteString) \(tag)")
-        return IdleSocket()
+        return IdleSocket { [connections] in connections.closed() }
     }
 }
 
@@ -180,5 +190,20 @@ private struct WatchedBackend: SyncBackend {
         #expect(backend.counters.probeCount == 0)
         #expect(backend.connections.value.isEmpty)
         service.stop()
+    }
+
+    @Test func listeningToTheServerDoesNotKeepTheServiceAlive() async throws {
+        let rig = try await Rig()
+        let gate = NotifierGate()
+        gate.release()
+        let backend = WatchedBackend(base: rig.backend, stores: rig.stores, gate: gate)
+        var owned: SyncService? = service(rig, backend)
+        weak var released = owned
+        owned?.start()
+        #expect(await eventually { !backend.connections.value.isEmpty })
+        // Dropped without `stop()`: the listening task must neither keep it nor stay connected.
+        owned = nil
+        #expect(await eventually { released == nil })
+        #expect(await eventually { backend.connections.closedCount > 0 })
     }
 }

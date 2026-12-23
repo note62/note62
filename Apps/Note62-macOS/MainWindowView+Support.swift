@@ -17,7 +17,7 @@ struct SidebarContentKey: Equatable {
 extension EnvironmentValues {
     /// Shows a section of the sidebar for an action of the window: switches the docked panel, or opens the layer
     /// of a hidden one (`SidebarLayout.reveal`).
-    @Entry var revealSidebarSection: @MainActor (SidebarSection) -> Void = { _ in }
+    @Entry var revealSidebarSection = EnvironmentAction<SidebarSection> { _ in }
 }
 
 /// The agent ends with the window, and also when the app quits (quitting does not close the windows first): the
@@ -35,6 +35,10 @@ struct ShutdownOnQuit: ViewModifier {
 }
 
 extension MainWindowView {
+    var revealAction: EnvironmentAction<SidebarSection> {
+        EnvironmentAction { section in changeSidebar(restoresFocus: false) { $0.reveal(section) } }
+    }
+
     static func modeTitle(_ mode: AppearanceMode) -> String {
         switch mode {
         case .system: String(localized: "Appearance: Follow System")

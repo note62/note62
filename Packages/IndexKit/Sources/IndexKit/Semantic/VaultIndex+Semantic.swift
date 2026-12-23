@@ -157,8 +157,9 @@ extension VaultIndex {
                     if allowed[noteID] == nil { allowed[noteID] = allow(row[3]) }
                     if allowed[noteID] != true { continue }
                 }
-                let score = row.dataNoCopy(atIndex: 2).map { data in
-                    data.withUnsafeBytes { scorer.score($0) }
+                // The bytes belong to SQLite: they are used only inside the closure, before the cursor moves on.
+                let score = try row.withUnsafeData(atIndex: 2) { data in
+                    data.map { $0.withUnsafeBytes { scorer.score($0) } }
                 }
                 guard let score else { continue }
                 if let current = best[noteID], current.score >= score { continue }
