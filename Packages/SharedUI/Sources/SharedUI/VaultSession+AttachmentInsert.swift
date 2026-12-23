@@ -25,7 +25,8 @@ extension VaultSession {
     public func insertAttachments(
         _ sources: [AttachmentSource], into path: String, mode: AttachmentInsertMode? = nil
     ) -> Bool {
-        guard !sources.isEmpty else { return false }
+        // A closed vault keeps its last note: nothing is written into it any more.
+        guard !sources.isEmpty, !isStopped else { return false }
         guard let note = openNote, note.path == path else {
             attachmentFailure = AttachmentFailure(
                 name: nil,
@@ -56,6 +57,7 @@ extension VaultSession {
     public func insertCapture(
         _ data: Data, fileExtension: String, into path: String, title: String
     ) async {
+        guard !isStopped else { return }
         guard openNote?.path != path else {
             insertAttachments([.image(data, fileExtension: fileExtension)], into: path)
             return

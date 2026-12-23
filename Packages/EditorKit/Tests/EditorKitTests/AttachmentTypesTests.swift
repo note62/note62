@@ -18,6 +18,15 @@ import Testing
         #expect(!takes(["public.utf8-plain-text"]))
     }
 
+    @Test func aDragOfTextWithAPictureStaysText() {
+        let richDrag = [(types: ["public.utf8-plain-text", "public.png"], hasName: false)]
+        #expect(AttachmentTypes.dropped(richDrag).isEmpty)
+        #expect(AttachmentTypes.dropped([(["public.png"], false), (["public.plain-text"], false)]).isEmpty)
+        #expect(AttachmentTypes.dropped([(["public.png", "public.url"], false)]) == [0])
+        #expect(AttachmentTypes.dropped([(["public.plain-text"], true), (["public.jpeg"], true)]) == [0, 1])
+        #expect(AttachmentTypes.dropped([(["public.file-url", "public.plain-text"], false)]) == [0])
+    }
+
     @Test func textAndLinksStayText() {
         // A copied web page or table has both an image and text.
         #expect(!takes(["public.html", "public.utf8-plain-text"], text: true))

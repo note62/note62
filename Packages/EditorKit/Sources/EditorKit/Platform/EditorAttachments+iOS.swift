@@ -8,14 +8,14 @@ extension EditorTextView {
     /// as reading the pasteboard.
     var offersAttachmentPaste: Bool {
         let pasteboard = UIPasteboard.general
-        guard isEditable, attachmentPaste != nil, let items = pasteboard.types(forItemSet: nil) else { return false }
+        guard isEditable, attachmentPaste() != nil, let items = pasteboard.types(forItemSet: nil) else { return false }
         let hasText = pasteboard.hasStrings
         return items.contains { AttachmentTypes.isAttachment($0, hasName: false, hasText: hasText) }
     }
 
     /// The items of the pasteboard that become attachments.
     func pastedAttachments() -> [NSItemProvider] {
-        guard isEditable, attachmentPaste != nil else { return [] }
+        guard isEditable, attachmentPaste() != nil else { return [] }
         return AttachmentTypes.attachments(in: .general)
     }
 }

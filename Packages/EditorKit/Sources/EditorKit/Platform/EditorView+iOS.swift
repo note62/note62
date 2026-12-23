@@ -18,7 +18,8 @@ final class EditorTextView: UITextView {
     private var laidOutSize = CGSize.zero
     var findHandler: ((FindCommand) -> Void)?
     /// Takes what is on the pasteboard instead of the text view when it is an attachment.
-    var attachmentPaste: (([NSItemProvider]) -> Void)?
+    /// `nil` while nobody takes attachments: the paste stays the text view's.
+    var attachmentPaste: () -> (([NSItemProvider]) -> Void)? = { nil }
 
     private static let inputNames: [String: String] = [
         UIKeyCommand.inputUpArrow: "up", UIKeyCommand.inputDownArrow: "down", UIKeyCommand.inputLeftArrow: "left",
@@ -112,8 +113,8 @@ final class EditorTextView: UITextView {
 
     override func paste(_ sender: Any?) {
         let items = pastedAttachments()
-        guard !items.isEmpty, let attachmentPaste else { return super.paste(sender) }
-        attachmentPaste(items)
+        guard !items.isEmpty, let handler = attachmentPaste() else { return super.paste(sender) }
+        handler(items)
     }
 
     /// A touch on the list at the caret is the list's: the text view must not move the caret under it.
@@ -237,7 +238,9 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
     }
 
     private func connectPaste(to session: EditorSession) {
-        textView.attachmentPaste = { [weak session] items in session?.attachmentItemHandler?(items, false) }
+        textView.attachmentPaste = { [weak session] in
+            session?.attachmentItemHandler.map { handler in { handler($0, false) } }
+        }
     }
 
     /// SwiftUI may give the same view another session.

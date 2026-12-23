@@ -122,6 +122,16 @@ import VaultKit
         #expect(!folder.exists("Inbox"))
     }
 
+    @Test func nothingIsWrittenIntoAClosedVault() async throws {
+        let folder = try TempFolder()
+        let session = try await opened(folder)
+        session.stop()
+        #expect(!session.insertAttachments([Self.png], into: "Plan.md"))
+        await session.insertCapture(Data([1]), fileExtension: "jpg", into: "Plan.md", title: "Photo")
+        #expect(!folder.exists("attachments"))
+        #expect(!folder.exists("Inbox"))
+    }
+
     @Test func aFailedWriteSaysSoAndInsertsNothing() async throws {
         let folder = try TempFolder()
         // A file where the folder of attachments would be: nothing can be written into it.

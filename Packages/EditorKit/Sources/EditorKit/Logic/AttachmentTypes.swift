@@ -15,6 +15,17 @@ public enum AttachmentTypes {
         let text: [UTType] = [.text, .rtfd, .flatRTFD]
         return !hasText && data.contains { type in !text.contains { type.conforms(to: $0) } }
     }
+
+    /// Which of the dropped items are attachments. A drag with a piece of text (no file name) is a text drag: its
+    /// picture of the text does not become an image.
+    public static func dropped(_ items: [(types: [String], hasName: Bool)]) -> [Int] {
+        let hasText = items.contains { item in
+            !item.hasName && item.types.contains { UTType($0)?.conforms(to: .text) == true }
+        }
+        return items.indices.filter {
+            isAttachment(items[$0].types, hasName: items[$0].hasName, hasText: hasText)
+        }
+    }
 }
 
 #if canImport(UIKit) && !canImport(AppKit)
@@ -28,10 +39,8 @@ extension AttachmentTypes {
         }
     }
 
-    static func attachments(in dropped: [NSItemProvider]) -> [NSItemProvider] {
-        dropped.filter {
-            isAttachment($0.registeredTypeIdentifiers, hasName: $0.suggestedName != nil, hasText: false)
-        }
+    static func attachments(in items: [NSItemProvider]) -> [NSItemProvider] {
+        dropped(items.map { ($0.registeredTypeIdentifiers, $0.suggestedName != nil) }).map { items[$0] }
     }
 }
 #endif
