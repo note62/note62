@@ -1,7 +1,8 @@
 #if canImport(UIKit) && !canImport(AppKit)
 import UIKit
 
-/// The keyboard follows the place of the caret (`TypingMode`).
+/// Autocorrect and capitalization follow what is at the caret (`TypingMode`). Smart quotes, dashes and
+/// insert/delete stay off everywhere (set once in `init`), they change Markdown.
 extension EditorController {
     func applyTypingTraits() {
         let isProse = typingMode == .prose

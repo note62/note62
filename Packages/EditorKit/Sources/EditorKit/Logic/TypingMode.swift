@@ -30,7 +30,29 @@ public enum TypingMode: Sendable, Equatable {
         let before = text.substring(with: NSRange(location: line.location, length: caret - line.location))
         let open = withoutFinished(before, from: line.location, tokens: tokens)
         let isTyped = isUnfinished(open) || isDefinitionTarget(before) || startsLiteralWord(before)
-        return isTyped ? .literal : .prose
+        return isTyped || isInOpenBlock(text, before: line.location, syntax: syntax) ? .literal : .prose
+    }
+
+    /// Whether the line continues a `$$` block or a frontmatter that is not closed yet: the tokenizer reads both
+    /// as plain text then. Neither reaches past a blank line, so that a stray `$$` or a rule at the start of a
+    /// note does not take the keyboard from the rest of it.
+    private static func isInOpenBlock(_ text: NSString, before lineStart: Int, syntax: SyntaxModel) -> Bool {
+        var start = lineStart
+        // Bounded: this runs for every move of the caret.
+        for _ in 0..<200 where start > 0 {
+            let line = text.lineRange(for: NSRange(location: start - 1, length: 0))
+            let content = text.substring(with: line)
+            if content.trimmingCharacters(in: CharacterSet(charactersIn: ">").union(.whitespacesAndNewlines)).isEmpty {
+                return false
+            }
+            start = line.location
+            // A line of a closed block has its tokens.
+            guard syntax.lineKind(in: start..<NSMaxRange(line)) == .plain else { continue }
+            if start == 0, content.trimmingCharacters(in: .whitespacesAndNewlines) == "---" { return true }
+            let opening = #"^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?\$\$(?!.*\$\$)"#
+            if content.range(of: opening, options: .regularExpression) != nil { return true }
+        }
+        return false
     }
 
     /// `before` with the constructs that are complete before the caret blanked out: what is in them (a `(` in a
@@ -84,6 +106,7 @@ public enum TypingMode: Sendable, Equatable {
         }
         let unit = text[index]
         let top = closers.last
+        if let next = readQuoted(text, at: index, closers: &closers) { return next }
         // Inside code only the same run of backticks counts.
         if unit == "`" {
             var end = index
@@ -93,13 +116,18 @@ public enum TypingMode: Sendable, Equatable {
             return end
         }
         if top?.first == "`" { return index + 1 }
+        // In a table the alias of a wikilink is separated by `\|`.
+        if top == "]]", unit == "\\", character(index + 1) == "|" {
+            closers.removeLast()
+            return index + 2
+        }
         if unit == "\\" { return index + 2 }
         if let top, starts(top) {
             closers.removeLast()
             return index + top.count
         }
         // Nothing opens inside a formula or a tag.
-        if top == "$" || top == "$$" || top == ">" { return index + 1 }
+        if top == "$" || top == "$$" || top == ">" || top == "-->" { return index + 1 }
         // The text of a wikilink after `|` is prose.
         if top == "]]", unit == "|" {
             closers.removeLast()
@@ -112,7 +140,23 @@ public enum TypingMode: Sendable, Equatable {
         } else if unit == "(", top == ")" {
             closers.append(")")
         } else if unit == "$" ? opensMath(text, at: index) : unit == "<" && opensTag(character(index + 1)) {
-            closers.append(unit == "$" ? "$" : ">")
+            closers.append(unit == "$" ? "$" : starts("<!--") ? "-->" : ">")
+        }
+        return index + 1
+    }
+
+    /// A quoted attribute value of a tag: only its own quote ends it, a `>` in it does not end the tag. Returns
+    /// the index after `index` when the character belongs to one, otherwise `nil`.
+    private static func readQuoted(_ text: [Character], at index: Int, closers: inout [String]) -> Int? {
+        let unit = text[index]
+        switch closers.last {
+        case "\"", "'":
+            if closers.last == String(unit) { closers.removeLast() }
+        case ">" where unit == "\"" || unit == "'":
+            guard text[..<index].last(where: { !$0.isWhitespace }) == "=" else { return nil }
+            closers.append(String(unit))
+        default:
+            return nil
         }
         return index + 1
     }

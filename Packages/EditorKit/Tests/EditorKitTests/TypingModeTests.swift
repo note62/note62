@@ -141,6 +141,50 @@ struct TypingModeTests {
         #expect(mode(text) == expected, "\(text)")
     }
 
+    /// A block that is not closed yet has no token; what follows its opening line is still typed into it.
+    @Test(arguments: [
+        ("$$\n\\alpha + \\beta ‸", TypingMode.literal),
+        ("Text\n\n$$\nx = 1\ny = ‸", .literal),
+        ("> $$\n> x + ‸", .literal),
+        ("---\ntitle: custom ‸", .literal),
+        ("---\ntitle: Porada\nauthor: ‸", .literal),
+        ("---\n‸", .literal),
+        ("$$\nx\n$$\nA dál ‸", .prose),
+        ("$$\nx = 1\n\nDalší odstavec ‸", .prose),
+        ("$$x$$\nText ‸", .prose),
+        ("---\ntitle: Porada\n---\nText ‸", .prose),
+        ("---\n\nText za čarou ‸", .prose),
+        ("Text\n\n---\nPod čarou ‸", .prose),
+    ])
+    func unfinishedBlock(_ text: String, _ expected: TypingMode) {
+        #expect(mode(text) == expected, "\(text)")
+    }
+
+    /// The `\|` of a wikilink in a table separates the alias as `|` does.
+    @Test(arguments: [
+        "[[Note\\|display na‸me]]",
+        "| Odkaz |\n| --- |\n| [[Porady\\|lednová po‸rada]] |",
+        "[[Note\\|display ‸",
+    ])
+    func escapedAliasSeparator(_ text: String) {
+        #expect(mode(text) == .prose, "\(text)")
+    }
+
+    /// A `>` in a quoted attribute or in a comment does not end it.
+    @Test(arguments: [
+        ("Text <span title=\"a > custom ‸", TypingMode.literal),
+        ("Text <span title='a > custom ‸", .literal),
+        ("<a title = \"x>y\" hre‸", .literal),
+        ("<!-- a > b ‸", .literal),
+        ("<span title=\"a > b\"> and ‸", .prose),
+        ("<span title=\"it's\" > and ‸", .prose),
+        ("<!-- it's > done --> and ‸", .prose),
+        ("<b>it's \"fine\" ‸", .prose),
+    ])
+    func quotedInHTML(_ text: String, _ expected: TypingMode) {
+        #expect(mode(text) == expected, "\(text)")
+    }
+
     @Test func plainTextFileIsLiteral() {
         #expect(mode("flowchart LR\n  a --> b‸", plainText: true) == .literal)
     }
