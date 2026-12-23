@@ -19,10 +19,23 @@ extension SyncEngine {
             case .absent:
                 changed = base != nil || (size < 0 ? !vanished.isEmpty : vanished.contains(size))
             }
+            if changed || base == nil || base.map({ changedHere(path, size: size, since: $0) }) == true {
+                report.notDownloaded.append(path)
+            }
             guard changed else { continue }
             await local.requestDownload(path)
             report.deferred.append(path)
         }
+    }
+
+    /// Whether the metadata of a file without content shows that it is not the one of `base`. Without a size (an
+    /// iCloud placeholder) there is no evidence, and the file counts as in sync.
+    private func changedHere(_ path: String, size: Int64, since base: SyncBaseEntry) -> Bool {
+        guard size >= 0 else { return false }
+        if base.size >= 0 && size != base.size { return true }
+        // A second of slack: a provider may keep the time less precisely than the file system did.
+        guard base.modified >= 0, let modified = notDownloadedTimes[path] else { return false }
+        return abs(modified - base.modified) > 1
     }
 
     /// Whether the server holds other content of `path` than `base`. A racy version that did not change says nothing:
