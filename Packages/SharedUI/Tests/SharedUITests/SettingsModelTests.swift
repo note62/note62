@@ -124,3 +124,21 @@ import VaultKit
         #expect(NoteLayoutPolicy.shown(mode, isRegularWidth: true, columnWidth: 800) == .split)
     }
 }
+
+/// A note from a template is there to be written in, whatever the default view mode is.
+@MainActor
+@Suite struct OpeningForEditingTests {
+    @Test func theRequestForTheEditorIsMadeOnlyWhenANoteOpens() async throws {
+        let folder = try TempFolder()
+        try folder.write("Templates/Meeting.md", "agenda\n")
+        let session = try await makeSession(folder)
+        let model = session.newItemModel(.template("Templates/Meeting.md"))
+        model.name = "Monday"
+        #expect(await model.createForEditing() != nil)
+        #expect(session.editorRequestCount == 1)
+
+        let nothing = await session.openingForEditing { nil }
+        #expect(nothing == nil)
+        #expect(session.editorRequestCount == 1)
+    }
+}

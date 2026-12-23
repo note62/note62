@@ -9,6 +9,7 @@ struct SpotlightSettingsPage: View {
     let session: VaultSession
     @State private var settings = SpotlightSettingsStore.load()
     @Environment(\.themePalette) private var palette
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         Form {
@@ -39,9 +40,13 @@ struct SpotlightSettingsPage: View {
                 Text("No folders are excluded.").foregroundStyle(palette.muted)
             }
             ForEach(settings.excludedFolders, id: \.self) { folder in
-                HStack {
+                // Under the name at the accessibility sizes, where both do not fit in one row (docs/09).
+                let row =
+                    textSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+                row {
                     Label(folder, icon: .folder)
-                    Spacer()
+                    if !textSize.isAccessibilitySize { Spacer() }
                     ActionButton(title: "Include Again") {
                         settings = SpotlightSettingsStore.update { $0.include(folder: folder) }
                     }
