@@ -28,8 +28,6 @@ private struct NotePropertiesPresentation: ViewModifier {
                     isPresented = false
                 }
             }
-            // Another note, no note (it was locked or deleted): what the sheet shows is not of this note any more.
-            .onChange(of: session.openNote?.path) { isPresented = false }
     }
 
     private func open() {
@@ -74,10 +72,10 @@ private struct NotePropertiesSheet: View {
         .presentationDetents([.medium, .large])
         .presentationSizing(.form)
         // The first reading is at once, a change of the text (undo, sync) is followed.
-        // The sheet stays with the note it was opened for, also while it is closing after another one took its place.
-        .onChange(of: session.openNote?.text, initial: true) {
-            if model.notePath == nil || model.notePath == session.openNote?.path { model.read(session.openNote) }
-        }
+        // The sheet stays with its note through a rename or a move. Another note, or none (it was locked or deleted):
+        // what the sheet shows is not of this note any more.
+        .onChange(of: session.note, initial: true) { follow() }
+        .onChange(of: session.openNote?.text) { follow() }
         // Leaving a field writes it; so does leaving the sheet or the app.
         .onChange(of: focus) { old, _ in
             switch old {
@@ -88,6 +86,10 @@ private struct NotePropertiesSheet: View {
         }
         .onChange(of: scenePhase) { if scenePhase != .active { model.commitAll(in: session) } }
         .onDisappear { model.commitAll(in: session) }
+    }
+
+    private func follow() {
+        if !model.follow(session) { close(nil) }
     }
 
     @ViewBuilder private var properties: some View {

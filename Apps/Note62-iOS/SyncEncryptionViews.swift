@@ -325,25 +325,35 @@ struct RecoveryKeySheet: View {
 struct RecoveryKeyWords: View {
     let key: RecoveryKey
     @Environment(\.themePalette) private var palette
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            LazyVGrid(
-                columns: Array(
-                    repeating: GridItem(.flexible(), alignment: .leading),
-                    count: typeSize.isAccessibilitySize ? 1 : 2),
-                spacing: 6
-            ) {
-                ForEach(Array(key.words.enumerated()), id: \.offset) { index, word in
-                    Text(verbatim: "\(index + 1). \(word)").font(.body.monospaced())
-                }
-            }
-            .padding(10)
-            .background(palette.control, in: RoundedRectangle(cornerRadius: 8))
+            RecoveryKeyGrid(key: key)
             ActionButton(title: "Copy") { RecoveryKeySheet.copy(key.phrase) }
             ShareLink(item: key.phrase) { Text("Share…") }
                 .buttonStyle(TouchButtonStyle(base: AppButtonStyle(.secondary, palette: palette)))
         }
+    }
+}
+
+/// The numbered words: two columns, one at the accessibility text sizes, where two would cut them.
+struct RecoveryKeyGrid: View {
+    let key: RecoveryKey
+    @Environment(\.themePalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        LazyVGrid(
+            columns: Array(
+                repeating: GridItem(.flexible(), alignment: .leading),
+                count: typeSize.isAccessibilitySize ? 1 : 2),
+            spacing: 6
+        ) {
+            ForEach(Array(key.words.enumerated()), id: \.offset) { index, word in
+                Text(verbatim: "\(index + 1). \(word)").font(.body.monospaced())
+            }
+        }
+        .padding(10)
+        .background(palette.control, in: RoundedRectangle(cornerRadius: 8))
     }
 }

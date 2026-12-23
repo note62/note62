@@ -13,31 +13,15 @@ struct NewNotePlace {
 }
 
 /// The "+" of the quick capture (docs/09): a menu in the bar of a tab with New Note, To Inbox, Task, Photo and Scan.
-/// The logic is `VaultSession.captureToInbox`, `captureTask`, `capturePhoto` and `captureScan`; this only asks for
-/// the input and shows the result.
-private struct QuickCaptureModifier: ViewModifier {
+/// It only starts a capture; what asks for the input is ``QuickCapturePresentation`` of the window, so a column that
+/// is rebuilt takes nothing with it.
+private struct QuickCaptureMenuModifier: ViewModifier {
     let session: VaultSession
     let newNote: NewNotePlace
 
-    @State private var model: QuickCaptureModel
-    @State private var voice: VoiceNoteModel
-    @State private var choosingPhoto = false
-    @State private var photo: PhotosPickerItem?
-    @State private var takingPhoto = false
-    @State private var scanning = false
     @State private var templateNote: NewItemModel?
+    @Environment(QuickCaptureHost.self) private var host
     @Environment(\.themePalette) private var palette
-    @Environment(\.scenePhase) private var scenePhase
-
-    init(session: VaultSession, newNote: NewNotePlace) {
-        self.session = session
-        self.newNote = newNote
-        let titles = QuickCaptureModel.Titles(
-            quickNote: String(localized: "Quick note"), photo: String(localized: "Photo"),
-            scan: String(localized: "Scan"))
-        _model = State(initialValue: QuickCaptureModel(session: session, titles: titles))
-        _voice = State(initialValue: Self.makeVoiceModel(session: session))
-    }
 
     func body(content: Content) -> some View {
         content
@@ -45,77 +29,14 @@ private struct QuickCaptureModifier: ViewModifier {
                 ToolbarItem(placement: .topBarTrailing) { menu }
             }
             .templateNoteSheet($templateNote, show: newNote.show)
-            .sheet(item: $model.textKind) { kind in
-                CaptureTextSheet(model: model, kind: kind)
-            }
-            .sheet(
-                isPresented: Binding(get: { voice.state != .idle }, set: { if !$0 { voice.close() } })
-            ) {
-                VoiceNoteSheet(model: voice)
-            }
-            // A recording that the app leaves (a call, the lock of the device, another app) is finished as it is.
-            .onChange(of: scenePhase) { _, phase in
-                if phase != .active { Task { await voice.interrupt() } }
-            }
-            .task { await VoiceRecovery.recoverOnce(for: session, with: voice) }
-            .photosPicker(isPresented: $choosingPhoto, selection: $photo, matching: .images)
-            .onChange(of: photo) { _, item in
-                guard let item else { return }
-                photo = nil
-                Task { await store(item) }
-            }
-            .fullScreenCover(isPresented: $takingPhoto) {
-                CameraPicker(
-                    onImage: { image in Task { await savePhoto(image) } },
-                    onFailure: { model.report($0) },
-                    onClose: { takingPhoto = false }
-                )
-                .ignoresSafeArea()
-            }
-            .fullScreenCover(isPresented: $scanning) {
-                DocumentScanner(
-                    onPages: { pages in Task { await saveScan(pages) } },
-                    onFailure: { model.report($0) },
-                    onClose: { scanning = false }
-                )
-                .ignoresSafeArea()
-            }
             .overlay(alignment: .bottom) { toast }
-            .task(id: model.saved) {
-                guard model.saved != nil else { return }
-                try? await Task.sleep(for: .seconds(2.5))
-                if !Task.isCancelled { model.dismissSaved() }
-            }
-            // The failure of a text is shown in its sheet, which stays open with the text.
-            .alert(
-                "Could not save the capture",
-                isPresented: Binding(
-                    get: { model.failure != nil && model.textKind == nil },
-                    set: { if !$0 { model.dismissFailure() } }),
-                presenting: model.failure
-            ) { _ in
-                Button("OK", role: .cancel) {}
-            } message: { failure in
-                Text(QuickCaptureText.message(for: failure))
-            }
-    }
-
-    private static func makeVoiceModel(session: VaultSession) -> VoiceNoteModel {
-        let support =
-            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        // One directory per vault: a recording that was left is stored only into the vault it was made in.
-        let directory = VaultSupportFolder.root(applicationSupport: support, vaultID: session.vault.id)
-        return VoiceNoteModel(
-            session: session, recorder: AVVoiceRecorder(), transcriber: DeviceSpeechTranscriber(),
-            pendingDirectory: directory.appendingPathComponent("VoiceNotes", isDirectory: true),
-            title: String(localized: "Voice note"),
-            locale: VoiceNote.locale(preferredLanguages: Locale.preferredLanguages))
     }
 
     private var menu: some View {
         Menu {
-            Button("New Note", icon: .newNote) { Task { await model.newNote(makeNote) } }
+            Button("New Note", icon: .newNote) {
+                Task { await host.station(for: session).text.newNote(makeNote) }
+            }
             TemplateMenu(templates: session.templates) {
                 templateNote = session.newItemModel(.template($0.path), in: newNote.folder)
             }
@@ -126,17 +47,26 @@ private struct QuickCaptureModifier: ViewModifier {
                     }
                 }
             }
-            Button("To Inbox", icon: .inbox) { model.beginText(.inbox) }
-            Button("Task", icon: .tasks) { model.beginText(.task) }
+            Button("To Inbox", icon: .inbox) { host.station(for: session).text.beginText(.inbox) }
+            Button("Task", icon: .tasks) { host.station(for: session).text.beginText(.task) }
             Menu("Photo", icon: .camera) {
-                Button("Choose from Library", icon: .photos) { choosingPhoto = true }
+                Button("Choose from Library", icon: .photos) {
+                    host.station(for: session)
+                    host.isChoosingPhoto = true
+                }
                 if CameraPicker.isAvailable {
-                    Button("Take Photo", icon: .camera) { takingPhoto = true }
+                    Button("Take Photo", icon: .camera) {
+                        host.station(for: session)
+                        host.isTakingPhoto = true
+                    }
                 }
             }
-            Button("Voice Note", icon: .microphone) { voice.open() }
+            Button("Voice Note", icon: .microphone) { host.station(for: session).voice.open() }
             if DocumentScanner.isAvailable {
-                Button("Scan Document", icon: .scanDocument) { scanning = true }
+                Button("Scan Document", icon: .scanDocument) {
+                    host.station(for: session)
+                    host.isScanning = true
+                }
             }
         } label: {
             Label("Quick Capture", icon: .add)
@@ -149,7 +79,7 @@ private struct QuickCaptureModifier: ViewModifier {
     }
 
     @ViewBuilder private var toast: some View {
-        if let saved = model.saved {
+        if let station = host.station, station.session === session, let saved = station.text.saved {
             Text("Saved to \(saved)")
                 .font(.callout)
                 .foregroundStyle(palette.text)
@@ -160,6 +90,111 @@ private struct QuickCaptureModifier: ViewModifier {
                 .padding(.bottom, 12)
                 .transition(.opacity)
         }
+    }
+}
+
+extension View {
+    /// The sheets and pickers of the quick capture, over the whole window (docs/09).
+    func quickCapturePresentation(_ host: QuickCaptureHost) -> some View {
+        background {
+            if let station = host.station {
+                Color.clear
+                    .modifier(QuickCapturePresentation(host: host, station: station))
+                    .id(ObjectIdentifier(station.session))
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+extension QuickCaptureHost {
+    /// The quick capture of a window with the microphone and the recognizer of the device.
+    static func ofDevice() -> QuickCaptureHost {
+        QuickCaptureHost { session in
+            let titles = QuickCaptureModel.Titles(
+                quickNote: String(localized: "Quick note"), photo: String(localized: "Photo"),
+                scan: String(localized: "Scan"))
+            let support =
+                FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                ?? FileManager.default.temporaryDirectory
+            // One directory per vault: a recording that was left is stored only into the vault it was made in.
+            let directory = VaultSupportFolder.root(applicationSupport: support, vaultID: session.vault.id)
+            let voice = VoiceNoteModel(
+                session: session, recorder: AVVoiceRecorder(), transcriber: DeviceSpeechTranscriber(),
+                pendingDirectory: directory.appendingPathComponent("VoiceNotes", isDirectory: true),
+                title: String(localized: "Voice note"),
+                locale: VoiceNote.locale(preferredLanguages: Locale.preferredLanguages))
+            return (QuickCaptureModel(session: session, titles: titles), voice)
+        }
+    }
+}
+
+/// What the quick capture asks and shows: the sheets, the pickers, the camera, the scanner and the failures.
+private struct QuickCapturePresentation: ViewModifier {
+    @Bindable var host: QuickCaptureHost
+    let station: QuickCaptureHost.Station
+
+    @State private var photo: PhotosPickerItem?
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var model: QuickCaptureModel { station.text }
+    private var voice: VoiceNoteModel { station.voice }
+
+    func body(content: Content) -> some View {
+        @Bindable var model = station.text
+        content
+            .sheet(item: $model.textKind) { kind in
+                CaptureTextSheet(model: station.text, kind: kind)
+            }
+            .sheet(
+                isPresented: Binding(get: { voice.state != .idle }, set: { if !$0 { voice.close() } })
+            ) {
+                VoiceNoteSheet(model: voice)
+            }
+            // A recording that the app leaves (a call, the lock of the device, another app) is finished as it is.
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { Task { await voice.interrupt() } }
+            }
+            .task { await VoiceRecovery.recoverOnce(for: station.session, with: voice) }
+            .photosPicker(isPresented: $host.isChoosingPhoto, selection: $photo, matching: .images)
+            .onChange(of: photo) { _, item in
+                guard let item else { return }
+                photo = nil
+                Task { await store(item) }
+            }
+            .fullScreenCover(isPresented: $host.isTakingPhoto) {
+                CameraPicker(
+                    onImage: { image in Task { await savePhoto(image) } },
+                    onFailure: { station.text.report($0) },
+                    onClose: { host.isTakingPhoto = false }
+                )
+                .ignoresSafeArea()
+            }
+            .fullScreenCover(isPresented: $host.isScanning) {
+                DocumentScanner(
+                    onPages: { pages in Task { await saveScan(pages) } },
+                    onFailure: { station.text.report($0) },
+                    onClose: { host.isScanning = false }
+                )
+                .ignoresSafeArea()
+            }
+            .task(id: station.text.saved) {
+                guard station.text.saved != nil else { return }
+                try? await Task.sleep(for: .seconds(2.5))
+                if !Task.isCancelled { station.text.dismissSaved() }
+            }
+            // The failure of a text is shown in its sheet, which stays open with the text.
+            .alert(
+                "Could not save the capture",
+                isPresented: Binding(
+                    get: { station.text.failure != nil && station.text.textKind == nil },
+                    set: { if !$0 { station.text.dismissFailure() } }),
+                presenting: station.text.failure
+            ) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { failure in
+                Text(QuickCaptureText.message(for: failure))
+            }
     }
 
     // MARK: Actions
@@ -226,7 +261,7 @@ enum QuickCaptureText {
 extension View {
     /// Adds the "+" of the quick capture to the bar of the view. `newNote` says where a new note goes.
     func quickCapture(session: VaultSession, newNote: NewNotePlace) -> some View {
-        modifier(QuickCaptureModifier(session: session, newNote: newNote))
+        modifier(QuickCaptureMenuModifier(session: session, newNote: newNote))
     }
 }
 

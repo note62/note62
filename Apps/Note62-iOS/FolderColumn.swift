@@ -22,7 +22,7 @@ struct FolderColumn: View {
     @Environment(\.chooseFolder) private var chooseFolder
     @Environment(\.scenePhase) private var scenePhase
     @State private var trashBrowser: TrashModel?
-    @State private var showsSettings = false
+    @Environment(WindowSheets.self) private var sheets
     @Environment(\.itemActions) private var actions
 
     var body: some View {
@@ -56,7 +56,6 @@ struct FolderColumn: View {
         .sheet(item: $trashBrowser) { model in
             TrashSheet(model: model) { trashBrowser = nil }
         }
-        .sheet(isPresented: $showsSettings) { SettingsSheet(session: session) }
     }
 
     /// Switch between the remembered vaults, open a folder, create a vault.
@@ -78,7 +77,7 @@ struct FolderColumn: View {
         Divider()
         Button("Trash…") { trashBrowser = session.makeTrashModel() }
         protectionItems
-        Button("Settings…") { showsSettings = true }
+        Button("Settings…") { sheets.shown = .settings(start: nil) }
         Button("Close Vault") { model.closeVault() }
     }
 

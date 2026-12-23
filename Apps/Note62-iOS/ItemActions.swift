@@ -33,9 +33,11 @@ struct ItemManagement: ViewModifier {
     @State private var failure: String?
     /// Archiving found no folder with the role: the message leads to the settings where one is chosen.
     @State private var archiveUnset = false
-    @State private var showsFolderRoles = false
+    @Environment(WindowSheets.self) private var sheets
     @State private var deleting: DeletingFolder?
     @State private var lockFlow: LockFlow?
+    /// The rename dialog asked for the unlocking of the notes, which follows once that sheet is gone.
+    @State private var unlocksAfterRefactor = false
     @State private var completedTasks: CompletedTasks?
 
     /// A folder asks before it goes to the trash: it takes all its notes along.
@@ -56,15 +58,16 @@ struct ItemManagement: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.itemActions, actions)
-            .sheet(item: $refactor) { model in
-                RefactorSheet(session: session, model: model) { refactor = nil }
+            .sheet(item: $refactor, onDismiss: unlockIfAsked) { model in
+                RefactorSheet(
+                    session: session, model: model, onUnlock: { unlocksAfterRefactor = true },
+                    onClose: { refactor = nil })
             }
             .sheet(item: $lockFlow) { flow in
                 LockFlowSheet(session: session, flow: flow) { lockFlow = nil }
             }
-            .sheet(isPresented: $showsFolderRoles) { SettingsSheet(session: session, start: .folders) }
             .alert("The change could not be made", isPresented: $archiveUnset) {
-                Button("Folders and Roles…") { showsFolderRoles = true }
+                Button("Folders and Roles…") { sheets.shown = .settings(start: .folders) }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("No folder has the role Archive. Choose one in Settings › Folders and Roles.")
@@ -127,6 +130,12 @@ struct ItemManagement: ViewModifier {
                 guard let count = session.completedTaskCount(inNote: path), count > 0 else { return }
                 completedTasks = CompletedTasks(path: path, count: count)
             })
+    }
+
+    private func unlockIfAsked() {
+        guard unlocksAfterRefactor else { return }
+        unlocksAfterRefactor = false
+        lockFlow = .unlockAll
     }
 
     private var confirmingDelete: Binding<Bool> {

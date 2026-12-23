@@ -17,6 +17,8 @@ public final class NotePropertiesModel {
     private var drafts: [String: Draft] = [:]
     /// What is typed in the field that adds items to a list, by the key of the property.
     private var itemDrafts: [String: String] = [:]
+    /// The revision of the path changes that ``follow(_:)`` has seen.
+    @ObservationIgnored private var seenPathChange: Int?
 
     private struct Draft {
         /// What the field showed when the typing started: an untouched field writes nothing.
@@ -35,6 +37,32 @@ public final class NotePropertiesModel {
             notePath = note?.path
         }
         state = note.map { FrontmatterEditing.state(of: $0.editor.text) } ?? .none
+    }
+
+    /// Keeps the sheet over the note with its note: after a rename or a move it goes on with what was typed, at the
+    /// new path. `false`: that note is not in the editor any more (locked, deleted, another one was opened), so the
+    /// sheet closes; what was typed is dropped and never written.
+    public func follow(_ session: VaultSession) -> Bool {
+        let change = session.pathChange
+        if let seenPathChange, change.revision != seenPathChange, let path = notePath {
+            notePath = VaultSession.moved(path, by: change.moves.map { ($0.from, $0.to) })
+        }
+        seenPathChange = change.revision
+        let stays =
+            switch session.note {
+            case .locked, .none: false
+            // A note that stopped being readable keeps its editor while it has unsaved changes.
+            case .failed(let path, _): session.openNote?.path == path && (notePath == nil || notePath == path)
+            case .loading(let path), .loaded(let path, _): notePath == nil || notePath == path
+            }
+        guard stays else {
+            drafts = [:]
+            itemDrafts = [:]
+            return false
+        }
+        // While the note is read from its new place there is no editor yet: the sheet shows what it had.
+        if let note = session.openNote, notePath == nil || notePath == note.path { read(note) }
+        return true
     }
 
     /// Applies a change to `note` as one edit of its editor.
@@ -88,8 +116,8 @@ public final class NotePropertiesModel {
     /// Writes what was typed in the field of `key` (Return, leaving the field). A number or date that cannot be read
     /// is dropped and the field shows the previous value again.
     public func commit(_ key: String, in session: VaultSession, locale: Locale = .current) {
-        guard let draft = drafts.removeValue(forKey: key), draft.text != draft.base,
-            let note = target(in: session),
+        // Without the editor of the note (it is being read again) the typed text is kept for later.
+        guard let note = target(in: session), let draft = drafts.removeValue(forKey: key), draft.text != draft.base,
             // The property as it is now: one that was removed meanwhile must not come back.
             let property = FrontmatterEditing.state(of: note.editor.text).properties.first(where: { $0.key == key }),
             let value = property.value.typed(draft.text, locale: locale), value != property.value
@@ -103,7 +131,7 @@ public final class NotePropertiesModel {
 
     /// Adds what was typed to the list or the tags of `key`, as they are in the note now.
     public func commitItem(_ key: String, in session: VaultSession) {
-        guard let text = itemDrafts.removeValue(forKey: key), let note = target(in: session),
+        guard let note = target(in: session), let text = itemDrafts.removeValue(forKey: key),
             let property = FrontmatterEditing.state(of: note.editor.text).properties.first(where: { $0.key == key })
         else { return }
         switch property.value {

@@ -10071,6 +10071,22 @@
         }
       }
     },
+    "Unlock…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknout…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock…"
+          }
+        }
+      }
+    },
     "Unlock the notes first to create a recovery key.": {
       "localizations": {
         "cs": {

@@ -9,6 +9,8 @@ import VaultKit
 struct RefactorSheet: View {
     let session: VaultSession
     let model: RefactorModel
+    /// Asks for the unlocking of the notes; the caller shows it once this sheet is closed.
+    let onUnlock: () -> Void
     let onClose: () -> Void
     @FocusState private var nameFocused: Bool
     @Environment(\.themePalette) private var palette
@@ -191,7 +193,14 @@ struct RefactorSheet: View {
             HStack(spacing: 8) {
                 Spacer()
                 ActionButton(title: "Close", action: onClose)
-                if model.hasInputStep { ActionButton(title: "Back", kind: .primary) { model.back() } }
+                if model.hasInputStep { ActionButton(title: "Back") { model.back() } }
+                // The notes locked meanwhile (the key left the memory): the unlocking is offered, as on the Mac.
+                if error == .lockedNote {
+                    ActionButton(title: "Unlock…", kind: .primary) {
+                        onUnlock()
+                        onClose()
+                    }
+                }
             }
         }
     }

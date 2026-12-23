@@ -37,6 +37,7 @@ struct VaultView: View {
     @State private var metrics = NoteColumnMetrics()
     @State private var agent: AgentSheetHost
     @State private var window = WindowHandle()
+    @State private var sheets = WindowSheets()
     /// The attachment shown by Quick Look, and why an attachment could not be opened.
     @State private var attachmentPreview: URL?
     @State private var attachmentIssue: AttachmentOpening?
@@ -70,6 +71,9 @@ struct VaultView: View {
             }
         }
         .sheet(isPresented: Bindable(agent).showsSheet) { AgentSheet(model: agent.panel, settings: agent.settings) }
+        .windowSheets(sheets, session: session)
+        // Here and not on the note column: the pickers, the camera and the scanner stay when that column is rebuilt.
+        .attachmentInsertion(session: session)
         // Settings › General and Editor apply to the open vault at once (docs/09).
         .modifier(DefaultViewModeApplier(session: session, viewMode: $mode))
         .onChange(of: strictLineBreaks, initial: true) { host.strictLineBreaks = strictLineBreaks }
