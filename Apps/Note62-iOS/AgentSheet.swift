@@ -194,7 +194,7 @@ private struct AgentEmptyView: View {
             Button("Continue the Last Conversation") { model.resumeLatestConversation() }
                 .buttonStyle(.bordered)
             if case .conversation(let title, _) = latest.content {
-                Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(title).font(.caption).foregroundStyle(.secondary).lineLimitForTextSize()
             }
         }
         .padding(.top, 4)
@@ -282,7 +282,7 @@ private struct AgentChip: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(title).font(.caption.weight(.semibold)).lineLimit(1)
+            Text(title).font(.caption.weight(.semibold)).lineLimitForTextSize()
             Button(action: remove) { AppIconView(.close, size: 13) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(removeLabel))

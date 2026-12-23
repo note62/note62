@@ -1,6 +1,7 @@
 import EditorKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 import VaultKit
 
 /// Last column: the open note in the editor or in the preview.
@@ -9,6 +10,7 @@ struct NoteColumn: View {
     let host: PreviewHost
     @Binding var mode: ViewMode
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.themePalette) private var palette
     @Environment(NoteColumnMetrics.self) private var metrics: NoteColumnMetrics?
     @State private var linkFailure: String?
@@ -31,6 +33,7 @@ struct NoteColumn: View {
             )
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .dailyNoteTitleMenu(session, mode: $mode)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
                 if session.openNote != nil {
@@ -161,7 +164,11 @@ struct NoteColumn: View {
                     minimumSplitWidth: NoteLayoutPolicy.minimumSplitWidth
                 ) { theme in
                     EditorConfiguration(
-                        theme: theme.theme, lineWidth: sizeClass == .regular ? 72 : nil, accent: theme.accent)
+                        theme: theme.theme, fontSize: SystemTextSize.editorPoints(for: textSize),
+                        lineWidth: sizeClass == .regular ? 72 : nil, accent: theme.accent)
+                }
+                .onChange(of: textSize, initial: true) {
+                    host.textSize = SystemTextSize.previewPixels(for: textSize)
                 }
                 .id(note.path)
                 SaveStatusFooter(status: note.status)
@@ -211,7 +218,7 @@ private struct SaveStatusFooter: View {
         }
         .font(.caption)
         .padding(.horizontal, 16)
-        .frame(height: 26)
+        .frame(minHeight: 26)
         .overlay(alignment: .top) { Rectangle().fill(palette.border).frame(height: 1 / 3) }
         .background(palette.background)
     }

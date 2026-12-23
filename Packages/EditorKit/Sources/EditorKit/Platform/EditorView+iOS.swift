@@ -110,21 +110,6 @@ final class EditorTextView: UITextView {
         return super.canPerformAction(action, withSender: sender)
     }
 
-    /// Whether "Paste" is offered for an attachment. Only the types are asked for: reading the items would count
-    /// as reading the pasteboard.
-    private var offersAttachmentPaste: Bool {
-        let pasteboard = UIPasteboard.general
-        guard isEditable, attachmentPaste != nil, let items = pasteboard.types(forItemSet: nil) else { return false }
-        let hasText = pasteboard.hasStrings
-        return items.contains { AttachmentTypes.isAttachment($0, hasName: false, hasText: hasText) }
-    }
-
-    /// The items of the pasteboard that become attachments.
-    private func pastedAttachments() -> [NSItemProvider] {
-        guard isEditable, attachmentPaste != nil else { return [] }
-        return AttachmentTypes.attachments(in: .general)
-    }
-
     override func paste(_ sender: Any?) {
         let items = pastedAttachments()
         guard !items.isEmpty, let attachmentPaste else { return super.paste(sender) }
@@ -251,10 +236,76 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         connectPaste(to: session)
     }
 
-    // MARK: Attachments
-
     private func connectPaste(to session: EditorSession) {
         textView.attachmentPaste = { [weak session] items in session?.attachmentItemHandler?(items, false) }
+    }
+
+    /// SwiftUI may give the same view another session.
+    func use(_ session: EditorSession) {
+        connectPaste(to: session)
+        if core.session !== session { hideCompletion() }
+        if core.session !== session { dismissFindPanel() }
+        core.rebind(to: session, buffer: self)
+    }
+
+    func update(configuration: EditorConfiguration, appearance: Appearance) {
+        // Another size of the text moves every line: the place in the note is taken before and put back after.
+        let place = configuration.fontSize != core.configuration.fontSize ? currentPlace() : nil
+        if core.update(configuration: configuration, appearance: appearance) { applyStyle() }
+        textView.isEditable = configuration.isEditable
+        if !configuration.isEditable { hideCompletion() }
+        // Covered by the preview: the panel of the editor goes. A note that is read-only for real only searches.
+        if configuration.isHidden { dismissFindPanel() }
+        core.session.find.isEditable = configuration.isEditable || configuration.isHidden
+        if let place { restore(place) }
+    }
+
+    /// The place in the note: the caret while it is on screen, otherwise the first character shown, and how far
+    /// below the top of the view it is. `nil` at the very top, which stays the top by itself.
+    func currentPlace() -> (index: Int, distance: CGFloat)? {
+        let top = textView.contentOffset.y + textView.adjustedContentInset.top
+        guard top > 0, textView.bounds.height > 0 else { return nil }
+        let bottom = textView.contentOffset.y + textView.bounds.height - textView.adjustedContentInset.bottom
+        var index = textView.selectedRange.location
+        var rect = caretRect(at: index)
+        if rect.map({ $0.minY < textView.contentOffset.y || $0.minY >= bottom }) ?? true {
+            let y = top + 1 - textView.textContainerInset.top
+            guard let first = textView.textLayoutManager?.firstIndex(atHeight: y) else { return nil }
+            index = first
+            rect = caretRect(at: first)
+        }
+        return rect.map { (index, $0.minY - textView.contentOffset.y) }
+    }
+
+    private func restore(_ place: (index: Int, distance: CGFloat)) {
+        core.highlight.style(through: place.index)
+        textView.layoutIfNeeded()
+        // The layout is lazy: bringing the place into view lays out the lines around it before it is measured.
+        textView.scrollRangeToVisible(NSRange(location: place.index, length: 0))
+        textView.layoutIfNeeded()
+        guard let rect = caretRect(at: place.index) else { return }
+        let top = -textView.adjustedContentInset.top
+        let end = textView.contentSize.height - textView.bounds.height + textView.adjustedContentInset.bottom
+        let y = min(max(rect.minY - place.distance, top), max(top, end))
+        textView.setContentOffset(CGPoint(x: textView.contentOffset.x, y: y), animated: false)
+    }
+
+    private func caretRect(at index: Int) -> CGRect? {
+        textView.position(from: textView.beginningOfDocument, offset: index).map { textView.caretRect(for: $0) }
+    }
+
+    private func applyStyle() {
+        let style = core.style
+        // Setting the font of a text view sets it on all the text and so wipes the fonts of headings and
+        // emphasis; the restyle of the highlighting has put the base font on the text already. Only an empty
+        // view needs it (for the first characters typed).
+        if textView.textStorage.length == 0 { textView.font = style.baseFont }
+        textView.backgroundColor = style.backgroundColor
+        textView.overrideUserInterfaceStyle = style.appearance == .dark ? .dark : .light
+        textView.tintColor = style.cursorColor
+        textView.typingAttributes = style.baseAttributes
+        accessoryBar.apply(style: style)
+        textView.setNeedsLayout()
     }
 
     // MARK: Bar above the keyboard
@@ -492,63 +543,6 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         textView.scrollRangeToVisible(range)
         // A selection set by program is not reported: the line it is on shows its source (no chip over a match).
         textViewDidChangeSelection(textView)
-    }
-}
-
-extension EditorController: UITextDropDelegate {
-    private func droppedAttachments(_ drop: UITextDropRequest) -> [NSItemProvider] {
-        // A drag inside the text view moves text.
-        guard textView.isEditable, !drop.isSameView, core.session.attachmentItemHandler != nil else { return [] }
-        return AttachmentTypes.attachments(in: drop.dropSession.items.map(\.itemProvider))
-    }
-
-    func textDroppableView(
-        _ textDroppableView: UIView & UITextDroppable, proposalForDrop drop: UITextDropRequest
-    ) -> UITextDropProposal {
-        guard !droppedAttachments(drop).isEmpty else { return drop.suggestedProposal }
-        let proposal = UITextDropProposal(operation: .copy)
-        proposal.dropPerformer = .delegate
-        return proposal
-    }
-
-    func textDroppableView(_ textDroppableView: UIView & UITextDroppable, willPerformDrop drop: UITextDropRequest) {
-        let items = droppedAttachments(drop)
-        guard !items.isEmpty else { return }
-        // The links go to the caret when the files are loaded: the caret goes to where they were dropped.
-        let offset = textView.offset(from: textView.beginningOfDocument, to: drop.dropPosition)
-        textView.selectedRange = NSRange(location: offset, length: 0)
-        core.session.attachmentItemHandler?(items, true)
-    }
-
-    /// SwiftUI may give the same view another session.
-    func use(_ session: EditorSession) {
-        connectPaste(to: session)
-        if core.session !== session { hideCompletion() }
-        if core.session !== session { dismissFindPanel() }
-        core.rebind(to: session, buffer: self)
-    }
-
-    func update(configuration: EditorConfiguration, appearance: Appearance) {
-        if core.update(configuration: configuration, appearance: appearance) { applyStyle() }
-        textView.isEditable = configuration.isEditable
-        if !configuration.isEditable { hideCompletion() }
-        // Covered by the preview: the panel of the editor goes. A note that is read-only for real only searches.
-        if configuration.isHidden { dismissFindPanel() }
-        core.session.find.isEditable = configuration.isEditable || configuration.isHidden
-    }
-
-    private func applyStyle() {
-        let style = core.style
-        // Setting the font of a text view sets it on all the text and so wipes the fonts of headings and
-        // emphasis; the restyle of the highlighting has put the base font on the text already. Only an empty
-        // view needs it (for the first characters typed).
-        if textView.textStorage.length == 0 { textView.font = style.baseFont }
-        textView.backgroundColor = style.backgroundColor
-        textView.overrideUserInterfaceStyle = style.appearance == .dark ? .dark : .light
-        textView.tintColor = style.cursorColor
-        textView.typingAttributes = style.baseAttributes
-        accessoryBar.apply(style: style)
-        textView.setNeedsLayout()
     }
 }
 

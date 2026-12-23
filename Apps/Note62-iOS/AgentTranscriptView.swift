@@ -90,7 +90,7 @@ private struct AgentUserMessage: View {
                     .padding(.leading, 40)
                 if let note {
                     Text(Self.context(note: note, selection: selection))
-                        .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.caption2).foregroundStyle(.secondary).lineLimitForTextSize()
                 }
             }
         }
@@ -130,7 +130,7 @@ private struct AgentStepLineView: View {
             case .done: AppIconView(.check).foregroundStyle(.secondary)
             case .failed, .interrupted: AppIconView(.alert).foregroundStyle(.orange)
             }
-            Text(row.title).lineLimit(1).truncationMode(.middle)
+            Text(row.title).lineLimitForTextSize().truncationMode(.middle)
         }
         .font(.footnote)
         .foregroundStyle(.secondary)

@@ -183,7 +183,7 @@ struct TrashUndoBar: View {
                 AppIconView(.trash).foregroundStyle(palette.muted)
                 Text("“\(trashed.name)” moved to the trash")
                     .foregroundStyle(palette.text)
-                    .lineLimit(1)
+                    .lineLimitForTextSize()
                 Spacer(minLength: 8)
                 ActionButton(title: "Undo", action: undo)
                 Button {
@@ -191,7 +191,7 @@ struct TrashUndoBar: View {
                 } label: {
                     AppIconView(.close)
                         .foregroundStyle(palette.muted)
-                        .frame(width: 44, height: 44)
+                        .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(Text("Dismiss"))
