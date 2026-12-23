@@ -12,6 +12,14 @@ struct NoteHistoryButton: View {
     let session: VaultSession
     @Environment(\.gitState) private var git
     @State private var shown = false
+    /// The version the question about restoring is shown for.
+    @State private var restoring: Restore?
+    @State private var failure: String?
+
+    private struct Restore {
+        let path: String
+        let text: String
+    }
 
     var body: some View {
         if let path = session.openNotePath, let note = session.openNote, !Self.isLocked(path) {
@@ -31,9 +39,50 @@ struct NoteHistoryButton: View {
                             applicationSupport: FileManager.default.urls(
                                 for: .applicationSupportDirectory, in: .userDomainMask)[0],
                             vaultID: session.vault.id),
-                        repository: git?.repositoryReader.map(GitNoteHistoryRepository.init))
+                        repository: git?.repositoryReader.map(GitNoteHistoryRepository.init)),
+                    onRestore: session.canRestoreNote(at: path)
+                        ? { text in
+                            shown = false
+                            restoring = Restore(path: path, text: text)
+                        } : nil
                 )
                 .solidPopover()
+            }
+            .alert(
+                "Restore This Version?",
+                isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }),
+                presenting: restoring
+            ) { restore in
+                Button("Restore") { run(restore) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text(
+                    """
+                    The whole text of the note, including its properties, is replaced with this version. \
+                    The present text stays in the history.
+                    """
+                )
+            }
+            .background {
+                // A second alert needs a view of its own.
+                Color.clear.alert(
+                    "The version cannot be restored",
+                    isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
+                ) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(failure ?? "")
+                }
+            }
+        }
+    }
+
+    private func run(_ restore: Restore) {
+        Task {
+            do {
+                try await session.restoreNote(at: restore.path, to: restore.text)
+            } catch {
+                failure = error.localizedDescription
             }
         }
     }
@@ -44,6 +93,8 @@ struct NoteHistoryButton: View {
 
 private struct NoteHistoryView: View {
     @State var model: NoteHistoryModel
+    /// Asks to restore the text of a version; `nil` when the note cannot be written.
+    let onRestore: ((String) -> Void)?
     @Environment(\.chrome) private var chrome
 
     var body: some View {
@@ -122,7 +173,8 @@ private struct NoteHistoryView: View {
         }
     }
 
-    /// The comparison and, whenever the text of the version is known (also when it equals the note), the copy button.
+    /// The comparison and, whenever the text of the version is known (also when it equals the note), the buttons that
+    /// copy it and restore it.
     private var comparison: some View {
         VStack(spacing: 0) {
             comparisonContent
@@ -134,7 +186,12 @@ private struct NoteHistoryView: View {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(text, forType: .string)
                     }
-                    .controlSize(.small)
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                    if let onRestore {
+                        Button("Restore This Version") { onRestore(text) }
+                            .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                            .disabled(!model.changesNote)
+                    }
                 }
                 .padding(8)
             }
