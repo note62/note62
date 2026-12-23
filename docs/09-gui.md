@@ -325,7 +325,7 @@ Panel agenta (záložka Agent): hlavička (44 pt; `AgentHeader`, #1041) má vlev
 
 ## iOS: co zatím nejde zobrazit (#1124)
 
-iPhone a iPad nemají karty (`PlatformAbilities` v `SharedUI`). Přílohy (obrázky, PDF a další) a soubory XML a HTML ukáže Quick Look a otevřenou poznámku nechá být. On iPhone and iPad, views are shown in place of the note and are part of its history, see [18](18-pohledy.md) (boards and tables; the calendar is not there yet).
+iPhone a iPad nemají karty (`PlatformAbilities` v `SharedUI`). Přílohy (obrázky, PDF a další) a soubory XML a HTML ukáže Quick Look a otevřenou poznámku nechá být. On iPhone and iPad, views are shown in place of the note and are part of its history, see [18](18-pohledy.md) (boards, tables and the calendar).
 
 ## Diagrams and data files on iPhone and iPad (#1164)
 
@@ -377,7 +377,7 @@ The message that no folder has the role Archive offers “Folders and Roles…�
 - **iPad:** jeden `NavigationSplitView` se třemi sloupci (složky, poznámky složky, poznámka), bez tab baru, v úzkém okně se sloupce složí sami. V prvním sloupci je nahoře **Dnes** (otevře dnešní denní poznámku, vytvoří ji, když chybí) a **Úkoly** (prostřední sloupec ukáže pohledy úkolů), pod nimi složky; hledání přes index je ve vyhledávacím poli prvního sloupce.
 - **iPhone** (podle zařízení, ne podle šířky, takže i na šířku): dolní lišta se čtyřmi záložkami, pozadí lišty je v barvě motivu:
   - **Poznámky**: dosavadní zásobník Složky → Poznámky → Poznámka.
-  - **Úkoly**: pohledy Dnes, Nadcházející, Po termínu, Vše (otevřené úkoly po oblastech) a Hotové jako chipy nad seznamem, stejný `TaskViewModel` jako na Macu. Kroužek úkol přepne (zápis do poznámky přes `VaultSession.editTask`), klepnutí na řádek otevře poznámku na řádku úkolu (pod textem je vždy odkaz `Složka/Název` poznámky), swipe doprava dokončí úkol, doleva ho přesune na zítřek (čas zůstane). Dokončení opakovaného úkolu zapíše další výskyt, odložení úkolu bez data mu dá termín zítra. Prázdné Dnes: „Dnes nic nehoří“ s nápovědou k `- [ ] … @datum`.
+  - **Úkoly**: the toolbar has **Board of Tasks** and **Calendar** (#1173, see [18](18-pohledy.md)), on the iPad too. Pohledy Dnes, Nadcházející, Po termínu, Vše (otevřené úkoly po oblastech) a Hotové jako chipy nad seznamem, stejný `TaskViewModel` jako na Macu. Kroužek úkol přepne (zápis do poznámky přes `VaultSession.editTask`), klepnutí na řádek otevře poznámku na řádku úkolu (pod textem je vždy odkaz `Složka/Název` poznámky), swipe doprava dokončí úkol, doleva ho přesune na zítřek (čas zůstane). Dokončení opakovaného úkolu zapíše další výskyt, odložení úkolu bez data mu dá termín zítra. Prázdné Dnes: „Dnes nic nehoří“ s nápovědou k `- [ ] … @datum`.
   - **Hledat**: samostatné hledání přes index (výsledky s úryvky, `tag:` a `path:`); klepnutí otevře poznámku u prvního nálezu.
   - **Dnes**: při každém zvolení záložky otevře dnešní denní poznámku a vytvoří ji, když chybí (`VaultSession.openDailyNote`, stejná logika jako na Macu); vault bez složky s rolí deníku to řekne hláškou.
   - Každá záložka má vlastní navigační zásobník, který drží při přepínání, a pamatuje si svou poznámku (`NoteTabMemory` v `SharedUI`): při návratu na záložku se její poznámka znovu otevře. Otevřená poznámka je ale jedna na vault, takže editor žije jen v záložce na obrazovce; ostatní záložky ukazují prázdnou stránku, dokud se do nich nevrátíš.
