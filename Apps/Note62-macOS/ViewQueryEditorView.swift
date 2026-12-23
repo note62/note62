@@ -241,7 +241,7 @@ struct ViewQuerySection: View {
     @ViewBuilder private var filterRows: some View {
         QueryRow(title: "Filters") {
             ForEach(Array(zip(query.filterIDs, definition.filters).enumerated()), id: \.element.0) { index, row in
-                FilterRow(query: query, index: index, filter: row.1)
+                FilterRow(query: query, id: row.0, index: index, filter: row.1)
             }
             Button {
                 Task { await query.addFilter(ViewFilter(field: starterField, condition: .isNotEmpty)) }
@@ -255,7 +255,7 @@ struct ViewQuerySection: View {
     @ViewBuilder private var sortRows: some View {
         QueryRow(title: "Sort") {
             ForEach(Array(zip(query.sortIDs, definition.sort).enumerated()), id: \.element.0) { index, row in
-                SortRow(query: query, index: index, sort: row.1)
+                SortRow(query: query, id: row.0, index: index, sort: row.1)
             }
             HStack(spacing: 8) {
                 Button {
@@ -279,6 +279,8 @@ struct ViewQuerySection: View {
 
 private struct FilterRow: View {
     let query: ViewQueryEditorModel
+    /// A text applied when the row goes away finds its filter by this; a removed one is not there.
+    let id: UUID
     let index: Int
     let filter: ViewFilter
 
@@ -290,9 +292,7 @@ private struct FilterRow: View {
         HStack(spacing: 6) {
             QueryTextField(placeholder: "Property", value: filter.field, width: 120) { text in
                 guard !text.isBlank else { return false }
-                return await query.edit {
-                    if $0.filters.indices.contains(index) { $0.filters[index].field = text.trimmed }
-                }
+                return await query.editFilter(id) { $0.field = text.trimmed }
             }
             AppPopup(
                 options: FilterOperator.allCases.map { ($0, ViewText.title(of: $0)) },
@@ -302,12 +302,7 @@ private struct FilterRow: View {
             )
             if filter.condition.filterOperator.hasOperand {
                 QueryTextField(placeholder: "Value", value: filter.condition.operand, width: 140) { text in
-                    guard let condition = FilterCondition(filter.condition.filterOperator, operand: text) else {
-                        return false
-                    }
-                    return await query.edit {
-                        if $0.filters.indices.contains(index) { $0.filters[index].condition = condition }
-                    }
+                    await query.setOperand(text, ofFilter: id)
                 }
             }
             QueryIconButton(symbol: .close, label: "Remove Filter") {
@@ -319,6 +314,7 @@ private struct FilterRow: View {
 
 private struct SortRow: View {
     let query: ViewQueryEditorModel
+    let id: UUID
     let index: Int
     let sort: ViewSort
 
@@ -326,9 +322,7 @@ private struct SortRow: View {
         HStack(spacing: 6) {
             QueryTextField(placeholder: "Property", value: sort.column, width: 120) { text in
                 guard !text.isBlank else { return false }
-                return await query.edit {
-                    if $0.sort.indices.contains(index) { $0.sort[index].column = text.trimmed }
-                }
+                return await query.editSort(id) { $0.column = text.trimmed }
             }
             AppPopup(
                 options: [

@@ -19,7 +19,8 @@ struct QueryFieldStyle: ViewModifier {
 }
 
 /// A text field of the view editor: the text is applied when Return is pressed or the field loses focus, not on every
-/// key. When the change is refused the field shows the value the view has (`CommittedFieldModel`).
+/// key. A field that goes away with the focus (its popover closes, the tab changes) reports no loss of focus and
+/// applies the text then. When the change is refused the field shows the value the view has (`CommittedFieldModel`).
 struct QueryTextField: View {
     let placeholder: LocalizedStringKey
     let value: String
@@ -39,6 +40,7 @@ struct QueryTextField: View {
             .onSubmit { send() }
             .onChange(of: focused) { if !focused { send() } }
             .onChange(of: value, initial: true) { field.valueChanged(value) }
+            .onDisappear(perform: send)
     }
 
     private func send() {

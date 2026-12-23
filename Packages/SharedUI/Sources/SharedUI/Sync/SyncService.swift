@@ -117,7 +117,6 @@ public final class SyncService {
     @ObservationIgnored var conversionTask: Task<ConversionResult, any Error>?
     /// The number of the latest progress report taken (the reports hop to the main actor and may arrive out of order).
     @ObservationIgnored var conversionSequence = 0
-    /// Tells the progress reports of this conversion from those of an earlier one that arrive late.
     @ObservationIgnored var conversionRunID = 0
     /// Files the last run left for later (they change on the server, or wait for a lock): this Mac may hold an older
     /// version of them, so it is not a complete copy yet.
@@ -127,6 +126,8 @@ public final class SyncService {
     public internal(set) var lockMetadataFailures: [String] = []
     /// Files the last run left out because they are over the size limit, on this Mac or only on the server.
     public internal(set) var skippedFiles: [String] = []
+    /// Files the last run did not synchronize as they are not on this device (``SyncReport/notDownloaded``).
+    public internal(set) var notDownloadedFiles: [String] = []
     /// A conversion that was going on when the app ended: something may be left at its new place (`SyncConversion.swift`).
     public internal(set) var interruptedConversion: InterruptedConversion?
     /// The first run found notes on both sides and waits for the user's choice (``decideFirstSync(_:)``).
@@ -435,6 +436,7 @@ public final class SyncService {
             deferredFiles = report.deferred + report.lockDeferred
             lockMetadataFailures = report.lockJournalFailures.map(\.path)
             skippedFiles = report.skipped
+            notDownloadedFiles = report.notDownloaded
             collisions = report.collisions
             listingIssues = report.listingIssues
             lastRun = clock()
@@ -512,8 +514,7 @@ public final class SyncService {
     }
 
     /// Stops the run in progress and the notifier and waits until both have really ended: until then something may
-    /// still be reading the credentials or talking to the server of the old account. No run starts until
-    /// ``resume()``.
+    /// still read the credentials or talk to the server of the old account. No run starts until ``resume()``.
     func quiesce() async {
         reconfiguring += 1
         let listening = notifierTask
@@ -587,7 +588,7 @@ public final class SyncService {
         failedFiles = []
         deferredFiles = []
         lockMetadataFailures = []
-        skippedFiles = []
+        (skippedFiles, notDownloadedFiles) = ([], [])
         collisions = []
         listingIssues = []
         consecutiveFailures = 0

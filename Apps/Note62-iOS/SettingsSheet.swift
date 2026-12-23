@@ -5,7 +5,7 @@ import SwiftUI
 /// with its own navigation; `start` opens it on one of the pages (the message that the archive is not set does).
 struct SettingsSheet: View {
     enum Page: Hashable {
-        case general, appearance, editor, attachments, spotlight, licenses, about, folders, protection
+        case general, appearance, editor, attachments, spotlight, notifications, licenses, about, folders, protection
     }
 
     let session: VaultSession
@@ -26,6 +26,7 @@ struct SettingsSheet: View {
                     link(.editor, "Editor", .alignLeft)
                     link(.attachments, "Attachments", .attachment)
                     link(.spotlight, "Spotlight", .search)
+                    link(.notifications, "Task Notifications", .calendarClock)
                     link(.licenses, "Licenses", .note)
                     link(.about, "About", .info)
                 }
@@ -53,6 +54,7 @@ struct SettingsSheet: View {
         case .editor: EditorSettingsPage()
         case .attachments: AttachmentSettingsPage(session: session)
         case .spotlight: SpotlightSettingsPage(session: session)
+        case .notifications: TaskNotificationSettingsPage()
         case .licenses: LicensesPage()
         case .about: AboutSettingsPage()
         case .folders: FolderRolesSettingsPage(session: session)

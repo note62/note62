@@ -33,10 +33,11 @@ struct DrawingCanvasModifier: ViewModifier {
 
     private func connect() {
         let request = $request
-        session.drawingOpener = { [weak session] path in
+        session.drawingOpener = { [weak session] path, occurrence in
             Task {
                 // A picture that is no drawing stays what it was: nothing happens.
-                guard let drawing = await session?.drawingToEdit(at: path), request.wrappedValue == nil,
+                guard let drawing = await session?.drawingToEdit(at: path, occurrence: occurrence),
+                    request.wrappedValue == nil,
                     (try? PKDrawing(data: drawing.drawing)) != nil
                 else { return }
                 request.wrappedValue = .edit(drawing)
@@ -109,6 +110,29 @@ private enum DrawingImage {
     }
 }
 
+/// What the alert says after a drawing went to another place than asked.
+private struct DrawingNotice {
+    let title: String
+    let message: String
+
+    /// A new drawing whose note was closed.
+    static func elsewhere(_ path: String) -> DrawingNotice {
+        DrawingNotice(
+            title: String(localized: "The drawing was saved elsewhere"), message: String(localized: "Saved to \(path)"))
+    }
+
+    /// The first version changed while it was edited.
+    static func changed(savedAt path: String, link: DrawingLinkPlace) -> DrawingNotice {
+        let message =
+            switch link {
+            case .note: String(localized: "Both versions of the drawing are in the note.")
+            case .inbox(let note): String(localized: "The new drawing is linked in a new note: \(note)")
+            case .nowhere: String(localized: "Saved to \(path)")
+            }
+        return DrawingNotice(title: String(localized: "The drawing changed meanwhile"), message: message)
+    }
+}
+
 /// The canvas with the system tool picker, for the Pencil and the finger.
 private struct DrawingSheet: View {
     let session: VaultSession
@@ -122,7 +146,7 @@ private struct DrawingSheet: View {
     /// Why the drawing could not be stored; the canvas stays.
     @State private var failure: String?
     /// Where the drawing went instead; the canvas closes after it.
-    @State private var notice: String?
+    @State private var notice: DrawingNotice?
     /// Keeps the draft of what is on the canvas.
     @State private var open: OpenDrawing?
     @Environment(\.scenePhase) private var scenePhase
@@ -168,13 +192,13 @@ private struct DrawingSheet: View {
             Text($0)
         }
         .alert(
-            "The drawing was saved elsewhere",
+            notice?.title ?? "",
             isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }),
             presenting: notice
         ) { _ in
             Button("OK", role: .cancel) { finish() }
-        } message: { path in
-            Text("Saved to \(path)")
+        } message: {
+            Text($0.message)
         }
         .onAppear(perform: follow)
         .onDisappear { open?.close() }
@@ -220,14 +244,14 @@ private struct DrawingSheet: View {
             guard stored else { return report() }
             if let path = session.capturedElsewhere {
                 session.capturedElsewhere = nil
-                notice = path
+                notice = .elsewhere(path)
             } else {
                 finish()
             }
         case .edit(let drawing):
-            switch session.saveDrawing(png, over: drawing) {
+            switch await session.saveDrawing(png, over: drawing, title: String(localized: "Drawing")) {
             case .overwritten: finish()
-            case .savedAsNew(let path): notice = path
+            case .savedAsNew(let path, let place): notice = .changed(savedAt: path, link: place)
             case .failed: report()
             }
         }

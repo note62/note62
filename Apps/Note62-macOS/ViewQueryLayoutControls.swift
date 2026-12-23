@@ -101,7 +101,7 @@ struct KanbanControls: View {
                 case .property(let name):
                     QueryTextField(placeholder: "Property", value: name, width: 140) { text in
                         guard !text.isBlank else { return false }
-                        return await change { $0.by = .property(text.trimmed) }
+                        return await change { if case .property = $0.by { $0.by = .property(text.trimmed) } }
                     }
                 case .state, .tag:
                     AppPopup(
@@ -144,6 +144,7 @@ struct CalendarControls: View {
         QueryRow(title: "Daily notes") {
             QueryTextField(placeholder: "Notes named by date", value: calendar.dailyFolder ?? "", width: 220) { text in
                 await query.edit { definition in
+                    guard case .calendar = definition.layout else { return }
                     definition.layout = .calendar(CalendarLayout(dailyFolder: text.isBlank ? nil : text.trimmed))
                 }
             }

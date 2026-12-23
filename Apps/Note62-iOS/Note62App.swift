@@ -7,6 +7,8 @@ struct Note62App: App {
 
     init() {
         SyncBackgroundRefresh.register()
+        // Made now: a button of a notification that launched the app is delivered right after the launch.
+        _ = TaskNotifications.service
         // Copies of exported notes a run that ended with the share sheet open left behind (docs/04).
         TemporaryExports().removeLeftovers()
     }
@@ -15,6 +17,7 @@ struct Note62App: App {
         WindowGroup {
             RootView()
                 .environment(appearance)
+                .environment(TaskNotifications.service)
         }
         .commands { TabletCommands() }
     }

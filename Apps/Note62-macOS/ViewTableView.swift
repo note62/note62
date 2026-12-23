@@ -121,7 +121,7 @@ struct ViewTableView: View {
             .buttonStyle(.plain)
             .help(row.path)
         } else if model.canEdit(column: column.name) {
-            ViewTableCell(model: model, row: row, column: column.name, value: value)
+            ViewTableCell(session: session, model: model, row: row, column: column.name, value: value)
         } else {
             Text(value.localizedText(locale: model.locale)).lineLimit(1)
                 .foregroundStyle(chrome.muted)
@@ -133,12 +133,14 @@ struct ViewTableView: View {
 /// One editable cell: the text is written when Return is pressed or the field loses the focus.
 private struct ViewTableCell: View {
     @Environment(\.chrome) private var chrome
+    let session: VaultSession
     let model: ViewPanelModel
     let row: ViewsKit.TableRow
     let column: String
     let value: ViewValue
 
-    @State private var text = ""
+    /// What the field shows; the session writes it when the view goes away with the field focused.
+    @State private var edit = FieldEdit()
     /// The text that was written last and the index has not shown yet: Return and the loss of the focus must not
     /// write it twice (the second write would be refused, the file no longer has the value the row shows).
     @State private var written: String?
@@ -147,14 +149,14 @@ private struct ViewTableCell: View {
     @State private var baseline = CellEditBaseline()
     @FocusState private var focused: Bool
 
-    private var isValid: Bool { model.accepts(text, inColumn: column) }
+    private var isValid: Bool { model.accepts(edit.text, inColumn: column) }
 
     /// What the field shows for a value: dates and numbers the way the person writes them, which is also what
     /// `ViewPanelModel.setCell` reads back (the file keeps its own form).
     private func fieldText(_ value: ViewValue) -> String { value.editText(locale: model.locale) }
 
     var body: some View {
-        TextField("", text: $text)
+        TextField("", text: Binding(get: { edit.text }, set: { edit.text = $0 }))
             .textFieldStyle(.plain)
             .focused($focused)
             .padding(.horizontal, 12)
@@ -168,42 +170,62 @@ private struct ViewTableCell: View {
                     .help("This is not a value of the type of the column.")
                 }
             }
-            .onAppear { text = fieldText(value) }
+            .onAppear { if !edit.isActive { edit.text = fieldText(value) } }
             .onChange(of: value) {
                 written = nil
-                if !focused { text = fieldText(value) }
+                if !focused { edit.text = fieldText(value) }
+            }
+            // Written by the session while the field stays: the edit is over. A text that was not stored gives way to
+            // the value; neither is written again by the loss of the focus.
+            .onChange(of: edit.isActive) {
+                guard !edit.isActive, let stored = edit.stored, focused else { return }
+                baseline.end()
+                if !stored { edit.text = fieldText(value) }
+                written = stored ? edit.text : nil
+                focused = false
             }
             .onSubmit(commit)
             .onChange(of: focused) {
                 if focused {
                     baseline.begin(row: row, value: value)
+                    hold()
                 } else {
                     commit()
                     baseline.end()
                 }
             }
-            .onChange(of: text) {
-                if focused, text != fieldText(value) { baseline.begin(row: row, value: value) }
+            .onChange(of: edit.text) {
+                if focused, edit.text != fieldText(value) {
+                    baseline.begin(row: row, value: value)
+                    hold()
+                }
             }
             .accessibilityLabel(Text(column))
     }
 
-    private func commit() {
+    /// Hands what is typed to the session, with the state the edit started from.
+    private func hold() {
         let start = baseline.expectation(currentRow: row, currentValue: value)
-        guard text != fieldText(start.value), text != written else { return }
+        model.beginCellEdit(edit, row: start.row, column: column, value: start.value, in: session)
+    }
+
+    private func commit() {
+        edit.cancel()
+        let start = baseline.expectation(currentRow: row, currentValue: value)
+        guard edit.text != fieldText(start.value), edit.text != written else { return }
         guard isValid else {
-            text = fieldText(value)
+            edit.text = fieldText(value)
             baseline.end()
             return
         }
-        let typed = text
+        let typed = edit.text
         written = typed
         baseline.end()
         Task {
             // A refused or failed write leaves the old value in the file: the cell shows it again.
             if await !model.setCell(row: start.row, column: column, text: typed) {
                 written = nil
-                text = fieldText(value)
+                edit.text = fieldText(value)
             }
         }
     }

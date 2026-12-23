@@ -29,21 +29,28 @@ struct PropertiesPanel: View {
             }
         )
         .task(id: session.openNote?.text) {
-            guard let note = session.openNote else {
-                model.read(nil)
-                return
-            }
             // The first reading is at once, typing in the editor is followed after a short pause.
-            if model.notePath == note.path { try? await Task.sleep(for: .milliseconds(150)) }
+            if let note = session.openNote, model.notePath == note.path {
+                try? await Task.sleep(for: .milliseconds(150))
+            }
             guard !Task.isCancelled else { return }
-            model.read(note)
+            follow()
         }
+        // A rename or a move changes no text: what is typed goes on at the new path.
+        .onChange(of: session.note) { follow() }
+        // Another tab of the panel, or the panel hidden: what is typed is not lost.
+        .onDisappear { model.commitAll(in: session) }
         .onChange(of: session.openNote?.path) {
             adding = nil
         }
     }
 
     private var state: PropertiesState { model.state }
+
+    /// Reads the open note and keeps the model among the forms a window commits before it leaves the note.
+    private func follow() {
+        if !model.follow(session) { model.read(session.openNote) }
+    }
 
     private var isInvalid: Bool {
         if case .invalid = state { return true }
@@ -71,7 +78,7 @@ struct PropertiesPanel: View {
                         .padding(.horizontal, 14).padding(.vertical, 8)
                 }
                 ForEach(state.properties) { property in
-                    PropertyRow(property: property, session: session) { change in apply(change, to: note) }
+                    PropertyRow(property: property, model: model, session: session)
                         .disabled(state.isReadOnly)
                 }
                 if let kind = adding {
@@ -146,19 +153,20 @@ extension NewPropertyKind {
 
 // MARK: - Rows
 
-private typealias Change = (String) -> String?
-
 private struct PropertyRow: View {
     let property: Property
+    let model: NotePropertiesModel
     let session: VaultSession
-    let apply: (@escaping Change) -> Void
     @Environment(\.chrome) private var chrome
     @State private var hovering = false
     @Environment(\.isEnabled) private var isEnabled
 
     private func set(_ value: PropertyValue) {
-        let key = property.key
-        apply { FrontmatterEditing.setting(value, for: key, in: $0) }
+        model.set(value, for: property.key, in: session)
+    }
+
+    private var field: CommitField {
+        CommitField(property: property, model: model, session: session)
     }
 
     var body: some View {
@@ -172,8 +180,7 @@ private struct PropertyRow: View {
             editor
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button {
-                let key = property.key
-                apply { FrontmatterEditing.removing(key, from: $0) }
+                model.remove(property.key, in: session)
             } label: {
                 AppIconView(.minusCircle, size: 12)
                     .foregroundStyle(chrome.faint)
@@ -192,29 +199,29 @@ private struct PropertyRow: View {
 
     @ViewBuilder private var editor: some View {
         switch property.value {
-        case .text(let text):
-            CommitField(text: text, placeholder: "Empty") { set(.text($0)) }
-        case .number(let text):
-            CommitField(
-                text: text, placeholder: "0", validate: { FrontmatterEditing.isNumber($0) },
-                commit: { set(.number($0)) })
+        case .text:
+            field.placeholder("Empty")
+        case .number:
+            field.placeholder("0")
         case .date(let text):
-            DateField(text: text) { set(.date($0)) }
-        case .dateTime(let text):
-            CommitField(
-                text: text, placeholder: "", validate: { FrontmatterEditing.isTimestamp($0) },
-                commit: { set(.dateTime($0)) })
+            DateField(text: text, field: field.placeholder("Date")) { set(.date($0)) }
+        case .dateTime:
+            field
         case .bool(let flag):
             Toggle("", isOn: Binding(get: { flag }, set: { set(.bool($0)) }))
                 .toggleStyle(.checkbox)
                 .labelsHidden()
         case .list(let items):
-            ChipsEditor(items: items, isTags: false) { set(.list($0)) }
+            ChipsEditor(key: property.key, items: items, isTags: false, model: model, session: session) {
+                set(.list($0))
+            }
         case .tags(let items):
-            ChipsEditor(items: items, isTags: true) { set(.tags($0)) }
+            ChipsEditor(key: property.key, items: items, isTags: true, model: model, session: session) {
+                set(.tags($0))
+            }
         case .link(let text):
             HStack(spacing: 4) {
-                CommitField(text: text, placeholder: "") { set(.link($0)) }
+                field
                 Button {
                     open(link: text)
                 } label: {
@@ -241,35 +248,38 @@ private struct PropertyRow: View {
     }
 }
 
-/// A text field that writes its value when the user presses Return or leaves the field, not on every key.
+/// A text field that writes its value when the user presses Return or leaves the field, not on every key. What is
+/// typed lives in the model, so a window that leaves the vault or the note writes it first.
 private struct CommitField: View {
-    let text: String
-    let placeholder: LocalizedStringKey
-    var validate: (String) -> Bool = { _ in true }
-    let commit: (String) -> Void
-    @State private var draft = ""
+    let property: Property
+    let model: NotePropertiesModel
+    let session: VaultSession
+    var prompt: LocalizedStringKey = ""
     @FocusState private var focused: Bool
     @Environment(\.chrome) private var chrome
 
-    var body: some View {
-        TextField(placeholder, text: $draft)
-            .textFieldStyle(.plain)
-            .chromeFont(12)
-            .foregroundStyle(chrome.text)
-            .focused($focused)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 2)
-            .background(RoundedRectangle(cornerRadius: 5).fill(focused ? chrome.control : chrome.hover.opacity(0.5)))
-            .onAppear { draft = text }
-            .onChange(of: text) { if !focused { draft = text } }
-            .onSubmit(save)
-            .onChange(of: focused) { if !focused { save() } }
+    func placeholder(_ prompt: LocalizedStringKey) -> CommitField {
+        var field = self
+        field.prompt = prompt
+        return field
     }
 
-    private func save() {
-        guard draft != text else { return }
-        if validate(draft) { commit(draft) } else { draft = text }
+    var body: some View {
+        TextField(
+            prompt, text: Binding(get: { model.fieldText(of: property) }, set: { model.type($0, in: property) })
+        )
+        .textFieldStyle(.plain)
+        .chromeFont(12)
+        .foregroundStyle(chrome.text)
+        .focused($focused)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 2)
+        .background(RoundedRectangle(cornerRadius: 5).fill(focused ? chrome.control : chrome.hover.opacity(0.5)))
+        .onSubmit(save)
+        .onChange(of: focused) { if !focused { save() } }
     }
+
+    private func save() { model.commit(property.key, in: session) }
 }
 
 /// A date without a time: the day as text in the form of the locale (`1. 1. 2027`) in the look of the other fields.
@@ -277,6 +287,7 @@ private struct CommitField: View {
 /// text that is not a day is dropped. The note keeps `YYYY-MM-DD`.
 private struct DateField: View {
     let text: String
+    let field: CommitField
     let commit: (String) -> Void
     @State private var picking = false
     @Environment(\.chrome) private var chrome
@@ -284,30 +295,26 @@ private struct DateField: View {
     private var day: TaskDate? { TaskDate(text) }
 
     var body: some View {
-        CommitField(
-            text: day.map { PropertyDateText.text(for: $0) } ?? text, placeholder: "Date",
-            validate: { PropertyDateText.date(from: $0) != nil },
-            commit: { input in PropertyDateText.date(from: input).map { commit($0.description) } }
-        )
-        .overlay(alignment: .trailing) {
-            Button {
-                picking = true
-            } label: {
-                AppIconView(.calendar, size: 11).foregroundStyle(chrome.faint)
-                    .frame(width: 20, height: 18).contentShape(Rectangle())
+        field
+            .overlay(alignment: .trailing) {
+                Button {
+                    picking = true
+                } label: {
+                    AppIconView(.calendar, size: 11).foregroundStyle(chrome.faint)
+                        .frame(width: 20, height: 18).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Pick a date")
+                .accessibilityLabel(Text("Pick a date"))
             }
-            .buttonStyle(.plain)
-            .help("Pick a date")
-            .accessibilityLabel(Text("Pick a date"))
-        }
-        .popover(isPresented: $picking, arrowEdge: .bottom) {
-            PropertyDatePopover(date: day) { picked in
-                picking = false
-                commit(picked.description)
+            .popover(isPresented: $picking, arrowEdge: .bottom) {
+                PropertyDatePopover(date: day) { picked in
+                    picking = false
+                    commit(picked.description)
+                }
+                // The panel reads its colors in its own body: the popover must set the palette around it.
+                .solidPopover()
             }
-            // The panel reads its colors in its own body: the popover must set the palette around it.
-            .solidPopover()
-        }
     }
 }
 
@@ -335,10 +342,12 @@ private struct PropertyDatePopover: View {
 
 /// The items of a list: chips with a × and a field that adds one (commas split several).
 private struct ChipsEditor: View {
+    let key: String
     let items: [String]
     let isTags: Bool
+    let model: NotePropertiesModel
+    let session: VaultSession
     let change: ([String]) -> Void
-    @State private var draft = ""
     @Environment(\.chrome) private var chrome
 
     var body: some View {
@@ -359,19 +368,13 @@ private struct ChipsEditor: View {
                 .padding(.vertical, 2)
                 .background(Capsule().fill(isTags ? chrome.accentSoft : chrome.control))
             }
-            TextField("Add", text: $draft)
+            TextField("Add", text: Binding(get: { model.itemText(of: key) }, set: { model.typeItem($0, in: key) }))
                 .textFieldStyle(.plain)
                 .chromeFont(11.5)
                 .frame(width: 52)
                 .padding(.vertical, 2)
-                .onSubmit(add)
+                .onSubmit { model.commitItem(key, in: session) }
         }
-    }
-
-    private func add() {
-        let changed = PropertyChips.adding(draft, to: items, isTags: isTags)
-        draft = ""
-        if let changed { change(changed) }
     }
 }
 

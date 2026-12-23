@@ -111,6 +111,8 @@ public final class NotePropertiesModel {
 
     public func type(_ text: String, in property: Property, locale: Locale = .current) {
         let base = drafts[property.key]?.base ?? property.value.fieldText(locale: locale) ?? ""
+        // A field that only writes back what it shows (the Mac does on focus) is not typing.
+        if drafts[property.key] == nil, text == base { return }
         drafts[property.key] = Draft(base: base, text: text)
     }
 
@@ -152,10 +154,10 @@ public final class NotePropertiesModel {
 }
 
 extension VaultSession {
-    /// Writes what was typed beside the note and not confirmed yet, before the window leaves the note: a tap on another
-    /// note does not take the focus from a field of the panel.
+    /// Writes what was typed outside the editor and not confirmed yet (the properties, a task, a cell), before the window leaves what is shown: a tap or a shortcut does not take the focus from a field.
     func commitPendingForms() {
         for form in pendingForms.allObjects { form.commitAll(in: self) }
+        for edit in fieldEdits { edit.commit() }
     }
 }
 

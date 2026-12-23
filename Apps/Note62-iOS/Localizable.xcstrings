@@ -22248,6 +22248,214 @@
           }
         }
       }
+    },
+    "Files not downloaded to this device": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory nestažené na toto zařízení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files not downloaded to this device"
+          }
+        }
+      }
+    },
+    "They are not synchronized yet. Once they are downloaded, they are synchronized.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatím nejsou synchronizované. Po stažení se synchronizují."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They are not synchronized yet. Once they are downloaded, they are synchronized."
+          }
+        }
+      }
+    },
+    "Notification hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol s časem upozorní v daný čas. Tlačítka Hotovo, Odložit a Zítra změní úkol v jeho poznámce. Úkoly ze zamčených poznámek nikdy nevyvolají notifikaci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A task with a due time reminds at that time. The buttons Done, Snooze and Tomorrow change the task in its note. Tasks of locked notes never produce a notification."
+          }
+        }
+      }
+    },
+    "Notifications are turned off for Note62 in Settings.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oznámení aplikace Note62 jsou v Nastavení vypnutá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications are turned off for Note62 in Settings."
+          }
+        }
+      }
+    },
+    "Notify of tasks with a due date": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upozorňovat na úkoly s termínem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notify of tasks with a due date"
+          }
+        }
+      }
+    },
+    "Notify of tasks without a time": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upozorňovat na úkoly bez času"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notify of tasks without a time"
+          }
+        }
+      }
+    },
+    "Snooze for": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odložit o"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snooze for"
+          }
+        }
+      }
+    },
+    "Snooze for %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odložit o %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snooze for %@"
+          }
+        }
+      }
+    },
+    "Task Notifications": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upozornění na úkoly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task Notifications"
+          }
+        }
+      }
+    },
+    "Time for tasks without a time": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čas upozornění u úkolů bez času"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time for tasks without a time"
+          }
+        }
+      }
+    },
+    "Both versions of the drawing are in the note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V poznámce jsou obě verze kresby."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both versions of the drawing are in the note."
+          }
+        }
+      }
+    },
+    "The new drawing is linked in a new note: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nová kresba je vložená v nové poznámce: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new drawing is linked in a new note: %@"
+          }
+        }
+      }
+    },
+    "The drawing changed meanwhile": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kresba se mezitím změnila"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The drawing changed meanwhile"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

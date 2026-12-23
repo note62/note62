@@ -40,6 +40,8 @@ public actor SyncEngine {
     /// Local files whose content is not on this device, with their size (-1: unknown, a placeholder). They are in
     /// ``skippedPaths`` as well.
     var notDownloaded: [String: Int64] = [:]
+    /// Their modification times.
+    var notDownloadedTimes: [String: Double] = [:]
     /// The sizes of those of them that were never synchronized (-1: unknown).
     var newNotDownloadedSizes: Set<Int64> = []
     /// A remote change was left out of this run for a reason the token's scope does not cover (the ignore rules of the
@@ -170,6 +172,7 @@ public actor SyncEngine {
         carriedStateDiscarded = false
         skippedPaths = []
         notDownloaded = [:]
+        notDownloadedTimes = [:]
         newNotDownloadedSizes = []
         remoteScopeNarrowed = false
         unfetchedLockFiles = []
@@ -243,6 +246,7 @@ public actor SyncEngine {
             }
             if !info.isDownloaded {
                 notDownloaded[path] = info.size
+                notDownloadedTimes[path] = info.modified
                 skippedPaths.insert(path)
                 continue
             }

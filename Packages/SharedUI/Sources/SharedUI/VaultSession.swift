@@ -68,6 +68,7 @@ public final class VaultSession {
     }
     /// The attachment (an image or a PDF) shown in the middle column instead of the note; `nil` shows the note.
     public internal(set) var openAttachmentPath: String? {
+        willSet { if newValue != nil { commitPendingForms() } }
         didSet { if openAttachmentPath != nil { taskView = nil } }
     }
     /// Counts the changes of the file of ``openAttachmentPath``: a view that holds its content loads it again.
@@ -236,11 +237,13 @@ public final class VaultSession {
     /// Opens an attachment that a link points to (preview or the system), and the file picker of "Attachment…".
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
     /// A picture that was tapped in the preview; the app opens it when it is a drawing (``drawingToEdit(at:)``).
-    @ObservationIgnored public var drawingOpener: (@MainActor (String) -> Void)?
+    @ObservationIgnored public var drawingOpener: (@MainActor (String, Int?) -> Void)?
     /// The drawings on a canvas, by their draft: each keeps itself when the vault is closed (``OpenDrawing``).
     @ObservationIgnored var openDrawings: [UUID: @MainActor () -> Void] = [:]
     /// Forms that hold typed text of the open note outside its editor (``NotePropertiesModel/follow(_:)``).
     @ObservationIgnored let pendingForms = NSHashTable<NotePropertiesModel>.weakObjects()
+    /// Fields outside the editor with something typed; held here, their views may be gone when it is written.
+    @ObservationIgnored var fieldEdits: [FieldEdit] = []
     /// Set by the preview: a drawing was written over under the same name, so the page must read it again.
     @ObservationIgnored var drawingOverwritten: (@MainActor () -> Void)?
     @ObservationIgnored public var attachmentPicker: (@MainActor (String) -> Void)?
@@ -362,6 +365,8 @@ public final class VaultSession {
     /// Stops the watcher and cancels pending reads; unsaved changes of the open note are written first. The
     /// session is not usable afterwards.
     public func stop() {
+        // First of all: what is typed beside the note goes into it while it is still open.
+        commitPendingForms()
         stopped = true
         isStopped = true
         homeStartTask?.cancel()
@@ -519,6 +524,8 @@ public final class VaultSession {
         if !continuing, note.path.map(VaultPath.normalized) != VaultPath.normalized(path) { noteOpenCount += 1 }
         dropExternalFile(because: "a note opened")
         openAttachmentPath = nil
+        // A view covers the note: what is typed in its fields is written before it goes.
+        if taskView != nil || openView != nil { commitPendingForms() }
         taskView = nil
         openView = nil
         if let line { pendingReveal = line.rawValue > 0 ? (path, line) : nil }
