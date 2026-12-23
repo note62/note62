@@ -68,7 +68,9 @@ struct VaultView: View {
                     searchRequest: searchRequest, openTag: showTag)
             }
         }
-        .sheet(isPresented: Bindable(agent).showsSheet) { AgentSheet(model: agent.panel, settings: agent.settings) }
+        .sheet(isPresented: Bindable(agent).showsSheet) {
+            AgentSheet(model: agent.panel, settings: agent.settings, session: session)
+        }
         .environment(metrics)
         .environment(agent)
         .onDisappear { agent.shutdown() }
