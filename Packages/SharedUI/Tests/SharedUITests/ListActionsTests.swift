@@ -99,6 +99,19 @@ import VaultKit
         #expect(Set(paths) == ["B.md", "C.md"])
     }
 
+    @Test func everyItemOfADragWithMoreItemsMoves() async throws {
+        let folder = try vaultFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        // Another finger added a second note to the drag.
+        let items = ["B.md", "C.md"].map { DraggedItem(vault: session.vault.id, path: $0) }
+        guard case .several(let paths) = session.dropPlan(items, into: "Work") else {
+            Issue.record("Only the first dragged note moves")
+            return
+        }
+        #expect(Set(paths) == ["B.md", "C.md"])
+    }
+
     @Test func aDragFromAWindowOfAnotherVaultMovesNothing() async throws {
         let folder = try vaultFolder()
         let session = try await makeIndexedSession(folder)

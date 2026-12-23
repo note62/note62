@@ -38,12 +38,15 @@ public enum DropPlan {
 extension VaultSession {
     // MARK: - Drop
 
-    /// Decides what the drop of `items` onto `folder` (`""` is the vault) does.
+    /// Decides what the drop of `items` onto `folder` (`""` is the vault) does. A drag may carry more items, each
+    /// alone or with its selection: all of them move.
     public func dropPlan(_ items: [DraggedItem], into folder: String) -> DropPlan {
-        guard let first = items.first, first.vault == vault.id else { return .nothing }
-        let selection = TreeSelection.topLevel(first.selection.filter { root.item(at: $0) != nil })
-        if selection.count > 1, selection.contains(first.path) { return .several(selection) }
-        guard let model = moveModel(for: first.path, into: folder) else { return .nothing }
+        let dragged = items.filter { $0.vault == vault.id }.flatMap { item in
+            item.selection.contains(item.path) ? item.selection : [item.path]
+        }
+        let paths = TreeSelection.topLevel(Set(dragged).filter { root.item(at: $0) != nil })
+        if paths.count > 1 { return .several(paths) }
+        guard let path = paths.first, let model = moveModel(for: path, into: folder) else { return .nothing }
         return .single(model)
     }
 
