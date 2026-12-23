@@ -237,6 +237,8 @@ public final class VaultSession {
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
     /// A picture that was tapped in the preview; the app opens it when it is a drawing (``drawingToEdit(at:)``).
     @ObservationIgnored public var drawingOpener: (@MainActor (String) -> Void)?
+    /// The drawings on a canvas, by their draft: each keeps itself when the vault is closed (``OpenDrawing``).
+    @ObservationIgnored var openDrawings: [UUID: @MainActor () -> Void] = [:]
     /// Forms that hold typed text of the open note outside its editor (``NotePropertiesModel/follow(_:)``).
     @ObservationIgnored let pendingForms = NSHashTable<NotePropertiesModel>.weakObjects()
     /// Set by the preview: a drawing was written over under the same name, so the page must read it again.
@@ -365,6 +367,8 @@ public final class VaultSession {
         homeStartTask?.cancel()
         recordCaret()
         persistWorkspace()
+        // Before the note is closed and the notes are locked: what protects a drawing is judged as it was drawn.
+        for keep in openDrawings.values { keep() }
         openNote?.close(finally: true)
         for kept in unsavedClosedNotes { kept.close(finally: true) }
         unsavedClosedNotes = []

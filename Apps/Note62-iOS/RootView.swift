@@ -37,6 +37,8 @@ struct RootView: View {
                 VaultView(session: session, model: model)
             }
         }
+        // Every window, also one without a vault: activity in it keeps the notes of the others unlocked.
+        .background(ActivityWatcher())
         .quickCapturePresentation(captures)
         .environment(captures)
         .task(id: model.session.map(ObjectIdentifier.init)) {

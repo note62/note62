@@ -2,7 +2,7 @@ import SharedUI
 import SwiftUI
 import UIKit
 
-/// The automatic locking of the notes on the iPhone and iPad (docs/16): inactivity (a touch or an edit postpones it),
+/// The automatic locking of the notes on the iPhone and iPad (docs/16): inactivity (``ActivityWatcher``),
 /// the app going to the background, the lock of the device, and closing the vault. The cover of the app switcher is
 /// ``PrivacyCover``.
 struct LockLifecycle: ViewModifier {
@@ -12,10 +12,6 @@ struct LockLifecycle: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // A touch anywhere postpones the locking; it does not take the touch from what it lands on.
-            .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in session.locks.noteActivity() })
-            // Typing with a hardware keyboard or dictation is activity as well.
-            .onChange(of: session.openNote?.status) { session.locks.noteActivity() }
             .onChange(of: idleMinutes, initial: true) {
                 session.locks.idleTimeout = TimeInterval(max(0, idleMinutes) * 60)
             }
@@ -33,8 +29,12 @@ struct LockLifecycle: ViewModifier {
             ) { _ in
                 session.lockNotes()
             }
-            .onAppear { PrivacyCover.shared.register(for: session) }
+            .onAppear {
+                LockActivity.shared.follow(session.locks)
+                PrivacyCover.shared.register(for: session)
+            }
             .onDisappear {
+                LockActivity.shared.unfollow(session.locks)
                 PrivacyCover.shared.unregister(for: session)
                 session.lockNotes()
             }
