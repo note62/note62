@@ -69,7 +69,9 @@ struct VaultView: View {
                     searchRequest: searchRequest, openTag: showTag)
             }
         }
-        .sheet(isPresented: Bindable(agent).showsSheet) { AgentSheet(model: agent.panel, settings: agent.settings) }
+        .sheet(isPresented: Bindable(agent).showsSheet) {
+            AgentSheet(model: agent.panel, settings: agent.settings, session: session)
+        }
         // Settings › General and Editor apply to the open vault at once (docs/09).
         .modifier(DefaultViewModeApplier(session: session, viewMode: $mode))
         .onChange(of: strictLineBreaks, initial: true) { host.strictLineBreaks = strictLineBreaks }
