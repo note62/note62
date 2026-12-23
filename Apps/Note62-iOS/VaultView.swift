@@ -317,8 +317,8 @@ struct NotesSplitView: View {
                         session.open(row.notePath, line: .disk(DiskLine(row.line)))
                         column = .detail
                     },
-                    showBoard: {
-                        session.openFixedView(.taskBoard)
+                    show: { kind in
+                        session.openFixedView(kind)
                         column = .detail
                     }
                 )
