@@ -8,6 +8,7 @@ import VaultKit
 enum ContentSection: Hashable {
     case notes
     case tasks
+    case tags
 }
 
 /// An open vault: folders, the notes of a folder and the open note. Three columns on the tablet; on the phone
@@ -35,6 +36,8 @@ struct VaultView: View {
     /// The attachment shown by Quick Look, and why an attachment could not be opened.
     @State private var attachmentPreview: URL?
     @State private var attachmentIssue: AttachmentOpening?
+    /// The file chosen in Quick Open, opened once its sheet is closed.
+    @State private var chosenFile: String?
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
     /// The phone gets the tab bar, whatever its orientation; the tablet always the columns (they fold by themselves
@@ -59,9 +62,10 @@ struct VaultView: View {
                 NotesSplitView(
                     session: session, model: model, host: host, mode: $mode, search: search, isPhone: false,
                     showsNote: true, folder: $folder, section: $section, column: $column, visibility: $visibility,
-                    searchRequest: searchRequest)
+                    searchRequest: searchRequest, openTag: showTag)
             }
         }
+        .sheet(isPresented: Bindable(agent).showsSheet) { AgentSheet(model: agent.panel, settings: agent.settings) }
         .environment(metrics)
         .environment(agent)
         .onDisappear { agent.shutdown() }
@@ -69,10 +73,15 @@ struct VaultView: View {
         .background(WindowSceneReader(handle: window))
         // The shortcuts of the hardware keyboard and the menu that ⌘ shows (the iPad only).
         .focusedSceneValue(\.tabletScene, isPhone ? nil : TabletScene(context: shortcutContext, perform: perform))
-        .sheet(item: $overlay) { _ in
-            QuickOpenSheet(session: session) { opened in
+        // Quick Look cannot come up over a sheet: a file chosen there is opened when the sheet is gone.
+        .sheet(item: $overlay, onDismiss: openChosenFile) { _ in
+            QuickOpenSheet(session: session) { outcome in
                 overlay = nil
-                if opened { column = .detail }
+                switch outcome {
+                case .note: column = .detail
+                case .file(let path): chosenFile = path
+                case .nothing: break
+                }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIScene.didActivateNotification)) { _ in
@@ -139,6 +148,17 @@ extension VaultView {
     private func openAttachment(_ path: String) {
         let opening = session.attachmentOpening(for: path)
         if case .file(let url) = opening { attachmentPreview = url } else { attachmentIssue = opening }
+    }
+
+    private func openChosenFile() {
+        if let path = chosenFile { session.open(path) }
+        chosenFile = nil
+    }
+
+    /// The notes with a tag, in the search of the first column (the tablet; the phone has its Search tab).
+    private func showTag(_ name: String) {
+        search.query = TagSearch.query(for: name)
+        perform(.search)
     }
 
     /// A note opened by the window itself or by an intent shows in the note column (in a narrow window the columns are
@@ -222,18 +242,35 @@ struct NotesSplitView: View {
     @Binding var visibility: NavigationSplitViewVisibility
     /// Counts the requests (⌘K) to put the cursor in the search field of the first column.
     var searchRequest = 0
+    /// Of the window: inside a column of the split view the size class is that of the column.
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// Shows the notes with a tag.
+    let openTag: (String) -> Void
+    @Environment(\.openOwner) private var owner
 
     var body: some View {
         NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
             FolderColumn(
-                session: session, model: model, search: search, isPhone: isPhone, folder: $folder,
-                section: $section, column: $column, searchRequest: searchRequest
+                session: session, model: model, search: search, isPhone: isPhone,
+                isCompact: sizeClass == .compact, folder: $folder, section: $section, column: $column,
+                searchRequest: searchRequest
             )
             .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 320)
         } content: {
-            switch isPhone ? .notes : section {
+            // The phone has the tasks in a tab of their own.
+            switch isPhone && section == .tasks ? .notes : section {
             case .notes:
                 NoteListColumn(session: session, folder: folder, column: $column)
+                    .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
+            case .tags:
+                TagsColumn(session: session, openTag: openTag)
+                    .quickCapture(session: session) {
+                        // Owned by the tab: a note ready after another tab was chosen only waits for this one.
+                        let name = String(localized: "Untitled")
+                        let created = await OpenOwner.run(owner) { await session.createNote(named: name, in: folder) }
+                        if created != nil { column = .detail }
+                        return created != nil
+                    }
                     .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
             case .tasks:
                 TasksView(session: session) { row in

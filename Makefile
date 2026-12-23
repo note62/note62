@@ -10,7 +10,7 @@ DERIVED_DIRECT := .build/xcode-direct
 # Bez podpisu, aby šlo sestavit i bez vývojářského účtu; pro podepsaný build přepište SIGNING=
 SIGNING  ?= CODE_SIGNING_ALLOWED=NO
 
-.PHONY: libgit2 generate build-macos build-macos-direct build-ios check-app-icon test test-scripts release-direct clean
+.PHONY: libgit2 generate build-macos build-macos-direct build-ios check-app-icon archive-ios test test-scripts release-direct clean
 
 # Static libgit2 (offline-only) for GitKit, built from a pinned release; skipped when it is current (docs/11-distribuce.md).
 libgit2:
@@ -35,6 +35,11 @@ check-app-icon:
 build-ios: libgit2
 	xcodebuild -project Note62.xcodeproj -scheme Note62-iOS -destination 'generic/platform=iOS Simulator' \
 		-derivedDataPath $(DERIVED) $(SIGNING) build
+
+# Unsigned archive of the iOS app for a device, then a check of what TestFlight needs (docs/11-distribuce.md). No account
+# needed; SIGNING=-allowProvisioningUpdates signs it with the team of Config/Local.xcconfig. Uploads nothing.
+archive-ios: libgit2 generate
+	@scripts/archive-ios.sh $(SIGNING)
 
 # Jedna sdílená build složka pro všechny balíčky (.build/spm), aby se společné závislosti překládaly jednou.
 test: $(if $(findstring GitKit,$(TEST_PACKAGES)),libgit2)

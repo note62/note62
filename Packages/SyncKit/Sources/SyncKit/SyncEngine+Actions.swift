@@ -19,6 +19,9 @@ extension SyncEngine {
             report.failed.append(.init(path: path, message: "\(error)"))
         } catch is CancellationError {
             throw CancellationError()
+        } catch VaultError.notDownloaded {
+            await local.requestDownload(localName(path))
+            report.deferred.append(path)
         } catch {
             report.failed.append(.init(path: path, message: "\(error)"))
         }
@@ -35,6 +38,11 @@ extension SyncEngine {
                 stillRacy = verified.stillRacy
             }
             let decision = decideSync(base: state.entries[path], local: localState, remote: remote)
+            // It may be a rename whose new name is not downloaded yet: wait and compare the content.
+            if decision == .deleteRemote && mayBeRenamedToNotDownloaded(path) {
+                report.deferred.append(path)
+                return
+            }
             if stillRacy && (decision == .upload || decision == .deleteRemote) {
                 // The remote file was written so recently that another write of the same size could still get the
                 // same version. Writing over it now could destroy that write: wait until the time tick is over.

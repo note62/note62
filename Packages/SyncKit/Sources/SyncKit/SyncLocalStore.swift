@@ -8,11 +8,15 @@ public struct LocalFileInfo: Sendable, Equatable {
     public var size: Int64
     /// Modification time, seconds since 1970.
     public var modified: Double
+    /// `false` when the content is not on this device (``VaultNode/isDownloaded``). The engine decides nothing
+    /// about such a file: it is not uploaded, replaced or taken for a deleted one.
+    public var isDownloaded: Bool
 
-    public init(path: String, size: Int64, modified: Double) {
+    public init(path: String, size: Int64, modified: Double, isDownloaded: Bool = true) {
         self.path = path
         self.size = size
         self.modified = modified
+        self.isDownloaded = isDownloaded
     }
 }
 
@@ -39,6 +43,8 @@ public protocol SyncLocalStore: Sendable {
     /// does not decide anything about it: an ignored file is neither uploaded, downloaded nor deleted, and a file
     /// that was synchronized before it was ignored is not taken for a deleted one.
     func isIgnored(_ path: String) -> Bool
+    /// Asks the system to download a file whose content is not here. The default does nothing.
+    func requestDownload(_ path: String) async
     /// Removes the file for good, without the vault trash. Only for what must not be kept readable anywhere: the
     /// plain file whose encrypted twin has arrived (see ``SyncLockSupport``). The default is the trash.
     func erase(_ path: String) async throws
@@ -85,6 +91,7 @@ public struct NoErasedCopyStore: Error, Equatable, Sendable {}
 
 extension SyncLocalStore {
     public func isIgnored(_ path: String) -> Bool { false }
+    public func requestDownload(_ path: String) async {}
     public func erase(_ path: String) async throws { try await trash(path) }
     public func holdWriters(_ path: String) async {}
     public func releaseWriters(_ path: String) async {}
@@ -101,110 +108,6 @@ extension SyncLocalStore {
     public func createFolder(_ path: String) async throws { throw VaultError.invalidPath(path) }
     public func removeEmptyFolder(_ path: String) async throws -> Bool { false }
     public func isIgnoredFolder(_ path: String) -> Bool { isIgnored(path) }
-}
-
-/// The local backup of files that were removed for good because a lock record of another device said so
-/// (`.note62/lock-erased/<time>-<name>.n62lock`). Not a synchronized path, not in the vault tree, not indexed.
-enum ErasedCopyNames {
-    static let folder = ".note62/lock-erased"
-
-    static func stamp(_ date: Date) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
-        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-        return String(
-            format: "%04d%02d%02dT%02d%02d%02dZ", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0, parts.hour ?? 0,
-            parts.minute ?? 0, parts.second ?? 0)
-    }
-
-    /// The longest file name (in UTF-8 bytes) the file systems of the apps take.
-    static let maxNameBytes = 255
-
-    /// `<time>-<name>.n62lock` where `name` is the last path component (a protected note or attachment keeps its
-    /// own `.n62lock` suffix only once). A long `name` is cut at a whole character so that the backup name, with the
-    /// time, the counter and the suffix, stays within ``maxNameBytes``.
-    static func fileName(for path: String, at date: Date, counter: Int = 0) -> String {
-        let suffix = counter == 0 ? "" : "-\(counter)"
-        let prefix = "\(stamp(date))-"
-        let budget = maxNameBytes - prefix.utf8.count - suffix.utf8.count - ".n62lock".utf8.count
-        var name = ""
-        var bytes = 0
-        for character in VaultPath.name(of: path) {
-            bytes += character.utf8.count
-            guard bytes <= budget else { break }
-            name.append(character)
-        }
-        return "\(prefix)\(name)\(suffix).n62lock"
-    }
-
-    /// The time in a file name, `nil` for a name that is not a backup of this kind.
-    static func date(of name: String) -> Date? {
-        let digits = name.prefix(16)
-        guard digits.count == 16, name.dropFirst(16).hasPrefix("-"), name.hasSuffix(".n62lock") else { return nil }
-        let parts = Array(digits)
-        guard parts[8] == "T", parts[15] == "Z" else { return nil }
-        let numbers = (digits.prefix(8) + digits.dropFirst(9).prefix(6)).compactMap(\.wholeNumberValue)
-        guard numbers.count == 14 else { return nil }
-        func value(_ range: Range<Int>) -> Int { numbers[range].reduce(0) { $0 * 10 + $1 } }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
-        return calendar.date(
-            from: DateComponents(
-                year: value(0..<4), month: value(4..<6), day: value(6..<8), hour: value(8..<10),
-                minute: value(10..<12), second: value(12..<14)))
-    }
-}
-
-/// The lock journal of a vault (`docs/16-zamcene-poznamky.md`) lives in `.note62/lock-journal/`, which the vault
-/// hides from its own API.
-enum LockJournalPaths {
-    static let folder = ".note62/lock-journal/"
-
-    /// `.note62/lock-journal/<name>.json` and `.note62/lock-journal/acks/<name>.json`, plain names only.
-    static func isJournalFile(_ path: String) -> Bool {
-        guard path.hasPrefix(folder) else { return false }
-        var rest = Substring(path.dropFirst(folder.count))
-        if rest.hasPrefix("acks/") { rest = rest.dropFirst(5) }
-        return isPlainJSONName(rest)
-    }
-
-    static func isAck(_ path: String) -> Bool { path.hasPrefix(folder + "acks/") }
-
-    /// `<name>.json` with ASCII letters, digits, `-`, `_` and `.`, not starting with a dot.
-    static func isPlainJSONName(_ name: Substring) -> Bool {
-        name.hasSuffix(".json") && name.count > 5 && !name.hasPrefix(".")
-            && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) }
-    }
-}
-
-/// The files of `.note62/` that a store may hand to the engine, and only when lock support is switched on: the
-/// journal and the lock state (`locked.json`, `lock-keys/<name>.json`, `locked-folders/<name>.json`, docs/16).
-/// Nothing else of `.note62/` is ever synchronized.
-enum LockStatePaths {
-    static let index = ".note62/locked.json"
-    static let keysFolder = ".note62/lock-keys/"
-    static let foldersFolder = ".note62/locked-folders/"
-
-    /// The folders that hold synchronized files (with a trailing slash).
-    static let folders = [LockJournalPaths.folder, LockJournalPaths.folder + "acks/", keysFolder, foldersFolder]
-
-    /// A file of the lock state that is not a journal file: the first step of a synchronization (the keys must be
-    /// here before a transition is applied).
-    static func isStateFile(_ path: String) -> Bool {
-        path == index || isKeyFile(path) || isFolderMarker(path)
-    }
-
-    /// `.note62/lock-keys/<name>.json`: a pair of keys. Never deleted by a synchronization, retired pairs stay.
-    static func isKeyFile(_ path: String) -> Bool { isFile(path, in: keysFolder) }
-
-    static func isFolderMarker(_ path: String) -> Bool { isFile(path, in: foldersFolder) }
-
-    /// Everything the engine synchronizes of `.note62/`.
-    static func isSynced(_ path: String) -> Bool { LockJournalPaths.isJournalFile(path) || isStateFile(path) }
-
-    private static func isFile(_ path: String, in folder: String) -> Bool {
-        path.hasPrefix(folder) && LockJournalPaths.isPlainJSONName(path.dropFirst(folder.count))
-    }
 }
 
 /// ``SyncLocalStore`` over a ``Vault``: scanning, moves and the trash are the vault's, bytes are written atomically
@@ -257,7 +160,11 @@ public struct VaultLocalStore: SyncLocalStore {
         guard syncsLockJournal else { return ([], []) }
         var files: [LocalFileInfo] = []
         var unreadable: [String] = []
-        if let info = journalInfo(LockStatePaths.index) { files.append(info) }
+        if let info = journalInfo(LockStatePaths.index) {
+            files.append(info)
+        } else if isPlaceholder(LockStatePaths.index) {
+            unreadable.append(LockStatePaths.index)
+        }
         for relative in LockStatePaths.folders {
             guard let url = try? journalURL(relative + "x.json").deletingLastPathComponent() else {
                 unreadable.append(relative)
@@ -271,11 +178,30 @@ public struct VaultLocalStore: SyncLocalStore {
                 unreadable.append(relative)
                 continue
             }
+            // A record that is only a placeholder must not look deleted: it is downloaded and the run waits.
+            let present = Set(names)
+            for name in names {
+                guard let real = CloudPlaceholder.realName(of: name), LockStatePaths.isSynced(relative + real),
+                    !present.contains(real)
+                else { continue }
+                vault.cloud.requestDownload(of: url.appendingPathComponent(real))
+                unreadable.append(relative + real)
+            }
             for name in names.sorted() where LockStatePaths.isSynced(relative + name) {
                 if let info = journalInfo(relative + name) { files.append(info) }
             }
         }
         return (files, unreadable)
+    }
+
+    private func isPlaceholder(_ path: String) -> Bool {
+        let url = vault.rootURL.appendingPathComponent(path)
+        let placeholder = url.deletingLastPathComponent()
+            .appendingPathComponent(CloudPlaceholder.name(for: url.lastPathComponent))
+        let manager = FileManager.default
+        guard !manager.fileExists(atPath: url.path), manager.fileExists(atPath: placeholder.path) else { return false }
+        vault.cloud.requestDownload(of: url)
+        return true
     }
 
     private static func isMissing(_ error: Error) -> Bool {
@@ -307,10 +233,14 @@ public struct VaultLocalStore: SyncLocalStore {
         // A folder or file the walk could not read is missing from the result, not deleted: a scan that is not
         // complete must not reach the engine, or it would delete the unreadable files on the server.
         let files = tree.files.map {
-            LocalFileInfo(path: $0.path, size: $0.size, modified: $0.modified?.timeIntervalSince1970 ?? 0)
+            LocalFileInfo(
+                path: $0.path, size: $0.isDownloaded || $0.size > 0 ? $0.size : -1,
+                modified: $0.modified?.timeIntervalSince1970 ?? 0, isDownloaded: $0.isDownloaded)
         }
         let journal = journalFiles()
         let snippets = SnippetPaths.scan(in: vault.rootURL, ignoring: isIgnoredByRules)
+        // Asks for the download of the placeholders among them, or no later run would be complete either.
+        for path in snippets.unreadable { _ = isPlaceholder(path) }
         let complete = try Self.requireComplete(
             files + journal.files + snippets.files,
             unreadable: tree.issues.filter { $0.kind == .unreadable }.map(\.path) + journal.unreadable
@@ -378,16 +308,21 @@ public struct VaultLocalStore: SyncLocalStore {
         if SnippetPaths.isSnippet(path) { return snippetInfo(path) }
         if isJournal(path) { return journalInfo(path) }
         let url = try vault.url(for: path)
+        let downloaded = vault.isDownloaded(path)
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
             attributes[.type] as? FileAttributeType == .typeRegular
-        else { return nil }
+        else {
+            // A placeholder: the file is there, not deleted.
+            return downloaded ? nil : LocalFileInfo(path: path, size: -1, modified: 0, isDownloaded: false)
+        }
         let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
         let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-        return LocalFileInfo(path: path, size: size, modified: modified)
+        return LocalFileInfo(path: path, size: size, modified: modified, isDownloaded: downloaded)
     }
 
     public func read(_ path: String) async throws -> Data {
         let url = isMetadata(path) ? try journalURL(path) : try vault.url(for: path)
+        if !isMetadata(path) && !vault.isDownloaded(path) { throw VaultError.notDownloaded(path) }
         do {
             return try Data(contentsOf: url)
         } catch {
@@ -436,6 +371,11 @@ public struct VaultLocalStore: SyncLocalStore {
 
     public func write(_ data: Data, to path: String, expectedHash: String?) async throws -> Bool {
         let url = isMetadata(path) ? try journalURL(path) : try vault.url(for: path)
+        // Nothing is written over a file whose content is not here, nor beside its placeholder.
+        if !isMetadata(path) && !vault.isDownloaded(path) {
+            vault.requestDownload(path)
+            return false
+        }
         var exists = FileManager.default.fileExists(atPath: url.path)
         if exists && expectedHash == nil && !isMetadata(path) && Self.removeFolderWithoutFiles(at: url) {
             exists = false
@@ -494,6 +434,8 @@ public struct VaultLocalStore: SyncLocalStore {
         if isMetadata(path) { return try await erase(path) }
         try vault.moveToTrash(path)
     }
+
+    public func requestDownload(_ path: String) async { vault.requestDownload(path) }
 
     public func starterFiles() async -> [StarterFile] { vault.starterFiles() }
 
