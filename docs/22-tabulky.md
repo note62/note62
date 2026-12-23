@@ -157,7 +157,7 @@ Název;Datum;Cena
 
 Soubory `.csv` se chovají jako soubory diagramů ([05](05-prilohy.md#soubory-diagramů)): pro vault, index a synchronizaci jsou to přílohy, ale **otevřou se v záložce v textovém editoru Note62** jako prostý text a náhled je vykreslí jako tabulku podle pokynů v souboru (bez nich všechny sloupce jako text), s limitem výše. Přepínač Editor / Vedle sebe / Náhled funguje jako u poznámky. Úprava v buňkách tabulky není a nebude; CSV se upravuje jako text v editoru (nebo v jiné aplikaci).
 
-Zamčená složka: CSV zůstane nešifrované jako každá příloha. iOS: jako soubory diagramů později.
+Zamčená složka: CSV zůstane nešifrované jako každá příloha. iPhone and iPad open a CSV file like the Mac, in the editor with the coloring of its columns and in the preview as a table ([09](09-gui.md#diagrams-and-data-files-on-iphone-and-ipad-1164)); there is no grid editing.
 
 **Stav:** hotové na Macu (část 5). Náhled dostane soubor jako tabulku v Markdownu (`VaultKit.CSVFile`: parser RFC 4180, oddělovač z prvního řádku, doplnění a ořez řádků podle záhlaví; hodnoty jsou text, interpunkce se escapuje a zalomení řádku v hodnotě je `<br>`), takže ji kreslí stejný kód jako tabulku v poznámce a platí stejný limit řádků a sloupců. Pokyny `# table` v souboru jsou hotové (část 7, viz „Pokyny v souboru CSV“), nápověda v editoru patří do části 8.
 

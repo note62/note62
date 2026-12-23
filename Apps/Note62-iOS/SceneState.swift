@@ -70,7 +70,7 @@ struct SceneState: ViewModifier {
         let step = wanted.step(
             openVault: session?.vault.id, isOpening: progress.isOpening || progress.isLoading,
             knownVaults: Set(model.recents.map(\.id)), alreadySwitched: switched,
-            noteExists: { session?.root.item(at: $0)?.kind == .note })
+            noteExists: { session?.root.item(at: $0)?.opensInEditor == true })
         switch step {
         case .wait:
             break

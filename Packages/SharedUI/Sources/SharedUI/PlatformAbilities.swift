@@ -1,14 +1,13 @@
 import Foundation
 import VaultKit
 
-/// What the app on this platform can show, so that no action leads nowhere. The Mac has views, tabs and an
-/// editor for the data files; the iPhone and iPad have views but no tabs and no such editor (#1043), there a file is
-/// looked at in Quick Look. A property of the
+/// What the app on this platform can show, so that no action leads nowhere. The iPhone and iPad have views but no
+/// tabs (#1043), and attachments, XML and HTML files are looked at in Quick Look there. A property of the
 /// session, so that the tests (which run on the Mac) can play the other platform.
 public struct PlatformAbilities: Sendable, Equatable {
     /// Saved views, boards and tables have a view of their own.
     public var showsViews: Bool
-    /// An attachment or a data file opened by the session goes to ``VaultSession/attachmentOpener``.
+    /// An attachment or a markup file opened by the session goes to ``VaultSession/attachmentOpener``.
     public var previewsFiles: Bool
     /// The window has tabs. Without them a view takes the place of the note in the history, so that Back returns.
     public var showsTabs: Bool
@@ -44,7 +43,8 @@ extension VaultSession {
     /// Whether opening `path` shows a file in Quick Look and leaves the open note as it is: nothing has to come
     /// forward for it in the window.
     public func opensInViewer(_ path: String) -> Bool {
-        abilities.previewsFiles && root.item(at: path)?.isAttachment == true
+        guard abilities.previewsFiles, let item = root.item(at: path), item.isAttachment else { return false }
+        return item.isMarkupFile || !item.isEditedSource
     }
 
     /// Hands the file at `path` to the app, when this platform looks at files that way; says whether it did. A job of

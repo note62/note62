@@ -1,5 +1,21 @@
+import EditorKit
 import MarkdownKit
 import VaultKit
+
+extension EditorConfiguration {
+    /// The configuration for the editor of `note`: a file of source text is edited as plain text, with the colors of
+    /// its language and without the menu of the note.
+    @MainActor
+    public func editing(_ note: OpenNote) -> EditorConfiguration {
+        var result = self
+        result.isPlainText = note.isPlainText
+        result.diagramLanguage = note.diagram.flatMap { DiagramLanguage(info: $0.fenceLanguage) }
+        result.isCSV = note.isCSV
+        result.codeLanguage = note.dataFile.flatMap { CodeFileLanguage(info: $0.fenceLanguage) }
+        if note.isPlainText { result.contextMenu = nil }
+        return result
+    }
+}
 
 extension OpenNote {
     /// The language of the file when it is a diagram source (docs/03): plain text that is drawn as one diagram.
