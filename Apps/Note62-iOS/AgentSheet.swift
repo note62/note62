@@ -26,6 +26,8 @@ struct AgentSheet: View {
     @Bindable var model: AgentPanelModel
     let settings: AgentSettingsModel
     let session: VaultSession
+    /// Closes the sheet and shows a note of the vault.
+    let openNote: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var showsSettings = false
     @State private var showsHistory = false
@@ -87,7 +89,7 @@ struct AgentSheet: View {
         .sheet(
             isPresented: $showsSettings, onDismiss: { model.conform(to: .iOS) },
             content: {
-                AgentSettingsSheet(settings: settings)
+                AgentSettingsSheet(settings: settings, session: session, openNote: openNote)
             }
         )
         .task {
@@ -136,7 +138,8 @@ struct AgentSheet: View {
                     }
                 }
             }
-            if !providers.isEmpty || !remote.isEmpty { Divider() }
+            if model.offersModelChoice(.iOS) { AgentModelMenuSections(model: model) }
+            if !providers.isEmpty || !remote.isEmpty || model.offersModelChoice(.iOS) { Divider() }
             Button("Settings", icon: .settings) { showsSettings = true }
         } label: {
             if let name = model.remoteAgentName {
@@ -148,6 +151,44 @@ struct AgentSheet: View {
             }
         }
         .accessibilityLabel(Text("Agent Settings"))
+    }
+}
+
+/// The model and the effort of the direct API (docs/08, "Model a úsilí"), with a check at the chosen one. A model of
+/// the settings that is not in the built-in list is listed too.
+private struct AgentModelMenuSections: View {
+    let model: AgentPanelModel
+
+    var body: some View {
+        Divider()
+        Section("Model") {
+            ForEach(model.modelOptions) { option in
+                Toggle(isOn: choice(option.id == model.selectedModel) { model.selectModel(option.id) }) {
+                    Text(verbatim: AgentSettingsModel.displayName(ofModel: option.id))
+                }
+            }
+        }
+        if model.effortLevels.count > 1, let effort = model.selectedEffort {
+            Section("Effort") {
+                ForEach(model.effortLevels, id: \.self) { level in
+                    Toggle(isOn: choice(level == effort) { model.selectEffort(level) }) { Text(name(of: level)) }
+                }
+            }
+        }
+    }
+
+    private func choice(_ isChosen: Bool, _ select: @escaping () -> Void) -> Binding<Bool> {
+        Binding(get: { isChosen }, set: { if $0 { select() } })
+    }
+
+    private func name(of effort: AgentEffort) -> String {
+        switch effort {
+        case .low: String(localized: "Low")
+        case .medium: String(localized: "Medium")
+        case .high: String(localized: "High")
+        case .xhigh: String(localized: "Extra High")
+        case .max: String(localized: "Max")
+        }
     }
 }
 
