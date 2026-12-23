@@ -31,7 +31,7 @@ struct NewVaultSheet: View {
             .toolbar {
                 if form.existing == nil {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel", role: .cancel) { dismiss() }
+                        Button("Cancel", role: .cancel, action: cancel)
                             .keyboardShortcut(.cancelAction)
                     }
                     ToolbarItem(placement: .confirmationAction) {
@@ -52,6 +52,8 @@ struct NewVaultSheet: View {
                 pickerFailure = (error as NSError).localizedDescription
             }
         }
+        // A swipe cancels the attempt only after the sheet is gone, too late for one that just finished.
+        .interactiveDismissDisabled(work != nil)
         .onDisappear { work?.cancel() }
     }
 
@@ -117,6 +119,12 @@ struct NewVaultSheet: View {
         locationName = (try? url.resourceValues(forKeys: [.localizedNameKey]))?.localizedName ?? url.lastPathComponent
         pickerFailure = nil
         form.location = url
+    }
+
+    /// The attempt is cancelled at once: `onDisappear` comes only after the dismissal.
+    private func cancel() {
+        work?.cancel()
+        dismiss()
     }
 
     private func create() {
