@@ -81,21 +81,25 @@ private struct AttachmentInsertionModifier: ViewModifier {
 
     // MARK: The editor
 
-    /// The editor of the open note asks this view for the picker and hands it what was pasted and dropped.
+    /// The editor of the open note asks this view for the picker and hands it what was pasted and dropped. The
+    /// session and its editor keep these closures: they hold the session weakly and only the state of this view,
+    /// never the view with its strong reference.
     private func connect() {
-        session.attachmentPicker = { _ in open() }
-        guard let note = session.openNote, !note.isPlainText else { return }
-        note.editor.attachmentItemHandler = { items, dropped in
-            guard let target = session.attachmentTarget() else { return }
-            Task { await insert(items, dropped: dropped, into: target) }
+        let target = $target
+        let choosing = $choosing
+        let picker: @MainActor (String) -> Void = { [weak session] _ in
+            guard let path = session?.attachmentTarget() else { return }
+            target.wrappedValue = path
+            choosing.wrappedValue = true
         }
-        session.connectAttachmentRefusal(of: note) { open() }
-    }
-
-    private func open() {
-        guard let path = session.attachmentTarget() else { return }
-        target = path
-        choosing = true
+        session.attachmentPicker = picker
+        guard let note = session.openNote, !note.isPlainText else { return }
+        note.editor.attachmentItemHandler = { [weak session] items, dropped in
+            guard let session, let path = session.attachmentTarget() else { return }
+            Task { await Self.insert(items, dropped: dropped, into: path, of: session) }
+        }
+        let path = note.path
+        session.connectAttachmentRefusal(of: note) { picker(path) }
     }
 
     // MARK: Loading
@@ -155,7 +159,9 @@ private struct AttachmentInsertionModifier: ViewModifier {
         }
     }
 
-    private func insert(_ items: [NSItemProvider], dropped: Bool, into target: String) async {
+    private static func insert(
+        _ items: [NSItemProvider], dropped: Bool, into target: String, of session: VaultSession
+    ) async {
         let files = LoadedFiles()
         defer { files.remove() }
         var sources: [AttachmentSource] = []
@@ -234,20 +240,17 @@ private final class LoadedFiles {
     /// other file, keeps its name.
     @MainActor
     func load(_ item: NSItemProvider, dropped: Bool) async -> AttachmentSource? {
+        // The original file goes before a preview or a text of it; those stay for a file that cannot be read.
+        if item.registeredTypeIdentifiers.contains(UTType.fileURL.identifier), let file = await file(of: item) {
+            return file
+        }
         let types = item.registeredTypeIdentifiers.compactMap { UTType($0) }
         let content = types.first { !$0.conforms(to: .url) }
         if let content, content.conforms(to: .image), !dropped || item.suggestedName == nil {
             guard let data = await Self.data(of: item, type: content) else { return nil }
             return await ImageAttachment.source(data, type: content)
         }
-        guard let content else {
-            // Only the address of a file.
-            let url = await withCheckedContinuation { continuation in
-                _ = item.loadObject(ofClass: URL.self) { url, _ in continuation.resume(returning: url) }
-            }
-            guard let url, url.isFileURL, await copy(url), let copied = urls.last else { return nil }
-            return .file(copied)
-        }
+        guard let content else { return nil }
         let folder = newFolder()
         let copied: URL? = await withCheckedContinuation { continuation in
             _ = item.loadFileRepresentation(forTypeIdentifier: content.identifier) { url, _ in
@@ -259,6 +262,16 @@ private final class LoadedFiles {
         }
         guard let copied else { return nil }
         urls.append(copied)
+        return .file(copied)
+    }
+
+    /// The file behind the address the item carries, copied like a picked one.
+    @MainActor
+    private func file(of item: NSItemProvider) async -> AttachmentSource? {
+        let url = await withCheckedContinuation { continuation in
+            _ = item.loadObject(ofClass: URL.self) { url, _ in continuation.resume(returning: url) }
+        }
+        guard let url, url.isFileURL, await copy(url), let copied = urls.last else { return nil }
         return .file(copied)
     }
 
