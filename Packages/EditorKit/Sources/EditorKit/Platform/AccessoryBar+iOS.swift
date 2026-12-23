@@ -33,6 +33,13 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
     private var buttons: [AccessoryAction: UIButton] = [:]
     private var tint: UIColor = .label
     private var buttonsPerPage = 0
+    /// Whether the file is source text: it gets fewer buttons.
+    var isPlainText = false {
+        didSet {
+            guard isPlainText != oldValue, buttonsPerPage > 0 else { return }
+            layoutPages(perPage: buttonsPerPage)
+        }
+    }
     private let baseHeight: CGFloat = 44
     private let minimumButtonWidth: CGFloat = 44
 
@@ -173,7 +180,7 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
             pages.removeArrangedSubview(view)
             view.removeFromSuperview()
         }
-        for group in AccessoryAction.pages {
+        for group in AccessoryAction.pages(isPlainText: isPlainText) {
             for start in stride(from: 0, to: group.count, by: perPage) {
                 let page = UIStackView()
                 page.axis = .horizontal

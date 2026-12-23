@@ -119,6 +119,13 @@ private struct QuickCaptureModifier: ViewModifier {
             TemplateMenu(templates: session.templates) {
                 templateNote = session.newItemModel(.template($0.path), in: newNote.folder)
             }
+            Menu("New Diagram", icon: .diagram) {
+                ForEach(DiagramFile.allCases, id: \.self) { language in
+                    Button(language.menuTitle) {
+                        templateNote = session.newItemModel(.diagram(language), in: newNote.folder)
+                    }
+                }
+            }
             Button("To Inbox", icon: .inbox) { model.beginText(.inbox) }
             Button("Task", icon: .tasks) { model.beginText(.task) }
             Menu("Photo", icon: .camera) {
@@ -220,5 +227,15 @@ extension View {
     /// Adds the "+" of the quick capture to the bar of the view. `newNote` says where a new note goes.
     func quickCapture(session: VaultSession, newNote: NewNotePlace) -> some View {
         modifier(QuickCaptureModifier(session: session, newNote: newNote))
+    }
+}
+
+extension DiagramFile {
+    /// The name of the language in the menu "New Diagram".
+    var menuTitle: LocalizedStringKey {
+        switch self {
+        case .mermaid: "Mermaid Diagram"
+        case .plantuml: "PlantUML Diagram"
+        }
     }
 }

@@ -1,4 +1,5 @@
 import EditorKit
+import QuickLook
 import SharedUI
 import SwiftUI
 import ThemeKit
@@ -128,6 +129,7 @@ struct NoteColumn: View {
     private var exportOffered: Bool {
         session.openNote.map { NoteExportRules.isOffered(path: $0.path, isPlainText: $0.isPlainText) } ?? false
     }
+
     /// Whether the open note has properties and information to show (a diagram source or a data file has none).
     private var propertiesOffered: Bool { session.openNote?.isPlainText == false }
 
@@ -245,7 +247,8 @@ struct NoteColumn: View {
                     EditorConfiguration(
                         theme: theme.theme, fontSize: SystemTextSize.editorPoints(for: textSize, textSize: noteSize),
                         lineWidth: sizeClass == .regular ? 72 : nil, accent: theme.accent,
-                        contextMenu: { editorContextMenu() })
+                        contextMenu: { editorContextMenu() }
+                    ).editing(note)
                 }
                 .onChange(of: SystemTextSize.previewPixels(for: textSize, textSize: noteSize), initial: true) {
                     host.textSize = $1
@@ -264,11 +267,8 @@ struct NoteColumn: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .locked(let path):
                 LockedNoteScreen(session: session, path: path)
-            case .failed(_, let failure):
-                ContentUnavailableView(
-                    "The note cannot be shown",
-                    icon: .alert,
-                    description: Text(NoteFailureText.message(failure)))
+            case .failed(let path, let failure):
+                FailedNoteView(session: session, path: path, failure: failure)
             }
         }
     }
@@ -299,6 +299,29 @@ struct NoteColumn: View {
         NoteLayoutPolicy.shown(mode, isRegularWidth: sizeClass == .regular, columnWidth: metrics?.width)
     }
 
+}
+
+/// Why the note cannot be shown; a file the editor cannot read can still be looked at in Quick Look.
+private struct FailedNoteView: View {
+    let session: VaultSession
+    let path: String
+    let failure: NoteFailure
+    @State private var preview: URL?
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("The note cannot be shown", icon: .alert)
+        } description: {
+            Text(NoteFailureText.message(failure))
+        } actions: {
+            if session.offersViewer(for: failure, at: path) {
+                Button("Open in Quick Look") {
+                    if case .file(let url) = session.attachmentOpening(for: path) { preview = url }
+                }
+            }
+        }
+        .quickLookPreview($preview)
+    }
 }
 
 /// The footer of the note (docs/09): whether everything is written to the disk.

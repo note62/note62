@@ -15,6 +15,11 @@ public enum AccessoryAction: String, Sendable, CaseIterable {
         [.bold, .italic, .link, .image],
     ]
 
+    /// The pages for the file: source text (a diagram, CSV, JSON or YAML) has no Markdown, only Tab, undo and redo.
+    public static func pages(isPlainText: Bool) -> [[AccessoryAction]] {
+        isPlainText ? [[.indent, .undo, .redo]] : pages
+    }
+
     /// The edit of the button, `nil` for the buttons that are not an edit of the text (undo, redo, hiding the
     /// keyboard: the platform does those).
     public var command: EditorCommand? {

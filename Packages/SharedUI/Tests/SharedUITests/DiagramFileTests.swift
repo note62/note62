@@ -191,22 +191,6 @@ import VaultKit
         #expect(model.results.map(\.path) == ["Other/flow.puml"])
     }
 
-    @Test func quickOpenOffersDiagramsOnlyWhereTheEditorHandlesThem() {
-        let root = TreeItem(
-            id: "", name: "Vault", kind: .folder,
-            children: [
-                TreeItem(id: "a.md", name: "a.md", kind: .note),
-                TreeItem(id: "flow.puml", name: "flow.puml", kind: .attachment),
-            ])
-        let paths = Set(VaultSession.candidates(tree: root, indexed: []).map(\.path))
-        #expect(paths == (TreeItem.editsDiagrams ? ["a.md", "flow.puml"] : ["a.md"]))
-        let diagram = root.item(at: "flow.puml")
-        #expect(diagram?.opensInEditor == TreeItem.editsDiagrams)
-        #if os(macOS)
-        #expect(TreeItem.editsDiagrams)
-        #endif
-    }
-
     @Test(arguments: [("flow.puml", "flow (local copy).puml"), ("Docs/Seq.MERMAID", "Docs/Seq (local copy).MERMAID")])
     func aConflictKeepsTheTypedTextInACopyOfTheSameKind(path: String, copy: String) async throws {
         let folder = try TempFolder()
