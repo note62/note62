@@ -52,6 +52,10 @@ enum NoteRestoreText {
     /// a file does not.
     static func same(_ first: String, _ second: String) -> Bool { first.utf8.elementsEqual(second.utf8) }
 
+    static func hasID(_ text: String) -> Bool {
+        if case .valid = NoteIdentity.state(in: text) { true } else { false }
+    }
+
     /// The text a restore of `version` gives the note at `path` whose text is `current`: the version with the stable
     /// `id` of the note, which links depend on (docs/02). `nil` when the version cannot take it.
     static func restored(_ version: String, over current: String, at path: String) -> String? {
@@ -123,7 +127,9 @@ extension VaultSession {
         // The text is kept again while the user goes on typing: what is replaced is always in the history.
         for _ in 0..<3 {
             let present = open.editor.text
-            guard let restored = NoteRestoreText.restored(version, over: disk, at: path) else {
+            // An ID that only the editor shows yet goes into a version without one, or the save adds it as a second edit.
+            let own = NoteRestoreText.hasID(disk) || NoteRestoreText.hasID(version) ? disk : present
+            guard let restored = NoteRestoreText.restored(version, over: own, at: path) else {
                 throw NoteRestoreFailure.noteID
             }
             if NoteRestoreText.same(NoteText.normalized(present, at: path), restored) { return }

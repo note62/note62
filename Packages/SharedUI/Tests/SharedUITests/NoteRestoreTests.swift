@@ -236,6 +236,22 @@ import VaultKit
         #expect(try await versions(of: "A.md", in: support.url).isEmpty)
     }
 
+    @Test func restoringAnOpenNoteWithAPreparedIDIsOneEdit() async throws {
+        let (folder, support) = (try TempFolder(), try TempFolder())
+        try folder.write("A.md", "now\n")
+        let session = try await session(folder, support.url)
+        defer { session.stop() }
+        let (note, buffer) = try await open("A.md", in: session)
+        // The editor shows an ID that the file does not have yet.
+        let prepared = note.editor.text
+        #expect(prepared != "now\n")
+
+        try await session.restoreNote(at: "A.md", to: "before\n")
+        #expect(buffer.edits == 1)
+        #expect(note.editor.text == prepared.replacingOccurrences(of: "now\n", with: "before\n"))
+        #expect(try text(folder, "A.md") == note.editor.text)
+    }
+
     @Test func theModelSaysWhetherAVersionWouldChangeTheNote() async throws {
         let support = try TempFolder()
         let history = SharedVersionHistories.history(directory: support.url, deviceName: "Phone")
@@ -256,11 +272,13 @@ import VaultKit
 @MainActor
 private final class ReportingBuffer: EditorBuffer {
     var text = ""
+    private(set) var edits = 0
     private weak var session: EditorSession?
 
     init(_ session: EditorSession) { self.session = session }
 
     func replace(_ range: NSRange, with replacement: String) {
+        edits += 1
         text = (text as NSString).replacingCharacters(in: range, with: replacement)
         session?.userDidEdit()
     }
