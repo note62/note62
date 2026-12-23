@@ -13,6 +13,10 @@ struct NoteColumn: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.themePalette) private var palette
     @Environment(NoteColumnMetrics.self) private var metrics: NoteColumnMetrics?
+    @Environment(AppearanceModel.self) private var appearance
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var export = NoteExportModel()
     @State private var linkFailure: String?
     @State private var historyPath: String?
     @State private var showsLinksAndOutline = false
@@ -60,6 +64,7 @@ struct NoteColumn: View {
             .noteHistory($historyPath, in: session)
             .attachmentInsertion(session: session)
             .linksAndOutline($showsLinksAndOutline, in: session, mode: effectiveMode, host: host)
+            .noteExport(export)
             .alert(
                 "The change could not be made",
                 isPresented: Binding(get: { linkFailure != nil }, set: { if !$0 { linkFailure = nil } })
@@ -100,6 +105,12 @@ struct NoteColumn: View {
 
     private var offersNoteMenu: Bool {
         findOffer != .nothing || linkOffer != nil || historyOffer != nil || offersLinks || favoriteOffer != nil
+            || exportOffered
+    }
+
+    /// Whether the open note can be exported, printed and shared.
+    private var exportOffered: Bool {
+        session.openNote.map { NoteExportRules.isOffered(path: $0.path, isPlainText: $0.isPlainText) } ?? false
     }
 
     /// The actions of the open note.
@@ -138,6 +149,15 @@ struct NoteColumn: View {
                 } label: {
                     Label("Version History…", icon: .history)
                 }
+            }
+            if exportOffered {
+                Divider()
+                NoteExportItems { action in
+                    export.run(
+                        action, session: session, host: host,
+                        surface: appearance.surface(colorScheme, contrast), printing: appearance.printing())
+                }
+                .disabled(export.isBusy)
             }
         } label: {
             Label("Note Actions", icon: .more).labelStyle(.iconOnly)
