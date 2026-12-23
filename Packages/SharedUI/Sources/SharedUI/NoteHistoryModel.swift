@@ -32,8 +32,8 @@ public enum HistoryComparison: Equatable, Sendable {
 }
 
 /// The history of one note (#592, part 2c): the saved versions of the app and, on the Mac, the commits of Git, with
-/// the comparison of a chosen version (or of the uncommitted changes) with the text of the note. Read-only: it
-/// restores nothing and writes nothing.
+/// the comparison of a chosen version (or of the uncommitted changes) with the text of the note. It writes nothing; a
+/// version is restored by ``VaultSession/restoreNote(at:to:)``.
 @MainActor
 @Observable
 public final class NoteHistoryModel: Identifiable {
@@ -45,6 +45,8 @@ public final class NoteHistoryModel: Identifiable {
     public private(set) var comparison = HistoryComparison.none
     /// The text of the selected version as it was stored (what "Copy Version Text" copies).
     public private(set) var versionText: String?
+    /// Whether restoring the selected version would change the note ("Restore This Version" is off otherwise).
+    public private(set) var changesNote = false
     public private(set) var isLoading = true
     public var selection: String? {
         didSet { if selection != oldValue { compare() } }
@@ -111,6 +113,7 @@ public final class NoteHistoryModel: Identifiable {
     private func compare() {
         compareTask?.cancel()
         versionText = nil
+        changesNote = false
         guard let selection, let entry = shownEntries.first(where: { $0.id == selection }) else {
             comparison = .none
             return
@@ -126,6 +129,9 @@ public final class NoteHistoryModel: Identifiable {
             switch loaded {
             case .text(let old):
                 versionText = old
+                // A version that cannot take the ID counts as a change: restoring then says why it cannot be done.
+                let restored = NoteRestoreText.restored(old, over: current, at: path)
+                changesNote = restored != NoteText.normalized(current, at: path)
                 if HistoryDiff.isTooLong(old) || HistoryDiff.isTooLong(current) {
                     comparison = .tooLarge
                     return
