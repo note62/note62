@@ -38,6 +38,7 @@ struct VaultView: View {
     @State private var listSelection = ListSelectionHold()
     @State private var noteRequests = NoteColumnRequests()
     @State private var agent: AgentSheetHost
+    @State private var panel = SidePanelModel()
     @State private var window = WindowHandle()
     @State private var sheets = WindowSheets()
     /// The attachment shown by Quick Look, and why an attachment could not be opened.
@@ -77,9 +78,12 @@ struct VaultView: View {
                     searchRequest: searchRequest, openTag: showTag)
             }
         }
-        .sheet(isPresented: Bindable(agent).showsSheet, onDismiss: openAgentNote) {
-            AgentSheet(model: agent.panel, settings: agent.settings, session: session)
-        }
+        .modifier(
+            SidePanelPresentation(
+                panel: panel, session: session, agent: agent, host: host, mode: shownMode, isPhone: isPhone,
+                onSheetDismiss: openAgentNote)
+        )
+        .environment(panel)
         // Here and not on the note column: the pickers, the camera and the scanner stay when that column is rebuilt.
         .attachmentInsertion(session: session)
         // Settings › General and Editor apply to the open vault at once (docs/09).
@@ -91,7 +95,8 @@ struct VaultView: View {
         .environment(agent)
         .environment(\.openAgentNote) { path in
             agent.noteToOpen = path
-            agent.showsSheet = false
+            // The sheet closes and then the note is shown; the panel stays beside it.
+            if panel.sheetPart == .agent { panel.close() } else { openAgentNote() }
         }
         .onDisappear { agent.shutdown() }
         .onChange(of: scenePhase) { if scenePhase != .active { agent.saveHistory() } }
@@ -232,6 +237,11 @@ extension VaultView {
         NoteLayoutPolicy.canSplit(isRegularWidth: sizeClass == .regular, columnWidth: metrics.width)
     }
 
+    /// The view mode on screen, which a narrow column may not let be the chosen one.
+    private var shownMode: ViewMode {
+        NoteLayoutPolicy.shown(mode, isRegularWidth: sizeClass == .regular, columnWidth: metrics.width)
+    }
+
     private var tabletScene: TabletScene {
         TabletScene(
             context: shortcutContext, perform: perform, templates: session.templates,
@@ -262,8 +272,7 @@ extension VaultView {
             canPrint: session.openNote.map { NoteExportRules.isOffered(path: $0.path, isPlainText: $0.isPlainText) }
                 ?? false,
             canAttach: session.openNote?.isPlainText == false
-                && NoteLayoutPolicy.shown(mode, isRegularWidth: sizeClass == .regular, columnWidth: metrics.width)
-                    != .preview,
+                && shownMode != .preview,
             hasLinks: session.openNote != nil && !session.showsNonNote,
             hasProperties: session.openNote?.isPlainText == false)
     }
@@ -276,15 +285,24 @@ extension VaultView {
         case .openVault: chooseFolder(create: false)
         case .favorite: if let path = session.openNotePath { session.toggleFavorite(path) }
         case .lockAll: session.lockNotes()
-        case .agent: agent.showsSheet = true
+        case .agent: panel.toggle(.agent)
+        case .outline: togglePanel(.outline)
+        case .links: togglePanel(.links)
+        case .properties: togglePanel(.properties)
         case .settings: sheets.shown = .settings(start: nil)
         case .attachment: session.openNote?.editor.requestAttachmentPicker()
-        case .print, .outline, .links, .properties:
+        case .print:
             column = .detail
             noteRequests.pending = shortcut
         case .archive: archiveOpenNote()
         default: break
         }
+    }
+
+    /// In a narrow window the sheet of the note comes up over its column.
+    private func togglePanel(_ part: SidePanelPart) {
+        if panel.place == .sheet { column = .detail }
+        panel.toggle(part)
     }
 
     private func openNoteInNewWindow() {
@@ -304,7 +322,7 @@ extension VaultView {
 
     /// What a shortcut does; the same things the Mac menu does, on the session of this window.
     private func perform(_ shortcut: TabletShortcut) {
-        let shown = NoteLayoutPolicy.shown(mode, isRegularWidth: sizeClass == .regular, columnWidth: metrics.width)
+        let shown = shownMode
         switch shortcut {
         case .newNote:
             Task {

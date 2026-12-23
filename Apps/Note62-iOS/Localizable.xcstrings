@@ -10439,22 +10439,6 @@
         }
       }
     },
-    "Unlock…": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odemknout…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unlock…"
-          }
-        }
-      }
-    },
     "Unlock the notes first to create a recovery key.": {
       "localizations": {
         "cs": {
@@ -21893,6 +21877,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Max"
+          }
+        }
+      }
+    },
+    "Unlock…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknout…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock…"
+          }
+        }
+      }
+    },
+    "Panel": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panel"
+          }
+        }
+      }
+    },
+    "Hide Right Panel": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skrýt pravý panel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide Right Panel"
+          }
+        }
+      }
+    },
+    "Only for notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platí jen pro poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only for notes"
+          }
+        }
+      }
+    },
+    "This card describes a note. A view, a list of tasks, an attachment or a diagram file has none.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato karta popisuje poznámku. Pohled, seznam úkolů, příloha ani soubor diagramu žádnou nemá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This card describes a note. A view, a list of tasks, an attachment or a diagram file has none."
           }
         }
       }

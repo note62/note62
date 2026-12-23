@@ -25,10 +25,8 @@ struct NoteColumn: View {
     /// (the tabs of the phone), where `itemActions` does nothing.
     @State private var completedTasks: ItemManagement.CompletedTasks?
     @State private var cleanupFailure: String?
-    @State private var showsLinksAndOutline = false
-    @State private var linksTab = LinksAndOutlineTab.outline
+    @Environment(SidePanelModel.self) private var panel: SidePanelModel?
     @Environment(NoteColumnRequests.self) private var requests: NoteColumnRequests?
-    @State private var showsProperties = false
 
     /// Side by side needs room (docs/09): the regular width of a window and a column wide enough for two halves.
     private var modes: [ViewMode] {
@@ -80,12 +78,8 @@ struct NoteColumn: View {
             } message: {
                 Text(cleanupFailure ?? "")
             }
-            .linksAndOutline(
-                $showsLinksAndOutline, in: session, mode: effectiveMode, host: host, start: linksTab
-            )
             .onChange(of: requests?.pending) { answerRequest() }
             .noteExport(export)
-            .noteProperties($showsProperties, in: session)
             .alert(
                 "The change could not be made",
                 isPresented: Binding(get: { linkFailure != nil }, set: { if !$0 { linkFailure = nil } })
@@ -154,8 +148,7 @@ struct NoteColumn: View {
             }
             if offersLinks {
                 Button {
-                    linksTab = .outline
-                    showsLinksAndOutline = true
+                    panel?.show(.outline)
                 } label: {
                     Label("Links and Outline…", icon: .outline)
                 }
@@ -163,7 +156,7 @@ struct NoteColumn: View {
             if let path = favoriteOffer { favoriteButton(path) }
             if propertiesOffered {
                 Button {
-                    showsProperties = true
+                    panel?.show(.properties)
                 } label: {
                     Label("Properties and Information…", icon: .info)
                 }
@@ -204,11 +197,6 @@ struct NoteColumn: View {
         requests?.pending = nil
         switch request {
         case .print where exportOffered && !export.isBusy: runExport(.print)
-        case .outline, .links:
-            guard offersLinks else { return }
-            linksTab = request == .links ? .links : .outline
-            showsLinksAndOutline = true
-        case .properties where propertiesOffered: showsProperties = true
         default: break
         }
     }
