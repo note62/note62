@@ -151,6 +151,12 @@ A diagram, CSV, JSON or YAML file has no Markdown commands: the bar shows only T
 
 Vim režim není v plánu pro první verzi (otevřená otázka).
 
+## Autocorrect and capitalization (iOS)
+
+In ordinary text the software keyboard behaves as the user has it set in iOS Settings: sentence capitalization, autocorrect, spell checking and inline predictions. The app has no setting of its own. All of it is off where a correction would damage the content: code blocks and inline code, math, frontmatter, link targets and URLs, tags, `@` dates, `{…}` attributes, block IDs, inline HTML and plain-text files. Smart quotes, smart dashes and smart insert/delete are off everywhere, because they change Markdown.
+
+`TypingMode.at` (`EditorKit`) decides from the tokens of the caret line, plus one rule for what has no token while it is typed: something opened before the caret and not closed (code span, link, image, reference or wiki target, footnote name, callout type, formula, HTML tag or autolink, `{`), a link definition destination, and a word that is a tag, date, block ID or address. A `$$` block or frontmatter that is not closed yet stays literal up to the next blank line or the end of its quote or list item. The keyboard is reloaded only when the mode changes, never while a word is being composed. Capitalization after a list marker or a checkbox is left to the system.
+
 ## Lomítkové menu
 
 `/` na začátku řádku nebo po mezeře otevře u kurzoru seznam příkazů ve stylu našeptávání (plné pozadí, bez Liquid Glass). Psaním za `/` se seznam filtruje podle názvu a klíčových slov česky i anglicky, bez ohledu na velikost písmen a diakritiku (`/stit`, `/štítek` i `/badge` najdou Štítek), ↑ ↓ vybírají, Return nebo Tab vloží, Esc zavře a `/` zůstane v textu. Seznam se neotevře uprostřed slova ani v cestě a adrese (`a/b`, `https://…`), v kódu, v komentáři ani ve frontmatteru; slovo za `/` má nejvýše 24 znaků a po mezeře se menu zavře.
