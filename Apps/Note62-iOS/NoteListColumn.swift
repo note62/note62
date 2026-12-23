@@ -39,6 +39,7 @@ struct NoteListColumn: View {
                     description: Text("There are no notes in this folder yet."))
             }
         }
+        .noteSelecting(session, folder: folder, notes: notes)
         .navigationTitle(folder.isEmpty ? session.vault.name : VaultPath.name(of: folder))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -119,6 +120,7 @@ struct NoteListColumn: View {
             if note.kind == .note { pinButton(note, pinned: pinned) }
         }
         .contextMenu { noteMenu(note, pinned: pinned) }
+        .modifier(NoteDrag(vault: session.vault.id, path: note.id))
     }
 
     private func pinButton(_ note: TreeItem, pinned: Bool) -> some View {
