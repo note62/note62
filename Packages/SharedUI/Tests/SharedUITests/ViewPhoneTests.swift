@@ -111,6 +111,11 @@ private func text(_ folder: TempFolder, _ path: String) throws -> String {
         session.reconcileOpenSavedViews()
         #expect(session.openView === model)
         #expect(model.isNotSaved && model.hasBeenSaved)
+        // What a phone tab remembers follows: the same view is now a draft.
+        let target = try #require(session.shownViewTarget)
+        #expect(target != .saved("Board"))
+        session.open("Plan.md")
+        #expect(session.showAgain(target) && session.openView === model)
     }
 
     @Test func aPhoneTabComesBackToItsView() async throws {

@@ -85,7 +85,8 @@ struct PhoneTabs: View {
             memory.noteChanged(to: session.openNotePath, in: tab)
         }
         // A view shown in the Notes tab is what the tab comes back to.
-        .onChange(of: session.openView?.id) {
+        // The target changes too when a saved view is renamed or deleted under the same model.
+        .onChange(of: session.shownViewTarget) {
             if tab == .notes, column == .detail, let view = session.shownViewTarget {
                 memory.record(view: view, for: .notes)
             }
