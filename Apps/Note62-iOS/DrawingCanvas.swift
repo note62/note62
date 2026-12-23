@@ -56,19 +56,22 @@ extension DrawingDrafts {
     }
 }
 
-/// Saves what an earlier run left on the canvas, once for a vault, and says where.
+/// Saves what was left on a canvas, by an earlier run or when the window showed another vault, and says where.
 struct DrawingRecoveryModifier: ViewModifier {
     let session: VaultSession
     @State private var recovered: String?
-    private static var done = Set<UUID>()
+
+    private func recover() async {
+        let notes = await DrawingDrafts.of(session).recover(into: session, name: String(localized: "Drawing"))
+        guard !notes.isEmpty else { return }
+        recovered = ((recovered.map { [$0] } ?? []) + notes).joined(separator: "\n")
+    }
 
     func body(content: Content) -> some View {
         content
-            .task {
-                guard Self.done.insert(session.vault.id).inserted else { return }
-                let notes = await DrawingDrafts.of(session).recover(
-                    into: session, name: String(localized: "Drawing"))
-                recovered = notes.isEmpty ? nil : notes.joined(separator: "\n")
+            .task(id: ObjectIdentifier(session)) { await recover() }
+            .onReceive(NotificationCenter.default.publisher(for: DrawingDrafts.leftBehind)) { _ in
+                Task { await recover() }
             }
             .alert(
                 "An unfinished drawing was saved",
@@ -120,7 +123,8 @@ private struct DrawingSheet: View {
     @State private var failure: String?
     /// Where the drawing went instead; the canvas closes after it.
     @State private var notice: String?
-    @State private var draft = UUID()
+    /// Keeps the draft of what is on the canvas.
+    @State private var open: OpenDrawing?
     @Environment(\.scenePhase) private var scenePhase
 
     init(session: VaultSession, request: DrawingRequest, close: @escaping () -> Void) {
@@ -172,8 +176,10 @@ private struct DrawingSheet: View {
         } message: { path in
             Text("Saved to \(path)")
         }
+        .onAppear(perform: follow)
+        .onDisappear { open?.close() }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { keepDraft() }
+            if phase != .active { open?.keep() }
         }
     }
 
@@ -182,18 +188,21 @@ private struct DrawingSheet: View {
     private var isEmpty: Bool { canvas.drawing.strokes.isEmpty }
 
     private func finish() {
-        DrawingDrafts.of(session).discard(id: draft)
+        open?.finish()
         close()
     }
 
-    private func keepDraft() {
+    private func follow() {
+        guard open == nil else { return }
         let target =
             switch request {
             case .new(let target): target
             case .edit(let drawing): drawing.path
             }
-        let worthKeeping = changed && !isEmpty && !session.isDrawingProtected(target)
-        DrawingDrafts.of(session).keep(worthKeeping ? DrawingImage.png(canvas.drawing) : nil, id: draft)
+        open = OpenDrawing(session: session, drafts: .of(session), target: target) { [canvas, initial] in
+            let drawing = canvas.drawing
+            return drawing != initial && !drawing.strokes.isEmpty ? DrawingImage.png(drawing) : nil
+        }
     }
 
     private func done() async {

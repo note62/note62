@@ -48,6 +48,7 @@ public final class NotePropertiesModel {
             notePath = VaultSession.moved(path, by: change.moves.map { ($0.from, $0.to) })
         }
         seenPathChange = change.revision
+        session.pendingForms.add(self)
         let stays =
             switch session.note {
             case .locked, .none: false
@@ -147,6 +148,14 @@ public final class NotePropertiesModel {
     public func commitAll(in session: VaultSession, locale: Locale = .current) {
         for key in drafts.keys.sorted() { commit(key, in: session, locale: locale) }
         for key in itemDrafts.keys.sorted() { commitItem(key, in: session) }
+    }
+}
+
+extension VaultSession {
+    /// Writes what was typed beside the note and not confirmed yet, before the window leaves the note: a tap on another
+    /// note does not take the focus from a field of the panel.
+    func commitPendingForms() {
+        for form in pendingForms.allObjects { form.commitAll(in: self) }
     }
 }
 
