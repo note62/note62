@@ -149,6 +149,8 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
     private var isApplying = false
     private var isProgrammatic = false
     private var changeCount = 0
+    var typingMode = TypingMode.prose
+    var isTypingModeScheduled = false
     /// Redraws the date chips every minute (a time that has come turns the chip overdue).
     private var chipClock: MinuteTicker?
     let accessoryBar = AccessoryBar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
@@ -167,8 +169,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         core = EditorCore(
             storage: textView.textStorage, session: session, configuration: configuration, appearance: appearance)
         super.init()
-        textView.autocorrectionType = .no
-        textView.autocapitalizationType = .none
+        applyTypingTraits()
         textView.smartQuotesType = .no
         textView.smartDashesType = .no
         textView.smartInsertDeleteType = .no
@@ -202,7 +203,10 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
             return url.absoluteString
         }
         // The availability of the buttons is a guess while the tokenizer works; it is asked again when it is done.
-        core.highlight.onFullyStyled = { [weak self] in self?.refreshBar() }
+        core.highlight.onFullyStyled = { [weak self] in
+            self?.refreshBar()
+            self?.scheduleTypingMode()
+        }
         accessoryBar.perform = { [weak self] action in self?.perform(action) }
         accessoryBar.pickDate = { [weak self] in self?.pickTypedDate() }
         accessoryBar.sizeChanged = { [weak self] in self?.layoutSuggestions() }
@@ -263,40 +267,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         if configuration.isHidden { dismissFindPanel() }
         core.session.find.isEditable = configuration.isEditable || configuration.isHidden
         if let place { restore(place) }
-    }
-
-    /// The place in the note: the caret while it is on screen, otherwise the first character shown, and how far
-    /// below the top of the view it is. `nil` at the very top, which stays the top by itself.
-    func currentPlace() -> (index: Int, distance: CGFloat)? {
-        let top = textView.contentOffset.y + textView.adjustedContentInset.top
-        guard top > 0, textView.bounds.height > 0 else { return nil }
-        let bottom = textView.contentOffset.y + textView.bounds.height - textView.adjustedContentInset.bottom
-        var index = textView.selectedRange.location
-        var rect = caretRect(at: index)
-        if rect.map({ $0.minY < textView.contentOffset.y || $0.minY >= bottom }) ?? true {
-            let y = top + 1 - textView.textContainerInset.top
-            guard let first = textView.textLayoutManager?.firstIndex(atHeight: y) else { return nil }
-            index = first
-            rect = caretRect(at: first)
-        }
-        return rect.map { (index, $0.minY - textView.contentOffset.y) }
-    }
-
-    private func restore(_ place: (index: Int, distance: CGFloat)) {
-        core.highlight.style(through: place.index)
-        textView.layoutIfNeeded()
-        // The layout is lazy: bringing the place into view lays out the lines around it before it is measured.
-        textView.scrollRangeToVisible(NSRange(location: place.index, length: 0))
-        textView.layoutIfNeeded()
-        guard let rect = caretRect(at: place.index) else { return }
-        let top = -textView.adjustedContentInset.top
-        let end = textView.contentSize.height - textView.bounds.height + textView.adjustedContentInset.bottom
-        let y = min(max(rect.minY - place.distance, top), max(top, end))
-        textView.setContentOffset(CGPoint(x: textView.contentOffset.x, y: y), animated: false)
-    }
-
-    private func caretRect(at index: Int) -> CGRect? {
-        textView.position(from: textView.beginningOfDocument, offset: index).map { textView.caretRect(for: $0) }
+        scheduleTypingMode()
     }
 
     private func applyStyle() {
@@ -463,6 +434,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         refreshBar()
         if isShowingSuggestions { validateCompletion() }
         refreshFindPanel(textChanged: false)
+        scheduleTypingMode()
         core.selectionDidChange(to: textView.selectedRange) { [weak self] line in
             guard let self, let manager = self.textView.textLayoutManager,
                 let content = manager.textContentManager,
@@ -477,6 +449,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
     func textViewDidChange(_ textView: UITextView) {
         changeCount += 1
         refreshBar()
+        scheduleTypingMode()
         if !isProgrammatic {
             core.session.userDidEdit(undoing: textView.undoManager.map { $0.isUndoing || $0.isRedoing } ?? false)
             scheduleCompletionCheck()
@@ -527,6 +500,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         textView.selectedRange = NSRange(
             location: start, length: max(0, diff.map(selection.location + selection.length) - start))
         refreshFindPanel(textChanged: true)
+        scheduleTypingMode()
     }
 
     func load(_ text: String) {
@@ -537,6 +511,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         isProgrammatic = false
         textView.undoManager?.removeAllActions()
         textView.selectedRange = NSRange(location: 0, length: 0)
+        scheduleTypingMode()
     }
 
     func reveal(_ range: NSRange) {

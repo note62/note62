@@ -373,6 +373,38 @@
         }
       }
     },
+    "Restore This Version": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovit tuto verzi"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore This Version"
+          }
+        }
+      }
+    },
+    "Restore This Version?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovit tuto verzi?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore This Version?"
+          }
+        }
+      }
+    },
     "Select": {
       "localizations": {
         "cs": {
@@ -385,6 +417,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Select"
+          }
+        }
+      }
+    },
+    "The note cannot be written. Nothing was replaced.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do poznámky nelze zapisovat. Nic se nenahradilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note cannot be written. Nothing was replaced."
+          }
+        }
+      }
+    },
+    "The note changed meanwhile. Nothing was replaced.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka se mezitím změnila. Nic se nenahradilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note changed meanwhile. Nothing was replaced."
           }
         }
       }
@@ -417,6 +481,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "The frontmatter of the note is not valid YAML (line %lld). Nothing was written."
+          }
+        }
+      }
+    },
+    "The note has changes that cannot be saved. Settle that first. Nothing was replaced.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka má změny, které nejde uložit. Nejdřív to vyřešte. Nic se nenahradilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note has changes that cannot be saved. Settle that first. Nothing was replaced."
+          }
+        }
+      }
+    },
+    "The note was locked, moved or deleted. Nothing was replaced.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka byla zamčena, přesunuta nebo smazána. Nic se nenahradilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note was locked, moved or deleted. Nothing was replaced."
+          }
+        }
+      }
+    },
+    "The present text could not be kept in the history. Nothing was replaced.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Současný text se nepodařilo uložit do historie. Nic se nenahradilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The present text could not be kept in the history. Nothing was replaced."
           }
         }
       }
@@ -593,6 +705,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Calendar"
+          }
+        }
+      }
+    },
+    "The version cannot be restored": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verzi nelze obnovit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The version cannot be restored"
+          }
+        }
+      }
+    },
+    "The version is in the editor, but it could not be saved yet.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verze je v editoru, ale zatím se ji nepodařilo uložit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The version is in the editor, but it could not be saved yet."
+          }
+        }
+      }
+    },
+    "The whole text of the note, including its properties, is replaced with this version. The present text stays in the history.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Celý text poznámky včetně vlastností se nahradí touto verzí. Současný text zůstane v historii."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The whole text of the note, including its properties, is replaced with this version. The present text stays in the history."
+          }
+        }
+      }
+    },
+    "This version cannot keep the ID that links to the note use. Nothing was replaced.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato verze nemůže zachovat ID, které používají odkazy na poznámku. Nic se nenahradilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This version cannot keep the ID that links to the note use. Nothing was replaced."
           }
         }
       }
