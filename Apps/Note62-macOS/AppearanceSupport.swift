@@ -8,9 +8,7 @@ import ThemeKit
 enum AppearanceSetup {
     /// `Application Support/Note62/Themes`: the themes of this device (docs/14).
     static var deviceThemesFolder: URL? {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("Note62", isDirectory: true)
-            .appendingPathComponent("Themes", isDirectory: true)
+        AppearanceModel.deviceThemesFolder
     }
 
     static func makeModel() -> AppearanceModel {
@@ -59,35 +57,5 @@ enum AppearanceSetup {
         let model = AppearanceModel(store: UserDefaultsAppearanceStore())
         model.reloadUserThemes(applicationSupport: deviceThemesFolder)
         return model
-    }
-}
-
-extension AppearanceMode {
-    var title: LocalizedStringKey {
-        switch self {
-        case .system: "System"
-        case .light: "Light"
-        case .dark: "Dark"
-        }
-    }
-}
-
-extension NoteSurface {
-    var title: LocalizedStringKey {
-        switch self {
-        case .followApp: "Same as App"
-        case .light: "Light Background"
-        case .dark: "Dark Background"
-        }
-    }
-}
-
-extension Color {
-    /// The color in sRGB, `nil` when it has no components in that space.
-    var rgba: RGBA? {
-        guard let color = NSColor(self).usingColorSpace(.sRGB) else { return nil }
-        return RGBA(
-            red: Double(color.redComponent), green: Double(color.greenComponent), blue: Double(color.blueComponent),
-            alpha: 1)
     }
 }
