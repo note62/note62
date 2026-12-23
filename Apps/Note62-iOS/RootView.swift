@@ -18,6 +18,8 @@ struct RootView: View {
     /// The window has opened its vault, and brought back its note; links wait for both.
     @State private var hasStarted = false
     @State private var isRestoring = true
+    @AppStorage(AttachmentSearchPreference.key) private var searchesAttachments =
+        AttachmentSearchPreference.isOnByDefault
 
     var body: some View {
         let theme = appearance.active(colorScheme, contrast)
@@ -43,6 +45,7 @@ struct RootView: View {
         // The theme: forced light or dark, and the accent color of the app (docs/14).
         .preferredColorScheme(appearance.preferredColorScheme)
         .tint(theme.tint)
+        .onChange(of: searchesAttachments) { model.setReadsAttachments(searchesAttachments) }
         // The folder comes with security-scoped access; the model turns it into a bookmark.
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
             switch result {

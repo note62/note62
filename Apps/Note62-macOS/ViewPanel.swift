@@ -2,23 +2,8 @@ import SharedUI
 import SwiftUI
 import TasksKit
 import ThemeKit
-import UniformTypeIdentifiers
 import VaultKit
 import ViewsKit
-
-/// What is dragged in a view: a card of a board or a task of the calendar (its identity, docs/07).
-struct ViewDragItem: Codable, Transferable {
-    let id: String
-    /// The vault the item comes from: ids are paths, so a view of another vault must not accept it.
-    let vault: UUID
-    /// What the source view showed when the drag started (`ViewPanelModel.dragSnapshot()`): the drop builds its
-    /// edit from it, so a change of the note during the drag is refused, not overwritten.
-    let snapshot: UUID
-
-    static var transferRepresentation: some TransferRepresentation {
-        CodableRepresentation(contentType: .json)
-    }
-}
 
 /// Texts of the views (docs/18) that are not literals in a view.
 @MainActor
@@ -54,18 +39,7 @@ enum ViewText {
     }
 
     static func lane(_ id: String?, by grouping: KanbanGrouping) -> String {
-        guard let id else { return String(localized: "No value") }
-        if case .state = grouping {
-            switch id {
-            case "open": return String(localized: "Open")
-            case "in-progress": return String(localized: "In Progress")
-            case "done": return String(localized: "Done")
-            case "cancelled": return String(localized: "Cancelled")
-            case "postponed": return String(localized: "Postponed")
-            default: break
-            }
-        }
-        return id
+        ViewMessages.lane(id, by: grouping)
     }
 
     /// The message of a failure of saving or renaming a view, `nil` for another error.
@@ -107,14 +81,7 @@ enum ViewText {
     }
 
     static func message(_ error: any Error) -> String {
-        if let text = savingMessage(error) ?? savedViewMessage(error) { return text }
-        guard let error = error as? ViewEditError else {
-            switch error as? VaultError {
-            case .notFound?: return String(localized: "The note no longer exists.")
-            default: return (error as NSError).localizedDescription
-            }
-        }
-        return editMessage(error)
+        savingMessage(error) ?? savedViewMessage(error) ?? ViewMessages.failure(error)
     }
 
     /// What went wrong with the file of a saved view, nil for any other error.
@@ -136,30 +103,8 @@ enum ViewText {
         }
     }
 
-    private static func editMessage(_ error: ViewEditError) -> String {
-        switch error {
-        case .stale:
-            String(localized: "The note changed since the view was loaded. Nothing was written.")
-        case .invalidFrontmatter(_, let line, _):
-            String(localized: "The frontmatter of the note is not valid YAML (line \(line)). Nothing was written.")
-        case .structuredValue(let key):
-            String(localized: "The property “\(key)” holds a nested value, which a view cannot edit.")
-        case .taskNotFound:
-            String(localized: "The task was not found where it was. Nothing was written.")
-        case .noteBeingLocked:
-            String(localized: "The note is being locked, so nothing was written.")
-        case .previewNotEditable:
-            String(localized: "A later occurrence of a recurring task cannot be moved; move the task itself.")
-        case .invalidKey, .cannotRepresent, .taskEditFailed, .unknownCard, .unknownLane:
-            String(localized: "The change cannot be written to the note.")
-        }
-    }
-
     static func message(_ failure: ViewPanelModel.LoadFailure) -> String {
-        switch failure {
-        case .noIndex: String(localized: "The index of the vault is not available, so the view cannot be built.")
-        case .failed(let message): message
-        }
+        ViewMessages.load(failure)
     }
 
     static func date(_ date: TaskDate, style: Date.FormatStyle) -> String {

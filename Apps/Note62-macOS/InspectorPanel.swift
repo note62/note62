@@ -294,13 +294,6 @@ struct PanelLinkRow: View {
 /// ⌥-click: the click goes to the place of the link in the note, not to its target.
 @MainActor var optionIsDown: Bool { NSEvent.modifierFlags.contains(.option) }
 
-/// Where a click that goes to a place in the note takes the editor and the preview.
-@MainActor
-func revealInNote(line: EditorLine, session: VaultSession, mode: ViewMode, host: PreviewHost) {
-    session.openNote?.editor.reveal(line: line)
-    if mode != .editor { host.controller.scroll(toLine: Double(line.value)) }
-}
-
 /// A row of a tab: a hover tile, a click.
 struct PanelRowStyle: ViewModifier {
     var isSelected = false
@@ -323,15 +316,6 @@ struct PanelRowStyle: ViewModifier {
 
 extension View {
     func panelRow(isSelected: Bool = false) -> some View { modifier(PanelRowStyle(isSelected: isSelected)) }
-}
-
-extension VaultSession {
-    /// A view, a list of tasks, an attachment or a diagram source is shown, not a note. The editor of the last note
-    /// can still be alive under a list of tasks, but the cards that describe a note have nothing to say then.
-    var showsNonNote: Bool {
-        openAttachmentPath != nil || taskView != nil || openView != nil || externalFile != nil
-            || openNote?.isPlainText == true
-    }
 }
 
 /// What a card of a note says when it has no note: "Only for notes" while something else than a note is shown,
