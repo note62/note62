@@ -21,10 +21,10 @@ struct SelectableRow: View {
             HStack(spacing: 8) {
                 AppIconView(icon)
                     .foregroundStyle(selected ? palette.accentText : palette.muted)
-                    .frame(width: 22)
+                    .iconColumn()
                 title
                     .fontWeight(selected ? .semibold : .regular)
-                    .lineLimit(1)
+                    .lineLimitForTextSize()
                 Spacer(minLength: 4)
                 if let count, count > 0 {
                     Text(count, format: .number)
@@ -50,13 +50,14 @@ struct SelectableRow: View {
                 AppIconView(.chevronRight, size: 14.5)
                     .rotationEffect(.degrees(disclosure.isExpanded ? 90 : 0))
                     .foregroundStyle(palette.faint)
-                    .frame(width: 28, height: 44)
+                    .iconColumn(28, icon: 14.5)
+                    .frame(minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(disclosure.isExpanded ? Text("Collapse") : Text("Expand"))
         } else {
-            Color.clear.frame(width: 28, height: 1)
+            Color.clear.frame(height: 1).iconColumn(28, icon: 14.5)
         }
     }
 }

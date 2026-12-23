@@ -9,6 +9,7 @@ struct TaskRowView: View {
     let model: TaskViewModel
     let open: (TaskViewRow) -> Void
     @Environment(\.themePalette) private var palette
+    @Environment(\.dynamicTypeSize) private var textSize
     /// The date sheet is open; `customRecurrence` opens it with the recurrence editor ("Custom…" of Repeat).
     @State private var dateSheet = false
     @State private var customRecurrence = false
@@ -155,7 +156,11 @@ struct TaskRowView: View {
     }
 
     private var details: some View {
-        HStack(spacing: 8) {
+        // Side by side they do not fit at the accessibility sizes.
+        let layout =
+            textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
             if let due = task.due {
                 Text(verbatim: TaskDueText.text(due))
                     .font(.footnote.weight(.medium))
@@ -187,10 +192,14 @@ struct TaskRowView: View {
         let link = row.noteLink
         return HStack(spacing: 0) {
             AppIconView(.note).padding(.trailing, 4)
-            if let prefix = link.folderPrefix {
-                Text(verbatim: prefix).lineLimit(1).truncationMode(.head).layoutPriority(-1)
+            if textSize.isAccessibilitySize {
+                Text(verbatim: link.fullPath)
+            } else {
+                if let prefix = link.folderPrefix {
+                    Text(verbatim: prefix).lineLimit(1).truncationMode(.head).layoutPriority(-1)
+                }
+                Text(verbatim: link.name).lineLimit(1).truncationMode(.middle).layoutPriority(1)
             }
-            Text(verbatim: link.name).lineLimit(1).truncationMode(.middle).layoutPriority(1)
             Spacer(minLength: 0)
         }
         .font(.footnote)
@@ -242,7 +251,7 @@ struct TaskMarker: View {
                 }
             }
             .frame(width: side, height: side)
-            .frame(width: 44, height: 44)
+            .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

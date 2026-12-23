@@ -91,10 +91,10 @@ struct NoteListColumn: View {
             HStack(spacing: 8) {
                 AppIconView(note.noteIcon)
                     .foregroundStyle(selected ? palette.accentText : palette.muted)
-                    .frame(width: 22)
+                    .iconColumn()
                 Text(verbatim: note.displayName)
                     .fontWeight(selected ? .semibold : .regular)
-                    .lineLimit(1)
+                    .lineLimitForTextSize()
                 Spacer(minLength: 0)
                 if pinned {
                     AppIconView(.pinFilled, size: 14.5)
