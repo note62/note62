@@ -20,6 +20,10 @@ struct NoteColumn: View {
     @State private var export = NoteExportModel()
     @State private var linkFailure: String?
     @State private var historyPath: String?
+    /// Asked from the menu of the editor. The column asks by itself: it is also shown outside the lists
+    /// (the tabs of the phone), where `itemActions` does nothing.
+    @State private var completedTasks: ItemManagement.CompletedTasks?
+    @State private var cleanupFailure: String?
     @State private var showsLinksAndOutline = false
     @State private var showsProperties = false
 
@@ -65,6 +69,15 @@ struct NoteColumn: View {
             .onDisappear { session.openNote?.saveNow() }
             .noteHistory($historyPath, in: session)
             .attachmentInsertion(session: session)
+            .modifier(CompletedTasksDialog(request: $completedTasks, delete: deleteCompletedTasks))
+            .alert(
+                "The change could not be made",
+                isPresented: Binding(get: { cleanupFailure != nil }, set: { if !$0 { cleanupFailure = nil } })
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(cleanupFailure ?? "")
+            }
             .linksAndOutline($showsLinksAndOutline, in: session, mode: effectiveMode, host: host)
             .noteExport(export)
             .noteProperties($showsProperties, in: session)
@@ -231,7 +244,8 @@ struct NoteColumn: View {
                 ) { theme in
                     EditorConfiguration(
                         theme: theme.theme, fontSize: SystemTextSize.editorPoints(for: textSize, textSize: noteSize),
-                        lineWidth: sizeClass == .regular ? 72 : nil, accent: theme.accent)
+                        lineWidth: sizeClass == .regular ? 72 : nil, accent: theme.accent,
+                        contextMenu: { editorContextMenu() })
                 }
                 .onChange(of: SystemTextSize.previewPixels(for: textSize, textSize: noteSize), initial: true) {
                     host.textSize = $1
@@ -255,6 +269,28 @@ struct NoteColumn: View {
                     "The note cannot be shown",
                     icon: .alert,
                     description: Text(NoteFailureText.message(failure)))
+            }
+        }
+    }
+
+    /// What the app adds to the menu of the editor, made when the menu opens: "Delete Completed and Cancelled
+    /// Tasks…" (docs/07), disabled without such a task, as on the Mac.
+    private func editorContextMenu() -> EditorContextMenu? {
+        guard let path = session.openNotePath, let count = session.completedTaskCount(inNote: path) else {
+            return nil
+        }
+        let delete = EditorMenuItem(
+            title: String(localized: "Delete Completed and Cancelled Tasks…"), isEnabled: count > 0
+        ) {
+            completedTasks = ItemManagement.CompletedTasks(path: path, count: count)
+        }
+        return EditorContextMenu(title: "", items: [], noteItems: [delete])
+    }
+
+    private func deleteCompletedTasks(_ path: String) {
+        Task {
+            do { try await session.deleteCompletedTasks(inNote: path) } catch {
+                cleanupFailure = ItemText.message(.other(error.localizedDescription))
             }
         }
     }
