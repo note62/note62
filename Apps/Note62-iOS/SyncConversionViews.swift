@@ -42,7 +42,11 @@ struct SyncConversionSheet: View {
             model.finish()
         }
         .onChange(of: scenePhase) {
-            if scenePhase == .background { model.appDidEnterBackground() }
+            if scenePhase == .background {
+                model.appDidEnterBackground()
+            } else {
+                model.appDidLeaveBackground()
+            }
         }
     }
 

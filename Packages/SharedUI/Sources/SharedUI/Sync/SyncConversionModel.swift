@@ -34,6 +34,7 @@ public final class SyncConversionModel {
     public private(set) var wasInterrupted = false
     /// Set where the system suspends apps (iOS).
     @ObservationIgnored public var keepAlive: ConversionKeepAlive?
+    @ObservationIgnored private var isInBackground = false
 
     public var kind: SyncAdapterKind
     public var webDAVURL = ""
@@ -153,7 +154,12 @@ public final class SyncConversionModel {
 
     /// The app went to the background: without time from the system the conversion is stopped at once.
     public func appDidEnterBackground() {
+        isInBackground = true
         if keepAlive?.isRefused == true { interrupt() }
+    }
+
+    public func appDidLeaveBackground() {
+        isInBackground = false
     }
 
     /// The time in the background is up. A switch of the account that has started ends by itself in a moment.
@@ -176,6 +182,14 @@ public final class SyncConversionModel {
         step = .running
         keepAlive?.begin { [weak self] in self?.interrupt() }
         defer { keepAlive?.end() }
+        // The app left while the conversion was prepared and there is no time for it: nothing is started.
+        if isInBackground, keepAlive?.isRefused == true {
+            prepared = nil
+            step = .form
+            wasInterrupted = true
+            problem = .cancelled
+            return
+        }
         do {
             let result = try await service.runConversion(ready)
             prepared = nil

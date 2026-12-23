@@ -200,4 +200,18 @@ private final class Requests: @unchecked Sendable {
         try await expectStayedOnTheOldPlace(rig, old: before)
         #expect(await rig.new.paths().isEmpty)
     }
+
+    @Test func withoutTimeFromTheSystemNoConversionStartsInTheBackground() async throws {
+        let rig = try await rig()
+        rig.time.refuses = true
+        let before = await contents(of: rig.old)
+        // The app left while the conversion was being prepared, before the time was asked for.
+        rig.model.appDidEnterBackground()
+
+        await rig.model.confirmRecoveryKeySaved()
+
+        try await expectStayedOnTheOldPlace(rig, old: before)
+        #expect(await rig.new.paths().isEmpty)
+        #expect(rig.awake.values.last == false)
+    }
 }
