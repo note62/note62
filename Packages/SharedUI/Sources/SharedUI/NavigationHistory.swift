@@ -109,6 +109,18 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
         index = kept.isEmpty ? -1 : max(0, min(newIndex, kept.count - 1))
     }
 
+    /// Every view entry goes, also the current one; the current place becomes the nearest note at or before it.
+    mutating func removeViews() {
+        var kept: [NoteLocation] = []
+        var newIndex = -1
+        for (offset, entry) in entries.enumerated() where entry.view == nil {
+            kept.append(entry)
+            if offset <= index { newIndex = kept.count - 1 }
+        }
+        entries = kept
+        index = kept.isEmpty ? -1 : max(newIndex, 0)
+    }
+
     /// A note was renamed (locked or unlocked): its entries point to the new path.
     public mutating func replacePath(_ old: String, with new: String) {
         let key = VaultPath.normalized(old)

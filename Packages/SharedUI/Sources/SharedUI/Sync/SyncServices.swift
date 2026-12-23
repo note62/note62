@@ -12,8 +12,8 @@ public struct SyncServices: Sendable {
     public var keys: any VaultKeyStore
     public var encryption: VaultEncryptionConfiguration
     public var schedule: SyncSchedule
-    /// What the first run of a vault does when this device and the server both hold notes (`FirstSyncMode`): an app
-    /// that can show the question sets `ask` (`SyncService.firstSyncQuestion`), the default merges as before.
+    /// What the first run of a vault does when this device and the server both hold notes (`FirstSyncMode`): the apps
+    /// show the question and use `ask` (``live``, `SyncService.firstSyncQuestion`), the default merges.
     public var firstSync: FirstSyncMode
 
     public init(
@@ -31,7 +31,8 @@ public struct SyncServices: Sendable {
     }
 
     #if canImport(Security)
-    /// The app: accounts in `Application Support`, secrets in the Keychain, WebDAV and S3 over the network.
+    /// The app: accounts in `Application Support`, secrets in the Keychain, WebDAV and S3 over the network. Both
+    /// apps show the question of the first run, so a run that finds notes on both sides stops and asks.
     public static func live(
         applicationSupport: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
         credentials: any SyncCredentialStore = KeychainSyncCredentialStore(),
@@ -42,7 +43,7 @@ public struct SyncServices: Sendable {
             accounts: FileSyncAccountStore(applicationSupport: applicationSupport), credentials: credentials,
             backend: LiveSyncBackend(
                 credentials: credentials, applicationSupport: applicationSupport, deviceName: deviceName()),
-            keys: keys, encryption: encryption)
+            keys: keys, encryption: encryption, firstSync: .ask)
     }
     #endif
 

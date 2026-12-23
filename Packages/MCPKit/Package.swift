@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "MCPKit",
-    platforms: [.macOS("26.0"), .iOS(.v18)],
+    platforms: [.macOS("26.0"), .iOS("26.0")],
     products: [
         .library(name: "MCPKit", targets: ["MCPKit"])
     ],

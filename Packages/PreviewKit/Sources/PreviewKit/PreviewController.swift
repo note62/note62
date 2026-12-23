@@ -449,45 +449,35 @@ public final class PreviewController {
 
     static let pageErrorDomain = "PreviewKit.page"
 
-    /// Runs the body of an async JS function in the page and returns its result. Implemented with
-    /// `evaluateJavaScript` plus a `result` message: every `callAsyncJavaScript` overload comes from the Swift
-    /// WebKit overlay (libswiftWebKit), which iOS 18 runtimes do not have when building with the Xcode 27 SDK
-    /// (docs/adr/0002-nahled.md, point 9).
+    /// Runs the body of an async JS function in the page and returns its result. An error the body throws comes
+    /// back as a value, so that the caller gets its message and not the generic WebKit error.
     func callJS(_ body: String, arguments: [String: Any] = [:]) async throws -> Any? {
         callCounter += 1
         let id = callCounter
+        // Each argument goes over as JSON text and is parsed in the page: WebKit would turn a key "__proto__" of a
+        // dictionary into the prototype, JSON.parse keeps it an own key.
+        var parsed: [String: Any] = [:]
         var prelude = ""
         for (name, value) in arguments {
             let data = try JSONSerialization.data(withJSONObject: [value], options: [])
-            // the JSON text as one string literal, parsed in the page: a JS object literal would turn a key
-            // "__proto__" into the prototype, JSON.parse keeps it an own key
-            let literal = try JSONSerialization.data(
-                withJSONObject: [String(bytes: data, encoding: .utf8) ?? ""], options: [])
-            var quoted = String(bytes: literal, encoding: .utf8) ?? ""
-            quoted.removeFirst()
-            quoted.removeLast()
-            prelude += "const \(name) = JSON.parse(\(quoted))[0];\n"
+            parsed[name] = String(bytes: data, encoding: .utf8) ?? ""
+            prelude += "\(name) = JSON.parse(\(name))[0];\n"
         }
         let script = """
-            (async () => {
-              const post = (o) => window.webkit.messageHandlers.\(PageBridge.name).postMessage(o);
-              try {
-                \(prelude)
-                const value = await (async () => { \(body) })();
-                post({type: 'result', id: \(id), value: value === undefined ? null : value});
-              } catch (e) {
-                post({type: 'result', id: \(id), error: String((e && e.message) || e)});
-              }
-            })();
-            undefined;
+            try {
+              \(prelude)
+              const value = await (async () => { \(body) })();
+              return {value: value === undefined ? null : value};
+            } catch (e) {
+              return {error: String((e && e.message) || e)};
+            }
             """
         let timeout = startCallTimeout(id: id)
         defer { timeout.cancel() }
         let result = try await withCheckedThrowingContinuation { (continuation: JSContinuation) in
             resultWaiters[id] = continuation
-            webView.evaluateJavaScript(script) { [weak self] _, error in
-                guard let error, let waiter = self?.resultWaiters.removeValue(forKey: id) else { return }
-                waiter.resume(throwing: error)
+            webView.callAsyncJavaScript(script, arguments: parsed, in: nil, in: .page) { [weak self] result in
+                self?.receiveResult(id: id, result: result)
             }
         }
         return result.value
@@ -499,8 +489,6 @@ public final class PreviewController {
         switch message {
         case .ready:
             pageReady()
-        case .result(let id, let value, let error):
-            receiveResult(id: id, value: value, error: error)
         case .console(let text):
             consoleMessages.append(text)
             if consoleMessages.count > 200 { consoleMessages.removeFirst(consoleMessages.count - 200) }
@@ -536,13 +524,21 @@ public final class PreviewController {
         if sendsAgain, let text = lastText { setDocument(text: text, notePath: documentNote) }
     }
 
-    private func receiveResult(id: Int, value: Any?, error: String?) {
+    /// The answer to a call. A call that timed out or whose page is gone has no waiter any more.
+    private func receiveResult(id: Int, result: Result<Any, any Error>) {
         guard let waiter = resultWaiters.removeValue(forKey: id) else { return }
-        if let error {
-            let info = [NSLocalizedDescriptionKey: error]
-            waiter.resume(throwing: NSError(domain: Self.pageErrorDomain, code: 1, userInfo: info))
-        } else {
-            waiter.resume(returning: JSResult(value: value))
+        switch result {
+        case .failure(let error):
+            waiter.resume(throwing: error)
+        case .success(let answer):
+            let answer = answer as? [String: Any] ?? [:]
+            if let error = answer["error"] as? String {
+                let info = [NSLocalizedDescriptionKey: error]
+                waiter.resume(throwing: NSError(domain: Self.pageErrorDomain, code: 1, userInfo: info))
+            } else {
+                let value = answer["value"]
+                waiter.resume(returning: JSResult(value: value is NSNull ? nil : value))
+            }
         }
     }
 

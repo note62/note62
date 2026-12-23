@@ -15,6 +15,9 @@ final class AgentSheetHost {
     @ObservationIgnored private let session: VaultSession
     @ObservationIgnored private var made: AgentPanelModel?
 
+    /// Whether the sheet of the agent is up.
+    var showsSheet = false
+
     init(session: VaultSession) { self.session = session }
 
     var settings: AgentSettingsModel { Self.settings }
