@@ -5,11 +5,14 @@ public struct SearchOptions: Sendable, Equatable {
     public var caseSensitive: Bool
     public var wholeWord: Bool
     public var regex: Bool
+    /// A match only where a word begins (the system find panel of iOS offers it).
+    public var wordStart: Bool
 
-    public init(caseSensitive: Bool = false, wholeWord: Bool = false, regex: Bool = false) {
+    public init(caseSensitive: Bool = false, wholeWord: Bool = false, regex: Bool = false, wordStart: Bool = false) {
         self.caseSensitive = caseSensitive
         self.wholeWord = wholeWord
         self.regex = regex
+        self.wordStart = wordStart
     }
 }
 
@@ -94,6 +97,9 @@ public enum TextSearch {
         var pattern = options.regex ? query : NSRegularExpression.escapedPattern(for: query)
         if options.wholeWord {
             pattern = "(?<![\\p{L}\\p{N}_])(?:\(pattern))(?![\\p{L}\\p{N}_])"
+        }
+        if options.wordStart {
+            pattern = "(?<![\\p{L}\\p{N}_])(?:\(pattern))"
         }
         var flags: NSRegularExpression.Options = [.anchorsMatchLines]
         if !options.caseSensitive { flags.insert(.caseInsensitive) }

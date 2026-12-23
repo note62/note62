@@ -20,11 +20,11 @@ public final class EditorFind {
     /// The row with the replacement is open.
     public var showsReplace = false
     public var query = "" {
-        didSet { if query != oldValue { queryDidChange() } }
+        didSet { if query != oldValue, !isSettingBoth { queryDidChange() } }
     }
     public var replacement = ""
     public var options = SearchOptions() {
-        didSet { if options != oldValue { queryDidChange() } }
+        didSet { if options != oldValue, !isSettingBoth { queryDidChange() } }
     }
     public var target = FindTarget.editor {
         didSet { if target != oldValue { targetDidChange() } }
@@ -50,6 +50,7 @@ public final class EditorFind {
     @ObservationIgnored public var previewSearch: (@MainActor (String, Bool, Bool) async -> Bool)?
 
     @ObservationIgnored weak var session: EditorSession?
+    @ObservationIgnored private var isSettingBoth = false
 
     public init() {}
 
@@ -77,6 +78,16 @@ public final class EditorFind {
         buffer?.showSearchMatches([], current: nil)
         // With only the preview on screen the editor is hidden: the keyboard must not go to it.
         if target == .preview { focusPreview?() } else { buffer?.focusEditor() }
+    }
+
+    /// The query and the options at once, searched once (the system find panel gives both). The same ones again
+    /// search the text as it is now.
+    public func search(_ newQuery: String, options newOptions: SearchOptions) {
+        isSettingBoth = true
+        options = newOptions
+        query = newQuery
+        isSettingBoth = false
+        queryDidChange()
     }
 
     // MARK: Going through the matches
@@ -232,4 +243,14 @@ public final class EditorFind {
         previewSearch = nil
         focusPreview = nil
     }
+}
+
+/// The find panel of the system (iOS), which the text view owns. On the Mac the bar of the app is used instead.
+extension EditorSession {
+    public func presentFindPanel(replace: Bool = false) { buffer?.presentFindPanel(replace: replace) }
+
+    /// ⌘G (`forward`) and ⇧⌘G.
+    public func findAgain(forward: Bool) { buffer?.findAgain(forward: forward) }
+
+    public func dismissFindPanel() { buffer?.dismissFindPanel() }
 }
