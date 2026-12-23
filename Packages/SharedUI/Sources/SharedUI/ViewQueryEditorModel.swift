@@ -194,6 +194,31 @@ public final class ViewQueryEditorModel {
         return accepted
     }
 
+    /// Changes the filter of the row `id`; `false` when the row is gone (its field applies its text as it goes).
+    @discardableResult
+    public func editFilter(_ id: UUID, _ change: (inout ViewFilter) -> Void) async -> Bool {
+        guard let index = filterIDs.firstIndex(of: id) else { return false }
+        return await edit { if $0.filters.indices.contains(index) { change(&$0.filters[index]) } }
+    }
+
+    /// The operand typed for the filter of the row `id`, for the operator it has now.
+    @discardableResult
+    public func setOperand(_ text: String, ofFilter id: UUID) async -> Bool {
+        guard let index = filterIDs.firstIndex(of: id), shownDefinition.filters.indices.contains(index) else {
+            return false
+        }
+        let current = shownDefinition.filters[index].condition.filterOperator
+        guard current.hasOperand, let condition = FilterCondition(current, operand: text) else { return false }
+        return await editFilter(id) { $0.condition = condition }
+    }
+
+    /// Changes the sort of the row `id`; `false` when the row is gone.
+    @discardableResult
+    public func editSort(_ id: UUID, _ change: (inout ViewSort) -> Void) async -> Bool {
+        guard let index = sortIDs.firstIndex(of: id) else { return false }
+        return await edit { if $0.sort.indices.contains(index) { change(&$0.sort[index]) } }
+    }
+
     @discardableResult
     public func addSort(_ sort: ViewSort) async -> Bool {
         sortIDs.append(UUID())

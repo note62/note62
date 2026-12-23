@@ -154,10 +154,10 @@ public final class NotePropertiesModel {
 }
 
 extension VaultSession {
-    /// Writes what was typed beside the note and not confirmed yet, before the window leaves the note: a tap on another
-    /// note does not take the focus from a field of the panel.
+    /// Writes what was typed outside the editor and not confirmed yet (the properties, a task, a cell), before the window leaves what is shown: a tap or a shortcut does not take the focus from a field.
     func commitPendingForms() {
         for form in pendingForms.allObjects { form.commitAll(in: self) }
+        for edit in fieldEdits { edit.commit() }
     }
 }
 
