@@ -52,9 +52,10 @@ struct NotePropertiesForm: View {
             }
         }
         // The first reading is at once, a change of the text (undo, sync) is followed.
-        // The sheet stays with the note it was opened for, also while it is closing after another one took its place.
-        .onChange(of: session.openNote?.text, initial: true) { follow() }
-        .onChange(of: session.openNote?.path) { follow() }
+        // A sheet stays with its note through a rename or a move. Another note, or none (it was locked or deleted):
+        // what a sheet shows is not of this note any more, and the panel goes on with the note that is open.
+        .onChange(of: session.note, initial: true) { follow() }
+        .onChange(of: session.openNote?.text) { follow() }
         // Leaving a field writes it; so does leaving the sheet or the app.
         .onChange(of: focus) { old, _ in
             switch old {
@@ -68,8 +69,14 @@ struct NotePropertiesForm: View {
     }
 
     private func follow() {
-        if isInPanel || model.notePath == nil || model.notePath == session.openNote?.path {
-            model.read(session.openNote)
+        if model.follow(session) { return }
+        panel.forgetAddedProperty()
+        if isInPanel {
+            // What was typed for the previous note is gone with its model.
+            model = NotePropertiesModel()
+            _ = model.follow(session)
+        } else {
+            close(nil)
         }
     }
 

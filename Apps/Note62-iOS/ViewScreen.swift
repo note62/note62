@@ -70,7 +70,7 @@ struct DetachedViewScreen: View {
     }
 }
 
-/// The header of a view, its failures and its table or board.
+/// The header of a view, its failures and its table, board or calendar.
 struct ViewContent: View {
     let model: ViewPanelModel
     /// Opens the note at the path, on the line of the task when there is one.
@@ -124,9 +124,9 @@ struct ViewContent: View {
             case .kanban(let board)?:
                 ViewBoardContent(model: model, board: board, open: open)
             case .calendar?:
-                ContentUnavailableView(
-                    "Calendar views are not available yet", icon: .calendar,
-                    description: Text("Open this view in Note62 on the Mac."))
+                if let calendar = model.displayedCalendar {
+                    ViewCalendarContent(model: model, calendar: calendar, open: open)
+                }
             case nil:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }

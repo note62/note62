@@ -37,10 +37,10 @@ struct VaultView: View {
     @State private var metrics = NoteColumnMetrics()
     @State private var listSelection = ListSelectionHold()
     @State private var noteRequests = NoteColumnRequests()
-    @State private var showsSettings = false
     @State private var agent: AgentSheetHost
     @State private var panel = SidePanelModel()
     @State private var window = WindowHandle()
+    @State private var sheets = WindowSheets()
     /// The attachment shown by Quick Look, and why an attachment could not be opened.
     @State private var attachmentPreview: URL?
     @State private var attachmentIssue: AttachmentOpening?
@@ -83,13 +83,14 @@ struct VaultView: View {
                 panel: panel, session: session, agent: agent, host: host, mode: shownMode, isPhone: isPhone)
         )
         .environment(panel)
+        // Here and not on the note column: the pickers, the camera and the scanner stay when that column is rebuilt.
+        .attachmentInsertion(session: session)
         // Settings › General and Editor apply to the open vault at once (docs/09).
         .modifier(DefaultViewModeApplier(session: session, viewMode: $mode))
         .onChange(of: strictLineBreaks, initial: true) { host.strictLineBreaks = strictLineBreaks }
         .environment(metrics)
         .environment(listSelection)
         .environment(noteRequests)
-        .sheet(isPresented: $showsSettings) { SettingsSheet(session: session) }
         .environment(agent)
         .onDisappear { agent.shutdown() }
         .onChange(of: scenePhase) { if scenePhase != .active { agent.saveHistory() } }
@@ -103,7 +104,7 @@ struct VaultView: View {
         }
         .noDailyNoteAlert($dailyFailed)
         .archiveShortcut($archiving, failure: $archiveFailure, in: session)
-        .archiveUnsetAlert($archiveUnset, in: session)
+        .archiveUnsetAlert($archiveUnset)
         // Quick Look cannot come up over a sheet: a file chosen there is opened when the sheet is gone.
         .sheet(item: $overlay, onDismiss: openChosenFile) { _ in
             QuickOpenSheet(session: session) { outcome in
@@ -167,6 +168,8 @@ struct VaultView: View {
         .lockLifecycle(session: session)
         .onChange(of: session.indexRevision) { search.refresh() }
         .onChange(of: session.searchRevision) { search.refresh() }
+        // Last, so that the alerts above also find the sheets of the window in the environment.
+        .windowSheets(sheets, session: session)
     }
 }
 
@@ -266,7 +269,7 @@ extension VaultView {
         case .outline: togglePanel(.outline)
         case .links: togglePanel(.links)
         case .properties: togglePanel(.properties)
-        case .settings: showsSettings = true
+        case .settings: sheets.shown = .settings(start: nil)
         case .attachment: session.openNote?.editor.requestAttachmentPicker()
         case .print:
             column = .detail
@@ -390,8 +393,8 @@ struct NotesSplitView: View {
                         session.open(row.notePath, line: .disk(DiskLine(row.line)))
                         column = .detail
                     },
-                    showBoard: {
-                        session.openFixedView(.taskBoard)
+                    show: { kind in
+                        session.openFixedView(kind)
                         column = .detail
                     }
                 )

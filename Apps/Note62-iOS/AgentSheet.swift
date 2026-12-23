@@ -25,11 +25,14 @@ struct AgentToolbarButton: View {
 struct AgentSheet: View {
     @Bindable var model: AgentPanelModel
     let settings: AgentSettingsModel
+    let session: VaultSession
     /// Beside the note there is nothing to be done with: the panel has its own button that hides it.
     var isInPanel = false
     @Environment(\.dismiss) private var dismiss
     @State private var showsSettings = false
     @State private var showsHistory = false
+    /// The rename dialog of a suggested title.
+    @State private var rename: RefactorModel?
 
     private var needsSetup: Bool {
         !model.hasConfiguredAgent(.iOS) || model.availability == .notStarted
@@ -44,7 +47,12 @@ struct AgentSheet: View {
                     AgentTranscriptView(model: model)
                 }
                 AgentRemoteStatusStrip(model: model) { showsSettings = true }
-                AgentComposerView(model: model)
+                AgentComposerView(model: model) { path, name in
+                    guard let dialog = session.renameModel(for: path) else { return false }
+                    dialog.name = name
+                    rename = dialog
+                    return true
+                }
             }
             .navigationTitle("Agent")
             .navigationBarTitleDisplayMode(.inline)
@@ -72,6 +80,7 @@ struct AgentSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .refactorSheet($rename, in: session)
         .sheet(isPresented: $showsHistory) {
             AgentHistorySheet(model: model) { showsHistory = false }
         }
@@ -232,6 +241,7 @@ private struct AgentEmptyView: View {
 
 private struct AgentComposerView: View {
     @Bindable var model: AgentPanelModel
+    let onTitle: @MainActor (_ path: String, _ name: String) -> Bool
 
     var body: some View {
         let attached = model.attachedContext
@@ -251,7 +261,14 @@ private struct AgentComposerView: View {
                     }
                 }
             }
+            if attached.currentNote == nil, model.openNoteIsOffLimits {
+                Text("This note is locked or excluded from the agent.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            AgentAttachmentChips(model: model)
             HStack(alignment: .bottom, spacing: 8) {
+                AgentAttachButton(model: model)
+                AgentQuickActionsMenu(model: model, onTitle: onTitle)
                 TextField("Ask the agent…", text: $model.draft, axis: .vertical)
                     .lineLimit(1...5)
                     .textFieldStyle(.roundedBorder)

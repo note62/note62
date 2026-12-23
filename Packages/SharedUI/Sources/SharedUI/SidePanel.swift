@@ -77,6 +77,20 @@ public struct SidePanelMemory: Equatable, Sendable {
     }
 }
 
+extension VaultSession {
+    /// Whether a note is in the editor or being read, for example from its new place after a rename.
+    public var hasNoteForPanel: Bool {
+        if case .loading = note { return true }
+        return openNote != nil
+    }
+
+    /// Whether the path in the editor changed because the note was renamed or moved.
+    public func isRename(from old: String?, to new: String?) -> Bool {
+        guard let old, let new, old != new else { return false }
+        return VaultSession.moved(old, by: pathChange.moves.map { ($0.from, $0.to) }) == new
+    }
+}
+
 /// Which part is open in one window, and whether in the panel or in a sheet.
 @MainActor
 @Observable
@@ -132,10 +146,11 @@ public final class SidePanelModel {
         waitsForPanel = place == .sheet && isOpen && part.describesNote && !hasNote
     }
 
-    /// Another note, or none. The panel follows it; a sheet of the previous note closes.
-    public func noteChanged() {
-        forgetAddedProperty()
-        if sheetPart?.describesNote == true { isOpen = false }
+    /// Another path in the editor, or none. The panel follows it; a sheet of the previous note closes. The sheet of
+    /// the properties decides for itself (`NotePropertiesModel.follow`): it stays with its note through a rename.
+    public func noteChanged(renamed: Bool = false) {
+        if !renamed { forgetAddedProperty() }
+        if let shown = sheetPart, shown.describesNote, shown != .properties { isOpen = false }
     }
 
     /// The width the user dragged the panel to.
@@ -143,7 +158,7 @@ public final class SidePanelModel {
         if place == .panel, SidePanelPolicy.widthRange.contains(width) { self.width = width }
     }
 
-    private func forgetAddedProperty() {
+    public func forgetAddedProperty() {
         addedKind = nil
         addedName = ""
     }

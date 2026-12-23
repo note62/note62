@@ -72,7 +72,7 @@ struct SidePanelPresentation: ViewModifier {
                         if let target { open(target) }
                         panel.close()
                     }
-                case .agent: AgentSheet(model: agent.panel, settings: agent.settings)
+                case .agent: AgentSheet(model: agent.panel, settings: agent.settings, session: session)
                 }
             }
             .onAppear {
@@ -82,10 +82,13 @@ struct SidePanelPresentation: ViewModifier {
             }
             .onChange(of: panel.memory) { stored = panel.memory.stored }
             .onChange(of: place, initial: true) {
-                if let place { panel.move(to: place, hasNote: session.openNote != nil && !session.showsNonNote) }
+                if let place { panel.move(to: place, hasNote: session.hasNoteForPanel && !session.showsNonNote) }
             }
             .onChange(of: panel.panelPart == nil) { presentedWidth = panel.width }
-            .onChange(of: session.openNote?.path) { panel.noteChanged() }
+            // The path stays while a note is read, unlike the editor.
+            .onChange(of: session.openNotePath) { old, new in
+                panel.noteChanged(renamed: session.isRename(from: old, to: new))
+            }
     }
 
     private var showsPanel: Binding<Bool> {
@@ -165,7 +168,7 @@ private struct SidePanelColumn: View {
 
     @ViewBuilder private var content: some View {
         let part = panel.part
-        switch SidePanelContent.of(part, hasNote: session.openNote != nil, showsNonNote: session.showsNonNote) {
+        switch SidePanelContent.of(part, hasNote: session.hasNoteForPanel, showsNonNote: session.showsNonNote) {
         case .noNote:
             ContentUnavailableView("No note selected", icon: .note, description: Text("Pick a note in the list."))
         case .notANote:
@@ -175,7 +178,7 @@ private struct SidePanelColumn: View {
                     "This card describes a note. A view, a list of tasks, an attachment or a diagram file has none."))
         case .part:
             switch part {
-            case .agent: AgentSheet(model: agent.panel, settings: agent.settings, isInPanel: true)
+            case .agent: AgentSheet(model: agent.panel, settings: agent.settings, session: session, isInPanel: true)
             case .outline:
                 OutlineList(session: session) { if let line = $0 { reveal(line) } }
             case .links:

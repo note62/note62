@@ -66,9 +66,15 @@ struct SidePanelTests {
         panel.noteChanged()
         #expect(panel.panelPart == .properties)
 
-        let sheet = model(in: .sheet, showing: .properties)
+        let sheet = model(in: .sheet, showing: .links)
         sheet.noteChanged()
         #expect(sheet.sheetPart == nil)
+
+        // The sheet of the properties follows its note and closes itself.
+        let properties = model(in: .sheet, showing: .properties)
+        properties.addedName = "due"
+        properties.noteChanged(renamed: true)
+        #expect(properties.sheetPart == .properties && properties.addedName == "due")
 
         let agent = model(in: .sheet, showing: .agent)
         agent.noteChanged()
@@ -121,6 +127,25 @@ struct SidePanelTests {
         #expect(content == .noNote)
         #expect(properties.state.properties.isEmpty)
         #expect(!folder.exists("Secret.md"))
+    }
+
+    @Test func aRenameIsToldApartFromAnotherNote() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "A\n")
+        try folder.write("B.md", "B\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        session.open("A.md")
+        #expect(await eventually { session.openNote?.path == "A.md" })
+        #expect(session.hasNoteForPanel)
+        #expect(!session.isRename(from: "A.md", to: "B.md"))
+        #expect(!session.isRename(from: nil, to: "A.md"))
+        let rename = try #require(session.renameModel(for: "A.md"))
+        rename.name = "C"
+        await rename.submit()
+        if case .preview = rename.phase { await rename.confirm() }
+        #expect(await eventually { session.openNote?.path == "C.md" })
+        #expect(session.isRename(from: "A.md", to: "C.md"))
     }
 
     @Test func theWindowRemembersThePanel() {

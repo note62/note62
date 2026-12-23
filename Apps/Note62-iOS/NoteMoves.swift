@@ -27,14 +27,12 @@ enum ArchiveRequest {
 /// "No folder has the role Archive", with the button that opens the folders and their roles.
 private struct ArchiveUnsetAlert: ViewModifier {
     @Binding var isPresented: Bool
-    let session: VaultSession
-    @State private var showsFolderRoles = false
+    @Environment(WindowSheets.self) private var sheets
 
     func body(content: Content) -> some View {
         content
-            .sheet(isPresented: $showsFolderRoles) { SettingsSheet(session: session, start: .folders) }
             .alert("The change could not be made", isPresented: $isPresented) {
-                Button("Folders and Roles…") { showsFolderRoles = true }
+                Button("Folders and Roles…") { sheets.shown = .settings(start: .folders) }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("No folder has the role Archive. Choose one in Settings › Folders and Roles.")
@@ -50,9 +48,7 @@ private struct ArchiveShortcut: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: $model) { item in
-                RefactorSheet(session: session, model: item) { model = nil }
-            }
+            .refactorSheet($model, in: session)
             .alert(
                 "The change could not be made",
                 isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
@@ -61,6 +57,32 @@ private struct ArchiveShortcut: ViewModifier {
             } message: {
                 Text(failure ?? "")
             }
+    }
+}
+
+/// The dialog of a rename or a move asked for outside the lists, followed by the unlocking it may ask for.
+private struct RefactorPresentation: ViewModifier {
+    @Binding var model: RefactorModel?
+    let session: VaultSession
+    /// The dialog asked for the unlocking of the notes, which follows once it is gone.
+    @State private var unlocksAfter = false
+    @State private var lockFlow: LockFlow?
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $model, onDismiss: unlockIfAsked) { item in
+                RefactorSheet(
+                    session: session, model: item, onUnlock: { unlocksAfter = true }, onClose: { model = nil })
+            }
+            .sheet(item: $lockFlow) { flow in
+                LockFlowSheet(session: session, flow: flow) { lockFlow = nil }
+            }
+    }
+
+    private func unlockIfAsked() {
+        guard unlocksAfter else { return }
+        unlocksAfter = false
+        lockFlow = .unlockAll
     }
 }
 
@@ -113,8 +135,12 @@ struct FolderDragDrop: ViewModifier {
 }
 
 extension View {
-    func archiveUnsetAlert(_ isPresented: Binding<Bool>, in session: VaultSession) -> some View {
-        modifier(ArchiveUnsetAlert(isPresented: isPresented, session: session))
+    func archiveUnsetAlert(_ isPresented: Binding<Bool>) -> some View {
+        modifier(ArchiveUnsetAlert(isPresented: isPresented))
+    }
+
+    func refactorSheet(_ model: Binding<RefactorModel?>, in session: VaultSession) -> some View {
+        modifier(RefactorPresentation(model: model, session: session))
     }
 
     func archiveShortcut(

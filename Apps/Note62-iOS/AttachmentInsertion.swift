@@ -18,7 +18,7 @@ private struct AttachmentInsertionModifier: ViewModifier {
     @State private var scanning = false
     @State private var importing = false
     /// Picked files that wait for the answer "page or link".
-    @State private var waiting: (files: LoadedFiles, target: String)?
+    @State private var waiting: WaitingFiles?
 
     func body(content: Content) -> some View {
         content
@@ -67,14 +67,16 @@ private struct AttachmentInsertionModifier: ViewModifier {
                 isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true,
                 onCompletion: picked
             )
+            // The dialog may close before the action of its button runs. The buttons take the files from
+            // `presenting`, and closing only lets go of them; their copies are deleted with the last holder.
             .confirmationDialog(
                 "How should the files be inserted?",
-                isPresented: Binding(get: { waiting != nil }, set: { if !$0 { discardWaiting() } }),
-                titleVisibility: .visible
-            ) {
-                Button("Insert into page") { insertWaiting(.embed) }
-                Button("As link") { insertWaiting(.link) }
-            } message: {
+                isPresented: Binding(get: { waiting != nil }, set: { if !$0 { waiting = nil } }),
+                titleVisibility: .visible, presenting: waiting
+            ) { pending in
+                Button("Insert into page") { insert(pending, mode: .embed) }
+                Button("As link") { insert(pending, mode: .link) }
+            } message: { _ in
                 Text("Images and PDFs can be shown in the page or linked. Other files are always linked.")
             }
     }
@@ -155,7 +157,7 @@ private struct AttachmentInsertionModifier: ViewModifier {
         guard !files.urls.isEmpty else { return files.remove() }
         switch AttachmentInsertPreference.current().decision(forFileNames: files.urls.map(\.lastPathComponent)) {
         case .use(let mode): finish(files, into: target, mode: mode)
-        case .ask: waiting = (files, target)
+        case .ask: waiting = WaitingFiles(files: files, target: target)
         }
     }
 
@@ -182,22 +184,22 @@ private struct AttachmentInsertionModifier: ViewModifier {
         files.remove()
     }
 
-    private func insertWaiting(_ mode: AttachmentInsertMode) {
-        guard let (files, target) = waiting else { return }
+    private func insert(_ pending: WaitingFiles, mode: AttachmentInsertMode) {
         waiting = nil
         mode.remember()
-        finish(files, into: target, mode: mode)
+        finish(pending.files, into: pending.target, mode: mode)
     }
+}
 
-    private func discardWaiting() {
-        waiting?.files.remove()
-        waiting = nil
-    }
+/// Copies of picked files and the note they were picked for.
+private struct WaitingFiles {
+    let files: LoadedFiles
+    let target: String
 }
 
 /// An image without a file (the library, the pasteboard) as an attachment: JPEG, PNG and GIF stay as they are,
 /// anything else (HEIC) becomes JPEG (docs/05).
-private enum ImageAttachment {
+enum ImageAttachment {
     static func source(_ data: Data, type: UTType?) async -> AttachmentSource? {
         for kept in [UTType.jpeg, .png, .gif] where type?.conforms(to: kept) == true {
             return .image(data, fileExtension: kept == .jpeg ? "jpg" : kept.preferredFilenameExtension ?? "")
@@ -210,11 +212,14 @@ private enum ImageAttachment {
 }
 
 /// Copies of picked and dropped files in the temporary directory, under their own names. A file of another app or
-/// of iCloud is only there while it is being handed over; ``remove()`` deletes the copies once they are stored.
+/// of iCloud is only there while it is being handed over; ``remove()`` deletes the copies once they are stored,
+/// and copies that were never stored go with the object.
 private final class LoadedFiles {
     private(set) var urls: [URL] = []
     private let directory = FileManager.default.temporaryDirectory
         .appendingPathComponent("attachments-\(UUID().uuidString)", isDirectory: true)
+
+    deinit { try? FileManager.default.removeItem(at: directory) }
 
     func remove() { try? FileManager.default.removeItem(at: directory) }
 
@@ -223,14 +228,7 @@ private final class LoadedFiles {
     func copy(_ url: URL) async -> Bool {
         let destination = newFolder().appendingPathComponent(url.lastPathComponent)
         let copied = await Task.detached(priority: .userInitiated) {
-            let didStart = url.startAccessingSecurityScopedResource()
-            defer { if didStart { url.stopAccessingSecurityScopedResource() } }
-            var coordination: NSError?
-            var done = false
-            NSFileCoordinator().coordinate(readingItemAt: url, error: &coordination) { readable in
-                done = Self.copyItem(readable, to: destination)
-            }
-            return done
+            LoadedFiles.coordinatedCopy(url, to: destination)
         }.value
         if copied { urls.append(destination) }
         return copied
@@ -280,6 +278,18 @@ private final class LoadedFiles {
         let folder = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
+    }
+
+    /// Outside the closure of the task: the compiler of Xcode 26 cannot check the captured result there.
+    private nonisolated static func coordinatedCopy(_ url: URL, to destination: URL) -> Bool {
+        let didStart = url.startAccessingSecurityScopedResource()
+        defer { if didStart { url.stopAccessingSecurityScopedResource() } }
+        var coordination: NSError?
+        var done = false
+        NSFileCoordinator().coordinate(readingItemAt: url, error: &coordination) { readable in
+            done = copyItem(readable, to: destination)
+        }
+        return done
     }
 
     private nonisolated static func copyItem(_ source: URL, to destination: URL) -> Bool {
