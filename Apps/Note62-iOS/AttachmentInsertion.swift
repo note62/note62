@@ -223,14 +223,7 @@ private final class LoadedFiles {
     func copy(_ url: URL) async -> Bool {
         let destination = newFolder().appendingPathComponent(url.lastPathComponent)
         let copied = await Task.detached(priority: .userInitiated) {
-            let didStart = url.startAccessingSecurityScopedResource()
-            defer { if didStart { url.stopAccessingSecurityScopedResource() } }
-            var coordination: NSError?
-            var done = false
-            NSFileCoordinator().coordinate(readingItemAt: url, error: &coordination) { readable in
-                done = Self.copyItem(readable, to: destination)
-            }
-            return done
+            LoadedFiles.coordinatedCopy(url, to: destination)
         }.value
         if copied { urls.append(destination) }
         return copied
@@ -280,6 +273,18 @@ private final class LoadedFiles {
         let folder = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
+    }
+
+    /// Outside the closure of the task: the compiler of Xcode 26 cannot check the captured result there.
+    private nonisolated static func coordinatedCopy(_ url: URL, to destination: URL) -> Bool {
+        let didStart = url.startAccessingSecurityScopedResource()
+        defer { if didStart { url.stopAccessingSecurityScopedResource() } }
+        var coordination: NSError?
+        var done = false
+        NSFileCoordinator().coordinate(readingItemAt: url, error: &coordination) { readable in
+            done = copyItem(readable, to: destination)
+        }
+        return done
     }
 
     private nonisolated static func copyItem(_ source: URL, to destination: URL) -> Bool {

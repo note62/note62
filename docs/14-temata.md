@@ -118,6 +118,8 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 - **Limity:** archiv nejvýše 1 MiB, nejvýše 8 položek, `theme.json` do 256 KiB, `preview.css` do 512 KiB. Skutečná velikost se počítá při rozbalování, ne podle hlavičky. Soubor nad 256 KiB s kompresním poměrem nad 200 : 1 je zip bomba; export výsledek ověří stejnými pravidly jako import, takže nevyrobí archiv, který import odmítne.
 - **Chyby:** typované (`ThemePackageError`), s čitelným popisem v cs a en (`localizedDescription`); nevalidní téma nese seznam problémů z validace.
 
+- **iPhone and iPad** (#1158): the same themes and checks. Settings \u203a Appearance has the cards, \u201cImport Theme\u2026\u201d (the system file picker), the list of installed themes with \u201cRemove\u2026\u201d, the options of the theme and the accent ([09](09-gui.md)). Themes go to `Application Support/Note62/Themes` of the app; a `.note62theme` opened from the Files app is not handled, there is no export and no download. CSS snippets of a vault are not applied.
+
 ## Vestavěná témata (návrh)
 
 | Téma | Popis |

@@ -165,8 +165,9 @@ private struct FolderList: View {
                 ForEach(rows) { row in
                     SelectableRow(
                         selected: section == .notes && folder == row.id, select: choose(row.id),
-                        title: Text(verbatim: row.item.name),
-                        icon: .folder, count: row.item.childNotes.count, depth: row.depth,
+                        title: Text(verbatim: row.item.treeTitle),
+                        icon: row.item.isAttachmentsFolder ? .attachment : .folder, count: row.item.childNotes.count,
+                        depth: row.depth,
                         disclosure: row.isExpandable ? (row.isExpanded, { session.toggle(row.id) }) : nil
                     )
                     .contextMenu { folderMenu(row.id) }
