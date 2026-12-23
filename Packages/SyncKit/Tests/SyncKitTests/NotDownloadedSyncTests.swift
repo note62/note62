@@ -153,6 +153,49 @@ enum NotDownloaded: CaseIterable, Sendable {
         #expect(report.failed.isEmpty)
     }
 
+    @Test(arguments: NotDownloaded.allCases)
+    func theReportNamesOnlyWhatIsReallyNotSynchronized(_ kind: NotDownloaded) async throws {
+        let server = InMemoryRemoteServer()
+        let mac = try device("Mac", server)
+        let phone = try device("Phone", server)
+        defer { remove(mac, phone) }
+        try mac.write("Changed.md", "# Changed\n")
+        try mac.write("Deleted.md", "# Deleted\n")
+        try mac.write("Same.md", "# Same\n")
+        try await mac.engine.sync()
+        try await phone.engine.sync()
+        try phone.write("New.md", "# Only here\n")
+        for name in ["Changed.md", "Deleted.md", "Same.md", "New.md"] { try phone.evict(name, kind) }
+        try mac.write("Changed.md", "# Changed\nmore\n")
+        try FileManager.default.removeItem(at: mac.url("Deleted.md"))
+        try await mac.engine.sync()
+
+        #expect(try await phone.engine.sync().notDownloaded == ["Changed.md", "Deleted.md", "New.md"])
+
+        for name in ["Changed.md", "Deleted.md", "New.md"] { try phone.download(name, kind) }
+        #expect(try await phone.engine.sync().notDownloaded.isEmpty)
+        #expect(try await phone.engine.sync().notDownloaded.isEmpty)
+    }
+
+    /// Only a dataless file has a size and a time of its own to compare.
+    @Test func aChangeHereThatTheMetadataShowsIsListed() async throws {
+        let server = InMemoryRemoteServer()
+        let phone = try device("Phone", server)
+        defer { remove(phone) }
+        try phone.write("Longer.md", "# A\n")
+        try phone.write("Later.md", "# B\n")
+        try await phone.engine.sync()
+        try phone.write("Longer.md", "# A, edited\n")
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(120)], ofItemAtPath: phone.url("Later.md").path)
+        for name in ["Longer.md", "Later.md"] { try phone.evict(name, .dataless) }
+
+        let report = try await phone.engine.sync()
+
+        #expect(report.notDownloaded == ["Later.md", "Longer.md"])
+        #expect(phone.cloud.requested.isEmpty)
+    }
+
     @Test func anIgnoredSnippetPlaceholderDoesNotStopTheScan() throws {
         let server = InMemoryRemoteServer()
         let phone = try device("Phone", server)

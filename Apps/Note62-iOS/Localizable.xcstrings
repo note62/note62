@@ -22248,6 +22248,38 @@
           }
         }
       }
+    },
+    "Files not downloaded to this device": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory nestažené na toto zařízení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files not downloaded to this device"
+          }
+        }
+      }
+    },
+    "They are not synchronized yet. Once they are downloaded, they are synchronized.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatím nejsou synchronizované. Po stažení se synchronizují."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They are not synchronized yet. Once they are downloaded, they are synchronized."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
