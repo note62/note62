@@ -206,20 +206,9 @@ private struct TabItemView: View {
                         let width = ThinDivider.thickness(displayScale: displayScale)
                         TabOutline(radius: 8).stroke(chrome.divider, lineWidth: width)
                     }
-                    // The line on the top edge (`tab.active.indicator`): transparent unless the theme sets it. It follows
-                    // the round top corners and fades out into the sides over their width.
-                    .overlay {
-                        TabTopLine(radius: 8)
-                            .stroke(chrome.parts.tabActiveIndicator, lineWidth: TabTopLine.thickness)
-                            .mask {
-                                let edge = 8 / Self.width
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: .clear, location: 0), .init(color: .black, location: edge),
-                                        .init(color: .black, location: 1 - edge), .init(color: .clear, location: 1),
-                                    ], startPoint: .leading, endPoint: .trailing)
-                            }
-                    }
+                    // The line on the top edge (`tab.active.indicator`): transparent unless the theme sets it. It fades
+                    // out in the round top corners.
+                    .overlay { TabTopLine(color: chrome.parts.tabActiveIndicator) }
                     .padding(.bottom, -1)
             } else if hovering {
                 UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8).fill(chrome.hover)
@@ -245,28 +234,6 @@ private struct TabItemView: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, activate)
-    }
-}
-
-/// The line of the active tab on its top edge: along the round top corners, from the sides of the tab over the top.
-/// It runs inside the tab and covers its outline; the caller fades its ends into the sides.
-private struct TabTopLine: Shape {
-    static let thickness: CGFloat = 4
-    let radius: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        let inset = rect.insetBy(dx: Self.thickness / 2, dy: Self.thickness / 2)
-        let corner = max(radius - Self.thickness / 2, 0)
-        var path = Path()
-        path.move(to: CGPoint(x: inset.minX, y: inset.minY + corner))
-        path.addArc(
-            center: CGPoint(x: inset.minX + corner, y: inset.minY + corner), radius: corner,
-            startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
-        path.addLine(to: CGPoint(x: inset.maxX - corner, y: inset.minY))
-        path.addArc(
-            center: CGPoint(x: inset.maxX - corner, y: inset.minY + corner), radius: corner,
-            startAngle: .degrees(270), endAngle: .degrees(0), clockwise: false)
-        return path
     }
 }
 
