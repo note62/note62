@@ -14,6 +14,8 @@ extension PreviewController {
             if isCurrent(stamp) { delegate?.preview(self, editAt: point) }
         case .openNote(let path, let target, let fragment):
             delegate?.preview(self, openNote: path, target: target, fragment: fragment)
+        case .openImage(let path):
+            delegate?.preview(self, openImage: path)
         case .openNoteAtLine(let path, let line):
             delegate?.preview(self, openNote: path, atLine: line)
         case .openURL(let url):

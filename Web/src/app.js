@@ -310,6 +310,12 @@ document.addEventListener("click", (event) => {
 
   const link = target.closest("a");
   if (!link) {
+    // a tap on a picture of the vault: the host opens it when it is a drawing (docs/05)
+    const picture = target.closest("img[data-path]");
+    if (picture && String(window.getSelection() || "") === "") {
+      post({ type: "openImage", path: picture.dataset.path });
+      return;
+    }
     // a click on a table from a CSV file (not on a link in a cell, not a selection) opens the file (docs/22)
     const csv = target.closest(".csv-embed");
     if (csv && csv.dataset.path && String(window.getSelection() || "") === "") {

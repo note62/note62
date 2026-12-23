@@ -153,6 +153,16 @@ import Testing
         #expect(parse(["type": "openNoteAtLine", "line": 1]) == nil)
     }
 
+    @Test func aTappedPictureIsAPathOfTheVault() {
+        guard case .openImage(let path)? = parse(["type": "openImage", "path": "a/b.sketch.png"]) else {
+            Issue.record("not a tapped picture")
+            return
+        }
+        #expect(path == "a/b.sketch.png")
+        #expect(parse(["type": "openImage", "path": "../b.png"]) == nil)
+        #expect(parse(["type": "openImage"]) == nil)
+    }
+
     @Test func notePathsStayInsideTheVault() {
         /// nil: the message was dropped; otherwise the path it carries (which may be nil: unresolved link)
         func path(_ value: Any?) -> (accepted: Bool, path: String?) {
