@@ -113,6 +113,66 @@ import VaultKit
         service.stop()
     }
 
+    /// What an app lends to the synchronization (`SyncServices.live`), with the server, the stores and the keys of
+    /// the test in place of the real ones; what the app decides about the first run stays.
+    private func appServices(_ rig: Rig, support: TempFolder) -> SyncServices {
+        var services = SyncServices.live(
+            applicationSupport: support.url, credentials: rig.stores, keys: InMemoryVaultKeyStore())
+        services.accounts = rig.stores
+        services.backend = rig.backend
+        services.schedule = fastSchedule
+        return services
+    }
+
+    /// The background refresh of iOS: a model of its own opens the vault used last and lets the service run once.
+    @Test func aBackgroundRunOfTheAppDecidesNothing() async throws {
+        let rig = try await joiningRig()
+        let support = try TempFolder()
+        let (store, bookmarks, defaults) = (InMemoryVaultStore(), FakeBookmarks(), TestDefaults())
+        let services = appServices(rig, support: support)
+        func model() -> AppModel {
+            AppModel(
+                store: store, bookmarks: bookmarks.service, welcomeNote: { WelcomeNote(fileName: "w.md", text: "w") },
+                watcherBackend: .polling(interval: 0.1), indexLocation: .none, syncServices: services,
+                applicationSupport: support.url, defaults: defaults.defaults)
+        }
+        let foreground = model()
+        await foreground.open(folder: rig.folder.url)
+        #expect(await eventually { foreground.session?.sync?.firstSyncQuestion != nil })
+        foreground.shutdown()
+
+        let background = model()
+        await background.restoreLastVault()
+        let service = try #require(background.session?.sync)
+        await service.syncNow()
+
+        #expect(service.failure?.kind == .firstSyncDecision)
+        #expect(service.firstSyncQuestion == FirstSyncQuestion(localFiles: 2, remoteFiles: 2))
+        #expect(service.nextRun == nil)
+        #expect(await notes(on: rig.backend.server) == ["Ideas.md": "# Ideas\n", "Shared.md": "server\n"])
+        #expect(!rig.folder.exists("Ideas.md"))
+        #expect(try rig.vault.listTrash().isEmpty)
+        background.shutdown()
+    }
+
+    @Test func anAccountThatAlreadySyncedIsNotAskedAgain() async throws {
+        let rig = try await joiningRig()
+        let first = try await pausedService(rig)
+        await first.decideFirstSync(.merge)
+        #expect(first.failure == nil)
+        first.stop()
+
+        _ = await rig.backend.server.put("Later.md", "# Later\n")
+        try rig.folder.write("Also.md", "# Also\n")
+        let restarted = askingService(rig)
+        restarted.start()
+        await restarted.syncNow()
+
+        #expect(restarted.failure == nil && restarted.firstSyncQuestion == nil)
+        #expect(rig.folder.exists("Later.md"))
+        restarted.stop()
+    }
+
     @Test func anAppThatDoesNotAskMergesAsBefore() async throws {
         let rig = try await joiningRig()
         let service = rig.service()

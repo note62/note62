@@ -20,7 +20,7 @@ targets += [
 
 let package = Package(
     name: "IconKit",
-    platforms: [.macOS("26.0"), .iOS(.v18)],
+    platforms: [.macOS("26.0"), .iOS("26.0")],
     products: products,
     targets: targets
 )

@@ -179,6 +179,9 @@ struct NoteListColumn: View {
         Divider()
         protectionButton(note)
         Divider()
+        if session.offersCompletedTaskCleanup(note.id) {
+            CompletedTasksButton(session: session, path: note.id) { actions.deleteCompletedTasks(note.id) }
+        }
         Button(role: .destructive) {
             actions.trash(note.id)
         } label: {
@@ -202,5 +205,20 @@ struct NoteListColumn: View {
                 Label("Protect with Password…", icon: .lock)
             }
         }
+    }
+}
+
+/// "Delete Completed and Cancelled Tasks…" of a note, disabled when it has none. A view of its own, so that the note
+/// is read when the menu is shown and not when the row is drawn (as on the Mac).
+private struct CompletedTasksButton: View {
+    let session: VaultSession
+    let path: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label("Delete Completed and Cancelled Tasks…", icon: .checkSquare)
+        }
+        .disabled((session.completedTaskCount(inNote: path) ?? 0) == 0)
     }
 }

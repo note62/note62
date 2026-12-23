@@ -12,7 +12,9 @@ import Testing
         defer { harness.cleanup() }
         harness.controller.callTimeout = 0.3
         do {
-            _ = try await harness.controller.callJS("await new Promise(() => {}); return 1")
+            // the page keeps the resolver, or WebKit fails the call itself once it collects the promise
+            let never = "await new Promise((resolve) => { window.never = resolve }); return 1"
+            _ = try await harness.controller.callJS(never)
             Issue.record("the call was answered")
         } catch {
             #expect((error as? URLError)?.code == .timedOut)
