@@ -342,6 +342,8 @@ public final class AppModel {
         let moved = vault.currentRootLocation().map(trash.contains) ?? false
         // Typed text that cannot be written (the folder is not there) stays on screen: closing would lose it. The
         // user is told once; restoring the folder lets the saving go on.
+        // A value still typed beside the note is text that would be lost too.
+        session.commitPendingForms()
         if session.hasUnsavedText() {
             if reportedRootLoss != ObjectIdentifier(session) {
                 reportedRootLoss = ObjectIdentifier(session)

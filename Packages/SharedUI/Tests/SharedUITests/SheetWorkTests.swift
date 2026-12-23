@@ -145,6 +145,36 @@ private struct SilentTranscriber: VoiceTranscribing {
         #expect(text.contains("second"))
     }
 
+    @Test func closingTheVaultWritesWhatIsTyped() async throws {
+        let typing = try await Typing()
+        typing.session.stop()
+        let text = try String(contentsOf: typing.folder.url.appendingPathComponent("A.md"), encoding: .utf8)
+        #expect(text.contains("title: Typed"))
+        #expect(text.contains("b]"))
+    }
+
+    @Test func quittingWritesWhatIsTyped() async throws {
+        let typing = try await Typing()
+        defer { typing.session.stop() }
+        #expect(typing.session.notesAtRiskOnQuit().isEmpty)
+        let text = try String(contentsOf: typing.folder.url.appendingPathComponent("A.md"), encoding: .utf8)
+        #expect(text.contains("title: Typed"))
+    }
+
+    @Test func closingTheVaultDropsAnUnreadableNumber() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "---\ncount: 3\n---\n")
+        let session = try await makeSession(folder)
+        session.open("A.md")
+        #expect(await eventually { session.openNote?.path == "A.md" })
+        let model = NotePropertiesModel()
+        #expect(model.follow(session))
+        model.type("three", in: try #require(model.state.properties.first))
+        session.stop()
+        let text = try String(contentsOf: folder.url.appendingPathComponent("A.md"), encoding: .utf8)
+        #expect(text == "---\ncount: 3\n---\n")
+    }
+
     private func host() -> QuickCaptureHost {
         QuickCaptureHost { session in
             let titles = QuickCaptureModel.Titles(quickNote: "Note", photo: "Photo", scan: "Scan")

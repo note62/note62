@@ -15,7 +15,8 @@ extension VaultSession {
     }
 
     public func notesAtRiskOnQuit() -> [String] {
-        ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
+        commitPendingForms()
+        return ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
             .filter { $0.textWouldBeLostOnQuit() }
             .map { VaultPath.name(of: $0.path) }
     }

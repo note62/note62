@@ -362,6 +362,8 @@ public final class VaultSession {
     /// Stops the watcher and cancels pending reads; unsaved changes of the open note are written first. The
     /// session is not usable afterwards.
     public func stop() {
+        // First of all: what is typed beside the note goes into it while it is still open.
+        commitPendingForms()
         stopped = true
         isStopped = true
         homeStartTask?.cancel()
