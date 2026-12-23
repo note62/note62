@@ -293,13 +293,6 @@ struct OptionRow: View {
     }
 }
 
-extension OptionValue {
-    var boolValue: Bool? { if case .bool(let value) = self { value } else { nil } }
-    var numberValue: Double? { if case .number(let value) = self { value } else { nil } }
-    var stringValue: String? { if case .string(let value) = self { value } else { nil } }
-    var foldersValue: [String]? { if case .strings(let value) = self { value } else { nil } }
-}
-
 /// A list of folders typed as text; the text is kept while typing and reported on every change.
 struct FoldersField: View {
     let label: String
@@ -324,10 +317,7 @@ struct FoldersField: View {
         .onChange(of: text) { onChange(typed) }
     }
 
-    private var typed: [String] {
-        text.split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " /")) }
-            .filter { !$0.isEmpty }
-    }
+    private var typed: [String] { FolderListText.folders(in: text) }
 }
 
 /// The Editor pane: what the editor shows next to the text (docs/09).
@@ -357,7 +347,7 @@ enum EditorSetting {
     /// On by default: the key is stored only once the user changes it.
     static let lineNumbersKey = "editorLineNumbers"
     /// The size of the text of the editor in points (`TextSize`); the preview follows it. Stored once changed.
-    static let fontSizeKey = "editorFontSize"
+    static let fontSizeKey = EditorPreferences.textSizeKey
     /// Off by default: the preview and the exports draw a single line break as `<br>` (docs/02). Stored once changed.
     static let strictLineBreaksKey = EditorPreferences.strictLineBreaksKey
 }

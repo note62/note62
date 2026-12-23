@@ -1,4 +1,3 @@
-import SharedUI
 import SwiftUI
 import ThemeKit
 
@@ -96,7 +95,7 @@ private struct ThemeImportDialogs: ViewModifier {
 
 extension View {
     /// Shows the dialogs of installing a theme driven by `importer`.
-    func themeImportDialogs(_ importer: ThemeImportModel) -> some View {
+    public func themeImportDialogs(_ importer: ThemeImportModel) -> some View {
         modifier(ThemeImportDialogs(importer: importer))
     }
 }
