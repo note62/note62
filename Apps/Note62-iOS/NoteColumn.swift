@@ -71,7 +71,6 @@ struct NoteColumn: View {
             // Going back to the list: nothing typed is lost.
             .onDisappear { session.openNote?.saveNow() }
             .noteHistory($historyPath, in: session)
-            .attachmentInsertion(session: session)
             .modifier(CompletedTasksDialog(request: $completedTasks, delete: deleteCompletedTasks))
             .alert(
                 "The change could not be made",

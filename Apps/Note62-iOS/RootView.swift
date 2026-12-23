@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 /// columns on the tablet). Owns the folder picker, because the welcome screen and the vault menu both open it.
 struct RootView: View {
     @State private var model = AppModelFactory.make()
+    /// Here, so that what is being captured keeps its sheet whatever is rebuilt below (also another vault).
+    @State private var captures = QuickCaptureHost.ofDevice()
     @State private var isPicking = false
     @State private var pickerCreatesVault = false
     @Environment(AppearanceModel.self) private var appearance
@@ -23,7 +25,8 @@ struct RootView: View {
 
     var body: some View {
         let theme = appearance.active(colorScheme, contrast)
-        Group {
+        // Not a `Group`: its modifiers go to every case, and the sheets must outlive a change of the case.
+        ZStack {
             switch model.phase {
             case .welcome:
                 WelcomeView(model: model)
@@ -33,6 +36,11 @@ struct RootView: View {
             case .vault(let session):
                 VaultView(session: session, model: model)
             }
+        }
+        .quickCapturePresentation(captures)
+        .environment(captures)
+        .task(id: model.session.map(ObjectIdentifier.init)) {
+            if let session = model.session { captures.station(for: session) } else { captures.release() }
         }
         .environment(\.themePalette, ThemePalette(theme))
         .environment(

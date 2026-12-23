@@ -79,9 +79,7 @@ struct AgentSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .sheet(item: $rename) { dialog in
-            RefactorSheet(session: session, model: dialog) { rename = nil }
-        }
+        .refactorSheet($rename, in: session)
         .sheet(isPresented: $showsHistory) {
             AgentHistorySheet(model: model) { showsHistory = false }
         }
