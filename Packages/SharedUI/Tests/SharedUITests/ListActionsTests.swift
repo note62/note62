@@ -67,7 +67,8 @@ import VaultKit
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
         for target in ["Work", "Work/Deep", ""] {
-            guard case .nothing = session.dropPlan([DraggedItem(path: "Work")], into: target) else {
+            guard case .nothing = session.dropPlan([DraggedItem(vault: session.vault.id, path: "Work")], into: target)
+            else {
                 Issue.record("A drop of Work onto “\(target)” moves it")
                 continue
             }
@@ -82,17 +83,35 @@ import VaultKit
         let folder = try vaultFolder()
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
-        guard case .single(let model) = session.dropPlan([DraggedItem(path: "C.md")], into: "Work") else {
+        guard
+            case .single(let model) = session.dropPlan(
+                [DraggedItem(vault: session.vault.id, path: "C.md")], into: "Work")
+        else {
             Issue.record("A single note has no dialog")
             return
         }
         #expect(model.destinationFolder == "Work" && model.autoSubmit)
-        let dragged = DraggedItem(path: "C.md", selection: ["B.md", "C.md"])
+        let dragged = DraggedItem(vault: session.vault.id, path: "C.md", selection: ["B.md", "C.md"])
         guard case .several(let paths) = session.dropPlan([dragged], into: "Work") else {
             Issue.record("A selection is moved one by one")
             return
         }
         #expect(Set(paths) == ["B.md", "C.md"])
+    }
+
+    @Test func aDragFromAWindowOfAnotherVaultMovesNothing() async throws {
+        let folder = try vaultFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        // The other vault has notes of the same names.
+        let single = DraggedItem(vault: UUID(), path: "C.md")
+        let several = DraggedItem(vault: UUID(), path: "C.md", selection: ["B.md", "C.md"])
+        for item in [single, several] {
+            guard case .nothing = session.dropPlan([item], into: "Work") else {
+                Issue.record("A note of another vault moves the one of the same name")
+                continue
+            }
+        }
     }
 
     @Test func undoOfARenameRefusesWhenTheFileChangedMeanwhile() async throws {

@@ -54,9 +54,15 @@ struct ListUndoResponder: View {
     let session: VaultSession
     let fail: (String) -> Void
 
+    /// Counts the attempts: the system forgets the action once it is used, so what stays on offer is registered again.
+    @State private var attempts = 0
+
     var body: some View {
-        UndoHost(offer: offer) {
-            Task { if let failure = await session.undoLatest() { fail(failure) } }
+        UndoHost(offer: offer, attempts: attempts) {
+            Task {
+                if let failure = await session.undoLatest() { fail(failure) }
+                attempts += 1
+            }
         }
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
@@ -78,19 +84,21 @@ private enum UndoOffer: Equatable {
 
 private struct UndoHost: UIViewRepresentable {
     let offer: UndoOffer?
+    let attempts: Int
     let undo: () -> Void
 
     func makeUIView(context: Context) -> UndoResponderView { UndoResponderView() }
 
     func updateUIView(_ view: UndoResponderView, context: Context) {
         view.undo = undo
-        view.show(offer)
+        view.show(offer, attempts: attempts)
     }
 }
 
 private final class UndoResponderView: UIView {
     var undo: () -> Void = {}
     private var offer: UndoOffer?
+    private var attempts = 0
     private let manager = UndoManager()
 
     override var undoManager: UndoManager? { manager }
@@ -106,9 +114,10 @@ private final class UndoResponderView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func show(_ new: UndoOffer?) {
-        guard new != offer else { return }
+    func show(_ new: UndoOffer?, attempts: Int) {
+        guard new != offer || attempts != self.attempts else { return }
         offer = new
+        self.attempts = attempts
         manager.removeAllActions()
         guard new != nil else {
             if isFirstResponder { resignFirstResponder() }

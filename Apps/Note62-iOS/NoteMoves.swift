@@ -50,12 +50,13 @@ private struct ArchiveShortcut: ViewModifier {
 
 /// Drags a note of a list to a folder (the iPad; on the phone the folders and the notes are never on screen together).
 struct NoteDrag: ViewModifier {
+    let vault: UUID
     let path: String
     var selection: [String] = []
 
     func body(content: Content) -> some View {
         if UIDevice.current.userInterfaceIdiom == .pad {
-            content.draggable(DraggedItem(path: path, selection: selection))
+            content.draggable(DraggedItem(vault: vault, path: path, selection: selection))
         } else {
             content
         }
@@ -64,6 +65,7 @@ struct NoteDrag: ViewModifier {
 
 /// A folder of the first column takes what is dragged onto it (`""` is the vault) and can be dragged itself.
 struct FolderDragDrop: ViewModifier {
+    let vault: UUID
     let path: String
     @Environment(\.itemActions) private var actions
     @Environment(\.themePalette) private var palette
@@ -75,7 +77,7 @@ struct FolderDragDrop: ViewModifier {
         } else if path.isEmpty {
             target(content)
         } else {
-            target(content.draggable(DraggedItem(path: path)))
+            target(content.draggable(DraggedItem(vault: vault, path: path)))
         }
     }
 

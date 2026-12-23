@@ -9,10 +9,13 @@ import VaultKit
 /// An item of a list dragged to another folder. `selection` is the whole selection when the dragged item is part of
 /// one, which then moves along.
 public struct DraggedItem: Codable, Transferable, Sendable {
+    /// The vault the path belongs to: a window of another vault does not take the item.
+    public let vault: UUID
     public let path: String
     public var selection: [String]
 
-    public init(path: String, selection: [String] = []) {
+    public init(vault: UUID, path: String, selection: [String] = []) {
+        self.vault = vault
         self.path = path
         self.selection = selection
     }
@@ -37,7 +40,7 @@ extension VaultSession {
 
     /// Decides what the drop of `items` onto `folder` (`""` is the vault) does.
     public func dropPlan(_ items: [DraggedItem], into folder: String) -> DropPlan {
-        guard let first = items.first else { return .nothing }
+        guard let first = items.first, first.vault == vault.id else { return .nothing }
         let selection = TreeSelection.topLevel(first.selection.filter { root.item(at: $0) != nil })
         if selection.count > 1, selection.contains(first.path) { return .several(selection) }
         guard let model = moveModel(for: first.path, into: folder) else { return .nothing }

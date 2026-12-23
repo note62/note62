@@ -5,6 +5,14 @@ import VaultKit
 // More notes of a list at once (docs/09): "Select" in the menu of the list turns on the standard edit mode, with pin,
 // move, archive and the trash. The work is the one of the Mac (`VaultSession+BulkItems`).
 
+/// Whether a list of the window is in the selection: the list then stays on its folder, also when the open note moves
+/// (the notes that could not be moved stay in sight).
+@MainActor
+@Observable
+final class ListSelectionHold {
+    var isSelecting = false
+}
+
 private struct NoteSelecting: ViewModifier {
     let session: VaultSession
     let folder: String
@@ -16,6 +24,7 @@ private struct NoteSelecting: ViewModifier {
     @State private var moving: BulkMoveModel?
     @State private var failure: String?
     @Environment(\.itemActions) private var actions
+    @Environment(ListSelectionHold.self) private var hold
     @Environment(\.themePalette) private var palette
 
     private enum Confirmation: Identifiable {
@@ -51,6 +60,9 @@ private struct NoteSelecting: ViewModifier {
             }
         }
         .onChange(of: folder) { finish() }
+        .onChange(of: selecting, initial: true) { hold.isSelecting = selecting }
+        .onAppear { hold.isSelecting = selecting }
+        .onDisappear { hold.isSelecting = false }
         .onChange(of: notes.map(\.id)) { _, ids in picked.formIntersection(ids) }
         .confirmationDialog(
             question, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
@@ -96,7 +108,8 @@ private struct NoteSelecting: ViewModifier {
                 .foregroundStyle(palette.text)
                 .frame(minHeight: 44)
                 .listRowBackground(palette.background)
-                .modifier(NoteDrag(path: note.id, selection: picked.contains(note.id) ? paths : []))
+                .modifier(
+                    NoteDrag(vault: session.vault.id, path: note.id, selection: picked.contains(note.id) ? paths : []))
             }
         }
         .environment(\.editMode, .constant(.active))
@@ -212,7 +225,9 @@ private struct BulkMoveSheet: View {
             .accessibilityLabel(Text("Into folder"))
             HStack(spacing: 8) {
                 Spacer()
+                // The move cannot be stopped, and its failures are reported when it is over.
                 ActionButton(title: "Cancel") { close(nil) }
+                    .disabled(model.phase == .applying)
                 ActionButton(title: "Move", kind: .primary) { Task { await model.submit() } }
                     .disabled(!model.canSubmit)
             }

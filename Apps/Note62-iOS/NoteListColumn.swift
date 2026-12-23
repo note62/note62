@@ -124,7 +124,7 @@ struct NoteListColumn: View {
             .tint(palette.accent)
         }
         .contextMenu { noteMenu(note, pinned: pinned) }
-        .modifier(NoteDrag(path: note.id))
+        .modifier(NoteDrag(vault: session.vault.id, path: note.id))
     }
 
     /// Swipe to the left: the trash, move, archive.

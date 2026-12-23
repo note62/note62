@@ -34,6 +34,7 @@ struct VaultView: View {
     @State private var searchRequest = 0
     @State private var windowCount = NoteWindows.count
     @State private var metrics = NoteColumnMetrics()
+    @State private var listSelection = ListSelectionHold()
     @State private var agent: AgentSheetHost
     @State private var window = WindowHandle()
     /// The attachment shown by Quick Look, and why an attachment could not be opened.
@@ -74,6 +75,7 @@ struct VaultView: View {
         }
         .sheet(isPresented: Bindable(agent).showsSheet) { AgentSheet(model: agent.panel, settings: agent.settings) }
         .environment(metrics)
+        .environment(listSelection)
         .environment(agent)
         .onDisappear { agent.shutdown() }
         .onChange(of: scenePhase) { if scenePhase != .active { agent.saveHistory() } }
@@ -126,6 +128,7 @@ struct VaultView: View {
         }
         // The list of notes follows the note that was opened from a link or from the search.
         .onChange(of: session.openNotePath) {
+            guard !listSelection.isSelecting else { return }
             if let path = session.openNotePath, !isPhone || phoneTab == .notes { folder = VaultPath.parent(of: path) }
         }
         // The folder of the list follows a rename or a move, and gives way to its parent when it is deleted.
