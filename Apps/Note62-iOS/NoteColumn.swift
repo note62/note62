@@ -58,6 +58,7 @@ struct NoteColumn: View {
             // Going back to the list: nothing typed is lost.
             .onDisappear { session.openNote?.saveNow() }
             .noteHistory($historyPath, in: session)
+            .attachmentInsertion(session: session)
             .linksAndOutline($showsLinksAndOutline, in: session, mode: effectiveMode, host: host)
             .alert(
                 "The change could not be made",

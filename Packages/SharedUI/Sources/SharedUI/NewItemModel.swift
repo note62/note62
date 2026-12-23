@@ -89,6 +89,14 @@ public final class NewItemModel: Identifiable {
         }
     }
 
+    /// ``create()`` for a note that is there to be written in: it opens in the editor whatever the default view mode
+    /// is.
+    @discardableResult
+    public func createForEditing() async -> String? {
+        guard let session else { return nil }
+        return await session.openingForEditing { await create() }
+    }
+
     /// Writes the file and opens it. Returns its path, or `nil` when the name is not usable or the write failed.
     @discardableResult
     public func create() async -> String? {

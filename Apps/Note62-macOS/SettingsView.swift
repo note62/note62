@@ -359,7 +359,7 @@ enum EditorSetting {
     /// The size of the text of the editor in points (`TextSize`); the preview follows it. Stored once changed.
     static let fontSizeKey = "editorFontSize"
     /// Off by default: the preview and the exports draw a single line break as `<br>` (docs/02). Stored once changed.
-    static let strictLineBreaksKey = "editorStrictLineBreaks"
+    static let strictLineBreaksKey = EditorPreferences.strictLineBreaksKey
 }
 
 /// A section in the list of the Settings window: the icon and the name in a row, the selected one tinted like a
