@@ -148,6 +148,22 @@ struct SidePanelTests {
         #expect(session.isRename(from: "A.md", to: "C.md"))
     }
 
+    @Test func lockingANoteKeepsItsPathButTakesItFromThePanel() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        try await session.lockNote("Public.md")
+        try await session.locks.unlock(password: "pw")
+        session.open("Public.md.n62lock")
+        #expect(await eventually { session.openNote != nil })
+        #expect(session.hasNoteForPanel)
+
+        #expect(session.lockNotes())
+        #expect(session.openNotePath == "Public.md.n62lock")
+        #expect(!session.hasNoteForPanel)
+    }
+
     @Test func theWindowRemembersThePanel() {
         let panel = model(in: .panel, showing: .links)
         panel.resize(to: 420)

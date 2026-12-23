@@ -91,6 +91,8 @@ struct SidePanelPresentation: ViewModifier {
             .onChange(of: session.openNotePath) { old, new in
                 panel.noteChanged(renamed: session.isRename(from: old, to: new))
             }
+            // Locking keeps the path: the note is gone from the editor all the same.
+            .onChange(of: session.hasNoteForPanel) { _, hasNote in if !hasNote { panel.noteChanged() } }
     }
 
     private var showsPanel: Binding<Bool> {
