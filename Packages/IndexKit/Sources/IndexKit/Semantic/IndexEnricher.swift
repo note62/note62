@@ -480,7 +480,7 @@ public actor IndexEnricher {
                 // A thread of its own for each file: an extractor that hangs keeps its thread (nothing can stop
                 // it) and must not keep the next files, or the files of other vaults, waiting. The limits run from
                 // the moment the extraction starts, not from the moment it was asked for.
-                let thread = Thread {
+                let thread = Thread { [outcome] in  // held until the file is read
                     let control = ExtractionControl(timeout: timeout)
                     guard outcome.start(control) else { return }  // cancelled before it started
                     // Weak: a watchdog of a file that was read long ago must not keep its outcome for the whole limit.

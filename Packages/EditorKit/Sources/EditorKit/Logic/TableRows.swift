@@ -81,10 +81,10 @@ enum TableRows {
             below.append(next)
             current = next
         }
-        var rows = Array(above.reversed()) + [start] + below
+        let lines = Array(above.reversed()) + [start] + below
         let caretRow = above.count
         // A table in a list item ends where a line is not indented to the item any more (a paragraph below it).
-        guard let rows = rowsInContainer(rows, caret: caretRow, in: text) else { return nil }
+        guard let rows = rowsInContainer(lines, caret: caretRow, in: text) else { return nil }
         for index in 1..<max(rows.count, 1) {
             guard TableAlign.alignments(of: rows[index].cells) != nil,
                 rows[index - 1].cells.count == rows[index].cells.count

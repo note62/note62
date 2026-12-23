@@ -255,8 +255,8 @@ private struct FilesSidebar: View {
                     .padding(.vertical, 8)
                     // The empty space below the rows is the vault itself: files dropped there go to its root.
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .dropDestination(for: DraggedItem.self) { items, _ in move(items, into: "") }
-                    .dropDestination(for: URL.self) { urls, _ in drop(urls, into: "") }
+                    .dropDestination(for: DraggedItem.self) { items, _ in _ = move(items, into: "") }
+                    .dropDestination(for: URL.self) { urls, _ in _ = drop(urls, into: "") }
                 }
                 .focusable()
                 .focused($focused)
@@ -354,10 +354,10 @@ private struct FilesSidebar: View {
         .contextMenu { contextMenu(for: row) }
         .draggable(DraggedItem(vault: session.vault.id, path: row.id))
         .dropDestination(for: DraggedItem.self) { items, _ in
-            move(items, into: row.item.isFolder ? row.id : VaultPath.parent(of: row.id))
+            _ = move(items, into: row.item.isFolder ? row.id : VaultPath.parent(of: row.id))
         }
         .dropDestination(for: URL.self) { urls, _ in
-            drop(urls, into: row.item.isFolder ? row.id : VaultPath.parent(of: row.id))
+            _ = drop(urls, into: row.item.isFolder ? row.id : VaultPath.parent(of: row.id))
         }
     }
 

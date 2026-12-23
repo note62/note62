@@ -101,6 +101,9 @@
         }
       }
     },
+    "%@\n%@": {
+      "shouldTranslate": false
+    },
     "%@ (in the Trash)": {
       "localizations": {
         "cs": {

@@ -35,21 +35,24 @@ extension SyncService {
         let account = account
         let vault = vault
         let backend = backend
+        // The service is captured weakly here, not in the task: a task that holds it would keep it alive for as long
+        // as it listens.
+        let changed: @Sendable (ChangeNotifier.Event) -> Void = { [weak self] event in
+            Task { @MainActor [weak self] in
+                guard let self, current == self.generation else { return }
+                switch event {
+                case .changed, .reconnected: self.remoteDidChange()
+                case .greeting(let cursor): await self.serverGreeted(cursor, generation: current)
+                }
+            }
+        }
         // The whole of it runs in this one task (also what the notifier does for itself), so that whoever replaces
         // the account can wait until it has really ended (``quiesce()``).
         notifierTask = Task {
             guard let notifier = try? await backend.makeNotifier(account: account, vault: vault),
                 !Task.isCancelled
             else { return }
-            await notifier.watch(greetings: true) { event in
-                Task { @MainActor [weak self] in
-                    guard let self, current == self.generation else { return }
-                    switch event {
-                    case .changed, .reconnected: self.remoteDidChange()
-                    case .greeting(let cursor): await self.serverGreeted(cursor, generation: current)
-                    }
-                }
-            }
+            await notifier.watch(greetings: true, changed)
         }
     }
 

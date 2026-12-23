@@ -171,7 +171,7 @@ extension PreviewController {
         }
         return ActionMenuItem(title: Self.menuTitle("menu.copy")) { [weak self] in
             guard let webView = self?.webView else { return }
-            NSApp.sendAction(Selector(("copy:")), to: webView, from: nil)
+            NSApp.sendAction(#selector(NSText.copy(_:)), to: webView, from: nil)
         }
     }
 

@@ -262,7 +262,7 @@ private struct AgentStatusButton: View {
     ) -> Text {
         guard let summary else { return Text(activity) }
         let detail = AgentQuotaText.detail(summary, now: now, canRefresh: model.canRefreshQuota)
-        return Text(activity) + Text(verbatim: "\n" + detail)
+        return Text("\(Text(activity))\n\(detail)")
     }
 
     private static func symbol(_ activity: AgentActivity) -> AppIcon {

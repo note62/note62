@@ -190,7 +190,7 @@ public actor ACPClient {
     /// agent confirms it, or after `ACPClientConfiguration.cancelGrace`.
     public func prompt(session sessionID: ACPSessionID, _ blocks: [ACPPromptBlock]) async throws -> ACPStopReason {
         guard initializeResult != nil else { throw ACPError.notInitialized }
-        guard let state = sessions[sessionID] else { throw ACPError.unknownSession(sessionID) }
+        guard sessions[sessionID] != nil else { throw ACPError.unknownSession(sessionID) }
         // One turn at a time on the client.
         guard !sessions.values.contains(where: \.promptActive) else { throw ACPError.promptInProgress }
         sessions[sessionID]?.promptActive = true
@@ -213,7 +213,7 @@ public actor ACPClient {
         let params: JSONValue = ["sessionId": .string(sessionID), "prompt": .array(blocks.map(\.json))]
         sessions[sessionID]?.inTurn = true
         // The turn ends where the response is in the inbound order, so a message sent right after it is a note.
-        let request = Task {
+        let request = Task { [self] in
             try await connection.request("session/prompt", params) { [weak self] in
                 await self?.endTurn(sessionID, prompt: number)
             }

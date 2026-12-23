@@ -300,7 +300,7 @@ extension AppearanceSettingsView {
                     spacing: 12
                 ) {
                     ForEach(DockIconStyle.gridOrder, id: \.self) { style in
-                        let name = Text(style.color.title) + Text(verbatim: ", ") + Text(style.motif.title)
+                        let name = Text("\(Text(style.color.title)), \(Text(style.motif.title))")
                         SelectionCard(
                             title: nil, isSelected: appearance.isSelected(dockIcon: style),
                             previewHeight: SelectionCardGrid.dockIcon.previewHeight,

@@ -255,7 +255,10 @@ public struct Vault: Sendable {
         #if canImport(Darwin)
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         guard fcntl(rootHandle.descriptor, F_GETPATH, &buffer) == 0 else { return nil }
-        return URL(fileURLWithPath: String(cString: buffer), isDirectory: true)
+        let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+        // Not `String(bytes:encoding:)`: bytes that are not UTF-8 are repaired, not refused.
+        // swiftlint:disable:next optional_data_string_conversion
+        return URL(fileURLWithPath: String(decoding: bytes, as: UTF8.self), isDirectory: true)
         #else
         // Linux: the link of the open descriptor names where the folder is now.
         guard

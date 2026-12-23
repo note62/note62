@@ -499,7 +499,7 @@ private struct AgentComposer: View {
                 .onSubmit { model.send() }
                 // Any type: a clipboard of a screenshot tool may name its file in a form the narrower list misses.
                 .onPasteCommand(of: [.item]) { _ in pasteFromClipboard(into: model) }
-                .dropDestination(for: URL.self) { urls, _ in dropFiles(urls, into: model) }
+                .dropDestination(for: URL.self) { urls, _ in _ = dropFiles(urls, into: model) }
                 .accessibilityLabel(Text("Message to the agent"))
             // The row under the field: what the conversation costs on the left, the model and Send on the right.
             HStack(spacing: 8) {

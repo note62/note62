@@ -1,5 +1,6 @@
 import IconKit
 import IconKitUI
+import SharedUI
 import SwiftUI
 
 /// The one icon button of the app (docs/09, "Ovládací prvky"): an icon from `AppIcon` in a square frame that is the
