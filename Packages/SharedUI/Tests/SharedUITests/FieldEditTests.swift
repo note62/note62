@@ -118,6 +118,16 @@ private struct Fixture {
         #expect(try fixture.text.contains("status: done\n"))
     }
 
+    @Test func aCellChangedMeanwhileReportsThatNothingWasStored() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.session.stop() }
+        try await fixture.typeCell("done")
+        try fixture.folder.write("P/A.md", "---\nstatus: other\n---\n")
+        fixture.session.commitPendingForms()
+        #expect(fixture.edit.stored == false)
+        #expect(try fixture.text == "---\nstatus: other\n---\n")
+    }
+
     @Test func anUntouchedCellWritesNothing() async throws {
         let fixture = try await Fixture()
         try await fixture.typeCell("active")

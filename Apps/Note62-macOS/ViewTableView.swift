@@ -175,12 +175,14 @@ private struct ViewTableCell: View {
                 written = nil
                 if !focused { edit.text = fieldText(value) }
             }
-            // Written by the session while the field stays: the next typing starts from the new value.
+            // Written by the session while the field stays: the edit is over. A text that was not stored gives way to
+            // the value; neither is written again by the loss of the focus.
             .onChange(of: edit.isActive) {
-                if !edit.isActive, focused {
-                    baseline.end()
-                    written = edit.text
-                }
+                guard !edit.isActive, let stored = edit.stored, focused else { return }
+                baseline.end()
+                if !stored { edit.text = fieldText(value) }
+                written = stored ? edit.text : nil
+                focused = false
             }
             .onSubmit(commit)
             .onChange(of: focused) {
