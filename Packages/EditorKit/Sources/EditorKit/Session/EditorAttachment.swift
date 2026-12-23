@@ -1,5 +1,12 @@
 import Foundation
 
+/// A pasted or dropped item on iOS (Linux, where EditorKit is built and tested too, has no item providers).
+#if canImport(AppKit) || canImport(UIKit)
+public typealias AttachmentItem = NSItemProvider
+#else
+public struct AttachmentItem {}
+#endif
+
 /// What was pasted or dropped into the editor besides text.
 public enum EditorAttachment: Sendable, Equatable {
     /// Files (from Finder): they are copied into the vault, the originals stay where they are.

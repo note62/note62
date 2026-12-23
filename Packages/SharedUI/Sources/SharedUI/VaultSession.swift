@@ -93,6 +93,8 @@ public final class VaultSession {
     public internal(set) var diagramRevision = 0
     /// Why an attachment could not be stored (the app shows it once and clears it).
     public var attachmentFailure: AttachmentFailure?
+    /// The new Inbox note that took a photo or a scan whose note was closed (the app says so once and clears it).
+    public var capturedElsewhere: String?
     /// How links to new attachments are written (a setting of the vault).
     public var attachmentLinkStyle: AttachmentLinkStyle = .wikilink
     /// The settings of the vault (`.note62/settings.json`): daily notes and templates.
