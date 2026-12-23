@@ -84,9 +84,20 @@ struct PhoneTabs: View {
         .onChange(of: session.openNotePath) {
             memory.noteChanged(to: session.openNotePath, in: tab)
         }
+        // A view shown in the Notes tab is what the tab comes back to.
+        .onChange(of: session.openView?.id) {
+            if tab == .notes, column == .detail, let view = session.shownViewTarget {
+                memory.record(view: view, for: .notes)
+            }
+        }
         // The Notes tab shows a note while its stack is at the note.
         .onChange(of: column) {
-            if tab == .notes { memory.record(column == .detail ? session.openNotePath : nil, for: .notes) }
+            guard tab == .notes else { return }
+            if column == .detail, let view = session.shownViewTarget {
+                memory.record(view: view, for: .notes)
+            } else {
+                memory.record(column == .detail ? session.openNotePath : nil, for: .notes)
+            }
         }
         // A solid bar in the colors of the theme.
         .toolbarBackground(palette.chrome, for: .tabBar)
@@ -129,6 +140,9 @@ extension PhoneTabs {
             exists: { session.root.item(at: $0)?.kind == .note })
         switch result {
         case .open(let path, let line): session.open(path, line: line)
+        // Only the Notes tab remembers a view.
+        case .view(let view):
+            if !session.showAgain(view) { column = .content }
         case .unavailable where tab == .notes: column = .content
         // The Tasks and Search tabs see their memory empty and pop their stack.
         case .unavailable, .nothing: break

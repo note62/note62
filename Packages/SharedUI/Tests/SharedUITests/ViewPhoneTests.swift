@@ -113,6 +113,23 @@ private func text(_ folder: TempFolder, _ path: String) throws -> String {
         #expect(model.isNotSaved && model.hasBeenSaved)
     }
 
+    @Test func aPhoneTabComesBackToItsView() async throws {
+        let folder = try TempFolder()
+        let session = try await phoneSession(folder)
+        defer { session.stop() }
+        _ = try await board(session, "type: kanban\nitems: tasks")
+        var memory = NoteTabMemory<String>()
+        let view = try #require(session.shownViewTarget)
+        memory.record(view: view, for: "notes")
+        session.open("Plan.md")
+        #expect(memory.restoration(whenChoosing: "notes", current: "Plan.md") { _ in true } == .view(view))
+        #expect(session.showAgain(view))
+        #expect(session.openView != nil)
+        // A note opened from the view takes its place.
+        memory.noteChanged(to: "Plan.md", in: "notes")
+        #expect(memory.restoration(whenChoosing: "notes", current: "Plan.md") { _ in true } == .nothing)
+    }
+
     @Test func theBoardOfTheTasksTabIsNotOpenedInTheSession() async throws {
         let folder = try TempFolder()
         let session = try await phoneSession(folder)

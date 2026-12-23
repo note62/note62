@@ -114,6 +114,15 @@ extension VaultSession {
         return history.entries[history.index - 1].view != nil
     }
 
+    /// The view shown now, as a place that can be shown again.
+    public var shownViewTarget: ViewTarget? { openView == nil ? nil : activeTab?.view }
+
+    /// Shows the view again. `false` when it cannot be shown any more (a saved view that is gone).
+    public func showAgain(_ target: ViewTarget) -> Bool {
+        if shownViewTarget != target { openInTab(target) }
+        return openView != nil
+    }
+
     /// A model of an unsaved view that the caller keeps itself (the board in the tasks tab of the phone).
     public func detachedViewModel(_ kind: NewViewKind) -> ViewPanelModel? {
         guard case .success(let definition) = ViewDefinition.parse(block: kind.template) else { return nil }

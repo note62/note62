@@ -65,7 +65,8 @@ struct DetachedViewScreen: View {
 
     var body: some View {
         ViewContent(model: model, open: open)
-            .task(id: session.indexRevision) { await session.reload(detached: model) }
+            // A new day changes what is overdue and the date a task is completed on.
+            .task(id: [session.indexRevision, session.dayRevision]) { await session.reload(detached: model) }
     }
 }
 
