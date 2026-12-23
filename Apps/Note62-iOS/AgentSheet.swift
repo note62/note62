@@ -3,15 +3,15 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
-/// The button in a toolbar that opens the agent from the bottom (docs/09). The sheet belongs to the window, not to
-/// the button: the button may leave the toolbar (a note is opened or closed) while the sheet is up.
+/// The button in a toolbar that opens the agent (docs/09): beside the note on a wide iPad, otherwise from the bottom.
+/// The sheet belongs to the window, not to the button: the button may leave the toolbar while the sheet is up.
 struct AgentToolbarButton: View {
-    @Environment(AgentSheetHost.self) private var host: AgentSheetHost?
+    @Environment(SidePanelModel.self) private var panel: SidePanelModel?
 
     var body: some View {
-        if let host {
+        if let panel {
             Button {
-                host.showsSheet = true
+                panel.toggle(.agent)
             } label: {
                 AppIconView(.agent)
             }
@@ -26,6 +26,8 @@ struct AgentSheet: View {
     @Bindable var model: AgentPanelModel
     let settings: AgentSettingsModel
     let session: VaultSession
+    /// Beside the note there is nothing to be done with: the panel has its own button that hides it.
+    var isInPanel = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openAgentNote) private var openNote
     @State private var showsSettings = false
@@ -73,7 +75,7 @@ struct AgentSheet: View {
                     }
                     .disabled(model.entries.isEmpty && !model.isRunning)
                     .accessibilityLabel(Text("New Conversation"))
-                    Button("Done") { dismiss() }
+                    if !isInPanel { Button("Done") { dismiss() } }
                 }
             }
         }
@@ -86,7 +88,11 @@ struct AgentSheet: View {
         .sheet(
             isPresented: $showsSettings, onDismiss: { model.conform(to: .iOS) },
             content: {
-                AgentSettingsSheet(settings: settings, session: session, openNote: openNote)
+                AgentSettingsSheet(settings: settings, session: session) { path in
+                    // Beside the note nothing else takes these settings away.
+                    if isInPanel { showsSettings = false }
+                    openNote(path)
+                }
             }
         )
         .task {
