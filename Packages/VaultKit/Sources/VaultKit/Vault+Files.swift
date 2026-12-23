@@ -407,6 +407,7 @@ extension Vault {
 
     private func writeNoteUngated(_ text: String, to path: String) throws -> String {
         let url = try url(for: path)
+        try requireDownloaded(path)
         let kind = FileKind.of(path: url.path)
         if kind != .missing && kind != .file { throw VaultError.invalidPath(path) }
         // A note that is locked (`Note.md.n62lock`, docs/16) is never written again as a plain file: a late autosave
@@ -447,6 +448,7 @@ extension Vault {
 
     func writeNoteUngated(_ text: String, to path: String, ifUnchangedFrom expected: String) throws -> String {
         let url = try url(for: path)
+        try requireDownloaded(path)
         let normalized = NoteText.normalized(text, at: path)
         // A note can disappear between the two cases; the second round then creates it.
         for _ in 0..<3 {
@@ -483,6 +485,10 @@ extension Vault {
     public func createFile(_ data: Data, at path: String) throws {
         _ = try url(for: path)
         let parts = try VaultPath.validatedComponents(path)
+        // A placeholder is that file: it is not replaced by a new one.
+        if CloudPlaceholder.standsIn(for: rootURL.appendingPathComponent(path).path) {
+            throw VaultError.alreadyExists(path)
+        }
         let directory = try openDirectory(Array(parts.dropLast()), create: true, path: path)
         defer { close(directory) }
         try AtomicFile.create(
@@ -499,6 +505,7 @@ extension Vault {
 
     private func replaceNoteUngated(_ text: String, at path: String) throws {
         let url = try url(for: path)
+        try requireDownloaded(path)
         switch FileKind.of(path: url.path) {
         case .missing: throw VaultError.notFound(path)
         case .file: break
@@ -538,6 +545,7 @@ extension Vault {
 
     private func replaceNoteUngated(_ text: String, at path: String, ifUnchangedFrom expected: String) throws {
         let url = try url(for: path)
+        try requireDownloaded(path)
         let parts = try VaultPath.validatedComponents(path)
         let directory = try openDirectory(Array(parts.dropLast()), create: false, path: path)
         defer { close(directory) }
@@ -565,6 +573,7 @@ extension Vault {
     public func replaceFile(_ data: Data, at path: String, ifBytesUnchangedFrom expected: Data) throws {
         try lockGate.write(to: path) {
             let url = try url(for: path)
+            try requireDownloaded(path)
             let parts = try VaultPath.validatedComponents(path)
             let directory = try openDirectory(Array(parts.dropLast()), create: false, path: path)
             defer { close(directory) }
