@@ -204,6 +204,8 @@ public final class NoteLinkOpener {
     /// whose path sorts first (``VaultIndex/note(stableID:)``). A link that starts the app waits for the first run of
     /// the index. Nil when no note has the ID, or the note it names is not one the tree opens.
     private func notePath(of noteID: String, in session: VaultSession) async -> String? {
+        // A vault that is still being read has no index to wait for yet.
+        await session.waitForStart()
         await session.waitForIndex()
         guard let index = session.index, let note = try? await index.note(stableID: noteID),
             let item = session.root.item(at: note.path), item.opensInEditor,
