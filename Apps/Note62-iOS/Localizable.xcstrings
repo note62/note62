@@ -365,6 +365,54 @@
         }
       }
     },
+    "Export as HTML…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportovat do HTML…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export as HTML…"
+          }
+        }
+      }
+    },
+    "Export as PDF…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportovat do PDF…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export as PDF…"
+          }
+        }
+      }
+    },
+    "Export as Word…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportovat do Wordu…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export as Word…"
+          }
+        }
+      }
+    },
     "Find and Replace…": {
       "localizations": {
         "cs": {
@@ -473,6 +521,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Only the password opens the vault from now on, and a forgotten password cannot be reset. The old words stop working, except on a copy of the server made before (a backup)."
+          }
+        }
+      }
+    },
+    "Preparing the file": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připravuje se soubor"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing the file"
+          }
+        }
+      }
+    },
+    "Print…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tisk…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Print…"
           }
         }
       }
@@ -621,6 +701,22 @@
         }
       }
     },
+    "Share…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sdílet…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share…"
+          }
+        }
+      }
+    },
     "Show in the agent menu": {
       "localizations": {
         "cs": {
@@ -749,6 +845,22 @@
         }
       }
     },
+    "The file could not be written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor se nepodařilo zapsat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file could not be written."
+          }
+        }
+      }
+    },
     "The folder of this vault is in the Trash. Restore it in Finder and open it again, or remove it from the list.": {
       "localizations": {
         "cs": {
@@ -809,6 +921,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The note contains an unresolved conflict from Git"
+          }
+        }
+      }
+    },
+    "The note could not be exported": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámku se nepodařilo exportovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note could not be exported"
           }
         }
       }

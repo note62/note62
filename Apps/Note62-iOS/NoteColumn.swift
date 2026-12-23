@@ -13,6 +13,10 @@ struct NoteColumn: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.themePalette) private var palette
     @Environment(NoteColumnMetrics.self) private var metrics: NoteColumnMetrics?
+    @Environment(AppearanceModel.self) private var appearance
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var export = NoteExportModel()
     @State private var linkFailure: String?
     @State private var historyPath: String?
 
@@ -47,7 +51,7 @@ struct NoteColumn: View {
                         .labelStyle(.iconOnly)
                         .frame(width: CGFloat(modes.count) * 52)
                     }
-                    if findOffer != .nothing || linkOffer != nil || historyOffer != nil {
+                    if findOffer != .nothing || linkOffer != nil || historyOffer != nil || exportOffered {
                         ToolbarItem(placement: .topBarTrailing) { noteMenu }
                     }
                 }
@@ -57,6 +61,7 @@ struct NoteColumn: View {
             // Going back to the list: nothing typed is lost.
             .onDisappear { session.openNote?.saveNow() }
             .noteHistory($historyPath, in: session)
+            .noteExport(export)
             .alert(
                 "The change could not be made",
                 isPresented: Binding(get: { linkFailure != nil }, set: { if !$0 { linkFailure = nil } })
@@ -87,6 +92,11 @@ struct NoteColumn: View {
         session.openNotePath.flatMap { session.offersHistory(for: $0) ? $0 : nil }
     }
 
+    /// Whether the open note can be exported, printed and shared.
+    private var exportOffered: Bool {
+        session.openNote.map { NoteExportRules.isOffered(path: $0.path, isPlainText: $0.isPlainText) } ?? false
+    }
+
     /// The actions of the open note.
     private var noteMenu: some View {
         Menu {
@@ -115,6 +125,15 @@ struct NoteColumn: View {
                 } label: {
                     Label("Version History…", icon: .history)
                 }
+            }
+            if exportOffered {
+                Divider()
+                NoteExportItems { action in
+                    export.run(
+                        action, session: session, host: host,
+                        surface: appearance.surface(colorScheme, contrast), printing: appearance.printing())
+                }
+                .disabled(export.isBusy)
             }
         } label: {
             Label("Note Actions", icon: .more).labelStyle(.iconOnly)

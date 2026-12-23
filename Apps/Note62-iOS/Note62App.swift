@@ -7,6 +7,8 @@ struct Note62App: App {
 
     init() {
         SyncBackgroundRefresh.register()
+        // Copies of exported notes a run that ended with the share sheet open left behind (docs/04).
+        TemporaryExports().removeLeftovers()
     }
 
     var body: some Scene {

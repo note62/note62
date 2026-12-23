@@ -3,6 +3,8 @@ import WebKit
 
 #if os(macOS)
 import AppKit
+#else
+import UIKit
 #endif
 
 /// Why a note could not be exported.
@@ -56,8 +58,16 @@ public final class PreviewExporter {
         window.contentView = controller.webView
         controller.webView.frame = NSRect(origin: .zero, size: size)
         self.window = window
+        #else
+        attachToWindow()
         #endif
     }
+
+    #if os(iOS)
+    isolated deinit {
+        controller.webView.removeFromSuperview()
+    }
+    #endif
 
     /// Renders `text` as the note `notePath` and waits until the page is finished (diagrams and formulas too).
     public func load(text: String, notePath: String) async throws {
