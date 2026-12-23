@@ -20,6 +20,7 @@ struct NoteColumn: View {
     @State private var linkFailure: String?
     @State private var historyPath: String?
     @State private var showsLinksAndOutline = false
+    @State private var showsProperties = false
 
     /// Side by side needs room (docs/09): the regular width of a window and a column wide enough for two halves.
     private var modes: [ViewMode] {
@@ -65,6 +66,7 @@ struct NoteColumn: View {
             .attachmentInsertion(session: session)
             .linksAndOutline($showsLinksAndOutline, in: session, mode: effectiveMode, host: host)
             .noteExport(export)
+            .noteProperties($showsProperties, in: session)
             .alert(
                 "The change could not be made",
                 isPresented: Binding(get: { linkFailure != nil }, set: { if !$0 { linkFailure = nil } })
@@ -105,13 +107,15 @@ struct NoteColumn: View {
 
     private var offersNoteMenu: Bool {
         findOffer != .nothing || linkOffer != nil || historyOffer != nil || offersLinks || favoriteOffer != nil
-            || exportOffered
+            || exportOffered || propertiesOffered
     }
 
     /// Whether the open note can be exported, printed and shared.
     private var exportOffered: Bool {
         session.openNote.map { NoteExportRules.isOffered(path: $0.path, isPlainText: $0.isPlainText) } ?? false
     }
+    /// Whether the open note has properties and information to show (a diagram source or a data file has none).
+    private var propertiesOffered: Bool { session.openNote?.isPlainText == false }
 
     /// The actions of the open note.
     private var noteMenu: some View {
@@ -136,6 +140,13 @@ struct NoteColumn: View {
                 }
             }
             if let path = favoriteOffer { favoriteButton(path) }
+            if propertiesOffered {
+                Button {
+                    showsProperties = true
+                } label: {
+                    Label("Properties and Information…", icon: .info)
+                }
+            }
             if let path = linkOffer {
                 Button {
                     Task { linkFailure = await copyNoteLink(path, in: session) }
