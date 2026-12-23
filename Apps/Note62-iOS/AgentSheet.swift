@@ -26,9 +26,8 @@ struct AgentSheet: View {
     @Bindable var model: AgentPanelModel
     let settings: AgentSettingsModel
     let session: VaultSession
-    /// Closes the sheet and shows a note of the vault.
-    let openNote: (String) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openAgentNote) private var openNote
     @State private var showsSettings = false
     @State private var showsHistory = false
     /// The rename dialog of a suggested title.
