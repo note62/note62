@@ -22,10 +22,7 @@ struct FolderColumn: View {
     @Environment(\.chooseFolder) private var chooseFolder
     @Environment(\.scenePhase) private var scenePhase
     @State private var trashBrowser: TrashModel?
-    @State private var showsProtection = false
-    @State private var showsSpotlight = false
-    @State private var showsAppearance = false
-    @State private var showsLicenses = false
+    @State private var showsSettings = false
     @Environment(\.itemActions) private var actions
 
     var body: some View {
@@ -59,10 +56,7 @@ struct FolderColumn: View {
         .sheet(item: $trashBrowser) { model in
             TrashSheet(model: model) { trashBrowser = nil }
         }
-        .sheet(isPresented: $showsProtection) { ProtectedNotesSheet(session: session) }
-        .sheet(isPresented: $showsSpotlight) { SpotlightSettingsSheet(session: session) }
-        .sheet(isPresented: $showsAppearance) { AppearanceSettingsSheet() }
-        .sheet(isPresented: $showsLicenses) { LicensesSheet() }
+        .sheet(isPresented: $showsSettings) { SettingsSheet(session: session) }
     }
 
     /// Switch between the remembered vaults, open a folder, create a vault.
@@ -84,23 +78,19 @@ struct FolderColumn: View {
         Divider()
         Button("Trash…") { trashBrowser = session.makeTrashModel() }
         protectionItems
-        Button("Appearance…") { showsAppearance = true }
-        Button("Spotlight…") { showsSpotlight = true }
-        Button("Licenses…") { showsLicenses = true }
+        Button("Settings…") { showsSettings = true }
         Button("Close Vault") { model.closeVault() }
     }
 
-    /// Lock or unlock all protected notes at once, and their settings: only in a vault that has the keys.
+    /// Lock or unlock all protected notes at once: only in a vault that has the keys.
     @ViewBuilder private var protectionItems: some View {
         switch session.locks.state {
         case .notConfigured:
             EmptyView()
         case .unlocked:
             Button("Lock Notes") { session.lockNotes() }
-            Button("Password Protection…") { showsProtection = true }
         case .locked:
             Button("Unlock Notes…") { actions.lock(.unlockAll) }
-            Button("Password Protection…") { showsProtection = true }
         }
     }
 }
@@ -175,8 +165,9 @@ private struct FolderList: View {
                 ForEach(rows) { row in
                     SelectableRow(
                         selected: section == .notes && folder == row.id, select: choose(row.id),
-                        title: Text(verbatim: row.item.name),
-                        icon: .folder, count: row.item.childNotes.count, depth: row.depth,
+                        title: Text(verbatim: row.item.treeTitle),
+                        icon: row.item.isAttachmentsFolder ? .attachment : .folder, count: row.item.childNotes.count,
+                        depth: row.depth,
                         disclosure: row.isExpandable ? (row.isExpanded, { session.toggle(row.id) }) : nil
                     )
                     .contextMenu { folderMenu(row.id) }

@@ -3,11 +3,10 @@ import SwiftUI
 
 /// The settings of the password protected notes of the vault (docs/16): locking and unlocking all of them at once, the
 /// time of inactivity after which they lock again, the key protection and the recovery key.
-struct ProtectedNotesSheet: View {
+struct ProtectedNotesPage: View {
     let session: VaultSession
     @AppStorage(LockServices.idleMinutesKey) private var idleMinutes = 5
     @State private var flow: LockFlow?
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.themePalette) private var palette
 
     private var locks: VaultLockModel { session.locks }
@@ -17,29 +16,21 @@ struct ProtectedNotesSheet: View {
     ]
 
     var body: some View {
-        NavigationStack {
-            Form {
-                stateSection
-                Section {
-                    Picker("Lock After Inactivity", selection: $idleMinutes) {
-                        ForEach(Self.choices, id: \.value) { Text($0.title).tag($0.value) }
-                    }
-                } footer: {
-                    Text("After this time without activity the key leaves the memory and protected notes are hidden.")
+        Form {
+            stateSection
+            Section {
+                Picker("Lock After Inactivity", selection: $idleMinutes) {
+                    ForEach(Self.choices, id: \.value) { Text($0.title).tag($0.value) }
                 }
-                keyProtectionSection
-                recoverySection
+            } footer: {
+                Text("After this time without activity the key leaves the memory and protected notes are hidden.")
             }
-            .scrollContentBackground(.hidden)
-            .background(palette.background)
-            .navigationTitle("Password Protection")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
-            .sheet(item: $flow) { item in
-                LockFlowSheet(session: session, flow: item) { flow = nil }
-            }
+            keyProtectionSection
+            recoverySection
+        }
+        .settingsPage("Password Protection")
+        .sheet(item: $flow) { item in
+            LockFlowSheet(session: session, flow: item) { flow = nil }
         }
         .onAppear { locks.refresh() }
     }

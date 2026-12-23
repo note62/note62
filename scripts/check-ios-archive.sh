@@ -56,6 +56,7 @@ check(pad == sides | {portrait, upside}, f"iPad orientations: {sorted(pad)}")
 usage = [
     "NSCameraUsageDescription",
     "NSFaceIDUsageDescription",
+    "NSLocalNetworkUsageDescription",
     "NSMicrophoneUsageDescription",
     "NSSpeechRecognitionUsageDescription",
 ]
