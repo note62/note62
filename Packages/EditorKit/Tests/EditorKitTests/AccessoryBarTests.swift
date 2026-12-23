@@ -11,6 +11,11 @@ import Testing
         #expect(onPages.count == Set(onPages).count)
     }
 
+    @Test func sourceTextGetsNoMarkdownButtons() {
+        #expect(AccessoryAction.pages(isPlainText: false) == AccessoryAction.pages)
+        #expect(AccessoryAction.pages(isPlainText: true) == [[.indent, .undo, .redo]])
+    }
+
     @Test func editsUseTheCommandsOfTheShortcuts() {
         #expect(AccessoryAction.bold.command == EditorKeyMap.command(for: KeyChord("b", .command)))
         #expect(AccessoryAction.italic.command == EditorKeyMap.command(for: KeyChord("i", .command)))

@@ -22,7 +22,7 @@ struct TemplateMenu: View {
     }
 }
 
-/// Asks for the name of a note from a template, as the Mac does (`NewItemSheet`): Create writes and opens it,
+/// Asks for the name of a note from a template or of a diagram, as the Mac does (`NewItemSheet`): Create writes and opens it,
 /// Cancel creates nothing.
 private struct TemplateNoteSheet: View {
     @Bindable var model: NewItemModel
@@ -48,7 +48,7 @@ private struct TemplateNoteSheet: View {
                     .foregroundStyle(palette.danger)
                 }
             }
-            .navigationTitle("New Note")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -66,6 +66,10 @@ private struct TemplateNoteSheet: View {
             nameFocused = true
             selection = TextSelection(range: model.name.startIndex..<model.name.endIndex)
         }
+    }
+
+    private var title: LocalizedStringKey {
+        if case .diagram = model.kind { "New Diagram" } else { "New Note" }
     }
 
     private func create() {

@@ -17,7 +17,7 @@ struct NoteListColumn: View {
 
     /// The notes of the folder, the pinned ones first.
     private var notes: [TreeItem] {
-        let all = session.root.item(at: folder)?.childNotes ?? []
+        let all = session.root.item(at: folder)?.childDocuments ?? []
         let pins = Set(session.pinnedNotes)
         return all.filter { pins.contains($0.id) } + all.filter { !pins.contains($0.id) }
     }
@@ -91,7 +91,7 @@ struct NoteListColumn: View {
             column = .detail
         } label: {
             HStack(spacing: 8) {
-                AppIconView(note.noteIcon)
+                AppIconView(note.favoriteIcon)
                     .foregroundStyle(selected ? palette.accentText : palette.muted)
                     .iconColumn()
                 Text(verbatim: note.displayName)
@@ -115,14 +115,19 @@ struct NoteListColumn: View {
         .listRowBackground(RowBackground(selected: selected))
         .swipeActions(edge: .trailing, allowsFullSwipe: false) { trailingSwipe(note) }
         .swipeActions(edge: .leading) {
-            Button {
-                actions.togglePin(note.id)
-            } label: {
-                Label(pinned ? "Unpin" : "Pin", icon: pinned ? .unpin : .pin)
-            }
-            .tint(palette.accent)
+            // Only notes can be pinned.
+            if note.kind == .note { pinButton(note, pinned: pinned) }
         }
         .contextMenu { noteMenu(note, pinned: pinned) }
+    }
+
+    private func pinButton(_ note: TreeItem, pinned: Bool) -> some View {
+        Button {
+            actions.togglePin(note.id)
+        } label: {
+            Label(pinned ? "Unpin" : "Pin", icon: pinned ? .unpin : .pin)
+        }
+        .tint(palette.accent)
     }
 
     /// Swipe to the left: the trash, move, archive.
@@ -158,10 +163,12 @@ struct NoteListColumn: View {
                 Label("Open in New Window", icon: .openWindow)
             }
         }
-        Button {
-            actions.togglePin(note.id)
-        } label: {
-            Label(pinned ? "Unpin" : "Pin", icon: pinned ? .unpin : .pin)
+        if note.kind == .note {
+            Button {
+                actions.togglePin(note.id)
+            } label: {
+                Label(pinned ? "Unpin" : "Pin", icon: pinned ? .unpin : .pin)
+            }
         }
         favoriteButton(note.id)
         Button {
@@ -196,8 +203,11 @@ struct NoteListColumn: View {
             }
         }
         Divider()
-        protectionButton(note)
-        Divider()
+        // A diagram or data file is not protected on its own, only with its folder.
+        if note.kind == .note {
+            protectionButton(note)
+            Divider()
+        }
         if session.offersCompletedTaskCleanup(note.id) {
             CompletedTasksButton(session: session, path: note.id) { actions.deleteCompletedTasks(note.id) }
         }

@@ -147,6 +147,8 @@ Když příkaz na místě kurzoru nic nezmění (`#`, `@`, `[[`, `![[` v kódu n
 
 Tlačítko je široké nejméně 44 pt: stránka drží tolik tlačítek, kolik se vejde, a delší skupina pokračuje na další stránce (na běžném iPhonu na výšku první skupina dvě stránky, druhá jednu; na iPadu dvě). Tečky stránek ukazují, že lze přejet. Při největších velikostech písma ukáže název tlačítka náhled velkého obsahu. Lišta se nezobrazí, když je připojená hardwarová klávesnice.
 
+A diagram, CSV, JSON or YAML file has no Markdown commands: the bar shows only Tab, undo and redo (`AccessoryAction.pages(isPlainText:)`).
+
 Vim režim není v plánu pro první verzi (otevřená otázka).
 
 ## Lomítkové menu

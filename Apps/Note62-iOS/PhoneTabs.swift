@@ -126,7 +126,7 @@ extension PhoneTabs {
     func restoreNote(for tab: PhoneTab) {
         let result = memory.restoration(
             whenChoosing: tab, current: session.openNotePath,
-            exists: { session.root.item(at: $0)?.kind == .note })
+            exists: { session.root.item(at: $0)?.opensInEditor == true })
         switch result {
         case .open(let path, let line): session.open(path, line: line)
         case .unavailable where tab == .notes: column = .content

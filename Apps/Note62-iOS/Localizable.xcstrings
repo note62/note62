@@ -445,6 +445,38 @@
         }
       }
     },
+    "Mermaid Diagram": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagram Mermaid"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mermaid Diagram"
+          }
+        }
+      }
+    },
+    "New Diagram": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový diagram"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Diagram"
+          }
+        }
+      }
+    },
     "Note Actions": {
       "localizations": {
         "cs": {
@@ -473,6 +505,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Only the password opens the vault from now on, and a forgotten password cannot be reset. The old words stop working, except on a copy of the server made before (a backup)."
+          }
+        }
+      }
+    },
+    "Open in Quick Look": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít v Quick Look"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Quick Look"
+          }
+        }
+      }
+    },
+    "PlantUML Diagram": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagram PlantUML"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PlantUML Diagram"
           }
         }
       }

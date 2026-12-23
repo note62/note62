@@ -26,8 +26,9 @@ extension TreeItem {
         return result
     }
 
-    /// The notes directly in this folder (no attachments, no notes of subfolders), in the order of the tree.
-    public var childNotes: [TreeItem] {
-        children.filter { $0.kind == .note }
+    /// What the list of this folder shows: the notes and the files the editor opens (diagrams, CSV, JSON, YAML)
+    /// directly in it, in the order of the tree. Other attachments and the content of subfolders are left out.
+    public var childDocuments: [TreeItem] {
+        children.filter(\.opensInEditor)
     }
 }

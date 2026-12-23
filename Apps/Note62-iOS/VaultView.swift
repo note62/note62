@@ -105,8 +105,9 @@ struct VaultView: View {
         .onAppear {
             showOpenedNote()
             host.showEditor = { mode = .editor }
-            // A link to an attachment in a note opens it with Quick Look (docs/05).
-            session.attachmentOpener = { path in openAttachment(path) }
+            // A link to an attachment in a note opens it with Quick Look (docs/05), one to a diagram or data file in
+            // the editor.
+            session.attachmentOpener = { path in if !session.openInEditor(path) { openAttachment(path) } }
             session.taskTexts = .localized
             agent.followHistoryProtection()
             if let path = session.openNotePath { folder = VaultPath.parent(of: path) }
