@@ -29,6 +29,8 @@ enum BridgeMessage {
     /// The source link of a task in a ```` ```tasks ```` block: the note `path`, opened with `line` (0-based) shown.
     case openNoteAtLine(path: String, line: Int)
     case openURL(URL)
+    /// A tapped picture of the vault.
+    case openImage(path: String)
     case scrolled(line: Double)
     /// The reader opened the context menu: what is under the pointer.
     case contextMenu(PreviewMenuContext, stamp: DocumentStamp)
@@ -62,11 +64,8 @@ enum BridgeMessage {
             return parseViewMessage(type, body)
         case "openNote":
             return openNote(body)
-        case "openNoteAtLine":
-            guard let path = body["path"] as? String, isVaultRelativePath(path),
-                let line = integer(body["line"], in: 0...maxLine)
-            else { return nil }
-            return .openNoteAtLine(path: path, line: line)
+        case "openNoteAtLine", "openImage":
+            return parsePath(type, body)
         case "openURL":
             guard let text = body["url"] as? String, let url = openableURL(text) else { return nil }
             return .openURL(url)
@@ -77,6 +76,14 @@ enum BridgeMessage {
         default:
             return nil
         }
+    }
+
+    /// The messages that name a file of the vault: the source link of a task and a tapped picture.
+    private static func parsePath(_ type: String, _ body: [String: Any]) -> BridgeMessage? {
+        guard let path = body["path"] as? String, isVaultRelativePath(path) else { return nil }
+        if type == "openImage" { return .openImage(path: path) }
+        guard let line = integer(body["line"], in: 0...maxLine) else { return nil }
+        return .openNoteAtLine(path: path, line: line)
     }
 
     /// The spot of a ⌥-click and the selection: source lines, so they carry the stamp of their document.
