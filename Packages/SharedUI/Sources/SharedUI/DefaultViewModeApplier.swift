@@ -10,6 +10,9 @@ public struct OpenedNoteModeRule {
 
     public init() {}
 
+    /// Whether the mode was applied to some note of a session yet.
+    public var hasApplied: Bool { seenSession != nil }
+
     public mutating func mode(
         current: ViewMode, choice: DefaultViewMode, session: ObjectIdentifier?, editorRequests: Int
     ) -> ViewMode {
@@ -30,21 +33,31 @@ public struct OpenedNoteModeRule {
 /// which a rename, a move or a lock of the open note does not change.
 public struct DefaultViewModeApplier: ViewModifier {
     let session: VaultSession?
+    let appliesToOpenNote: Bool
     @Binding var viewMode: ViewMode
     @AppStorage(DefaultViewMode.storageKey) private var choice = DefaultViewMode.lastUsed
     @State private var rule = OpenedNoteModeRule()
 
-    public init(session: VaultSession?, viewMode: Binding<ViewMode>) {
+    /// - Parameter appliesToOpenNote: a note that opened before the window appeared (restored at start, the first
+    ///   note of a vault) gets the mode too.
+    public init(session: VaultSession?, viewMode: Binding<ViewMode>, appliesToOpenNote: Bool = false) {
         self.session = session
+        self.appliesToOpenNote = appliesToOpenNote
         _viewMode = viewMode
     }
 
     public func body(content: Content) -> some View {
-        content.onChange(of: session?.noteOpenCount) {
-            viewMode = rule.mode(
-                current: viewMode, choice: choice, session: session.map(ObjectIdentifier.init),
-                editorRequests: session?.editorRequestCount ?? 0)
-        }
+        content
+            .onChange(of: session?.noteOpenCount) { apply() }
+            .onAppear {
+                if appliesToOpenNote, (session?.noteOpenCount ?? 0) > 0, !rule.hasApplied { apply() }
+            }
+    }
+
+    private func apply() {
+        viewMode = rule.mode(
+            current: viewMode, choice: choice, session: session.map(ObjectIdentifier.init),
+            editorRequests: session?.editorRequestCount ?? 0)
     }
 }
 
@@ -57,7 +70,13 @@ extension VaultSession {
         let path = await open()
         // No note was made and nothing else opened: the request must not wait for the next note. A note of a phone tab
         // that is not on screen is only parked (`OpenOwner`): its request waits until the tab opens it.
-        if path == nil, noteOpenCount == opened { openRequests.editorCount -= 1 }
+        if noteOpenCount == opened {
+            if let path {
+                openRequests.parkedEditor = (path, false)
+            } else {
+                openRequests.editorCount -= 1
+            }
+        }
         return path
     }
 }

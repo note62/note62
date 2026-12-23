@@ -5,6 +5,8 @@ import SwiftUI
 /// the first note; when nothing matches, the row below the field creates a note with the typed name.
 struct QuickOpenSheet: View {
     let session: VaultSession
+    /// The note column is on screen: choosing its note again opens nothing.
+    let noteIsShown: Bool
     /// What the sheet ended with.
     enum Outcome {
         /// A note was opened: the note column comes forward.
@@ -20,8 +22,9 @@ struct QuickOpenSheet: View {
     @FocusState private var focused: Bool
     @Environment(\.themePalette) private var palette
 
-    init(session: VaultSession, finish: @escaping (Outcome) -> Void) {
+    init(session: VaultSession, noteIsShown: Bool, finish: @escaping (Outcome) -> Void) {
         self.session = session
+        self.noteIsShown = noteIsShown
         self.finish = finish
         _model = State(initialValue: QuickOpenModel(recents: session.recentPaths))
     }
@@ -115,7 +118,7 @@ struct QuickOpenSheet: View {
             if session.opensInViewer(result.path) {
                 finish(.file(result.path))
             } else {
-                session.open(result.path)
+                session.openFromList(result.path, besideList: noteIsShown) { session.open(result.path) }
                 finish(.note)
             }
         } else if model.canCreate {

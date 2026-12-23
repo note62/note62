@@ -522,6 +522,7 @@ public final class VaultSession {
     func startOpening(_ path: String, line: NoteLine? = nil, continuing: Bool = false) {
         guard !isHeldByMove(path) else { return }
         if !continuing, note.path.map(VaultPath.normalized) != VaultPath.normalized(path) { noteOpenCount += 1 }
+        if !continuing { settleParkedEditorRequest(opening: path) }
         dropExternalFile(because: "a note opened")
         openAttachmentPath = nil
         // A view covers the note: what is typed in its fields is written before it goes.

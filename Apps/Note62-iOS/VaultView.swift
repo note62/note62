@@ -11,6 +11,11 @@ enum ContentSection: Hashable {
     case tags
 }
 
+extension EnvironmentValues {
+    /// The note column is on screen next to the lists (a wide window): a tap on the note it shows opens nothing.
+    @Entry var listsBesideNote = false
+}
+
 /// An open vault: folders, the notes of a folder and the open note. Three columns on the tablet; on the phone
 /// (compact width) a tab bar with Notes, Tasks, Search and Today, see docs/09.
 struct VaultView: View {
@@ -87,7 +92,7 @@ struct VaultView: View {
         // Here and not on the note column: the pickers, the camera and the scanner stay when that column is rebuilt.
         .attachmentInsertion(session: session)
         // Settings › General and Editor apply to the open vault at once (docs/09).
-        .modifier(DefaultViewModeApplier(session: session, viewMode: $mode))
+        .modifier(DefaultViewModeApplier(session: session, viewMode: $mode, appliesToOpenNote: true))
         .onChange(of: strictLineBreaks, initial: true) { host.strictLineBreaks = strictLineBreaks }
         .environment(metrics)
         .environment(listSelection)
@@ -116,7 +121,7 @@ struct VaultView: View {
         .archiveUnsetAlert($archiveUnset)
         // Quick Look cannot come up over a sheet: a file chosen there is opened when the sheet is gone.
         .sheet(item: $overlay, onDismiss: openChosenFile) { _ in
-            QuickOpenSheet(session: session) { outcome in
+            QuickOpenSheet(session: session, noteIsShown: sizeClass == .regular || column == .detail) { outcome in
                 overlay = nil
                 switch outcome {
                 case .note: column = .detail
@@ -413,7 +418,9 @@ struct NotesSplitView: View {
                 TasksView(
                     session: session,
                     open: { row in
-                        session.open(row.notePath, line: .disk(DiskLine(row.line)))
+                        session.openFromList(row.notePath, besideList: sizeClass == .regular) {
+                            session.open(row.notePath, line: .disk(DiskLine(row.line)))
+                        }
                         column = .detail
                     },
                     show: { kind in
@@ -438,6 +445,7 @@ struct NotesSplitView: View {
                 PhoneNotePlaceholder()
             }
         }
+        .environment(\.listsBesideNote, sizeClass == .regular)
         // Rename, move, delete and pin of the notes and folders of the lists.
         .itemManagement(session)
     }

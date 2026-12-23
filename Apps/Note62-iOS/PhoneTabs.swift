@@ -218,7 +218,9 @@ struct PhoneTasksTab: View {
 
     /// Pushes the note on top of `below`; one note at a time, so a second tap does not push a second editor.
     private func openNote(_ notePath: String, line: Int?, under below: [PhoneTasksRoute]) {
-        session.open(notePath, line: line.map { .disk(DiskLine($0)) })
+        session.openFromList(notePath, besideList: false) {
+            session.open(notePath, line: line.map { .disk(DiskLine($0)) })
+        }
         if opened(notePath, in: session) {
             path = below + [.note]
             memory.record(session.openNotePath, for: .tasks)
@@ -263,7 +265,9 @@ struct PhoneSearchTab: View {
                     Task {
                         // Another tab may be on screen when the line is found: the note is then only remembered
                         // by this tab, and shown when it is chosen again.
+                        let opening = session.beginListOpening(besideList: false)
                         await OpenOwner.run(owner) { await search.open(result) }
+                        if owner?.isActive() ?? true { session.endListOpening(opening, of: result.path) }
                         // A file is shown in Quick Look, over the results: there is no note to push.
                         if session.opensInViewer(result.path) { return }
                         if owner?.isActive() ?? true, opened(result.path, in: session) {

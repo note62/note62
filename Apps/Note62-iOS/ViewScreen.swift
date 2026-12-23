@@ -39,7 +39,10 @@ private struct OpenViewScreen: View {
 
     var body: some View {
         ViewContent(model: model) { path, line in
-            session.open(path, line: line.map { .disk(DiskLine($0)) })
+            // The view covers the note column, so the note under it counts as opened again.
+            session.openFromList(path, besideList: true) {
+                session.open(path, line: line.map { .disk(DiskLine($0)) })
+            }
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
