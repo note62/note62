@@ -13,12 +13,18 @@ struct NoteColumn: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.themePalette) private var palette
     @Environment(NoteColumnMetrics.self) private var metrics: NoteColumnMetrics?
+    @Environment(AppearanceModel.self) private var appearance
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var export = NoteExportModel()
     @State private var linkFailure: String?
     @State private var historyPath: String?
     /// Asked from the menu of the editor. The column asks by itself: it is also shown outside the lists
     /// (the tabs of the phone), where `itemActions` does nothing.
     @State private var completedTasks: ItemManagement.CompletedTasks?
     @State private var cleanupFailure: String?
+    @State private var showsLinksAndOutline = false
+    @State private var showsProperties = false
 
     /// Side by side needs room (docs/09): the regular width of a window and a column wide enough for two halves.
     private var modes: [ViewMode] {
@@ -51,7 +57,7 @@ struct NoteColumn: View {
                         .labelStyle(.iconOnly)
                         .frame(width: CGFloat(modes.count) * 52)
                     }
-                    if findOffer != .nothing || linkOffer != nil || historyOffer != nil {
+                    if offersNoteMenu {
                         ToolbarItem(placement: .topBarTrailing) { noteMenu }
                     }
                 }
@@ -71,6 +77,9 @@ struct NoteColumn: View {
             } message: {
                 Text(cleanupFailure ?? "")
             }
+            .linksAndOutline($showsLinksAndOutline, in: session, mode: effectiveMode, host: host)
+            .noteExport(export)
+            .noteProperties($showsProperties, in: session)
             .alert(
                 "The change could not be made",
                 isPresented: Binding(get: { linkFailure != nil }, set: { if !$0 { linkFailure = nil } })
@@ -101,6 +110,26 @@ struct NoteColumn: View {
         session.openNotePath.flatMap { session.offersHistory(for: $0) ? $0 : nil }
     }
 
+    /// Whether the open note has links and an outline to show (a diagram source has none).
+    private var offersLinks: Bool { session.openNote != nil && !session.showsNonNote }
+
+    /// The open note when it can be a favorite.
+    private var favoriteOffer: String? {
+        session.openNotePath.flatMap { session.canFavorite($0) ? $0 : nil }
+    }
+
+    private var offersNoteMenu: Bool {
+        findOffer != .nothing || linkOffer != nil || historyOffer != nil || offersLinks || favoriteOffer != nil
+            || exportOffered || propertiesOffered
+    }
+
+    /// Whether the open note can be exported, printed and shared.
+    private var exportOffered: Bool {
+        session.openNote.map { NoteExportRules.isOffered(path: $0.path, isPlainText: $0.isPlainText) } ?? false
+    }
+    /// Whether the open note has properties and information to show (a diagram source or a data file has none).
+    private var propertiesOffered: Bool { session.openNote?.isPlainText == false }
+
     /// The actions of the open note.
     private var noteMenu: some View {
         Menu {
@@ -114,6 +143,21 @@ struct NoteColumn: View {
                     find(replace: true)
                 } label: {
                     Label("Find and Replace…", icon: .edit)
+                }
+            }
+            if offersLinks {
+                Button {
+                    showsLinksAndOutline = true
+                } label: {
+                    Label("Links and Outline…", icon: .outline)
+                }
+            }
+            if let path = favoriteOffer { favoriteButton(path) }
+            if propertiesOffered {
+                Button {
+                    showsProperties = true
+                } label: {
+                    Label("Properties and Information…", icon: .info)
                 }
             }
             if let path = linkOffer {
@@ -130,9 +174,30 @@ struct NoteColumn: View {
                     Label("Version History…", icon: .history)
                 }
             }
+            if exportOffered {
+                Divider()
+                NoteExportItems { action in
+                    export.run(
+                        action, session: session, host: host,
+                        surface: appearance.surface(colorScheme, contrast), printing: appearance.printing())
+                }
+                .disabled(export.isBusy)
+            }
         } label: {
             Label("Note Actions", icon: .more).labelStyle(.iconOnly)
         }
+    }
+
+    private func favoriteButton(_ path: String) -> some View {
+        let favorite = session.isFavorite(path)
+        return Button {
+            session.toggleFavorite(path)
+        } label: {
+            Label(
+                favorite ? "Remove from Favorites" : "Add to Favorites",
+                icon: favorite ? .favoriteFilled : .favorite)
+        }
+        .disabled(!session.canChangeFavorites)
     }
 
     @ViewBuilder private var findShortcuts: some View {
