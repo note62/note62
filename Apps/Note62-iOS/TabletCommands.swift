@@ -24,6 +24,7 @@ struct TabletCommands: Commands {
     @FocusedValue(\.tabletScene) private var scene
 
     var body: some Commands {
+        CommandGroup(replacing: .appSettings) { items(.app) }
         CommandGroup(replacing: .newItem) {
             items(.file)
             TemplateMenu(templates: scene?.templates ?? []) { scene?.newFromTemplate($0) }
@@ -66,6 +67,12 @@ extension TabletShortcut {
         case .archive: "Move to Archive"
         case .lockAll: "Lock Notes"
         case .agent: "Agent"
+        case .settings: "Settings…"
+        case .print: "Print…"
+        case .attachment: "Attachment…"
+        case .outline: "Outline"
+        case .links: "Links"
+        case .properties: "Properties and Information…"
         }
     }
 

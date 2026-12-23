@@ -62,6 +62,11 @@ extension VaultSession {
         for path in TreeSelection.topLevel(paths.filter { root.item(at: $0) != nil }) {
             switch archiveOffer(for: path) {
             case .available: movable.append(path)
+            case .hidden where root.item(at: path)?.kind == .attachment && !VaultPath.isDescendant(path, of: folder):
+                // A diagram, a data file or an attachment has no archive action of its own.
+                let name = root.item(at: path)?.displayName ?? VaultPath.name(of: path)
+                let why = String(localized: "Only notes and folders can be moved to the archive.")
+                refused.append(BulkFailure(path: path, name: name, reason: .refactor(.other(why))))
             case .hidden: unchanged.append(path)
             case .unavailable(let block):
                 let name = root.item(at: path)?.displayName ?? VaultPath.name(of: path)
@@ -80,13 +85,18 @@ extension VaultSession {
         return outcome
     }
 
-    /// Whether the pin action of a selection pins (`true`) or unpins (all are pinned already).
+    /// The items of a selection that can be pinned: only notes can.
+    public func pinnable(_ paths: [String]) -> [String] {
+        paths.filter { root.item(at: $0)?.kind == .note }
+    }
+
+    /// Whether the pin action of a selection pins (`true`) or unpins (its notes are all pinned already).
     public func pinsSelection(_ paths: [String]) -> Bool {
-        !paths.allSatisfy(isPinned)
+        !pinnable(paths).allSatisfy(isPinned)
     }
 
     public func setPinned(_ paths: [String], _ pinned: Bool) {
-        for path in paths where root.item(at: path) != nil { setPinned(path, pinned) }
+        for path in pinnable(paths) { setPinned(path, pinned) }
     }
 
     // MARK: - Undo

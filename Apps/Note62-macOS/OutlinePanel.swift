@@ -20,13 +20,13 @@ struct OutlinePanel: View {
                 }
             }
             Group {
-                if let note = session.openNote, !session.showsNonNote {
+                if session.openNote != nil, !session.showsNonNote {
                     if outline.items.isEmpty {
                         PanelEmpty(
                             symbol: .outline, title: "No headings",
                             text: "Headings of the note show up here.")
                     } else {
-                        list(note: note)
+                        list
                     }
                 } else {
                     PanelNoNote(session: session)
@@ -46,7 +46,7 @@ struct OutlinePanel: View {
         }
     }
 
-    private func list(note: OpenNote) -> some View {
+    private var list: some View {
         let current = outline.current
         let base = outline.baseLevel
         return ScrollViewReader { proxy in
@@ -55,7 +55,7 @@ struct OutlinePanel: View {
                     ForEach(outline.items) { item in
                         let isCurrent = item == current
                         Button {
-                            jump(to: item, in: note)
+                            jump(to: item)
                         } label: {
                             Text(item.title)
                                 .lineLimit(2)
@@ -115,9 +115,8 @@ struct OutlinePanel: View {
             }
     }
 
-    private func jump(to item: OutlineItem, in note: OpenNote) {
+    private func jump(to item: OutlineItem) {
         outline.jump(to: item.line)
-        note.editor.reveal(line: EditorLine(item.line))
-        if mode != .editor { host.controller.scroll(toLine: Double(item.line)) }
+        revealInNote(line: EditorLine(item.line), session: session, mode: mode, host: host)
     }
 }

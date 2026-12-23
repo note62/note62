@@ -101,14 +101,16 @@ private struct NoteHistorySheet: View {
         if model.isLoading {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if model.sources.isEmpty {
-            VStack(spacing: 8) {
-                Text("There are no earlier versions of this note.")
-                Text("A version is kept when you save the note in the editor (at most once in 10 minutes).")
+            ScrollsAtLargeText {
+                VStack(spacing: 8) {
+                    Text("There are no earlier versions of this note.")
+                    Text("A version is kept when you save the note in the editor (at most once in 10 minutes).")
+                }
+                .foregroundStyle(palette.muted)
+                .multilineTextAlignment(.center)
+                .padding()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .foregroundStyle(palette.muted)
-            .multilineTextAlignment(.center)
-            .padding()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if sideBySide {
             HStack(spacing: 0) {
                 list.frame(width: 260)
@@ -216,7 +218,9 @@ private struct HistoryVersionView: View {
     }
 
     private func message(_ text: LocalizedStringKey) -> some View {
-        Text(text).foregroundStyle(palette.muted).multilineTextAlignment(.center).padding()
+        ScrollsAtLargeText {
+            Text(text).foregroundStyle(palette.muted).multilineTextAlignment(.center).padding()
+        }
     }
 }
 

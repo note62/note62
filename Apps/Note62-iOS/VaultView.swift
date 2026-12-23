@@ -22,6 +22,7 @@ struct VaultView: View {
     @State private var column = NavigationSplitViewColumn.sidebar
     @State private var visibility = NavigationSplitViewVisibility.automatic
     @AppStorage("viewMode") private var mode = ViewMode.editor
+    @AppStorage(EditorPreferences.strictLineBreaksKey) private var strictLineBreaks = false
     @State private var host = PreviewHost()
     @State private var search: VaultSearchModel
     @State private var phoneTab = PhoneTab.notes
@@ -35,6 +36,8 @@ struct VaultView: View {
     @State private var windowCount = NoteWindows.count
     @State private var metrics = NoteColumnMetrics()
     @State private var listSelection = ListSelectionHold()
+    @State private var noteRequests = NoteColumnRequests()
+    @State private var showsSettings = false
     @State private var agent: AgentSheetHost
     @State private var window = WindowHandle()
     /// The attachment shown by Quick Look, and why an attachment could not be opened.
@@ -45,6 +48,7 @@ struct VaultView: View {
     /// The move of the open note into the archive, asked for by the keyboard, and why it cannot be made.
     @State private var archiving: RefactorModel?
     @State private var archiveFailure: String?
+    @State private var archiveUnset = false
     @Environment(\.chooseFolder) private var chooseFolder
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
@@ -74,8 +78,13 @@ struct VaultView: View {
             }
         }
         .sheet(isPresented: Bindable(agent).showsSheet) { AgentSheet(model: agent.panel, settings: agent.settings) }
+        // Settings › General and Editor apply to the open vault at once (docs/09).
+        .modifier(DefaultViewModeApplier(session: session, viewMode: $mode))
+        .onChange(of: strictLineBreaks, initial: true) { host.strictLineBreaks = strictLineBreaks }
         .environment(metrics)
         .environment(listSelection)
+        .environment(noteRequests)
+        .sheet(isPresented: $showsSettings) { SettingsSheet(session: session) }
         .environment(agent)
         .onDisappear { agent.shutdown() }
         .onChange(of: scenePhase) { if scenePhase != .active { agent.saveHistory() } }
@@ -89,6 +98,7 @@ struct VaultView: View {
         }
         .noDailyNoteAlert($dailyFailed)
         .archiveShortcut($archiving, failure: $archiveFailure, in: session)
+        .archiveUnsetAlert($archiveUnset, in: session)
         // Quick Look cannot come up over a sheet: a file chosen there is opened when the sheet is gone.
         .sheet(item: $overlay, onDismiss: openChosenFile) { _ in
             QuickOpenSheet(session: session) { outcome in
@@ -112,8 +122,9 @@ struct VaultView: View {
         .onAppear {
             showOpenedNote()
             host.showEditor = { mode = .editor }
-            // A link to an attachment in a note opens it with Quick Look (docs/05).
-            session.attachmentOpener = { path in openAttachment(path) }
+            // A link to an attachment in a note opens it with Quick Look (docs/05), one to a diagram or data file in
+            // the editor.
+            session.attachmentOpener = { path in if !session.openInEditor(path) { openAttachment(path) } }
             session.taskTexts = .localized
             agent.followHistoryProtection()
             if let path = session.openNotePath { folder = VaultPath.parent(of: path) }
@@ -134,6 +145,7 @@ struct VaultView: View {
         // The folder of the list follows a rename or a move, and gives way to its parent when it is deleted.
         .onChange(of: session.pathChange.revision) { folder = session.pathChange.followed(folder: folder) }
         .quickLookPreview($attachmentPreview)
+        .attachmentAlerts(session: session)
         .alert(
             "The attachment could not be opened",
             isPresented: Binding(get: { attachmentIssue != nil }, set: { if !$0 { attachmentIssue = nil } })
@@ -223,25 +235,47 @@ extension VaultView {
             hasDailyNotes: !session.dailyNoteCommands.isEmpty, windowCount: windowCount, canSplit: canSplit,
             canFavorite: session.canChangeFavorites && session.openNotePath.map(session.canFavorite) == true,
             canArchive: session.openNotePath.map(session.shouldOfferArchive) == true,
-            canLock: session.locks.state == .unlocked)
+            canLock: session.locks.state == .unlocked,
+            canPrint: session.openNote.map { NoteExportRules.isOffered(path: $0.path, isPlainText: $0.isPlainText) }
+                ?? false,
+            canAttach: session.openNote?.isPlainText == false
+                && NoteLayoutPolicy.shown(mode, isRegularWidth: sizeClass == .regular, columnWidth: metrics.width)
+                    != .preview,
+            hasLinks: session.openNote != nil && !session.showsNonNote,
+            hasProperties: session.openNote?.isPlainText == false)
     }
 
     /// The shortcuts that act on the vault or the open note besides moving through it.
     private func performOnVault(_ shortcut: TabletShortcut) {
         switch shortcut {
         case .newWindow: NoteWindows.open(SceneRestoration(vaultID: session.vault.id, notePath: nil))
+        case .openNoteInNewWindow: openNoteInNewWindow()
         case .openVault: chooseFolder(create: false)
         case .favorite: if let path = session.openNotePath { session.toggleFavorite(path) }
         case .lockAll: session.lockNotes()
         case .agent: agent.showsSheet = true
-        case .archive:
-            guard let path = session.openNotePath else { return }
-            switch ArchiveRequest(path: path, in: session) {
-            case .move(let model): archiving = model
-            case .refused(let message): archiveFailure = message
-            case .nothing: break
-            }
+        case .settings: showsSettings = true
+        case .attachment: session.openNote?.editor.requestAttachmentPicker()
+        case .print, .outline, .links, .properties:
+            column = .detail
+            noteRequests.pending = shortcut
+        case .archive: archiveOpenNote()
         default: break
+        }
+    }
+
+    private func openNoteInNewWindow() {
+        guard let path = session.openNotePath else { return }
+        NoteWindows.open(SceneRestoration(vaultID: session.vault.id, notePath: path))
+    }
+
+    private func archiveOpenNote() {
+        guard let path = session.openNotePath else { return }
+        switch ArchiveRequest(path: path, in: session) {
+        case .move(let model): archiving = model
+        case .noFolder: archiveUnset = true
+        case .refused(let message): archiveFailure = message
+        case .nothing: break
         }
     }
 
@@ -253,10 +287,6 @@ extension VaultView {
             Task {
                 let name = String(localized: "Untitled")
                 if await session.createNote(named: name, in: folder) != nil { column = .detail }
-            }
-        case .openNoteInNewWindow:
-            if let path = session.openNotePath {
-                NoteWindows.open(SceneRestoration(vaultID: session.vault.id, notePath: path))
             }
         case .quickOpen:
             overlay = .quickOpen
@@ -280,7 +310,7 @@ extension VaultView {
             Task { if await session.openDailyNote() != nil { column = .detail } }
         case .previousDay, .nextDay:
             openAdjacentDay(shortcut == .previousDay ? -1 : 1)
-        case .newWindow, .openVault, .favorite, .archive, .lockAll, .agent:
+        default:
             performOnVault(shortcut)
         }
     }
@@ -336,10 +366,17 @@ struct NotesSplitView: View {
                     )
                     .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
             case .tasks:
-                TasksView(session: session) { row in
-                    session.open(row.notePath, line: .disk(DiskLine(row.line)))
-                    column = .detail
-                }
+                TasksView(
+                    session: session,
+                    open: { row in
+                        session.open(row.notePath, line: .disk(DiskLine(row.line)))
+                        column = .detail
+                    },
+                    showBoard: {
+                        session.openFixedView(.taskBoard)
+                        column = .detail
+                    }
+                )
                 .quickCapture(
                     session: session,
                     newNote: NewNotePlace(folder: folder) { make in
@@ -352,7 +389,7 @@ struct NotesSplitView: View {
             }
         } detail: {
             if showsNote {
-                NoteColumn(session: session, host: host, mode: $mode)
+                NoteOrView(session: session, host: host, mode: $mode)
             } else {
                 PhoneNotePlaceholder()
             }

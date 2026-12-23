@@ -21,6 +21,8 @@ struct ItemActions {
     var deleteCompletedTasks: (String) -> Void = { _ in }
     /// Items dragged onto a folder (`""` is the vault): moved, with the dialog when links change.
     var drop: ([DraggedItem], String) -> Bool = { _, _ in false }
+    /// Says that no folder has the role Archive, with the way to choose one.
+    var explainArchive: () -> Void = {}
 }
 
 extension EnvironmentValues {
@@ -33,6 +35,8 @@ struct ItemManagement: ViewModifier {
     let session: VaultSession
     @State private var refactor: RefactorModel?
     @State private var failure: String?
+    /// Archiving found no folder with the role: the message leads to the settings where one is chosen.
+    @State private var archiveUnset = false
     @State private var deleting: DeletingFolder?
     @State private var lockFlow: LockFlow?
     @State private var completedTasks: CompletedTasks?
@@ -61,6 +65,7 @@ struct ItemManagement: ViewModifier {
             .sheet(item: $lockFlow) { flow in
                 LockFlowSheet(session: session, flow: flow) { lockFlow = nil }
             }
+            .archiveUnsetAlert($archiveUnset, in: session)
             .modifier(CompletedTasksDialog(request: $completedTasks, delete: deleteCompletedTasks))
             .overlay(alignment: .bottom) {
                 VStack(spacing: 0) {
@@ -108,6 +113,7 @@ struct ItemManagement: ViewModifier {
             archive: { path in
                 switch ArchiveRequest(path: path, in: session) {
                 case .move(let model): refactor = model
+                case .noFolder: archiveUnset = true
                 case .refused(let message): failure = message
                 case .nothing: break
                 }
@@ -121,7 +127,8 @@ struct ItemManagement: ViewModifier {
                 guard let count = session.completedTaskCount(inNote: path), count > 0 else { return }
                 completedTasks = CompletedTasks(path: path, count: count)
             },
-            drop: drop)
+            drop: drop,
+            explainArchive: { archiveUnset = true })
     }
 
     private func drop(_ items: [DraggedItem], into folder: String) -> Bool {
@@ -161,7 +168,7 @@ struct ItemManagement: ViewModifier {
 }
 
 /// Asks before the completed and cancelled tasks of a note are deleted (docs/07), in the words of the Mac.
-private struct CompletedTasksDialog: ViewModifier {
+struct CompletedTasksDialog: ViewModifier {
     @Binding var request: ItemManagement.CompletedTasks?
     let delete: (String) -> Void
 

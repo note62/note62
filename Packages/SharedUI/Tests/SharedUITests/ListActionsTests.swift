@@ -49,6 +49,19 @@ import VaultKit
         #expect(other.exists("C.md"))
     }
 
+    @Test func aDataFileIsNotPinnedAndIsNamedWhenItCannotBeArchived() async throws {
+        let folder = try vaultFolder()
+        try folder.write("Table.csv", "a,b\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        #expect(session.pinnable(["C.md", "Table.csv"]) == ["C.md"])
+        session.setPinned(["C.md", "Table.csv"], true)
+        #expect(!session.isPinned("Table.csv"))
+        let outcome = try #require(await session.archiveItems(["C.md", "Table.csv"]))
+        #expect(outcome.done == ["C.md"] && outcome.failures.map(\.path) == ["Table.csv"])
+        #expect(folder.exists("Table.csv"))
+    }
+
     @Test func aSelectionIsPinnedAsOneAndUnpinnedWhenAllAre() async throws {
         let folder = try vaultFolder()
         let session = try await makeIndexedSession(folder)

@@ -24,11 +24,18 @@ public enum TabletShortcut: String, CaseIterable, Identifiable, Sendable {
     case archive
     case lockAll
     case agent
+    case settings
+    case print
+    case attachment
+    case outline
+    case links
+    case properties
 
     public var id: String { rawValue }
 
     /// The menu the shortcut belongs to.
     public enum Group: Sendable {
+        case app
         case file
         case view
         case go
@@ -37,9 +44,10 @@ public enum TabletShortcut: String, CaseIterable, Identifiable, Sendable {
     public var group: Group {
         switch self {
         case .newNote, .newWindow, .openNoteInNewWindow, .quickOpen, .search, .closeWindow, .openVault, .favorite,
-            .archive, .lockAll:
+            .archive, .lockAll, .print, .attachment:
             .file
-        case .editorPreview, .sideBySide, .agent: .view
+        case .editorPreview, .sideBySide, .agent, .outline, .links, .properties: .view
+        case .settings: .app
         case .back, .forward, .today, .previousDay, .nextDay: .go
         }
     }
@@ -66,6 +74,12 @@ public enum TabletShortcut: String, CaseIterable, Identifiable, Sendable {
         case .archive: KeyChord("a", [.command, .control])
         case .lockAll: KeyChord("l", .command)
         case .agent: KeyChord("a", [.command, .shift])
+        case .settings: KeyChord(",", .command)
+        case .print: KeyChord("p", .command)
+        case .attachment: KeyChord("u", [.command, .shift])
+        case .outline: KeyChord("o", [.command, .option])
+        case .links: KeyChord("b", [.command, .option])
+        case .properties: KeyChord("i", [.command, .option])
         }
     }
 
@@ -73,7 +87,7 @@ public enum TabletShortcut: String, CaseIterable, Identifiable, Sendable {
     public static let reserved: [KeyChord] = [
         KeyChord("c", .command), KeyChord("v", .command), KeyChord("x", .command), KeyChord("z", .command),
         KeyChord("z", [.command, .shift]), KeyChord("a", .command), KeyChord("f", .command),
-        KeyChord("g", .command), KeyChord("h", .command), KeyChord("q", .command), KeyChord(",", .command),
+        KeyChord("g", .command), KeyChord("h", .command), KeyChord("q", .command),
         KeyChord(" ", .command), KeyChord("tab", .command),
     ]
 }
@@ -94,11 +108,17 @@ public struct TabletShortcutContext: Equatable, Sendable {
     public var canArchive: Bool
     /// Whether protected notes are unlocked, so that there is something to lock.
     public var canLock: Bool
+    /// Whether the open note can be printed, takes an attachment, has links and an outline, and has properties.
+    public var canPrint: Bool
+    public var canAttach: Bool
+    public var hasLinks: Bool
+    public var hasProperties: Bool
 
     public init(
         hasNote: Bool = false, canGoBack: Bool = false, canGoForward: Bool = false, hasDailyNotes: Bool = false,
         windowCount: Int = 1, canSplit: Bool = false, canFavorite: Bool = false, canArchive: Bool = false,
-        canLock: Bool = false
+        canLock: Bool = false, canPrint: Bool = false, canAttach: Bool = false, hasLinks: Bool = false,
+        hasProperties: Bool = false
     ) {
         self.hasNote = hasNote
         self.canGoBack = canGoBack
@@ -109,11 +129,19 @@ public struct TabletShortcutContext: Equatable, Sendable {
         self.canFavorite = canFavorite
         self.canArchive = canArchive
         self.canLock = canLock
+        self.canPrint = canPrint
+        self.canAttach = canAttach
+        self.hasLinks = hasLinks
+        self.hasProperties = hasProperties
     }
 
     public func isEnabled(_ shortcut: TabletShortcut) -> Bool {
         switch shortcut {
-        case .newNote, .newWindow, .quickOpen, .search, .openVault, .agent: true
+        case .newNote, .newWindow, .quickOpen, .search, .openVault, .agent, .settings: true
+        case .print: canPrint
+        case .attachment: canAttach
+        case .outline, .links: hasLinks
+        case .properties: hasProperties
         case .favorite: canFavorite
         case .archive: canArchive
         case .lockAll: canLock

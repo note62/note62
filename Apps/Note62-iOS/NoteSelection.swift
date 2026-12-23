@@ -96,7 +96,7 @@ private struct NoteSelecting: ViewModifier {
         List(selection: $picked) {
             ForEach(notes) { note in
                 HStack(spacing: 8) {
-                    AppIconView(note.noteIcon).foregroundStyle(palette.muted).iconColumn()
+                    AppIconView(note.favoriteIcon).foregroundStyle(palette.muted).iconColumn()
                     Text(verbatim: note.displayName).lineLimitForTextSize()
                     Spacer(minLength: 0)
                     if session.isPinned(note.id) {
@@ -129,7 +129,7 @@ private struct NoteSelecting: ViewModifier {
             session.setPinned(paths, pins)
             finish()
         }
-        .disabled(picked.isEmpty)
+        .disabled(session.pinnable(paths).isEmpty)
         Spacer()
         Button("Move…", icon: .folder, action: move).disabled(picked.isEmpty)
         Spacer()
@@ -171,7 +171,7 @@ private struct NoteSelecting: ViewModifier {
 
     private func askArchive() {
         if session.archiveFolder == nil {
-            failure = ArchiveRequest.noFolderMessage
+            actions.explainArchive()
         } else {
             confirming = .archive(paths)
         }

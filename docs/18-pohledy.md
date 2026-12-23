@@ -118,14 +118,15 @@ Složka nebo tag jako tabulka podle vlastností z frontmatteru.
 - Kalendář ukáže všechny stavy (hotové a zrušené jde skrýt `filter: state != done and state != cancelled`, nebo se skryjí přepínačem výše); „Bez termínu“ jen otevřené a rozpracované úkoly. Přetažení na jiný den zachová čas, na čas přepíše oba. Budoucí výskyty opakovaného úkolu jsou náhled od dneška do konce zobrazeného rozsahu a z kalendáře se přesunout nedají (v souboru je jeden řádek). Kalendář nemá `sort` ani `limit`; rozsah dní (týden, měsíc) určuje UI, výchozí je měsíc dnešního dne.
 - Volitelně překrytí událostmi ze systémového kalendáře (EventKit, jen čtení) – aby šlo plánovat úkoly kolem schůzek.
 
-## Na iOS
+## iPhone and iPad (#1163)
 
-Zatím jen návrh (krok 5 plánu v #1043): iPhone a iPad pohledy neukazují a tlačítko „Otevřít jako pohled“ u bloků v náhledu skrývají, viz [09](09-gui.md).
+iPhone and iPad show views read-only, apart from moving cards of a board. The evaluation, the texts and the writing are the shared ones (`ViewEngine`, `ViewEditor`, `ViewPanelModel`), so a move that no longer fits the file is refused with the same message as on the Mac; a change can be taken back through the history of the note, as on the Mac.
 
-
-- Tabulka: na iPhonu jako seznam karet s vybranými sloupci, plná tabulka na iPadu.
-- Kanban: vodorovné posouvání sloupců, přetažení dlouhým stiskem.
-- Kalendář: den / týden, přetažení dlouhým stiskem.
+- **Where:** the saved views are in the **Views** section of the first column (also in the Notes tab of the iPhone), the board of tasks is behind the button of the Tasks view (**Board of Tasks**), and **Open as View** in the preview works too. A view takes the place of the note; there are no tabs, so it goes into the history and **Back** returns (also from a note opened from the view).
+- **Board:** lanes are scrolled sideways, on the iPhone one lane is nearly as wide as the screen. Cards, order, limits and empty lanes are those of the Mac. A tap opens the note at its place. A card moves by a long press and drag, by **Move to** in its menu and by an accessibility action.
+- **Table:** a list of cards with the chosen columns, on a wide window of the iPad a table. Sorting is that of the definition, a tap opens the note. Cells cannot be edited.
+- A saved view that is deleted while shown stays as **Not saved**, as on the Mac. An unreadable view or a wrong definition gets the same message as on the Mac. Locked notes never appear.
+- **Not yet:** the calendar (a saved view of this type says so), editing cells, making, editing, saving, renaming and deleting views, synchronization of saved views.
 
 ## Jádro (ViewsKit)
 
