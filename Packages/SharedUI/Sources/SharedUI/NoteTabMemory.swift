@@ -8,6 +8,8 @@ public struct NoteTabMemory<Tab: Hashable & Sendable>: Sendable {
     private var paths: [Tab: String] = [:]
     /// The line a job of the tab wanted to show (0-based), until the tab is chosen and shows it.
     private var lines: [Tab: NoteLine] = [:]
+    /// The view a tab shows in place of a note.
+    private var views: [Tab: ViewTarget] = [:]
 
     public init() {}
 
@@ -15,6 +17,13 @@ public struct NoteTabMemory<Tab: Hashable & Sendable>: Sendable {
     public mutating func record(_ path: String?, for tab: Tab) {
         paths[tab] = path
         lines[tab] = nil
+        views[tab] = nil
+    }
+
+    /// The tab shows a view.
+    public mutating func record(view: ViewTarget, for tab: Tab) {
+        record(nil, for: tab)
+        views[tab] = view
     }
 
     /// A job of a tab that was not on screen opened `path` (at `line`, 0-based, when it has one): the tab keeps both
@@ -22,14 +31,16 @@ public struct NoteTabMemory<Tab: Hashable & Sendable>: Sendable {
     public mutating func park(_ path: String, line: NoteLine?, for tab: Tab) {
         paths[tab] = path
         lines[tab] = line
+        views[tab] = nil
     }
 
     /// The open note changed while `tab` was on screen (a link followed, a note opened from the note): a tab that
     /// shows a note remembers the new one; a tab at its list stays as it is.
     public mutating func noteChanged(to path: String?, in tab: Tab) {
-        guard paths[tab] != nil, let path else { return }
+        guard paths[tab] != nil || views[tab] != nil, let path else { return }
         if paths[tab] != path { lines[tab] = nil }
         paths[tab] = path
+        views[tab] = nil
     }
 
     /// The note the tab shows, if any.
@@ -46,6 +57,8 @@ public struct NoteTabMemory<Tab: Hashable & Sendable>: Sendable {
     public enum Restoration: Equatable, Sendable {
         /// The tab shows no note, or the open one is its note already.
         case nothing
+        /// The view is to be shown again.
+        case view(ViewTarget)
         /// The note is to be opened again.
         case open(String, line: NoteLine?)
         /// The note is gone from the vault (deleted or moved from outside): the tab forgot it and goes back to its
@@ -58,6 +71,7 @@ public struct NoteTabMemory<Tab: Hashable & Sendable>: Sendable {
     public mutating func restoration(
         whenChoosing tab: Tab, current: String?, exists: (String) -> Bool
     ) -> Restoration {
+        if let view = views[tab] { return .view(view) }
         guard let path = paths[tab] else { return .nothing }
         guard exists(path) else {
             paths[tab] = nil
