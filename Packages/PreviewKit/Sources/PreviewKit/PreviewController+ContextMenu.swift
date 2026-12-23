@@ -24,7 +24,10 @@ extension PreviewController {
                 source: "window.note62NativeMenu = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         return PreviewWebView(frame: .zero, configuration: configuration)
         #else
-        return WKWebView(frame: .zero, configuration: configuration)
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        // The find panel of the system searches the preview (⌘F when the page has the keyboard).
+        webView.isFindInteractionEnabled = true
+        return webView
         #endif
     }
 }

@@ -120,6 +120,9 @@ Složka nebo tag jako tabulka podle vlastností z frontmatteru.
 
 ## Na iOS
 
+Zatím jen návrh (krok 5 plánu v #1043): iPhone a iPad pohledy neukazují a tlačítko „Otevřít jako pohled“ u bloků v náhledu skrývají, viz [09](09-gui.md).
+
+
 - Tabulka: na iPhonu jako seznam karet s vybranými sloupci, plná tabulka na iPadu.
 - Kanban: vodorovné posouvání sloupců, přetažení dlouhým stiskem.
 - Kalendář: den / týden, přetažení dlouhým stiskem.

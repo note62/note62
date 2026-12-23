@@ -29,6 +29,9 @@ public enum VaultError: Error, Equatable, Sendable {
     case noFreeName(String)
     /// The note is being locked (encrypted in place, docs/16), so nothing is written to it now.
     case noteBeingLocked(String)
+    /// The content of the file is not on this device (iCloud Drive or another provider): nothing was read or
+    /// written, the file is neither deleted nor empty.
+    case notDownloaded(String)
     /// Any other file system failure (the message holds the system description).
     case io(path: String, message: String)
 }

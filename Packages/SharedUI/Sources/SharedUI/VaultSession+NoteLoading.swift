@@ -12,6 +12,13 @@ extension VaultSession {
     /// Reads the note off the main thread. A read that finishes after another note was opened is dropped.
     func loadNote(_ path: String) {
         noteTask?.cancel()
+        // Also for a locked note, whose file would be read past the vault.
+        if !vault.isDownloaded(path) {
+            note = .failed(path: path, .notDownloaded)
+            noteBecameUnreadable(path)
+            openWhenDownloaded(path)
+            return
+        }
         if isLockedPath(path) {
             loadLockedNote(path)
             return
@@ -31,6 +38,21 @@ extension VaultSession {
                 self.pendingReveal = nil
                 self.noteBecameUnreadable(path)
                 if failure == .notFound { self.closeTabsOfVanishedNote(path) }
+                if failure == .notDownloaded { self.openWhenDownloaded(path) }
+            }
+        }
+    }
+
+    /// Asks for the download of a note that could not be opened and opens it when it is here, unless another note
+    /// was opened meanwhile.
+    func openWhenDownloaded(_ path: String) {
+        let vault = vault
+        vault.requestDownload(path)
+        noteTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, !Task.isCancelled, self.note.path == path else { return }
+                if vault.isDownloaded(path) { return self.loadNote(path) }
             }
         }
     }

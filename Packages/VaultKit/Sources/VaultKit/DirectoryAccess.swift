@@ -62,7 +62,9 @@ extension Vault {
         let descriptor = openat(directory, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard descriptor >= 0 else {
             switch errno {
-            case ENOENT: throw VaultError.notFound(path)
+            case ENOENT:
+                if !isDownloaded(path) { throw VaultError.notDownloaded(path) }
+                throw VaultError.notFound(path)
             case ELOOP: throw VaultError.symbolicLink(path)
             default: throw VaultError.io(path: path, message: String(cString: strerror(errno)))
             }
@@ -71,6 +73,15 @@ extension Vault {
         var info = stat()
         guard fstat(descriptor, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else {
             throw VaultError.invalidPath(path)
+        }
+        // Reading a dataless file would wait for the provider, and every reader of the vault would download it.
+        #if canImport(Darwin)
+        let flags = UInt32(info.st_flags)
+        #else
+        let flags: UInt32 = 0
+        #endif
+        if cloud.isDataless(path: rootURL.appendingPathComponent(path).path, flags: flags) {
+            throw VaultError.notDownloaded(path)
         }
         if let maxBytes, info.st_size > off_t(maxBytes) { throw VaultError.fileTooLarge(path) }
         do {
