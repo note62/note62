@@ -55,8 +55,9 @@ extension VaultSession {
         let opened = noteOpenCount
         openRequests.editorCount += 1
         let path = await open()
-        // Nothing was opened: the request must not wait for the next note.
-        if noteOpenCount == opened { openRequests.editorCount -= 1 }
+        // No note was made and nothing else opened: the request must not wait for the next note. A note of a phone tab
+        // that is not on screen is only parked (`OpenOwner`): its request waits until the tab opens it.
+        if path == nil, noteOpenCount == opened { openRequests.editorCount -= 1 }
         return path
     }
 }

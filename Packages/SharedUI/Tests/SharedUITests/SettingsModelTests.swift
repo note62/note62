@@ -142,3 +142,23 @@ import VaultKit
         #expect(session.editorRequestCount == 1)
     }
 }
+
+/// A tab of the phone that is not on screen only parks the note; it opens when the tab is chosen (#1146).
+@MainActor
+@Suite struct ParkedEditingNoteTests {
+    @Test func theRequestForTheEditorWaitsForAParkedNote() async throws {
+        let folder = try TempFolder()
+        try folder.write("Templates/Meeting.md", "agenda\n")
+        let session = try await makeSession(folder)
+        var parked: String?
+        let inactive = OpenOwner(isActive: { false }, park: { path, _ in parked = path })
+        let model = session.newItemModel(.template("Templates/Meeting.md"))
+        model.name = "Monday"
+        let opened = session.noteOpenCount
+        let created = await OpenOwner.run(inactive) { await model.createForEditing() }
+        #expect(created != nil)
+        #expect(parked == created)
+        #expect(session.noteOpenCount == opened)
+        #expect(session.editorRequestCount == 1)
+    }
+}
