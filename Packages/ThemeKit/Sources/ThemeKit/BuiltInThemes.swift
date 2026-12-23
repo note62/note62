@@ -317,7 +317,7 @@ enum BuiltInThemeSources {
               "rail": { "icon": "#828282", "iconActive": "text", "activeBg": "#D8D8D8" },
               "tree": {
                 "dimFolder": "#ACACAC",
-                "icon": "#828282",
+                "icon": "accent",
                 "selection": { "bg": "#D1D7E3", "fg": "#2A55A0" }
               },
               "hover": { "bg": "#D8D8D8" },
@@ -355,7 +355,7 @@ enum BuiltInThemeSources {
               "rail": { "icon": "#AFAFAF", "iconActive": "text", "activeBg": "#4E4E4E" },
               "tree": {
                 "dimFolder": "#7D7D7D",
-                "icon": "#AFAFAF",
+                "icon": "accent",
                 "selection": { "bg": "#434D5F", "fg": "#A6C4F2" }
               },
               "hover": { "bg": "#4E4E4E" },
