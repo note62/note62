@@ -43,7 +43,7 @@ struct PhoneTabs: View {
                 NotesSplitView(
                     session: session, model: model, host: host, mode: $mode, search: search, isPhone: true,
                     showsNote: tab == .notes, folder: $folder, section: $section, column: $column,
-                    visibility: $visibility
+                    visibility: $visibility, openTag: showTag
                 )
                 .environment(\.openOwner, owner(for: .notes))
             }
@@ -95,6 +95,13 @@ struct PhoneTabs: View {
 }
 
 extension PhoneTabs {
+    /// The notes with a tag, in the Search tab, which shows the results and not the note it showed last.
+    func showTag(_ name: String) {
+        search.query = TagSearch.query(for: name)
+        memory.record(nil, for: .search)
+        tab = .search
+    }
+
     /// The owner of the jobs of a tab that open notes: a note that is ready when the tab is not on screen any more
     /// is only remembered by the tab.
     func owner(for target: PhoneTab) -> OpenOwner {
@@ -214,6 +221,8 @@ struct PhoneSearchTab: View {
                         // Another tab may be on screen when the line is found: the note is then only remembered
                         // by this tab, and shown when it is chosen again.
                         await OpenOwner.run(owner) { await search.open(result) }
+                        // A file is shown in Quick Look, over the results: there is no note to push.
+                        if session.opensInViewer(result.path) { return }
                         if owner?.isActive() ?? true, opened(result.path, in: session) {
                             path = [PhoneNoteRoute()]
                             memory.record(session.openNotePath, for: .search)

@@ -140,3 +140,15 @@ extension VaultSession {
         }
     }
 }
+
+extension VaultSession {
+    /// A download that keeps size and time changes nothing in the index, but an attachment may have waited for it
+    /// (#1131).
+    func readWaitingAttachments(index: VaultIndex) {
+        guard readsAttachments else { return }
+        Task { [weak self] in
+            let waiting = try? await index.enrichmentBacklog(chunks: false).attachments
+            if let waiting, waiting > 0 { self?.scheduleEnrichment() }
+        }
+    }
+}

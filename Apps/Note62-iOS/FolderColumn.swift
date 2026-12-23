@@ -11,6 +11,8 @@ struct FolderColumn: View {
     /// The phone has the search in a tab of its own; the tablet keeps it here, with the shortcuts to the tasks and
     /// the daily note.
     let isPhone: Bool
+    /// Whether the window is narrow: the columns are a stack and the note column may be out of reach.
+    let isCompact: Bool
     @Binding var folder: String
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
@@ -18,6 +20,7 @@ struct FolderColumn: View {
     var searchRequest = 0
     @FocusState private var searchFocused: Bool
     @Environment(\.chooseFolder) private var chooseFolder
+    @Environment(\.scenePhase) private var scenePhase
     @State private var trashBrowser: TrashModel?
     @State private var showsProtection = false
     @State private var showsSpotlight = false
@@ -37,10 +40,20 @@ struct FolderColumn: View {
             }
         }
         .onChange(of: searchRequest) { searchFocused = true }
+        // A synchronization or a program may have written the favorites since they were last read.
+        .task { await session.refreshFavorites() }
+        .onChange(of: scenePhase) {
+            if scenePhase == .active { Task { await session.refreshFavorites() } }
+        }
         .navigationTitle(session.vault.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarTitleMenu { vaultMenu }
         .toolbar {
+            // The note column of a narrow window is reached only through a note: the agent is offered here too.
+            // The wide window of the tablet always shows that column, which has the button.
+            if isPhone || (isCompact && session.openNote == nil) {
+                ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
+            }
             ToolbarItem(placement: .topBarTrailing) { SyncToolbarButton(session: session) }
         }
         .sheet(item: $trashBrowser) { model in
@@ -109,8 +122,10 @@ private struct FolderList: View {
                 SearchResultsList(
                     search: search,
                     open: { result in
+                        // A file is shown over the window: no column changes.
+                        let isFile = session.opensInViewer(result.path)
                         session.reveal(result.path)
-                        column = .detail
+                        if !isFile { column = .detail }
                     }, dismissesSearch: true)
             } else {
                 folders
@@ -142,6 +157,11 @@ private struct FolderList: View {
                     icon: .tasks)
             }
         }
+        Section {
+            SelectableRow(
+                selected: section == .tags, select: choose(section: .tags), title: Text("Tags"), icon: .tag)
+        }
+        FavoritesSection(session: session) { column = .detail }
         Section {
             SelectableRow(
                 selected: section == .notes && folder == "", select: choose(""), title: Text("Top Level"),

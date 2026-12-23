@@ -36,7 +36,7 @@ struct SearchResultsList: View {
                             Text(result.attributedSnippet)
                                 .font(.footnote)
                                 .foregroundStyle(palette.muted)
-                                .lineLimit(2)
+                                .lineLimitForTextSize(2)
                         }
                         if !result.folder.isEmpty {
                             Text(result.folder).font(.caption2).foregroundStyle(palette.faint)

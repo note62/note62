@@ -73,7 +73,8 @@ public final class PreviewController {
     /// Revision of the text of the note: every `setDocument` bumps it. A click in a preview that was rendered from
     /// an older revision (or from another note) refers to stale line numbers and is dropped.
     public private(set) var documentRevision = 0
-    public private(set) var documentNote = ""
+    public private(set) var documentNote = "" { didSet { if documentNote != oldValue { dismissFind() } } }
+    var pendingFind: Task<Void, Never>?
     public private(set) var isReady = false
 
     /// Page errors, CSP violations and `console.error` output (newest last, capped).
@@ -118,7 +119,9 @@ public final class PreviewController {
     }
 
     /// The size of the text of the page (CSS pixels); the host derives it from the size of the editor font.
-    public var fontSize: CGFloat = 15 { didSet { if isReady, fontSize != oldValue { applyTheme() } } }
+    public var fontSize: CGFloat = 15 { didSet { if isReady, fontSize != oldValue { fontSizeChanged() } } }
+    /// Whether another `fontSize` leaves the same source line at the top.
+    var keepsPlaceOnResize = PreviewController.followsSystemTextSize
 
     var theme = PreviewTheme()
     var colorScheme = PreviewColorScheme.system

@@ -23,34 +23,6 @@ public struct TreeRow: Identifiable, Hashable, Sendable {
     }
 }
 
-/// Why a note cannot be shown.
-public enum NoteFailure: Error, Equatable, Sendable {
-    case notFound
-    case notUTF8
-    case symbolicLink
-    /// The file is bigger than VaultKit reads (`VaultError.fileTooLarge`).
-    case tooLarge
-    case other(String)
-
-    init(_ error: Error) {
-        switch error as? VaultError {
-        case .notFound?: self = .notFound
-        case .notUTF8?: self = .notUTF8
-        case .symbolicLink?: self = .symbolicLink
-        case .fileTooLarge?: self = .tooLarge
-        default: self = .other((error as NSError).localizedDescription)
-        }
-    }
-
-    /// The system description of the failure (the app shows its own localized text for the known cases).
-    var message: String {
-        switch self {
-        case .other(let message): message
-        default: String(describing: self)
-        }
-    }
-}
-
 /// What the middle column shows.
 public enum NoteState: Equatable, Sendable {
     case none
@@ -262,6 +234,7 @@ public final class VaultSession {
     /// Opens an attachment that a link points to (preview or the system), and the file picker of "Attachment…".
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
     @ObservationIgnored public var attachmentPicker: (@MainActor (String) -> Void)?
+    @ObservationIgnored public var abilities = PlatformAbilities.current
     /// The moves of the same step that came before ``lastRefactor`` (a move of several items); ⌘Z takes them back after it.
     public internal(set) var earlierRefactors: [RefactorOutcome] = []
     /// The last rename or move, which ⌘Z takes back as long as nothing was edited after it.
@@ -471,15 +444,14 @@ public final class VaultSession {
         persistWorkspace()
     }
 
-    public func toggle(_ path: String) {
-        setExpanded(path, !expanded.contains(path))
-    }
+    public func toggle(_ path: String) { setExpanded(path, !expanded.contains(path)) }
 
     // MARK: - Selection and the open note
 
     /// Selects an item in the sidebar. A note is opened, an attachment with a preview is shown instead of the
     /// note; selecting a folder keeps what is open.
     public func select(_ path: String?) {
+        if let path, openInViewer(path) { return }
         selection = path
         items.treeSelection = TreeSelection(single: path)
         guard let path, let item = root.item(at: path) else { return }

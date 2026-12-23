@@ -90,8 +90,8 @@ struct AgentHistorySheet: View {
                             .accessibilityHidden(true)
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title(item)).font(.body).foregroundStyle(palette.text).lineLimit(1)
-                        Text(caption(item)).font(.caption).foregroundStyle(palette.muted).lineLimit(1)
+                        Text(title(item)).font(.body).foregroundStyle(palette.text).lineLimitForTextSize()
+                        Text(caption(item)).font(.caption).foregroundStyle(palette.muted).lineLimitForTextSize()
                     }
                     Spacer(minLength: 0)
                 }
@@ -104,7 +104,7 @@ struct AgentHistorySheet: View {
             Button {
                 model.deleteConversation(item.id)
             } label: {
-                AppIconView(.trash).foregroundStyle(palette.muted).frame(width: 44, height: 44)
+                AppIconView(.trash).foregroundStyle(palette.muted).frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

@@ -10,6 +10,7 @@ struct NoteListColumn: View {
     @State private var askingFolderName = false
     @State private var folderName = ""
     @State private var folderFailure: String?
+    @State private var historyPath: String?
     @Environment(\.itemActions) private var actions
     @Environment(\.themePalette) private var palette
     @Environment(\.openOwner) private var owner
@@ -48,6 +49,7 @@ struct NoteListColumn: View {
                 }
             }
         }
+        .noteHistory($historyPath, in: session)
         .quickCapture(
             session: session,
             newNote: NewNotePlace(folder: folder) { make in
@@ -91,10 +93,10 @@ struct NoteListColumn: View {
             HStack(spacing: 8) {
                 AppIconView(note.noteIcon)
                     .foregroundStyle(selected ? palette.accentText : palette.muted)
-                    .frame(width: 22)
+                    .iconColumn()
                 Text(verbatim: note.displayName)
                     .fontWeight(selected ? .semibold : .regular)
-                    .lineLimit(1)
+                    .lineLimitForTextSize()
                 Spacer(minLength: 0)
                 if pinned {
                     AppIconView(.pinFilled, size: 14.5)
@@ -161,6 +163,7 @@ struct NoteListColumn: View {
         } label: {
             Label(pinned ? "Unpin" : "Pin", icon: pinned ? .unpin : .pin)
         }
+        favoriteButton(note.id)
         Button {
             actions.rename(note.id)
         } label: {
@@ -178,14 +181,43 @@ struct NoteListColumn: View {
                 Label("Move to Archive", icon: .archive)
             }
         }
+        if !note.isLocked, session.canCopyLink(note.id) {
+            Button {
+                actions.copyLink(note.id)
+            } label: {
+                Label("Copy Link", icon: .link)
+            }
+        }
+        if session.offersHistory(for: note.id) {
+            Button {
+                historyPath = note.id
+            } label: {
+                Label("Version History…", icon: .history)
+            }
+        }
         Divider()
         protectionButton(note)
         Divider()
+        if session.offersCompletedTaskCleanup(note.id) {
+            CompletedTasksButton(session: session, path: note.id) { actions.deleteCompletedTasks(note.id) }
+        }
         Button(role: .destructive) {
             actions.trash(note.id)
         } label: {
             Label("Move to Trash", icon: .trash)
         }
+    }
+
+    @ViewBuilder private func favoriteButton(_ path: String) -> some View {
+        let favorite = session.isFavorite(path)
+        Button {
+            session.toggleFavorite(path)
+        } label: {
+            Label(
+                favorite ? "Remove from Favorites" : "Add to Favorites",
+                icon: favorite ? .favoriteFilled : .favorite)
+        }
+        .disabled(!session.canChangeFavorites)
     }
 
     /// Protect a note with a password, or remove the protection (which needs the notes unlocked, as on the Mac).
@@ -204,5 +236,20 @@ struct NoteListColumn: View {
                 Label("Protect with Password…", icon: .lock)
             }
         }
+    }
+}
+
+/// "Delete Completed and Cancelled Tasks…" of a note, disabled when it has none. A view of its own, so that the note
+/// is read when the menu is shown and not when the row is drawn (as on the Mac).
+private struct CompletedTasksButton: View {
+    let session: VaultSession
+    let path: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label("Delete Completed and Cancelled Tasks…", icon: .checkSquare)
+        }
+        .disabled((session.completedTaskCount(inNote: path) ?? 0) == 0)
     }
 }

@@ -162,3 +162,7 @@
 "recurrence.custom.ends.count" = "Count";
 "recurrence.custom.times" = "times";
 "recurrence.custom.next" = "Next: %@";
+
+// The list of suggestions on iOS.
+"completion.label" = "Suggestions";
+"completion.close" = "Close Suggestions";

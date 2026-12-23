@@ -3,20 +3,19 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
-/// The button in the toolbar of the note that opens the agent from the bottom (docs/09).
+/// The button in a toolbar that opens the agent from the bottom (docs/09). The sheet belongs to the window, not to
+/// the button: the button may leave the toolbar (a note is opened or closed) while the sheet is up.
 struct AgentToolbarButton: View {
     @Environment(AgentSheetHost.self) private var host: AgentSheetHost?
-    @State private var showsSheet = false
 
     var body: some View {
         if let host {
             Button {
-                showsSheet = true
+                host.showsSheet = true
             } label: {
                 AppIconView(.agent)
             }
             .accessibilityLabel(Text("Agent"))
-            .sheet(isPresented: $showsSheet) { AgentSheet(model: host.panel, settings: host.settings) }
         }
     }
 }
@@ -195,7 +194,7 @@ private struct AgentEmptyView: View {
             Button("Continue the Last Conversation") { model.resumeLatestConversation() }
                 .buttonStyle(.bordered)
             if case .conversation(let title, _) = latest.content {
-                Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(title).font(.caption).foregroundStyle(.secondary).lineLimitForTextSize()
             }
         }
         .padding(.top, 4)
@@ -283,7 +282,7 @@ private struct AgentChip: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(title).font(.caption.weight(.semibold)).lineLimit(1)
+            Text(title).font(.caption.weight(.semibold)).lineLimitForTextSize()
             Button(action: remove) { AppIconView(.close, size: 13) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(removeLabel))

@@ -53,6 +53,8 @@ public actor VaultIndexer {
         var isNote: Bool
         var size: Int
         var mtime: Double
+        /// `false`: the content is not on this device. The record of the file stays as it is, nothing is read.
+        var isDownloaded = true
     }
 
     struct NoteRecord: Sendable {
@@ -423,7 +425,7 @@ public actor VaultIndexer {
                 }
                 continue
             }
-            if deep || item.mtime != record.mtime || item.size != record.size {
+            if item.isDownloaded && (deep || item.mtime != record.mtime || item.size != record.size) {
                 result.work.append(WorkItem(item: item, existingHash: record.hash))
             }
         }
@@ -435,7 +437,7 @@ public actor VaultIndexer {
             }
         }
         let issues = Dictionary(grouping: snapshot.issues, by: \.pathKey)
-        for (key, item) in disk.sorted(by: { $0.key < $1.key }) {
+        for (key, item) in disk.sorted(by: { $0.key < $1.key }) where item.isDownloaded {
             if item.isNote {
                 guard !known.contains(key) else { continue }
                 // A file that is known not to be indexable and did not change is not read again.
@@ -504,7 +506,9 @@ extension VaultIndexer {
         if let known = directoryNames[directory] { return known }
         guard let url = directory.isEmpty ? vault.rootURL : try? vault.url(for: directory) else { return [] }
         do {
+            // A placeholder stands for its file.
             let names = try FileManager.default.contentsOfDirectory(atPath: url.path)
+                .map { CloudPlaceholder.realName(of: $0) ?? $0 }
             directoryNames[directory] = names
             return names
         } catch {
@@ -535,10 +539,14 @@ extension VaultIndexer {
     /// The file at a path, nil for anything else (missing, folder, symbolic link, excluded).
     private func regularFile(at path: String) throws -> DiskItem? {
         guard let url = try? vault.url(for: path), !vault.isExcluded(path, isDirectory: false) else { return nil }
+        let downloaded = vault.isDownloaded(path)
         let attributes: [FileAttributeKey: Any]
         do {
             attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         } catch {
+            if !downloaded {
+                return DiskItem(path: path, isNote: Keys.isNote(path), size: 0, mtime: 0, isDownloaded: false)
+            }
             // Only a file that is not there is missing; any other failure is not a reason to forget the note.
             let code = (error as NSError).code
             if code == NSFileNoSuchFileError || code == NSFileReadNoSuchFileError || code == Int(ENOENT) { return nil }
@@ -547,7 +555,7 @@ extension VaultIndexer {
         guard attributes[.type] as? FileAttributeType == .typeRegular else { return nil }
         return DiskItem(
             path: path, isNote: Keys.isNote(path), size: (attributes[.size] as? NSNumber)?.intValue ?? 0,
-            mtime: (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)
+            mtime: (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0, isDownloaded: downloaded)
     }
 
     private func scan(_ region: Region) throws -> Listing {
@@ -561,7 +569,8 @@ extension VaultIndexer {
         }
         let items = tree.files.map {
             DiskItem(
-                path: $0.path, isNote: $0.isNote, size: Int($0.size), mtime: $0.modified?.timeIntervalSince1970 ?? 0)
+                path: $0.path, isNote: $0.isNote, size: Int($0.size), mtime: $0.modified?.timeIntervalSince1970 ?? 0,
+                isDownloaded: $0.isDownloaded)
         }
         let issues = tree.issues.compactMap { issue -> IndexIssue? in
             switch issue.kind {

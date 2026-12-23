@@ -13,8 +13,12 @@ struct ItemActions {
     /// Whether the rows offer Archive: not for what is in the archive already.
     var showsArchive: (String) -> Bool = { _ in false }
     var togglePin: (String) -> Void = { _ in }
+    /// Puts the link to the note on the pasteboard (Copy Link).
+    var copyLink: (String) -> Void = { _ in }
     /// Opens the dialog of the password protection (protect, remove the protection, unlock all).
     var lock: (LockFlow) -> Void = { _ in }
+    /// Asks before it deletes the completed and cancelled tasks of a note (docs/07).
+    var deleteCompletedTasks: (String) -> Void = { _ in }
 }
 
 extension EnvironmentValues {
@@ -29,12 +33,20 @@ struct ItemManagement: ViewModifier {
     @State private var failure: String?
     @State private var deleting: DeletingFolder?
     @State private var lockFlow: LockFlow?
+    @State private var completedTasks: CompletedTasks?
 
     /// A folder asks before it goes to the trash: it takes all its notes along.
     struct DeletingFolder: Identifiable {
         let path: String
         let name: String
         let notes: Int
+        var id: String { path }
+    }
+
+    /// The completed and cancelled tasks of a note wait for the confirmation of their deletion.
+    struct CompletedTasks: Identifiable {
+        let path: String
+        let count: Int
         var id: String { path }
     }
 
@@ -47,6 +59,7 @@ struct ItemManagement: ViewModifier {
             .sheet(item: $lockFlow) { flow in
                 LockFlowSheet(session: session, flow: flow) { lockFlow = nil }
             }
+            .modifier(CompletedTasksDialog(request: $completedTasks, delete: deleteCompletedTasks))
             .overlay(alignment: .bottom) {
                 TrashUndoBar(session: session) { failure = $0 }
             }
@@ -98,7 +111,13 @@ struct ItemManagement: ViewModifier {
             },
             showsArchive: { session.shouldOfferArchive($0) },
             togglePin: { path in session.setPinned(path, !session.isPinned(path)) },
-            lock: { lockFlow = $0 })
+            copyLink: { path in Task { failure = await copyNoteLink(path, in: session) } },
+            lock: { lockFlow = $0 },
+            deleteCompletedTasks: { path in
+                // Nothing to ask when the note has none, as on the Mac.
+                guard let count = session.completedTaskCount(inNote: path), count > 0 else { return }
+                completedTasks = CompletedTasks(path: path, count: count)
+            })
     }
 
     private var confirmingDelete: Binding<Bool> {
@@ -113,7 +132,37 @@ struct ItemManagement: ViewModifier {
         }
     }
 
+    private func deleteCompletedTasks(_ path: String) {
+        Task {
+            do { try await session.deleteCompletedTasks(inNote: path) } catch {
+                failure = ItemText.message(.other(error.localizedDescription))
+            }
+        }
+    }
+
     private var lockedMessage: String { RefactorText.message(.lockedNote) }
+}
+
+/// Asks before the completed and cancelled tasks of a note are deleted (docs/07), in the words of the Mac.
+private struct CompletedTasksDialog: ViewModifier {
+    @Binding var request: ItemManagement.CompletedTasks?
+    let delete: (String) -> Void
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            request.map { Text("Delete \($0.count) completed and cancelled tasks?") } ?? Text(verbatim: ""),
+            isPresented: Binding(get: { request != nil }, set: { if !$0 { request = nil } }),
+            titleVisibility: .visible, presenting: request
+        ) { pending in
+            Button("Delete", role: .destructive) { delete(pending.path) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text(
+                // swiftlint:disable:next line_length
+                "Each task goes with its subtasks and nested lines. A task with an unfinished task under it stays, with everything under it."
+            )
+        }
+    }
 }
 
 extension View {
@@ -134,7 +183,7 @@ struct TrashUndoBar: View {
                 AppIconView(.trash).foregroundStyle(palette.muted)
                 Text("“\(trashed.name)” moved to the trash")
                     .foregroundStyle(palette.text)
-                    .lineLimit(1)
+                    .lineLimitForTextSize()
                 Spacer(minLength: 8)
                 ActionButton(title: "Undo", action: undo)
                 Button {
@@ -142,7 +191,7 @@ struct TrashUndoBar: View {
                 } label: {
                     AppIconView(.close)
                         .foregroundStyle(palette.muted)
-                        .frame(width: 44, height: 44)
+                        .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(Text("Dismiss"))
