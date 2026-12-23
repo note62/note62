@@ -153,7 +153,7 @@ struct ItemManagement: ViewModifier {
 }
 
 /// Asks before the completed and cancelled tasks of a note are deleted (docs/07), in the words of the Mac.
-private struct CompletedTasksDialog: ViewModifier {
+struct CompletedTasksDialog: ViewModifier {
     @Binding var request: ItemManagement.CompletedTasks?
     let delete: (String) -> Void
 

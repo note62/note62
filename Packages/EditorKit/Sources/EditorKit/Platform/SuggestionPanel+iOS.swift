@@ -143,7 +143,7 @@ private struct SuggestionRows: View {
                 if let detail = suggestion.detail {
                     Text(detail)
                         .font(.caption)
-                        .lineLimit(1)
+                        .lineLimit(isStacked ? nil : 1)
                         .truncationMode(.head)
                         .foregroundStyle(text.opacity(0.7))
                 }
@@ -151,7 +151,8 @@ private struct SuggestionRows: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 12)
-        .frame(height: rowHeight)
+        // At the accessibility sizes a row grows with its whole text (the list scrolls).
+        .frame(minHeight: rowHeight, maxHeight: isStacked ? nil : rowHeight)
         .background(isSelected ? accent.opacity(0.22) : Color.clear)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -163,14 +164,14 @@ private struct SuggestionRows: View {
             // the color as the badge will look like
             Text(suggestion.title)
                 .font(.body.weight(.semibold))
-                .lineLimit(1)
+                .lineLimit(isStacked ? nil : 1)
                 .foregroundStyle(BadgeChip.foreground(color))
                 .padding(.horizontal, 8)
                 .background(BadgeChip.background(color), in: Capsule())
         } else {
             Text(suggestion.title)
                 .font(.body)
-                .lineLimit(1)
+                .lineLimit(isStacked ? nil : 1)
                 .foregroundStyle(text)
         }
     }

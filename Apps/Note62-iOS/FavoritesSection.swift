@@ -91,7 +91,7 @@ struct FavoritesSection: View {
         HStack(alignment: .top, spacing: 8) {
             AppIconView(.alert)
                 .foregroundStyle(palette.muted)
-                .frame(width: 22)
+                .iconColumn()
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.footnote.weight(.semibold)).foregroundStyle(palette.text)
@@ -133,17 +133,17 @@ private struct FavoriteRow: View {
             HStack(spacing: 8) {
                 AppIconView(item?.favoriteIcon ?? .note)
                     .foregroundStyle(isSelected ? palette.accentText : palette.muted)
-                    .frame(width: 22)
+                    .iconColumn()
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(verbatim: item?.displayName ?? VaultPath.name(of: path))
                         .fontWeight(isSelected ? .semibold : .regular)
-                        .lineLimit(1)
+                        .lineLimitForTextSize()
                     if !folder.isEmpty {
                         Text(verbatim: folder)
                             .font(.caption)
                             .foregroundStyle(palette.muted)
-                            .lineLimit(1)
+                            .lineLimitForTextSize()
                             .truncationMode(.head)
                     }
                 }
