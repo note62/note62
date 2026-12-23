@@ -157,7 +157,9 @@ private struct FolderList: View {
             SelectableRow(
                 selected: section == .notes && folder == "", select: choose(""), title: Text("Top Level"),
                 icon: .inbox,
-                count: session.root.childDocuments.count)
+                count: session.root.childDocuments.count
+            )
+            .modifier(FolderDragDrop(vault: session.vault.id, path: ""))
         }
         let rows = session.root.folderRows(
             expanded: session.expanded, showsAttachmentFolders: session.showsAttachmentFolders)
@@ -172,6 +174,7 @@ private struct FolderList: View {
                         disclosure: row.isExpandable ? (row.isExpanded, { session.toggle(row.id) }) : nil
                     )
                     .contextMenu { folderMenu(row.id) }
+                    .modifier(FolderDragDrop(vault: session.vault.id, path: row.id))
                 }
             } header: {
                 SectionTitle("Folders")
