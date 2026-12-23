@@ -139,10 +139,6 @@ public struct AppearanceSettings: Sendable, Codable, Equatable {
     }
 }
 
-extension OptionValue {
-    fileprivate var foldersValue: [String]? { if case .strings(let value) = self { value } else { nil } }
-}
-
 /// Where the settings live.
 public protocol AppearanceStore: Sendable {
     func load() -> AppearanceSettings

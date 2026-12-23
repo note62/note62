@@ -3,7 +3,7 @@ import SwiftUI
 
 @main
 struct Note62App: App {
-    @State private var appearance = AppearanceModel(store: UserDefaultsAppearanceStore())
+    @State private var appearance = AppearanceModel.forDevice()
 
     init() {
         SyncBackgroundRefresh.register()

@@ -11,6 +11,7 @@ struct NoteColumn: View {
     @Binding var mode: ViewMode
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var textSize
+    @AppStorage(EditorPreferences.textSizeKey) private var noteSize = TextSize.default
     @Environment(\.themePalette) private var palette
     @Environment(NoteColumnMetrics.self) private var metrics: NoteColumnMetrics?
     @State private var linkFailure: String?
@@ -164,11 +165,11 @@ struct NoteColumn: View {
                     minimumSplitWidth: NoteLayoutPolicy.minimumSplitWidth
                 ) { theme in
                     EditorConfiguration(
-                        theme: theme.theme, fontSize: SystemTextSize.editorPoints(for: textSize),
+                        theme: theme.theme, fontSize: SystemTextSize.editorPoints(for: textSize, textSize: noteSize),
                         lineWidth: sizeClass == .regular ? 72 : nil, accent: theme.accent)
                 }
-                .onChange(of: textSize, initial: true) {
-                    host.textSize = SystemTextSize.previewPixels(for: textSize)
+                .onChange(of: SystemTextSize.previewPixels(for: textSize, textSize: noteSize), initial: true) {
+                    host.textSize = $1
                 }
                 .id(note.path)
                 SaveStatusFooter(status: note.status)

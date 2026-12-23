@@ -347,7 +347,7 @@ Poznámka k názvu složky: `index/` a `agent-history.noindex/` používají `UU
 | `agentSettings`, `agentSettings.vault.<uuid>` | nastavení agenta (globální a pro vault) | `SharedUI/AgentSettingsModel.swift` |
 | `mcpServerEnabled`, `mcpServerPort` | server MCP | `SharedUI/McpServerModel.swift` |
 | `lockIdleMinutes` | zamknutí po nečinnosti (výchozí 5) | `Apps/Note62-macOS/LockSupport.swift` |
-| `editorFontSize` | velikost textu | `Apps/Note62-macOS/SettingsView.swift` |
+| `editorFontSize` | velikost textu | `Packages/SharedUI/.../GeneralPreferences.swift` |
 | `appLanguage` | jazyk aplikace | `Apps/Note62-macOS/AppLanguage.swift` |
 
 ### Keychain
