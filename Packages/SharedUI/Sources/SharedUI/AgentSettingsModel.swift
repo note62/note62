@@ -441,19 +441,19 @@ public final class AgentSettingsModel {
     /// The provider chosen in the settings.
     public func makeSelectedProvider() -> (any AgentProvider)? { makeProvider(for: settings.provider) }
 
-    /// Adds a folder (a vault-relative path; `.` and `..` are refused, slashes at the ends dropped). Returns
-    /// whether the list changed.
+    /// Adds a folder to the excluded ones of a vault (a vault-relative path; `.` and `..` are refused, slashes at the
+    /// ends dropped). Returns whether the list changed.
     @discardableResult
-    public func addExcludedFolder(_ path: String) -> Bool {
-        guard let folder = Self.normalizedFolder(path), !settings.excludedFolders.contains(folder) else {
+    public func addExcludedFolder(_ path: String, for vault: UUID? = nil) -> Bool {
+        guard let folder = Self.normalizedFolder(path), !settings(for: vault).excludedFolders.contains(folder) else {
             return false
         }
-        update { $0.excludedFolders.append(folder) }
+        updateSettings(for: vault) { $0.excludedFolders.append(folder) }
         return true
     }
 
-    public func removeExcludedFolder(_ path: String) {
-        update { $0.excludedFolders.removeAll { $0 == path } }
+    public func removeExcludedFolder(_ path: String, for vault: UUID? = nil) {
+        updateSettings(for: vault) { $0.excludedFolders.removeAll { $0 == path } }
     }
 
     public static func normalizedFolder(_ path: String) -> String? {

@@ -261,13 +261,7 @@ private struct RecoveryKeyView: View {
         Text("Your recovery key").font(.headline)
         Text("Write these 24 words down in this order and keep them safe. They are not shown again.")
             .fixedSize(horizontal: false, vertical: true)
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 2), spacing: 6) {
-            ForEach(Array(key.words.enumerated()), id: \.offset) { index, word in
-                Text(verbatim: "\(index + 1). \(word)").font(.body.monospaced())
-            }
-        }
-        .padding(10)
-        .background(palette.control, in: RoundedRectangle(cornerRadius: 8))
+        RecoveryKeyGrid(key: key)
         if let summary {
             Text(summary).font(.callout).foregroundStyle(palette.muted).fixedSize(horizontal: false, vertical: true)
         }

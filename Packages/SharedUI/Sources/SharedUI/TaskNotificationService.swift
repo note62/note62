@@ -49,7 +49,7 @@ public final class TaskNotificationService {
     /// Sends what a button wrote to the synchronization of the vault. `false`: it did not get there, and the vault stays
     /// in ``unsentVaults``.
     @ObservationIgnored public var sendChanges: @MainActor (VaultSession) async -> Bool = { session in
-        await session.sync?.sendPendingChanges() ?? true
+        await session.sync?.sendWrittenChanges() ?? true
     }
 
     @ObservationIgnored private let center: any TaskNotificationCenter

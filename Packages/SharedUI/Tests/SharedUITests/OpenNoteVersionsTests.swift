@@ -36,11 +36,12 @@ private struct Fixture {
         note.editor.attach(buffer)
     }
 
-    /// Types and waits until the save is on disk and the version (if any) had time to arrive.
+    /// Types and waits until the save is on disk and its write to the history (if any) has ended. The history reads
+    /// its clock when that write runs, so the clock must not move before it ended (#1110).
     func save(_ text: String) async {
         buffer.type(text, in: note)
         _ = await eventually { note.status == .saved }
-        try? await Task.sleep(for: .milliseconds(300))
+        await SaveVersionRecorder.drain(history)
     }
 
     func versions(_ path: String = "A.md") async -> [HistoryVersion] {
@@ -73,6 +74,28 @@ private struct Fixture {
         #expect(await fixture.versions().count == 2)
     }
 
+    /// The order that made the test above fail under load (#1110): the history write of the first save ran only after
+    /// the clock had moved by 599 s. A version is dated when its write runs, so the third save came 2 s after the
+    /// first version. Nothing is lost: the late write still keeps its text, and a write a full interval after it
+    /// leaves the next version.
+    @Test func aLateHistoryWriteIsDatedWhenItRunsAndKeepsItsVersion() async throws {
+        let fixture = try Fixture()
+        let recorder = SaveVersionRecorder(history: fixture.history)
+        fixture.clock.advance(599)  // "one" is on disk, its history write has not run yet
+        await recorder.record(path: "A.md", text: "# A\none\n").value
+        await recorder.record(path: "A.md", text: "# A\ntwo\n").value
+        fixture.clock.advance(2)
+        await recorder.record(path: "A.md", text: "# A\nthree\n").value
+        let late = await fixture.versions()
+        #expect(late.count == 1)  // what the test above saw
+        if let first = late.first {
+            #expect(String(bytes: try await fixture.history.data(for: first), encoding: .utf8) == "# A\none\n")
+        }
+        fixture.clock.advance(598)  // a full interval after the late version
+        await recorder.record(path: "A.md", text: "# A\nfour\n").value
+        #expect(await fixture.versions().count == 2)
+    }
+
     @Test func dataFileSaveCreatesVersion() async throws {
         let fixture = try Fixture(path: "data.json")
         await fixture.save("1")
@@ -84,7 +107,7 @@ private struct Fixture {
         fixture.buffer.type("typed fast", in: fixture.note)
         #expect(fixture.note.status == .unsaved)
         #expect(fixture.note.close())  // the synchronous save of the closing editor
-        try? await Task.sleep(for: .milliseconds(300))
+        await SaveVersionRecorder.drain(fixture.history)
         #expect(await fixture.versions().count == 1)
     }
 
@@ -105,7 +128,7 @@ private struct Fixture {
         fixture.buffer.type("typed fast", in: fixture.note)
         #expect(fixture.note.close())  // the version is on its way to the history
         try await SaveVersionRecorder(history: fixture.history).forgetVersions(of: ["A.md"])
-        try? await Task.sleep(for: .milliseconds(300))
+        await SaveVersionRecorder.drain(fixture.history)
         #expect(await fixture.versions().isEmpty)
     }
 

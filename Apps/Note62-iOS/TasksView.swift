@@ -10,12 +10,14 @@ struct TasksView: View {
     let session: VaultSession
     /// A tap on the row of a task.
     let open: (TaskViewRow) -> Void
+    /// The buttons of the board and of the calendar of tasks.
+    let show: (NewViewKind) -> Void
     /// Made once, when the view appears (a view is built many times, its state only once).
     @State private var model: TaskViewModel?
 
     var body: some View {
         if let model {
-            TasksContent(session: session, model: model, open: open)
+            TasksContent(session: session, model: model, open: open, show: show)
         } else {
             Color.clear.onAppear { model = TaskViewModel(session: session, kind: .today) }
         }
@@ -27,6 +29,7 @@ private struct TasksContent: View {
     let session: VaultSession
     let model: TaskViewModel
     let open: (TaskViewRow) -> Void
+    let show: (NewViewKind) -> Void
     @Environment(\.themePalette) private var palette
     @Environment(\.scenePhase) private var scenePhase
 
@@ -52,6 +55,22 @@ private struct TasksContent: View {
         .background(palette.background)
         .navigationTitle("Tasks")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    show(.taskBoard)
+                } label: {
+                    Label("Board of Tasks", icon: .kanban)
+                }
+            }
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    show(.calendar)
+                } label: {
+                    Label("Calendar", icon: .calendar)
+                }
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let failure = model.failure { FailureBar(failure: failure) { model.dismissFailure() } }
         }
@@ -158,7 +177,7 @@ private struct FailureBar: View {
             Text(verbatim: TaskEditFailureText.message(failure)).font(.footnote)
             Spacer(minLength: 0)
             Button(action: dismiss) {
-                AppIconView(.close).frame(width: 44, height: 44)
+                AppIconView(.close).frame(minWidth: 44, minHeight: 44)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Dismiss"))

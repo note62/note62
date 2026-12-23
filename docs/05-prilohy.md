@@ -49,13 +49,25 @@ Poznámka s `![](https://…)` nebo `<img src="https://…">` (typicky výstři�
 - Otevření přílohy z odkazu v poznámce: na Macu obrázek a PDF v okně, ostatní v systému; na iOS systémový Quick Look (`.quickLookPreview`), tedy i přehrání `.m4a`. Co se otevře, rozhoduje `VaultSession.attachmentOpening(for:)` ve `SharedUI`: chybějící soubor a cesta, která není příloha, hlásí „příloha už ve vaultu není“, zamčený soubor (`.md.n62lock`) se systému nepředává a aplikace to řekne.
 - Volba „Odstranit EXIF polohu“ ve výchozím stavu zapnutá (fotky ve vaultu se synchronizují a sdílí).
 
+**Inserting into the open note on iOS (#1130).** The image button of the bar above the keyboard and the command "Attachment…" of the slash menu open one choice: Choose from Library (several photos), Take Photo (when there is a camera), Scan Document (when the device can) and Choose File… (the Files app, several files). Pasting an image or a file and dropping one into the editor saves it too. Storing is the shared code of the Mac and of quick capture (`VaultSession.storeAttachments`, then `insertAttachments` puts the links at the caret as one step of undo).
+
+- A photo from the library, the camera or the pasteboard is named after the note; JPEG, PNG and GIF stay as they are, anything else (HEIC) becomes JPEG. A scan is one PDF. A picked or dropped file keeps its name. Downscaling and removing the location are not done yet (as in quick capture).
+- Files picked in the Files app ask "page or link" like on the Mac (`AttachmentInsertPreference`); everything else goes into the page.
+- The note is remembered when the picker opens (for paste and drop when they happen). The links go to the caret as it is when the file is ready. If another note is open by then, nothing is written into a note that is not open: what still exists elsewhere (library, Files, pasteboard, drop) is not stored and the app says so; a photo from the camera or a scan is saved as a new note in the Inbox, as quick capture does, and the app says where (provisional, the owner has not decided yet).
+- A protected note and a note in a protected folder take no attachments: nothing is stored or copied, and the app says why.
+
 ## Kresby (Apple Pencil)
 
-- Na iPadu (a iPhonu prstem) příkaz „Nová kresba“ otevře plátno PencilKit (`PKCanvasView`, paleta nástrojů). Uložená kresba se vloží jako `![[Kresba-YYYY-MM-DD-HHMM.sketch.png]]`.
-- Formát: **jeden soubor PNG**, který obsahuje i data kresby (`PKDrawing`) ve vlastním bloku PNG. Ostatní aplikace (GitHub, prohlížeče) ho zobrazí jako obrázek, Note62 ho umí znovu otevřít a upravovat po tazích. Návrh, velikost a spolehlivost metadat ověří prototyp (alternativa: PNG + vedlejší soubor `.pkdrawing`).
-- Úprava: klepnutí na kresbu v náhledu ji otevře v plátně. Na Macu se kresby zobrazují a jednoduše upravují myší / trackpadem (návrh), plnohodnotné kreslení je na iPadu.
-- Kresba v zamčené poznámce (16) se ukládá zašifrovaná.
-- Rozpoznaný ručně psaný text se zaindexuje pro hledání (OCR, viz [17](17-hledani-a-ai.md)).
+iPhone and iPad (#1181). The Mac shows a drawing as the picture it is; drawing there is not there.
+
+- **New Drawing** is in the choice "Add Attachment" (the image button of the bar above the keyboard, the command "Attachment…" of the slash menu). It opens a canvas (`PKCanvasView` with the system tool picker; Pencil and finger). Done stores the file as `Drawing-YYYY-MM-DD-HHMM.sketch.png` (the base is localized, `Kresba` in Czech) with the shared code of attachments and puts `![[…]]` at the caret. It follows the rules of a photo of the camera, since it exists nowhere else: for a note that was closed meanwhile it goes into a new note of the Inbox, and a protected note takes none. An empty drawing is not stored; Cancel asks only when something was drawn.
+- **Format:** one PNG file with the data of the drawing (`PKDrawing`) in its own chunk `ndRw` (ancillary, private, safe to copy, with CRC) before `IEND`: one byte with the version of the format (1), then the data. `VaultKit.DrawingFile` reads and writes it without PencilKit. A file without the chunk, cut, damaged, with a wrong CRC, an unreasonable length or a newer version is a plain picture. Other apps (GitHub, browsers) show the picture. An app that saves the picture again may drop the chunk; the file then stays a picture.
+- **Background:** the picture is opaque white with the inks of the light look, with a margin of 16 points around the strokes, so it reads the same in the light and the dark look and in other apps. The canvas is white in both looks too. The picture has two pixels per point, at most 4096 pixels on the longer side.
+- **Editing:** a tap on a drawing in the preview opens the canvas with its strokes; a tap on any other picture does what it did. Done replaces the same file atomically, only while it still has the bytes that were opened (`Vault.replaceFile`), and the preview reads it again. When it changed or disappeared meanwhile, the drawing is saved as a new file beside it (`…-2.sketch.png`), a message says where, and the link in the note is not changed. A drawing with everything erased is not written.
+- **Protected notes:** no drawing is made or edited for a protected note or in a protected folder (attachments of protected notes on iOS are still open).
+- **Unfinished drawing:** the canvas stays while the app is in the background and when the protected notes are locked. In the background a copy is also kept in the Application Support of the app (never in the vault), because the system may end the app; the next start stores it as a new note of the Inbox and says so. The same copy is kept when the window shows another vault (a link, Spotlight), which closes the canvas; it is stored as soon as its vault is shown again, without a restart. A draft that is still on a canvas is not taken.
+- **Size and integrity** (synthetic drawings of wavy strokes of 60 points, measured on macOS): 1 stroke 11 KB (10 KB without the data), 20 strokes 197 KB (180 KB), 200 strokes 692 KB (520 KB). The data adds at most about a third, so one file is kept (the alternative was a `.pkdrawing` file beside the PNG). The bytes are unchanged by storing an attachment and by synchronization, encrypted or not (tests).
+- Recognized handwriting is not indexed (planned: OCR, see [17](17-hledani-a-ai.md)).
 
 ## Zobrazení
 
@@ -74,7 +86,7 @@ Soubory s příponou `.mermaid`, `.mmd` (Mermaid) a `.puml`, `.plantuml` (PlantU
 
 **Nový diagram:** Soubor › „Nový diagram“ (Mermaid, PlantUML), kontextová nabídka složky ve stromu a paleta příkazů založí v aktuální složce (složka vybrané položky) soubor `Untitled.mermaid` nebo `Untitled.puml` (při kolizi `Untitled 2…`, nic se nepřepíše) s minimální kostrou (`flowchart TD` s dvěma uzly, `@startuml` s jednou zprávou `@enduml`) a otevře ho v editoru. V zamčené složce se soubor zapíše nešifrovaný jako každá příloha.
 
-**Stav:** hotové na Macu; na iOS jsou soubory diagramů zatím jen přílohy (nenabízejí se v rychlém otevření a netvoří záložku, `TreeItem.editsDiagrams`), dokud editor iOS nemá režim prostého textu (navazující issue). Kopie při konfliktu uložení si ponechá příponu diagramu (`tok (local copy).puml`); `LockedNoteName.stem` vrací u diagramu celou cestu s příponou.
+**Stav:** hotové na Macu i na iPhonu a iPadu ([09](09-gui.md#diagrams-and-data-files-on-iphone-and-ipad-1164)). Kopie při konfliktu uložení si ponechá příponu diagramu (`tok (local copy).puml`); `LockedNoteName.stem` vrací u diagramu celou cestu s příponou.
 
 ## Soubory CSV
 

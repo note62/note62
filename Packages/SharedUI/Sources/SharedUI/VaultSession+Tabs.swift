@@ -82,6 +82,16 @@ extension VaultSession {
     /// Opens a view in a tab of its own (an empty active tab is used); a view that a tab shows already is
     /// activated instead.
     func openInTab(_ target: ViewTarget) {
+        guard abilities.showsViews else { return }
+        if !abilities.showsTabs {
+            recordCaret()
+            if activeTabIndex == nil { insertTab() }
+            guard let index = activeTabIndex else { return }
+            tabs[index].history.visit(view: target)
+            showView(target)
+            persistWorkspace()
+            return
+        }
         if let existing = tabShowing(view: target) {
             focusTab(existing, line: nil)
             return
@@ -105,6 +115,7 @@ extension VaultSession {
         pendingReveal = nil
         dropExternalFile(because: "a view opened")
         openAttachmentPath = nil
+        commitPendingForms()
         closeOpenNote()
         note = .none
         switch target {
@@ -380,6 +391,8 @@ extension VaultSession {
         var restored: [NoteTab] = []
         for var tab in saved.tabs {
             tab.history.prune(exists: exists)
+            // A view saved in a tab (by an earlier version) would only close the note where it cannot be shown.
+            if !abilities.showsViews { tab.history.removeViews() }
             // A tab without content (saved by an older version) is not restored.
             if !tab.history.entries.isEmpty { restored.append(tab) }
         }

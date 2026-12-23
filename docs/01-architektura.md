@@ -2,7 +2,7 @@
 
 ## Cílové systémy
 
-**Návrh:** minimum macOS 26 a iOS/iPadOS 18, sestavení vždy s aktuálním SDK, aby standardní ovládací prvky měly vzhled aktuálního systému.
+**Návrh:** minimum macOS 26 a iOS/iPadOS 26, sestavení vždy s aktuálním SDK, aby standardní ovládací prvky měly vzhled aktuálního systému.
 
 - `CKSyncEngine` (volitelný adaptér CloudKit) vyžaduje macOS 14 / iOS 17.
 - TextKit 2 v `UITextView` / `NSTextView` je použitelný od iOS 16 / macOS 13, s verzí 15/18 je ale méně obcházení chyb (neověřeno, posoudí prototyp editoru).
@@ -104,6 +104,17 @@ Index, stav synchronizace, historie verzí a cache náhledu **nejsou ve vaultu**
 | stav synchronizace | jen přes „Reset synchronizace“ (příští sync porovná vše podle hashe, nic se neztratí) |
 | identity úkolů (viz [07](07-ukoly.md)) | jen s indexem; po smazání dostanou úkoly nové ID a exporty (iCal, Připomínky) je založí znovu |
 | **historie verzí** | **nikdy automaticky** – jsou to jediné kopie starších verzí. Mazání jen podle pravidel udržování (06) nebo výslovnou akcí „Smazat historii“ s potvrzením. Leží v podsložce `history/`, kterou úklid cache ani přestavění indexu nikdy nemaže; na iOS mimo `Caches/`, aby ji nesmazal systém. |
+
+### Files that are not downloaded (#1131)
+
+A vault can lie in iCloud Drive or another provider's folder, where a file may be there without its content: a *dataless* file (`SF_DATALESS`) or an older iCloud placeholder `.Name.icloud`. Such a file is never treated as deleted, empty or changed (`CloudFiles.swift`):
+
+- The tree lists it under its own name with `VaultNode.isDownloaded == false`.
+- Reading and writing it fails with `VaultError.notDownloaded` without waiting for the provider; a write also asks for the download. A read does not ask, so a search or the index never downloads the vault. The index keeps the record it has; a file it has never read is not searchable until it is downloaded.
+- Opening such a note asks the system to download it, says it is being downloaded and opens it when it is here.
+- A manifest or settings that are only a placeholder stop the opening of the vault (a new manifest would change its identity).
+
+File access is not coordinated (`NSFileCoordinator`) beyond the download request: reading the code shows no write that would be lost without it; this has not been verified with iCloud Drive on a device.
 
 ## Sledování změn souborů
 

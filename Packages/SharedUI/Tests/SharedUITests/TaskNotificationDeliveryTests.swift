@@ -186,10 +186,10 @@ struct TaskNotificationDeliveryTests {
         let service = rig.service()
         service.start()
         try rig.folder.write("new.md", "written by a button\n")
-        #expect(await service.sendPendingChanges())
+        #expect(await service.sendWrittenChanges())
         #expect(await rig.backend.server.text("new.md") == "written by a button\n")
         service.stop()
         // A service that cannot run (the time is up, the window is gone) says that nothing was sent.
-        #expect(await service.sendPendingChanges() == false)
+        #expect(await service.sendWrittenChanges() == false)
     }
 }

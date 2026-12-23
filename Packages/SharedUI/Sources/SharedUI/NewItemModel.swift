@@ -39,6 +39,8 @@ public final class NewItemModel: Identifiable {
     public let folder: String
     public var name: String
     public private(set) var isCreating = false
+    /// Why the last ``create()`` of a note from a template made nothing.
+    public private(set) var failure: TemplateNoteFailure?
 
     @ObservationIgnored private weak var session: VaultSession?
 
@@ -87,16 +89,31 @@ public final class NewItemModel: Identifiable {
         }
     }
 
+    /// ``create()`` for a note that is there to be written in: it opens in the editor whatever the default view mode
+    /// is.
+    @discardableResult
+    public func createForEditing() async -> String? {
+        guard let session else { return nil }
+        return await session.openingForEditing { await create() }
+    }
+
     /// Writes the file and opens it. Returns its path, or `nil` when the name is not usable or the write failed.
     @discardableResult
     public func create() async -> String? {
         guard canCreate, let session else { return nil }
         isCreating = true
         defer { isCreating = false }
+        failure = nil
         let base = baseName
         switch kind {
         case .note: return await session.createNote(named: base, in: folder)
-        case .template(let path): return await session.createNote(fromTemplate: path, named: base, in: folder)
+        case .template(let path):
+            switch await session.makeNote(fromTemplate: path, named: base, in: folder) {
+            case .success(let created): return created
+            case .failure(let reason):
+                failure = reason
+                return nil
+            }
         case .diagram(let language): return await session.createDiagram(language, named: base, in: folder)
         }
     }

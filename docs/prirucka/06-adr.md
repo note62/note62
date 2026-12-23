@@ -12,7 +12,7 @@ Záznamy rozhodnutí jsou v [`docs/adr/`](../adr/). Tabulka shrnuje jejich stav,
 | [0006](../adr/0006-s3.md) | S3 adaptér: podpis, podmíněné zápisy, přesun | návrh (issue #50) | Implementováno: `S3Adapter`, vlastní SigV4, sonda; CI proti Garage. AWS S3 a další služby neověřené. |
 | [0007](../adr/0007-sifrovani-vaultu.md) | Šifrování vaultu na straně klienta | návrh, k potvrzení vlastníkem (issue #198) | Implementováno: jádro v SyncKit (#274) a nastavení na Macu (#305). iOS rozpracované (#315). |
 | [0008](../adr/0008-sifrovany-prenos-note62d.md) | `note62d` v režimu šifrovaného přenosu | návrh, k potvrzení vlastníkem (issue #308) | Implementováno: server (#310) a převod zařízení, výzva k heslu a upozornění u vzdáleného agenta v aplikaci (#314). Ověření v provozu zbývá (#311). |
-| [0009](../adr/0009-postkvantove-baleni-klice.md) | Zamčené poznámky – hybridní postkvantové zabalení datového klíče (X-Wing) | navrženo; swift-crypto 4 pro Linux potvrzeno (issue #307, #603) | Implementováno jádro (#322): sada `HPKE-XWING` v LockKit, nové páry hybridní na macOS / iOS 26, jinak klasické s upozorněním v nastavení, `n62 lock` totéž. Převod stávajících párů (`LockKeyFile.upgradingToHybrid`) existuje jen v knihovně, UI ani `n62` ho nevolají. Na Linuxu je hybridní sada přes swift-crypto 4 (#603). |
+| [0009](../adr/0009-postkvantove-baleni-klice.md) | Zamčené poznámky – hybridní postkvantové zabalení datového klíče (X-Wing) | navrženo; swift-crypto 4 pro Linux potvrzeno (issue #307, #603) | Implementováno jádro (#322): sada `HPKE-XWING` v LockKit, nové páry hybridní (minimum macOS 26 / iOS 26), starší klasické páry se dál čtou a nastavení na ně upozorní, `n62 lock` totéž. Převod stávajících párů (`LockKeyFile.upgradingToHybrid`) existuje jen v knihovně, UI ani `n62` ho nevolají. Na Linuxu je hybridní sada přes swift-crypto 4 (#603). |
 | [0011](../adr/0011-ikony-lucide.md) | Ikony jen z Lucide | přijato (rozhodnutí vlastníka, issue #504) | Zatím ne: kód kreslí SF Symbols, převod je issue #504. |
 
 ## Body čekající na potvrzení vlastníkem
@@ -66,7 +66,7 @@ Body označené **K POTVRZENÍ** v textu ADR:
 Oddíl „K potvrzení vlastníkem“ v ADR:
 
 1. **swift-crypto 4.x: potvrzeno vlastníkem (#603), provedeno.** Rozsah verzí je `"4.0.0"..<"5.0.0"` v `LockKit`, `SyncKit` a `IndexKit`; hybridní sada jde i na Linuxu (`note62d`, `n62`, CI).
-2. **Klasické páry na starších systémech:** zda je později (až bude UI převodu) zakázat a nechat jen hybridní pár s minimem macOS / iOS 26. Na Macu rozhodnuto: minimum macOS 26 (#601), Mac aplikace zakládá jen hybridní pár. Na iOS 18–25 dál vzniká klasický pár s upozorněním v nastavení.
+2. **Klasické páry na starších systémech:** zda je později (až bude UI převodu) zakázat a nechat jen hybridní pár s minimem macOS / iOS 26. Rozhodnuto minimem: macOS 26 (#601) a iOS 26 (#1108), aplikace zakládají jen hybridní pár.
 3. **Oznámení nekompatibility:** starší verze aplikace vault s hybridním párem neotevřou; je potřeba to oznámit uživatelům.
 
 Bod 5 ADR (Argon2id odložen) přebírá [ADR 0012](../adr/0012-argon2id.md): Argon2id je od #600 hotové. ADR 0009 dál výslovně ponechává jako samostatnou práci UI převodu, průchod všemi zamčenými soubory včetně příloh a příkaz `n62` pro převod.

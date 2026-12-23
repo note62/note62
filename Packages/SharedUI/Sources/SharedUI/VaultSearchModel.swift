@@ -254,12 +254,12 @@ public final class VaultSearchModel {
         }
     }
 
-    /// Whether a found file opens in a tab: a note, and the content of a data file (#832) only where the file opens
-    /// (JSON and YAML on the Mac; XML and HTML follow with their own parts). Refused files are dropped before the
-    /// limit counts, so they do not take the places of the notes.
+    /// Whether a found file can be opened: a note, or a data file (#832: JSON and YAML, in a tab on the Mac and in
+    /// Quick Look elsewhere; XML and HTML follow with their own parts). Refused files are dropped before the limit
+    /// counts, so they do not take the places of the notes.
     private nonisolated static let opensInTab: @Sendable (String) -> Bool = { path in
         (path as NSString).pathExtension.lowercased() == "md"
-            || (TreeItem.editsDiagrams && DataFile.isDataFile(path))
+            || DataFile.isDataFile(path)
     }
 
     /// The most matches that are fetched to apply `tag:` and `path:` to.

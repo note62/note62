@@ -70,11 +70,13 @@ public final class EditorSession {
     /// Called after every change of the text: an edit of the user, a change merged from disk, a conflict
     /// settled with the text from disk, another note opened. Read `text` to get it (for the preview).
     public var onTextChange: (() -> Void)?
-    /// Turns something pasted or dropped into the editor (files, an image) into the text to insert: the app
-    /// stores it as an attachment and answers with the link. `nil` means it was not handled (the text view then
-    /// does what it always does); without it no attachments. The picker opens for "Attachment…" (``insertAtSelection(_:)``).
+    /// Turns pasted or dropped files and images into the text to insert (the link of the stored attachment); `nil`:
+    /// not handled. Without it no attachments. iOS loads first (``attachmentItemHandler``, `true` for a drop).
     public var attachmentProvider: ((EditorAttachment) -> String?)?
     public var attachmentPicker: (() -> Void)?
+    /// Whether ``attachmentPicker`` has a picker to show; `nil`: a set one counts. Without: no "Attachment…".
+    public var hasAttachmentPicker: (() -> Bool)?
+    public var attachmentItemHandler: (([AttachmentItem], Bool) -> Void)?
     /// Opens the link that was ⌘-clicked (the second argument: in a new tab, ⌘⌥-click). Returns `false` when
     /// the link points nowhere, so the click is left to the text view. Without it ⌘-click does nothing special.
     public var linkOpener: ((EditorLink, Bool) -> Bool)?
@@ -305,9 +307,7 @@ public final class EditorSession {
             found = provider(context)
         case .slash:
             guard let buffer, let slash = slashContext(in: buffer.text as NSString, caret: caret) else { return nil }
-            found = SlashMenu.items(
-                matching: slash.query, isLineStart: slash.isLineStart, templates: templateProvider?() ?? []
-            ).map {
+            found = slashItems(slash).map {
                 LinkSuggestion(
                     kind: .command, title: $0.title(), insertText: $0.id, symbol: $0.symbol, group: $0.group)
             }

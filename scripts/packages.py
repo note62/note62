@@ -30,6 +30,9 @@ APPLE_ONLY_MARKER = re.compile(r"^\s*//\s*ci:\s*apple-only\b", re.MULTILINE)
 # Tests that are sensitive to load (timing, UI) run at the very end, on their own.
 RUN_LAST = ["SharedUI"]
 
+# A file named `*+iOS.swift` whose code is all inside one of these (spaces removed) concerns only the iOS build.
+IOS_ONLY_CONDITIONS = {"os(iOS)", "canImport(UIKit)&&!canImport(AppKit)"}
+
 # Changes anywhere in these paths mean "run everything".
 GLOBAL_PREFIXES = (".github/workflows/", "scripts/", "Makefile", "Fixtures/", ".swiftlint.yml", ".swift-format")
 # Changes that touch nothing built or tested.
@@ -206,6 +209,76 @@ def changed_files(args):
     return [line for line in result.stdout.splitlines() if line]
 
 
+def git_output(*args):
+    """Standard output of git as bytes, or None when the command fails."""
+    result = subprocess.run(["git", *args], cwd=ROOT, capture_output=True)
+    return result.stdout if result.returncode == 0 else None
+
+
+def file_versions(path, base):
+    """Texts of a changed file before and after `git diff base...HEAD` (only the versions that exist), or None
+    when they cannot be read."""
+    merge_base = git_output("merge-base", base, "HEAD")
+    if merge_base is None:
+        return None
+    versions = []
+    for ref in (merge_base.decode().strip(), "HEAD"):
+        listed = git_output("ls-tree", ref, "--", path)  # empty: the file does not exist there
+        if listed is None:
+            return None
+        if listed:
+            content = git_output("show", f"{ref}:{path}")
+            if content is None:
+                return None
+            try:
+                versions.append(content.decode("utf-8"))
+            except UnicodeDecodeError:
+                return None
+    return versions or None
+
+
+def ios_only_code(text):
+    """True if all code of a Swift file is inside a condition that is false on macOS and Linux.
+
+    Only comment lines and blank lines may be outside. Block comments, multiline strings and multiline regex
+    literals could hide or fake a directive, so a file with any of them is not proven."""
+    if any(marker in text for marker in ("/*", '"""', "#/")):
+        return False
+    depth, closed = 0, False
+    for line in re.split(r"\r\n|\r|\n", text):
+        code = line.strip()
+        if not code or code.startswith("//"):
+            continue
+        if closed:
+            return False
+        directive = re.match(r"#(if|elseif|else|endif)\b(.*)", code)
+        kind = directive.group(1) if directive else None
+        if depth == 0:  # the first line of code has to open the condition
+            condition = re.sub(r"\s+", "", directive.group(2).split("//")[0]) if kind == "if" else None
+            if condition not in IOS_ONLY_CONDITIONS:
+                return False
+            depth = 1
+        elif kind == "if":
+            depth += 1
+        elif kind == "endif":
+            depth -= 1
+            closed = depth == 0
+        elif kind and depth == 1:  # `#else` or `#elseif` of the outer condition is code for other platforms
+            return False
+    return closed
+
+
+def ios_only_file(path, args):
+    """A source file of a package that compiles to nothing outside iOS, both before and after the change. It is
+    proven by its name and its content; with `--files` the content is unknown, so nothing is proven."""
+    parts = path.split("/")
+    if args.files or not (len(parts) > 3 and parts[0] == "Packages" and parts[2] == "Sources"
+                          and path.endswith("+iOS.swift")):
+        return False
+    versions = file_versions(path, args.base)
+    return versions is not None and all(ios_only_code(v) for v in versions)
+
+
 def flag(value):
     return "true" if value else "false"
 
@@ -241,8 +314,19 @@ def plan(args):
             # A package that is not in the current graph was deleted or lost its manifest:
             # its consumers are unknown from here, so be safe and run everything.
             everything = True
+
+    def used_by(target):
+        """The packages a target depends on, also indirectly."""
+        names = targets[target]["packages"]
+        return closure_down({package_paths.get(n, f"Packages/{n}") for n in names}, deps)
+
+    # Packages of the iOS app where only iOS-only code changed: they concern the iOS build and lint, nothing else.
+    ios_only = {p for p in touched & used_by("Note62-iOS")
+                if all(ios_only_file(f, args) for f in files if f.startswith(p + "/"))}
+    touched -= ios_only
     if any(f.startswith("Web/") for f in files) and "Packages/PreviewKit" in deps:
         touched.add("Packages/PreviewKit")  # the preview bundle is built from Web/ and tested in PreviewKit
+        ios_only.discard("Packages/PreviewKit")
     affected = set(deps) if everything else closure_up(touched, deps)
 
     mac_packages = [p for p in mac_all if p in affected]
@@ -253,26 +337,26 @@ def plan(args):
     all_sources = tuple(s.rstrip("/") + "/" for t in targets.values() for s in t["sources"])
     orphan_apps = any(f.startswith("Apps/") and not f.startswith(all_sources) for f in files)
 
-    def app_changed(target):
+    def app_changed(target, changed_packages):
         """Its sources, project settings, or a package it depends on (also indirectly)."""
         if everything or orphan_apps:
             return True
         t = targets[target]
         if not t["sources"]:  # project.yml in a shape this parser does not know: do not guess
             return True
-        used = closure_down({package_paths.get(n, f"Packages/{n}") for n in t["packages"]}, deps)
-        if touched & used:
+        if changed_packages & used_by(target):
             return True
         folders = tuple(s.rstrip("/") + "/" for s in t["sources"])
         return any(f.startswith(folders) or f == "project.yml" or f.startswith(("Config/", "Brand/"))
                    for f in files)
 
-    build_macos = app_changed("Note62-macOS")
-    build_macos_direct = app_changed("Note62-macOS-Direct")
+    build_macos = app_changed("Note62-macOS", touched)
+    build_macos_direct = app_changed("Note62-macOS-Direct", touched)
     # The iOS build can be switched off (`--skip-ios`, see BUILD_IOS in ci.yml): then it never runs and by itself
     # does not make the macOS job run.
-    build_ios = app_changed("Note62-iOS") and not args.skip_ios
-    web = everything or any(f.startswith(("Web/", "Packages/PreviewKit/")) for f in files)
+    build_ios = app_changed("Note62-iOS", touched | ios_only) and not args.skip_ios
+    web = everything or any(f.startswith("Web/") for f in files) or (
+        "Packages/PreviewKit" not in ios_only and any(f.startswith("Packages/PreviewKit/") for f in files))
     swift_files = any(f.endswith(".swift") and f.startswith(("Apps/", "Packages/", "Tools/")) for f in files)
     lint = everything or swift_files
     # The Docker image of note62d is built when the tool or something it depends on changes (issue #76).

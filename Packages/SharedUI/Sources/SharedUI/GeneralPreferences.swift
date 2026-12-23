@@ -29,6 +29,15 @@ public enum DefaultViewMode: String, CaseIterable, Identifiable, Sendable {
     public func mode(current: ViewMode) -> ViewMode { fixedMode ?? current }
 }
 
+/// Settings of the editor that the Mac and the iOS app share (Settings › Editor).
+public enum EditorPreferences {
+    /// Off by default: the preview and the exports draw a single line break as `<br>` (docs/02). Stored once changed.
+    public static let strictLineBreaksKey = "editorStrictLineBreaks"
+    /// The size of the text of a note (`TextSize`). On the Mac the size of the editor; on the iPhone and iPad it
+    /// scales the size the system asks for (`SystemTextSize`). Stored once changed.
+    public static let textSizeKey = "editorFontSize"
+}
+
 /// What the app does when it starts (Settings › General, docs/09).
 public enum StartupBehavior: String, CaseIterable, Identifiable, Sendable {
     /// Open the vault used last, with its tabs and expanded folders (the behavior before the setting existed).

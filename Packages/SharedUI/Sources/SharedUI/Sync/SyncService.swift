@@ -157,6 +157,8 @@ public final class SyncService {
     @ObservationIgnored var notifierTask: Task<Void, Never>?
     /// Changes the service was told about while a run was going on: another run follows it.
     @ObservationIgnored var rerunRequested = false
+    /// Changes that no successful run has taken yet (also while the service backs off); see ``sendPendingChanges()``.
+    @ObservationIgnored private(set) var unsentChanges = false
     /// When the first change that no run has taken yet arrived (for ``SyncSchedule/maxDebounce``).
     @ObservationIgnored var firstPendingChange: ContinuousClock.Instant?
     /// Grows whenever the service stops or the account changes; a run of an older generation drops its result.
@@ -298,6 +300,7 @@ public final class SyncService {
     /// `.note62/` and of the trash do not count (they are not synchronized).
     public func vaultDidChange(_ batch: [VaultChange]) {
         guard started, account.isEnabled, batch.contains(where: Self.isSynchronized) else { return }
+        unsentChanges = true
         if isRunning {
             rerunRequested = true
             return
@@ -309,6 +312,11 @@ public final class SyncService {
         firstPendingChange = first
         let waited = now - first
         arm(after: max(.zero, min(schedule.debounce, schedule.maxDebounce - waited)))
+    }
+
+    /// The editor stored a note. No run is planned here (the watcher does that); the change only counts as unsent.
+    func noteWasWritten() {
+        if account.isEnabled { unsentChanges = true }
     }
 
     /// The app came back to the foreground: a run follows after the pause (unless one is going or backing off).
@@ -353,17 +361,6 @@ public final class SyncService {
         }
     }
 
-    /// Runs until a run that started after this call has ended, so what was written before the call is in it.
-    /// - Returns: `false` when it is not known to be on the server (no run, a failure, files that failed).
-    public func sendPendingChanges() async -> Bool {
-        guard isEnabled else { return true }
-        let before = runCount
-        await syncNow()
-        // The run that was going may have read the folder before the change.
-        if lastCompletedRun <= before { await syncNow() }
-        return lastCompletedRun > before && failure == nil && failedFiles.isEmpty
-    }
-
     // MARK: Scheduling
 
     func arm(after delay: Duration) {
@@ -390,6 +387,7 @@ public final class SyncService {
         nextRun = nil
         isRunning = true
         rerunRequested = false
+        unsentChanges = false
         firstPendingChange = nil
         runCount += 1
         let current = generation, number = runCount
@@ -450,6 +448,7 @@ public final class SyncService {
             let failed = SyncFailure(error)
             firstSyncQuestion = FirstSyncQuestion(error)
             failure = failed
+            unsentChanges = true
             consecutiveFailures += 1
             // The next run must not reuse an engine that may have been built from a state that failed.
             // A vault that was set up again on the server (or a key that no longer fits) is not found by the old engine
@@ -568,6 +567,8 @@ public final class SyncService {
         syncedCursor = nil
         isRunning = false
         rerunRequested = false
+        // What the run was to send may not have arrived.
+        unsentChanges = true
         firstPendingChange = nil
         nextRun = nil
         // The notifier ignores the events of an older generation: it listens again.

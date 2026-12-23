@@ -7,16 +7,26 @@ import UniformTypeIdentifiers
 /// columns on the tablet). Owns the folder picker, because the welcome screen and the vault menu both open it.
 struct RootView: View {
     @State private var model = AppModelFactory.make()
+    /// Here, so that what is being captured keeps its sheet whatever is rebuilt below (also another vault).
+    @State private var captures = QuickCaptureHost.ofDevice()
     @State private var isPicking = false
     @State private var pickerCreatesVault = false
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.scenePhase) private var scenePhase
+    /// This window, for the decisions that depend on all of them (``BackgroundSync``).
+    @State private var windowID = UUID()
+    /// The window has opened its vault, and brought back its note; links wait for both.
+    @State private var hasStarted = false
+    @State private var isRestoring = true
+    @AppStorage(AttachmentSearchPreference.key) private var searchesAttachments =
+        AttachmentSearchPreference.isOnByDefault
 
     var body: some View {
         let theme = appearance.active(colorScheme, contrast)
-        Group {
+        // Not a `Group`: its modifiers go to every case, and the sheets must outlive a change of the case.
+        ZStack {
             switch model.phase {
             case .welcome:
                 WelcomeView(model: model)
@@ -26,6 +36,13 @@ struct RootView: View {
             case .vault(let session):
                 VaultView(session: session, model: model)
             }
+        }
+        // Every window, also one without a vault: activity in it keeps the notes of the others unlocked.
+        .background(ActivityWatcher())
+        .quickCapturePresentation(captures)
+        .environment(captures)
+        .task(id: model.session.map(ObjectIdentifier.init)) {
+            if let session = model.session { captures.station(for: session) } else { captures.release() }
         }
         .environment(\.themePalette, ThemePalette(theme))
         .environment(
@@ -38,6 +55,7 @@ struct RootView: View {
         // The theme: forced light or dark, and the accent color of the app (docs/14).
         .preferredColorScheme(appearance.preferredColorScheme)
         .tint(theme.tint)
+        .onChange(of: searchesAttachments) { model.setReadsAttachments(searchesAttachments) }
         // The folder comes with security-scoped access; the model turns it into a bookmark.
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
             switch result {
@@ -59,13 +77,19 @@ struct RootView: View {
             Text(OpenFailureText.message(failure))
         }
         // Nothing typed is lost: the note is written when the app goes to the background.
-        // The synchronization follows the app: a run after the return to the foreground, and the next background
-        // refresh is asked for when the app leaves it.
-        .onChange(of: scenePhase) {
-            if scenePhase != .active { model.session?.saveOpenNote() }
-            if scenePhase == .active { model.session?.sync?.appDidBecomeActive() }
-            if scenePhase == .background { SyncBackgroundRefresh.schedule(for: model.session) }
+        // The synchronization follows the app: a run after the return to the foreground; when the last window leaves
+        // it, the changes are sent in the background time, and the next background refresh is asked for.
+        .onChange(of: scenePhase, initial: true) { previous, phase in
+            if phase != .active { model.session?.saveOpenNote() }
+            // Not at the start, when the session opens and starts its own run.
+            if phase == .active, previous != phase { model.session?.sync?.appDidBecomeActive() }
+            if phase == .background { SyncBackgroundRefresh.schedule(for: model.session) }
+            SystemBackgroundTime.sync.windowChanged(
+                windowID, phase: phase,
+                vault: BackgroundSceneVault(
+                    save: { [model] in model.session?.saveOpenNote() }, sync: { [model] in model.session?.sync }))
         }
+        .onDisappear { SystemBackgroundTime.sync.windowClosed(windowID) }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
             model.refreshRecents()
             SpotlightService.settingsMayHaveChanged()
@@ -77,8 +101,10 @@ struct RootView: View {
             model.vaultsDidBecomeUnavailable = { SpotlightService.remove($0) }
             SpotlightService.reconcile(model)
             await start()
+            hasStarted = true
         }
-        .sceneState(model: model)
+        .sceneState(model: model, isRestoring: $isRestoring)
+        .noteLinks(for: model, isReady: hasStarted && !isRestoring)
         .taskNotifications(for: model)
     }
 

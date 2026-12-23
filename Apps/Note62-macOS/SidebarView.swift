@@ -352,7 +352,7 @@ private struct FilesSidebar: View {
         }
         .id(row.id)
         .contextMenu { contextMenu(for: row) }
-        .draggable(DraggedItem(path: row.id))
+        .draggable(DraggedItem(vault: session.vault.id, path: row.id))
         .dropDestination(for: DraggedItem.self) { items, _ in
             move(items, into: row.item.isFolder ? row.id : VaultPath.parent(of: row.id))
         }

@@ -12,7 +12,9 @@ import Testing
         defer { harness.cleanup() }
         harness.controller.callTimeout = 0.3
         do {
-            _ = try await harness.controller.callJS("await new Promise(() => {}); return 1")
+            // the page keeps the resolver, or WebKit fails the call itself once it collects the promise
+            let never = "await new Promise((resolve) => { window.never = resolve }); return 1"
+            _ = try await harness.controller.callJS(never)
             Issue.record("the call was answered")
         } catch {
             #expect((error as? URLError)?.code == .timedOut)
@@ -71,7 +73,9 @@ import Testing
         for _ in 0..<500 where !harness.controller.resultWaiters.isEmpty { await harness.sleep(0.01) }
         #expect(harness.controller.resultWaiters.isEmpty)
         let call = Task { @MainActor () -> Bool in
-            _ = try await harness.controller.callJS("await new Promise(() => {}); return 1")
+            // the page keeps the resolver, otherwise WebKit fails the call itself once it collects the promise
+            let never = "await new Promise((resolve) => { window.never = resolve }); return 1"
+            _ = try await harness.controller.callJS(never)
             return true
         }
         // the call is registered before the page is replaced

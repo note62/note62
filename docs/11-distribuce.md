@@ -117,7 +117,64 @@ Přímá verze není sandboxovaná a nadřazené složky čte rovnou, bez dotazu
 - Repo je veřejné, proto v něm **nesmí být Team ID** ani jiné podpisové údaje.
 - `project.yml` načítá `Config/Shared.xcconfig`, ten volitelně (`#include?`) vloží necommitovaný soubor `Config/Local.xcconfig`. Ten je v `.gitignore`.
 - Vývojář s účtem Apple Developer: `cp Config/Local.xcconfig.example Config/Local.xcconfig`, doplní vlastní `DEVELOPMENT_TEAM`, spustí `make generate` a sestaví s `SIGNING=` (prázdné), např. `make build-macos SIGNING=`.
-- Bez `Local.xcconfig` (CI, noví přispěvatelé) se sestavuje jako dosud bez podpisu: `Makefile` předává `CODE_SIGNING_ALLOWED=NO`. Přímá verze se vydává lokálně přes `make release-direct` (viz [Přímá verze: vydání a aktualizace](#přímá-verze-vydání-a-aktualizace-sparkle)), TestFlight se podepisuje v CI z tajemství repa (viz CI/CD), ne z tohoto souboru.
+- Bez `Local.xcconfig` (CI, noví přispěvatelé) se sestavuje jako dosud bez podpisu: `Makefile` předává `CODE_SIGNING_ALLOWED=NO`. Přímá verze se vydává lokálně přes `make release-direct` (viz [Přímá verze: vydání a aktualizace](#přímá-verze-vydání-a-aktualizace-sparkle)). The owner signs the iOS build for TestFlight on their Mac with the same file (see [iOS and iPadOS: TestFlight](#ios-and-ipados-testflight)).
+
+## iOS and iPadOS: TestFlight
+
+The owner signs and uploads from their own Mac. CI neither archives nor uploads. No Team ID or other account data belongs in the repository.
+
+### Check without an account
+
+`make archive-ios` generates the project, archives `Note62-iOS` for a device without signing and runs `scripts/check-ios-archive.sh` on the result: `Info.plist` (identifier, version, build number, orientations: three on iPhone, all four on iPad), the privacy manifest of the app and of the third-party packages, the app icon and the usage texts with their Czech translation. It uploads nothing and does not run in CI. The archive is `.build/ios-archive/Note62.xcarchive`.
+
+### Version and build number
+
+The same source as for the Mac release (`scripts/release-lib.sh`): the **version** (`CFBundleShortVersionString`) is the `vN` tag, the **build number** (`CFBundleVersion`) is the commit count. `make archive-ios` passes both to Xcode; the values in `project.yml` are placeholders for development builds, so do not archive for upload with Product › Archive in Xcode. App Store Connect accepts a build number only once, so every upload needs a new commit.
+
+### One-time setup (owner)
+
+1. Membership in the Apple Developer Program, and the Apple ID added in Xcode › Settings › Accounts. Accept any pending agreements on [developer.apple.com](https://developer.apple.com/account) and in App Store Connect.
+2. Certificates, Identifiers & Profiles › Identifiers: register the App ID `com.note62.app` (platform iOS). No capability has to be switched on.
+3. Register at least one iPhone or iPad in the account (connecting it to Xcode does it). Automatic signing of an archive needs it.
+4. App Store Connect › Apps › New App: platform iOS, name, primary language, bundle ID `com.note62.app`, any SKU.
+5. App Store Connect › App Privacy: “Data Not Collected”, and the URL of the privacy policy.
+6. `cp Config/Local.xcconfig.example Config/Local.xcconfig` and fill in your own `DEVELOPMENT_TEAM` (the file is not committed).
+
+### Every upload
+
+1. `git checkout main && git pull`, a clean working tree.
+2. The release tag `vN` is on this commit or an earlier one (`git describe --tags --match 'v[0-9]*'`). The version must not be lower than the one uploaded before.
+3. `make archive-ios SIGNING=-allowProvisioningUpdates`: a signed archive, checked the same way as the unsigned one.
+4. `open .build/ios-archive/Note62.xcarchive` opens the Organizer: Distribute App › TestFlight & App Store (or “App Store Connect”) › Upload, with automatic signing.
+5. Answer the export compliance question (below), in the Organizer or later in App Store Connect next to the build.
+6. When the build is processed, App Store Connect › TestFlight: add it to a group of internal testers (no review). External testers need the test information and a Beta App Review.
+
+### Privacy manifest
+
+No tracking, no tracking domains, no collected data. Required-reason APIs of the app and of the packages of this repository:
+
+| Category | Reason | What uses it |
+| --- | --- | --- |
+| File timestamp | `C617.1` | `stat`, `lstat`, `fstat`, `fstatat` and file attributes of vaults and support files in the app container |
+| File timestamp | `3B52.1` | the same for vaults and files in folders the person picked |
+| File timestamp | `DDA9.1` | dates shown to the person (note and attachment information, conflicts) |
+| System boot time | `35F9.1` | `ProcessInfo.systemUptime` for elapsed time in the agent history |
+| User defaults | `CA92.1` | settings and state of the app |
+
+Disk space and active keyboard APIs are not used. GRDB, swift-crypto and ZIPFoundation bring their own manifests (ZIPFoundation declares file timestamps, `0A2A.1`); Yams and swift-asn1 have none, and the app does not ship Sparkle or libgit2 on iOS.
+
+### Export compliance
+
+Not decided: `ITSAppUsesNonExemptEncryption` is not set, so App Store Connect asks with every build. Facts for the decision:
+
+| Use | Algorithms | Implementation |
+| --- | --- | --- |
+| Locked (protected) notes and attachments | AES-256-GCM; key wrapping with HPKE, X-Wing (ML-KEM-768 + X25519) on iOS 26, X25519 for older keys and systems; HKDF-SHA256; Argon2id for the password | CryptoKit; Argon2id is the reference C code built into the app |
+| Encrypted synchronization | AES-256-GCM for contents, AES-256-GCM-SIV for names, HKDF-SHA256, HMAC-SHA256, Argon2id | CryptoKit / swift-crypto; GCM-SIV comes from BoringSSL built into the app (`_CryptoExtras`) |
+| Network | TLS (HTTPS); HMAC-SHA256 signing of S3 requests | URLSession; CryptoKit |
+| Integrity | SHA-256 hashes | CryptoKit |
+
+So the app encrypts user data, and part of the implementation (Argon2id, AES-GCM-SIV) is not the one built into the operating system. All are published algorithms (X-Wing is still an IETF draft), none is proprietary. See Apple's [Complying with encryption export regulations](https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations).
 
 ## Přímá verze: vydání a aktualizace (Sparkle)
 
@@ -179,14 +236,15 @@ Skript nic nenahrává, nahrání dělá vlastník ručně.
 
 ## CI/CD
 
-- GitHub Actions: macOS runner (lint, `swift test` balíčků, build aplikací macOS (iOS je dočasně vypnutý, viz níže), testy JS bundlu), Linux (jádro a nástroje), integrační testy WebDAV a S3.
+- GitHub Actions: macOS runner (lint, `swift test` balíčků, build aplikací macOS a iOS, testy JS bundlu), Linux (jádro a nástroje), integrační testy WebDAV a S3.
 - **Na PR se macOS job nespouští** (macOS runnery jsou vzácné). Na PR běží jen Linux (jádro a nástroje), integrační testy sync a sestavení image `note62d`; lint, testy balíčků jen pro Apple platformy (`// ci: apple-only`), build aplikací a testy JS bundlu se na PR **neověřují**. Plný běh včetně macOS jobu je na push do `main` po sloučení a ručně (`workflow_dispatch`); rozbitý `main` se opraví hned. Před PR proto vývojář sám spustí build dotčených targetů, testy dotčených balíčků a lint lokálně ([AGENTS.md](../AGENTS.md)) a výstup přiloží do popisu PR; u změn jen pro Apple platformy nebo `Web/` je to jediná kontrola před mergem.
 - **Ruční běh a plná sada:** `workflow_dispatch` na větvi se porovnává s `origin/main` jako PR, takže macOS job testuje jen dotčené balíčky a balíčky, které na nich závisejí (kromě změny `ci.yml`, `scripts/`, `Makefile` a dalších globálních cest, které spustí všechno). Všechno spustí vstup `full: true`, ruční běh na `main` a push do `main`.
-- **Build pro iOS je vypnutý** (issue #673, vyvíjí se jen Mac aplikace; šetří asi 4,5 minuty macOS runneru). Vypíná ho proměnná `BUILD_IOS: "false"` na začátku `ci.yml`; krok „Build iOS (simulator)“ zůstává, plán jen nikdy nehlásí `build_ios=true` (`scripts/packages.py plan --skip-ios`). Návrat: nastavit `BUILD_IOS: "true"`.
+- **The iOS build is on** (`BUILD_IOS: "true"` at the top of `ci.yml`, #1107): the step "Build iOS (simulator)" runs when a change concerns the iOS app. Setting it to `"false"` turns the step off and saves about 4.5 minutes of a macOS runner (the plan then never reports `build_ios=true`, `scripts/packages.py plan --skip-ios`).
 - **Co se spouští, rozhoduje skript `scripts/packages.py`** (job `Changes`). Na push do `main` běží všechno, kromě pushe jen **lehkých souborů** (dokumentace a `*.md` mimo testovací data ve `Fixtures/`, `Web/`, `Tests/` a `Resources/`, `Brand/`, `Prototypes/`, obrázkové katalogy aplikací `*.xcassets`): ten nespustí nic (`--all-unless-light`, porovnání s předchozím stavem `main`; force push, první commit nebo diff, který nejde udělat, spustí všechno). Logo nebo drobná obrázková úprava tak nečeká na plný build; rozbitý katalog obrázků odhalí nejbližší push kódu. Na PR jen to, čeho se změna týká (u kroků macOS jobu platí níže uvedené podmínky pro běh na `main` a ručně):
   - Balíčky se hledají automaticky (`Packages/*`, `Tools/*` s `Package.swift`), závislosti se čtou z `.package(path:)`. Testují se změněné balíčky a všechny, které na nich závisí. Nový balíček se přidá bez úpravy `ci.yml`.
   - Linux staví a testuje všechny balíčky a nástroje, které nemají v `Package.swift` řádek `// ci: apple-only` (teď PreviewKit, SharedUI, ThemeKit). Seznam se nevede ve skriptu, značku nese sám balíček. Balíček závislý na AppKit/UIKit/WebKit/SwiftUI bez `#if canImport` značku dostane, jinak selže Linux build. Opačná chyba (zapomenutá značka u Linux-ready balíčku) nevzniká: bez značky se balíček na Linuxu testuje.
   - Aplikace macOS a iOS se staví při změně jejich zdrojů (`Apps/…`), `project.yml`, `Config/`, `Brand/` nebo balíčku, na kterém závisí (čte se z `project.yml`).
+  - **iOS-only code:** when every changed file of a package of the iOS app is an iOS-only source file, only the iOS build and lint are planned for that package, not the Mac apps, the Mac package tests, Linux or the web and sync tests. A file is iOS-only when it is under `Sources/`, is named `*+iOS.swift` and all its code is inside `#if os(iOS)` or `#if canImport(UIKit) && !canImport(AppKit)`, both before and after the change (a file with a block comment or a multiline string does not count: the script cannot prove it). Test files are not covered. Tests that read the sources of other packages (`IconKit`, `SharedUI`) then check such a change only in the full run on `main`, which still builds everything.
   - Lint při změně `.swift`, testy JS bundlu při změně `Web/` nebo `PreviewKit`, integrační sync při změně SyncKit (a balíčků pod ním) nebo `Prototypes/WebDAV/`.
   - Změna `ci.yml`, `scripts/`, `Makefile`, `Fixtures/`, `.swiftlint.yml`, `.swift-format` nebo neznámého souboru spustí všechno. Nejde-li změnu porovnat s base větví, spustí se také všechno. Změna jen v `docs/` nespustí nic. Při přejmenování nebo přesunu souboru se počítá zdrojová i cílová cesta, takže se otestuje i balíček, ze kterého soubor odešel.
   - Přeskočený job (`if` na úrovni jobu) se v ochraně větve počítá jako splněný, názvy jobů se proto nemění. Selže-li samotné plánování, joby neskončí přeskočením (to by prošlo), ale selháním.
@@ -194,7 +252,7 @@ Skript nic nenahrává, nahrání dělá vlastník ručně.
 - Balíčky se testují postupně v jedné sdílené build složce (`.build/spm`, `scripts/test-packages.sh`), závislosti první, SharedUI (časově citlivé testy) poslední a samostatně. Lokálně totéž dělá `make test`, jde zúžit: `make test TEST_PACKAGES="Packages/VaultKit"`. Na macOS runneru (pomalý, málo jader) běží PreviewKit (WebKit) a SharedUI (hlavní aktor, sledování souborů) po jednom testu (`NO_PARALLEL`, `swift test --no-parallel`), protože v paralelním běhu padají jen na čase, který jim berou ostatní testy. Balíček, který se zasekne, se zastaví po `PACKAGE_TIMEOUT` sekundách (v CI 900) a skript ho jmenuje v řádku `FAILED:`; krok „Package tests“ má navíc vlastní limit 35 minut, hluboko pod limitem jobu.
 - macOS runnerů je málo, takže je nesmí držet běh, který už nic nerozhoduje (`concurrency`). Nový push do PR zruší předchozí běh a nový ruční běh (plné CI před sloučením, `workflow_dispatch`) zruší starší ruční běh téže větve. Běhy na `main` sdílí jednu skupinu: běžící doběhne a ve frontě čeká jen nejnovější commit; commity mezi nimi prošly plným CI už jako PR.
 - Cache (stažené závislosti a build složky) čtou PR, zapisuje ji jen push do `main` při změně `Package.swift`, `project.yml` nebo verze Xcode.
-- TestFlight: Xcode Cloud nebo fastlane z GitHub Actions (návrh: Xcode Cloud – jednodušší podpisy).
+- TestFlight: manual upload by the owner ([iOS and iPadOS: TestFlight](#ios-and-ipados-testflight)); Xcode Cloud or fastlane are a possible later step.
 - Přímá verze: zatím lokálně `make release-direct` (podpis Developer ID → notarizace → DMG → appcast), nahrání do GitHub Releases dělá vlastník ručně. CI varianta je možný krok navíc.
 
 ## Testování
@@ -210,8 +268,8 @@ Skript nic nenahrává, nahrání dělá vlastník ručně.
 
 ## Soukromí a App Store (iOS)
 
-- Privacy manifest (`PrivacyInfo.xcprivacy`): žádné sledování, žádná analytika. Data na API modelů jen na akci uživatele – uvést v App Privacy jako „data se neshromažďují“ (ověřit, zda posílání do API třetí strany na pokyn uživatele něco vyžaduje).
-- Šifrování: CryptoKit pro šifrování vaultu = standardní šifrování, v App Store Connect odpovídající prohlášení o exportu.
+- Privacy manifest (`Apps/Note62-iOS/PrivacyInfo.xcprivacy`): no tracking, no collected data, see [Privacy manifest](#privacy-manifest). Data goes to model APIs only on the person’s action; App Privacy says “Data Not Collected” (check whether sending to a third-party API on the person’s request requires anything).
+- Encryption: the export compliance answer is the owner’s decision, the facts are in [Export compliance](#export-compliance).
 - Recenze App Store: přímá API vyžadují klíč uživatele – připravit testovací režim nebo popis pro recenzenta.
 
 ## Web note62.com

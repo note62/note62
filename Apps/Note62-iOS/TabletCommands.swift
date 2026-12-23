@@ -7,6 +7,11 @@ import UIKit
 struct TabletScene {
     let context: TabletShortcutContext
     let perform: (TabletShortcut) -> Void
+    /// The templates of the vault, offered next to "New Note".
+    let templates: [TemplateItem]
+    let newFromTemplate: (TemplateItem) -> Void
+    /// Whether the open note is a favorite: the menu then offers to remove it.
+    let isFavorite: Bool
 }
 
 extension FocusedValues {
@@ -19,17 +24,25 @@ struct TabletCommands: Commands {
     @FocusedValue(\.tabletScene) private var scene
 
     var body: some Commands {
-        CommandGroup(replacing: .newItem) { items(.file) }
+        CommandGroup(replacing: .appSettings) { items(.app) }
+        CommandGroup(replacing: .newItem) {
+            items(.file)
+            TemplateMenu(templates: scene?.templates ?? []) { scene?.newFromTemplate($0) }
+        }
         CommandGroup(after: .toolbar) { items(.view) }
         CommandMenu("Go") { items(.go) }
     }
 
     @ViewBuilder private func items(_ group: TabletShortcut.Group) -> some View {
         ForEach(TabletShortcut.allCases.filter { $0.group == group }) { shortcut in
-            Button(shortcut.title) { scene?.perform(shortcut) }
+            Button(title(of: shortcut)) { scene?.perform(shortcut) }
                 .keyboardShortcut(shortcut.keyEquivalent, modifiers: shortcut.eventModifiers)
                 .disabled(scene?.context.isEnabled(shortcut) != true)
         }
+    }
+
+    private func title(of shortcut: TabletShortcut) -> LocalizedStringKey {
+        shortcut == .favorite && scene?.isFavorite == true ? "Remove from Favorites" : shortcut.title
     }
 }
 
@@ -47,10 +60,29 @@ extension TabletShortcut {
         case .back: "Back"
         case .forward: "Forward"
         case .today: "Today"
+        case .previousDay: "Previous Day"
+        case .nextDay: "Next Day"
+        case .openVault: "Open Vault…"
+        case .favorite: "Add to Favorites"
+        case .archive: "Move to Archive"
+        case .lockAll: "Lock Notes"
+        case .agent: "Agent"
+        case .settings: "Settings…"
+        case .print: "Print…"
+        case .attachment: "Attachment…"
+        case .outline: "Outline"
+        case .links: "Links"
+        case .properties: "Properties and Information…"
         }
     }
 
-    var keyEquivalent: KeyEquivalent { KeyEquivalent(chord.key.first ?? " ") }
+    var keyEquivalent: KeyEquivalent {
+        switch chord.key {
+        case "left": .leftArrow
+        case "right": .rightArrow
+        default: KeyEquivalent(chord.key.first ?? " ")
+        }
+    }
 
     var eventModifiers: EventModifiers {
         var result: EventModifiers = []

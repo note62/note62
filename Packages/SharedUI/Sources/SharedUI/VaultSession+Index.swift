@@ -93,7 +93,7 @@ extension VaultSession {
             // Also when nothing changed in the counters: a deleted file that was a problem, or a problem of the
             // folder tree, changes the list without changing the report.
             Task { await refreshIndexProblems(index: index) }
-            guard report.changedAnything else { return }
+            guard report.changedAnything else { return readWaitingAttachments(index: index) }
             if report.removed > 0 { scrubAfterRemoval() }
             if report.attachmentTextRemoved > 0 { requestScrub() }
             indexRevision += 1
@@ -264,19 +264,6 @@ extension VaultSession {
         }
     }
 
-    /// Indexes what changed on the disk and returns when the index has it, without waiting for the watcher. The views
-    /// are told as after a run of the watcher, which then finds nothing left to report.
-    func bringIndexUpToDate() async {
-        await waitForIndex()
-        guard let indexer, let index else { return }
-        do {
-            indexRunDone(.success(try await indexer.sync()), index: index)
-        } catch is CancellationError {
-        } catch {
-            indexRunDone(.failure(error), index: index)
-        }
-    }
-
     /// Waits until the first run of the indexer is done (tests, screenshots).
     public func waitForIndex() async {
         await indexTask?.value
@@ -291,15 +278,18 @@ extension VaultSession {
 
     /// The notes quick open lists: every note of the tree (always current), with the title and the aliases from
     /// the index where it knows the note.
-    public func quickOpenCandidates() async -> [QuickOpenCandidate] {
+    /// - Parameter viewedFiles: also the diagram, CSV and data files that the platform only looks at.
+    public func quickOpenCandidates(viewedFiles: Bool = false) async -> [QuickOpenCandidate] {
         let tree = root
         let indexed = (try? await index?.notes()) ?? []
         return await OffMain.job {
-            Self.candidates(tree: tree, indexed: indexed)
+            Self.candidates(tree: tree, indexed: indexed, viewedFiles: viewedFiles)
         }.value
     }
 
-    nonisolated static func candidates(tree: TreeItem, indexed: [IndexedNote]) -> [QuickOpenCandidate] {
+    nonisolated static func candidates(
+        tree: TreeItem, indexed: [IndexedNote], viewedFiles: Bool = false
+    ) -> [QuickOpenCandidate] {
         var known: [String: IndexedNote] = [:]
         for note in indexed { known[VaultPath.normalized(note.path)] = note }
         var result: [QuickOpenCandidate] = []
@@ -307,7 +297,7 @@ extension VaultSession {
             for child in item.children {
                 if child.isFolder {
                     walk(child)
-                } else if child.kind == .attachment, child.opensInEditor {
+                } else if child.kind == .attachment, child.opensInEditor || (viewedFiles && child.isSourceFile) {
                     // Found by its name (with the extension); a diagram has no title, aliases or tags.
                     result.append(QuickOpenCandidate(path: child.id, title: child.displayName, aliases: []))
                 } else if child.kind == .note {
@@ -342,6 +332,7 @@ extension VaultSession {
     /// replaces the one in the active tab, or goes to a tab of its own with `inNewTab` (⌘Enter, ⌘-click); a
     /// note that a tab shows already is never opened twice, that tab is activated.
     public func open(_ path: String, line: NoteLine? = nil, inNewTab: Bool = false) {
+        if openInViewer(path) { return }
         guard root.item(at: path)?.opensInEditor == true else { return }
         if let caret = pendingCaret, VaultPath.normalized(caret.path) != VaultPath.normalized(path) {
             pendingCaret = nil

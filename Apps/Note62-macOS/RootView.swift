@@ -159,10 +159,7 @@ struct RootView: View {
         #if DEBUG
         if DebugSync.isOn { return DebugSync.services() }
         #endif
-        var services = SyncServices.live()
-        // The sync popover asks what to do when the first run finds notes on both sides (FirstSyncDecisionRows).
-        services.firstSync = .ask
-        return services
+        return SyncServices.live()
     }
 
     private func start() async {

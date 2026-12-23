@@ -53,9 +53,9 @@ public enum LockKeySuite: String, Sendable, Equatable, CaseIterable {
         }
     }
 
-    /// Whether this device and build can use the suite. The classical suite always works. The hybrid suite needs
-    /// macOS / iOS 26 (CryptoKit has X-Wing from then on); on Linux swift-crypto 4 always has it (this package requires
-    /// 4.0 or newer, see `docs/adr/0009-postkvantove-baleni-klice.md`).
+    /// Whether this device and build can use the suite. Both always work: CryptoKit has X-Wing from macOS / iOS 26, the
+    /// minimum of this package, and so does swift-crypto 4 on Linux (see `docs/adr/0009-postkvantove-baleni-klice.md`).
+    /// Only the test hook ``LockTesting`` takes the hybrid suite away.
     public var isSupportedHere: Bool {
         switch self {
         case .classical: true
@@ -79,22 +79,15 @@ public enum LockKeySuite: String, Sendable, Equatable, CaseIterable {
     }
 }
 
-/// The X-Wing backend: CryptoKit on macOS / iOS 26 and newer, swift-crypto 4 on Linux. Where the library lacks X-Wing (older
-/// Apple systems) everything reports ``LockError/hybridUnsupported``, so reading classical files works everywhere and nothing
-/// is ever written with a weaker suite.
+/// The X-Wing backend: CryptoKit on Apple platforms, swift-crypto 4 on Linux. Without X-Wing (only simulated by the test
+/// hook) everything reports ``LockError/hybridUnsupported``, so reading classical files still works and nothing is ever
+/// written with a weaker suite.
 enum HybridBackend {
-    static var isAvailable: Bool {
-        if LockTesting.hybridUnavailable { return false }
-        // `#available` is always true on Linux, where swift-crypto 4 has X-Wing in every version.
-        if #available(macOS 26.0, iOS 26.0, *) { return true }
-        return false
-    }
+    static var isAvailable: Bool { !LockTesting.hybridUnavailable }
 
     /// Public key (1216 bytes) of the key pair with this 32-byte seed.
     static func publicKey(seed: Data) throws -> Data {
-        guard !LockTesting.hybridUnavailable, #available(macOS 26.0, iOS 26.0, *) else {
-            throw LockError.hybridUnsupported
-        }
+        guard isAvailable else { throw LockError.hybridUnsupported }
         guard seed.count == 32 else { throw LockError.cryptoFailure("hybrid private key length") }
         let key = try XWingMLKEM768X25519.PrivateKey(seedRepresentation: seed, publicKey: nil)
         return Data(Array(key.publicKey.rawRepresentation))
@@ -102,16 +95,14 @@ enum HybridBackend {
 
     /// Parses the public key where the library can; on a device without X-Wing only the length was checked.
     static func validate(publicKey: Data) throws {
-        if !LockTesting.hybridUnavailable, #available(macOS 26.0, iOS 26.0, *) {
+        if isAvailable {
             _ = try XWingMLKEM768X25519.PublicKey(rawRepresentation: publicKey)
         }
     }
 
     /// HPKE seal of `secret` to the hybrid public key: `enc (1120 B) || ciphertext || tag`.
     static func seal(_ secret: Data, to publicKey: Data, info: Data, aad: Data) throws -> Data {
-        guard !LockTesting.hybridUnavailable, #available(macOS 26.0, iOS 26.0, *) else {
-            throw LockError.hybridUnsupported
-        }
+        guard isAvailable else { throw LockError.hybridUnsupported }
         let key = try XWingMLKEM768X25519.PublicKey(rawRepresentation: publicKey)
         var sender = try HPKE.Sender(
             recipientKey: key, ciphersuite: .XWingMLKEM768X25519_SHA256_AES_GCM_256, info: info)
@@ -120,9 +111,7 @@ enum HybridBackend {
 
     /// Opens a seal made by ``seal(_:to:info:aad:)``. Any failure of the key schedule or the AEAD is an authentication failure.
     static func open(_ sealed: Data, seed: Data, info: Data, aad: Data) throws -> Data {
-        guard !LockTesting.hybridUnavailable, #available(macOS 26.0, iOS 26.0, *) else {
-            throw LockError.hybridUnsupported
-        }
+        guard isAvailable else { throw LockError.hybridUnsupported }
         let encLength = LockKeySuite.hybrid.encapsulatedKeyLength
         guard sealed.count > encLength else { throw LockError.authenticationFailed }
         do {
@@ -173,7 +162,7 @@ enum LockKeyWrap {
     }
 }
 
-/// Test hook: makes this module behave as on a device without X-Wing, so the "no hybrid suite" paths are testable on a new system.
+/// Test hook: makes this module behave as on a device without X-Wing, so the "no hybrid suite" paths stay testable.
 /// A task-local value, so parallel tests do not see each other's setting; it is never set in production code.
 @_spi(Testing) public enum LockTesting {
     @TaskLocal public static var hybridUnavailable = false

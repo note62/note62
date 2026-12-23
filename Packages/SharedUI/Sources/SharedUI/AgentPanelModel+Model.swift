@@ -8,6 +8,12 @@ extension AgentPanelModel {
     /// chooses its own).
     public var offersModelChoice: Bool { hasConfiguredAgent && backend == .api && isAgentRunning }
 
+    /// The model and the effort on a platform without a start step (the sheet of iPhone and iPad is ready to type at
+    /// once): offered as soon as the provider of the conversation is set up, before the first message too.
+    public func offersModelChoice(_ policy: AgentPlatformPolicy) -> Bool {
+        backend == .api && offeredProviders(policy).contains(provider)
+    }
+
     /// The models of the provider that is selected.
     public var modelOptions: [ModelOption] {
         provider.kind.modelOptions(including: selectedModel)

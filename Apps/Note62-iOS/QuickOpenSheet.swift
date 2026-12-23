@@ -5,13 +5,22 @@ import SwiftUI
 /// the first note; when nothing matches, the row below the field creates a note with the typed name.
 struct QuickOpenSheet: View {
     let session: VaultSession
-    /// Called when the sheet is done; `opened` says whether a note was opened (the note column comes forward then).
-    let finish: (_ opened: Bool) -> Void
+    /// What the sheet ended with.
+    enum Outcome {
+        /// A note was opened: the note column comes forward.
+        case note
+        /// A file for Quick Look was chosen; the window opens it.
+        case file(String)
+        case nothing
+    }
+
+    /// Called when the sheet is done.
+    let finish: (Outcome) -> Void
     @State private var model: QuickOpenModel
     @FocusState private var focused: Bool
     @Environment(\.themePalette) private var palette
 
-    init(session: VaultSession, finish: @escaping (_ opened: Bool) -> Void) {
+    init(session: VaultSession, finish: @escaping (Outcome) -> Void) {
         self.session = session
         self.finish = finish
         _model = State(initialValue: QuickOpenModel(recents: session.recentPaths))
@@ -36,15 +45,19 @@ struct QuickOpenSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    ActionButton(title: "Cancel") { finish(false) }
+                    ActionButton(title: "Cancel") { finish(.nothing) }
                 }
             }
         }
         .task {
             focused = true
-            model.setCandidates(await session.quickOpenCandidates())
+            await loadCandidates()
         }
-        .onChange(of: session.indexRevision) { Task { model.setCandidates(await session.quickOpenCandidates()) } }
+        .onChange(of: session.indexRevision) { Task { await loadCandidates() } }
+    }
+
+    private func loadCandidates() async {
+        model.setCandidates(await session.quickOpenCandidates(viewedFiles: session.abilities.previewsFiles))
     }
 
     private var results: some View {
@@ -75,10 +88,10 @@ struct QuickOpenSheet: View {
 
     private func row(_ result: QuickOpenResult) -> some View {
         HStack(spacing: 10) {
-            AppIconView(.note).foregroundStyle(palette.muted).frame(width: 22)
+            AppIconView(.note).foregroundStyle(palette.muted).iconColumn()
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: result.title).lineLimit(1)
-                Text(verbatim: detail(result)).font(.caption).foregroundStyle(palette.muted).lineLimit(1)
+                Text(verbatim: result.title).lineLimitForTextSize()
+                Text(verbatim: detail(result)).font(.caption).foregroundStyle(palette.muted).lineLimitForTextSize()
             }
             Spacer(minLength: 0)
             if result.isRecent {
@@ -99,13 +112,17 @@ struct QuickOpenSheet: View {
 
     private func submit() {
         if let result = model.selected {
-            session.open(result.path)
-            finish(true)
+            if session.opensInViewer(result.path) {
+                finish(.file(result.path))
+            } else {
+                session.open(result.path)
+                finish(.note)
+            }
         } else if model.canCreate {
             let title = model.trimmedQuery
             Task {
                 let created = await session.createNote(named: title, text: "# \(title)\n")
-                finish(created != nil)
+                finish(created != nil ? .note : .nothing)
             }
         }
     }

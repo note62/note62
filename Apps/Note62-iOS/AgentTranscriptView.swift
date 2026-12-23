@@ -88,9 +88,10 @@ private struct AgentUserMessage: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.leading, 40)
+                AgentSentAttachments(attachments: entry.attachments, isAvailable: entry.isAttachmentAvailable)
                 if let note {
                     Text(Self.context(note: note, selection: selection))
-                        .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.caption2).foregroundStyle(.secondary).lineLimitForTextSize()
                 }
             }
         }
@@ -130,7 +131,7 @@ private struct AgentStepLineView: View {
             case .done: AppIconView(.check).foregroundStyle(.secondary)
             case .failed, .interrupted: AppIconView(.alert).foregroundStyle(.orange)
             }
-            Text(row.title).lineLimit(1).truncationMode(.middle)
+            Text(row.title).lineLimitForTextSize().truncationMode(.middle)
         }
         .font(.footnote)
         .foregroundStyle(.secondary)
@@ -191,8 +192,9 @@ enum AgentTexts {
             String(localized: "The conversation is too long. Start a new one or attach less.")
         case .toolRoundLimit(let rounds):
             String(localized: "The agent used more than \(rounds) rounds of tools and was stopped.")
-        case .acpSandboxed, .acpAgentMissing, .acpLaunch, .acpDisconnected, .quickAction:
+        case .acpSandboxed, .acpAgentMissing, .acpLaunch, .acpDisconnected:
             String(localized: "This agent is not available on this device.")
+        case .quickAction(let error): QuickActionText.failure(error)
         case .remoteLink(let issue): RemoteAgentText.issue(issue)
         case .noteNotAvailable: String(localized: "This note is locked or excluded from the agent.")
         case .attachment(let reason): reason

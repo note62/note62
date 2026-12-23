@@ -96,11 +96,11 @@ struct TrashSheet: View {
         HStack(spacing: 10) {
             AppIconView(row.isLocked ? .lock : .note)
                 .foregroundStyle(palette.muted)
-                .frame(width: 22)
+                .iconColumn()
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: row.name).foregroundStyle(palette.text).lineLimit(1)
-                Text(detail(row)).font(.footnote).foregroundStyle(palette.muted).lineLimit(1)
+                Text(verbatim: row.name).foregroundStyle(palette.text).lineLimitForTextSize()
+                Text(detail(row)).font(.footnote).foregroundStyle(palette.muted).lineLimitForTextSize()
             }
         }
         .frame(minHeight: 44)

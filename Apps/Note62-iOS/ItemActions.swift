@@ -13,8 +13,16 @@ struct ItemActions {
     /// Whether the rows offer Archive: not for what is in the archive already.
     var showsArchive: (String) -> Bool = { _ in false }
     var togglePin: (String) -> Void = { _ in }
+    /// Puts the link to the note on the pasteboard (Copy Link).
+    var copyLink: (String) -> Void = { _ in }
     /// Opens the dialog of the password protection (protect, remove the protection, unlock all).
     var lock: (LockFlow) -> Void = { _ in }
+    /// Asks before it deletes the completed and cancelled tasks of a note (docs/07).
+    var deleteCompletedTasks: (String) -> Void = { _ in }
+    /// Items dragged onto a folder (`""` is the vault): moved, with the dialog when links change.
+    var drop: ([DraggedItem], String) -> Bool = { _, _ in false }
+    /// Says that no folder has the role Archive, with the way to choose one.
+    var explainArchive: () -> Void = {}
 }
 
 extension EnvironmentValues {
@@ -27,8 +35,13 @@ struct ItemManagement: ViewModifier {
     let session: VaultSession
     @State private var refactor: RefactorModel?
     @State private var failure: String?
+    /// Archiving found no folder with the role: the message leads to the settings where one is chosen.
+    @State private var archiveUnset = false
     @State private var deleting: DeletingFolder?
     @State private var lockFlow: LockFlow?
+    /// The rename dialog asked for the unlocking of the notes, which follows once that sheet is gone.
+    @State private var unlocksAfterRefactor = false
+    @State private var completedTasks: CompletedTasks?
 
     /// A folder asks before it goes to the trash: it takes all its notes along.
     struct DeletingFolder: Identifiable {
@@ -38,18 +51,33 @@ struct ItemManagement: ViewModifier {
         var id: String { path }
     }
 
+    /// The completed and cancelled tasks of a note wait for the confirmation of their deletion.
+    struct CompletedTasks: Identifiable {
+        let path: String
+        let count: Int
+        var id: String { path }
+    }
+
     func body(content: Content) -> some View {
         content
             .environment(\.itemActions, actions)
-            .sheet(item: $refactor) { model in
-                RefactorSheet(session: session, model: model) { refactor = nil }
+            .sheet(item: $refactor, onDismiss: unlockIfAsked) { model in
+                RefactorSheet(
+                    session: session, model: model, onUnlock: { unlocksAfterRefactor = true },
+                    onClose: { refactor = nil })
             }
             .sheet(item: $lockFlow) { flow in
                 LockFlowSheet(session: session, flow: flow) { lockFlow = nil }
             }
+            .archiveUnsetAlert($archiveUnset)
+            .modifier(CompletedTasksDialog(request: $completedTasks, delete: deleteCompletedTasks))
             .overlay(alignment: .bottom) {
-                TrashUndoBar(session: session) { failure = $0 }
+                VStack(spacing: 0) {
+                    RefactorUndoBar(session: session) { failure = $0 }
+                    TrashUndoBar(session: session) { failure = $0 }
+                }
             }
+            .background(ListUndoResponder(session: session) { failure = $0 })
             .confirmationDialog(
                 deleting.map { Text("Move “\($0.name)” to the trash?") } ?? Text(verbatim: ""),
                 isPresented: confirmingDelete,
@@ -87,18 +115,43 @@ struct ItemManagement: ViewModifier {
                 }
             },
             archive: { path in
-                switch session.archiveOffer(for: path) {
-                case .available: refactor = session.archiveModel(for: path)
-                case .unavailable(.noFolder):
-                    failure = String(
-                        localized: "No folder has the role Archive. Set it in the settings of the vault on the Mac.")
-                case .unavailable(let block): failure = block.message
-                case .hidden: break
+                switch ArchiveRequest(path: path, in: session) {
+                case .move(let model): refactor = model
+                case .noFolder: archiveUnset = true
+                case .refused(let message): failure = message
+                case .nothing: break
                 }
             },
             showsArchive: { session.shouldOfferArchive($0) },
             togglePin: { path in session.setPinned(path, !session.isPinned(path)) },
-            lock: { lockFlow = $0 })
+            copyLink: { path in Task { failure = await copyNoteLink(path, in: session) } },
+            lock: { lockFlow = $0 },
+            deleteCompletedTasks: { path in
+                // Nothing to ask when the note has none, as on the Mac.
+                guard let count = session.completedTaskCount(inNote: path), count > 0 else { return }
+                completedTasks = CompletedTasks(path: path, count: count)
+            },
+            drop: drop,
+            explainArchive: { archiveUnset = true })
+    }
+
+    private func drop(_ items: [DraggedItem], into folder: String) -> Bool {
+        switch session.dropPlan(items, into: folder) {
+        case .nothing: return false
+        case .single(let model): refactor = model
+        case .several(let paths):
+            Task {
+                let outcome = await session.moveItems(paths, into: folder)
+                if !outcome.failures.isEmpty { failure = BulkText.notMoved(outcome.failures) }
+            }
+        }
+        return true
+    }
+
+    private func unlockIfAsked() {
+        guard unlocksAfterRefactor else { return }
+        unlocksAfterRefactor = false
+        lockFlow = .unlockAll
     }
 
     private var confirmingDelete: Binding<Bool> {
@@ -113,7 +166,37 @@ struct ItemManagement: ViewModifier {
         }
     }
 
+    private func deleteCompletedTasks(_ path: String) {
+        Task {
+            do { try await session.deleteCompletedTasks(inNote: path) } catch {
+                failure = ItemText.message(.other(error.localizedDescription))
+            }
+        }
+    }
+
     private var lockedMessage: String { RefactorText.message(.lockedNote) }
+}
+
+/// Asks before the completed and cancelled tasks of a note are deleted (docs/07), in the words of the Mac.
+struct CompletedTasksDialog: ViewModifier {
+    @Binding var request: ItemManagement.CompletedTasks?
+    let delete: (String) -> Void
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            request.map { Text("Delete \($0.count) completed and cancelled tasks?") } ?? Text(verbatim: ""),
+            isPresented: Binding(get: { request != nil }, set: { if !$0 { request = nil } }),
+            titleVisibility: .visible, presenting: request
+        ) { pending in
+            Button("Delete", role: .destructive) { delete(pending.path) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text(
+                // swiftlint:disable:next line_length
+                "Each task goes with its subtasks and nested lines. A task with an unfinished task under it stays, with everything under it."
+            )
+        }
+    }
 }
 
 extension View {
@@ -132,9 +215,9 @@ struct TrashUndoBar: View {
         if let trashed = session.lastTrashed {
             HStack(spacing: 8) {
                 AppIconView(.trash).foregroundStyle(palette.muted)
-                Text("“\(trashed.name)” moved to the trash")
+                Text(verbatim: Self.message(trashed))
                     .foregroundStyle(palette.text)
-                    .lineLimit(1)
+                    .lineLimitForTextSize()
                 Spacer(minLength: 8)
                 ActionButton(title: "Undo", action: undo)
                 Button {
@@ -142,7 +225,7 @@ struct TrashUndoBar: View {
                 } label: {
                     AppIconView(.close)
                         .foregroundStyle(palette.muted)
-                        .frame(width: 44, height: 44)
+                        .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(Text("Dismiss"))
@@ -155,16 +238,22 @@ struct TrashUndoBar: View {
             .padding(.bottom, 8)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: trashed) {
-                AccessibilityNotification.Announcement(String(localized: "“\(trashed.name)” moved to the trash")).post()
+                AccessibilityNotification.Announcement(Self.message(trashed)).post()
             }
         }
     }
 
+    private static func message(_ trashed: TrashedItem) -> String {
+        trashed.itemCount > 1
+            ? BulkText.trashed(trashed.itemCount) : String(localized: "“\(trashed.name)” moved to the trash")
+    }
+
     private func undo() {
         Task {
+            let before = session.lastTrashed
             do { try await session.restoreLastTrashed() } catch {
                 fail(ItemText.message((error as? ItemError) ?? .other(error.localizedDescription)))
-                session.dismissLastTrashed()
+                session.giveUpFailedUndo(of: before)
             }
         }
     }

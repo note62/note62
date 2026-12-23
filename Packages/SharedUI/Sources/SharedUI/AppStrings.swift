@@ -44,6 +44,8 @@ public enum NoteFailureText {
         case .notUTF8: String(localized: "The file is not valid UTF-8 text.")
         case .symbolicLink: String(localized: "The note is a symbolic link, which Note62 does not follow.")
         case .tooLarge: String(localized: "The file is too large to be shown as a note.")
+        case .notDownloaded:
+            String(localized: "The note is being downloaded. It opens when it is on this device.")
         case .other(let message): message
         }
     }

@@ -8,6 +8,8 @@ import SwiftUI
 /// stops its session.
 struct SceneState: ViewModifier {
     let model: AppModel
+    /// Whether the window still has a note to bring back.
+    @Binding var isRestoring: Bool
     @SceneStorage("scene.vault") private var storedVault = ""
     @SceneStorage("scene.note") private var storedNote = ""
     @State private var pending: SceneRestoration?
@@ -40,6 +42,7 @@ struct SceneState: ViewModifier {
                 loaded = true
                 // The window of a new activity has no stored state yet; the activity may also arrive first.
                 if pending == nil { pending = SceneRestoration(storedVault: storedVault, storedNote: storedNote) }
+                isRestoring = pending != nil
             }
             .onContinueUserActivity(SceneRestoration.activityType) { activity in
                 switched = false
@@ -58,6 +61,7 @@ struct SceneState: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: SceneOpenedNotes.notification)) { opened in
                 if let session = model.session, opened.object as? VaultSession === session { pending = nil }
             }
+            .onChange(of: pending == nil) { isRestoring = pending != nil }
             .onChange(of: model.session?.openNotePath) { record() }
             .onChange(of: model.session.map(ObjectIdentifier.init)) { record() }
             .onDisappear {
@@ -77,7 +81,7 @@ struct SceneState: ViewModifier {
         let step = wanted.step(
             openVault: session?.vault.id, isOpening: progress.isOpening || progress.isLoading,
             knownVaults: Set(model.recents.map(\.id)), alreadySwitched: switched,
-            noteExists: { session?.root.item(at: $0)?.kind == .note })
+            noteExists: { session?.root.item(at: $0)?.opensInEditor == true })
         switch step {
         case .wait:
             break
@@ -110,7 +114,9 @@ struct SceneState: ViewModifier {
 }
 
 extension View {
-    func sceneState(model: AppModel) -> some View { modifier(SceneState(model: model)) }
+    func sceneState(model: AppModel, isRestoring: Binding<Bool>) -> some View {
+        modifier(SceneState(model: model, isRestoring: isRestoring))
+    }
 }
 
 /// A note the window opened by itself (a restored window, a window opened for a note): in a narrow window the

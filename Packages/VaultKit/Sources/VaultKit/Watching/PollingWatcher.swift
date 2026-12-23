@@ -18,6 +18,8 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
         var size: Int64
         var modified: Date?
         var identity: String
+        /// The arrival of the content may change neither size nor time.
+        var isDownloaded = true
     }
 
     /// Everything that belongs to one `start`...`stop` period. A timer callback that is still running when
@@ -196,7 +198,8 @@ final class PollingWatcher: VaultWatcher, @unchecked Sendable {
             let identity = device + "-" + inode
             result[node.path] = Stamp(
                 isDirectory: node.kind == .directory, size: node.size,
-                modified: node.kind == .file ? node.modified : nil, identity: node.kind == .file ? identity : "")
+                modified: node.kind == .file ? node.modified : nil, identity: node.kind == .file ? identity : "",
+                isDownloaded: node.isDownloaded)
             children(of: node)
         }
         func children(of node: VaultNode) { node.children.forEach(visit) }

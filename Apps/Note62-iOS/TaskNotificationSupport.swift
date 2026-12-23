@@ -33,7 +33,7 @@ enum TaskNotifications {
         let time = BackgroundTime()
         defer { time.end() }
         SyncBackgroundRefresh.schedule(for: session)
-        return await session.sync?.sendPendingChanges() ?? true
+        return await session.sync?.sendWrittenChanges() ?? true
     }
 }
 

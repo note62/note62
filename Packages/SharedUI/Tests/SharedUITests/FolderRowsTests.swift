@@ -58,13 +58,13 @@ import VaultKit
         #expect(root.folderRows(expanded: ["Notes"]).first?.isExpandable == false)
     }
 
-    @Test func childNotesAreTheNotesOfOneFolder() throws {
+    @Test func childDocumentsAreTheNotesOfOneFolder() throws {
         let root = try tree { folder in
             try folder.write("a.md")
             try folder.write("image.png")
             try folder.write("Sub/b.md")
         }
-        #expect(root.childNotes.map(\.id) == ["a.md"])
-        #expect(root.item(at: "Sub")?.childNotes.map(\.id) == ["Sub/b.md"])
+        #expect(root.childDocuments.map(\.id) == ["a.md"])
+        #expect(root.item(at: "Sub")?.childDocuments.map(\.id) == ["Sub/b.md"])
     }
 }
