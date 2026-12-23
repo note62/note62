@@ -17,6 +17,13 @@ extension Vault {
             // The roles carry the spelling of the directory listing; the caller may name the folder differently
             // on a case-insensitive volume.
             let actualSource = actualSpelling(of: source)
+            // A placeholder cannot be moved as the file it stands for, and nothing is moved onto one.
+            if CloudPlaceholder.standsIn(for: rootURL.appendingPathComponent(source).path) {
+                try requireDownloaded(source)
+            }
+            if CloudPlaceholder.standsIn(for: rootURL.appendingPathComponent(destination).path) {
+                throw VaultError.alreadyExists(destination)
+            }
             try performMove(from: source, to: destination)
             let actualDestination = actualSpelling(of: destination)
             followFolderRoles(from: actualSource, to: actualDestination, locked: locked)

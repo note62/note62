@@ -108,6 +108,24 @@ import Testing
         #expect(await phone.local.text("a.md") == "2222\n")
     }
 
+    /// The same while the local file is not downloaded (#1131): the content check still asks for the download.
+    @Test func rewriteOfTheSameSizeAsksForTheDownloadOfAnEvictedFile() async throws {
+        let clock = TestClock()
+        let server = FakeWebDAVServer(quirks: Self.collidingQuirks, clock: clock)
+        let mac = TestDevice(
+            "Mac", clock: clock, adapter: try await makeAdapter(server, clock: clock), hooks: AdapterHooks())
+        let phone = TestDevice(
+            "Phone", clock: clock, adapter: try await makeAdapter(server, clock: clock), hooks: AdapterHooks())
+        await mac.local.put("a.md", "1111\n")
+        try await mac.engine.sync()
+        try await phone.engine.sync()
+        await phone.local.evict("a.md")
+
+        #expect(try await phone.engine.sync().deferred.isEmpty)
+        try await put(server, "a.md", "2222\n")  // same ETag as before
+        #expect(try await phone.engine.sync().deferred == ["a.md"])
+    }
+
     @Test func deleteAndRecreateInTheSameSecondIsSeenAsAChange() async throws {
         let clock = TestClock()
         let server = FakeWebDAVServer(quirks: Self.collidingQuirks, clock: clock)

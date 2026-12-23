@@ -66,7 +66,7 @@ struct TaskRowView: View {
         }
     }
 
-    // MARK: The due date and the repeat (docs/07)
+    // MARK: The menu of the long press: due date, repeat, priority and states (docs/07)
 
     @ViewBuilder private var menu: some View {
         Button {
@@ -75,6 +75,37 @@ struct TaskRowView: View {
             Label("Change the due date…", icon: .calendar)
         }
         recurrenceMenu
+        priorityMenu
+        Divider()
+        stateButton("Mark as Open", icon: .circle, state: .open)
+        stateButton("Mark as In Progress", icon: .inProgress, state: .inProgress)
+        stateButton("Mark as Postponed", icon: .history, state: .postponed)
+        stateButton("Mark as Done", icon: .checkCircle, state: .done)
+        stateButton("Mark as Cancelled", icon: .closeCircle, state: .cancelled)
+    }
+
+    private var priorityMenu: some View {
+        Menu {
+            Button("No Priority") { model.setPriority(nil, of: row) }
+            Divider()
+            ForEach([TaskPriority.high, .medium, .low], id: \.self) { priority in
+                Toggle(
+                    priority.token,
+                    isOn: Binding(
+                        get: { task.priority == priority }, set: { _ in model.setPriority(priority, of: row) }))
+            }
+        } label: {
+            Label("Priority", icon: .flag)
+        }
+    }
+
+    private func stateButton(_ title: LocalizedStringKey, icon: AppIcon, state: TaskState) -> some View {
+        Button {
+            model.setState(state, of: row)
+        } label: {
+            Label(title, icon: icon)
+        }
+        .disabled(task.state == state)
     }
 
     /// Don't Repeat, the quick choices, a repeat written by hand as one more checked entry, and "Custom…", which

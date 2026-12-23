@@ -42,6 +42,16 @@ struct FakeExtractor: AttachmentTextExtractor {
         IndexEnricher(vault: env.vault, index: index, embedder: nil, extractor: extractor)
     }
 
+    /// #1131: a file that is only a placeholder is read once it is downloaded.
+    @Test func anAttachmentThatIsNotDownloadedWaitsToBeRead() async throws {
+        try env.move("attachments/scan.png", "attachments/.scan.png.icloud")
+        let extractor = ["scan.png": "Faktura 4711"]
+        #expect(try await enricher(extractor).run().attachmentsRead == 1)  // the PDF
+        try env.move("attachments/.scan.png.icloud", "attachments/scan.png")
+        #expect(try await enricher(extractor).run().attachmentsRead == 1)
+        #expect(try await index.searchAttachments("4711").count == 1)
+    }
+
     @Test func textOfImagesAndPDFsIsFoundWithTheNotesThatUseThem() async throws {
         let report = try await enricher([
             "scan.png": "Faktura číslo 4711 splatná v lednu", "doklad.pdf": "Záruční list kola",

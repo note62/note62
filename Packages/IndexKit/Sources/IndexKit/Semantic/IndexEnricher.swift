@@ -400,6 +400,8 @@ public actor IndexEnricher {
             after = lastItem.pathKey
             for item in batch {
                 try Task.checkCancellation()
+                // Not downloaded: it stays to be read, not recorded as having no text.
+                guard vault.isDownloaded(item.path) else { continue }
                 try await readOne(item, with: extractor)
                 report.attachmentsRead += 1
                 if try await chunksWaiting() {

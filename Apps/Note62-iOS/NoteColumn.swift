@@ -31,8 +31,8 @@ struct NoteColumn: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
                 if session.openNote != nil {
-                    ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
                     ToolbarItem(placement: .topBarTrailing) {
                         Picker("View Mode", selection: Binding(get: { effectiveMode }, set: { mode = $0 })) {
                             ForEach(modes) { mode in
@@ -43,8 +43,8 @@ struct NoteColumn: View {
                         .labelStyle(.iconOnly)
                         .frame(width: CGFloat(modes.count) * 52)
                     }
-                    if let path = session.openNotePath, session.offersHistory(for: path) {
-                        ToolbarItem(placement: .topBarTrailing) { noteMenu(path) }
+                    if findOffer != .nothing || historyOffer != nil {
+                        ToolbarItem(placement: .topBarTrailing) { noteMenu }
                     }
                 }
             }
@@ -53,19 +53,77 @@ struct NoteColumn: View {
             // Going back to the list: nothing typed is lost.
             .onDisappear { session.openNote?.saveNow() }
             .noteHistory($historyPath, in: session)
+            // ⌘F, ⌘G and ⇧⌘G while neither the editor nor the preview has the keyboard (they answer them themselves).
+            .background { findShortcuts }
+            .onChange(of: session.openNote?.conflict != nil) { _, conflict in if conflict { dismissFind() } }
+            .onChange(of: effectiveMode) { old, _ in if old == .preview { host.controller.dismissFind() } }
+    }
+
+    private var findOffer: NoteFindOffer {
+        guard let note = session.openNote else { return .nothing }
+        return NoteFindOffer.offer(
+            shown: effectiveMode, hasConflict: note.conflict != nil, canReplace: note.editor.find.canReplace)
+    }
+
+    /// The open note when it has a history to show (a locked note has none).
+    private var historyOffer: String? {
+        session.openNotePath.flatMap { session.offersHistory(for: $0) ? $0 : nil }
     }
 
     /// The actions of the open note.
-    private func noteMenu(_ path: String) -> some View {
+    private var noteMenu: some View {
         Menu {
             Button {
-                historyPath = path
+                find()
             } label: {
-                Label("Version History…", icon: .history)
+                Label("Find in Note…", icon: .search)
+            }
+            if findOffer == .searchAndReplace {
+                Button {
+                    find(replace: true)
+                } label: {
+                    Label("Find and Replace…", icon: .edit)
+                }
+            }
+            if let path = historyOffer {
+                Button {
+                    historyPath = path
+                } label: {
+                    Label("Version History…", icon: .history)
+                }
             }
         } label: {
             Label("Note Actions", icon: .more).labelStyle(.iconOnly)
         }
+    }
+
+    @ViewBuilder private var findShortcuts: some View {
+        if findOffer != .nothing {
+            Group {
+                Button("Find in Note…") { find() }.keyboardShortcut("f", modifiers: .command)
+                if effectiveMode != .preview {
+                    Button("Find Next") { session.openNote?.editor.findAgain(forward: true) }
+                        .keyboardShortcut("g", modifiers: .command)
+                    Button("Find Previous") { session.openNote?.editor.findAgain(forward: false) }
+                        .keyboardShortcut("g", modifiers: [.command, .shift])
+                }
+            }
+            .opacity(0)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func find(replace: Bool = false) {
+        if effectiveMode == .preview {
+            host.controller.presentFind()
+        } else {
+            session.openNote?.editor.presentFindPanel(replace: replace)
+        }
+    }
+
+    private func dismissFind() {
+        session.openNote?.editor.dismissFindPanel()
+        if effectiveMode != .editor { host.controller.dismissFind() }
     }
 
     private var title: String {
