@@ -210,7 +210,7 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 | Editor | písmo, šířka řádku, čísla řádků (Mac: přepínač v Nastavení › Editor, ve výchozím stavu zapnuto, uložené v `editorLineNumbers`), striktní zalomení řádků (Mac: přepínač v Nastavení › Editor, ve výchozím stavu vypnuto, uložené v `editorStrictLineBreaks`; vypnuto = jednoduchý konec řádku je v náhledu a exportu `<br>`, [02](02-format.md#konce-řádků)), zalamování, párování znaků, pravopis |
 | Vault | denní poznámky, šablony, přílohy (umístění, HEIC, EXIF), vyloučené složky |
 | Vault (Mac) | sekce skupiny Vault v seznamu vlevo (viz „Rozvržení okna“ výše), dřívější segmentový přepínač karty Vault (`VaultSettingsSection`) zanikl. **Složky a role:** výběr složky nejvyšší úrovně pro Inbox, Projekty, Oblasti, Zdroje, Archiv a Deník, ve stejném tlačítkovém stylu jako ostatní výběry (`AppButtonStyle`). Nahoře jsou kurzívou volby, které nejsou složky („Nepřiřazeno“, u Deníku i „Nepoužívat“), čarou oddělené od složek s ikonou složky; složka příloh (`attachments`), skryté, systémové a ignorované složky (pravidla `ignore` vaultu) se nenabízejí. „Nepoužívat“ u Deníku vypne denní poznámky (ikona v ribbonu, příkazy a zkratky); tlačítko „Vytvořit strukturu PARA“ vytvoří složky s názvy podle jazyka aplikace; role se týká vaultu otevřeného v okně, které bylo aktivní naposled. Zaškrtávátko „Vytvořit strukturu PARA“ (výchozí vypnuto) je i v dialogu „Nový vault“ (viz Zakládání vaultu). **Úvodní stránka:** samostatná sekce (viz u karet). **Hledání:** přepínač „Hledat podle významu“. **Přílohy (#907):** skupina Zobrazení s přepínačem „Zobrazit složky s přílohami ve stromu“ (přesunutý ze Složek a rolí, platí pro vault na daném Macu) a skupina Hledání v přílohách s přepínačem „Prohledávat text v přílohách“ (výchozí zapnuto, pro celou aplikaci) a pod ním stavem čtení („Připravuji model…“, „Čtu přílohy 12 z 40“, „Hotovo“); po doběhnutí čtení pod „Hotovo“ statistika (#908): PDF s textem, naskenovaná PDF, obrázky, přečtená slova, přeskočené přílohy s důvodem (moc velké; chyba nebo vypršel čas; řádek jen když je co ukázat) a čas posledního běhu; skupina Vkládání s nabídkou (`AppPopup`) „Při vložení PDF nebo obrázku“: Zeptat se (výchozí), Vložit do stránky, Vložit jako odkaz (viz [03](03-editor.md)); viz [17](17-hledani-a-ai.md#ocr-obrázků-a-pdf). Denní poznámky, šablony, přílohy a koš žádné nastavení zatím nemají (viz řádek Vault výše), přibudou jako další sekce |
-| Zabezpečení | zamknutí po nečinnosti, klíč pro obnovení (vytvořit, obnovit heslo); u poznámek chráněných heslem také Face ID / Touch ID. Na Macu v Nastavení, na iPhonu a iPadu v nabídce vaultu (Ochrana heslem…) |
+| Zabezpečení | zamknutí po nečinnosti, klíč pro obnovení (vytvořit, obnovit heslo); u poznámek chráněných heslem také Face ID / Touch ID. Na Macu v Nastavení, na iPhonu a iPadu v nastavení (Settings… › Password Protection) |
 | Hledání a AI | sémantické hledání, OCR, přepis hlasových poznámek, AI v zařízení |
 | Úkoly a notifikace | přepínač notifikací, výchozí čas notifikací, notifikace bez času, délka odložení, Připomínky a Kalendář (Mac: sekce Úkoly a notifikace, zatím bez Připomínek a Kalendáře) |
 | Synchronizace | služba, účet, šifrování, vyloučené soubory, historie verzí (hotová část: server, přihlášení, test, zapnutí, viz níže) |
@@ -327,6 +327,15 @@ Panel agenta (záložka Agent): hlavička (44 pt; `AgentHeader`, #1041) má vlev
 
 iPhone a iPad nemají pohledy ani editor datových souborů (`PlatformAbilities` v `SharedUI`). Otevření přílohy nebo datového souboru (odkaz, rychlé otevření, hledání) ukáže Quick Look a otevřenou poznámku nechá být; rychlé otevření proto nabízí i soubory diagramů, CSV, JSON a YAML. Bloky ```` ```view ```` v náhledu nemají tlačítko „Otevřít jako pohled“, `VaultSession` pohled do záložky neotevře a uložené záložky s pohledem se neobnoví.
 
+## Settings on iPhone and iPad (#1146)
+
+The menu of the vault (at its name in the first column) has one item âSettingsâ¦â; the other items (vaults, Trashâ¦, lock and unlock all protected notes, Close Vault) stay there, synchronization and the agent keep their own places. It opens a sheet with its own navigation (a form-sized sheet on the iPad) and the groups of the Mac:
+
+- **Application:** General (the mode notes open in: last used, editor, side by side on the iPad, preview; where a narrow window has no room for side by side the editor is shown), Appearance (light, dark or system and the note surface), Editor (Strict Line Breaks, followed by the preview), Spotlight (see [10](10-integrace.md)), Licenses and About (name, version and build).
+- **Vault:** Folders and Roles (the same roles, choices, rules and texts as on the Mac, including âNot assignedâ, âDonât useâ of the Journal, the offer to update `AGENTS.md` and âCreate PARA Structureâ; the logic is `FolderRolesModel` in `SharedUI`, shared with the Mac, and a role that cannot be saved says so) and Password Protection.
+
+The message that no folder has the role Archive offers âFolders and Rolesâ¦â, which opens the sheet on that page.
+
 ## iPhone
 
 - Zásobník: Vaulty → Složka → Poznámka. Dolní lišta (tab bar): **Poznámky**, **Úkoly**, **Hledat**, **Dnes** (denní poznámka).
@@ -351,7 +360,7 @@ iPhone a iPad nemají pohledy ani editor datových souborů (`PlatformAbilities`
 
 ### Stav první verze (F5-1, F5-4)
 
-- Vault se vybírá systémovým výběrem složky (security-scoped bookmark, `AppModel` ze `SharedUI`), menu vaultů je v nabídce u názvu v prvním sloupci. Stejná nabídka má „Spotlight…“: sheet s přepínačem indexování poznámek ve Spotlightu a vyloučenými složkami (viz [10](10-integrace.md)).
+- Vault se vybírá systémovým výběrem složky (security-scoped bookmark, `AppModel` ze `SharedUI`), menu vaultů je v nabídce u názvu v prvním sloupci. Stejná nabídka má „Settings…“ (níže, [Settings on iPhone and iPad](#settings-on-iphone-and-ipad-1146)).
 - Poznámka: přepínač Editor / Náhled (na iPadu i Vedle sebe), ukládání přes `OpenNote`.
 - **Synchronizace (F5-6):** ikona stavu (vypnuto / synchronizováno / probíhá / chyba nebo konflikty) je v liště prvního sloupce a otevře sheet Synchronizace se stavem, tlačítkem „Synchronizovat“, konflikty a nastavením (server, šifrování); podrobně v [06](06-sync.md).
 - **iPad:** jeden `NavigationSplitView` se třemi sloupci (složky, poznámky složky, poznámka), bez tab baru, v úzkém okně se sloupce složí sami. V prvním sloupci je nahoře **Dnes** (otevře dnešní denní poznámku, vytvoří ji, když chybí) a **Úkoly** (prostřední sloupec ukáže pohledy úkolů), pod nimi složky; hledání přes index je ve vyhledávacím poli prvního sloupce.
