@@ -160,6 +160,23 @@ struct TypingModeTests {
         #expect(mode(text) == expected, "\(text)")
     }
 
+    /// The quote or the list item of an open `$$` ends it.
+    @Test(arguments: [
+        ("> $$\n> x\n# Ordinary heading\nContinue writing ‸", TypingMode.prose),
+        ("> $$\n> x\nText ‸", .prose),
+        ("> $$\n‸", .prose),
+        ("> > $$\n> x ‸", .prose),
+        ("- $$\n  x\n- another item ‸", .prose),
+        ("- item\n  $$\n  x\nProse ‸", .prose),
+        ("> $$\n> x\n> y ‸", .literal),
+        ("- $$\n  x + ‸", .literal),
+        ("- item\n  $$\n  x ‸", .literal),
+        ("$$\n> x ‸", .literal),
+    ])
+    func openBlockInContainer(_ text: String, _ expected: TypingMode) {
+        #expect(mode(text) == expected, "\(text)")
+    }
+
     /// The `\|` of a wikilink in a table separates the alias as `|` does.
     @Test(arguments: [
         "[[Note\\|display na‸me]]",

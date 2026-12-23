@@ -30,14 +30,16 @@ public enum TypingMode: Sendable, Equatable {
         let before = text.substring(with: NSRange(location: line.location, length: caret - line.location))
         let open = withoutFinished(before, from: line.location, tokens: tokens)
         let isTyped = isUnfinished(open) || isDefinitionTarget(before) || startsLiteralWord(before)
-        return isTyped || isInOpenBlock(text, before: line.location, syntax: syntax) ? .literal : .prose
+        return isTyped || isInOpenBlock(text, line: line, syntax: syntax) ? .literal : .prose
     }
 
     /// Whether the line continues a `$$` block or a frontmatter that is not closed yet: the tokenizer reads both
     /// as plain text then. Neither reaches past a blank line, so that a stray `$$` or a rule at the start of a
-    /// note does not take the keyboard from the rest of it.
-    private static func isInOpenBlock(_ text: NSString, before lineStart: Int, syntax: SyntaxModel) -> Bool {
-        var start = lineStart
+    /// note does not take the keyboard from the rest of it, and a block ends with its quote or list item.
+    private static func isInOpenBlock(_ text: NSString, line caretLine: NSRange, syntax: SyntaxModel) -> Bool {
+        var start = caretLine.location
+        // The least nesting of the lines from here to the caret.
+        var least = nesting(of: text.substring(with: caretLine))
         // Bounded: this runs for every move of the caret.
         for _ in 0..<200 where start > 0 {
             let line = text.lineRange(for: NSRange(location: start - 1, length: 0))
@@ -46,13 +48,40 @@ public enum TypingMode: Sendable, Equatable {
                 return false
             }
             start = line.location
+            let found = nesting(of: content)
             // A line of a closed block has its tokens.
-            guard syntax.lineKind(in: start..<NSMaxRange(line)) == .plain else { continue }
-            if start == 0, content.trimmingCharacters(in: .whitespacesAndNewlines) == "---" { return true }
-            let opening = #"^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?\$\$(?!.*\$\$)"#
-            if content.range(of: opening, options: .regularExpression) != nil { return true }
+            if syntax.lineKind(in: start..<NSMaxRange(line)) == .plain {
+                if start == 0, content.trimmingCharacters(in: .whitespacesAndNewlines) == "---" { return true }
+                let opening = #"^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?\$\$(?!.*\$\$)"#
+                // The lines below stay in the quote and as deep as the text of the line that opened the block.
+                let holds = least.quotes >= found.quotes && least.indent >= found.text
+                if holds, content.range(of: opening, options: .regularExpression) != nil { return true }
+            }
+            least.quotes = min(least.quotes, found.quotes)
+            least.indent = min(least.indent, found.indent)
         }
         return false
+    }
+
+    /// The number of quote markers of a line, the indent after them and the column where its text starts (past a
+    /// list marker).
+    private struct Nesting {
+        var quotes: Int
+        var indent: Int
+        let text: Int
+    }
+
+    private static func nesting(of line: String) -> Nesting {
+        var rest = Substring(line)
+        var quotes = 0
+        while let marker = rest.range(of: #"^ {0,3}> ?"#, options: .regularExpression) {
+            rest = rest[marker.upperBound...]
+            quotes += 1
+        }
+        let indent = rest.prefix { $0 == " " || $0 == "\t" }.count
+        let marker = #"^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?"#
+        let end = rest.range(of: marker, options: .regularExpression)?.upperBound ?? rest.startIndex
+        return Nesting(quotes: quotes, indent: indent, text: rest.distance(from: rest.startIndex, to: end))
     }
 
     /// `before` with the constructs that are complete before the caret blanked out: what is in them (a `(` in a
