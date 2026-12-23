@@ -237,6 +237,8 @@ public final class VaultSession {
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
     /// A picture that was tapped in the preview; the app opens it when it is a drawing (``drawingToEdit(at:)``).
     @ObservationIgnored public var drawingOpener: (@MainActor (String) -> Void)?
+    /// Forms that hold typed text of the open note outside its editor (``NotePropertiesModel/follow(_:)``).
+    @ObservationIgnored let pendingForms = NSHashTable<NotePropertiesModel>.weakObjects()
     /// Set by the preview: a drawing was written over under the same name, so the page must read it again.
     @ObservationIgnored var drawingOverwritten: (@MainActor () -> Void)?
     @ObservationIgnored public var attachmentPicker: (@MainActor (String) -> Void)?
@@ -521,6 +523,7 @@ public final class VaultSession {
             applyPendingReveal(path)
             return
         }
+        commitPendingForms()
         closeOpenNote()
         note = .loading(path: path)
         loadNote(path)

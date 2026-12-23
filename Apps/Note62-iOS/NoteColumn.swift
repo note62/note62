@@ -78,7 +78,8 @@ struct NoteColumn: View {
             } message: {
                 Text(cleanupFailure ?? "")
             }
-            .onChange(of: requests?.pending) { answerRequest() }
+            // `initial`: a narrow window creates this column only after the shortcut asked it to come forward.
+            .onChange(of: requests?.pending, initial: true) { answerRequest() }
             .noteExport(export)
             .alert(
                 "The change could not be made",

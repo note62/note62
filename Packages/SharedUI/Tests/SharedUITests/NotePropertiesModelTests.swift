@@ -175,6 +175,25 @@ private struct Fixture {
         #expect(fixture.model.fieldText(of: try fixture.property("title")) == "Other")
     }
 
+    /// The panel beside the note: a tap on another note does not take the focus from the field.
+    @Test(arguments: [false, true])
+    func anUnconfirmedValueIsWrittenWhenTheWindowLeavesTheNote(toAView: Bool) async throws {
+        let fixture = try await Fixture()
+        #expect(fixture.model.follow(fixture.session))
+        try fixture.type("Typed", in: "title")
+        fixture.model.typeItem("bike", in: "tags")
+        if toAView {
+            fixture.session.openNewView(.table)
+        } else {
+            await fixture.open("B.md")
+        }
+        let written = try String(
+            contentsOf: fixture.folder.url.appendingPathComponent("A.md"), encoding: .utf8)
+        #expect(written.contains("title: Typed\n"))
+        #expect(written.contains("bike"))
+        #expect(fixture.session.openNote?.editor.text.contains("Typed") != true)
+    }
+
     @Test func aRemovedPropertyDoesNotComeBack() async throws {
         let fixture = try await Fixture()
         try fixture.type("Typed", in: "title")
