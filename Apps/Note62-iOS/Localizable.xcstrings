@@ -18314,6 +18314,1030 @@
           }
         }
       }
+    },
+    "Encrypt the Existing Vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zašifrovat existující vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypt the Existing Vault"
+          }
+        }
+      }
+    },
+    "Turn Off Encryption": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vypnout šifrování"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn Off Encryption"
+          }
+        }
+      }
+    },
+    "The vault of this device is uploaded encrypted to a new, empty place and checked. Only then does this device switch to it. The old place is never changed or deleted.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault z tohoto zařízení se zašifrovaně nahraje na nové prázdné místo a ověří se. Teprve potom se toto zařízení na ně přepne. Původní místo se nikdy nemění ani nemaže."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault of this device is uploaded encrypted to a new, empty place and checked. Only then does this device switch to it. The old place is never changed or deleted."
+          }
+        }
+      }
+    },
+    "The vault of this device is uploaded readable to a new, empty place and checked. Only then does this device switch to it and forget the key. The old place is never changed or deleted.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault z tohoto zařízení se čitelně nahraje na nové prázdné místo a ověří se. Teprve potom se toto zařízení na ně přepne a zapomene klíč. Původní místo se nikdy nemění ani nemaže."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault of this device is uploaded readable to a new, empty place and checked. Only then does this device switch to it and forget the key. The old place is never changed or deleted."
+          }
+        }
+      }
+    },
+    "Before you start, update Note62 on all your devices and let them synchronize. Afterwards switch the other devices to the new address and the password.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Než začnete, aktualizujte Note62 na všech zařízeních a nechte je synchronizovat. Potom ostatní zařízení přepněte na novou adresu a heslo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before you start, update Note62 on all your devices and let them synchronize. Afterwards switch the other devices to the new address and the password."
+          }
+        }
+      }
+    },
+    "The data will be readable by whoever can read the new place. Afterwards switch the other devices to the new address.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data bude moct číst každý, kdo má přístup k novému místu. Potom ostatní zařízení přepněte na novou adresu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The data will be readable by whoever can read the new place. Afterwards switch the other devices to the new address."
+          }
+        }
+      }
+    },
+    "The new place must be another folder, bucket or vault, not another address of the old one.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nové místo musí být jiná složka, bucket nebo vault, ne jiná adresa původního."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new place must be another folder, bucket or vault, not another address of the old one."
+          }
+        }
+      }
+    },
+    "The new place (it must be empty)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nové místo (musí být prázdné)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new place (it must be empty)"
+          }
+        }
+      }
+    },
+    "Password of the encrypted vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heslo šifrovaného vaultu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password of the encrypted vault"
+          }
+        }
+      }
+    },
+    "I understand that the data become readable on the new place": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozumím, že data budou na novém místě čitelná"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I understand that the data become readable on the new place"
+          }
+        }
+      }
+    },
+    "Write these 24 words down in this order and keep them safe. They are not shown again. Nothing has been uploaded yet.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapište si těchto 24 slov v tomto pořadí a uložte je na bezpečné místo. Znovu se nezobrazí. Zatím se nic nenahrálo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write these 24 words down in this order and keep them safe. They are not shown again. Nothing has been uploaded yet."
+          }
+        }
+      }
+    },
+    "Uploading %lld of %lld files…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahráno %lld z %lld souborů…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uploading %lld of %lld files…"
+          }
+        }
+      }
+    },
+    "Bringing the synchronization up to date and checking the new place…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dokončuje se synchronizace a kontroluje se nové místo…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bringing the synchronization up to date and checking the new place…"
+          }
+        }
+      }
+    },
+    "Uploading…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahrává se…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uploading…"
+          }
+        }
+      }
+    },
+    "Checking the new place against this device…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nové místo se porovnává s tímto zařízením…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the new place against this device…"
+          }
+        }
+      }
+    },
+    "Switching to the new place…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přepíná se na nové místo…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switching to the new place…"
+          }
+        }
+      }
+    },
+    "The old place is not changed. If anything fails or you cancel, this device stays on it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Původní místo se nemění. Když cokoli selže nebo převod zrušíte, toto zařízení na něm zůstane."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The old place is not changed. If anything fails or you cancel, this device stays on it."
+          }
+        }
+      }
+    },
+    "The vault is encrypted on the new place.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault je na novém místě zašifrovaný."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault is encrypted on the new place."
+          }
+        }
+      }
+    },
+    "The vault is readable on the new place.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault je na novém místě čitelný."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault is readable on the new place."
+          }
+        }
+      }
+    },
+    "%lld files were uploaded and checked. This device now synchronizes with the new place.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahráno a ověřeno souborů: %lld. Toto zařízení se nyní synchronizuje s novým místem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld files were uploaded and checked. This device now synchronizes with the new place."
+          }
+        }
+      }
+    },
+    "The old place still holds the readable data, unchanged. Delete them yourself when you no longer need them.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na původním místě zůstala čitelná data beze změny. Smažte je sami, až je nebudete potřebovat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The old place still holds the readable data, unchanged. Delete them yourself when you no longer need them."
+          }
+        }
+      }
+    },
+    "The old place still holds the encrypted data, unchanged. Delete them yourself when you no longer need them.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na původním místě zůstala šifrovaná data beze změny. Smažte je sami, až je nebudete potřebovat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The old place still holds the encrypted data, unchanged. Delete them yourself when you no longer need them."
+          }
+        }
+      }
+    },
+    "Switch your other devices to the new address and the password. Until then they must not synchronize with the old place: their changes would not reach the new one.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ostatní zařízení přepněte na novou adresu a heslo. Do té doby nesmějí synchronizovat s původním místem: jejich změny by se na nové nedostaly."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch your other devices to the new address and the password. Until then they must not synchronize with the old place: their changes would not reach the new one."
+          }
+        }
+      }
+    },
+    "Switch your other devices to the new address. Until then they must not synchronize with the old place: their changes would not reach the new one.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ostatní zařízení přepněte na novou adresu. Do té doby nesmějí synchronizovat s původním místem: jejich změny by se na nové nedostaly."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch your other devices to the new address. Until then they must not synchronize with the old place: their changes would not reach the new one."
+          }
+        }
+      }
+    },
+    "%lld files over the size limit were left out. They are only at the old place: do not delete the old data before you have saved them.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Souborů nad limit velikosti vynecháno: %lld. Jsou jen na původním místě: nemažte stará data, dokud si je neuložíte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld files over the size limit were left out. They are only at the old place: do not delete the old data before you have saved them."
+          }
+        }
+      }
+    },
+    "The key of the old vault could not be removed from the Keychain. The new place does not use it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč původního vaultu se nepodařilo odstranit z Klíčenky. Nové místo ho nepoužívá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The key of the old vault could not be removed from the Keychain. The new place does not use it."
+          }
+        }
+      }
+    },
+    "The key of the old vault was removed from this device.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč původního vaultu byl z tohoto zařízení odstraněn."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The key of the old vault was removed from this device."
+          }
+        }
+      }
+    },
+    "The synchronization is off. Turn it on and let it finish first: the vault on this device must be a complete copy.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace je vypnutá. Nejdřív ji zapněte a nechte doběhnout: vault na tomto zařízení musí být úplná kopie."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The synchronization is off. Turn it on and let it finish first: the vault on this device must be a complete copy."
+          }
+        }
+      }
+    },
+    "The synchronization has not finished yet. Wait until it ends without an error, then try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace ještě nedoběhla. Počkejte, až skončí bez chyby, a zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The synchronization has not finished yet. Wait until it ends without an error, then try again."
+          }
+        }
+      }
+    },
+    "The last synchronization failed. Fix that first: the vault on this device must be a complete copy.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poslední synchronizace selhala. Nejdřív to opravte: vault na tomto zařízení musí být úplná kopie."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The last synchronization failed. Fix that first: the vault on this device must be a complete copy."
+          }
+        }
+      }
+    },
+    "Some files could not be synchronized. Fix that first: the vault on this device must be a complete copy.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Některé soubory se nepodařilo synchronizovat. Nejdřív to opravte: vault na tomto zařízení musí být úplná kopie."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some files could not be synchronized. Fix that first: the vault on this device must be a complete copy."
+          }
+        }
+      }
+    },
+    "Some files are changing on the server or wait for a lock, so this device may hold an older version of them. Wait a moment and try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Některé soubory se na serveru mění nebo čekají na zámek, takže toto zařízení může mít jejich starší verzi. Chvíli počkejte a zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some files are changing on the server or wait for a lock, so this device may hold an older version of them. Wait a moment and try again."
+          }
+        }
+      }
+    },
+    "The keys and state of the locked notes could not be synchronized. Fix that first, or locked notes could be left without their key.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíče a stav zamčených poznámek se nepodařilo synchronizovat. Nejdřív to opravte, jinak by zamčené poznámky mohly zůstat bez klíče."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The keys and state of the locked notes could not be synchronized. Fix that first, or locked notes could be left without their key."
+          }
+        }
+      }
+    },
+    "There are conflicts that wait for you. Resolve them first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čekají na vás konflikty. Nejdřív je vyřešte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are conflicts that wait for you. Resolve them first."
+          }
+        }
+      }
+    },
+    "Some notes are not synchronized (names that differ only in letter case, or names the server cannot use). Fix that first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Některé poznámky se nesynchronizují (názvy lišící se jen velikostí písmen nebo názvy, které server nepřijme). Nejdřív to opravte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some notes are not synchronized (names that differ only in letter case, or names the server cannot use). Fix that first."
+          }
+        }
+      }
+    },
+    "These names are too long to be stored encrypted. Rename them and try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tyto názvy jsou příliš dlouhé na uložení v šifrované podobě. Přejmenujte je a zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These names are too long to be stored encrypted. Rename them and try again."
+          }
+        }
+      }
+    },
+    "These files could not be uploaded. Nothing was changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tyto soubory se nepodařilo nahrát. Nic se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These files could not be uploaded. Nothing was changed."
+          }
+        }
+      }
+    },
+    "The synchronization is not ready for a conversion.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace není na převod připravená."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The synchronization is not ready for a conversion."
+          }
+        }
+      }
+    },
+    "The vault is already in that state.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault už v tomto stavu je."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault is already in that state."
+          }
+        }
+      }
+    },
+    "The new place must be another folder, not the old one and not inside or around it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nové místo musí být jiná složka: ne původní a ne uvnitř ní ani nad ní."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new place must be another folder, not the old one and not inside or around it."
+          }
+        }
+      }
+    },
+    "The new place is not empty. A vault is only converted to an empty place. Nothing was written there.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nové místo není prázdné. Vault se převádí jen na prázdné místo. Nic se tam nezapsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new place is not empty. A vault is only converted to an empty place. Nothing was written there."
+          }
+        }
+      }
+    },
+    "The new place does not hold what was uploaded. Nothing was changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nové místo neobsahuje to, co se nahrálo. Nic se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new place does not hold what was uploaded. Nothing was changed."
+          }
+        }
+      }
+    },
+    "Somebody changed the new place during the conversion. Nothing was changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Během převodu někdo změnil nové místo. Nic se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Somebody changed the new place during the conversion. Nothing was changed."
+          }
+        }
+      }
+    },
+    "Confirm that you understand the data become readable on the new place.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Potvrďte, že rozumíte tomu, že data budou na novém místě čitelná."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm that you understand the data become readable on the new place."
+          }
+        }
+      }
+    },
+    "A conversion is already running.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Převod už běží."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A conversion is already running."
+          }
+        }
+      }
+    },
+    "The new place is on another server. Enter its user name and password: the stored credentials are not sent there.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nové místo je na jiném serveru. Zadejte jeho uživatelské jméno a heslo: uložené přihlašovací údaje se tam neposílají."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new place is on another server. Enter its user name and password: the stored credentials are not sent there."
+          }
+        }
+      }
+    },
+    "The conversion was cancelled. Nothing was changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Převod byl zrušen. Nic se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conversion was cancelled. Nothing was changed."
+          }
+        }
+      }
+    },
+    "Some files change on the server or wait for a lock and could not be uploaded now. Try again in a moment. Nothing was changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Některé soubory se na serveru mění nebo čekají na zámek a teď se nedaly nahrát. Zkuste to za chvíli. Nic se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some files change on the server or wait for a lock and could not be uploaded now. Try again in a moment. Nothing was changed."
+          }
+        }
+      }
+    },
+    "The synchronization settings changed while the conversion was prepared. Nothing was changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení synchronizace se změnilo, zatímco se převod připravoval. Nic se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The synchronization settings changed while the conversion was prepared. Nothing was changed."
+          }
+        }
+      }
+    },
+    "%lld objects could not be removed from the new place. Delete them there yourself.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Z nového místa se nepodařilo odstranit objektů: %lld. Smažte je tam sami."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld objects could not be removed from the new place. Delete them there yourself."
+          }
+        }
+      }
+    },
+    "A conversion to a new place was interrupted when the app ended. This device still uses the old place, which was not changed. Something may be left at the new place: delete it there before you try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Převod na nové místo se přerušil ukončením aplikace. Toto zařízení dál používá původní místo, které se nezměnilo. Na novém místě mohlo něco zůstat: než to zkusíte znovu, smažte to tam."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A conversion to a new place was interrupted when the app ended. This device still uses the old place, which was not changed. Something may be left at the new place: delete it there before you try again."
+          }
+        }
+      }
+    },
+    "Cancel Conversion": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušit převod"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel Conversion"
+          }
+        }
+      }
+    },
+    "Same as the old place (same server only)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stejné jako u původního místa (jen týž server)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same as the old place (same server only)"
+          }
+        }
+      }
+    },
+    "Same as the old place": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stejné jako u původního místa"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same as the old place"
+          }
+        }
+      }
+    },
+    "Keep Note62 open. If you leave it for longer, the conversion stops.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nechte Note62 otevřenou. Když ji na delší dobu opustíte, převod se zastaví."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Note62 open. If you leave it for longer, the conversion stops."
+          }
+        }
+      }
+    },
+    "The conversion was stopped because Note62 was left in the background too long. This device still uses the old place, which was not changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Převod se zastavil, protože Note62 zůstala příliš dlouho na pozadí. Toto zařízení dál používá původní místo, které se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conversion was stopped because Note62 was left in the background too long. This device still uses the old place, which was not changed."
+          }
+        }
+      }
+    },
+    "Nothing of this conversion is left on the new place.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na novém místě po tomto převodu nic nezůstalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing of this conversion is left on the new place."
+          }
+        }
+      }
+    },
+    "This device still uses the old place, which was not changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toto zařízení dál používá původní místo, které se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device still uses the old place, which was not changed."
+          }
+        }
+      }
+    },
+    "Encrypt and Upload": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zašifrovat a nahrát"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypt and Upload"
+          }
+        }
+      }
+    },
+    "To encrypt a new setup, turn the synchronization off first and use an empty server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro nové nastavení šifrování nejdřív vypněte synchronizaci a použijte prázdný server."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To encrypt a new setup, turn the synchronization off first and use an empty server."
+          }
+        }
+      }
+    },
+    "Encrypt the Existing Vault…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zašifrovat existující vault…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypt the Existing Vault…"
+          }
+        }
+      }
+    },
+    "Turn Off Encryption…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vypnout šifrování…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn Off Encryption…"
+          }
+        }
+      }
+    },
+    "Encryption is turned off by converting the vault to a new empty place. The old encrypted data stay where they are, unchanged.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Šifrování se vypíná převodem vaultu na nové prázdné místo. Stará šifrovaná data zůstanou beze změny tam, kde jsou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encryption is turned off by converting the vault to a new empty place. The old encrypted data stay where they are, unchanged."
+          }
+        }
+      }
+    },
+    "Names and contents are encrypted on this device before they are sent, so the server cannot read them. A new vault is set up on an empty server. A vault that is already on a server is converted to a new empty place (Encrypt the Existing Vault…); the old data stay where they are, unchanged. Update Note62 on all your devices first, and set it up from one device only. Use at least 12 characters, for example a sentence of several words.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Názvy i obsah se šifrují na tomto zařízení ještě před odesláním, takže je server nepřečte. Nový vault se zakládá na prázdném serveru. Vault, který už na serveru je, se převede na nové prázdné místo (Zašifrovat existující vault…); stará data zůstanou beze změny tam, kde jsou. Nejdřív aktualizujte Note62 na všech zařízeních a nastavujte z jednoho zařízení. Použijte aspoň 12 znaků, například větu z několika slov."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names and contents are encrypted on this device before they are sent, so the server cannot read them. A new vault is set up on an empty server. A vault that is already on a server is converted to a new empty place (Encrypt the Existing Vault…); the old data stay where they are, unchanged. Update Note62 on all your devices first, and set it up from one device only. Use at least 12 characters, for example a sentence of several words."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -11,6 +11,8 @@ struct SyncSettingsView: View {
     @State private var passwordMode: PasswordSheet.Mode?
     @State private var confirmsRenewal = false
     @State private var confirmsRecoveryRemoval = false
+    /// Kept here, not made in the sheet: the form is drawn again whenever the service changes.
+    @State private var conversion: SyncConversionModel?
     @Environment(\.themePalette) private var palette
 
     init(service: SyncService) {
@@ -47,7 +49,8 @@ struct SyncSettingsView: View {
             }
             SyncEncryptionSection(
                 model: model, service: service, passwordMode: $passwordMode, confirmsRenewal: $confirmsRenewal,
-                confirmsRemoval: $confirmsRecoveryRemoval)
+                confirmsRemoval: $confirmsRecoveryRemoval,
+                convert: { conversion = SyncConversionSheet.makeModel(service: service, direction: $0) })
             enableSection
             if model.hasStoredSecret {
                 Section {
@@ -61,6 +64,14 @@ struct SyncSettingsView: View {
             model: model, passwordMode: $passwordMode, confirmsRenewal: $confirmsRenewal,
             confirmsRemoval: $confirmsRecoveryRemoval
         )
+        .sheet(isPresented: Binding(get: { conversion != nil }, set: { if !$0 { conversion = nil } })) {
+            if let conversion {
+                SyncConversionSheet(model: conversion) {
+                    self.conversion = nil
+                    Task { await model.load() }
+                }
+            }
+        }
         .navigationTitle("Server")
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.load() }
