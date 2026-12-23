@@ -113,12 +113,17 @@ public struct TemporaryExports: Sendable {
     public func make(named name: String, write: (URL) async throws -> Void) async throws -> URL {
         let manager = FileManager.default
         let folder = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        // Data protection is a thing of iOS; a Mac volume may refuse the attribute ("Invalid argument").
+        #if os(iOS)
         let protection: [FileAttributeKey: Any] = [.protectionKey: FileProtectionType.complete]
+        #else
+        let protection: [FileAttributeKey: Any] = [:]
+        #endif
         try manager.createDirectory(at: folder, withIntermediateDirectories: true, attributes: protection)
         let file = folder.appendingPathComponent(Self.safeName(name))
         do {
             try await write(file)
-            try manager.setAttributes(protection, ofItemAtPath: file.path)
+            if !protection.isEmpty { try manager.setAttributes(protection, ofItemAtPath: file.path) }
         } catch {
             try? manager.removeItem(at: folder)
             throw error
