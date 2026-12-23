@@ -314,3 +314,20 @@ extension VaultSession {
         if let updated = root.replacing(path: wrapped.id, with: wrapped) { setRoot(updated) }
     }
 }
+
+extension VaultSession {
+    /// Opens `path` in the editor when the editor takes it, for a link or a list that hands over every attachment;
+    /// says whether it did. What it does not take is for the viewer of the platform.
+    public func openInEditor(_ path: String) -> Bool {
+        guard root.item(at: path)?.opensInEditor == true, !opensInViewer(path) else { return false }
+        open(path)
+        return true
+    }
+
+    /// Whether a file that could not be read into the editor can still be looked at in the viewer of the platform:
+    /// a source file that is too large or not UTF-8 text.
+    public func offersViewer(for failure: NoteFailure, at path: String) -> Bool {
+        guard abilities.previewsFiles, root.item(at: path)?.isAttachment == true else { return false }
+        return failure == .tooLarge || failure == .notUTF8
+    }
+}

@@ -7,8 +7,7 @@ import UIKit
 final class EditorTextView: UITextView {
     /// Returns `true` when the shortcut was used.
     var shortcutHandler: ((KeyChord) -> Bool)?
-    /// Whether the editor does something with the shortcut here. A key command that does nothing must not take
-    /// the key from the system (Tab would insert no tab).
+    /// Whether the editor uses the shortcut here; otherwise the key stays the system's (Tab inserts a tab).
     var shortcutAvailability: ((KeyChord) -> Bool)?
     var horizontalInsetProvider: ((CGFloat) -> CGFloat)?
     /// Set only while the list of suggestions floats at the caret: it takes the arrows, Return, Tab and Esc.
@@ -17,9 +16,9 @@ final class EditorTextView: UITextView {
     var sizeChanged: (() -> Void)?
     private var laidOutSize = CGSize.zero
     var findHandler: ((FindCommand) -> Void)?
-    /// Takes what is on the pasteboard instead of the text view when it is an attachment.
-    /// `nil` while nobody takes attachments: the paste stays the text view's.
+    /// Takes an attachment on the pasteboard instead of the text view; `nil`: the paste stays the text view's.
     var attachmentPaste: () -> (([NSItemProvider]) -> Void)? = { nil }
+    var isPlainText: () -> Bool = { false }
 
     private static let inputNames: [String: String] = [
         UIKeyCommand.inputUpArrow: "up", UIKeyCommand.inputDownArrow: "down", UIKeyCommand.inputLeftArrow: "left",
@@ -29,7 +28,9 @@ final class EditorTextView: UITextView {
 
     override var keyCommands: [UIKeyCommand]? {
         var commands = super.keyCommands ?? []
-        for binding in EditorKeyMap.bindings {
+        // Source text has no Markdown commands: the shortcuts and the ⌘ menu offer only Tab.
+        let plain = isPlainText()
+        for binding in EditorKeyMap.bindings where !plain || binding.command == .indent {
             // Typing a new line goes through the delegate; the hardware Tab and the shortcuts come here.
             if binding.chord.key == "return", binding.chord.modifiers.isEmpty { continue }
             var flags: UIKeyModifierFlags = []
@@ -214,6 +215,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         tap.cancelsTouchesInView = false
         tap.delaysTouchesEnded = false
         textView.addGestureRecognizer(tap)
+        textView.isPlainText = { [weak self] in self?.core.configuration.isPlainText ?? false }
         keyboardObservers.append(
             HardwareKeyboard.observe { [weak self] in
                 // The list moves between the bar and the caret with the keyboard: the next key opens it there.
@@ -332,6 +334,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
 
     private func refreshBar() {
         let manager = textView.undoManager
+        accessoryBar.isPlainText = core.configuration.isPlainText
         var unavailable: Set<AccessoryAction> = []
         for action in AccessoryAction.allCases where action.fallbackText == nil {
             guard let command = action.command else { continue }
