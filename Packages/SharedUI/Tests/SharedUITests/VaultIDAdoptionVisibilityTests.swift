@@ -146,6 +146,13 @@ private final class RefusingCredentials: SyncCredentialStore, @unchecked Sendabl
         let model = device.model(indexLocation: .directory(device.support.url.appendingPathComponent("index")))
         await model.open(folder: device.folder.url)
         #expect(await eventually { model.session?.vault.id == device.server })
+        // One folder of the index for both IDs, only here (the app has one for each ID): the index of the closed vault
+        // may still hold the database, and the new one opens when it is let go.
+        #expect(
+            await eventually {
+                model.session?.retryIndexing()
+                return model.session?.indexState == .ready
+            })
 
         // The feed the way note62d writes it: the ID its clients share.
         let task = try #require(TaskItem.parse(line: "- [ ] Call back @2026-12-18"))

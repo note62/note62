@@ -1,8 +1,23 @@
 import Foundation
 import IndexKit
+import Observation
 
-/// Opening the index again: after it could not be opened, and when its database file was replaced on the disk.
+/// Waiting for the start, and opening the index again: after it could not be opened, and when its database file was replaced on the disk.
 extension VaultSession {
+    /// Waits until the vault has been read for the first time and its index started, or until it is closed. The
+    /// window has its session before that.
+    func waitForStart() async {
+        while isLoading, !isStopped {
+            await withCheckedContinuation { continuation in
+                withObservationTracking {
+                    _ = (isLoading, isStopped)
+                } onChange: {
+                    continuation.resume()
+                }
+            }
+        }
+    }
+
     /// Opens the index again after it could not be opened (``IndexState/failed(_:)`` without an index), e.g. when
     /// the user fixed the folder. Returns false when there is nothing to retry.
     @discardableResult
