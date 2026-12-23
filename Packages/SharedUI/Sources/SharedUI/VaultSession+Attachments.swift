@@ -311,7 +311,7 @@ extension VaultSession {
     }
 
     /// Whether anything (a file, a folder, a broken link) is at `path` on disk.
-    private func existsOnDisk(_ path: String) -> Bool {
+    func existsOnDisk(_ path: String) -> Bool {
         guard let url = try? vault.url(for: path) else { return false }
         return (try? FileManager.default.attributesOfItem(atPath: url.path)) != nil
     }

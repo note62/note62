@@ -154,11 +154,20 @@ import Testing
     }
 
     @Test func aTappedPictureIsAPathOfTheVault() {
-        guard case .openImage(let path)? = parse(["type": "openImage", "path": "a/b.sketch.png"]) else {
+        let tapped = parse(["type": "openImage", "path": "a/b.sketch.png", "occurrence": 2])
+        guard case .openImage(let path, let occurrence)? = tapped else {
             Issue.record("not a tapped picture")
             return
         }
-        #expect(path == "a/b.sketch.png")
+        #expect(path == "a/b.sketch.png" && occurrence == 2)
+        // Without a place in the note (a picture of an embedded note), or with a wrong one.
+        for extra: [String: Any] in [[:], ["occurrence": -1]] {
+            let message = parse(["type": "openImage", "path": "b.png"].merging(extra) { $1 })
+            guard case .openImage(_, nil)? = message else {
+                Issue.record("not a picture without a place")
+                return
+            }
+        }
         #expect(parse(["type": "openImage", "path": "../b.png"]) == nil)
         #expect(parse(["type": "openImage"]) == nil)
     }

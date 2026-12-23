@@ -236,7 +236,7 @@ public final class VaultSession {
     /// Opens an attachment that a link points to (preview or the system), and the file picker of "Attachment…".
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
     /// A picture that was tapped in the preview; the app opens it when it is a drawing (``drawingToEdit(at:)``).
-    @ObservationIgnored public var drawingOpener: (@MainActor (String) -> Void)?
+    @ObservationIgnored public var drawingOpener: (@MainActor (String, Int?) -> Void)?
     /// The drawings on a canvas, by their draft: each keeps itself when the vault is closed (``OpenDrawing``).
     @ObservationIgnored var openDrawings: [UUID: @MainActor () -> Void] = [:]
     /// Forms that hold typed text of the open note outside its editor (``NotePropertiesModel/follow(_:)``).
