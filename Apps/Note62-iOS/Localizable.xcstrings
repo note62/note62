@@ -251,26 +251,6 @@
         }
       }
     },
-    "Calendar views are not available yet": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kalendář zatím není k dispozici"
-          }
-        }
-      }
-    },
-    "Open this view in Note62 on the Mac.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otevřete tento pohled v Note62 na Macu."
-          }
-        }
-      }
-    },
     "No cards": {
       "localizations": {
         "cs": {
@@ -20425,6 +20405,158 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unavailable attachment"
+          }
+        }
+      }
+    },
+    "Previous Month": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Předchozí měsíc"
+          }
+        }
+      }
+    },
+    "Next Month": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Další měsíc"
+          }
+        }
+      }
+    },
+    "Show Done": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit hotové"
+          }
+        }
+      }
+    },
+    "No due date": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez termínu"
+          }
+        }
+      }
+    },
+    "Every open task has a date.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Každý otevřený úkol má termín."
+          }
+        }
+      }
+    },
+    "Open the daily note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít denní poznámku"
+          }
+        }
+      }
+    },
+    "Move to Date…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunout na datum…"
+          }
+        }
+      }
+    },
+    "Upcoming occurrence": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Budoucí výskyt"
+          }
+        }
+      }
+    },
+    "No tasks on this day": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V tento den nejsou žádné úkoly"
+          }
+        }
+      }
+    },
+    "Has a daily note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Má denní poznámku"
+          }
+        }
+      }
+    },
+    "%lld tasks": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld úkol"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld úkoly"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld úkolu"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld úkolů"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld task"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tasks"
+                }
+              }
+            }
           }
         }
       }
