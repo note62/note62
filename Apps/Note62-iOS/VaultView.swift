@@ -22,6 +22,7 @@ struct VaultView: View {
     @State private var column = NavigationSplitViewColumn.sidebar
     @State private var visibility = NavigationSplitViewVisibility.automatic
     @AppStorage("viewMode") private var mode = ViewMode.editor
+    @AppStorage(EditorPreferences.strictLineBreaksKey) private var strictLineBreaks = false
     @State private var host = PreviewHost()
     @State private var search: VaultSearchModel
     @State private var phoneTab = PhoneTab.notes
@@ -69,6 +70,9 @@ struct VaultView: View {
             }
         }
         .sheet(isPresented: Bindable(agent).showsSheet) { AgentSheet(model: agent.panel, settings: agent.settings) }
+        // Settings › General and Editor apply to the open vault at once (docs/09).
+        .modifier(DefaultViewModeApplier(session: session, viewMode: $mode))
+        .onChange(of: strictLineBreaks, initial: true) { host.strictLineBreaks = strictLineBreaks }
         .environment(metrics)
         .environment(agent)
         .onDisappear { agent.shutdown() }
@@ -127,6 +131,7 @@ struct VaultView: View {
         // The folder of the list follows a rename or a move, and gives way to its parent when it is deleted.
         .onChange(of: session.pathChange.revision) { folder = session.pathChange.followed(folder: folder) }
         .quickLookPreview($attachmentPreview)
+        .attachmentAlerts(session: session)
         .alert(
             "The attachment could not be opened",
             isPresented: Binding(get: { attachmentIssue != nil }, set: { if !$0 { attachmentIssue = nil } })
@@ -306,10 +311,17 @@ struct NotesSplitView: View {
                     )
                     .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
             case .tasks:
-                TasksView(session: session) { row in
-                    session.open(row.notePath, line: .disk(DiskLine(row.line)))
-                    column = .detail
-                }
+                TasksView(
+                    session: session,
+                    open: { row in
+                        session.open(row.notePath, line: .disk(DiskLine(row.line)))
+                        column = .detail
+                    },
+                    showBoard: {
+                        session.openFixedView(.taskBoard)
+                        column = .detail
+                    }
+                )
                 .quickCapture(
                     session: session,
                     newNote: NewNotePlace(folder: folder) { make in
@@ -322,7 +334,7 @@ struct NotesSplitView: View {
             }
         } detail: {
             if showsNote {
-                NoteColumn(session: session, host: host, mode: $mode)
+                NoteOrView(session: session, host: host, mode: $mode)
             } else {
                 PhoneNotePlaceholder()
             }

@@ -49,6 +49,13 @@ Poznámka s `![](https://…)` nebo `<img src="https://…">` (typicky výstři�
 - Otevření přílohy z odkazu v poznámce: na Macu obrázek a PDF v okně, ostatní v systému; na iOS systémový Quick Look (`.quickLookPreview`), tedy i přehrání `.m4a`. Co se otevře, rozhoduje `VaultSession.attachmentOpening(for:)` ve `SharedUI`: chybějící soubor a cesta, která není příloha, hlásí „příloha už ve vaultu není“, zamčený soubor (`.md.n62lock`) se systému nepředává a aplikace to řekne.
 - Volba „Odstranit EXIF polohu“ ve výchozím stavu zapnutá (fotky ve vaultu se synchronizují a sdílí).
 
+**Inserting into the open note on iOS (#1130).** The image button of the bar above the keyboard and the command "Attachment…" of the slash menu open one choice: Choose from Library (several photos), Take Photo (when there is a camera), Scan Document (when the device can) and Choose File… (the Files app, several files). Pasting an image or a file and dropping one into the editor saves it too. Storing is the shared code of the Mac and of quick capture (`VaultSession.storeAttachments`, then `insertAttachments` puts the links at the caret as one step of undo).
+
+- A photo from the library, the camera or the pasteboard is named after the note; JPEG, PNG and GIF stay as they are, anything else (HEIC) becomes JPEG. A scan is one PDF. A picked or dropped file keeps its name. Downscaling and removing the location are not done yet (as in quick capture).
+- Files picked in the Files app ask "page or link" like on the Mac (`AttachmentInsertPreference`); everything else goes into the page.
+- The note is remembered when the picker opens (for paste and drop when they happen). The links go to the caret as it is when the file is ready. If another note is open by then, nothing is written into a note that is not open: what still exists elsewhere (library, Files, pasteboard, drop) is not stored and the app says so; a photo from the camera or a scan is saved as a new note in the Inbox, as quick capture does, and the app says where (provisional, the owner has not decided yet).
+- A protected note and a note in a protected folder take no attachments: nothing is stored or copied, and the app says why.
+
 ## Kresby (Apple Pencil)
 
 - Na iPadu (a iPhonu prstem) příkaz „Nová kresba“ otevře plátno PencilKit (`PKCanvasView`, paleta nástrojů). Uložená kresba se vloží jako `![[Kresba-YYYY-MM-DD-HHMM.sketch.png]]`.

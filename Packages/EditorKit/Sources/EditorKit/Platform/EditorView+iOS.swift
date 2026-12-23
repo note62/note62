@@ -7,8 +7,7 @@ import UIKit
 final class EditorTextView: UITextView {
     /// Returns `true` when the shortcut was used.
     var shortcutHandler: ((KeyChord) -> Bool)?
-    /// Whether the editor does something with the shortcut here. A key command that does nothing must not take
-    /// the key from the system (Tab would insert no tab).
+    /// Whether the editor uses the shortcut here; otherwise the key stays the system's (Tab inserts a tab).
     var shortcutAvailability: ((KeyChord) -> Bool)?
     var horizontalInsetProvider: ((CGFloat) -> CGFloat)?
     /// Set only while the list of suggestions floats at the caret: it takes the arrows, Return, Tab and Esc.
@@ -17,6 +16,8 @@ final class EditorTextView: UITextView {
     var sizeChanged: (() -> Void)?
     private var laidOutSize = CGSize.zero
     var findHandler: ((FindCommand) -> Void)?
+    /// Takes an attachment on the pasteboard instead of the text view; `nil`: the paste stays the text view's.
+    var attachmentPaste: () -> (([NSItemProvider]) -> Void)? = { nil }
     var isPlainText: () -> Bool = { false }
 
     private static let inputNames: [String: String] = [
@@ -107,7 +108,14 @@ final class EditorTextView: UITextView {
         ]
         if findActions.contains(action) { return findHandler != nil }
         if action == #selector(findAndReplace(_:)) { return findHandler != nil && isEditable }
+        if action == #selector(paste(_:)), offersAttachmentPaste { return true }
         return super.canPerformAction(action, withSender: sender)
+    }
+
+    override func paste(_ sender: Any?) {
+        let items = pastedAttachments()
+        guard !items.isEmpty, let handler = attachmentPaste() else { return super.paste(sender) }
+        handler(items)
     }
 
     /// A touch on the list at the caret is the list's: the text view must not move the caret under it.
@@ -186,6 +194,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
             case .again(let forward): self?.findAgain(forward: forward)
             }
         }
+        textView.textDropDelegate = self
         core.clipboardURL = {
             guard let url = UIPasteboard.general.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
                 return nil
@@ -227,10 +236,18 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         applyStyle()
         updateAccessoryBar()
         session.attach(self)
+        connectPaste(to: session)
+    }
+
+    private func connectPaste(to session: EditorSession) {
+        textView.attachmentPaste = { [weak session] in
+            session?.attachmentItemHandler.map { handler in { handler($0, false) } }
+        }
     }
 
     /// SwiftUI may give the same view another session.
     func use(_ session: EditorSession) {
+        connectPaste(to: session)
         if core.session !== session { hideCompletion() }
         if core.session !== session { dismissFindPanel() }
         core.rebind(to: session, buffer: self)
@@ -337,6 +354,8 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         case .undo: textView.undoManager?.undo()
         case .redo: textView.undoManager?.redo()
         case .dismissKeyboard: textView.resignFirstResponder()
+        case .image where textView.isEditable && core.session.attachmentPicker != nil:
+            core.session.requestAttachmentPicker()
         default:
             guard let command = action.command else { break }
             // A command with no edit here (`#` in code) types its text, as the key would.

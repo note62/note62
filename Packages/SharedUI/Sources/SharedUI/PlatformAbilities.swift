@@ -1,25 +1,28 @@
 import Foundation
 import VaultKit
 
-/// What the app on this platform can show, so that no action leads nowhere. The Mac has views; the iPhone and iPad
-/// have none yet (#1043). There attachments, XML and HTML files are looked at in Quick Look. A property of the
+/// What the app on this platform can show, so that no action leads nowhere. The iPhone and iPad have views but no
+/// tabs (#1043), and attachments, XML and HTML files are looked at in Quick Look there. A property of the
 /// session, so that the tests (which run on the Mac) can play the other platform.
 public struct PlatformAbilities: Sendable, Equatable {
     /// Saved views, boards and tables have a view of their own.
     public var showsViews: Bool
     /// An attachment or a markup file opened by the session goes to ``VaultSession/attachmentOpener``.
     public var previewsFiles: Bool
+    /// The window has tabs. Without them a view takes the place of the note in the history, so that Back returns.
+    public var showsTabs: Bool
 
-    public init(showsViews: Bool, previewsFiles: Bool) {
+    public init(showsViews: Bool, previewsFiles: Bool, showsTabs: Bool = true) {
         self.showsViews = showsViews
         self.previewsFiles = previewsFiles
+        self.showsTabs = showsTabs
     }
 
     public static var current: PlatformAbilities {
         #if os(macOS)
         PlatformAbilities(showsViews: true, previewsFiles: false)
         #else
-        PlatformAbilities(showsViews: false, previewsFiles: true)
+        PlatformAbilities(showsViews: true, previewsFiles: true, showsTabs: false)
         #endif
     }
 }
