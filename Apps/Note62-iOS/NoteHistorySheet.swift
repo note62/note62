@@ -5,7 +5,7 @@ import UIKit
 import VaultKit
 
 // The history of a note on the phone and the tablet (docs/09): the saved versions, the text of the chosen one and its
-// difference from the note. Read-only, as on the Mac; the model is the one of the Mac (`NoteHistoryModel`).
+// difference from the note, and the button that restores it. The model is the one of the Mac (`NoteHistoryModel`).
 
 extension View {
     /// Shows the history of the note at `path` while it is set.
@@ -54,6 +54,11 @@ private struct NoteHistorySheet: View {
     @Bindable var model: NoteHistoryModel
     let onClose: () -> Void
     @State private var width: CGFloat = 0
+    @State private var canRestore = false
+    /// The text of the version the question about restoring is shown for.
+    @State private var restoring: String?
+    @State private var restoreRunning = false
+    @State private var restoreFailure: String?
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.themePalette) private var palette
 
@@ -68,7 +73,7 @@ private struct NoteHistorySheet: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { done }
                 .navigationDestination(item: compactSelection) { _ in
-                    HistoryVersionView(model: model)
+                    HistoryVersionView(model: model, onRestore: onRestore)
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar { done }
                 }
@@ -79,10 +84,57 @@ private struct NoteHistorySheet: View {
             action: { measured in width = measured }
         )
         .presentationSizing(.page)
-        .task { await model.load() }
+        .task {
+            canRestore = session.canRestoreNote(at: model.path)
+            await model.load()
+        }
+        .alert(
+            "Restore This Version?",
+            isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }),
+            presenting: restoring
+        ) { text in
+            Button("Restore") { restore(text) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text(
+                """
+                The whole text of the note, including its properties, is replaced with this version. \
+                The present text stays in the history.
+                """
+            )
+        }
+        .background {
+            // A second alert needs a view of its own.
+            Color.clear.alert(
+                "The version cannot be restored",
+                isPresented: Binding(get: { restoreFailure != nil }, set: { if !$0 { restoreFailure = nil } })
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(restoreFailure ?? "")
+            }
+        }
         // Locking the note closes its history (docs/16).
         .onChange(of: session.keepsHistoryShown(of: model.path), initial: true) { _, kept in
             if !kept { onClose() }
+        }
+    }
+
+    private var onRestore: ((String) -> Void)? {
+        canRestore ? { restoring = $0 } : nil
+    }
+
+    private func restore(_ text: String) {
+        guard !restoreRunning else { return }
+        restoreRunning = true
+        Task {
+            defer { restoreRunning = false }
+            do {
+                try await session.restoreNote(at: model.path, to: text)
+                onClose()
+            } catch {
+                restoreFailure = error.localizedDescription
+            }
         }
     }
 
@@ -115,7 +167,7 @@ private struct NoteHistorySheet: View {
             HStack(spacing: 0) {
                 list.frame(width: 260)
                 Rectangle().fill(palette.border).frame(width: 1 / 3)
-                HistoryVersionView(model: model)
+                HistoryVersionView(model: model, onRestore: onRestore)
             }
         } else {
             list
@@ -144,9 +196,11 @@ private struct NoteHistorySheet: View {
     }
 }
 
-/// The chosen version: its difference from the note or its text, and the button that copies the text.
+/// The chosen version: its difference from the note or its text, and the buttons that copy the text and restore it.
 private struct HistoryVersionView: View {
     let model: NoteHistoryModel
+    /// Asks to restore the text of a version; `nil` when the note cannot be written.
+    let onRestore: ((String) -> Void)?
     @State private var showsText = false
     @Environment(\.themePalette) private var palette
 
@@ -171,14 +225,27 @@ private struct HistoryVersionView: View {
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
             if let text = model.versionText {
                 Rectangle().fill(palette.border).frame(height: 1 / 3)
-                HStack {
-                    Spacer()
-                    ActionButton(title: "Copy Version Text") { UIPasteboard.general.string = text }
+                // Under each other when the large text does not leave room for both.
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        Spacer()
+                        actions(text)
+                    }
+                    VStack(alignment: .trailing) { actions(text) }
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .padding(12)
             }
         }
         .background(palette.background)
+    }
+
+    @ViewBuilder private func actions(_ text: String) -> some View {
+        ActionButton(title: "Copy Version Text") { UIPasteboard.general.string = text }
+        if let onRestore {
+            ActionButton(title: "Restore This Version") { onRestore(text) }
+                .disabled(!model.changesNote)
+        }
     }
 
     @ViewBuilder private var content: some View {
