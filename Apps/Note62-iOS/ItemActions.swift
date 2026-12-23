@@ -240,9 +240,10 @@ struct TrashUndoBar: View {
 
     private func undo() {
         Task {
+            let before = session.lastTrashed
             do { try await session.restoreLastTrashed() } catch {
                 fail(ItemText.message((error as? ItemError) ?? .other(error.localizedDescription)))
-                session.dismissLastTrashed()
+                session.giveUpFailedUndo(of: before)
             }
         }
     }

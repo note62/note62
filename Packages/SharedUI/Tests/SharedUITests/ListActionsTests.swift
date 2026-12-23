@@ -153,6 +153,32 @@ import VaultKit
         #expect(try read(folder, "A.md") == "# A\n\nWritten meanwhile.\n")
     }
 
+    @Test func theUndoOfASelectionStaysWhenNothingCouldBeRestored() async throws {
+        let folder = try vaultFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        _ = await session.moveItemsToTrash(["B.md", "C.md"])
+        // New files took both places.
+        try folder.write("B.md", "new\n")
+        try folder.write("C.md", "new\n")
+        #expect(await session.undoLatest() != nil)
+        #expect(session.lastTrashed?.itemCount == 2)
+        try folder.remove("B.md")
+        try folder.remove("C.md")
+        #expect(await session.undoLatest() == nil)
+        #expect(try read(folder, "B.md") == "# B\n")
+    }
+
+    @Test func theUndoOfOneItemGoesWhenItCannotBeRestored() async throws {
+        let folder = try vaultFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        try await session.moveToTrash("C.md")
+        try folder.write("C.md", "new\n")
+        #expect(await session.undoLatest() != nil)
+        #expect(session.lastTrashed == nil)
+    }
+
     @Test func undoLatestTakesBackAMoveAndTheTrash() async throws {
         let folder = try vaultFolder()
         let session = try await makeIndexedSession(folder)

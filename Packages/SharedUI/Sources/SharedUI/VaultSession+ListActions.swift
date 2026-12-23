@@ -111,6 +111,13 @@ extension VaultSession {
         }
     }
 
+    /// After a restore of the trash that failed: the offer of a single item goes. A selection of several stays on
+    /// offer, also when none of its items came back, so that it can be tried again.
+    public func giveUpFailedUndo(of before: TrashedItem?) {
+        guard let before, before.itemCount == 1, lastTrashed == before else { return }
+        dismissLastTrashed()
+    }
+
     /// Takes back the last move to the trash, rename or move. Returns why it could not (a note was changed meanwhile);
     /// nothing is done then.
     public func undoLatest() async -> String? {
@@ -119,8 +126,7 @@ extension VaultSession {
         case .trash:
             let before = lastTrashed
             do { try await restoreLastTrashed() } catch {
-                // Items of a selection that did not come back stay on offer; the offer of a single one goes.
-                if lastTrashed == before { dismissLastTrashed() }
+                giveUpFailedUndo(of: before)
                 return ItemText.message((error as? ItemError) ?? .other(error.localizedDescription))
             }
         case .refactor:
