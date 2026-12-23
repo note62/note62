@@ -220,6 +220,8 @@ struct PhoneSearchTab: View {
                         // Another tab may be on screen when the line is found: the note is then only remembered
                         // by this tab, and shown when it is chosen again.
                         await OpenOwner.run(owner) { await search.open(result) }
+                        // A file is shown in Quick Look, over the results: there is no note to push.
+                        if session.opensInViewer(result.path) { return }
                         if owner?.isActive() ?? true, opened(result.path, in: session) {
                             path = [PhoneNoteRoute()]
                             memory.record(session.openNotePath, for: .search)
