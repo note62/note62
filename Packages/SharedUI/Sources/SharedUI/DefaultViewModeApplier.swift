@@ -60,23 +60,3 @@ public struct DefaultViewModeApplier: ViewModifier {
             editorRequests: session?.editorRequestCount ?? 0)
     }
 }
-
-extension VaultSession {
-    /// For a note made to be written in: it opens in the editor whatever the default view mode is. The request is made
-    /// before the note opens, so that the default cannot take over afterwards.
-    func openingForEditing(_ open: () async -> String?) async -> String? {
-        let opened = noteOpenCount
-        openRequests.editorCount += 1
-        let path = await open()
-        // No note was made and nothing else opened: the request must not wait for the next note. A note of a phone tab
-        // that is not on screen is only parked (`OpenOwner`): its request waits until the tab opens it.
-        if noteOpenCount == opened {
-            if let path {
-                openRequests.parkedEditor = (path, false)
-            } else {
-                openRequests.editorCount -= 1
-            }
-        }
-        return path
-    }
-}

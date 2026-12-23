@@ -217,7 +217,7 @@ final class MenuBarController: NSObject {
 
     /// Shows `path` of the desk's vault in a window: the one that has the vault open, else the link opener opens the
     /// vault (as a `note62://` link does).
-    private func openInDeskVault(_ path: String, in session: VaultSession) {
+    private func openInDeskVault(_ path: String, in session: VaultSession, asNewNote: Bool = false) {
         showApp()
         let id = session.vault.id
         let models = NoteLinkOpener.shared.openModels
@@ -232,7 +232,7 @@ final class MenuBarController: NSObject {
             chosen \(chosenText, privacy: .public)
             """)
         if let index, let window = sessions[index] {
-            Task { await window.openAfterRefresh(path) }
+            Task { await window.openAfterRefresh(path, asNewNote: asNewNote) }
             return
         }
         // No window has the vault: a window opens it by its ID (a link names it, and names are not unique).
@@ -245,7 +245,7 @@ final class MenuBarController: NSObject {
             for _ in 0..<50 {
                 if let model = NoteLinkOpener.shared.activeModel ?? NoteLinkOpener.shared.openModels.first {
                     await model.open(recent: recent)
-                    if model.session?.vault.id == id { await model.session?.openAfterRefresh(path) }
+                    if model.session?.vault.id == id { await model.session?.openAfterRefresh(path, asNewNote: asNewNote) }
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(100))
@@ -377,7 +377,7 @@ final class MenuBarController: NSObject {
                     let path = await session.createNote(
                         named: String(localized: "Untitled"), in: session.captureFolder, opening: false)
                 else { return }
-                openInDeskVault(path, in: session)
+                openInDeskVault(path, in: session, asNewNote: true)
             }
         case .addTask:
             togglePopover(mode: .task)

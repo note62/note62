@@ -26,6 +26,6 @@ extension VaultSession {
     /// open does not wait for the file watcher (#752).
     public func openWritten(_ path: String) async {
         await handle([.changed(path)])
-        open(path)
+        openCreated(path)
     }
 }

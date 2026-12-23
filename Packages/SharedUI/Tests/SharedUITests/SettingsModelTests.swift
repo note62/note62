@@ -128,17 +128,13 @@ import VaultKit
 /// A note from a template is there to be written in, whatever the default view mode is.
 @MainActor
 @Suite struct OpeningForEditingTests {
-    @Test func theRequestForTheEditorIsMadeOnlyWhenANoteOpens() async throws {
+    @Test func aNoteFromATemplateAsksForTheEditorOnce() async throws {
         let folder = try TempFolder()
         try folder.write("Templates/Meeting.md", "agenda\n")
         let session = try await makeSession(folder)
         let model = session.newItemModel(.template("Templates/Meeting.md"))
         model.name = "Monday"
-        #expect(await model.createForEditing() != nil)
-        #expect(session.editorRequestCount == 1)
-
-        let nothing = await session.openingForEditing { nil }
-        #expect(nothing == nil)
+        #expect(await model.create() != nil)
         #expect(session.editorRequestCount == 1)
     }
 }
@@ -155,7 +151,7 @@ import VaultKit
         let model = session.newItemModel(.template("Templates/Meeting.md"))
         model.name = "Monday"
         let opened = session.noteOpenCount
-        let created = await OpenOwner.run(inactive) { await model.createForEditing() }
+        let created = await OpenOwner.run(inactive) { await model.create() }
         #expect(created != nil)
         #expect(parked == created)
         #expect(session.noteOpenCount == opened)

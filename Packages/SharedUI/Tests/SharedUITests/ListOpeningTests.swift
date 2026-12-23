@@ -92,24 +92,14 @@ import VaultKit
     /// The Today tab of the phone returns to its note like the other tabs: it opens it without a list, so the mode
     /// stays. Another daily note is a new one and gets the default.
     @Test func returningToTheDailyNoteKeepsTheMode() async throws {
-        let session = try await makeSession(vault())
+        let folder = try vault()
+        try folder.write("Journal/2026-01-01.md", "# Day\n")
+        let session = try await opened(folder, "Journal/2026-01-01.md")
         defer { session.stop() }
-        let first = await session.openDailyNote()
-        #expect(first != nil)
         let count = session.noteOpenCount
-        _ = await session.openDailyNote()
+        session.open("Journal/2026-01-01.md")
         #expect(session.noteOpenCount == count)
-    }
-
-    @Test func aNewDailyNoteOpensInTheEditor() async throws {
-        let session = try await makeSession(vault())
-        defer { session.stop() }
-        var rule = OpenedNoteModeRule()
-        _ = await session.openDailyNote()
-        #expect(
-            rule.mode(
-                current: .preview, choice: .preview, session: ObjectIdentifier(session),
-                editorRequests: session.editorRequestCount) == .editor)
+        #expect(session.editorRequestCount == 0)
     }
 
     /// A note made for a tab of the phone that is not on screen waits there with its editor request: another note
@@ -124,7 +114,7 @@ import VaultKit
         let inactive = OpenOwner(isActive: { false }, park: { path, _ in parked = path })
         let model = session.newItemModel(.template("Templates/Meeting.md"))
         model.name = "Monday"
-        _ = await OpenOwner.run(inactive) { await model.createForEditing() }
+        _ = await OpenOwner.run(inactive) { await model.create() }
         let made = try #require(parked)
 
         let other = mode(

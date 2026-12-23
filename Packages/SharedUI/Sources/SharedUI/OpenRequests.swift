@@ -9,21 +9,41 @@ final class OpenRequests {
     var caret: (path: String, target: CaretTarget)?
     /// Goes up when a note was opened to be written in: the window shows the editor, whatever mode it was in.
     var editorCount = 0
-    /// The request of a note that waits for a tab of the phone which is not on screen (`OpenOwner`). `isWithdrawn`:
+    /// The request (and caret) of a note that waits for a tab of the phone which is not on screen (`OpenOwner`). `isWithdrawn`:
     /// another note opened first, so the request was taken back until this one opens.
-    var parkedEditor: (path: String, isWithdrawn: Bool)?
+    var parkedEditor: (path: String, caret: CaretTarget, isWithdrawn: Bool)?
 }
 
 extension VaultSession {
+    /// Shows a note the person has just made: in the editor whatever the default view mode is, with the caret (and the
+    /// keyboard) in its text (docs/09). Every way to make a note opens it through here. A note of a tab of the phone
+    /// that is not on screen keeps the request until the tab shows it.
+    public func openCreated(_ path: String, caret: CaretTarget = .end) {
+        pendingCaret = (path, caret)
+        let opened = noteOpenCount
+        openRequests.editorCount += 1
+        open(path)
+        guard noteOpenCount == opened else { return }
+        if let owner = OpenOwner.current, !owner.isActive() {
+            openRequests.parkedEditor = (path, caret, false)
+        } else if openNotePath.map(VaultPath.normalized) == VaultPath.normalized(path) {
+            // Made again under the path of the open note: it is a new note all the same.
+            noteOpenCount += 1
+        } else {
+            openRequests.editorCount -= 1
+        }
+    }
+
     /// Keeps the request of a parked note with that note: a note that opens before it must not take it.
     func settleParkedEditorRequest(opening path: String) {
         guard let parked = openRequests.parkedEditor else { return }
         if VaultPath.normalized(path) == VaultPath.normalized(parked.path) {
             if parked.isWithdrawn { openRequests.editorCount += 1 }
+            pendingCaret = (path, parked.caret)
             openRequests.parkedEditor = nil
         } else if !parked.isWithdrawn {
             openRequests.editorCount -= 1
-            openRequests.parkedEditor = (parked.path, true)
+            openRequests.parkedEditor = (parked.path, parked.caret, true)
         }
     }
 
