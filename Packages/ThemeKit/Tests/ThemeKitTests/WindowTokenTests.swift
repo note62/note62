@@ -301,9 +301,10 @@ func theModernThemeHasAGrayFrameABrightPageAndABlueStatusBar(appearance: Appeara
 }
 
 @Test(arguments: Appearance.allCases)
-func theModernThemeHasAnAccentLineOnTheActiveTabAndAnAccentStatusBar(appearance: Appearance) throws {
+func theModernThemeHasAccentTreeIconsTabLineAndStatusBar(appearance: Appearance) throws {
     let colors = try #require(Theme.studio.resolved(appearance))
     #expect(colors[.tabActiveIndicator] == colors[.accent])
+    #expect(colors[.treeIcon] == colors[.accent])
     #expect(colors[.tabActiveBG] == colors[.background])
     if appearance == .light {
         #expect(colors[.statusBarBG] == colors[.accent])
