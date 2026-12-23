@@ -35,6 +35,19 @@ import VaultKit
         #expect(inserting("`![[d.sketch.png]]`") == "`![[d.sketch.png]]`\n\n![[new.sketch.png]]\n")
     }
 
+    @Test func aReferenceImageIsFoundWhereItIsUsed() {
+        let text = "![one][D]\n\nx ![d] y\n\n[d]: d.sketch.png\n"
+        #expect(DrawingLink.targets(in: text) { target, _ in target == "d.sketch.png" } == Self.targets)
+        #expect(inserting(text, behind: 1) == "![one][D]\n\nx ![d] y\n![[new.sketch.png]]\n\n[d]: d.sketch.png\n")
+        #expect(inserting(text, behind: 0) == "![one][D]\n![[new.sketch.png]]\n\nx ![d] y\n\n[d]: d.sketch.png\n")
+    }
+
+    @Test func atTheEndItIsNotSwallowedByAnUnclosedBlock() {
+        #expect(inserting("a\n\n```\ncode\n") == "a\n\n![[new.sketch.png]]\n\n```\ncode\n")
+        #expect(inserting("a\n\n<!--\nhidden\n") == "a\n\n![[new.sketch.png]]\n\n<!--\nhidden\n")
+        #expect(inserting("```\nc\n```\n") == "```\nc\n```\n\n![[new.sketch.png]]\n")
+    }
+
     @Test func itStaysInTheListItemAndTheQuoteAndBehindTheTable() {
         #expect(inserting("- ![[d.sketch.png]]\n- b\n") == "- ![[d.sketch.png]]\n  ![[new.sketch.png]]\n- b\n")
         #expect(inserting("> ![[d.sketch.png]]\n") == "> ![[d.sketch.png]]\n> ![[new.sketch.png]]\n")

@@ -5,7 +5,7 @@ import MarkdownKit
 enum DrawingLink {
     /// The destinations, as written, of the embeds of `text` that `names` takes for the drawing.
     static func targets(in text: String, where names: (_ target: String, _ isWikilink: Bool) -> Bool) -> Set<String> {
-        Set(embeds(in: MarkdownDocument(text)).filter { names($0.target, $0.kind == .embed) }.map(\.target))
+        Set(embeds(in: MarkdownDocument(text)).filter { names($0.target, $0.isWikilink) }.map(\.target))
     }
 
     /// `text` with `link` on its own line right behind the embed number `occurrence` (from 0, as the preview draws
@@ -19,7 +19,7 @@ enum DrawingLink {
         guard let occurrence, !matching.isEmpty else { return appending(link, to: text) }
         let embed = matching[min(max(occurrence, 0), matching.count - 1)]
 
-        var line = embed.location.lines.upperBound
+        var line = document.line(at: max(embed.range.lowerBound, embed.range.upperBound - 1))
         let prefix: String
         var separator = "\n"
         if let end = tableEnd(of: document, around: line) {
@@ -28,21 +28,80 @@ enum DrawingLink {
             prefix = quotePrefix(of: document.lineText(line))
             separator = "\n" + prefix.trimmingCharacters(in: .whitespaces) + "\n"
         } else {
-            prefix = continuationPrefix(of: document.lineText(embed.location.line))
+            prefix = continuationPrefix(of: document.lineText(document.line(at: embed.range.lowerBound)))
         }
         let result = NSMutableString(string: text)
         result.insert(separator + prefix + link, at: document.lineContentRange(line).upperBound)
         return result as String
     }
 
-    private static func embeds(in document: MarkdownDocument) -> [Link] {
-        document.links.filter { $0.kind == .embed || $0.kind == .image }
+    /// A picture as the preview draws it: where it is written and the destination it shows.
+    private struct Embed {
+        let target: String
+        let isWikilink: Bool
+        let range: Range<Int>
     }
 
+    /// The pictures of `document` in the order of the text. A reference image (`![a][label]`) is where it is used,
+    /// not at its definition.
+    private static func embeds(in document: MarkdownDocument) -> [Embed] {
+        var definitions: [String: String] = [:]
+        var result: [Embed] = []
+        for link in document.links {
+            let written = document.substring(link.location.range)
+            if !written.hasPrefix("!") {
+                if let end = written.range(of: "]:") {
+                    definitions[labelKey(written[..<end.lowerBound].dropFirst())] = link.target
+                }
+            } else if link.kind == .embed || link.kind == .image {
+                result.append(Embed(target: link.target, isWikilink: link.kind == .embed, range: link.location.range))
+            }
+        }
+        guard !definitions.isEmpty else { return result }
+        for token in document.tokens where token.kind == .imageReference {
+            // `![text][label]`, `![label][]` or `![label]`: the last brackets that hold something name the label.
+            var written = Substring(document.substring(token.range)).dropFirst()
+            if written.hasSuffix("[]") { written = written.dropLast(2) }
+            guard let open = written.lastIndex(of: "["), written.hasSuffix("]") else { continue }
+            let label = written[written.index(after: open)...].dropLast()
+            guard let target = definitions[labelKey(label)] else { continue }
+            result.append(Embed(target: target, isWikilink: false, range: token.range))
+        }
+        return result.sorted { $0.range.lowerBound < $1.range.lowerBound }
+    }
+
+    /// Labels match without regard to case and to the amount of white space.
+    private static func labelKey(_ label: Substring) -> String {
+        let words = label.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return words.folding(options: .caseInsensitive, locale: nil)
+    }
+
+    /// `text` with `link` as its own paragraph at the end. A code block or an HTML comment that is not closed would
+    /// swallow it, so then it goes in front of that.
     private static func appending(_ link: String, to text: String) -> String {
+        if let offset = unclosedBlock(in: text) {
+            let result = NSMutableString(string: text)
+            result.insert(link + "\n\n", at: offset)
+            return result as String
+        }
         var body = text
         while body.last?.isNewline == true { body.removeLast() }
         return body.isEmpty ? link + "\n" : body + "\n\n" + link + "\n"
+    }
+
+    /// The start of the line where a block opens that runs to the end of `text`.
+    private static func unclosedBlock(in text: String) -> Int? {
+        let document = MarkdownDocument(text)
+        var lines = document.codeBlocks.filter { !$0.isClosed }.map(\.location.line)
+        let source = text as NSString
+        let comment = source.range(of: "<!--", options: .backwards)
+        let from = min(comment.location, source.length)
+        let tail = NSRange(location: from, length: source.length - from)
+        if comment.location != NSNotFound, source.range(of: "-->", range: tail).location == NSNotFound {
+            let line = document.line(at: comment.location)
+            if document.lineText(line).drop(while: \.isWhitespace).hasPrefix("<!--") { lines.append(line) }
+        }
+        return lines.min().map { document.lineRange($0).lowerBound }
     }
 
     private static func quotePrefix(of line: String) -> String {
