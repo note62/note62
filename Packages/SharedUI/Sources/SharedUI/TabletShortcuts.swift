@@ -19,6 +19,11 @@ public enum TabletShortcut: String, CaseIterable, Identifiable, Sendable {
     case today
     case previousDay
     case nextDay
+    case openVault
+    case favorite
+    case archive
+    case lockAll
+    case agent
 
     public var id: String { rawValue }
 
@@ -31,8 +36,10 @@ public enum TabletShortcut: String, CaseIterable, Identifiable, Sendable {
 
     public var group: Group {
         switch self {
-        case .newNote, .newWindow, .openNoteInNewWindow, .quickOpen, .search, .closeWindow: .file
-        case .editorPreview, .sideBySide: .view
+        case .newNote, .newWindow, .openNoteInNewWindow, .quickOpen, .search, .closeWindow, .openVault, .favorite,
+            .archive, .lockAll:
+            .file
+        case .editorPreview, .sideBySide, .agent: .view
         case .back, .forward, .today, .previousDay, .nextDay: .go
         }
     }
@@ -54,6 +61,11 @@ public enum TabletShortcut: String, CaseIterable, Identifiable, Sendable {
         case .today: KeyChord("d", .command)
         case .previousDay: KeyChord("left", [.command, .option])
         case .nextDay: KeyChord("right", [.command, .option])
+        case .openVault: KeyChord("o", [.command, .shift])
+        case .favorite: KeyChord("b", [.command, .shift])
+        case .archive: KeyChord("a", [.command, .control])
+        case .lockAll: KeyChord("l", .command)
+        case .agent: KeyChord("a", [.command, .shift])
         }
     }
 
@@ -76,10 +88,17 @@ public struct TabletShortcutContext: Equatable, Sendable {
     public var windowCount: Int
     /// Whether the note column is wide enough for the editor and the preview next to each other.
     public var canSplit: Bool
+    /// Whether the open note can be added to or removed from the favorites.
+    public var canFavorite: Bool
+    /// Whether the open note can go to the archive (it may still say why not).
+    public var canArchive: Bool
+    /// Whether protected notes are unlocked, so that there is something to lock.
+    public var canLock: Bool
 
     public init(
         hasNote: Bool = false, canGoBack: Bool = false, canGoForward: Bool = false, hasDailyNotes: Bool = false,
-        windowCount: Int = 1, canSplit: Bool = false
+        windowCount: Int = 1, canSplit: Bool = false, canFavorite: Bool = false, canArchive: Bool = false,
+        canLock: Bool = false
     ) {
         self.hasNote = hasNote
         self.canGoBack = canGoBack
@@ -87,11 +106,17 @@ public struct TabletShortcutContext: Equatable, Sendable {
         self.hasDailyNotes = hasDailyNotes
         self.windowCount = windowCount
         self.canSplit = canSplit
+        self.canFavorite = canFavorite
+        self.canArchive = canArchive
+        self.canLock = canLock
     }
 
     public func isEnabled(_ shortcut: TabletShortcut) -> Bool {
         switch shortcut {
-        case .newNote, .newWindow, .quickOpen, .search: true
+        case .newNote, .newWindow, .quickOpen, .search, .openVault, .agent: true
+        case .favorite: canFavorite
+        case .archive: canArchive
+        case .lockAll: canLock
         case .openNoteInNewWindow, .editorPreview: hasNote
         case .sideBySide: hasNote && canSplit
         case .closeWindow: windowCount > 1

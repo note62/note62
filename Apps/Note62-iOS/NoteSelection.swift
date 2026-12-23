@@ -1,0 +1,258 @@
+import SharedUI
+import SwiftUI
+import VaultKit
+
+// More notes of a list at once (docs/09): "Select" in the menu of the list turns on the standard edit mode, with pin,
+// move, archive and the trash. The work is the one of the Mac (`VaultSession+BulkItems`).
+
+private struct NoteSelecting: ViewModifier {
+    let session: VaultSession
+    let folder: String
+    let notes: [TreeItem]
+
+    @State private var selecting = false
+    @State private var picked: Set<String> = []
+    @State private var confirming: Confirmation?
+    @State private var moving: BulkMoveModel?
+    @State private var failure: String?
+    @Environment(\.itemActions) private var actions
+    @Environment(\.themePalette) private var palette
+
+    private enum Confirmation: Identifiable {
+        case trash(BulkTrashPlan)
+        case archive([String])
+
+        var id: String {
+            switch self {
+            case .trash: "trash"
+            case .archive: "archive"
+            }
+        }
+    }
+
+    /// The picked notes in the order of the list.
+    private var paths: [String] { notes.map(\.id).filter(picked.contains) }
+
+    func body(content: Content) -> some View {
+        Group {
+            if selecting {
+                list
+            } else {
+                content.toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button("Select", icon: .checkSquare) { selecting = true }
+                                .disabled(notes.isEmpty)
+                        } label: {
+                            Label("List Actions", icon: .more)
+                        }
+                    }
+                }
+            }
+        }
+        .onChange(of: folder) { finish() }
+        .onChange(of: notes.map(\.id)) { _, ids in picked.formIntersection(ids) }
+        .confirmationDialog(
+            question, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
+            titleVisibility: .visible, presenting: confirming
+        ) { confirmation in
+            switch confirmation {
+            case .trash(let plan):
+                Button("Move to Trash", role: .destructive) { trash(plan.paths) }
+            case .archive(let paths):
+                Button("Move to Archive") { archive(paths) }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .sheet(item: $moving) { model in
+            BulkMoveSheet(session: session, model: model) { outcome in
+                moving = nil
+                if let outcome { done(outcome, failures: BulkText.notMoved) }
+            }
+        }
+        .alert(
+            "The change could not be made",
+            isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(failure ?? "")
+        }
+    }
+
+    private var list: some View {
+        List(selection: $picked) {
+            ForEach(notes) { note in
+                HStack(spacing: 8) {
+                    AppIconView(note.noteIcon).foregroundStyle(palette.muted).iconColumn()
+                    Text(verbatim: note.displayName).lineLimitForTextSize()
+                    Spacer(minLength: 0)
+                    if session.isPinned(note.id) {
+                        AppIconView(.pinFilled, size: 14.5)
+                            .foregroundStyle(palette.muted)
+                            .accessibilityLabel(Text("Pinned"))
+                    }
+                }
+                .foregroundStyle(palette.text)
+                .frame(minHeight: 44)
+                .listRowBackground(palette.background)
+                .modifier(NoteDrag(path: note.id, selection: picked.contains(note.id) ? paths : []))
+            }
+        }
+        .environment(\.editMode, .constant(.active))
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(palette.background)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { Button("Done") { finish() } }
+            ToolbarItemGroup(placement: .bottomBar) { buttons }
+        }
+        .toolbar(.hidden, for: .tabBar)
+    }
+
+    @ViewBuilder private var buttons: some View {
+        let pins = session.pinsSelection(paths)
+        Button(pins ? "Pin" : "Unpin", icon: pins ? .pin : .unpin) {
+            session.setPinned(paths, pins)
+            finish()
+        }
+        .disabled(picked.isEmpty)
+        Spacer()
+        Button("Move…", icon: .folder, action: move).disabled(picked.isEmpty)
+        Spacer()
+        Button("Move to Archive", icon: .archive, action: askArchive).disabled(picked.isEmpty)
+        Spacer()
+        Button("Move to Trash", icon: .trash, action: askTrash)
+            .keyboardShortcut(.delete, modifiers: .command)
+            .disabled(picked.isEmpty)
+    }
+
+    private var question: Text {
+        switch confirming {
+        case .trash(let plan): Text(verbatim: BulkText.trashQuestion(plan.targets.count))
+        case .archive(let paths): Text("Move \(paths.count) items to the archive?")
+        case nil: Text(verbatim: "")
+        }
+    }
+
+    // MARK: Actions
+
+    private func move() {
+        // One note goes through the dialog of a single move, which shows what changes.
+        if paths.count == 1, let path = paths.first {
+            actions.move(path)
+            finish()
+        } else {
+            moving = session.bulkMoveModel(for: paths)
+        }
+    }
+
+    private func askTrash() {
+        let plan = session.bulkTrashPlan(for: paths)
+        if plan.targets.isEmpty {
+            failure = BulkText.notTrashed(plan.refused)
+        } else {
+            confirming = .trash(plan)
+        }
+    }
+
+    private func askArchive() {
+        if session.archiveFolder == nil {
+            failure = ArchiveRequest.noFolderMessage
+        } else {
+            confirming = .archive(paths)
+        }
+    }
+
+    private func trash(_ paths: [String]) {
+        Task { done(await session.moveItemsToTrash(paths), failures: BulkText.notTrashed) }
+    }
+
+    private func archive(_ paths: [String]) {
+        Task {
+            if let outcome = await session.archiveItems(paths) { done(outcome, failures: BulkText.notMoved) }
+        }
+    }
+
+    /// What could not be handled stays picked and is named; otherwise the selection is over.
+    private func done(_ outcome: BulkOutcome, failures message: ([BulkFailure]) -> String) {
+        guard !outcome.failures.isEmpty else { return finish() }
+        picked = Set(outcome.failures.map(\.path))
+        failure = message(outcome.failures)
+    }
+
+    private func finish() {
+        selecting = false
+        picked = []
+    }
+}
+
+/// The folder for a move of several notes.
+private struct BulkMoveSheet: View {
+    let session: VaultSession
+    let model: BulkMoveModel
+    /// `nil` when the move was cancelled.
+    let close: (BulkOutcome?) -> Void
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(verbatim: BulkText.moveTitle(model.paths.count))
+                .font(.headline)
+                .foregroundStyle(palette.text)
+                .accessibilityAddTraits(.isHeader)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    row(path: "", name: session.vault.name, depth: 0)
+                    ForEach(model.folders, id: \.self) { path in
+                        row(path: path, name: VaultPath.name(of: path), depth: VaultPath.components(path).count)
+                    }
+                }
+            }
+            .accessibilityLabel(Text("Into folder"))
+            HStack(spacing: 8) {
+                Spacer()
+                ActionButton(title: "Cancel") { close(nil) }
+                ActionButton(title: "Move", kind: .primary) { Task { await model.submit() } }
+                    .disabled(!model.canSubmit)
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(palette.background)
+        .presentationDetents([.medium, .large])
+        .interactiveDismissDisabled(model.phase == .applying)
+        .onChange(of: model.phase) { if case .done(let outcome) = model.phase { close(outcome) } }
+    }
+
+    private func row(path: String, name: String, depth: Int) -> some View {
+        let chosen = VaultPath.normalized(model.destinationFolder) == VaultPath.normalized(path)
+        return Button {
+            model.destinationFolder = path
+        } label: {
+            HStack(spacing: 8) {
+                Color.clear.frame(width: CGFloat(depth) * 16, height: 1)
+                AppIconView(path.isEmpty ? .inbox : .folder)
+                    .foregroundStyle(chosen ? palette.accentText : palette.muted)
+                    .iconColumn()
+                Text(verbatim: name).lineLimitForTextSize()
+                Spacer(minLength: 4)
+                if chosen { AppIconView(.check).foregroundStyle(palette.accentText) }
+            }
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(chosen ? palette.accentText : palette.text)
+        .background(RowBackground(selected: chosen))
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+extension View {
+    /// Adds "Select" to the menu of a list of notes.
+    func noteSelecting(_ session: VaultSession, folder: String, notes: [TreeItem]) -> some View {
+        modifier(NoteSelecting(session: session, folder: folder, notes: notes))
+    }
+}

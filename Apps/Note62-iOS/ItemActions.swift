@@ -19,6 +19,8 @@ struct ItemActions {
     var lock: (LockFlow) -> Void = { _ in }
     /// Asks before it deletes the completed and cancelled tasks of a note (docs/07).
     var deleteCompletedTasks: (String) -> Void = { _ in }
+    /// Items dragged onto a folder (`""` is the vault): moved, with the dialog when links change.
+    var drop: ([DraggedItem], String) -> Bool = { _, _ in false }
 }
 
 extension EnvironmentValues {
@@ -61,8 +63,12 @@ struct ItemManagement: ViewModifier {
             }
             .modifier(CompletedTasksDialog(request: $completedTasks, delete: deleteCompletedTasks))
             .overlay(alignment: .bottom) {
-                TrashUndoBar(session: session) { failure = $0 }
+                VStack(spacing: 0) {
+                    RefactorUndoBar(session: session) { failure = $0 }
+                    TrashUndoBar(session: session) { failure = $0 }
+                }
             }
+            .background(ListUndoResponder(session: session) { failure = $0 })
             .confirmationDialog(
                 deleting.map { Text("Move “\($0.name)” to the trash?") } ?? Text(verbatim: ""),
                 isPresented: confirmingDelete,
@@ -100,13 +106,10 @@ struct ItemManagement: ViewModifier {
                 }
             },
             archive: { path in
-                switch session.archiveOffer(for: path) {
-                case .available: refactor = session.archiveModel(for: path)
-                case .unavailable(.noFolder):
-                    failure = String(
-                        localized: "No folder has the role Archive. Set it in the settings of the vault on the Mac.")
-                case .unavailable(let block): failure = block.message
-                case .hidden: break
+                switch ArchiveRequest(path: path, in: session) {
+                case .move(let model): refactor = model
+                case .refused(let message): failure = message
+                case .nothing: break
                 }
             },
             showsArchive: { session.shouldOfferArchive($0) },
@@ -117,7 +120,21 @@ struct ItemManagement: ViewModifier {
                 // Nothing to ask when the note has none, as on the Mac.
                 guard let count = session.completedTaskCount(inNote: path), count > 0 else { return }
                 completedTasks = CompletedTasks(path: path, count: count)
-            })
+            },
+            drop: drop)
+    }
+
+    private func drop(_ items: [DraggedItem], into folder: String) -> Bool {
+        switch session.dropPlan(items, into: folder) {
+        case .nothing: return false
+        case .single(let model): refactor = model
+        case .several(let paths):
+            Task {
+                let outcome = await session.moveItems(paths, into: folder)
+                if !outcome.failures.isEmpty { failure = BulkText.notMoved(outcome.failures) }
+            }
+        }
+        return true
     }
 
     private var confirmingDelete: Binding<Bool> {
@@ -181,7 +198,7 @@ struct TrashUndoBar: View {
         if let trashed = session.lastTrashed {
             HStack(spacing: 8) {
                 AppIconView(.trash).foregroundStyle(palette.muted)
-                Text("“\(trashed.name)” moved to the trash")
+                Text(verbatim: Self.message(trashed))
                     .foregroundStyle(palette.text)
                     .lineLimitForTextSize()
                 Spacer(minLength: 8)
@@ -204,9 +221,14 @@ struct TrashUndoBar: View {
             .padding(.bottom, 8)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: trashed) {
-                AccessibilityNotification.Announcement(String(localized: "“\(trashed.name)” moved to the trash")).post()
+                AccessibilityNotification.Announcement(Self.message(trashed)).post()
             }
         }
+    }
+
+    private static func message(_ trashed: TrashedItem) -> String {
+        trashed.itemCount > 1
+            ? BulkText.trashed(trashed.itemCount) : String(localized: "“\(trashed.name)” moved to the trash")
     }
 
     private func undo() {

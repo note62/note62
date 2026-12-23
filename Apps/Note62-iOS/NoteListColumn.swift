@@ -39,6 +39,7 @@ struct NoteListColumn: View {
                     description: Text("There are no notes in this folder yet."))
             }
         }
+        .noteSelecting(session, folder: folder, notes: notes)
         .navigationTitle(folder.isEmpty ? session.vault.name : VaultPath.name(of: folder))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -123,6 +124,7 @@ struct NoteListColumn: View {
             .tint(palette.accent)
         }
         .contextMenu { noteMenu(note, pinned: pinned) }
+        .modifier(NoteDrag(path: note.id))
     }
 
     /// Swipe to the left: the trash, move, archive.
