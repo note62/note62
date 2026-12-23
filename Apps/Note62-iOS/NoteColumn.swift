@@ -15,6 +15,7 @@ struct NoteColumn: View {
     @Environment(NoteColumnMetrics.self) private var metrics: NoteColumnMetrics?
     @State private var linkFailure: String?
     @State private var historyPath: String?
+    @State private var showsLinksAndOutline = false
 
     /// Side by side needs room (docs/09): the regular width of a window and a column wide enough for two halves.
     private var modes: [ViewMode] {
@@ -47,7 +48,7 @@ struct NoteColumn: View {
                         .labelStyle(.iconOnly)
                         .frame(width: CGFloat(modes.count) * 52)
                     }
-                    if findOffer != .nothing || linkOffer != nil || historyOffer != nil {
+                    if offersNoteMenu {
                         ToolbarItem(placement: .topBarTrailing) { noteMenu }
                     }
                 }
@@ -57,6 +58,7 @@ struct NoteColumn: View {
             // Going back to the list: nothing typed is lost.
             .onDisappear { session.openNote?.saveNow() }
             .noteHistory($historyPath, in: session)
+            .linksAndOutline($showsLinksAndOutline, in: session, mode: effectiveMode, host: host)
             .alert(
                 "The change could not be made",
                 isPresented: Binding(get: { linkFailure != nil }, set: { if !$0 { linkFailure = nil } })
@@ -87,6 +89,18 @@ struct NoteColumn: View {
         session.openNotePath.flatMap { session.offersHistory(for: $0) ? $0 : nil }
     }
 
+    /// Whether the open note has links and an outline to show (a diagram source has none).
+    private var offersLinks: Bool { session.openNote != nil && !session.showsNonNote }
+
+    /// The open note when it can be a favorite.
+    private var favoriteOffer: String? {
+        session.openNotePath.flatMap { session.canFavorite($0) ? $0 : nil }
+    }
+
+    private var offersNoteMenu: Bool {
+        findOffer != .nothing || linkOffer != nil || historyOffer != nil || offersLinks || favoriteOffer != nil
+    }
+
     /// The actions of the open note.
     private var noteMenu: some View {
         Menu {
@@ -102,6 +116,14 @@ struct NoteColumn: View {
                     Label("Find and Replace…", icon: .edit)
                 }
             }
+            if offersLinks {
+                Button {
+                    showsLinksAndOutline = true
+                } label: {
+                    Label("Links and Outline…", icon: .outline)
+                }
+            }
+            if let path = favoriteOffer { favoriteButton(path) }
             if let path = linkOffer {
                 Button {
                     Task { linkFailure = await copyNoteLink(path, in: session) }
@@ -119,6 +141,18 @@ struct NoteColumn: View {
         } label: {
             Label("Note Actions", icon: .more).labelStyle(.iconOnly)
         }
+    }
+
+    private func favoriteButton(_ path: String) -> some View {
+        let favorite = session.isFavorite(path)
+        return Button {
+            session.toggleFavorite(path)
+        } label: {
+            Label(
+                favorite ? "Remove from Favorites" : "Add to Favorites",
+                icon: favorite ? .favoriteFilled : .favorite)
+        }
+        .disabled(!session.canChangeFavorites)
     }
 
     @ViewBuilder private var findShortcuts: some View {
