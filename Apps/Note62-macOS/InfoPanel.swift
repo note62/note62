@@ -28,7 +28,7 @@ struct InfoPanel: View {
             guard let text = session.openNote?.text else { return }
             try? await Task.sleep(for: .milliseconds(200))
             guard !Task.isCancelled else { return }
-            counts = await Task.detached(priority: .utility) { Self.counts(of: text) }.value
+            counts = await Task.detached(priority: .utility) { TextCounts(of: text) }.value
         }
         // The dates and the size are read again when the note was saved.
         .task(id: "\(session.openNote?.path ?? "")|\(String(describing: session.openNote?.status))") {
@@ -58,19 +58,10 @@ struct InfoPanel: View {
     }
 
     private func encryption(_ info: NoteInfo) -> Text {
-        guard info.isEncrypted else { return Text("Not encrypted") }
-        return session.locks.state == .unlocked ? Text("Encrypted, unlocked") : Text("Encrypted")
+        switch session.encryption(of: info) {
+        case .notEncrypted: Text("Not encrypted")
+        case .unlocked: Text("Encrypted, unlocked")
+        case .encrypted: Text("Encrypted")
+        }
     }
-
-    nonisolated static func counts(of text: String) -> TextCounts {
-        let lines = text.isEmpty ? 0 : text.split(separator: "\n", omittingEmptySubsequences: false).count
-        return TextCounts(words: text.split(whereSeparator: \.isWhitespace).count, characters: text.count, lines: lines)
-    }
-}
-
-/// The sizes of the text of a note.
-struct TextCounts: Equatable, Sendable {
-    var words = 0
-    var characters = 0
-    var lines = 0
 }

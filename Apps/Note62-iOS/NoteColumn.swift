@@ -15,6 +15,7 @@ struct NoteColumn: View {
     @Environment(NoteColumnMetrics.self) private var metrics: NoteColumnMetrics?
     @State private var linkFailure: String?
     @State private var historyPath: String?
+    @State private var showsProperties = false
 
     /// Side by side needs room (docs/09): the regular width of a window and a column wide enough for two halves.
     private var modes: [ViewMode] {
@@ -47,7 +48,7 @@ struct NoteColumn: View {
                         .labelStyle(.iconOnly)
                         .frame(width: CGFloat(modes.count) * 52)
                     }
-                    if findOffer != .nothing || linkOffer != nil || historyOffer != nil {
+                    if findOffer != .nothing || linkOffer != nil || historyOffer != nil || propertiesOffered {
                         ToolbarItem(placement: .topBarTrailing) { noteMenu }
                     }
                 }
@@ -57,6 +58,7 @@ struct NoteColumn: View {
             // Going back to the list: nothing typed is lost.
             .onDisappear { session.openNote?.saveNow() }
             .noteHistory($historyPath, in: session)
+            .noteProperties($showsProperties, in: session)
             .alert(
                 "The change could not be made",
                 isPresented: Binding(get: { linkFailure != nil }, set: { if !$0 { linkFailure = nil } })
@@ -87,6 +89,9 @@ struct NoteColumn: View {
         session.openNotePath.flatMap { session.offersHistory(for: $0) ? $0 : nil }
     }
 
+    /// Whether the open note has properties and information to show (a diagram source or a data file has none).
+    private var propertiesOffered: Bool { session.openNote?.isPlainText == false }
+
     /// The actions of the open note.
     private var noteMenu: some View {
         Menu {
@@ -100,6 +105,13 @@ struct NoteColumn: View {
                     find(replace: true)
                 } label: {
                     Label("Find and Replace…", icon: .edit)
+                }
+            }
+            if propertiesOffered {
+                Button {
+                    showsProperties = true
+                } label: {
+                    Label("Properties and Information…", icon: .info)
                 }
             }
             if let path = linkOffer {
