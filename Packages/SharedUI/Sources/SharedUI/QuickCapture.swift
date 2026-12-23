@@ -226,6 +226,10 @@ extension VaultSession {
             files.map { .image($0.data, fileExtension: $0.fileExtension) }, forNote: futureNote)
         guard stored.count == files.count else {
             let message = attachmentFailure?.message ?? ""
+            #if os(iOS)
+            // The capture shows the failure itself; the alert of the note must not repeat it.
+            attachmentFailure = nil
+            #endif
             throw QuickCaptureError.failed(message: message)
         }
         let links = stored.map { AttachmentLink.text(for: $0, from: futureNote, style: attachmentLinkStyle) }

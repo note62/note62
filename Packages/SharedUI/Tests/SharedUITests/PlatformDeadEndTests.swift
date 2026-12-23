@@ -10,7 +10,7 @@ import VaultKit
     private static let phone = PlatformAbilities(showsViews: false, previewsFiles: true)
     private static let definition = "type: table\n"
 
-    /// A session with a note, a data file and an image, and the paths handed to the viewer.
+    /// A session with a note, a page and an image, and the paths handed to the viewer.
     private final class Opened {
         var paths: [String] = []
     }
@@ -19,8 +19,8 @@ import VaultKit
         _ folder: TempFolder, abilities: PlatformAbilities = phone
     ) async throws -> (VaultSession, Opened) {
         try folder.write("A.md", "# A\n")
-        try folder.write("data.json", "{\"key\": 1}\n")
-        try folder.write("flow.mermaid", "graph TD; A-->B\n")
+        try folder.write("page.html", "<p>a</p>\n")
+        try folder.write("feed.xml", "<a/>\n")
         try folder.writeBytes("picture.png", [0x89, 0x50, 0x4E, 0x47])
         let session = try await makeIndexedSession(folder)
         session.abilities = abilities
@@ -30,7 +30,7 @@ import VaultKit
         return (session, opened)
     }
 
-    @Test(arguments: ["data.json", "flow.mermaid", "picture.png"])
+    @Test(arguments: ["page.html", "feed.xml", "picture.png"])
     func aFileTheSessionIsAskedToOpenGoesToTheViewer(path: String) async throws {
         let folder = try TempFolder()
         let (session, opened) = try await makeSession(folder)
@@ -41,7 +41,7 @@ import VaultKit
         #expect(session.openAttachmentPath == nil)
     }
 
-    @Test(arguments: ["data.json", "picture.png"])
+    @Test(arguments: ["page.html", "picture.png"])
     func aFileChosenInTheTreeOrByALinkGoesToTheViewer(path: String) async throws {
         let folder = try TempFolder()
         let (session, opened) = try await makeSession(folder)
@@ -56,7 +56,7 @@ import VaultKit
         let folder = try TempFolder()
         let (session, opened) = try await makeSession(folder)
         defer { session.stop() }
-        await OpenOwner.run(OpenOwner(isActive: { false }, park: { _, _ in })) { session.open("data.json") }
+        await OpenOwner.run(OpenOwner(isActive: { false }, park: { _, _ in })) { session.open("page.html") }
         #expect(opened.paths.isEmpty)
     }
 
@@ -65,8 +65,8 @@ import VaultKit
         let (session, _) = try await makeSession(folder)
         defer { session.stop() }
         let paths = VaultSession.candidates(tree: session.root, indexed: [], viewedFiles: true).map(\.path)
-        #expect(paths.contains("data.json"))
-        #expect(paths.contains("flow.mermaid"))
+        #expect(paths.contains("page.html"))
+        #expect(paths.contains("feed.xml"))
         #expect(!paths.contains("picture.png"))
     }
 

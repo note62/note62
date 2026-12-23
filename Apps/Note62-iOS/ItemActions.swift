@@ -31,6 +31,9 @@ struct ItemManagement: ViewModifier {
     let session: VaultSession
     @State private var refactor: RefactorModel?
     @State private var failure: String?
+    /// Archiving found no folder with the role: the message leads to the settings where one is chosen.
+    @State private var archiveUnset = false
+    @State private var showsFolderRoles = false
     @State private var deleting: DeletingFolder?
     @State private var lockFlow: LockFlow?
     @State private var completedTasks: CompletedTasks?
@@ -58,6 +61,13 @@ struct ItemManagement: ViewModifier {
             }
             .sheet(item: $lockFlow) { flow in
                 LockFlowSheet(session: session, flow: flow) { lockFlow = nil }
+            }
+            .sheet(isPresented: $showsFolderRoles) { SettingsSheet(session: session, start: .folders) }
+            .alert("The change could not be made", isPresented: $archiveUnset) {
+                Button("Folders and Roles…") { showsFolderRoles = true }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("No folder has the role Archive. Choose one in Settings › Folders and Roles.")
             }
             .modifier(CompletedTasksDialog(request: $completedTasks, delete: deleteCompletedTasks))
             .overlay(alignment: .bottom) {
@@ -103,8 +113,7 @@ struct ItemManagement: ViewModifier {
                 switch session.archiveOffer(for: path) {
                 case .available: refactor = session.archiveModel(for: path)
                 case .unavailable(.noFolder):
-                    failure = String(
-                        localized: "No folder has the role Archive. Set it in the settings of the vault on the Mac.")
+                    archiveUnset = true
                 case .unavailable(let block): failure = block.message
                 case .hidden: break
                 }
@@ -144,7 +153,7 @@ struct ItemManagement: ViewModifier {
 }
 
 /// Asks before the completed and cancelled tasks of a note are deleted (docs/07), in the words of the Mac.
-private struct CompletedTasksDialog: ViewModifier {
+struct CompletedTasksDialog: ViewModifier {
     @Binding var request: ItemManagement.CompletedTasks?
     let delete: (String) -> Void
 

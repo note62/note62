@@ -23,7 +23,7 @@ struct TagsColumn: View {
                     openTag(row.name)
                 } label: {
                     HStack(spacing: 8) {
-                        Text(verbatim: "#\(row.name)").lineLimit(1)
+                        Text(verbatim: "#\(row.name)").lineLimitForTextSize()
                         Spacer(minLength: 4)
                         Text(row.noteCount, format: .number)
                             .font(.footnote)

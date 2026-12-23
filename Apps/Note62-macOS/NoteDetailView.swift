@@ -62,10 +62,8 @@ struct NoteDetailView: View {
             accent: theme.accent, isEditable: !readOnly,
             horizontalMargin: TextSize.horizontalMargin(for: fontSize),
             verticalMargin: ContentMetrics.topInset, lineHeight: TextSize.lineHeight(for: fontSize),
-            contextMenu: note.isPlainText || readOnly ? nil : contextMenu, showsLineNumbers: lineNumbers,
-            isPlainText: note.isPlainText,
-            diagramLanguage: note.diagram.flatMap { DiagramLanguage(info: $0.fenceLanguage) },
-            isCSV: note.isCSV, codeLanguage: note.dataFile.flatMap { CodeFileLanguage(info: $0.fenceLanguage) })
+            contextMenu: readOnly ? nil : contextMenu, showsLineNumbers: lineNumbers
+        ).editing(note)
     }
 
     /// The color scheme of the note surface (a light page in a dark window, or the other way round).

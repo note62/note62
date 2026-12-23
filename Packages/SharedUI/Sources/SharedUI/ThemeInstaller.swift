@@ -22,6 +22,13 @@ public struct ThemeImportPreview: Sendable, Equatable {
 }
 
 extension AppearanceModel {
+    /// `Application Support/Note62/Themes`: the themes of this device (docs/14).
+    public nonisolated static var deviceThemesFolder: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("Note62", isDirectory: true)
+            .appendingPathComponent("Themes", isDirectory: true)
+    }
+
     /// Reads a `.note62theme` file (the size is checked before it is read).
     public nonisolated static func readThemeFile(_ file: URL) throws(ThemePackageError) -> Data {
         let size = ((try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber)?.intValue

@@ -52,13 +52,19 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
 
     public var isDataFile: Bool { dataFile != nil }
 
-    /// A note or a diagram file: what a tab shows in the editor. A diagram file only where the editor has its plain
-    /// text mode (``editsDiagrams``).
-    public var opensInEditor: Bool { kind == .note || (Self.editsDiagrams && (isDiagram || isCSV || isDataFile)) }
+    /// What a tab shows in the editor: a note, or a file of source text the platform edits.
+    public var opensInEditor: Bool {
+        kind == .note || (isEditedSource && (Self.editsMarkupFiles || !isMarkupFile))
+    }
 
-    /// Whether this platform edits diagram files (docs/05): the editor of the Mac has the plain text mode, the one of
-    /// the iPhone and iPad not yet, so there they stay attachments.
-    public static var editsDiagrams: Bool {
+    /// A diagram source, a CSV, JSON or YAML file: edited on every platform (docs/09).
+    var isEditedSource: Bool { isDiagram || isCSV || isDataFile }
+
+    /// An XML or HTML file: only the Mac edits them, the iPhone and iPad look at them in Quick Look (an HTML page
+    /// is rendered there).
+    var isMarkupFile: Bool { dataFile == .xml || dataFile == .html }
+
+    static var editsMarkupFiles: Bool {
         #if os(macOS)
         true
         #else
