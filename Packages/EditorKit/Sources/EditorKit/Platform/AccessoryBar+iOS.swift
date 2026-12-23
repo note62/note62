@@ -16,7 +16,12 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
     var perform: ((AccessoryAction) -> Void)?
     /// Called when the "Pick Date" suggestion is tapped.
     var pickDate: (() -> Void)?
+    /// Called when the text size or the height of the screen changed (the suggestions are laid out again).
+    var sizeChanged: (() -> Void)?
 
+    /// The list of suggestions stands over the buttons, in an area of its own height (none without a list).
+    private let listArea = UIView()
+    private var listHeight: NSLayoutConstraint?
     private let scroll = UIScrollView()
     private let pages = UIStackView()
     private let pageControl = UIPageControl()
@@ -28,6 +33,13 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
     private var buttons: [AccessoryAction: UIButton] = [:]
     private var tint: UIColor = .label
     private var buttonsPerPage = 0
+    /// Whether the file is source text: it gets fewer buttons.
+    var isPlainText = false {
+        didSet {
+            guard isPlainText != oldValue, buttonsPerPage > 0 else { return }
+            layoutPages(perPage: buttonsPerPage)
+        }
+    }
     private let baseHeight: CGFloat = 44
     private let minimumButtonWidth: CGFloat = 44
 
@@ -41,7 +53,9 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: AccessoryBar, _) in
             view.restyleButtons()
             view.invalidateIntrinsicContentSize()
+            view.sizeChanged?()
         }
+        registerForTraitChanges([UITraitVerticalSizeClass.self]) { (view: AccessoryBar, _) in view.sizeChanged?() }
         registerForTraitChanges([UITraitDisplayScale.self]) { (view: AccessoryBar, _) in view.updateHairlines() }
     }
 
@@ -49,7 +63,32 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
 
     override var intrinsicContentSize: CGSize {
         let scaled = UIFontMetrics(forTextStyle: .body).scaledValue(for: baseHeight, compatibleWith: traitCollection)
-        return CGSize(width: UIView.noIntrinsicMetric, height: min(scaled, 72))
+        return CGSize(width: UIView.noIntrinsicMetric, height: min(scaled, 72) + (listHeight?.constant ?? 0))
+    }
+
+    /// Shows `list` over the buttons. Returns `true` when the bar got another height.
+    @discardableResult
+    func showSuggestions(_ list: UIView, height: CGFloat) -> Bool {
+        if list.superview !== listArea {
+            list.frame = listArea.bounds
+            list.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            list.translatesAutoresizingMaskIntoConstraints = true
+            listArea.addSubview(list)
+        }
+        return setListHeight(height)
+    }
+
+    func hideSuggestions() {
+        for view in listArea.subviews { view.removeFromSuperview() }
+        setListHeight(0)
+    }
+
+    @discardableResult
+    private func setListHeight(_ height: CGFloat) -> Bool {
+        guard let listHeight, listHeight.constant != height else { return false }
+        listHeight.constant = height
+        invalidateIntrinsicContentSize()
+        return true
     }
 
     override func layoutSubviews() {
@@ -89,7 +128,10 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
         suggestion.isHidden = true
         suggestion.translatesAutoresizingMaskIntoConstraints = false
         suggestion.addAction(UIAction { [weak self] _ in self?.pickDate?() }, for: .touchUpInside)
-        for view in [scroll, suggestion, divider, dismiss, border, pageControl] { addSubview(view) }
+        listArea.translatesAutoresizingMaskIntoConstraints = false
+        for view in [listArea, scroll, suggestion, divider, dismiss, border, pageControl] { addSubview(view) }
+        let listHeight = listArea.heightAnchor.constraint(equalToConstant: 0)
+        self.listHeight = listHeight
         let borderHeight = border.heightAnchor.constraint(equalToConstant: 1)
         let dividerWidth = divider.widthAnchor.constraint(equalToConstant: 1)
         hairlines = [borderHeight, dividerWidth]
@@ -98,18 +140,22 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
             border.topAnchor.constraint(equalTo: topAnchor),
             border.leadingAnchor.constraint(equalTo: leadingAnchor),
             border.trailingAnchor.constraint(equalTo: trailingAnchor),
-            scroll.topAnchor.constraint(equalTo: topAnchor),
+            listHeight,
+            listArea.topAnchor.constraint(equalTo: topAnchor),
+            listArea.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
+            listArea.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: listArea.bottomAnchor),
             scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
             scroll.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
             divider.leadingAnchor.constraint(equalTo: scroll.trailingAnchor),
-            divider.centerYAnchor.constraint(equalTo: centerYAnchor),
-            divider.heightAnchor.constraint(equalTo: heightAnchor, multiplier: 0.5),
+            divider.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
+            divider.heightAnchor.constraint(equalTo: scroll.heightAnchor, multiplier: 0.5),
             dismiss.leadingAnchor.constraint(equalTo: divider.trailingAnchor),
             dismiss.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
-            dismiss.topAnchor.constraint(equalTo: topAnchor),
+            dismiss.topAnchor.constraint(equalTo: scroll.topAnchor),
             dismiss.bottomAnchor.constraint(equalTo: bottomAnchor),
             dismiss.widthAnchor.constraint(greaterThanOrEqualToConstant: minimumButtonWidth),
-            dismiss.widthAnchor.constraint(equalTo: heightAnchor).withPriority(.defaultHigh),
+            dismiss.widthAnchor.constraint(equalTo: scroll.heightAnchor).withPriority(.defaultHigh),
             pages.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
             pages.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
             pages.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
@@ -134,7 +180,7 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
             pages.removeArrangedSubview(view)
             view.removeFromSuperview()
         }
-        for group in AccessoryAction.pages {
+        for group in AccessoryAction.pages(isPlainText: isPlainText) {
             for start in stride(from: 0, to: group.count, by: perPage) {
                 let page = UIStackView()
                 page.axis = .horizontal

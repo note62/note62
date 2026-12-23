@@ -43,27 +43,27 @@ struct PhoneTabs: View {
                 NotesSplitView(
                     session: session, model: model, host: host, mode: $mode, search: search, isPhone: true,
                     showsNote: tab == .notes, folder: $folder, section: $section, column: $column,
-                    visibility: $visibility
+                    visibility: $visibility, openTag: showTag
                 )
                 .environment(\.openOwner, owner(for: .notes))
             }
             Tab("Tasks", icon: .tasks, value: PhoneTab.tasks) {
                 PhoneTasksTab(
                     session: session, host: host, mode: $mode, isActive: tab == .tasks,
-                    memory: $memory, newNote: startNote
+                    memory: $memory, newNote: newNotePlace
                 )
                 .environment(\.openOwner, owner(for: .tasks))
             }
             Tab("Search", icon: .search, value: PhoneTab.search) {
                 PhoneSearchTab(
                     session: session, search: search, host: host, mode: $mode, isActive: tab == .search,
-                    memory: $memory, newNote: startNote
+                    memory: $memory, newNote: newNotePlace
                 )
                 .environment(\.openOwner, owner(for: .search))
             }
             Tab("Today", icon: .calendar, value: PhoneTab.today) {
                 PhoneTodayTab(
-                    session: session, host: host, mode: $mode, isActive: tab == .today, newNote: startNote
+                    session: session, host: host, mode: $mode, isActive: tab == .today, newNote: newNotePlace
                 )
                 .environment(\.openOwner, owner(for: .today))
             }
@@ -84,9 +84,21 @@ struct PhoneTabs: View {
         .onChange(of: session.openNotePath) {
             memory.noteChanged(to: session.openNotePath, in: tab)
         }
+        // A view shown in the Notes tab is what the tab comes back to.
+        // The target changes too when a saved view is renamed or deleted under the same model.
+        .onChange(of: session.shownViewTarget) {
+            if tab == .notes, column == .detail, let view = session.shownViewTarget {
+                memory.record(view: view, for: .notes)
+            }
+        }
         // The Notes tab shows a note while its stack is at the note.
         .onChange(of: column) {
-            if tab == .notes { memory.record(column == .detail ? session.openNotePath : nil, for: .notes) }
+            guard tab == .notes else { return }
+            if column == .detail, let view = session.shownViewTarget {
+                memory.record(view: view, for: .notes)
+            } else {
+                memory.record(column == .detail ? session.openNotePath : nil, for: .notes)
+            }
         }
         // A solid bar in the colors of the theme.
         .toolbarBackground(palette.chrome, for: .tabBar)
@@ -95,6 +107,13 @@ struct PhoneTabs: View {
 }
 
 extension PhoneTabs {
+    /// The notes with a tag, in the Search tab, which shows the results and not the note it showed last.
+    func showTag(_ name: String) {
+        search.query = TagSearch.query(for: name)
+        memory.record(nil, for: .search)
+        tab = .search
+    }
+
     /// The owner of the jobs of a tab that open notes: a note that is ready when the tab is not on screen any more
     /// is only remembered by the tab.
     func owner(for target: PhoneTab) -> OpenOwner {
@@ -107,20 +126,24 @@ extension PhoneTabs {
 
     /// A new note from the "+" of a tab other than Notes: made in the folder of the Notes tab, which then shows it
     /// (the note is parked for that tab until it is chosen).
-    func startNote() async -> Bool {
-        let name = String(localized: "Untitled")
-        let created = await OpenOwner.run(owner(for: .notes)) { await session.createNote(named: name, in: folder) }
-        if created != nil { tab = .notes }
-        return created != nil
+    var newNotePlace: NewNotePlace {
+        NewNotePlace(folder: folder) { make in
+            let created = await OpenOwner.run(owner(for: .notes)) { await make() }
+            if created != nil { tab = .notes }
+            return created != nil
+        }
     }
 
     /// Opens the note that the tab showed last; a note that is gone sends the tab back to its list.
     func restoreNote(for tab: PhoneTab) {
         let result = memory.restoration(
             whenChoosing: tab, current: session.openNotePath,
-            exists: { session.root.item(at: $0)?.kind == .note })
+            exists: { session.root.item(at: $0)?.opensInEditor == true })
         switch result {
         case .open(let path, let line): session.open(path, line: line)
+        // Only the Notes tab remembers a view.
+        case .view(let view):
+            if !session.showAgain(view) { column = .content }
         case .unavailable where tab == .notes: column = .content
         // The Tasks and Search tabs see their memory empty and pop their stack.
         case .unavailable, .nothing: break
@@ -138,7 +161,7 @@ struct PhoneNoteDestination: View {
 
     var body: some View {
         if isActive {
-            NoteColumn(session: session, host: host, mode: $mode)
+            NoteOrView(session: session, host: host, mode: $mode)
         } else {
             PhoneNotePlaceholder()
         }
@@ -152,35 +175,63 @@ struct PhoneTasksTab: View {
     @Binding var mode: ViewMode
     let isActive: Bool
     @Binding var memory: NoteTabMemory<PhoneTab>
-    let newNote: () async -> Bool
-    @State private var path: [PhoneNoteRoute] = []
+    let newNote: NewNotePlace
+    @State private var path: [PhoneTasksRoute] = []
+    /// The board and the calendar of tasks, kept so that they come back as they were left.
+    @State private var views: [NewViewKind: ViewPanelModel] = [:]
     @State private var missing = false
 
     var body: some View {
         NavigationStack(path: $path) {
-            TasksView(session: session) { row in
-                session.open(row.notePath, line: .disk(DiskLine(row.line)))
-                if opened(row.notePath, in: session) {
-                    // One note at a time: a second tap must not push a second editor.
-                    path = [PhoneNoteRoute()]
-                    memory.record(session.openNotePath, for: .tasks)
-                } else {
-                    missing = true
+            TasksView(
+                session: session,
+                open: { row in openNote(row.notePath, line: row.line, under: []) },
+                show: { kind in
+                    views[kind] = views[kind] ?? session.detachedViewModel(kind)
+                    path = [.view(kind)]
+                }
+            )
+            .quickCapture(session: session, newNote: newNote)
+            .navigationDestination(for: PhoneTasksRoute.self) { route in
+                switch route {
+                case .view(let kind):
+                    if let model = views[kind] {
+                        DetachedViewScreen(session: session, model: model) { notePath, line in
+                            openNote(notePath, line: line, under: [.view(kind)])
+                        }
+                    }
+                case .note:
+                    PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
                 }
             }
-            .quickCapture(session: session, newNote: newNote)
-            .navigationDestination(for: PhoneNoteRoute.self) { _ in
-                PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
-            }
         }
-        .onChange(of: path.isEmpty) { if path.isEmpty { memory.record(nil, for: .tasks) } }
+        .onChange(of: path.last) { if path.last != .note { memory.record(nil, for: .tasks) } }
         .onChange(of: isActive) {
-            if isActive, memory.path(for: .tasks) != nil, path.isEmpty { path = [PhoneNoteRoute()] }
+            if isActive, memory.path(for: .tasks) != nil, path.last != .note { path.append(.note) }
         }
-        // The note of the tab is gone: back to the list.
-        .onChange(of: memory.path(for: .tasks)) { if memory.path(for: .tasks) == nil { path = [] } }
+        // The note of the tab is gone: back to where it was opened from.
+        .onChange(of: memory.path(for: .tasks)) {
+            if memory.path(for: .tasks) == nil, path.last == .note { path.removeLast() }
+        }
         .alert("The note no longer exists.", isPresented: $missing) { Button("OK", role: .cancel) {} }
     }
+
+    /// Pushes the note on top of `below`; one note at a time, so a second tap does not push a second editor.
+    private func openNote(_ notePath: String, line: Int?, under below: [PhoneTasksRoute]) {
+        session.open(notePath, line: line.map { .disk(DiskLine($0)) })
+        if opened(notePath, in: session) {
+            path = below + [.note]
+            memory.record(session.openNotePath, for: .tasks)
+        } else {
+            missing = true
+        }
+    }
+}
+
+/// What the tasks tab of the phone pushes.
+enum PhoneTasksRoute: Hashable {
+    case view(NewViewKind)
+    case note
 }
 
 /// Whether the note at `path` is the open one (a path that is not a note in the vault is refused by the session).
@@ -198,7 +249,7 @@ struct PhoneSearchTab: View {
     @Binding var mode: ViewMode
     let isActive: Bool
     @Binding var memory: NoteTabMemory<PhoneTab>
-    let newNote: () async -> Bool
+    let newNote: NewNotePlace
     @State private var path: [PhoneNoteRoute] = []
     @State private var missing = false
     @Environment(\.openOwner) private var owner
@@ -213,6 +264,8 @@ struct PhoneSearchTab: View {
                         // Another tab may be on screen when the line is found: the note is then only remembered
                         // by this tab, and shown when it is chosen again.
                         await OpenOwner.run(owner) { await search.open(result) }
+                        // A file is shown in Quick Look, over the results: there is no note to push.
+                        if session.opensInViewer(result.path) { return }
                         if owner?.isActive() ?? true, opened(result.path, in: session) {
                             path = [PhoneNoteRoute()]
                             memory.record(session.openNotePath, for: .search)
@@ -262,7 +315,7 @@ struct PhoneTodayTab: View {
     let host: PreviewHost
     @Binding var mode: ViewMode
     let isActive: Bool
-    let newNote: () async -> Bool
+    let newNote: NewNotePlace
     @State private var failed = false
     @Environment(\.openOwner) private var owner
 

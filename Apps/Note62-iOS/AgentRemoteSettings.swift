@@ -7,15 +7,16 @@ import SwiftUI
 /// the Keychain and is never shown again.
 struct RemoteAgentsSection: View {
     let settings: AgentSettingsModel
+    let vaultID: UUID
     @State private var tester: RemoteAgentTester?
     @State private var address = ""
     @State private var problem: ACPRemoteAddressError?
 
     var body: some View {
         Section {
-            ForEach(settings.settings.remoteAgents) { agent in
+            ForEach(settings.settings(for: vaultID).remoteAgents) { agent in
                 NavigationLink {
-                    RemoteAgentEditor(settings: settings, agentID: agent.id, tester: tester)
+                    RemoteAgentEditor(settings: settings, vaultID: vaultID, agentID: agent.id, tester: tester)
                 } label: {
                     Label(agent.name, icon: .network)
                 }
@@ -46,14 +47,15 @@ struct RemoteAgentsSection: View {
             )
         }
         .task { if tester == nil { tester = RemoteAgentTester(settings: settings) } }
-        .task { await settings.refreshRemoteTokens() }
+        // Again once the vault has settings of its own: its tokens have accounts of their own.
+        .task(id: settings.remoteScope(for: vaultID)) { await settings.refreshRemoteTokens(for: vaultID) }
     }
 
     private func add() {
         let text = address
         Task {
             do {
-                try await settings.addRemoteAgent(name: "", address: text)
+                try await settings.addRemoteAgent(name: "", address: text, for: vaultID)
                 address = ""
                 problem = nil
             } catch {
@@ -66,6 +68,7 @@ struct RemoteAgentsSection: View {
 /// One remote agent: name, address, agent on the server, token and the test of the connection.
 private struct RemoteAgentEditor: View {
     let settings: AgentSettingsModel
+    let vaultID: UUID
     let agentID: String
     let tester: RemoteAgentTester?
     @Environment(\.dismiss) private var dismiss
@@ -80,7 +83,7 @@ private struct RemoteAgentEditor: View {
 
     private enum Field: Hashable { case name, address, serverAgent, token }
 
-    private var agent: RemoteACPAgentSetting? { settings.remoteAgent(agentID) }
+    private var agent: RemoteACPAgentSetting? { settings.remoteAgent(agentID, for: vaultID) }
 
     var body: some View {
         Form {
@@ -110,8 +113,8 @@ private struct RemoteAgentEditor: View {
                     Toggle(
                         "Show in the agent menu",
                         isOn: Binding(
-                            get: { settings.settings.isAgentEnabled(AgentChoiceKey.remote(agent.id)) },
-                            set: { settings.setAgent(AgentChoiceKey.remote(agent.id), enabled: $0) }))
+                            get: { settings.settings(for: vaultID).isAgentEnabled(AgentChoiceKey.remote(agent.id)) },
+                            set: { settings.setAgent(AgentChoiceKey.remote(agent.id), enabled: $0, for: vaultID) }))
                 }
                 Section {
                     HStack {
@@ -121,7 +124,7 @@ private struct RemoteAgentEditor: View {
                     }
                     Button("Remove Agent", role: .destructive) {
                         Task {
-                            await settings.removeRemoteAgent(agent.id)
+                            await settings.removeRemoteAgent(agent.id, for: vaultID)
                             dismiss()
                         }
                     }
@@ -143,10 +146,10 @@ private struct RemoteAgentEditor: View {
     }
 
     @ViewBuilder private func tokenRow(_ agent: RemoteACPAgentSetting) -> some View {
-        if settings.hasRemoteToken(agent: agent.id) {
+        if settings.hasRemoteToken(agent: agent.id, for: vaultID) {
             LabeledContent("Stored in the Keychain") {
                 Button("Remove Token", role: .destructive) {
-                    Task { await settings.removeRemoteToken(agent: agent.id) }
+                    Task { await settings.removeRemoteToken(agent: agent.id, for: vaultID) }
                 }
             }
         } else {
@@ -186,7 +189,7 @@ private struct RemoteAgentEditor: View {
     private func saveToken(_ agent: RemoteACPAgentSetting) {
         let value = token
         Task {
-            tokenRefused = !(await settings.saveRemoteToken(value, agent: agent.id))
+            tokenRefused = !(await settings.saveRemoteToken(value, agent: agent.id, for: vaultID))
             if !tokenRefused { token = "" }
         }
     }
@@ -195,7 +198,7 @@ private struct RemoteAgentEditor: View {
         Task {
             // What is typed is written first, so that the test uses it and nothing else.
             await commitAll()
-            if problem == nil { await tester?.test(agent: agent.id) }
+            if problem == nil { await tester?.test(agent: agent.id, vault: vaultID) }
         }
     }
 
@@ -210,7 +213,7 @@ private struct RemoteAgentEditor: View {
     private func commit(_ field: Field) {
         guard loaded, agent != nil else { return }
         switch field {
-        case .name: settings.renameRemoteAgent(agentID, to: name)
+        case .name: settings.renameRemoteAgent(agentID, to: name, for: vaultID)
         case .address, .serverAgent: Task { await commitAddress() }
         case .token: break
         }
@@ -218,14 +221,15 @@ private struct RemoteAgentEditor: View {
 
     private func commitAll() async {
         guard loaded, agent != nil else { return }
-        settings.renameRemoteAgent(agentID, to: name)
+        settings.renameRemoteAgent(agentID, to: name, for: vaultID)
         await commitAddress()
     }
 
     private func commitAddress() async {
         guard loaded, agent != nil else { return }
         do {
-            try await settings.updateRemoteAgent(agentID, name: name, address: address, agentID: serverAgent)
+            try await settings.updateRemoteAgent(
+                agentID, name: name, address: address, agentID: serverAgent, for: vaultID)
             problem = nil
         } catch {
             problem = error as? ACPRemoteAddressError ?? .malformed

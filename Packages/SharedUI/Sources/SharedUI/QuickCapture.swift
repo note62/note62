@@ -153,8 +153,10 @@ extension VaultSession {
             throw QuickCaptureError.failed(message: "")
         }
         let key = VaultPath.normalized(path)
-        let editor = ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
-            .first { VaultPath.normalized($0.path) == key }
+        // A stopped session (another vault opened while the capture sheet stayed) has closed its editors: they take
+        // text and never write it, so the line goes to the file.
+        let editors = isStopped ? [] : [openNote].compactMap { $0 } + unsavedClosedNotes
+        let editor = editors.first { VaultPath.normalized($0.path) == key }
         if let editor {
             let updated = QuickCapture.appending(line, to: editor.editor.text)
             guard editor.editor.applyTextChange(to: updated) else { throw QuickCaptureError.failed(message: "") }
@@ -215,6 +217,13 @@ extension VaultSession {
     func captureAttachments(
         _ files: [(data: Data, fileExtension: String)], title: String, extraText: String? = nil
     ) async throws -> CapturedNote {
+        try await captureSources(
+            files.map { .image($0.data, fileExtension: $0.fileExtension) }, title: title, extraText: extraText)
+    }
+
+    func captureSources(
+        _ sources: [AttachmentSource], title: String, extraText: String? = nil
+    ) async throws -> CapturedNote {
         let folder = captureFolder
         refreshLockedFolders()
         // The attachments of a protected folder would lie next to its encrypted notes in plain form.
@@ -222,10 +231,13 @@ extension VaultSession {
         let name = QuickCapture.title(from: title, fallback: title)
         let futureNote = VaultPath.join(folder, VaultSession.fileName(forTitle: name) + ".md")
         attachmentFailure = nil
-        let stored = storeAttachments(
-            files.map { .image($0.data, fileExtension: $0.fileExtension) }, forNote: futureNote)
-        guard stored.count == files.count else {
+        let stored = storeAttachments(sources, forNote: futureNote)
+        guard stored.count == sources.count else {
             let message = attachmentFailure?.message ?? ""
+            #if os(iOS)
+            // The capture shows the failure itself; the alert of the note must not repeat it.
+            attachmentFailure = nil
+            #endif
             throw QuickCaptureError.failed(message: message)
         }
         let links = stored.map { AttachmentLink.text(for: $0, from: futureNote, style: attachmentLinkStyle) }

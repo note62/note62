@@ -7,8 +7,17 @@ import UIKit
 struct VoiceNoteSheet: View {
     let model: VoiceNoteModel
     @Environment(\.themePalette) private var palette
+    @ScaledMetric(relativeTo: .largeTitle) private var clockSize: CGFloat = 44
 
     var body: some View {
+        ScrollsAtLargeText { sheet }
+            .background(palette.background)
+            .mediumDetentForTextSize()
+            // A swipe must not end a recording or a write; the buttons do that on purpose.
+            .interactiveDismissDisabled(model.isBusy)
+    }
+
+    private var sheet: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Voice Note")
                 .font(.headline)
@@ -19,10 +28,6 @@ struct VoiceNoteSheet: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(palette.background)
-        .presentationDetents([.medium])
-        // A swipe must not end a recording or a write; the buttons do that on purpose.
-        .interactiveDismissDisabled(model.isBusy)
     }
 
     @ViewBuilder private var content: some View {
@@ -57,7 +62,9 @@ struct VoiceNoteSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             TimelineView(.periodic(from: .now, by: 0.5)) { _ in
                 Text(VoiceNote.clock(model.elapsed))
-                    .font(.system(size: 44, weight: .light).monospacedDigit())
+                    .font(.system(size: clockSize, weight: .light).monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                     .foregroundStyle(palette.text)
                     .accessibilityLabel(Text("Recording"))
                     .accessibilityValue(Text(VoiceNote.clock(model.elapsed)))

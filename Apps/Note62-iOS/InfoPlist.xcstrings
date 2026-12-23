@@ -33,6 +33,22 @@
         }
       }
     },
+    "NSLocalNetworkUsageDescription": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 se v místní síti připojuje k vašemu vlastnímu serveru, aby synchronizovalo váš vault."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 connects to your own server on the local network to synchronize your vault."
+          }
+        }
+      }
+    },
     "NSMicrophoneUsageDescription": {
       "localizations": {
         "cs": {

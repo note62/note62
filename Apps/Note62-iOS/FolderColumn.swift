@@ -11,6 +11,8 @@ struct FolderColumn: View {
     /// The phone has the search in a tab of its own; the tablet keeps it here, with the shortcuts to the tasks and
     /// the daily note.
     let isPhone: Bool
+    /// Whether the window is narrow: the columns are a stack and the note column may be out of reach.
+    let isCompact: Bool
     @Binding var folder: String
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
@@ -18,11 +20,9 @@ struct FolderColumn: View {
     var searchRequest = 0
     @FocusState private var searchFocused: Bool
     @Environment(\.chooseFolder) private var chooseFolder
+    @Environment(\.scenePhase) private var scenePhase
     @State private var trashBrowser: TrashModel?
-    @State private var showsProtection = false
-    @State private var showsSpotlight = false
-    @State private var showsAppearance = false
-    @State private var showsLicenses = false
+    @Environment(WindowSheets.self) private var sheets
     @Environment(\.itemActions) private var actions
 
     var body: some View {
@@ -37,19 +37,25 @@ struct FolderColumn: View {
             }
         }
         .onChange(of: searchRequest) { searchFocused = true }
+        // A synchronization or a program may have written the favorites since they were last read.
+        .task { await session.refreshFavorites() }
+        .onChange(of: scenePhase) {
+            if scenePhase == .active { Task { await session.refreshFavorites() } }
+        }
         .navigationTitle(session.vault.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarTitleMenu { vaultMenu }
         .toolbar {
+            // The note column of a narrow window is reached only through a note: the agent is offered here too.
+            // The wide window of the tablet always shows that column, which has the button.
+            if isPhone || (isCompact && session.openNote == nil) {
+                ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
+            }
             ToolbarItem(placement: .topBarTrailing) { SyncToolbarButton(session: session) }
         }
         .sheet(item: $trashBrowser) { model in
             TrashSheet(model: model) { trashBrowser = nil }
         }
-        .sheet(isPresented: $showsProtection) { ProtectedNotesSheet(session: session) }
-        .sheet(isPresented: $showsSpotlight) { SpotlightSettingsSheet(session: session) }
-        .sheet(isPresented: $showsAppearance) { AppearanceSettingsSheet() }
-        .sheet(isPresented: $showsLicenses) { LicensesSheet() }
     }
 
     /// Switch between the remembered vaults, open a folder, create a vault.
@@ -71,23 +77,19 @@ struct FolderColumn: View {
         Divider()
         Button("Trash…") { trashBrowser = session.makeTrashModel() }
         protectionItems
-        Button("Appearance…") { showsAppearance = true }
-        Button("Spotlight…") { showsSpotlight = true }
-        Button("Licenses…") { showsLicenses = true }
+        Button("Settings…") { sheets.shown = .settings(start: nil) }
         Button("Close Vault") { model.closeVault() }
     }
 
-    /// Lock or unlock all protected notes at once, and their settings: only in a vault that has the keys.
+    /// Lock or unlock all protected notes at once: only in a vault that has the keys.
     @ViewBuilder private var protectionItems: some View {
         switch session.locks.state {
         case .notConfigured:
             EmptyView()
         case .unlocked:
             Button("Lock Notes") { session.lockNotes() }
-            Button("Password Protection…") { showsProtection = true }
         case .locked:
             Button("Unlock Notes…") { actions.lock(.unlockAll) }
-            Button("Password Protection…") { showsProtection = true }
         }
     }
 }
@@ -109,8 +111,10 @@ private struct FolderList: View {
                 SearchResultsList(
                     search: search,
                     open: { result in
+                        // A file is shown over the window: no column changes.
+                        let isFile = session.opensInViewer(result.path)
                         session.reveal(result.path)
-                        column = .detail
+                        if !isFile { column = .detail }
                     }, dismissesSearch: true)
             } else {
                 folders
@@ -144,9 +148,17 @@ private struct FolderList: View {
         }
         Section {
             SelectableRow(
+                selected: section == .tags, select: choose(section: .tags), title: Text("Tags"), icon: .tag)
+        }
+        FavoritesSection(session: session) { column = .detail }
+        SavedViewsSection(session: session) { column = .detail }
+        Section {
+            SelectableRow(
                 selected: section == .notes && folder == "", select: choose(""), title: Text("Top Level"),
                 icon: .inbox,
-                count: session.root.childNotes.count)
+                count: session.root.childDocuments.count
+            )
+            .modifier(FolderDragDrop(vault: session.vault.id, path: ""))
         }
         let rows = session.root.folderRows(
             expanded: session.expanded, showsAttachmentFolders: session.showsAttachmentFolders)
@@ -155,11 +167,13 @@ private struct FolderList: View {
                 ForEach(rows) { row in
                     SelectableRow(
                         selected: section == .notes && folder == row.id, select: choose(row.id),
-                        title: Text(verbatim: row.item.name),
-                        icon: .folder, count: row.item.childNotes.count, depth: row.depth,
+                        title: Text(verbatim: row.item.treeTitle),
+                        icon: row.item.isAttachmentsFolder ? .attachment : .folder,
+                        count: row.item.childDocuments.count, depth: row.depth,
                         disclosure: row.isExpandable ? (row.isExpanded, { session.toggle(row.id) }) : nil
                     )
                     .contextMenu { folderMenu(row.id) }
+                    .modifier(FolderDragDrop(vault: session.vault.id, path: row.id))
                 }
             } header: {
                 SectionTitle("Folders")

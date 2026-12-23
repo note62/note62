@@ -36,7 +36,28 @@ import Testing
         #expect(TabletShortcut.back.chord == KeyChord("[", .command))
         #expect(TabletShortcut.forward.chord == KeyChord("]", .command))
         #expect(TabletShortcut.today.chord == KeyChord("d", .command))
+        #expect(TabletShortcut.previousDay.chord == KeyChord("left", [.command, .option]))
+        #expect(TabletShortcut.nextDay.chord == KeyChord("right", [.command, .option]))
         #expect(TabletShortcut.closeWindow.chord == KeyChord("w", .command))
+        #expect(TabletShortcut.openVault.chord == KeyChord("o", [.command, .shift]))
+        #expect(TabletShortcut.favorite.chord == KeyChord("b", [.command, .shift]))
+        #expect(TabletShortcut.archive.chord == KeyChord("a", [.command, .control]))
+        #expect(TabletShortcut.lockAll.chord == KeyChord("l", .command))
+        #expect(TabletShortcut.agent.chord == KeyChord("a", [.command, .shift]))
+        #expect(TabletShortcut.settings.chord == KeyChord(",", .command))
+        #expect(TabletShortcut.print.chord == KeyChord("p", .command))
+        #expect(TabletShortcut.attachment.chord == KeyChord("u", [.command, .shift]))
+        #expect(TabletShortcut.outline.chord == KeyChord("o", [.command, .option]))
+        #expect(TabletShortcut.links.chord == KeyChord("b", [.command, .option]))
+        #expect(TabletShortcut.properties.chord == KeyChord("i", [.command, .option]))
+    }
+
+    @Test func everyShortcutHasAnActionInSomeState() {
+        let full = TabletShortcutContext(
+            hasNote: true, canGoBack: true, canGoForward: true, hasDailyNotes: true, windowCount: 2, canSplit: true,
+            canFavorite: true, canArchive: true, canLock: true, canPrint: true, canAttach: true, hasLinks: true,
+            hasProperties: true)
+        for shortcut in TabletShortcut.allCases { #expect(full.isEnabled(shortcut), "\(shortcut)") }
     }
 
     @Test func withoutANoteOnlyTheGeneralShortcutsWork() {
@@ -47,6 +68,7 @@ import Testing
         #expect(!context.isEnabled(.openNoteInNewWindow))
         #expect(!context.isEnabled(.back))
         #expect(!context.isEnabled(.today))
+        #expect(!context.isEnabled(.favorite) && !context.isEnabled(.archive) && !context.isEnabled(.lockAll))
     }
 
     @Test func sideBySideNeedsRoomAndNavigationNeedsHistory() {

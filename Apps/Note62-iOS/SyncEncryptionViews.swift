@@ -2,6 +2,7 @@ import LockKit
 import SharedUI
 import SwiftUI
 import SyncKit
+import ThemeKit
 import UIKit
 import UniformTypeIdentifiers
 
@@ -14,20 +15,26 @@ struct SyncEncryptionSection: View {
     @Binding var passwordMode: PasswordSheet.Mode?
     @Binding var confirmsRenewal: Bool
     @Binding var confirmsRemoval: Bool
+    let convert: (EncryptionConversion) -> Void
 
     var body: some View {
         Section {
+            if let notice = service.interruptedConversion { interruptedNotice(notice) }
             if service.isEncrypted {
                 encrypted
             } else {
                 Toggle("Encrypt the data on the server", isOn: $model.encryptServer)
                     .disabled(service.isEnabled)
                 if service.isEnabled {
-                    Text("To encrypt, turn the synchronization off first and use an empty server.")
+                    Text("To encrypt a new setup, turn the synchronization off first and use an empty server.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
                 if model.encryptServer && !service.isEnabled { newPasswordFields }
+                if service.isEnabled {
+                    ActionButton(title: "Encrypt the Existing Vault…") { convert(.encrypt) }
+                        .disabled(service.isConverting)
+                }
             }
             if model.encryptionStep == .needsNewVault { newVaultPrompt }
             if needsPassword { passwordPrompt }
@@ -64,7 +71,22 @@ struct SyncEncryptionSection: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
+        ActionButton(title: "Turn Off Encryption…") { convert(.decrypt) }
+            .disabled(service.isConverting)
         SyncKeySharingRow(model: model)
+    }
+
+    /// The app ended while a conversion was writing to its new place (as on the Mac).
+    @ViewBuilder private func interruptedNotice(_ notice: InterruptedConversion) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(SyncConversionTexts.interruptedByEnd)
+                Text(verbatim: notice.address).font(.caption.monospaced()).textSelection(.enabled)
+            }
+        } icon: {
+            AppIconView(.alert).foregroundStyle(.orange)
+        }
+        ActionButton(title: "Dismiss") { service.dismissInterruptedConversion() }
     }
 
     @ViewBuilder private var newPasswordFields: some View {
@@ -110,13 +132,13 @@ struct SyncEncryptionSection: View {
                 )
                 Text(
                     // swiftlint:disable:next line_length
-                    "Encryption cannot be turned off for this account. To stop, remove the credentials and set the synchronization up again."
+                    "Encryption is turned off by converting the vault to a new empty place. The old encrypted data stay where they are, unchanged."
                 )
             }
         } else {
             Text(
                 // swiftlint:disable:next line_length
-                "Names and contents are encrypted on this device before they are sent, so the server cannot read them. It works only on an empty server and cannot be turned off later. Update Note62 on all your devices first, and set it up from one device only. Use at least 12 characters, for example a sentence of several words."
+                "Names and contents are encrypted on this device before they are sent, so the server cannot read them. A new vault is set up on an empty server. A vault that is already on a server is converted to a new empty place (Encrypt the Existing Vault…); the old data stay where they are, unchanged. Update Note62 on all your devices first, and set it up from one device only. Use at least 12 characters, for example a sentence of several words."
             )
         }
     }
@@ -269,19 +291,7 @@ struct RecoveryKeySheet: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Write these 24 words down in this order and keep them safe. They are not shown again.")
                         .fixedSize(horizontal: false, vertical: true)
-                    if case .recoveryKey(let key) = model.encryptionStep {
-                        LazyVGrid(
-                            columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 2),
-                            spacing: 6
-                        ) {
-                            ForEach(Array(key.words.enumerated()), id: \.offset) { index, word in
-                                Text(verbatim: "\(index + 1). \(word)").font(.body.monospaced())
-                            }
-                        }
-                        .padding(10)
-                        .background(palette.control, in: RoundedRectangle(cornerRadius: 8))
-                        ActionButton(title: "Copy") { Self.copy(key.phrase) }
-                    }
+                    if case .recoveryKey(let key) = model.encryptionStep { RecoveryKeyWords(key: key) }
                     Text("Without the password and this key, the encrypted data on the server are lost.")
                         .font(.callout)
                         .foregroundStyle(palette.muted)
@@ -307,5 +317,43 @@ struct RecoveryKeySheet: View {
         UIPasteboard.general.setItems(
             [[UTType.utf8PlainText.identifier: text]],
             options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
+    }
+}
+
+/// The 24 words of a recovery key with the ways to keep them: the pasteboard and the share sheet (also "Save to
+/// Files"). The cover of the app hides them in the app switcher.
+struct RecoveryKeyWords: View {
+    let key: RecoveryKey
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            RecoveryKeyGrid(key: key)
+            ActionButton(title: "Copy") { RecoveryKeySheet.copy(key.phrase) }
+            ShareLink(item: key.phrase) { Text("Share…") }
+                .buttonStyle(TouchButtonStyle(base: AppButtonStyle(.secondary, palette: palette)))
+        }
+    }
+}
+
+/// The numbered words: two columns, one at the accessibility text sizes, where two would cut them.
+struct RecoveryKeyGrid: View {
+    let key: RecoveryKey
+    @Environment(\.themePalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        LazyVGrid(
+            columns: Array(
+                repeating: GridItem(.flexible(), alignment: .leading),
+                count: typeSize.isAccessibilitySize ? 1 : 2),
+            spacing: 6
+        ) {
+            ForEach(Array(key.words.enumerated()), id: \.offset) { index, word in
+                Text(verbatim: "\(index + 1). \(word)").font(.body.monospaced())
+            }
+        }
+        .padding(10)
+        .background(palette.control, in: RoundedRectangle(cornerRadius: 8))
     }
 }

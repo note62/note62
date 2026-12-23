@@ -117,10 +117,7 @@ struct SyncEncryptionSection: View {
     @ViewBuilder private func interruptedNotice(_ notice: InterruptedConversion) -> some View {
         Label {
             VStack(alignment: .leading, spacing: 4) {
-                Text(
-                    // swiftlint:disable:next line_length
-                    "A conversion to a new place was interrupted when the app ended. This Mac still uses the old place, which was not changed. Something may be left at the new place: delete it there before you try again."
-                )
+                Text(SyncConversionTexts.interruptedByEnd)
                 Text(verbatim: notice.address).font(.caption.monospaced()).textSelection(.enabled)
                 Button("Dismiss") { service.dismissInterruptedConversion() }
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))

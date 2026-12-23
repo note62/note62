@@ -3,20 +3,19 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
-/// The button in the toolbar of the note that opens the agent from the bottom (docs/09).
+/// The button in a toolbar that opens the agent (docs/09): beside the note on a wide iPad, otherwise from the bottom.
+/// The sheet belongs to the window, not to the button: the button may leave the toolbar while the sheet is up.
 struct AgentToolbarButton: View {
-    @Environment(AgentSheetHost.self) private var host: AgentSheetHost?
-    @State private var showsSheet = false
+    @Environment(SidePanelModel.self) private var panel: SidePanelModel?
 
     var body: some View {
-        if let host {
+        if let panel {
             Button {
-                showsSheet = true
+                panel.toggle(.agent)
             } label: {
                 AppIconView(.agent)
             }
             .accessibilityLabel(Text("Agent"))
-            .sheet(isPresented: $showsSheet) { AgentSheet(model: host.panel, settings: host.settings) }
         }
     }
 }
@@ -26,9 +25,15 @@ struct AgentToolbarButton: View {
 struct AgentSheet: View {
     @Bindable var model: AgentPanelModel
     let settings: AgentSettingsModel
+    let session: VaultSession
+    /// Beside the note there is nothing to be done with: the panel has its own button that hides it.
+    var isInPanel = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openAgentNote) private var openNote
     @State private var showsSettings = false
     @State private var showsHistory = false
+    /// The rename dialog of a suggested title.
+    @State private var rename: RefactorModel?
 
     private var needsSetup: Bool {
         !model.hasConfiguredAgent(.iOS) || model.availability == .notStarted
@@ -43,7 +48,12 @@ struct AgentSheet: View {
                     AgentTranscriptView(model: model)
                 }
                 AgentRemoteStatusStrip(model: model) { showsSettings = true }
-                AgentComposerView(model: model)
+                AgentComposerView(model: model) { path, name in
+                    guard let dialog = session.renameModel(for: path) else { return false }
+                    dialog.name = name
+                    rename = dialog
+                    return true
+                }
             }
             .navigationTitle("Agent")
             .navigationBarTitleDisplayMode(.inline)
@@ -65,19 +75,24 @@ struct AgentSheet: View {
                     }
                     .disabled(model.entries.isEmpty && !model.isRunning)
                     .accessibilityLabel(Text("New Conversation"))
-                    Button("Done") { dismiss() }
+                    if !isInPanel { Button("Done") { dismiss() } }
                 }
             }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .refactorSheet($rename, in: session)
         .sheet(isPresented: $showsHistory) {
             AgentHistorySheet(model: model) { showsHistory = false }
         }
         .sheet(
             isPresented: $showsSettings, onDismiss: { model.conform(to: .iOS) },
             content: {
-                AgentSettingsSheet(settings: settings)
+                AgentSettingsSheet(settings: settings, session: session) { path in
+                    // Beside the note nothing else takes these settings away.
+                    if isInPanel { showsSettings = false }
+                    openNote(path)
+                }
             }
         )
         .task {
@@ -126,7 +141,8 @@ struct AgentSheet: View {
                     }
                 }
             }
-            if !providers.isEmpty || !remote.isEmpty { Divider() }
+            if model.offersModelChoice(.iOS) { AgentModelMenuSections(model: model) }
+            if !providers.isEmpty || !remote.isEmpty || model.offersModelChoice(.iOS) { Divider() }
             Button("Settings", icon: .settings) { showsSettings = true }
         } label: {
             if let name = model.remoteAgentName {
@@ -138,6 +154,44 @@ struct AgentSheet: View {
             }
         }
         .accessibilityLabel(Text("Agent Settings"))
+    }
+}
+
+/// The model and the effort of the direct API (docs/08, "Model a úsilí"), with a check at the chosen one. A model of
+/// the settings that is not in the built-in list is listed too.
+private struct AgentModelMenuSections: View {
+    let model: AgentPanelModel
+
+    var body: some View {
+        Divider()
+        Section("Model") {
+            ForEach(model.modelOptions) { option in
+                Toggle(isOn: choice(option.id == model.selectedModel) { model.selectModel(option.id) }) {
+                    Text(verbatim: AgentSettingsModel.displayName(ofModel: option.id))
+                }
+            }
+        }
+        if model.effortLevels.count > 1, let effort = model.selectedEffort {
+            Section("Effort") {
+                ForEach(model.effortLevels, id: \.self) { level in
+                    Toggle(isOn: choice(level == effort) { model.selectEffort(level) }) { Text(name(of: level)) }
+                }
+            }
+        }
+    }
+
+    private func choice(_ isChosen: Bool, _ select: @escaping () -> Void) -> Binding<Bool> {
+        Binding(get: { isChosen }, set: { if $0 { select() } })
+    }
+
+    private func name(of effort: AgentEffort) -> String {
+        switch effort {
+        case .low: String(localized: "Low")
+        case .medium: String(localized: "Medium")
+        case .high: String(localized: "High")
+        case .xhigh: String(localized: "Extra High")
+        case .max: String(localized: "Max")
+        }
     }
 }
 
@@ -195,7 +249,7 @@ private struct AgentEmptyView: View {
             Button("Continue the Last Conversation") { model.resumeLatestConversation() }
                 .buttonStyle(.bordered)
             if case .conversation(let title, _) = latest.content {
-                Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(title).font(.caption).foregroundStyle(.secondary).lineLimitForTextSize()
             }
         }
         .padding(.top, 4)
@@ -231,6 +285,7 @@ private struct AgentEmptyView: View {
 
 private struct AgentComposerView: View {
     @Bindable var model: AgentPanelModel
+    let onTitle: @MainActor (_ path: String, _ name: String) -> Bool
 
     var body: some View {
         let attached = model.attachedContext
@@ -250,7 +305,14 @@ private struct AgentComposerView: View {
                     }
                 }
             }
+            if attached.currentNote == nil, model.openNoteIsOffLimits {
+                Text("This note is locked or excluded from the agent.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            AgentAttachmentChips(model: model)
             HStack(alignment: .bottom, spacing: 8) {
+                AgentAttachButton(model: model)
+                AgentQuickActionsMenu(model: model, onTitle: onTitle)
                 TextField("Ask the agent…", text: $model.draft, axis: .vertical)
                     .lineLimit(1...5)
                     .textFieldStyle(.roundedBorder)
@@ -283,7 +345,7 @@ private struct AgentChip: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(title).font(.caption.weight(.semibold)).lineLimit(1)
+            Text(title).font(.caption.weight(.semibold)).lineLimitForTextSize()
             Button(action: remove) { AppIconView(.close, size: 13) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(removeLabel))

@@ -62,7 +62,7 @@ markdown-it s pluginy (přesné balíčky a verze se zafixují v `package.json`,
 - Každý blokový element dostane `data-line` z `token.map`. Podle toho funguje synchronizace posunu. Test (`Web/test/incremental.test.js`, náhodné úpravy souborů ze SampleVault a stovky tisíc kroků při delším běhu `PREVIEW_FUZZ_ROUNDS`) ověřuje, že DOM po inkrementálních aktualizacích je stejný jako po plném vykreslení; stejnou kontrolu (`window.note62.verify()`) běží selftest ve skutečném WKWebView.
 - **Výkon (PreviewKit, [ADR 0002](adr/0002-nahled.md) měřil prototyp: 1 MB prózy ~280 ms, hustých úkolů ~1,8 s):** psaní do poznámky o 1 MB (macOS, Apple M1 Max, Release, od textu ve Swiftu po hotové DOM bez 150ms prodlevy): próza medián 4,4 ms (p95 12 ms), nový řádek 4,6 ms, úkoly ze SampleVault 8,6 ms (p95 33 ms), velmi husté úkoly (105 000 prvků) 10 ms (p95 26 ms). Úprava nadpisu (plné překreslení se znovupoužitím shodných bloků) 73 ms u prózy, 470 ms u hustých úkolů a ~1,1 s u spojených poznámek se stejnými nadpisy (číslování duplicitních `id`). První vykreslení 1 MB: 0,5 s próza, 1–2 s úkoly. Rozdíl proti prototypu je zejména v tom, že se neparsuje, nesanitizuje a nemorphuje celý dokument.
 - **Bezpečnost mostu:** zprávy z JS se přijímají jen z hlavního rámu a nesou revizi dokumentu a cestu poznámky; zpráva ze zastaralého náhledu se zahodí. Všechny hodnoty se validují ve Swiftu (`BridgeMessage`): řádky jsou celá nezáporná čísla (ne logická hodnota), cesty relativní bez `..`, řídicích znaků a zpětných lomítek, `openURL` jen `http`, `https`, `mailto` s hostem, délky textů jsou omezené. HTML soubory z vaultu se neservírují jako dokument (jen `text/plain`) a odpovědi schématu `note62://` mají CSP se `sandbox`. Výjimkou je PDF vložené jako rámec: sandbox v atributu rámce i v CSP vypíná zobrazení PDF ve WebKitu (rámec zůstane prázdný, #831), proto rámec `sandbox` nemá a odpověď s PDF má jen `script-src 'none'; form-action 'none'`.
-- **iOS 18 a Xcode 27 SDK:** `callAsyncJavaScript` přilinkuje `libswiftWebKit`, který na iOS 18 chybí; PreviewKit používá `evaluateJavaScript` a zprávy.
+- **Volání do stránky:** PreviewKit používá `callAsyncJavaScript` (od minima iOS 26, viz ADR 0002, bod 9).
 
 ## Téma
 
@@ -111,12 +111,12 @@ Kurzor nad zaškrtávátkem je stabilně ručička: v režimu Náhled leží skr
 
 ## Export a tisk
 
-Export (HTML, PDF, Word) a tisk jsou zatím zapojené jen v aplikaci pro macOS (`Apps/Note62-macOS/NoteExport.swift`); iOS je nevolá.
+Export (HTML, PDF, Word) and printing work on macOS (`Apps/Note62-macOS/NoteExport.swift`) and on iPhone and iPad (`Apps/Note62-iOS/NoteExportSupport.swift`). What is not a view (formats, file names, writing the file, whether a note can be exported) is shared in `SharedUI` (`NoteExporting.swift`).
 
 | Formát | Jak |
 | --- | --- |
-| PDF | tisková operace webového pohledu (`NSPrintOperation`) s tiskovým CSS, jen na macOS; podrobnosti níže |
-| Tisk | ⌘P, systémový dialog tisku z náhledu |
+| PDF | tisk webového pohledu s tiskovým CSS (macOS `NSPrintOperation`, iOS print formatter); podrobnosti níže |
+| Tisk | macOS ⌘P, iOS „Print…“ v menu poznámky; systémový dialog tisku |
 | HTML | jeden soubor: HTML + inline CSS + obrázky jako `data:` URI + diagramy jako inline SVG |
 | Word (DOCX) | `.docx` s vlastními styly Wordu, seznamy, tabulkami a obrázky (podrobnosti níže) |
 | Markdown pro sdílení (zatím není: `NoteExport.Format` má HTML, PDF a Word) | volitelně převede `[[wikilinky]]` na běžné odkazy a `![[obrázek]]` na `![](...)` a zkopíruje přílohy vedle |
@@ -125,6 +125,7 @@ Export (HTML, PDF, Word) a tisk jsou zatím zapojené jen v aplikaci pro macOS (
 - PDF: tisková operace webového pohledu do souboru (`NSPrintOperation` s `jobDisposition = .save`), takže je stránkované a nese tiskové CSS; `WKWebView.createPDF` dává jen jednu dlouhou stránku. Okraje 54 pt, zalomení se vyhýbá kódu, tabulkám a obrázkům a nechává nadpis s textem. Záhlaví s názvem zatím není (WebKit nezná `@page` záhlaví).
 - ⌘P tiskne tutéž stránku se světlým tématem (papír), systémový panel tisku.
 - HTML: jeden soubor bez skriptu. Obrázky z vaultu jsou `data:` URI (nad 25 MB dohromady zůstanou odkazem), písma vzorců jen v poznámce se vzorci. Odkazy na poznámky a přílohy vaultu ztratí adresu (mimo aplikaci nic neotevřou), text zůstane.
+- **iPhone and iPad (#1154):** the menu of the note (Note Actions) has Share…, Export as PDF…, Export as HTML…, Export as Word… and Print…. The exported file goes to the share sheet. Share… gives the Markdown file with the current text, including unsaved changes. PDF is laid out by the print formatter of the web view (`UIPrintPageRenderer`) on the paper of the region (Letter where it is the standard, else A4), with 54 pt margins; HTML and PDF take the theme of the note surface, Word and printing the light theme, as on the Mac. The web view of the exporter sits behind everything in the window (it lays out and takes snapshots only there). The file is a temporary copy in a folder of its own with complete file protection; it is deleted when the share sheet closes (also when cancelled) and leftovers are deleted at the next launch. A locked note, a diagram, CSV or data file has none of these actions, as on the Mac. On iPad the share sheet and the print panel are anchored to the note column.
 - Export celé složky do HTML (jednoduchý statický web) – ne v první verzi, otevřená otázka.
 - Transkluze `![[Poznámka]]` se při exportu vloží celé.
 - **Word (DOCX, #638):** `PreviewExporter.docx(title:)` v PreviewKit (`Docx/`). Stránka exportu se rozloží na šířku textu stránky A4 (okraje 2 cm), skript (`DocxExtractor`) z ní přečte model dokumentu a čistá funkce `DocxWriter` ho zapíše jako Office Open XML (zip přes ZIPFoundation, stejná závislost jako témata, nic nového). Čte se vykreslená stránka, ne Markdown: vložené poznámky, bloky `tasks` a `view`, diagramy a řádkové zalomení (`strictLineBreaks`) jsou tedy přesně jako v HTML a PDF a export nemá druhý parser, který by se s náhledem rozcházel. Export bere téma tisku (světlé, bílý papír), ne téma plochy.

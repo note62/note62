@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "IndexKit",
-    platforms: [.macOS("26.0"), .iOS(.v18)],
+    platforms: [.macOS("26.0"), .iOS("26.0")],
     products: [
         .library(name: "IndexKit", targets: ["IndexKit"]),
         .executable(name: "index-bench", targets: ["IndexBench"]),

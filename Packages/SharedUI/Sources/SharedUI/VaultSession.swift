@@ -23,34 +23,6 @@ public struct TreeRow: Identifiable, Hashable, Sendable {
     }
 }
 
-/// Why a note cannot be shown.
-public enum NoteFailure: Error, Equatable, Sendable {
-    case notFound
-    case notUTF8
-    case symbolicLink
-    /// The file is bigger than VaultKit reads (`VaultError.fileTooLarge`).
-    case tooLarge
-    case other(String)
-
-    init(_ error: Error) {
-        switch error as? VaultError {
-        case .notFound?: self = .notFound
-        case .notUTF8?: self = .notUTF8
-        case .symbolicLink?: self = .symbolicLink
-        case .fileTooLarge?: self = .tooLarge
-        default: self = .other((error as NSError).localizedDescription)
-        }
-    }
-
-    /// The system description of the failure (the app shows its own localized text for the known cases).
-    var message: String {
-        switch self {
-        case .other(let message): message
-        default: String(describing: self)
-        }
-    }
-}
-
 /// What the middle column shows.
 public enum NoteState: Equatable, Sendable {
     case none
@@ -121,6 +93,8 @@ public final class VaultSession {
     public internal(set) var diagramRevision = 0
     /// Why an attachment could not be stored (the app shows it once and clears it).
     public var attachmentFailure: AttachmentFailure?
+    /// The new Inbox note that took a photo or a scan whose note was closed (the app says so once and clears it).
+    public var capturedElsewhere: String?
     /// How links to new attachments are written (a setting of the vault).
     public var attachmentLinkStyle: AttachmentLinkStyle = .wikilink
     /// The settings of the vault (`.note62/settings.json`): daily notes and templates.
@@ -261,7 +235,16 @@ public final class VaultSession {
     @ObservationIgnored public var viewBlockTexts = ViewBlockTexts()
     /// Opens an attachment that a link points to (preview or the system), and the file picker of "Attachment…".
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
+    /// A picture that was tapped in the preview; the app opens it when it is a drawing (``drawingToEdit(at:)``).
+    @ObservationIgnored public var drawingOpener: (@MainActor (String) -> Void)?
+    /// The drawings on a canvas, by their draft: each keeps itself when the vault is closed (``OpenDrawing``).
+    @ObservationIgnored var openDrawings: [UUID: @MainActor () -> Void] = [:]
+    /// Forms that hold typed text of the open note outside its editor (``NotePropertiesModel/follow(_:)``).
+    @ObservationIgnored let pendingForms = NSHashTable<NotePropertiesModel>.weakObjects()
+    /// Set by the preview: a drawing was written over under the same name, so the page must read it again.
+    @ObservationIgnored var drawingOverwritten: (@MainActor () -> Void)?
     @ObservationIgnored public var attachmentPicker: (@MainActor (String) -> Void)?
+    @ObservationIgnored public var abilities = PlatformAbilities.current
     /// The moves of the same step that came before ``lastRefactor`` (a move of several items); ⌘Z takes them back after it.
     public internal(set) var earlierRefactors: [RefactorOutcome] = []
     /// The last rename or move, which ⌘Z takes back as long as nothing was edited after it.
@@ -384,6 +367,8 @@ public final class VaultSession {
         homeStartTask?.cancel()
         recordCaret()
         persistWorkspace()
+        // Before the note is closed and the notes are locked: what protects a drawing is judged as it was drawn.
+        for keep in openDrawings.values { keep() }
         openNote?.close(finally: true)
         for kept in unsavedClosedNotes { kept.close(finally: true) }
         unsavedClosedNotes = []
@@ -471,15 +456,14 @@ public final class VaultSession {
         persistWorkspace()
     }
 
-    public func toggle(_ path: String) {
-        setExpanded(path, !expanded.contains(path))
-    }
+    public func toggle(_ path: String) { setExpanded(path, !expanded.contains(path)) }
 
     // MARK: - Selection and the open note
 
     /// Selects an item in the sidebar. A note is opened, an attachment with a preview is shown instead of the
     /// note; selecting a folder keeps what is open.
     public func select(_ path: String?) {
+        if let path, openInViewer(path) { return }
         selection = path
         items.treeSelection = TreeSelection(single: path)
         guard let path, let item = root.item(at: path) else { return }
@@ -543,6 +527,7 @@ public final class VaultSession {
             applyPendingReveal(path)
             return
         }
+        commitPendingForms()
         closeOpenNote()
         note = .loading(path: path)
         loadNote(path)
@@ -582,9 +567,10 @@ public final class VaultSession {
         case .failure(let message):
             scanFailure = message
         }
+        let kept = openNoteMissingFromTreeButOnDisk()
         if let open = note.path {
             // The open note disappeared or its content may have changed.
-            if root.item(at: open) == nil, note.path == open {
+            if root.item(at: open) == nil, note.path == open, kept == nil {
                 noteTask?.cancel()
                 note = .failed(path: open, .notFound)
                 noteBecameUnreadable(open)
@@ -593,8 +579,7 @@ public final class VaultSession {
                 loadNote(open)
             }
         }
-        changeSelection { $0.prune { [root] in root.item(at: $0) != nil } }
-        if let selected = selection, root.item(at: selected) == nil { selection = nil }
+        pruneSelection(keeping: kept)
         refreshOpenAttachment(after: outcome)
     }
 }

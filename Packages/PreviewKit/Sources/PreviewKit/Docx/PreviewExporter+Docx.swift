@@ -2,9 +2,15 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
+import WebKit
+
 #if os(macOS)
 import AppKit
-import WebKit
+private typealias SnapshotImage = NSImage
+#else
+import UIKit
+private typealias SnapshotImage = UIImage
+#endif
 
 extension PreviewExporter {
     /// How wide a diagram is drawn for the file, in CSS pixels per point of the page: three times the size on
@@ -58,12 +64,12 @@ extension PreviewExporter {
     /// snapshot (a taller page is scrolled), so that the view never holds more than the limits allow.
     private func layoutForDocx(_ limits: DocxLimits) async throws {
         let width = (Double(DocxWriter.textWidth) / DocxWriter.twipsPerPixel).rounded()
-        controller.webView.frame = NSRect(x: 0, y: 0, width: width, height: 800)
+        controller.webView.frame = CGRect(x: 0, y: 0, width: width, height: 800)
         // a page that is not on screen has no animation frames, so a timer gives it the time to lay itself out
         let settle = "await new Promise((r) => setTimeout(r, 60)); return document.documentElement.scrollHeight"
         let height = (try await controller.callJS(settle) as? NSNumber)?.doubleValue ?? 800
         let limit = Double(max(800, min(limits.maxSnapshotSide, 16_000)))
-        controller.webView.frame = NSRect(x: 0, y: 0, width: width, height: min(max(800, height + 16), limit))
+        controller.webView.frame = CGRect(x: 0, y: 0, width: width, height: min(max(800, height + 16), limit))
         _ = try await controller.callJS(settle)
     }
 
@@ -126,7 +132,7 @@ extension PreviewExporter {
     /// hold the export for ever).
     private static func takeSnapshot(
         _ view: WKWebView, _ configuration: WKSnapshotConfiguration
-    ) async -> (image: NSImage?, timedOut: Bool) {
+    ) async -> (image: SnapshotImage?, timedOut: Bool) {
         let answer = SnapshotAnswer()
         return await withCheckedContinuation { continuation in
             answer.continuation = continuation
@@ -174,17 +180,28 @@ extension PreviewExporter {
         let configuration = WKSnapshotConfiguration()
         configuration.rect = rect
         // the width is in points and the display multiplies it: the scale is the one of the page, whatever the display
+        #if os(macOS)
         let display = view.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 1
+        #else
+        let display = max(view.traitCollection.displayScale, 1)
+        #endif
         configuration.snapshotWidth = NSNumber(value: Double(rect.width * scale / display))
         configuration.afterScreenUpdates = true
         let (image, late) = await Self.takeSnapshot(view, configuration)
         if late { timedOut = true }
         // the bitmap and its PNG are freed here, not when the whole export is done
         return autoreleasepool {
-            guard let image, let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+            #if os(macOS)
+            guard let cgImage = image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
                 cgImage.width * cgImage.height <= limits.maxSnapshotPixels * 2,
                 let png = NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:])
             else { return nil }
+            #else
+            guard let cgImage = image?.cgImage,
+                cgImage.width * cgImage.height <= limits.maxSnapshotPixels * 2,
+                let png = image?.pngData()
+            else { return nil }
+            #endif
             return (png, cgImage.width * cgImage.height)
         }
     }
@@ -193,9 +210,9 @@ extension PreviewExporter {
 /// Hands the answer of a snapshot to the one who waits for it, once (the answer or the timeout, whichever is first).
 private final class SnapshotAnswer: @unchecked Sendable {
     private let lock = NSLock()
-    var continuation: CheckedContinuation<(image: NSImage?, timedOut: Bool), Never>?
+    var continuation: CheckedContinuation<(image: SnapshotImage?, timedOut: Bool), Never>?
 
-    func finish(_ image: NSImage?, timedOut: Bool) {
+    func finish(_ image: SnapshotImage?, timedOut: Bool) {
         lock.lock()
         let waiting = continuation
         continuation = nil
@@ -203,7 +220,6 @@ private final class SnapshotAnswer: @unchecked Sendable {
         waiting?.resume(returning: (image, timedOut))
     }
 }
-#endif
 
 extension PreviewExporter {
     /// The bytes of a `data:` address with base64 content.

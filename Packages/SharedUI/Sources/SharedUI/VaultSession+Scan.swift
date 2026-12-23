@@ -29,6 +29,21 @@ extension VaultSession {
         }
     }
 
+    /// The open note when the tree that was just taken in does not have it but its file is on disk. A batch reads the
+    /// disk before its tree is taken in: a note that came back and was opened meanwhile (a folder replaced by a file
+    /// and then by the folder again) is missing from that tree. It is not gone: it stays open and selected, and the
+    /// batch that reports its return brings it back into the tree (issue 1105).
+    func openNoteMissingFromTreeButOnDisk() -> String? {
+        guard let open = note.path, root.item(at: open) == nil, Self.isFileOnDisk(vault, open) else { return nil }
+        return open
+    }
+
+    /// Drops from the selection what the tree does not have, except `kept` (see ``openNoteMissingFromTreeButOnDisk()``).
+    func pruneSelection(keeping kept: String?) {
+        changeSelection { $0.prune { [root] in root.item(at: $0) != nil || $0 == kept } }
+        if let selected = selection, root.item(at: selected) == nil, selected != kept { selection = nil }
+    }
+
     enum ScanResult: Sendable {
         case success(TreeItem)
         case failure(String)
@@ -70,6 +85,19 @@ extension VaultSession {
         static func setUnreadable(_ folders: Set<String>, in vault: Vault) {
             state.withLock { $0[vault.rootURL.path] = folders.isEmpty ? nil : folders }
         }
+
+        private static let pauses = OSAllocatedUnfairLock(initialState: [String: @Sendable () -> Void]())
+
+        /// Runs off the main actor after a batch of changes has read the disk and before the tree it made is taken
+        /// in: a test can hold it there and change the vault meanwhile, as a slow machine does.
+        static func afterRefresh(in vault: Vault) {
+            let pause = pauses.withLock { $0[vault.rootURL.path] }
+            pause?()
+        }
+
+        static func setAfterRefresh(_ pause: (@Sendable () -> Void)?, in vault: Vault) {
+            pauses.withLock { $0[vault.rootURL.path] = pause }
+        }
     }
 
     private nonisolated static func pruned(_ item: TreeItem, hiding folders: Set<String>) -> TreeItem {
@@ -110,6 +138,7 @@ extension VaultSession {
     /// Applies one batch of watcher changes to the tree. Rescans only the folders that really changed: a
     /// modified note that is already in the tree does not touch the tree at all.
     nonisolated static func refresh(vault: Vault, root: TreeItem, batch: [VaultChange]) -> Refresh {
+        defer { ScanIO.afterRefresh(in: vault) }
         var full = false
         var folders = Set<String>()
         var changed: [String] = []
@@ -162,7 +191,7 @@ extension VaultSession {
         return tree.replacing(path: path, with: replacement)
     }
 
-    private nonisolated static func isFileOnDisk(_ vault: Vault, _ path: String) -> Bool {
+    nonisolated static func isFileOnDisk(_ vault: Vault, _ path: String) -> Bool {
         guard !VaultPath.name(of: path).hasPrefix("."), !vault.isExcluded(path, isDirectory: false) else {
             return false
         }

@@ -153,6 +153,16 @@ import Testing
         #expect(parse(["type": "openNoteAtLine", "line": 1]) == nil)
     }
 
+    @Test func aTappedPictureIsAPathOfTheVault() {
+        guard case .openImage(let path)? = parse(["type": "openImage", "path": "a/b.sketch.png"]) else {
+            Issue.record("not a tapped picture")
+            return
+        }
+        #expect(path == "a/b.sketch.png")
+        #expect(parse(["type": "openImage", "path": "../b.png"]) == nil)
+        #expect(parse(["type": "openImage"]) == nil)
+    }
+
     @Test func notePathsStayInsideTheVault() {
         /// nil: the message was dropped; otherwise the path it carries (which may be nil: unresolved link)
         func path(_ value: Any?) -> (accepted: Bool, path: String?) {
@@ -197,19 +207,7 @@ import Testing
         #expect(line(false) == nil)
     }
 
-    @Test func resultsAndConsoleMessages() {
-        if case .result(let id, let value, let error)? = parse(["type": "result", "id": 3, "value": ["a": 1]]) {
-            #expect(id == 3 && (value as? [String: Int]) == ["a": 1] && error == nil)
-        } else {
-            Issue.record("result expected")
-        }
-        if case .result(_, let value, let error)? = parse(["type": "result", "id": 3, "error": "x"]) {
-            #expect(value == nil && error == "x")
-        } else {
-            Issue.record("result expected")
-        }
-        #expect(parse(["type": "result", "id": -1]) == nil)
-        #expect(parse(["type": "result", "id": "1"]) == nil)
+    @Test func consoleMessages() {
         if case .console(let text)? = parse(["type": "console", "text": String(repeating: "e", count: 5000)]) {
             #expect(text.count == BridgeMessage.maxConsoleLength)
         } else {

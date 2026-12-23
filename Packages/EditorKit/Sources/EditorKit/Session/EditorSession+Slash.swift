@@ -22,6 +22,14 @@ extension EditorSession {
         SlashMenu.context(in: text, caret: caret)
     }
 
+    /// The commands the menu offers here: "Attachment…" only where there is a picker.
+    func slashItems(_ slash: SlashContext) -> [SlashItem] {
+        let items = SlashMenu.items(
+            matching: slash.query, isLineStart: slash.isLineStart, templates: templateProvider?() ?? [])
+        let picks = hasAttachmentPicker?() ?? (attachmentPicker != nil)
+        return picks ? items : items.filter { $0.followUp != .attachment }
+    }
+
     /// A command of the slash menu: its text goes in place of the `/` and what was typed behind it. A badge then
     /// asks for its color; a date and a link go on with the popover or the suggestions the text starts.
     func acceptCommand(_ id: String, in context: LinkCompletionContext, buffer: EditorBuffer) {
@@ -40,9 +48,18 @@ extension EditorSession {
 
     /// Inserts `text` over the selection (at the caret) as one step of undo; the caret goes behind it.
     public func insertAtSelection(_ text: String) {
-        guard let buffer, !text.isEmpty else { return }
-        let selection = buffer.currentSelection() ?? NSRange(location: (buffer.text as NSString).length, length: 0)
-        buffer.applyCommand(Self.insertion(of: text, over: selection))
+        guard !text.isEmpty else { return }
+        guard let buffer else {
+            // The view is gone for a moment (another tab of the phone): the text is changed at the last selection.
+            let current = self.text as NSString
+            let location = min(selection.location, current.length)
+            let range = NSRange(location: location, length: min(selection.length, current.length - location))
+            applyTextChange(to: current.replacingCharacters(in: range, with: text))
+            selection = Self.insertion(of: text, over: range).selection
+            return
+        }
+        let selected = buffer.currentSelection() ?? NSRange(location: (buffer.text as NSString).length, length: 0)
+        buffer.applyCommand(Self.insertion(of: text, over: selected))
     }
 
     /// The edit that puts `text` over `selection`, with the caret behind it.

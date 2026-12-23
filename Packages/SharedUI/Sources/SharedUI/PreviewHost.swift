@@ -91,6 +91,7 @@ public final class PreviewHost: PreviewControllerDelegate {
         // What the page rendered of a protected attachment does not outlive the unlocked session.
         session.locks.onLocked { [weak self] in self?.reloadProtectedResources() }
         session.locks.onUnlocked { [weak self] in self?.reloadProtectedResources() }
+        session.drawingOverwritten = { [weak self] in self?.discardRenderedPage() }
         // Protected attachments (docs/16) are decrypted in memory when the page asks for them.
         installProtectedLoader()
     }
@@ -328,7 +329,7 @@ public final class PreviewHost: PreviewControllerDelegate {
     public func applyTheme(_ theme: ActiveTheme) {
         guard let css = theme.css else { return }
         controller.setTheme(
-            theme.previewTheme(css: css, snippets: session?.snippetCSS),
+            theme.previewTheme(css: css, snippets: session?.snippetCSS, session: session),
             colorScheme: theme.appearance == .dark ? .dark : .light)
     }
 
@@ -563,9 +564,10 @@ public final class PreviewHost: PreviewControllerDelegate {
 extension ActiveTheme {
     /// What the preview and the export take from the theme: the variables (`css`) and the `preview.css` of a user
     /// theme, which the page applies after its own stylesheet.
-    func previewTheme(css: String, snippets: String? = nil) -> PreviewTheme {
+    @MainActor
+    func previewTheme(css: String, snippets: String? = nil, session: VaultSession? = nil) -> PreviewTheme {
         var result = PreviewTheme(css: css)
-        result.setCustomCSS(previewCSS)
+        result.setCustomCSS(session.map { $0.previewCustomCSS(previewCSS) } ?? previewCSS)
         result.setSnippetCSS(snippets)
         return result
     }

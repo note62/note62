@@ -1,0 +1,114 @@
+import Foundation
+import VaultKit
+
+/// A drawing that is not finished, kept while the app is in the background, where the system may end it (docs/05).
+/// It lies in the Application Support of the app, never in the vault, and only for a note that is not protected. A
+/// draft that is found again becomes a new note of the Inbox, like a voice note that was left.
+public struct DrawingDrafts: Sendable {
+    /// Posted when a canvas that went away unfinished left a draft: a window that shows the vault recovers it.
+    public static let leftBehind = Notification.Name("Note62.drawingLeftBehind")
+
+    /// The drafts that are on a canvas or are being recovered: no recovery takes them.
+    @MainActor fileprivate static var held: Set<UUID> = []
+
+    private let directory: URL
+
+    public init(applicationSupport: URL, vaultID: UUID) {
+        directory = VaultSupportFolder.root(applicationSupport: applicationSupport, vaultID: vaultID)
+            .appendingPathComponent("Drawings", isDirectory: true)
+    }
+
+    fileprivate func exists(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: file(id).path) }
+
+    private func file(_ id: UUID) -> URL {
+        directory.appendingPathComponent(id.uuidString + "." + DrawingFile.fileExtension)
+    }
+
+    /// Keeps `png` as the draft `id`; `nil` (nothing drawn or nothing changed any more) removes an earlier one.
+    public func keep(_ png: Data?, id: UUID) {
+        guard let png else { return discard(id: id) }
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        #if os(iOS)
+        try? png.write(to: file(id), options: [.atomic, .completeFileProtection])
+        #else
+        try? png.write(to: file(id), options: .atomic)
+        #endif
+    }
+
+    public func discard(id: UUID) {
+        try? FileManager.default.removeItem(at: file(id))
+    }
+
+    /// Stores the drafts that were left, each in a new note `name` of the Inbox. Returns the paths of the notes; a
+    /// draft that cannot be stored stays for the next time.
+    @MainActor
+    public func recover(into session: VaultSession, name: String) async -> [String] {
+        let files =
+            (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        var notes: [String] = []
+        for url in files {
+            guard !session.isStopped, let id = UUID(uuidString: url.lastPathComponent.prefix(36).description),
+                Self.held.insert(id).inserted
+            else { continue }
+            defer { Self.held.remove(id) }
+            guard let data = try? Data(contentsOf: url), DrawingFile.drawing(in: data) != nil,
+                let note = try? await session.captureSources([.drawing(data, base: name)], title: name)
+            else { continue }
+            try? FileManager.default.removeItem(at: url)
+            notes.append(note.path)
+        }
+        return notes
+    }
+}
+
+/// A drawing that is on the canvas. Its draft is kept when the app is left and when its vault is closed, and no
+/// recovery takes it while the canvas is there.
+@MainActor
+public final class OpenDrawing {
+    private let id = UUID()
+    private let drafts: DrawingDrafts
+    private weak var session: VaultSession?
+    /// What the drawing is made for, and the note that showed it: when either is protected, nothing is written.
+    private let paths: [String]
+    private let picture: @MainActor () -> Data?
+    private var closed = false
+
+    /// - Parameter picture: the file of the drawing as it is now, `nil` when there is nothing worth keeping.
+    public init(
+        session: VaultSession, drafts: DrawingDrafts, target: String, picture: @escaping @MainActor () -> Data?
+    ) {
+        self.session = session
+        self.drafts = drafts
+        self.paths = [target] + (session.openNotePath.map { [$0] } ?? [])
+        self.picture = picture
+        DrawingDrafts.held.insert(id)
+        session.openDrawings[id] = { [weak self] in self?.close() }
+    }
+
+    /// Keeps the draft as the drawing is now, or removes it.
+    public func keep() {
+        guard !closed, let session else { return }
+        let isProtected = paths.contains { session.isDrawingProtected($0) }
+        drafts.keep(isProtected ? nil : picture(), id: id)
+    }
+
+    /// The canvas goes away unfinished (the window shows another vault): the draft stays for the recovery.
+    public func close() {
+        guard !closed else { return }
+        keep()
+        release()
+        if drafts.exists(id) { NotificationCenter.default.post(name: DrawingDrafts.leftBehind, object: nil) }
+    }
+
+    /// The drawing was stored or discarded.
+    public func finish() {
+        release()
+        drafts.discard(id: id)
+    }
+
+    private func release() {
+        closed = true
+        DrawingDrafts.held.remove(id)
+        session?.openDrawings[id] = nil
+    }
+}

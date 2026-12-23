@@ -1,6 +1,8 @@
 import EditorKit
+import QuickLook
 import SharedUI
 import SwiftUI
+import ThemeKit
 import VaultKit
 
 /// Last column: the open note in the editor or in the preview.
@@ -9,8 +11,22 @@ struct NoteColumn: View {
     let host: PreviewHost
     @Binding var mode: ViewMode
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var textSize
+    @AppStorage(EditorPreferences.textSizeKey) private var noteSize = TextSize.default
     @Environment(\.themePalette) private var palette
     @Environment(NoteColumnMetrics.self) private var metrics: NoteColumnMetrics?
+    @Environment(AppearanceModel.self) private var appearance
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var export = NoteExportModel()
+    @State private var linkFailure: String?
+    @State private var historyPath: String?
+    /// Asked from the menu of the editor. The column asks by itself: it is also shown outside the lists
+    /// (the tabs of the phone), where `itemActions` does nothing.
+    @State private var completedTasks: ItemManagement.CompletedTasks?
+    @State private var cleanupFailure: String?
+    @Environment(SidePanelModel.self) private var panel: SidePanelModel?
+    @Environment(NoteColumnRequests.self) private var requests: NoteColumnRequests?
 
     /// Side by side needs room (docs/09): the regular width of a window and a column wide enough for two halves.
     private var modes: [ViewMode] {
@@ -29,9 +45,10 @@ struct NoteColumn: View {
             )
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .dailyNoteTitleMenu(session, mode: $mode)
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
                 if session.openNote != nil {
-                    ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
                     ToolbarItem(placement: .topBarTrailing) {
                         Picker("View Mode", selection: Binding(get: { effectiveMode }, set: { mode = $0 })) {
                             ForEach(modes) { mode in
@@ -42,12 +59,188 @@ struct NoteColumn: View {
                         .labelStyle(.iconOnly)
                         .frame(width: CGFloat(modes.count) * 52)
                     }
+                    if offersNoteMenu {
+                        ToolbarItem(placement: .topBarTrailing) { noteMenu }
+                    }
                 }
             }
             // The preview keeps the text of the last note: it must not outlive the note.
             .onChange(of: session.openNote == nil, initial: true) { if session.openNote == nil { host.clear() } }
             // Going back to the list: nothing typed is lost.
             .onDisappear { session.openNote?.saveNow() }
+            .noteHistory($historyPath, in: session)
+            .modifier(CompletedTasksDialog(request: $completedTasks, delete: deleteCompletedTasks))
+            .alert(
+                "The change could not be made",
+                isPresented: Binding(get: { cleanupFailure != nil }, set: { if !$0 { cleanupFailure = nil } })
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(cleanupFailure ?? "")
+            }
+            // `initial`: a narrow window creates this column only after the shortcut asked it to come forward.
+            .onChange(of: requests?.pending, initial: true) { answerRequest() }
+            .noteExport(export)
+            .alert(
+                "The change could not be made",
+                isPresented: Binding(get: { linkFailure != nil }, set: { if !$0 { linkFailure = nil } })
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(linkFailure ?? "")
+            }
+            // ⌘F, ⌘G and ⇧⌘G while neither the editor nor the preview has the keyboard (they answer them themselves).
+            .background { findShortcuts }
+            .onChange(of: session.openNote?.conflict != nil) { _, conflict in if conflict { dismissFind() } }
+            .onChange(of: effectiveMode) { old, _ in if old == .preview { host.controller.dismissFind() } }
+    }
+
+    private var findOffer: NoteFindOffer {
+        guard let note = session.openNote else { return .nothing }
+        return NoteFindOffer.offer(
+            shown: effectiveMode, hasConflict: note.conflict != nil, canReplace: note.editor.find.canReplace)
+    }
+
+    /// The open note when a link to it can be copied.
+    private var linkOffer: String? {
+        session.openNotePath.flatMap { session.canCopyLink($0) ? $0 : nil }
+    }
+
+    /// The open note when it has a history to show (a locked note has none).
+    private var historyOffer: String? {
+        session.openNotePath.flatMap { session.offersHistory(for: $0) ? $0 : nil }
+    }
+
+    /// Whether the open note has links and an outline to show (a diagram source has none).
+    private var offersLinks: Bool { session.openNote != nil && !session.showsNonNote }
+
+    /// The open note when it can be a favorite.
+    private var favoriteOffer: String? {
+        session.openNotePath.flatMap { session.canFavorite($0) ? $0 : nil }
+    }
+
+    private var offersNoteMenu: Bool {
+        findOffer != .nothing || linkOffer != nil || historyOffer != nil || offersLinks || favoriteOffer != nil
+            || exportOffered || propertiesOffered
+    }
+
+    /// Whether the open note can be exported, printed and shared.
+    private var exportOffered: Bool {
+        session.openNote.map { NoteExportRules.isOffered(path: $0.path, isPlainText: $0.isPlainText) } ?? false
+    }
+
+    /// Whether the open note has properties and information to show (a diagram source or a data file has none).
+    private var propertiesOffered: Bool { session.openNote?.isPlainText == false }
+
+    /// The actions of the open note.
+    private var noteMenu: some View {
+        Menu {
+            Button {
+                find()
+            } label: {
+                Label("Find in Note…", icon: .search)
+            }
+            if findOffer == .searchAndReplace {
+                Button {
+                    find(replace: true)
+                } label: {
+                    Label("Find and Replace…", icon: .edit)
+                }
+            }
+            if offersLinks {
+                Button {
+                    panel?.show(.outline)
+                } label: {
+                    Label("Links and Outline…", icon: .outline)
+                }
+            }
+            if let path = favoriteOffer { favoriteButton(path) }
+            if propertiesOffered {
+                Button {
+                    panel?.show(.properties)
+                } label: {
+                    Label("Properties and Information…", icon: .info)
+                }
+            }
+            if let path = linkOffer {
+                Button {
+                    Task { linkFailure = await copyNoteLink(path, in: session) }
+                } label: {
+                    Label("Copy Link", icon: .link)
+                }
+            }
+            if let path = historyOffer {
+                Button {
+                    historyPath = path
+                } label: {
+                    Label("Version History…", icon: .history)
+                }
+            }
+            if exportOffered {
+                Divider()
+                NoteExportItems(run: runExport)
+                    .disabled(export.isBusy)
+            }
+        } label: {
+            Label("Note Actions", icon: .more).labelStyle(.iconOnly)
+        }
+    }
+
+    private func runExport(_ action: NoteExportAction) {
+        export.run(
+            action, session: session, host: host, surface: appearance.surface(colorScheme, contrast),
+            printing: appearance.printing())
+    }
+
+    /// Does what a shortcut of the hardware keyboard asked of the note column.
+    private func answerRequest() {
+        guard let request = requests?.pending else { return }
+        requests?.pending = nil
+        switch request {
+        case .print where exportOffered && !export.isBusy: runExport(.print)
+        default: break
+        }
+    }
+
+    private func favoriteButton(_ path: String) -> some View {
+        let favorite = session.isFavorite(path)
+        return Button {
+            session.toggleFavorite(path)
+        } label: {
+            Label(
+                favorite ? "Remove from Favorites" : "Add to Favorites",
+                icon: favorite ? .favoriteFilled : .favorite)
+        }
+        .disabled(!session.canChangeFavorites)
+    }
+
+    @ViewBuilder private var findShortcuts: some View {
+        if findOffer != .nothing {
+            Group {
+                Button("Find in Note…") { find() }.keyboardShortcut("f", modifiers: .command)
+                if effectiveMode != .preview {
+                    Button("Find Next") { session.openNote?.editor.findAgain(forward: true) }
+                        .keyboardShortcut("g", modifiers: .command)
+                    Button("Find Previous") { session.openNote?.editor.findAgain(forward: false) }
+                        .keyboardShortcut("g", modifiers: [.command, .shift])
+                }
+            }
+            .opacity(0)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func find(replace: Bool = false) {
+        if effectiveMode == .preview {
+            host.controller.presentFind()
+        } else {
+            session.openNote?.editor.presentFindPanel(replace: replace)
+        }
+    }
+
+    private func dismissFind() {
+        session.openNote?.editor.dismissFindPanel()
+        if effectiveMode != .editor { host.controller.dismissFind() }
     }
 
     private var title: String {
@@ -63,7 +256,13 @@ struct NoteColumn: View {
                     minimumSplitWidth: NoteLayoutPolicy.minimumSplitWidth
                 ) { theme in
                     EditorConfiguration(
-                        theme: theme.theme, lineWidth: sizeClass == .regular ? 72 : nil, accent: theme.accent)
+                        theme: theme.theme, fontSize: SystemTextSize.editorPoints(for: textSize, textSize: noteSize),
+                        lineWidth: sizeClass == .regular ? 72 : nil, accent: theme.accent,
+                        contextMenu: { editorContextMenu() }
+                    ).editing(note)
+                }
+                .onChange(of: SystemTextSize.previewPixels(for: textSize, textSize: noteSize), initial: true) {
+                    host.textSize = $1
                 }
                 .id(note.path)
                 SaveStatusFooter(status: note.status)
@@ -79,11 +278,30 @@ struct NoteColumn: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .locked(let path):
                 LockedNoteScreen(session: session, path: path)
-            case .failed(_, let failure):
-                ContentUnavailableView(
-                    "The note cannot be shown",
-                    icon: .alert,
-                    description: Text(NoteFailureText.message(failure)))
+            case .failed(let path, let failure):
+                FailedNoteView(session: session, path: path, failure: failure)
+            }
+        }
+    }
+
+    /// What the app adds to the menu of the editor, made when the menu opens: "Delete Completed and Cancelled
+    /// Tasks…" (docs/07), disabled without such a task, as on the Mac.
+    private func editorContextMenu() -> EditorContextMenu? {
+        guard let path = session.openNotePath, let count = session.completedTaskCount(inNote: path) else {
+            return nil
+        }
+        let delete = EditorMenuItem(
+            title: String(localized: "Delete Completed and Cancelled Tasks…"), isEnabled: count > 0
+        ) {
+            completedTasks = ItemManagement.CompletedTasks(path: path, count: count)
+        }
+        return EditorContextMenu(title: "", items: [], noteItems: [delete])
+    }
+
+    private func deleteCompletedTasks(_ path: String) {
+        Task {
+            do { try await session.deleteCompletedTasks(inNote: path) } catch {
+                cleanupFailure = ItemText.message(.other(error.localizedDescription))
             }
         }
     }
@@ -92,6 +310,29 @@ struct NoteColumn: View {
         NoteLayoutPolicy.shown(mode, isRegularWidth: sizeClass == .regular, columnWidth: metrics?.width)
     }
 
+}
+
+/// Why the note cannot be shown; a file the editor cannot read can still be looked at in Quick Look.
+private struct FailedNoteView: View {
+    let session: VaultSession
+    let path: String
+    let failure: NoteFailure
+    @State private var preview: URL?
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("The note cannot be shown", icon: .alert)
+        } description: {
+            Text(NoteFailureText.message(failure))
+        } actions: {
+            if session.offersViewer(for: failure, at: path) {
+                Button("Open in Quick Look") {
+                    if case .file(let url) = session.attachmentOpening(for: path) { preview = url }
+                }
+            }
+        }
+        .quickLookPreview($preview)
+    }
 }
 
 /// The footer of the note (docs/09): whether everything is written to the disk.
@@ -113,10 +354,17 @@ private struct SaveStatusFooter: View {
         }
         .font(.caption)
         .padding(.horizontal, 16)
-        .frame(height: 26)
+        .frame(minHeight: 26)
         .overlay(alignment: .top) { Rectangle().fill(palette.border).frame(height: 1 / 3) }
         .background(palette.background)
     }
+}
+
+/// A shortcut of the hardware keyboard that only the note column can answer (it has the sheets).
+@MainActor
+@Observable
+final class NoteColumnRequests {
+    var pending: TabletShortcut?
 }
 
 /// The width of the note column, measured by the column and read by the window: it decides whether "side by side"

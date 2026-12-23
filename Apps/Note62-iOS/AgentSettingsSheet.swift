@@ -2,11 +2,19 @@ import AgentKit
 import SharedUI
 import SwiftUI
 
-/// The settings of the agent on iOS: the API key of each provider (docs/09). The key goes to the Keychain and is
-/// never shown again; the form only says whether one is stored.
+/// The settings of the agent on iOS (docs/09): the API key and the model of each provider, the remote agents and the
+/// settings of the open vault (`AgentVaultSettings.swift`). A key goes to the Keychain and is never shown again. All but
+/// the keys are kept per vault, as on the Mac.
 struct AgentSettingsSheet: View {
     let settings: AgentSettingsModel
+    let session: VaultSession
+    /// Closes the sheets of the agent and shows the note (the rules of the vault).
+    let openNote: (String) -> Void
     @Environment(\.dismiss) private var dismiss
+
+    @State private var showsWizard = false
+
+    private var vaultID: UUID { session.vault.id }
 
     private let providers: [ProviderKind] = ProviderKind.allCases.filter {
         $0.requiresAPIKey && AgentPlatformPolicy.iOS.offers(ProviderChoice($0))
@@ -17,7 +25,7 @@ struct AgentSettingsSheet: View {
             Form {
                 Section {
                     ForEach(providers, id: \.self) { kind in
-                        AgentKeyRow(settings: settings, kind: kind)
+                        AgentKeyRow(settings: settings, kind: kind, vaultID: vaultID)
                     }
                 } header: {
                     Text("API Keys")
@@ -29,7 +37,13 @@ struct AgentSettingsSheet: View {
                         """
                     )
                 }
-                RemoteAgentsSection(settings: settings)
+                RemoteAgentsSection(settings: settings, vaultID: vaultID)
+                AgentVaultRulesSection(session: session, openNote: openNote, showsWizard: $showsWizard)
+                AgentPrivacySection(settings: settings, vaultID: vaultID)
+                AgentConversationsSection(settings: settings, vaultID: vaultID)
+            }
+            .navigationDestination(isPresented: $showsWizard) {
+                AgentWizardForm(session: session, openNote: openNote)
             }
             .navigationTitle("Agent Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -37,6 +51,8 @@ struct AgentSettingsSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
             .task { await settings.refreshAllKeys() }
+            // A vault that has no settings of its own yet gets them, as on the Mac.
+            .task { settings.ensureOwnSettings(for: vaultID) }
         }
     }
 }
@@ -44,7 +60,10 @@ struct AgentSettingsSheet: View {
 private struct AgentKeyRow: View {
     let settings: AgentSettingsModel
     let kind: ProviderKind
+    let vaultID: UUID
     @State private var key = ""
+    @State private var model = ""
+    @State private var loaded = false
     @State private var failed = false
 
     var body: some View {
@@ -69,7 +88,27 @@ private struct AgentKeyRow: View {
                 Button("Remove Key", role: .destructive) { Task { await settings.removeKey(for: kind) } }
             }
             if failed { Text("The key could not be stored.").font(.footnote).foregroundStyle(.red) }
+            LabeledContent("Model") {
+                TextField("Model", text: $model, prompt: Text(verbatim: kind.defaultModel))
+                    .multilineTextAlignment(.trailing)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .onChange(of: model) { saveModel() }
+            }
         }
+        .onAppear {
+            guard !loaded else { return }
+            model = settings.model(for: kind, vault: vaultID)
+            loaded = true
+        }
+    }
+
+    /// Written as it is typed, so a choice is not lost when the sheet is swiped away.
+    private func saveModel() {
+        let typed = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard loaded, typed != settings.model(for: kind, vault: vaultID) else { return }
+        settings.setModel(typed, for: kind, vault: vaultID)
     }
 
     private func save() {
