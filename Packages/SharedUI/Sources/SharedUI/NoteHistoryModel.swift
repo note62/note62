@@ -131,7 +131,8 @@ public final class NoteHistoryModel: Identifiable {
                 versionText = old
                 // A version that cannot take the ID counts as a change: restoring then says why it cannot be done.
                 let restored = NoteRestoreText.restored(old, over: current, at: path)
-                changesNote = restored != NoteText.normalized(current, at: path)
+                changesNote =
+                    restored.map { !NoteRestoreText.same($0, NoteText.normalized(current, at: path)) } ?? true
                 if HistoryDiff.isTooLong(old) || HistoryDiff.isTooLong(current) {
                     comparison = .tooLarge
                     return

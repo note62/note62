@@ -186,10 +186,10 @@ private struct NoteHistoryView: View {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(text, forType: .string)
                     }
-                    .controlSize(.small)
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                     if let onRestore {
                         Button("Restore This Version") { onRestore(text) }
-                            .controlSize(.small)
+                            .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                             .disabled(!model.changesNote)
                     }
                 }

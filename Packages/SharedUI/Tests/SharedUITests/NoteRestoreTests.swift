@@ -165,6 +165,77 @@ import VaultKit
         }
     }
 
+    @Test func aVersionThatDiffersOnlyInTheCompositionOfLettersIsRestored() async throws {
+        let (composed, decomposed) = ("caf\u{E9}\n", "cafe\u{301}\n")
+        let (folder, support) = (try TempFolder(), try TempFolder())
+        try folder.write("A.md", composed)
+        try folder.write("B.md", composed)
+        let session = try await session(folder, support.url)
+        defer { session.stop() }
+
+        try await session.restoreNote(at: "A.md", to: decomposed)
+        #expect(Array(try text(folder, "A.md").utf8) == Array(decomposed.utf8))
+        let (note, _) = try await open("B.md", in: session)
+        try await session.restoreNote(at: "B.md", to: decomposed)
+        // The editor shows the note with an ID, which a version without one does not take away.
+        #expect(Array(try text(folder, "B.md").utf8).suffix(decomposed.utf8.count) == Array(decomposed.utf8)[...])
+        #expect(note.editor.text.utf8.suffix(decomposed.utf8.count).elementsEqual(decomposed.utf8))
+
+        let model = NoteHistoryModel(path: "A.md", currentText: composed, historyDirectory: support.url)
+        let history = SharedVersionHistories.history(directory: support.url, deviceName: "Phone")
+        try await history.preserve(path: "A.md", data: Data(decomposed.utf8), reason: .saved)
+        await model.load()
+        model.selection = model.shownEntries.first?.id
+        #expect(await eventually { model.versionText != nil })
+        #expect(model.changesNote)
+    }
+
+    @Test func aRestoredTextThatCannotBeSavedIsNotReportedAsRestored() async throws {
+        let (folder, support) = (try TempFolder(), try TempFolder())
+        try folder.write("A.md", Self.new)
+        let session = try await session(folder, support.url)
+        defer { session.stop() }
+        let (note, _) = try await open("A.md", in: session)
+        let root = folder.url.path
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root) }
+
+        await #expect(throws: NoteRestoreFailure.notStored) {
+            try await session.restoreNote(at: "A.md", to: Self.old) {
+                try? FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: root)
+            }
+        }
+        #expect(note.editor.text == Self.old)
+        #expect(try text(folder, "A.md") == Self.new)
+    }
+
+    @Test func aChangeOfTheFileOfAnOpenNoteMeanwhileReplacesNothing() async throws {
+        let (folder, support) = (try TempFolder(), try TempFolder())
+        try folder.write("A.md", Self.new)
+        let session = try await session(folder, support.url)
+        defer { session.stop() }
+        _ = try await open("A.md", in: session)
+
+        await #expect(throws: NoteRestoreFailure.changed) {
+            try await session.restoreNote(at: "A.md", to: Self.old) {
+                try? folder.write("A.md", "written by somebody else\n")
+            }
+        }
+        #expect(try text(folder, "A.md") == "written by somebody else\n")
+    }
+
+    @Test func aLockingThatEndsDuringTheReadGetsNoPlainTextIntoTheHistory() async throws {
+        let (folder, support) = (try TempFolder(), try TempFolder())
+        try folder.write("A.md", Self.new)
+        let session = try await session(folder, support.url)
+        defer { session.stop() }
+
+        let restore = Task { try await session.restoreNote(at: "A.md", to: Self.old) }
+        await Task.yield()  // the restore now reads the note off the main thread
+        try folder.write("A.md.n62lock", "sealed")
+        await #expect(throws: NoteRestoreFailure.unavailable) { try await restore.value }
+        #expect(try await versions(of: "A.md", in: support.url).isEmpty)
+    }
+
     @Test func theModelSaysWhetherAVersionWouldChangeTheNote() async throws {
         let support = try TempFolder()
         let history = SharedVersionHistories.history(directory: support.url, deviceName: "Phone")

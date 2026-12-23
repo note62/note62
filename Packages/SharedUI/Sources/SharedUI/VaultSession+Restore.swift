@@ -22,6 +22,8 @@ public enum NoteRestoreFailure: LocalizedError, Equatable, Sendable {
     case noteID
     /// The note cannot be written.
     case readOnly
+    /// The editor has the version, but its save did not succeed; the editor goes on trying.
+    case notStored
     case failed(String)
 
     public var errorDescription: String? {
@@ -38,12 +40,18 @@ public enum NoteRestoreFailure: LocalizedError, Equatable, Sendable {
             String(localized: "This version cannot keep the ID that links to the note use. Nothing was replaced.")
         case .readOnly:
             String(localized: "The note cannot be written. Nothing was replaced.")
+        case .notStored:
+            String(localized: "The version is in the editor, but it could not be saved yet.")
         case .failed(let message): message
         }
     }
 }
 
 enum NoteRestoreText {
+    /// Whether the texts are the same to the byte. `==` also takes a letter and its decomposed form as equal, which
+    /// a file does not.
+    static func same(_ first: String, _ second: String) -> Bool { first.utf8.elementsEqual(second.utf8) }
+
     /// The text a restore of `version` gives the note at `path` whose text is `current`: the version with the stable
     /// `id` of the note, which links depend on (docs/02). `nil` when the version cannot take it.
     static func restored(_ version: String, over current: String, at path: String) -> String? {
@@ -106,28 +114,41 @@ extension VaultSession {
         _ version: String, through open: OpenNote, beforeWriting: (@MainActor () async -> Void)?
     ) async throws {
         let path = open.path
-        let disk = try await readForRestore(path)
+        var disk = try await readForRestore(path)
         // A change of the file that the editor has not heard of yet would be overwritten by its next save.
-        guard NoteText.normalized(disk, at: path) == NoteText.normalized(open.editor.baseline, at: path) else {
-            throw NoteRestoreFailure.changed
-        }
+        guard
+            NoteRestoreText.same(
+                NoteText.normalized(disk, at: path), NoteText.normalized(open.editor.baseline, at: path))
+        else { throw NoteRestoreFailure.changed }
         // The text is kept again while the user goes on typing: what is replaced is always in the history.
         for _ in 0..<3 {
             let present = open.editor.text
             guard let restored = NoteRestoreText.restored(version, over: disk, at: path) else {
                 throw NoteRestoreFailure.noteID
             }
-            if NoteText.normalized(present, at: path) == restored { return }
+            if NoteRestoreText.same(NoteText.normalized(present, at: path), restored) { return }
             try await keepInHistory(present, of: path)
             await beforeWriting?()
+            // The file may have changed while the text was kept.
+            let latest = try await readForRestore(path)
+            guard NoteRestoreText.same(latest, disk) else {
+                // A save of the editor itself is no change by somebody else: the next round starts from it.
+                guard
+                    NoteRestoreText.same(
+                        NoteText.normalized(latest, at: path), NoteText.normalized(open.editor.baseline, at: path))
+                else { throw NoteRestoreFailure.changed }
+                disk = latest
+                continue
+            }
             try refuseRestore(of: path)
             guard !open.closed, open.editor.conflict == nil else { throw NoteRestoreFailure.changed }
-            if open.editor.text == present {
+            if NoteRestoreText.same(open.editor.text, present) {
                 // A text view that is read-only for real keeps its text.
-                guard open.editor.applyAppTextChange(to: restored), open.editor.text == restored else {
-                    throw NoteRestoreFailure.readOnly
-                }
+                guard open.editor.applyAppTextChange(to: restored),
+                    NoteRestoreText.same(open.editor.text, restored)
+                else { throw NoteRestoreFailure.readOnly }
                 open.flushNow()
+                guard !open.isDirty, open.editor.conflict == nil else { throw NoteRestoreFailure.notStored }
                 return
             }
         }
@@ -141,7 +162,7 @@ extension VaultSession {
         guard let restored = NoteRestoreText.restored(version, over: current, at: path) else {
             throw NoteRestoreFailure.noteID
         }
-        if NoteText.normalized(current, at: path) == restored { return }
+        if NoteRestoreText.same(NoteText.normalized(current, at: path), restored) { return }
         try await keepInHistory(current, of: path)
         await beforeWriting?()
         try refuseRestore(of: path)
@@ -175,6 +196,8 @@ extension VaultSession {
     /// note is replaced only when the version is there in full.
     private func keepInHistory(_ text: String, of path: String) async throws {
         guard let directory = versionHistoryDirectory else { throw NoteRestoreFailure.historyNotStored }
+        // The note may have been locked while it was read, and its saved versions forgotten: no plain text goes back.
+        try refuseRestore(of: path)
         let history = SharedVersionHistories.history(directory: directory, deviceName: SyncServices.deviceName())
         let data = Data(text.utf8)
         // Registered on the main actor right after the checks: a locking that starts now waits for it.

@@ -3609,6 +3609,22 @@
         }
       }
     },
+    "The version is in the editor, but it could not be saved yet.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verze je v editoru, ale zatím se ji nepodařilo uložit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The version is in the editor, but it could not be saved yet."
+          }
+        }
+      }
+    },
     "The whole text of the note, including its properties, is replaced with this version. The present text stays in the history.": {
       "localizations": {
         "cs": {
