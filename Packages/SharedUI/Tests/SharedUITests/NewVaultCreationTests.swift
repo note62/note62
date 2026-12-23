@@ -9,7 +9,7 @@ import VaultKit
 struct NewVaultCreationTests {
     private let bookmarks = BookmarkService(
         make: { Data($0.path.utf8) },
-        resolve: { (URL(filePath: String(decoding: $0, as: UTF8.self), directoryHint: .isDirectory), false) })
+        resolve: { (URL(filePath: String(bytes: $0, encoding: .utf8) ?? "", directoryHint: .isDirectory), false) })
 
     private func model(in folder: TempFolder, name: String = "Work") -> NewVaultModel {
         let model = NewVaultModel(location: folder.url, fileSystem: .coordinated)
