@@ -141,7 +141,7 @@ struct ViewPanel: View {
             ViewBarView(session: session, model: model, query: query, showsAdvanced: $showsAdvanced, saving: $saving)
             ThinDivider(palette: chrome)
             if showsAdvanced {
-                ScrollView { ViewQueryEditor(query: query).environment(\.editingSession, session) }
+                ScrollView { ViewQueryEditor(query: query) }
                     .frame(maxHeight: 380)
                     .fixedSize(horizontal: false, vertical: true)
                 ThinDivider(palette: chrome)

@@ -306,6 +306,8 @@ public final class ViewPanelModel: Identifiable {
         } catch {
             actionFailure = error
         }
+        // The window may stay on the view: it shows the new value.
+        Task { await reload() }
     }
 
     @discardableResult

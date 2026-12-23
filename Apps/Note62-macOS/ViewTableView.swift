@@ -175,6 +175,13 @@ private struct ViewTableCell: View {
                 written = nil
                 if !focused { edit.text = fieldText(value) }
             }
+            // Written by the session while the field stays: the next typing starts from the new value.
+            .onChange(of: edit.isActive) {
+                if !edit.isActive, focused {
+                    baseline.end()
+                    written = edit.text
+                }
+            }
             .onSubmit(commit)
             .onChange(of: focused) {
                 if focused {

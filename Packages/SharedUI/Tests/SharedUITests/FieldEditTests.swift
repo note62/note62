@@ -77,6 +77,32 @@ private struct Fixture {
         #expect(try fixture.text == note)
     }
 
+    /// The window stays on the view (a click on the active tab): the field learns that its text was written.
+    @Test func aCommitBySessionEndsTheEdit() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.session.stop() }
+        try await fixture.typeTask("new")
+        #expect(fixture.edit.isActive)
+        fixture.session.commitPendingForms()
+        #expect(!fixture.edit.isActive)
+        #expect(try fixture.text.contains("- [ ] new\n"))
+    }
+
+    @Test func aRemovedFilterTakesNoLateText() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.session.stop() }
+        #expect(
+            fixture.session.openNewView(definition: "type: table\nsource: folder:P\ncolumns: [title, status]") == nil)
+        let query = ViewQueryEditorModel(panel: try #require(fixture.session.openView))
+        #expect(await query.addFilter(ViewFilter(field: "title", condition: .isNotEmpty)))
+        #expect(await query.addFilter(ViewFilter(field: "status", condition: .isNotEmpty)))
+        let removed = query.filterIDs[0]
+        #expect(await query.removeFilter(at: 0))
+        #expect(await query.editFilter(removed) { $0.field = "late" } == false)
+        #expect(await query.setOperand("late", ofFilter: removed) == false)
+        #expect(query.shownDefinition.filters.map(\.field) == ["status"])
+    }
+
     @Test func closingTheVaultWritesTheTypedCell() async throws {
         let fixture = try await Fixture()
         try await fixture.typeCell("done")

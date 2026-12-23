@@ -73,6 +73,8 @@ struct TaskRowView: View {
                     edit.cancel()
                 }
                 .onChange(of: fieldFocused) { _, focused in if !focused, editing { commitText() } }
+                // The session wrote the text while the row stays: the edit is over.
+                .onChange(of: edit.isActive) { _, active in if !active { editing = false } }
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(RoundedRectangle(cornerRadius: 5).strokeBorder(chrome.accent, lineWidth: 1.5))

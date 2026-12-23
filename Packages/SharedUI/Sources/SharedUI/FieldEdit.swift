@@ -2,26 +2,27 @@ import Foundation
 import Observation
 import ViewsKit
 
-/// What is being typed in a field outside the editor (the text of a task, a cell of a table, a field of a view
-/// query). A field that goes away with its view reports no loss of focus, so while something is typed the session
-/// holds it and writes it before the window leaves what is shown.
+/// What is being typed in a field outside the editor (the text of a task, a cell of a table). A field that goes away
+/// with its view reports no loss of focus, so while something is typed the session holds it and writes it before the
+/// window leaves what is shown.
 @MainActor
 @Observable
 public final class FieldEdit {
     public var text = ""
+    /// Something is typed and not written yet. It turns false also when the session writes it, so the field can
+    /// end its edit.
+    public private(set) var isActive = false
     @ObservationIgnored private var write: (@MainActor (String) -> Void)?
     @ObservationIgnored private weak var session: VaultSession?
 
     public init() {}
-
-    /// Something is typed and not written yet.
-    public var isActive: Bool { write != nil }
 
     public func begin(in session: VaultSession, write: @escaping @MainActor (String) -> Void) {
         cancel()
         self.write = write
         self.session = session
         session.fieldEdits.append(self)
+        isActive = true
     }
 
     /// Writes what is typed, once.
@@ -35,6 +36,7 @@ public final class FieldEdit {
     public func cancel() {
         session?.fieldEdits.removeAll { $0 === self }
         write = nil
+        isActive = false
     }
 }
 
