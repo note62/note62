@@ -72,7 +72,7 @@ private struct TemplateNoteSheet: View {
         guard model.canCreate else { return }
         Task {
             let made = await show {
-                let path = await model.create()
+                let path = await model.createForEditing()
                 // The note is there to be written in, with the caret where the template puts it.
                 if path != nil { mode = .editor }
                 return path

@@ -7,53 +7,6 @@ import TasksKit
 import ThemeKit
 import VaultKit
 
-/// What the open note links to, read from its text (not from the index), so it follows the changes that are not saved
-/// yet. It is computed off the main thread, and again when the tree of the vault or the aliases change. A change of
-/// the text is followed after a short pause; the first reading of a note and a change of the vault are at once.
-struct NoteReferencesLoader: ViewModifier {
-    let session: VaultSession
-    @Binding var references: NoteReferences
-    @State private var loadedPath: String?
-    @State private var loadedText: String?
-
-    private struct Key: Equatable {
-        let path: String?
-        let text: String?
-        let links: Int
-        /// An attachment is shown instead of the note: the references are empty then, and come back with the note.
-        let showsNonNote: Bool
-    }
-
-    func body(content: Content) -> some View {
-        content.task(
-            id: Key(
-                path: session.openNote?.path, text: session.openNote?.text, links: session.linkRevision,
-                showsNonNote: session.showsNonNote)
-        ) {
-            guard let note = session.openNote, !session.showsNonNote else {
-                references = NoteReferences()
-                loadedPath = nil
-                loadedText = nil
-                return
-            }
-            let text = note.text
-            if loadedPath == note.path, loadedText != text { try? await Task.sleep(for: .milliseconds(200)) }
-            guard !Task.isCancelled else { return }
-            let found = await session.noteReferences(forText: text, note: note.path)
-            guard !Task.isCancelled else { return }
-            references = found
-            loadedPath = note.path
-            loadedText = text
-        }
-    }
-}
-
-extension View {
-    func loadingNoteReferences(of session: VaultSession, into references: Binding<NoteReferences>) -> some View {
-        modifier(NoteReferencesLoader(session: session, references: references))
-    }
-}
-
 /// The Links tab (docs/09): three sections. Links to this note (backlinks, from the index), links from this note to
 /// other notes and to the web (from the text of the note).
 struct LinksPanel: View {
@@ -110,12 +63,12 @@ struct LinksPanel: View {
     // MARK: Links to this note
 
     private var incomingNotice: LocalizedStringKey? {
-        if session.indexState == .building && !loaded { return "Indexing…" }
-        if session.index == nil { return "The index of the vault is not ready." }
-        if let path = notePath, session.root.item(at: path)?.isLocked == true {
-            return "The index does not know the links of locked notes."
+        switch session.backlinksNotice(for: notePath, loaded: loaded) {
+        case .indexing: "Indexing…"
+        case .noIndex: "The index of the vault is not ready."
+        case .lockedNote: "The index does not know the links of locked notes."
+        case nil: nil
         }
-        return nil
     }
 
     private var incoming: some View {
