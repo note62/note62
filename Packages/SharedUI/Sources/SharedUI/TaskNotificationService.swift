@@ -70,6 +70,8 @@ public final class TaskNotificationService {
     @ObservationIgnored private weak var activeSession: VaultSession?
     /// Sessions opened without a window: they are planned for, but never show a note.
     @ObservationIgnored private var windowless = Set<ObjectIdentifier>()
+    /// How many sends of each vault have started.
+    @ObservationIgnored private var sendNumbers: [UUID: Int] = [:]
     @ObservationIgnored private var again = false
     @ObservationIgnored private var handedOver = false
     private var waiting: [TaskNotificationResponse] = []
@@ -423,8 +425,12 @@ public final class TaskNotificationService {
 
     /// Sends the changes of the vault of `session`; it is in ``unsentVaults`` until that succeeded.
     public func send(_ session: VaultSession) async {
-        setUnsent(session.vault.id, true)
-        if await sendChanges(session) { setUnsent(session.vault.id, false) }
+        let vaultID = session.vault.id
+        setUnsent(vaultID, true)
+        let number = sendNumbers[vaultID, default: 0] + 1
+        sendNumbers[vaultID] = number
+        // A send that started later may have a newer change to take: only the latest one says it all got out.
+        if await sendChanges(session), sendNumbers[vaultID] == number { setUnsent(vaultID, false) }
     }
 
     /// The run of a background refresh. A change that waits stays in ``unsentVaults`` unless it is known to be on the

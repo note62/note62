@@ -223,4 +223,21 @@ struct TaskNotificationDeliveryTests {
         #expect(harness.service.unsentVaults.isEmpty)
         #expect(log.sent.count == 3)
     }
+
+    @Test func anEarlierSendThatSucceedsDoesNotClearTheChangeOfALaterOne() async throws {
+        let (harness, _) = try await setUp()
+        defer { harness.stop() }
+        var answers: [CheckedContinuation<Bool, Never>] = []
+        harness.service.sendChanges = { _ in await withCheckedContinuation { answers.append($0) } }
+        let first = Task { await harness.service.send(harness.session) }
+        #expect(await eventually { answers.count == 1 })
+        // A second button writes while the first change is being sent; its run fails.
+        let second = Task { await harness.service.send(harness.session) }
+        #expect(await eventually { answers.count == 2 })
+        answers[0].resume(returning: true)
+        await first.value
+        answers[1].resume(returning: false)
+        await second.value
+        #expect(harness.service.unsentVaults == [harness.session.vault.id])
+    }
 }
