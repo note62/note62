@@ -13,9 +13,12 @@ import VaultKit
 extension View {
     /// Shows the links and the outline of the open note while `isPresented` is set.
     func linksAndOutline(
-        _ isPresented: Binding<Bool>, in session: VaultSession, mode: ViewMode, host: PreviewHost
+        _ isPresented: Binding<Bool>, in session: VaultSession, mode: ViewMode, host: PreviewHost,
+        start: LinksAndOutlineTab
     ) -> some View {
-        modifier(LinksAndOutlinePresentation(session: session, isPresented: isPresented, mode: mode, host: host))
+        modifier(
+            LinksAndOutlinePresentation(
+                session: session, isPresented: isPresented, mode: mode, host: host, start: start))
     }
 }
 
@@ -24,13 +27,15 @@ private struct LinksAndOutlinePresentation: ViewModifier {
     @Binding var isPresented: Bool
     let mode: ViewMode
     let host: PreviewHost
+    /// The tab the sheet opens on.
+    let start: LinksAndOutlineTab
     /// The line to show once the sheet is gone: the editor takes it when nothing covers it.
     @State private var line: EditorLine?
 
     func body(content: Content) -> some View {
         content
             .sheet(isPresented: $isPresented, onDismiss: reveal) {
-                LinksAndOutlineSheet(session: session) { target in
+                LinksAndOutlineSheet(session: session, tab: start) { target in
                     line = target
                     isPresented = false
                 }
@@ -46,7 +51,7 @@ private struct LinksAndOutlinePresentation: ViewModifier {
     }
 }
 
-private enum LinksAndOutlineTab: Hashable {
+enum LinksAndOutlineTab: Hashable {
     case outline
     case links
 }
@@ -55,8 +60,14 @@ private struct LinksAndOutlineSheet: View {
     let session: VaultSession
     /// Closes the sheet, and shows the line of the note when there is one.
     let close: (EditorLine?) -> Void
-    @State private var tab = LinksAndOutlineTab.outline
+    @State private var tab: LinksAndOutlineTab
     @Environment(\.themePalette) private var palette
+
+    init(session: VaultSession, tab: LinksAndOutlineTab, close: @escaping (EditorLine?) -> Void) {
+        self.session = session
+        self.close = close
+        _tab = State(initialValue: tab)
+    }
 
     var body: some View {
         NavigationStack {

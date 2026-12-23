@@ -135,8 +135,7 @@ final class ItemTrashing {
             let before = session.lastTrashed
             do { try await session.restoreLastTrashed() } catch {
                 failure = ItemText.message((error as? ItemError) ?? .other(error.localizedDescription))
-                // Items of a selection that did not come back stay on offer; the offer of a single one goes.
-                if session.lastTrashed == before { session.dismissLastTrashed() }
+                session.giveUpFailedUndo(of: before)
             }
         }
     }

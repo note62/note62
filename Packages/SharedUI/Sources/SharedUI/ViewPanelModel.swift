@@ -35,7 +35,12 @@ public final class ViewPanelModel: Identifiable {
     public private(set) var actionFailure: (any Error)?
     public private(set) var isLoading = false
     /// The first day of the month the calendar shows.
-    public private(set) var month: TaskDate
+    public internal(set) var month: TaskDate
+    /// The calendar the month and the weeks of the calendar view follow: the Gregorian one with weeks from Monday,
+    /// as on the Mac, until ``use(calendar:)`` gives another.
+    public internal(set) var calendar = CalendarMonths.monday
+    /// The day chosen in a calendar that lists one day at a time; `nil` is the default one (``chosenDay``).
+    public var selectedDay: TaskDate?
     /// Whether the calendar shows done and cancelled tasks; off by default and kept for the whole app.
     public var showsFinishedTasks: Bool {
         didSet { defaults.set(showsFinishedTasks, forKey: Self.showsFinishedKey) }
@@ -154,15 +159,12 @@ public final class ViewPanelModel: Identifiable {
         }
     }
 
-    /// Whole weeks (Monday to Sunday) around the month, so the grid has no gaps.
-    var calendarRange: CalendarRange { Self.calendarRange(month: month) }
+    /// Whole weeks around the month, so the grid has no gaps.
+    var calendarRange: CalendarRange { CalendarMonths.grid(month: month, in: calendar) }
 
-    /// Whole weeks (Monday to Sunday) around the month that starts on `month`.
+    /// The same for a calendar with weeks from Monday (the `view` blocks of a note).
     static func calendarRange(month: TaskDate) -> CalendarRange {
-        let last = month.adding(months: 1).flatMap { $0.adding(days: -1) } ?? month
-        let lead = TaskWeekday.allCases.firstIndex(of: month.weekday) ?? 0
-        let trail = 6 - (TaskWeekday.allCases.firstIndex(of: last.weekday) ?? 6)
-        return (month.adding(days: -lead) ?? month)...(last.adding(days: trail) ?? last)
+        CalendarMonths.grid(month: month, in: CalendarMonths.monday)
     }
 
     // MARK: Definition
@@ -186,14 +188,15 @@ public final class ViewPanelModel: Identifiable {
     // MARK: Calendar
 
     public func showMonth(offset: Int) async {
-        guard let next = month.adding(months: offset) else { return }
+        guard let next = CalendarMonths.month(month, offset: offset, in: calendar) else { return }
         month = next
+        selectedDay = nil
         await reload()
     }
 
     public func showCurrentMonth() async {
-        let today = context.today
-        month = TaskDate(year: today.year, month: today.month, day: 1) ?? month
+        month = CalendarMonths.start(of: context.today, in: calendar)
+        selectedDay = nil
         await reload()
     }
 
@@ -264,11 +267,15 @@ public final class ViewPanelModel: Identifiable {
     }
 
     public func moveEntry(_ entryID: String, fromVault source: UUID, snapshot: UUID, toDay day: TaskDate) async {
-        guard source == vaultIdentity, case .calendar(let calendar)? = ViewDragSnapshots.shared.result(snapshot) else {
-            return
-        }
+        guard source == vaultIdentity else { return }
+        await moveEntry(entryID, snapshot: snapshot) { try $0.edit(movingEntry: entryID, toDay: day) }
+    }
+
+    /// Writes the edit that `edit` makes from the calendar shown when the move started (`snapshot`).
+    func moveEntry(_ entryID: String, snapshot: UUID, edit: (CalendarModel) throws -> ViewEdit) async {
+        guard case .calendar(let calendar)? = ViewDragSnapshots.shared.result(snapshot) else { return }
         do {
-            await perform(try calendar.edit(movingEntry: entryID, toDay: day))
+            await perform(try edit(calendar))
         } catch {
             actionFailure = error
         }

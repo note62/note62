@@ -26,6 +26,8 @@ struct NoteColumn: View {
     @State private var completedTasks: ItemManagement.CompletedTasks?
     @State private var cleanupFailure: String?
     @State private var showsLinksAndOutline = false
+    @State private var linksTab = LinksAndOutlineTab.outline
+    @Environment(NoteColumnRequests.self) private var requests: NoteColumnRequests?
     @State private var showsProperties = false
 
     /// Side by side needs room (docs/09): the regular width of a window and a column wide enough for two halves.
@@ -78,7 +80,10 @@ struct NoteColumn: View {
             } message: {
                 Text(cleanupFailure ?? "")
             }
-            .linksAndOutline($showsLinksAndOutline, in: session, mode: effectiveMode, host: host)
+            .linksAndOutline(
+                $showsLinksAndOutline, in: session, mode: effectiveMode, host: host, start: linksTab
+            )
+            .onChange(of: requests?.pending) { answerRequest() }
             .noteExport(export)
             .noteProperties($showsProperties, in: session)
             .alert(
@@ -149,6 +154,7 @@ struct NoteColumn: View {
             }
             if offersLinks {
                 Button {
+                    linksTab = .outline
                     showsLinksAndOutline = true
                 } label: {
                     Label("Links and Outline…", icon: .outline)
@@ -178,15 +184,32 @@ struct NoteColumn: View {
             }
             if exportOffered {
                 Divider()
-                NoteExportItems { action in
-                    export.run(
-                        action, session: session, host: host,
-                        surface: appearance.surface(colorScheme, contrast), printing: appearance.printing())
-                }
-                .disabled(export.isBusy)
+                NoteExportItems(run: runExport)
+                    .disabled(export.isBusy)
             }
         } label: {
             Label("Note Actions", icon: .more).labelStyle(.iconOnly)
+        }
+    }
+
+    private func runExport(_ action: NoteExportAction) {
+        export.run(
+            action, session: session, host: host, surface: appearance.surface(colorScheme, contrast),
+            printing: appearance.printing())
+    }
+
+    /// Does what a shortcut of the hardware keyboard asked of the note column.
+    private func answerRequest() {
+        guard let request = requests?.pending else { return }
+        requests?.pending = nil
+        switch request {
+        case .print where exportOffered && !export.isBusy: runExport(.print)
+        case .outline, .links:
+            guard offersLinks else { return }
+            linksTab = request == .links ? .links : .outline
+            showsLinksAndOutline = true
+        case .properties where propertiesOffered: showsProperties = true
+        default: break
         }
     }
 
@@ -346,6 +369,13 @@ private struct SaveStatusFooter: View {
         .overlay(alignment: .top) { Rectangle().fill(palette.border).frame(height: 1 / 3) }
         .background(palette.background)
     }
+}
+
+/// A shortcut of the hardware keyboard that only the note column can answer (it has the sheets).
+@MainActor
+@Observable
+final class NoteColumnRequests {
+    var pending: TabletShortcut?
 }
 
 /// The width of the note column, measured by the column and read by the window: it decides whether "side by side"
