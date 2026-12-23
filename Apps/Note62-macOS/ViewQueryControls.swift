@@ -18,6 +18,15 @@ struct QueryFieldStyle: ViewModifier {
     }
 }
 
+extension EnvironmentValues {
+    /// The session that writes what is typed in a field when the window leaves the view.
+    @Entry var editingSession: VaultSession?
+}
+
+@MainActor private final class LatestCommit {
+    var commit: (@MainActor (String) async -> Bool)?
+}
+
 /// A text field of the view editor: the text is applied when Return is pressed or the field loses focus, not on every
 /// key. When the change is refused the field shows the value the view has (`CommittedFieldModel`).
 struct QueryTextField: View {
@@ -29,19 +38,35 @@ struct QueryTextField: View {
     /// Applies the text; returns whether it was accepted.
     let commit: @MainActor (String) async -> Bool
     @Environment(\.chrome) private var chrome
+    @Environment(\.editingSession) private var session
     @State private var field = CommittedFieldModel()
+    @State private var edit = FieldEdit()
+    /// The commit of the last body: the index of a row can change while its field has the focus.
+    @State private var latest = LatestCommit()
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField(placeholder, text: Binding(get: { field.draft }, set: { field.draft = $0 }))
+        latest.commit = commit
+        return TextField(placeholder, text: Binding(get: { field.draft }, set: { field.draft = $0 }))
             .modifier(QueryFieldStyle(width: width))
             .focused($focused)
             .onSubmit { send() }
-            .onChange(of: focused) { if !focused { send() } }
+            .onChange(of: focused) { if focused { hold() } else { send() } }
+            // Typing after Return: the field still has the focus.
+            .onChange(of: field.draft) { if focused { hold() } }
             .onChange(of: value, initial: true) { field.valueChanged(value) }
+            // A removed row writes nothing; a window that leaves the view has written before this.
+            .onDisappear { edit.cancel() }
+    }
+
+    private func hold() {
+        guard let session else { return }
+        edit.begin(in: session) { _ in send() }
     }
 
     private func send() {
+        edit.cancel()
+        let commit = latest.commit ?? commit
         Task { await field.commit(keepsRefused: keepsRefused, commit) }
     }
 }

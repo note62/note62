@@ -291,6 +291,23 @@ public final class ViewPanelModel: Identifiable {
         return nil
     }
 
+    /// ``setCell(row:column:text:)`` on the calling thread, for a window that is leaving the view or the vault.
+    func setCellNow(row: TableRow, column: String, text: String) {
+        guard let table = tableResult, let position = table.columns.firstIndex(where: { $0.name == column }),
+            row.cells.indices.contains(position), canEdit(column: column)
+        else { return }
+        let value = ViewValue.parse(text, as: table.columns[position].type, locale: locale) ?? ViewValue.infer(text)
+        guard value != row.cells[position], !isBeingLocked(VaultPath.normalized(row.path)) else { return }
+        let edit = ViewEdit.setProperty(
+            notePath: row.path, key: column, value: value.isEmpty ? nil : value,
+            expected: .value(row.cells[position]))
+        do {
+            _ = try ViewEditGate.perform { try ViewEditor(vault: vault).apply(edit) }
+        } catch {
+            actionFailure = error
+        }
+    }
+
     @discardableResult
     private func perform(_ edit: ViewEdit) async -> Bool {
         let vault = vault

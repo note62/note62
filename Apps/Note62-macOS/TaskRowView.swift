@@ -11,7 +11,7 @@ struct TaskRowView: View {
     @Environment(\.chrome) private var chrome
     @State private var hovering = false
     @State private var editing = false
-    @State private var draft = ""
+    @State private var edit = FieldEdit()
     @State private var datePopover = false
     /// The date popover opens with the recurrence editor ("Custom…" of the Repeat menu).
     @State private var customRecurrence = false
@@ -60,7 +60,7 @@ struct TaskRowView: View {
 
     @ViewBuilder private var textLine: some View {
         if editing {
-            TextField("Task", text: $draft)
+            TextField("Task", text: Binding(get: { edit.text }, set: { edit.text = $0 }))
                 .textFieldStyle(.plain)
                 .chromeFont(13)
                 // The colors of the palette, not of the system: the list may be on a light page in a dark window.
@@ -68,7 +68,10 @@ struct TaskRowView: View {
                 .tint(chrome.accent)
                 .focused($fieldFocused)
                 .onSubmit(commitText)
-                .onExitCommand { editing = false }
+                .onExitCommand {
+                    editing = false
+                    edit.cancel()
+                }
                 .onChange(of: fieldFocused) { _, focused in if !focused, editing { commitText() } }
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
@@ -228,7 +231,7 @@ struct TaskRowView: View {
     // MARK: Editing the text
 
     private func beginEditing() {
-        draft = task.text
+        model.beginTextEdit(of: row, in: edit)
         editing = true
         fieldFocused = true
     }
@@ -261,9 +264,7 @@ struct TaskRowView: View {
 
     private func commitText() {
         editing = false
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, text != task.text else { return }
-        model.setText(text, of: row)
+        edit.commit()
     }
 
     // MARK: Text
