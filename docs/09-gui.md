@@ -319,6 +319,10 @@ Panel agenta (záložka Agent): hlavička (44 pt; `AgentHeader`, #1041) má vlev
 
 “New Drawing” is the last button of the choice “Add Attachment”. The canvas covers the screen, with Cancel and Done in the navigation bar and the system tool picker. A tap on a drawing in the preview opens it again. Cancel asks “Discard the drawing?” only when something was drawn. The rules are in [05](05-prilohy.md#kresby-apple-pencil).
 
+## New vault on iPhone and iPad (#1203)
+
+“Create New Vault…” on the welcome screen and “New Vault…” in the vault menu open a sheet, as on the Mac: **Vault Name** (with the messages of `NewVaultNameIssue`), **Location** (the chosen folder and “Choose…”, which opens the system folder picker; nothing is chosen at first), **Create PARA structure** (off by default), Cancel and Create (Return creates, Esc cancels). Create makes a new folder in the location and opens it as the vault, with the welcome note. A folder of that name asks “Open as Vault” (opened as it is) or “Choose Another Name”; a file of that name is an error, and so is a file that is only in the cloud. Nothing is overwritten or deleted. The decisions are those of `NewVaultModel`; on iOS the folder is made off the main thread through file coordination, the access to the location is held until the vault is open, and the vault is opened through the bookmark of the new folder. A failure stays in the sheet with the typed name. Cancel during the creation opens nothing; a folder already made stays, empty. “Open Existing Folder…” and “Open Vault…” open the picked folder itself.
+
 ## iPad
 
 - `NavigationSplitView` se třemi sloupci (levý panel, seznam poznámek ve složce, editor), v landscape volitelně i panel agenta jako inspektor.
