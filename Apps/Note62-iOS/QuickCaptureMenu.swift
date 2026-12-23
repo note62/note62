@@ -182,12 +182,14 @@ private struct QuickCaptureModifier: ViewModifier {
     }
 
     private func store(_ item: PhotosPickerItem) async {
-        guard let data = try? await item.loadTransferable(type: Data.self) else {
+        guard let data = try? await item.loadTransferable(type: Data.self),
+            case .image(let photo, let fileExtension)? = await ImageAttachment.source(
+                data, type: item.supportedContentTypes.first)
+        else {
             model.report(String(localized: "The photo could not be read."))
             return
         }
-        let ext = item.supportedContentTypes.compactMap(\.preferredFilenameExtension).first ?? "jpg"
-        await model.savePhoto(data, fileExtension: ext)
+        await model.savePhoto(photo, fileExtension: fileExtension)
     }
 }
 
