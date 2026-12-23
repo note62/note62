@@ -9,14 +9,12 @@ final class OpenRequests {
     var caret: (path: String, target: CaretTarget)?
     /// Goes up when a note was opened to be written in: the window shows the editor, whatever mode it was in.
     var editorCount = 0
-    /// The request (and caret) of a note that waits for a tab of the phone which is not on screen (`OpenOwner`).
-    /// `isWithdrawn`:
-    /// another note opened first, so the request was taken back until this one opens.
-    var parkedEditor: ParkedEditorRequest?
+    /// The requests (and carets) of notes that wait for tabs of the phone which are not on screen (`OpenOwner`), by
+    /// normalized path: jobs of several tabs can each leave one.
+    var parkedEditors: [String: ParkedEditorRequest] = [:]
 }
 
 struct ParkedEditorRequest {
-    let path: String
     let caret: CaretTarget
     var isWithdrawn = false
 }
@@ -32,7 +30,7 @@ extension VaultSession {
         open(path, line: line)
         guard noteOpenCount == opened else { return }
         if let owner = OpenOwner.current, !owner.isActive() {
-            openRequests.parkedEditor = ParkedEditorRequest(path: path, caret: caret)
+            openRequests.parkedEditors[VaultPath.normalized(path)] = ParkedEditorRequest(caret: caret)
         } else if openNotePath.map(VaultPath.normalized) == VaultPath.normalized(path) {
             // Made again under the path of the open note: it is a new note all the same.
             noteOpenCount += 1
@@ -43,14 +41,14 @@ extension VaultSession {
 
     /// Keeps the request of a parked note with that note: a note that opens before it must not take it.
     func settleParkedEditorRequest(opening path: String) {
-        guard let parked = openRequests.parkedEditor else { return }
-        if VaultPath.normalized(path) == VaultPath.normalized(parked.path) {
+        let opened = VaultPath.normalized(path)
+        if let parked = openRequests.parkedEditors.removeValue(forKey: opened) {
             if parked.isWithdrawn { openRequests.editorCount += 1 }
             pendingCaret = (path, parked.caret)
-            openRequests.parkedEditor = nil
-        } else if !parked.isWithdrawn {
+        }
+        for (other, parked) in openRequests.parkedEditors where !parked.isWithdrawn {
             openRequests.editorCount -= 1
-            openRequests.parkedEditor?.isWithdrawn = true
+            openRequests.parkedEditors[other]?.isWithdrawn = true
         }
     }
 

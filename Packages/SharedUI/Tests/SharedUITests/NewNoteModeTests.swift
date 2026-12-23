@@ -131,4 +131,30 @@ import VaultKit
         try #require(session.openNote).editor.attach(buffer)
         #expect(buffer.caret != nil)
     }
+
+    /// Two jobs of hidden tabs can each leave a note waiting.
+    @Test func severalHiddenNotesEachKeepTheirRequestAndCaret() async throws {
+        let folder = try vault()
+        defer { withExtendedLifetime(folder) {} }
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        var parked: [String] = []
+        let hidden = OpenOwner(isActive: { false }, park: { path, _ in parked.append(path) })
+        _ = await OpenOwner.run(hidden) { await session.createNote(named: "First") }
+        _ = await OpenOwner.run(hidden) { await session.createNote(named: "Second") }
+        try #require(parked.count == 2)
+        var rule = OpenedNoteModeRule()
+        let other = await mode(after: { session.open("A.md") }, in: session, rule: &rule)
+        #expect(other == .preview)
+        for path in parked {
+            let shown = await mode(after: { session.open(path) }, in: session, rule: &rule)
+            #expect(shown == .editor)
+            #expect(await eventually { session.openNote?.path == path && session.pendingCaret == nil })
+            let buffer = CaretBuffer()
+            try #require(session.openNote).editor.attach(buffer)
+            #expect(buffer.caret != nil)
+        }
+        let back = await mode(after: { session.open("A.md") }, in: session, rule: &rule)
+        #expect(back == .preview)
+    }
 }
