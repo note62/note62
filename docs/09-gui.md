@@ -325,7 +325,7 @@ Panel agenta (záložka Agent): hlavička (44 pt; `AgentHeader`, #1041) má vlev
 
 ## iOS: co zatím nejde zobrazit (#1124)
 
-iPhone a iPad nemají pohledy ani editor datových souborů (`PlatformAbilities` v `SharedUI`). Otevření přílohy nebo datového souboru (odkaz, rychlé otevření, hledání) ukáže Quick Look a otevřenou poznámku nechá být; rychlé otevření proto nabízí i soubory diagramů, CSV, JSON a YAML. Bloky ```` ```view ```` v náhledu nemají tlačítko „Otevřít jako pohled“, `VaultSession` pohled do záložky neotevře a uložené záložky s pohledem se neobnoví.
+iPhone a iPad nemají editor datových souborů ani karty (`PlatformAbilities` v `SharedUI`). Otevření přílohy nebo datového souboru (odkaz, rychlé otevření, hledání) ukáže Quick Look a otevřenou poznámku nechá být; rychlé otevření proto nabízí i soubory diagramů, CSV, JSON a YAML. On iPhone and iPad, views are shown in place of the note and are part of its history, see [18](18-pohledy.md) (boards and tables; the calendar is not there yet).
 
 ## iPhone
 
