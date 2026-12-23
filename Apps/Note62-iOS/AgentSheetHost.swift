@@ -4,7 +4,7 @@ import SwiftUI
 import VaultKit
 
 /// The agent of one open vault on iOS: the settings of the device and the panel model of the vault, shared with the
-/// Mac (`AgentPanelModel`). The panel is made when the sheet is first opened, or when the vault opens with saved
+/// Mac (`AgentPanelModel`). The panel is made when the agent is first shown, or when the vault opens with saved
 /// conversations, so a vault that never uses the agent pays nothing.
 @MainActor
 @Observable
@@ -14,9 +14,6 @@ final class AgentSheetHost {
 
     @ObservationIgnored private let session: VaultSession
     @ObservationIgnored private var made: AgentPanelModel?
-
-    /// Whether the sheet of the agent is up.
-    var showsSheet = false
 
     init(session: VaultSession) { self.session = session }
 
