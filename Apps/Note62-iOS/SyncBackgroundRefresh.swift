@@ -61,10 +61,9 @@ enum SyncBackgroundRefresh {
                 await sendWaitingChanges(except: session?.vault.id)
                 guard !finished, !Task.isCancelled else { return }
                 guard let service = session?.sync, service.isEnabled else { return finish(success: true) }
-                await service.syncNow()
+                if let session { await TaskNotifications.service.synchronize(session) }
                 // Expired while the run was going: `expire()` has finished the task and interrupted the run.
                 guard !finished, !Task.isCancelled else { return }
-                if let session, service.failure == nil { TaskNotifications.service.forgetUnsent(session.vault.id) }
                 // Another device may have changed the tasks.
                 if let session { await TaskNotifications.service.replanFromDisk(adding: session) }
                 guard !finished, !Task.isCancelled else { return }

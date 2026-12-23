@@ -427,6 +427,16 @@ public final class TaskNotificationService {
         if await sendChanges(session) { setUnsent(session.vault.id, false) }
     }
 
+    /// The run of a background refresh. A change that waits stays in ``unsentVaults`` unless it is known to be on the
+    /// server: a run that did not happen or left files out reports no failure either.
+    public func synchronize(_ session: VaultSession) async {
+        if unsentVaults.contains(session.vault.id) {
+            await send(session)
+        } else {
+            await session.sync?.syncNow()
+        }
+    }
+
     /// The vault was sent some other way, or it is not remembered any more.
     public func forgetUnsent(_ vaultID: UUID) { setUnsent(vaultID, false) }
 

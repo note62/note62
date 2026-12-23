@@ -192,4 +192,35 @@ struct TaskNotificationDeliveryTests {
         // A service that cannot run (the time is up, the window is gone) says that nothing was sent.
         #expect(await service.sendWrittenChanges() == false)
     }
+
+    @Test func aNoteTheRunPutOffIsNotReportedSent() async throws {
+        let rig = try await Rig()
+        let service = rig.service()
+        service.start()
+        defer { service.stop() }
+        #expect(await eventually { service.indicator == .synced })
+        let server = rig.backend.server
+        // Another device writes the note before every write of ours: the run gives up and leaves it for later.
+        rig.backend.adapterHooks.setInterleave { operation, path in
+            if operation == "write", path == "new.md" { await server.put(path, "another device \(UUID())\n") }
+        }
+        try rig.folder.write("new.md", "written by a button\n")
+        #expect(await service.sendWrittenChanges() == false)
+        #expect(service.deferredFiles == ["new.md"])
+        #expect(service.failure == nil && service.failedFiles.isEmpty)
+    }
+
+    @Test func aRefreshKeepsTheWaitingChangeUntilItIsKnownToBeSent() async throws {
+        let (harness, log) = try await setUp()
+        defer { harness.stop() }
+        log.sends = false
+        await harness.service.send(harness.session)
+        // The run of the refresh reports no failure also when nothing went out.
+        await harness.service.synchronize(harness.session)
+        #expect(harness.service.unsentVaults == [harness.session.vault.id])
+        log.sends = true
+        await harness.service.synchronize(harness.session)
+        #expect(harness.service.unsentVaults.isEmpty)
+        #expect(log.sent.count == 3)
+    }
 }
