@@ -61,9 +61,9 @@ struct FolderColumn: View {
         }
     }
 
-    /// Switch between the remembered vaults, open a folder, create a vault.
+    /// Switch between the vaults, create one, open a folder elsewhere.
     @ViewBuilder private var vaultMenu: some View {
-        ForEach(model.recents) { recent in
+        ForEach(model.listedRecents) { recent in
             Button {
                 Task { await model.open(recent: recent) }
             } label: {
@@ -74,9 +74,12 @@ struct FolderColumn: View {
                 }
             }
         }
-        if !model.recents.isEmpty { Divider() }
-        Button("Open Vault…") { chooseFolder(create: false) }
+        ForEach(model.unlistedVaults, id: \.self) { folder in
+            Button(folder.lastPathComponent) { Task { await model.open(folder: folder) } }
+        }
+        if !model.listedRecents.isEmpty || !model.unlistedVaults.isEmpty { Divider() }
         Button("New Vault…") { chooseFolder(create: true) }
+        Button("Open Folder…") { chooseFolder(create: false) }
         Divider()
         Button("Trash…") { trashBrowser = session.makeTrashModel() }
         protectionItems

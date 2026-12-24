@@ -30,9 +30,18 @@ struct SettingsSheet: View {
                     link(.licenses, "Licenses", .note)
                     link(.about, "About", .info)
                 }
-                Section("Vault") {
+                Section {
                     link(.folders, "Folders and Roles", .folder)
                     link(.protection, "Password Protection", .lock)
+                } header: {
+                    Text("Vault")
+                } footer: {
+                    // The only copy of a vault in the app goes with the app (#1213).
+                    if isOnlyInApp {
+                        Text(
+                            "This vault is kept only in the app. Deleting Note62 deletes it, unless you set up synchronization."
+                        )
+                    }
                 }
             }
             .settingsPage("Settings")
@@ -41,6 +50,10 @@ struct SettingsSheet: View {
         .environment(\.closeSettings, EnvironmentAction { dismiss() })
         // On the iPad a sheet of the size of a form; the phone has it full height.
         .presentationSizing(.form)
+    }
+
+    private var isOnlyInApp: Bool {
+        session.sync?.isEnabled != true && VaultContainer.app.relativePath(of: session.vault.rootURL) != nil
     }
 
     private func link(_ page: Page, _ title: LocalizedStringKey, _ icon: AppIcon) -> some View {
