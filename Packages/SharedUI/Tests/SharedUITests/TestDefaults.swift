@@ -48,9 +48,9 @@ final class MemoryDefaults: UserDefaults, @unchecked Sendable {
     }
 
     private func write(_ value: Any?, _ key: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        values[key] = value
+        lock.withLock { values[key] = value }
+        // Like a real `UserDefaults`: posted on the thread that wrote.
+        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: self)
     }
 
     override func object(forKey defaultName: String) -> Any? { read(defaultName) }
