@@ -29,6 +29,11 @@
 	<array>
 		<string>com.note62.app.sync-refresh</string>
 	</array>
+	<!-- The Keychain access groups of the entitlements, for KeychainAccessGroups (ADR 0007). -->
+	<key>Note62KeychainGroup</key>
+	<string>$(AppIdentifierPrefix)com.note62.app</string>
+	<key>Note62SharedKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)com.note62.app.direct</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

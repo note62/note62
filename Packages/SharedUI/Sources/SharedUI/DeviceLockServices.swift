@@ -1,3 +1,4 @@
+import AgentKit
 import Foundation
 import IconKit
 import LockKit
@@ -22,12 +23,15 @@ public struct KeychainLockKeyStore: LockDeviceKeyStore {
     public init() {}
 
     private static func query(kid: String) -> [String: Any] {
-        [
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.service,
             kSecAttrAccount as String: kid,
             kSecUseDataProtectionKeychain as String: true,
         ]
+        // Never the items of the Mac app, whose group the iOS app can reach (ADR 0007).
+        if let group = KeychainAccessGroups.own { query[kSecAttrAccessGroup as String] = group }
+        return query
     }
 
     public func store(rawPrivateKey: Data, kid: String) async throws {

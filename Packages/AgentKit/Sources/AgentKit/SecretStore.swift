@@ -30,21 +30,28 @@ public actor InMemorySecretStore: SecretStore {
 /// build has it), an unsigned command line process gets `AgentError.secretStore`.
 public struct KeychainSecretStore: SecretStore {
     public let service: String
-    public let synchronizable: Bool
+    /// The access group the items are pinned to, `nil` for the default one (``KeychainAccessGroups``).
+    public let accessGroup: String?
 
-    public init(service: String = "com.note62.agent", synchronizable: Bool = false) {
+    public init(
+        service: String = "com.note62.agent", synchronizable: Bool = false,
+        accessGroup: String? = KeychainAccessGroups.own
+    ) {
+        self.accessGroup = accessGroup
         self.service = service
         self.synchronizable = synchronizable
     }
 
     private func query(_ account: String) -> [String: Any] {
-        [
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
             kSecAttrSynchronizable as String: kSecAttrSynchronizableAny,
             kSecUseDataProtectionKeychain as String: true,
         ]
+        if let accessGroup { query[kSecAttrAccessGroup as String] = accessGroup }
+        return query
     }
 
     public func secret(for account: String) async throws -> String? {

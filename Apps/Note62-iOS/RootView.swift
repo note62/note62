@@ -86,7 +86,12 @@ struct RootView: View {
         .onChange(of: scenePhase, initial: true) { previous, phase in
             if phase != .active { model.session?.saveOpenNote() }
             // Not at the start, when the session opens and starts its own run.
-            if phase == .active, previous != phase { model.session?.sync?.appDidBecomeActive() }
+            if phase == .active, previous != phase {
+                let sync = model.session?.sync
+                sync?.appDidBecomeActive()
+                // A vault that waits for its password: the shared key may have arrived meanwhile (ADR 0007).
+                Task { await sync?.lookForSharedKey() }
+            }
             if phase == .background { SyncBackgroundRefresh.schedule(for: model.session) }
             SystemBackgroundTime.sync.windowChanged(
                 windowID, phase: phase,

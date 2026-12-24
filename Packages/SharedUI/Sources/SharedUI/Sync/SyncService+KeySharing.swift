@@ -65,6 +65,15 @@ extension SyncService {
         }
     }
 
+    /// Looks again for the shared key when a run failed for the lack of one: iCloud Keychain may deliver it later.
+    /// With a key the synchronization goes on; `false` when the password is still needed.
+    
+    public func lookForSharedKey() async -> Bool {
+        guard failure?.kind == .passwordRequired, (try? await hasUsableKey()) == true else { return false }
+        await syncNow()
+        return true
+    }
+
     // MARK: Internals
 
     /// The ID in the header of the vault on the server.
