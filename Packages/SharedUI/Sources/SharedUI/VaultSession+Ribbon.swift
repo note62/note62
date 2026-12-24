@@ -24,6 +24,7 @@ extension VaultSession {
     private func isShownInActiveTab(_ path: String) -> Bool {
         // A file from outside the vault and the preview of an attachment cover the note of the tab.
         guard externalFile == nil, openAttachmentPath == nil, let shown = openNotePath else { return false }
-        return VaultPath.folded(shown) == VaultPath.folded(path)
+        // Compared as the tabs compare: names that differ in case only may be two notes.
+        return VaultPath.normalized(shown) == VaultPath.normalized(path)
     }
 }

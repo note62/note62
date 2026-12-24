@@ -62,6 +62,16 @@ import VaultKit
         #expect(!session.isTodaysNoteShown)
     }
 
+    /// A case-sensitive volume can hold both `Home.md` and `home.md`: they are two notes, as for the tabs.
+    @Test func aPathThatDiffersInCaseOnlyIsAnotherNote() async throws {
+        let (session, folder) = try await session()
+        defer { finish(session, folder) }
+        session.open("Home.md")
+        // The test volume cannot hold both files: the tab is told it shows the other one.
+        session.note = .loading(path: "home.md")
+        #expect(!session.isHomeNoteShown)
+    }
+
     @Test func aFileFromOutsideTheVaultIsNotLit() async throws {
         let (session, folder) = try await session()
         defer { finish(session, folder) }
