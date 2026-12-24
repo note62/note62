@@ -485,31 +485,6 @@ struct SidebarRow: View {
 
     private var nameColor: Color { row.item.isFolder ? chrome.parts.treeFolder : chrome.parts.treeFile }
 
-    private static func otherSymbol(for item: TreeItem) -> AppIcon {
-        if item.isDiagram { return .diagram }
-        if item.isCSV { return .table }
-        switch item.dataFile {
-        case .json: return .fileJson
-        case .yaml: return .fileCode
-        case .xml: return .codeXml
-        case .html: return .globe
-        case nil: return .file
-        }
-    }
-
-    static func symbol(for item: TreeItem) -> AppIcon {
-        switch item.kind {
-        case .folder: item.isAttachmentsFolder ? .attachment : .folder
-        case .note: item.noteIcon
-        case .attachment:
-            switch item.attachmentKind {
-            case .image: .photo
-            case .pdf: .file
-            case .other: Self.otherSymbol(for: item)
-            }
-        }
-    }
-
     var body: some View {
         HStack(spacing: 4) {
             if row.item.isFolder {
@@ -528,7 +503,7 @@ struct SidebarRow: View {
             } else {
                 Color.clear.frame(width: 14, height: 20)
             }
-            AppIconView(Self.symbol(for: row.item), size: 13)
+            AppIconView(row.item.treeIcon, size: 13)
                 .foregroundStyle(isSelected ? chrome.accentText : (dimColor ?? chrome.parts.treeIcon))
                 .frame(width: 15)
             Text(row.item.treeTitle)

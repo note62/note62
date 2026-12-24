@@ -17,8 +17,11 @@ private struct NoteSelecting: ViewModifier {
     let session: VaultSession
     let folder: String
     let notes: [TreeItem]
+    /// Turns the selection on from outside (the first screen of the phone, from the menu of the vault); without it the
+    /// list has its own menu with "Select".
+    var request: Binding<Bool>?
 
-    @State private var selecting = false
+    @State private var ownSelecting = false
     @State private var picked: Set<String> = []
     @State private var confirming: Confirmation?
     @State private var moving: BulkMoveModel?
@@ -39,6 +42,13 @@ private struct NoteSelecting: ViewModifier {
         }
     }
 
+    private var selecting: Bool {
+        get { request?.wrappedValue ?? ownSelecting }
+        nonmutating set {
+            if let request { request.wrappedValue = newValue } else { ownSelecting = newValue }
+        }
+    }
+
     /// The picked notes in the order of the list.
     private var paths: [String] { notes.map(\.id).filter(picked.contains) }
 
@@ -46,6 +56,8 @@ private struct NoteSelecting: ViewModifier {
         Group {
             if selecting {
                 list
+            } else if request != nil {
+                content
             } else {
                 content.toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -96,7 +108,7 @@ private struct NoteSelecting: ViewModifier {
         List(selection: $picked) {
             ForEach(notes) { note in
                 HStack(spacing: 8) {
-                    AppIconView(note.favoriteIcon).foregroundStyle(palette.muted).iconColumn()
+                    AppIconView(note.treeIcon).foregroundStyle(palette.muted).iconColumn()
                     Text(verbatim: note.displayName).lineLimitForTextSize()
                     Spacer(minLength: 0)
                     if session.isPinned(note.id) {
@@ -267,7 +279,9 @@ private struct BulkMoveSheet: View {
 
 extension View {
     /// Adds "Select" to the menu of a list of notes.
-    func noteSelecting(_ session: VaultSession, folder: String, notes: [TreeItem]) -> some View {
-        modifier(NoteSelecting(session: session, folder: folder, notes: notes))
+    func noteSelecting(
+        _ session: VaultSession, folder: String, notes: [TreeItem], selecting: Binding<Bool>? = nil
+    ) -> some View {
+        modifier(NoteSelecting(session: session, folder: folder, notes: notes, request: selecting))
     }
 }
