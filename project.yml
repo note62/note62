@@ -239,6 +239,14 @@ targets:
         buildPhase: resources
       - path: THIRD_PARTY_NOTICES.md
         buildPhase: resources
+    # The own access group first (existing items are there and new ones go there), then the one of the Mac app, only for
+    # the shared vault key (ADR 0007). The team prefix comes from signing. Info.plist names the same groups.
+    entitlements:
+      path: Apps/Note62-iOS/Note62-iOS.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)com.note62.app
+          - $(AppIdentifierPrefix)com.note62.app.direct
     dependencies:
       - package: VaultKit
       - package: MarkdownKit

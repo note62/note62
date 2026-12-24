@@ -5,6 +5,11 @@
      localized in InfoPlist.xcstrings (quick capture, docs/09). -->
 <plist version="1.0">
 <dict>
+	<!-- The vaults lie in Documents: visible in Files under On My iPhone / iPad and opened in place (docs/09). -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Note62 uses the camera to take a photo or scan a document that you add to your vault.</string>
 	<key>NSLocalNetworkUsageDescription</key>
@@ -29,6 +34,11 @@
 	<array>
 		<string>com.note62.app.sync-refresh</string>
 	</array>
+	<!-- The Keychain access groups of the entitlements, for KeychainAccessGroups (ADR 0007). -->
+	<key>Note62KeychainGroup</key>
+	<string>$(AppIdentifierPrefix)com.note62.app</string>
+	<key>Note62SharedKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)com.note62.app.direct</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

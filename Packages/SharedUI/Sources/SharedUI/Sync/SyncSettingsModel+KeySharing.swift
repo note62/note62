@@ -26,6 +26,18 @@ extension SyncSettingsModel {
         keySharing = state
     }
 
+    /// The password prompt appeared or the app came to the foreground: the shared key may have arrived since. With one
+    /// the prompt goes away, and turning the synchronization on goes on where it waited for the password.
+    public func lookForSharedKey() async {
+        if !service.isEnabled, encryptionStep == .needsPassword {
+            guard (try? await service.hasUsableKey()) == true else { return }
+            await setEnabled(true)
+        } else if await service.lookForSharedKey() {
+            encryptionStep = .idle
+            encryptServer = service.account.isEncrypted
+        }
+    }
+
     /// Turns the sharing on or off. A refusal (the Keychain, the server, an unconfirmed recovery key) leaves the state
     /// as it was and is shown as ``setupError``.
     public func setKeySharing(_ on: Bool) async {
