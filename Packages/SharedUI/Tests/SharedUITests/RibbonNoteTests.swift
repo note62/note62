@@ -120,7 +120,7 @@ import VaultKit
         let (session, folder) = try await session(home: .none)
         defer { finish(session, folder) }
         _ = await session.openDailyNote()
-        let changed = Flag()
+        let changed = DayChangeFlag()
         withObservationTracking {
             #expect(session.isTodaysNoteShown)
         } onChange: {
@@ -133,7 +133,7 @@ import VaultKit
     }
 }
 
-private final class Flag: @unchecked Sendable {
+private final class DayChangeFlag: @unchecked Sendable {
     private let lock = NSLock()
     private var raised = false
 
