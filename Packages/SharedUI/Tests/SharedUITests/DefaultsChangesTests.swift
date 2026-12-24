@@ -15,10 +15,14 @@ struct DefaultsChangesTests {
         var onMain: [Bool] { lock.withLock { threads } }
     }
 
-    private func observe(_ defaults: UserDefaults) -> (DefaultsChanges, Runs, AnyCancellable) {
+    private func observe(_ defaults: UserDefaults) -> (Runs, AnyCancellable) {
         let changes = DefaultsChanges(defaults: defaults)
         let runs = Runs()
-        return (changes, runs, changes.publisher.sink { runs.record() })
+        let subscription = changes.publisher.sink { @Sendable in
+            // Holds `changes` for as long as the subscription lives.
+            withExtendedLifetime(changes) { runs.record() }
+        }
+        return (runs, subscription)
     }
 
     private func write(_ count: Int, to defaults: UserDefaults) async {
@@ -39,8 +43,8 @@ struct DefaultsChangesTests {
 
     @Test func aWriteOnABackgroundThreadIsHandledOnTheMainThread() async throws {
         let store = TestDefaults()
-        let (changes, runs, subscription) = observe(store.defaults)
-        defer { withExtendedLifetime((changes, subscription)) {} }
+        let (runs, subscription) = observe(store.defaults)
+        defer { subscription.cancel() }
 
         await write(1, to: store.defaults)
         try await waitForRuns(runs)
@@ -50,8 +54,8 @@ struct DefaultsChangesTests {
 
     @Test func aWriteOnTheMainThreadIsHandledAtOnce() {
         let store = TestDefaults()
-        let (changes, runs, subscription) = observe(store.defaults)
-        defer { withExtendedLifetime((changes, subscription)) {} }
+        let (runs, subscription) = observe(store.defaults)
+        defer { subscription.cancel() }
 
         store.defaults.set(true, forKey: "key")
 
@@ -60,8 +64,8 @@ struct DefaultsChangesTests {
 
     @Test func manyWritesInTheBackgroundAreHandledTogether() async throws {
         let store = TestDefaults()
-        let (changes, runs, subscription) = observe(store.defaults)
-        defer { withExtendedLifetime((changes, subscription)) {} }
+        let (runs, subscription) = observe(store.defaults)
+        defer { subscription.cancel() }
 
         await write(200, to: store.defaults)
         try await waitForRuns(runs)
