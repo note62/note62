@@ -1,3 +1,4 @@
+import AgentKit
 import Foundation
 import SyncKit
 
@@ -115,28 +116,43 @@ public struct AdapterPreparation: Sendable {
 /// sync, no backup). The same pattern as ``KeychainSyncCredentialStore``; the key never goes to a file or a log.
 public struct KeychainVaultKeyStore: VaultKeyStore {
     public let service: String
+    /// The group of the app and the one shared with the Mac app; both `nil` on the Mac (``KeychainAccessGroups``).
+    let ownGroup: String?
+    let sharedGroup: String?
+    let keychain: any KeychainCalls
 
     public init(service: String = "com.note62.sync.key") {
+        self.init(
+            service: service, ownGroup: KeychainAccessGroups.own, sharedGroup: KeychainAccessGroups.shared,
+            keychain: SystemKeychain())
+    }
+
+    init(service: String, ownGroup: String?, sharedGroup: String?, keychain: any KeychainCalls) {
         self.service = service
+        self.ownGroup = ownGroup
+        self.sharedGroup = sharedGroup
+        self.keychain = keychain
     }
 
     private func query(_ account: String) -> [String: Any] {
-        [
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
             kSecUseDataProtectionKeychain as String: true,
         ]
+        // Never the items of the Mac app, whose group the iOS app can reach (ADR 0007).
+        if let ownGroup { query[kSecAttrAccessGroup as String] = ownGroup }
+        return query
     }
 
     public func loadKey(account: String) async throws -> VaultKey? {
         var search = query(account)
         search[kSecReturnData as String] = true
         search[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(search as CFDictionary, &result)
+        let (status, data) = keychain.copy(search)
         if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = result as? Data else { throw Self.error(status) }
+        guard status == errSecSuccess, let data else { throw Self.error(status) }
         // A value that is not a key is no key: the password is asked for again and the item replaced.
         return try? VaultKey(rawBytes: data)
     }
@@ -146,19 +162,19 @@ public struct KeychainVaultKeyStore: VaultKeyStore {
         var item = query(account)
         item[kSecValueData as String] = key.exportedBytes()
         item[kSecAttrAccessible as String] = accessible
-        var status = SecItemAdd(item as CFDictionary, nil)
+        var status = keychain.add(item)
         // Update in place: deleting first would lose the working key when the Keychain then refuses the new one.
         if status == errSecDuplicateItem {
             let changes: [String: Any] = [
                 kSecValueData as String: key.exportedBytes(), kSecAttrAccessible as String: accessible,
             ]
-            status = SecItemUpdate(query(account) as CFDictionary, changes as CFDictionary)
+            status = keychain.update(query(account), changes)
         }
         guard status == errSecSuccess else { throw Self.error(status) }
     }
 
     public func removeKey(account: String) async throws {
-        let status = SecItemDelete(query(account) as CFDictionary)
+        let status = keychain.delete(query(account))
         guard status == errSecSuccess || status == errSecItemNotFound else { throw Self.error(status) }
     }
 
