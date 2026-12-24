@@ -60,6 +60,7 @@ import Testing
         defer { setup.finish() }
         let agent = ScriptedACPAgent([[.text("Hi.")]])
         setup.connector.serve(agent)
+        setup.panel.selectBackend(.api)
         setup.panel.append(.user(text: "Hello", note: nil, selectionCharacters: nil))
         setup.panel.append(.assistant(text: claim))
         setup.panel.selectBackend(.remote(setup.agentID))
@@ -109,14 +110,15 @@ import Testing
     }
 
     @Test func aSwitchBetweenLocalAgentsSaysWhatTheNewOneHas() async throws {
-        let setup = try await acp.setup([[.text(claim)], [.text("Hi.")]], mcp: [server])
+        let setup = try await acp.setup([[.text("Hi.")]], mcp: [server])
         defer { acp.finish(setup) }
-        #expect(await acp.ask(setup, "Hello"))
-        #expect(promptTexts(setup.agent) == ["Hello"])
-        setup.panel.selectBackend(.api)
-        setup.panel.selectBackend(.acp("fake"))
-        #expect(await acp.ask(setup, "Again"))
-        let context = try #require(promptTexts(setup.agent).first { $0.contains("Earlier agent:") })
+        setup.settings.addACPAgent(preset: ACPAgentCommand(id: "other", name: "Other Agent", executable: "other-acp"))
+        #expect(setup.panel.backend == .acp("fake"))
+        setup.panel.append(.user(text: "Hello", note: nil, selectionCharacters: nil))
+        setup.panel.append(.assistant(text: claim))
+        setup.panel.selectBackend(.acp("other"))
+        #expect(await acp.ask(setup, "Which tools do you have?"))
+        let context = try #require(promptTexts(setup.agent).first)
         expectDisowned(context)
         #expect(context.contains(has))
     }

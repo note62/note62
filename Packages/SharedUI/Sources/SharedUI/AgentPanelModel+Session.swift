@@ -43,7 +43,8 @@ extension AgentPanelModel {
     func apiSystemPrompt(vaultRules: String?) -> String {
         let prompt = AgentSession.systemPrompt(allowsProposals: true, vaultRules: vaultRules)
         guard !handoff.isEmpty else { return prompt }
-        return prompt + "\n\nEarlier messages of this conversation may come from another agent. " + Self.earlierClaimsNote
+        let others = "Earlier messages of this conversation may come from another agent."
+        return prompt + "\n\n" + others + " " + Self.earlierClaimsNote
     }
 
     /// The store the proposals of the running conversation live in (the API session's; an ACP agent writes its files itself).
