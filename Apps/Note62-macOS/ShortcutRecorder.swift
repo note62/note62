@@ -3,46 +3,88 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-/// Settings › General: the global shortcut that opens the capture desk. Click the field and press the combination;
-/// Clear turns the shortcut off, Default brings back ⌥⌘N. A combination without ⌘, ⌥ or ⌃ is refused, and a shortcut
-/// the system could not register is shown as such (`GlobalShortcut.failed`), never replaced silently.
+/// Settings › Menu Bar: the global shortcut of one action. Click the field and press the combination; Clear turns the
+/// shortcut off, Default brings back the default one. A combination without ⌘, ⌥ or ⌃ and one another action uses are
+/// refused, and a shortcut the system could not register is shown as such (`GlobalShortcut.failed`), never replaced
+/// silently.
 struct ShortcutRecorder: View {
+    let action: CaptureDesk.GlobalAction
+    let title: LocalizedStringKey
+
     @Environment(\.chrome) private var chrome
-    @AppStorage(CaptureDesk.shortcutKey) private var stored: String?
-    @State private var recording = false
-    @State private var refused = false
+    @AppStorage private var stored: String?
+    /// The other shortcuts decide whether the default of this one is free, so a change of them redraws the row.
+    @AppStorage(CaptureDesk.GlobalAction.quickNote.storageKey) private var quickNote: String?
+    @AppStorage(CaptureDesk.GlobalAction.newTask.storageKey) private var newTask: String?
+    @State private var refusal: Refusal?
     @State private var monitor: Any?
 
-    private var shortcut: CaptureDesk.Shortcut? {
-        guard let stored else { return .standard }
-        return CaptureDesk.Shortcut(stored: stored)
+    private enum Refusal {
+        case noModifier
+        case used(CaptureDesk.GlobalAction)
     }
+
+    init(action: CaptureDesk.GlobalAction, title: LocalizedStringKey) {
+        self.action = action
+        self.title = title
+        _stored = AppStorage(action.storageKey)
+    }
+
+    private var shortcut: CaptureDesk.Shortcut? {
+        // Read so that SwiftUI follows them.
+        _ = (stored, quickNote, newTask)
+        return CaptureDesk.storedShortcut(for: action)
+    }
+
+    private var recording: Bool { GlobalShortcut.shared.recording == action }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            LabeledContent("Shortcut") {
+            LabeledContent(title) {
                 HStack {
                     Button(action: toggleRecording) {
                         Text(label).frame(minWidth: 90)
                     }
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                    .accessibilityLabel(Text("Shortcut"))
+                    .accessibilityLabel(Text(title))
                     Button("Clear") { set("") }
                         .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                         .disabled(shortcut == nil)
-                    Button("Default") { set(nil) }
+                    Button("Default", action: restoreDefault)
                         .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                         .disabled(stored == nil)
                 }
             }
-            if refused {
-                Text("Use ⌘, ⌥ or ⌃ together with a key.").foregroundStyle(.red)
-            } else if let shortcut, GlobalShortcut.shared.failed == shortcut {
+            if let refusal {
+                message(refusal).foregroundStyle(chrome.dangerText)
+            } else if let shortcut, GlobalShortcut.shared.failed[action] == shortcut {
                 Text("This shortcut is already used by another app or the system. Choose another one.")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(chrome.dangerText)
             }
         }
+        // Another row started recording, or this one stopped.
+        .onChange(of: recording) { _, now in if !now { removeMonitor() } }
         .onDisappear(perform: stopRecording)
+        // Closing the window does not always remove its views; the shortcuts must not stay off.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            stopRecording()
+        }
+    }
+
+    private func message(_ refusal: Refusal) -> Text {
+        switch refusal {
+        case .noModifier: Text("Use ⌘, ⌥ or ⌃ together with a key.")
+        case .used(let other): Text("This shortcut is already used by “\(Self.name(of: other))”. Choose another one.")
+        }
+    }
+
+    private static func name(of action: CaptureDesk.GlobalAction) -> String {
+        switch action {
+        case .quickNote: String(localized: "Open Quick Note Window")
+        case .newTask: String(localized: "New Task")
+        case .newNote: String(localized: "New Note")
+        case .today: String(localized: "Today’s Note")
+        }
     }
 
     private var label: String {
@@ -52,7 +94,17 @@ struct ShortcutRecorder: View {
 
     private func set(_ value: String?) {
         stopRecording()
+        refusal = nil
         stored = value
+    }
+
+    private func restoreDefault() {
+        if let standard = action.defaultShortcut, let other = CaptureDesk.action(using: standard, besides: action) {
+            stopRecording()
+            refusal = .used(other)
+        } else {
+            set(nil)
+        }
     }
 
     private func toggleRecording() {
@@ -60,8 +112,9 @@ struct ShortcutRecorder: View {
             stopRecording()
             return
         }
-        refused = false
-        recording = true
+        refusal = nil
+        removeMonitor()
+        GlobalShortcut.shared.recording = action
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             // Esc alone cancels.
             let flags = event.modifierFlags
@@ -77,18 +130,24 @@ struct ShortcutRecorder: View {
             if flags.contains(.shift) { modifiers |= CaptureDesk.Shortcut.shift }
             let candidate = CaptureDesk.Shortcut(
                 keyCode: Int(event.keyCode), modifiers: modifiers, label: event.charactersIgnoringModifiers)
-            if candidate.isValid {
-                set(candidate.stored)
+            if !candidate.isValid {
+                refusal = .noModifier
+            } else if let other = CaptureDesk.action(using: candidate, besides: action) {
+                refusal = .used(other)
             } else {
-                refused = true
+                set(candidate.stored)
             }
             return nil
         }
     }
 
     private func stopRecording() {
+        removeMonitor()
+        if recording { GlobalShortcut.shared.recording = nil }
+    }
+
+    private func removeMonitor() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-        recording = false
     }
 }

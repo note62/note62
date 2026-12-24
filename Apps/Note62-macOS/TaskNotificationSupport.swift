@@ -26,8 +26,6 @@ private struct RefreshNotificationsOnActivation: ViewModifier {
 struct TaskSettingsView: View {
     @Environment(TaskNotificationService.self) private var service
     @AppStorage(TaskBadgeSettings.dockKey) private var dockBadge = TaskBadgeSettings.dockByDefault
-    @AppStorage(TaskBadgeSettings.menuBarKey) private var menuBarBadge = TaskBadgeSettings.menuBarByDefault
-    @AppStorage(CaptureDesk.iconEnabledKey) private var menuBarIcon = CaptureDesk.iconEnabledByDefault
 
     var body: some View {
         @Bindable var service = service
@@ -35,13 +33,6 @@ struct TaskSettingsView: View {
             Section {
                 Toggle("Notify of tasks with a due date", isOn: $service.preferences.enabled)
                 Toggle("Badge on the Dock icon", isOn: $dockBadge)
-                Toggle("Badge on the menu bar icon", isOn: $menuBarBadge)
-                    .disabled(!menuBarIcon)
-                if !menuBarIcon {
-                    Text("The menu bar icon is turned off in Appearance settings.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
                 Toggle("Notify of tasks without a time", isOn: $service.preferences.notifyWithoutTime)
                     .disabled(!service.preferences.enabled)
                 DatePicker(

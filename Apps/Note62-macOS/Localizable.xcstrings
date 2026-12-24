@@ -1,6 +1,150 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Menu Bar": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lišta menu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu Bar"
+          }
+        }
+      }
+    },
+    "Open Quick Note Window": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít okno rychlé poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Quick Note Window"
+          }
+        }
+      }
+    },
+    "Global Shortcuts": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Globální zkratky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Global Shortcuts"
+          }
+        }
+      }
+    },
+    "These shortcuts work from any app while the icon is shown.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tyto zkratky fungují z jakékoli aplikace, dokud je ikona zobrazená."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These shortcuts work from any app while the icon is shown."
+          }
+        }
+      }
+    },
+    "Daily notes are off in this vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denní poznámky jsou v tomto vaultu vypnuté."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily notes are off in this vault."
+          }
+        }
+      }
+    },
+    "Quick Note in the Vault “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rychlá poznámka ve vaultu „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Note in the Vault “%@”"
+          }
+        }
+      }
+    },
+    "Open a vault to choose its quick note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevři vault a vyber jeho rychlou poznámku."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a vault to choose its quick note."
+          }
+        }
+      }
+    },
+    "This shortcut is already used by “%@”. Choose another one.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tuto zkratku už používá „%@“. Zvol jinou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This shortcut is already used by “%@”. Choose another one."
+          }
+        }
+      }
+    },
+    "The icon opens a small window for quick notes. While it is on, Note62 keeps running after the last window is closed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ikona otevře malé okno pro rychlé poznámky. Dokud je zapnutá, Note62 po zavření posledního okna běží dál."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The icon opens a small window for quick notes. While it is on, Note62 keeps running after the last window is closed."
+          }
+        }
+      }
+    },
     "Delete Completed and Cancelled Tasks…": {
       "localizations": {
         "cs": {
@@ -30352,22 +30496,6 @@
         }
       }
     },
-    "The icon opens a small window for quick notes (its note is chosen in Settings › Folders and Roles). While it is on, Note62 keeps running after the last window is closed.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ikona otevře malé okno pro rychlé poznámky (jejich poznámku vybereš v Nastavení › Složky a role). Dokud je zapnutá, Note62 po zavření posledního okna běží dál."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The icon opens a small window for quick notes (its note is chosen in Settings › Folders and Roles). While it is on, Note62 keeps running after the last window is closed."
-          }
-        }
-      }
-    },
     "Quick Note": {
       "localizations": {
         "cs": {
@@ -32412,22 +32540,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Badge on the menu bar icon"
-          }
-        }
-      }
-    },
-    "The menu bar icon is turned off in Appearance settings.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ikona v liště menu je vypnutá v Nastavení › Vzhled."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The menu bar icon is turned off in Appearance settings."
           }
         }
       }

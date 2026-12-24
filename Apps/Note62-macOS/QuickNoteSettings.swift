@@ -3,11 +3,13 @@ import SwiftUI
 import ThemeKit
 import VaultKit
 
-/// Settings › Folders and Roles › Quick Note: the note the quick note (the icon in the menu bar) writes to. It is a
+/// Settings › Menu Bar › Quick Note: the note the quick note (the icon in the menu bar) writes to. It is a
 /// role of the vault, so it is kept in `vault.json`, follows a rename or a move and is the same on every device
 /// (docs/09, "Poznámka rychlé poznámky").
 struct QuickNoteSection: View {
     let session: VaultSession
+    /// Names the vault the setting belongs to.
+    let header: Text
     @Environment(\.chrome) private var chrome
     @State private var path = ""
     @State private var choosing = false
@@ -50,7 +52,7 @@ struct QuickNoteSection: View {
                 Text(failure).foregroundStyle(chrome.dangerText)
             }
         } header: {
-            Text("Quick Note")
+            header
         } footer: {
             Text("Quick note hint")
         }

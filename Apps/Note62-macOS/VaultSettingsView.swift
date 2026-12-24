@@ -105,7 +105,6 @@ private struct VaultRolesForm: View {
                     Text("Structure block outdated hint")
                 }
             }
-            QuickNoteSection(session: session)
             Section {
                 HStack {
                     Button("Create PARA Structure") { model.createParaStructure() }

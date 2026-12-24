@@ -70,8 +70,6 @@ struct GeneralSettingsView: View {
     @State private var language = AppLanguage.stored
     @AppStorage(DefaultViewMode.storageKey) private var defaultMode = DefaultViewMode.lastUsed
     @AppStorage(StartupBehavior.storageKey) private var startup = StartupBehavior.restore
-    @AppStorage(CaptureDesk.iconEnabledKey) private var menuBarIcon = CaptureDesk.iconEnabledByDefault
-    @AppStorage(CaptureDesk.targetKey) private var captureTarget = CaptureDesk.Target.capture.rawValue
     /// The language the running app started with, to tell whether the choice differs from it.
     @State private var running = Bundle.main.preferredLocalizations.first ?? "en"
 
@@ -119,22 +117,6 @@ struct GeneralSettingsView: View {
             } footer: {
                 Text("When Note62 starts hint")
                     .foregroundStyle(.secondary)
-            }
-            // The icon itself is switched on in Settings › Appearance (#928); its window is set up here.
-            if menuBarIcon {
-                Section {
-                    ShortcutRecorder()
-                    // Daily notes can be off (the folder role "Journal" is unused): then the desk keeps the quick note.
-                    if MenuBarController.shared.dailyNotesAvailable {
-                        LabeledContent("Menu Bar Window Writes To") {
-                            AppPopup(
-                                options: [
-                                    (CaptureDesk.Target.capture.rawValue, Text("Quick Note")),
-                                    (CaptureDesk.Target.dailyNote.rawValue, Text("Today’s Note")),
-                                ], selection: $captureTarget)
-                        }
-                    }
-                }
             }
         }
         .scrollDisabled(true)
