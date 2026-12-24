@@ -132,7 +132,7 @@ struct RootView: View {
             .sheet(isPresented: $model.isCreatingVault) {
                 NewVaultSheet(appModel: model).themedSheet()
             }
-            .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+            .onReceive(DefaultsChanges.shared.publisher) { _ in
                 model.refreshRecents()
             }
             // "Search…" in the menu of the icon in the menu bar: the window in front opens the search.

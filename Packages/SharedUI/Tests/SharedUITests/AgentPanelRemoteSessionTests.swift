@@ -42,7 +42,7 @@ import VaultKit
         let texts = promptTexts(second)
         let context = try #require(texts.first)
         #expect(context.contains("User: First question"))
-        #expect(context.contains("Assistant: First answer."))
+        #expect(context.contains("Earlier agent: First answer."))
         #expect(texts.contains("Second question"))
         #expect(setup.failures == [.remoteLink(.sessionEnded)])
     }

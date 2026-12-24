@@ -21,7 +21,7 @@ extension AgentPanelACPTests {
         let blocks = prompts.last?["params"]?["prompt"]?.arrayValue ?? []
         let texts = blocks.compactMap { $0["text"]?.stringValue }
         #expect(texts.first?.contains("User: Hello") == true)
-        #expect(texts.first?.contains("Assistant: First answer.") == true)
+        #expect(texts.first?.contains("Earlier agent: First answer.") == true)
         #expect(texts.contains("More"))
     }
 
@@ -38,7 +38,7 @@ extension AgentPanelACPTests {
         #expect(setup.panel.handoff.isEmpty)
         let prompts = setup.agent.messages.filter { $0["method"]?.stringValue == "session/prompt" }
         let texts = (prompts.last?["params"]?["prompt"]?.arrayValue ?? []).compactMap { $0["text"]?.stringValue }
-        #expect(texts.first?.contains("Assistant: First answer.") == true)
+        #expect(texts.first?.contains("Earlier agent: First answer.") == true)
         #expect(texts.contains("Again"))
     }
 
