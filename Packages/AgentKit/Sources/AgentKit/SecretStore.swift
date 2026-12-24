@@ -30,6 +30,7 @@ public actor InMemorySecretStore: SecretStore {
 /// build has it), an unsigned command line process gets `AgentError.secretStore`.
 public struct KeychainSecretStore: SecretStore {
     public let service: String
+    public let synchronizable: Bool
     /// The access group the items are pinned to, `nil` for the default one (``KeychainAccessGroups``).
     public let accessGroup: String?
 
