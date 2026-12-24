@@ -31,7 +31,7 @@ Stav k `main` po sloučení PR #322 (commit `acfc09ef`), otevřené PR a issue p
 
 ### iOS a iPadOS – **rozpracováno**
 
-Na `main` existuje základ aplikace (`Apps/Note62-iOS/`): úvodní obrazovka (otevřít nebo vytvořit vault), iPad se třemi sloupci, iPhone se spodní lištou (Poznámky, Úkoly, Hledat, Dnes), editor s lištou nad klávesnicí, náhled, hledání, úkoly, nová poznámka a složka, přejmenování, přesun a Archivovat, smazání do koše s vrácením a koš, připnutí. **Chybí:** synchronizace (#315, #312), šifrování vaultu (#304), agent a MCP (iOS cíl nemá `MCPKit` a aplikace nepoužívá AgentKit), otevření zamčených poznámek („Locked notes can be opened on the Mac for now.“, `Apps/Note62-iOS/NoteColumn.swift`), hardwarová klávesnice a víc oken na iPadu (#316, #313). Přehled zbytku fáze 5 je v #69.
+Na `main` existuje základ aplikace (`Apps/Note62-iOS/`): úvodní obrazovka (vytvořit vault v dokumentech aplikace, viditelný v aplikaci Soubory, nebo otevřít složku odjinud), iPad se třemi sloupci, iPhone se spodní lištou (Poznámky, Úkoly, Hledat, Dnes), editor s lištou nad klávesnicí, náhled, hledání, úkoly, nová poznámka a složka, přejmenování, přesun a Archivovat, smazání do koše s vrácením a koš, připnutí. **Chybí:** synchronizace (#315, #312), šifrování vaultu (#304), agent a MCP (iOS cíl nemá `MCPKit` a aplikace nepoužívá AgentKit), otevření zamčených poznámek („Locked notes can be opened on the Mac for now.“, `Apps/Note62-iOS/NoteColumn.swift`), hardwarová klávesnice a víc oken na iPadu (#316, #313). Přehled zbytku fáze 5 je v #69.
 
 ## Rozpracováno (otevřené PR)
 

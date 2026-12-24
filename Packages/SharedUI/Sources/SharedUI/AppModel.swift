@@ -15,7 +15,15 @@ public final class AppModel {
     }
 
     public private(set) var phase: Phase = .welcome
-    public private(set) var recents: [RecentVault]
+    public private(set) var recents: [RecentVault] {
+        didSet { refreshContainer() }
+    }
+    /// Folders in Documents that are vaults beside the remembered ones (iPhone and iPad, #1213).
+    public internal(set) var unlistedVaults: [URL] = []
+    /// Remembered vaults of Documents whose folder is gone (see ``listedRecents``).
+    public internal(set) var missingContainerVaults: Set<UUID> = []
+    /// The vaults in Documents; `nil` on the Mac.
+    @ObservationIgnored public let container: VaultContainer?
     /// The last failure to open a vault; the view shows it and clears it.
     public var failure: OpenFailure?
     /// The last link `note62://open?…` that opened nothing; the view shows it and clears it.
@@ -67,6 +75,7 @@ public final class AppModel {
     public init(
         store: any VaultStore,
         bookmarks: BookmarkService = .live,
+        container: VaultContainer? = nil,
         trash: TrashLocation = .live,
         welcomeNote: @escaping @MainActor () -> WelcomeNote,
         watcherBackend: VaultWatchBackend = .automatic,
@@ -85,7 +94,8 @@ public final class AppModel {
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.store = store
-        self.bookmarks = bookmarks
+        self.container = container
+        self.bookmarks = container?.bookmarks(bookmarks) ?? bookmarks
         self.trash = trash
         self.welcomeNote = welcomeNote
         self.watcherBackend = watcherBackend
@@ -103,6 +113,7 @@ public final class AppModel {
         self.agentTokens = agentTokens
         self.now = now
         self.recents = store.recents.sorted { $0.lastOpened > $1.lastOpened }
+        refreshContainer()
     }
 
     /// The open vault, if any.
@@ -371,7 +382,7 @@ public final class AppModel {
     /// Reloads the list of vaults from the shared store (other windows may have changed it).
     public func refreshRecents() {
         let list = Self.sorted(store.recents)
-        if list != recents { recents = list }
+        if list != recents { recents = list } else { refreshContainer() }
     }
 
     /// Removes the remembered vault with this ID from the list (the alert about a vault in the Trash offers it).

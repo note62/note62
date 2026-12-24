@@ -91,6 +91,8 @@ struct RootView: View {
                 sync?.appDidBecomeActive()
                 // A vault that waits for its password: the shared key may have arrived meanwhile (ADR 0007).
                 Task { await sync?.lookForSharedKey() }
+                // Vaults may have been added, renamed or deleted in the Files app.
+                model.refreshRecents()
             }
             if phase == .background { SyncBackgroundRefresh.schedule(for: model.session) }
             SystemBackgroundTime.sync.windowChanged(
