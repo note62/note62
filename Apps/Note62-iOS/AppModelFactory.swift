@@ -9,7 +9,8 @@ import SyncKit
 enum AppModelFactory {
     static func make() -> AppModel {
         AppModel(
-            store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
+            store: UserDefaultsVaultStore(), container: .app, welcomeNote: { WelcomeNote.localized() },
+            indexLocation: .standard,
             readsAttachments: AttachmentSearchPreference.isOn(),
             recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: UserDefaultsWorkspaceStore(),
             trashSweepStore: UserDefaultsTrashSweepStore(), lockServices: .app, syncServices: .live(),
