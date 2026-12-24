@@ -73,6 +73,14 @@ public struct NewVaultRequest: Equatable, Sendable {
     public var createsPara: Bool
 }
 
+/// What came of an attempt to make the folder of a new vault.
+enum NewVaultOutcome: Equatable, Sendable {
+    case created
+    /// A folder of that name is there; nothing was changed.
+    case exists
+    case failed(String)
+}
+
 /// State and decisions of the "New Vault" dialog. Nothing is deleted or overwritten: a name that is taken by a folder
 /// asks whether to open it, a name taken by a file is an error.
 @MainActor
@@ -90,7 +98,10 @@ public final class NewVaultModel {
     /// Why the last attempt failed (a file of that name, or the folder could not be created).
     public private(set) var failure: String?
 
-    @ObservationIgnored private let fileSystem: NewVaultFileSystem
+    /// The folder is being made off the main thread.
+    public internal(set) var isSubmitting = false
+
+    @ObservationIgnored let fileSystem: NewVaultFileSystem
 
     public init(location: URL? = nil, fileSystem: NewVaultFileSystem = .live) {
         self.location = location
@@ -114,22 +125,40 @@ public final class NewVaultModel {
     public func submit() -> NewVaultRequest? {
         guard canCreate, let location else { return nil }
         let target = location.appendingPathComponent(trimmedName, isDirectory: true)
+        guard apply(Self.create(target, in: fileSystem), to: target) else { return nil }
+        return NewVaultRequest(folder: target, isNew: true, createsPara: createsPara)
+    }
+
+    /// The decision about the folder of a new vault. It only ever makes a folder that is not there.
+    nonisolated static func create(_ target: URL, in fileSystem: NewVaultFileSystem) -> NewVaultOutcome {
         switch fileSystem.kind(target) {
         case .missing:
             do {
                 try fileSystem.createFolder(target)
+                return .created
             } catch {
-                failure = (error as NSError).localizedDescription
-                return nil
+                // A provider may have brought the folder in meanwhile.
+                if fileSystem.kind(target) == .folder { return .exists }
+                return .failed((error as NSError).localizedDescription)
             }
-            return NewVaultRequest(folder: target, isNew: true, createsPara: createsPara)
         case .folder:
-            existing = target
-            return nil
+            return .exists
         case .other:
-            failure = String(localized: "A file with this name already exists in this location.")
-            return nil
+            return .failed(String(localized: "A file with this name already exists in this location."))
         }
+    }
+
+    /// Puts `outcome` into the state of the dialog; `true` when there is a new vault to open.
+    func apply(_ outcome: NewVaultOutcome, to target: URL) -> Bool {
+        switch outcome {
+        case .created:
+            return true
+        case .exists:
+            existing = target
+        case .failed(let message):
+            failure = message
+        }
+        return false
     }
 
     /// "Open as Vault": the existing folder is opened as it is.

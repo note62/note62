@@ -319,6 +319,10 @@ Panel agenta (záložka Agent): hlavička (44 pt; `AgentHeader`, #1041) má vlev
 
 “New Drawing” is the last button of the choice “Add Attachment”. The canvas covers the screen, with Cancel and Done in the navigation bar and the system tool picker. A tap on a drawing in the preview opens it again. Cancel asks “Discard the drawing?” only when something was drawn. The rules are in [05](05-prilohy.md#kresby-apple-pencil).
 
+## New vault on iPhone and iPad (#1203)
+
+“Create New Vault…” on the welcome screen and “New Vault…” in the vault menu open a sheet, as on the Mac: **Vault Name** (with the messages of `NewVaultNameIssue`), **Location** (the chosen folder and “Choose…”, which opens the system folder picker; nothing is chosen at first), **Create PARA structure** (off by default), Cancel and Create (Return creates, Esc cancels). Create makes a new folder in the location and opens it as the vault, with the welcome note. A folder of that name asks “Open as Vault” (opened as it is) or “Choose Another Name”; a file of that name is an error, and so is a file that is only in the cloud. Nothing is overwritten or deleted. The decisions are those of `NewVaultModel`; on iOS the folder is made off the main thread through file coordination, the access to the location is held until the vault is open, and the vault is opened through the bookmark of the new folder. A failure stays in the sheet with the typed name. Cancel during the creation opens nothing; a folder already made stays, empty. “Open Existing Folder…” and “Open Vault…” open the picked folder itself.
+
 ## Opening notes and the bar of the note on iPhone and iPad (#1202)
 
 - **“Open Notes In” and lists:** opening a note from a list (folder, favorites, tasks, search, Quick Open, a view, the Today row of the iPad) applies it, also to the note the session already has open (on the iPhone the note stays open after going back). Tapping the note that is visible beside the list (wide window) keeps the mode. Returning to a tab of the iPhone keeps the mode, the Today tab too: a different daily note gets the default, a newly created one opens in the editor. A note that opened before the window appeared (restored at start) gets the default as well. With “Last Used” nothing changes (`VaultSession.openFromList`).
@@ -326,7 +330,6 @@ Panel agenta (záložka Agent): hlavička (44 pt; `AgentHeader`, #1041) má vlev
 - **Bar of the note:** where only the editor and the preview are offered (iPhone, narrow iPad window) one button beside the note menu switches between them: an eye (“Show Preview”) or a pencil (“Edit Note”). The agent is the first item of the note menu there; without an open note the agent button stays. The wide iPad window keeps the segmented picker and the agent button (`NoteBarItems`).
 - **Title menu:** only an open daily note has it (Previous Day, Next Day); other titles have no arrow.
 - **Settings:** the bar of the list of folders has a Settings button; the item in the vault menu stays.
-
 
 ## iPad
 

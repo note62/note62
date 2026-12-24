@@ -4,13 +4,14 @@ import ThemeKit
 import UniformTypeIdentifiers
 
 /// Content of the scene: the welcome screen until a vault is open, then the vault (a stack on the phone, three
-/// columns on the tablet). Owns the folder picker, because the welcome screen and the vault menu both open it.
+/// columns on the tablet). Owns the folder picker and the "New Vault" dialog, because the welcome screen and the
+/// vault menu both open them.
 struct RootView: View {
     @State private var model = AppModelFactory.make()
     /// Here, so that what is being captured keeps its sheet whatever is rebuilt below (also another vault).
     @State private var captures = QuickCaptureHost.ofDevice()
     @State private var isPicking = false
-    @State private var pickerCreatesVault = false
+    @State private var isCreatingVault = false
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -40,6 +41,7 @@ struct RootView: View {
         // Every window, also one without a vault: activity in it keeps the notes of the others unlocked.
         .background(ActivityWatcher())
         .quickCapturePresentation(captures)
+        .sheet(isPresented: $isCreatingVault) { NewVaultSheet(appModel: model) }
         .environment(captures)
         .task(id: model.session.map(ObjectIdentifier.init)) {
             if let session = model.session { captures.station(for: session) } else { captures.release() }
@@ -48,8 +50,11 @@ struct RootView: View {
         .environment(
             \.chooseFolder,
             ChooseFolder { create in
-                pickerCreatesVault = create
-                isPicking = true
+                if create {
+                    isCreatingVault = true
+                } else {
+                    isPicking = true
+                }
             }
         )
         // The theme: forced light or dark, and the accent color of the app (docs/14).
@@ -60,8 +65,7 @@ struct RootView: View {
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
             switch result {
             case .success(let url):
-                let create = pickerCreatesVault
-                Task { await model.open(folder: url, createWelcomeNote: create) }
+                Task { await model.open(folder: url) }
             case .failure(let error):
                 guard (error as? CocoaError)?.code != .userCancelled else { return }
                 model.failure = .other(name: "", message: (error as NSError).localizedDescription)
@@ -122,7 +126,7 @@ struct RootView: View {
     }
 }
 
-/// Opens the system folder picker (`create`: for a new vault, where the picker also offers to make a folder).
+/// Opens a folder chosen in the system picker (`create`: the "New Vault" dialog).
 struct ChooseFolder {
     let action: (_ create: Bool) -> Void
 
