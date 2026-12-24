@@ -28,6 +28,7 @@ struct GeneralPreferencesTests {
 
     @Test func onlyRestoreOpensTheLastVault() {
         #expect(StartupBehavior.restore.restoresLastVault)
+        #expect(StartupBehavior.homePage.restoresLastVault)
         #expect(!StartupBehavior.empty.restoresLastVault)
     }
 }
