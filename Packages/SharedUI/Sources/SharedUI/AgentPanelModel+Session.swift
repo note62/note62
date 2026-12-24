@@ -30,14 +30,21 @@ extension AgentPanelModel {
         let provider: any AgentProvider = LiveProvider(box: selectionBox, secrets: settings.secrets, make: makeProvider)
         let session = AgentSession(
             provider: provider, tools: vaultTools(configuration), proposals: proposals, access: configuration.access,
-            systemPrompt: AgentSession.systemPrompt(
-                allowsProposals: true, vaultRules: rules?.text),
-            history: handoffMessages)
+            systemPrompt: apiSystemPrompt(vaultRules: rules?.text), history: handoffMessages)
         handoff = []
         built = Built(
             session: session, proposals: proposals, excludedFolders: excluded, index: index,
             vaultRulePaths: rules?.paths ?? [])
         return session
+    }
+
+    /// The system prompt of a session of the direct API. The turns handed over arrive as the model's own messages, so
+    /// their claims are disowned here (#1209).
+    func apiSystemPrompt(vaultRules: String?) -> String {
+        let prompt = AgentSession.systemPrompt(allowsProposals: true, vaultRules: vaultRules)
+        guard !handoff.isEmpty else { return prompt }
+        let others = "Earlier messages of this conversation may come from another agent."
+        return prompt + "\n\n" + others + " " + Self.earlierClaimsNote
     }
 
     /// The store the proposals of the running conversation live in (the API session's; an ACP agent writes its files itself).
