@@ -378,8 +378,9 @@ extension VaultSession {
             vault: vault.id)
     }
 
-    /// Restores the tabs and the expanded folders of the last session; what no longer exists is dropped.
-    func restoreWorkspace() {
+    /// Restores the tabs and the expanded folders of the last session; what no longer exists is dropped. Without
+    /// tabs only the folders and the pinned notes come back.
+    func restoreWorkspace(withTabs: Bool = true) {
         defer { workspaceReady = true }
         guard let saved = workspaceStore?.load(vault: vault.id) else { return }
         let exists = noteExists(in: root)
@@ -388,6 +389,7 @@ extension VaultSession {
             expanded.insert(path)
         }
         rebuildRows()
+        guard withTabs else { return }
         var restored: [NoteTab] = []
         for var tab in saved.tabs {
             tab.history.prune(exists: exists)

@@ -4756,22 +4756,6 @@
         }
       }
     },
-    "Reopening brings back the vault you used last with its tabs. An empty window shows your vaults.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Obnovení vrátí vault, který jste používali naposledy, i s jeho kartami. Prázdné okno ukáže vaulty k otevření."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reopening brings back the vault you used last with its tabs. An empty window shows your vaults."
-          }
-        }
-      }
-    },
     "Repeat": {
       "localizations": {
         "cs": {
@@ -5056,6 +5040,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Save the Conversation as a Note"
+          }
+        }
+      }
+    },
+    "Open Last Vault With Home Page": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít poslední vault s úvodní stránkou"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Last Vault With Home Page"
           }
         }
       }
@@ -22536,6 +22536,22 @@
         }
       }
     },
+    "When Note62 Starts hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovení vrátí vault, který jste používali naposledy, i s jeho kartami tak, jak jste je nechali; úvodní stránka se sama neotevře. Volba s úvodní stránkou otevře v tomto vaultu jen ji, bez minulých karet; když ji nelze otevřít, obnoví karty. Prázdné okno ukáže vaulty k otevření."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopening brings back the vault you used last with its tabs as you left them; the home page does not open by itself. With the home page, that vault shows only that page, not the last tabs; if the page cannot be opened, the tabs are reopened. An empty window shows your vaults."
+          }
+        }
+      }
+    },
     "When Note62 Starts": {
       "localizations": {
         "cs": {
@@ -27489,13 +27505,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Úvodní stránka se otevře jako aktivní karta při otevření vaultu (ostatní karty zůstanou) a po zavření poslední karty. Je-li už otevřená, jen se aktivuje. Bez ní se po zavření poslední karty otevře naposledy upravená poznámka. Cesta k poznámce sleduje její přejmenování a přesun. Nastavení patří vaultu a platí pro všechna jeho okna."
+            "value": "Úvodní stránka se otevře jako aktivní karta, když vault otevřete nebo na něj přepnete (ostatní karty zůstanou). Je-li už otevřená, jen se aktivuje. Co se ukáže po spuštění Note62, určuje volba „Při spuštění Note62“ v Nastavení › Obecné. Cesta k poznámce sleduje její přejmenování a přesun. Nastavení patří vaultu a platí pro všechna jeho okna."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The home page opens as the active tab when the vault is opened (the other tabs stay) and when the last tab is closed. If it is open already, it is only activated. Without one, the note changed last opens when the last tab is closed. The path follows a rename or a move of the note. The setting belongs to the vault and applies to all its windows."
+            "value": "The home page opens as the active tab when you open or switch to the vault (the other tabs stay). If it is open already, it is only activated. What shows when Note62 starts is set by “When Note62 Starts” in Settings › General. The path follows a rename or a move of the note. The setting belongs to the vault and applies to all its windows."
           }
         }
       }

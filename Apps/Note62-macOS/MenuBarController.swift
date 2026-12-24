@@ -300,7 +300,8 @@ final class MenuBarController: NSObject {
         let model = standalone ?? makeStandalone()
         standalone = model
         model.refreshRecents()
-        await model.restoreLastVault()
+        // No window: the stored tabs are not changed, the start of a window decides about them.
+        await model.restoreLastVault(start: .restoreTabs)
         return model.session
     }
 
