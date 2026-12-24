@@ -22,18 +22,33 @@ struct FolderColumn: View {
     @Environment(\.chooseFolder) private var chooseFolder
     @Environment(\.scenePhase) private var scenePhase
     @State private var trashBrowser: TrashModel?
+    /// The first screen of the phone: selecting more of its documents, a new folder and the history of a note.
+    @State private var selecting = false
+    @State private var askingFolderName = false
+    @State private var historyPath: String?
+    @Environment(\.openOwner) private var owner
     @Environment(WindowSheets.self) private var sheets
     @Environment(\.itemActions) private var actions
 
     var body: some View {
         @Bindable var search = search
         let list = FolderList(
-            session: session, search: search, isPhone: isPhone, folder: $folder, section: $section, column: $column)
+            session: session, search: search, isPhone: isPhone, documents: documents, folder: $folder,
+            section: $section, column: $column, showHistory: { historyPath = $0 })
         Group {
             if isPhone {
-                list
+                phoneScreen(list)
             } else {
                 list.searchable(text: $search.query, prompt: Text("Search Vault")).searchFocused($searchFocused)
+                    .toolbar {
+                        // The note column of a narrow window is reached only through a note: the agent is offered
+                        // here too. The wide window of the tablet always shows that column, which has the button.
+                        if isCompact && session.openNote == nil {
+                            ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
+                        }
+                        ToolbarItem(placement: .topBarTrailing) { SyncToolbarButton(session: session) }
+                        ToolbarItem(placement: .topBarTrailing) { settingsButton }
+                    }
             }
         }
         .onChange(of: searchRequest) { searchFocused = true }
@@ -45,20 +60,51 @@ struct FolderColumn: View {
         .navigationTitle(session.vault.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarTitleMenu { vaultMenu }
-        .toolbar {
-            // The note column of a narrow window is reached only through a note: the agent is offered here too.
-            // The wide window of the tablet always shows that column, which has the button.
-            if isPhone || (isCompact && session.openNote == nil) {
-                ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
-            }
-            ToolbarItem(placement: .topBarTrailing) { SyncToolbarButton(session: session) }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Settings", icon: .settings) { sheets.shown = .settings(start: nil) }
-            }
-        }
         .sheet(item: $trashBrowser) { model in
             TrashSheet(model: model) { trashBrowser = nil }
         }
+    }
+
+    /// The documents directly in the vault, which only the first screen of the phone lists.
+    private var documents: [TreeItem] {
+        guard isPhone else { return [] }
+        return session.root.listedDocuments(order: session.sortOrder, pinned: session.pinnedNotes, editedOnly: false)
+    }
+
+    private var settingsButton: some View {
+        Button("Settings", icon: .settings) { sheets.shown = .settings(start: nil) }
+    }
+
+    /// The bar of the first screen of the phone (agent, sync, "+", settings) and what its documents and the "+" ask
+    /// for. The selection of documents replaces the whole screen, bar included.
+    private func phoneScreen(_ list: FolderList) -> some View {
+        list
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
+                ToolbarItem(placement: .topBarTrailing) { SyncToolbarButton(session: session) }
+            }
+            .quickCapture(session: session, newNote: newNotePlace)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { settingsButton }
+            }
+            .noteSelecting(session, folder: "", notes: documents, selecting: $selecting)
+            .noteHistory($historyPath, in: session)
+            .newFolderPrompt(in: "", of: session, asking: $askingFolderName)
+    }
+
+    private var newNotePlace: NewNotePlace {
+        NewNotePlace(
+            folder: "",
+            show: { make in
+                let created = await OpenOwner.run(owner) { await make() }
+                if created != nil {
+                    section = .notes
+                    folder = created.map(VaultPath.parent(of:)) ?? ""
+                    column = .detail
+                }
+                return created != nil
+            },
+            newFolder: { askingFolderName = true })
     }
 
     /// Switch between the remembered vaults, open a folder, create a vault.
@@ -78,6 +124,10 @@ struct FolderColumn: View {
         Button("Open Vault…") { chooseFolder(create: false) }
         Button("New Vault…") { chooseFolder(create: true) }
         Divider()
+        if isPhone {
+            Button("Select", icon: .checkSquare) { selecting = true }
+                .disabled(documents.isEmpty)
+        }
         Button("Trash…") { trashBrowser = session.makeTrashModel() }
         protectionItems
         Button("Settings…") { sheets.shown = .settings(start: nil) }
@@ -101,9 +151,12 @@ private struct FolderList: View {
     let session: VaultSession
     let search: VaultSearchModel
     let isPhone: Bool
+    let documents: [TreeItem]
     @Binding var folder: String
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
+    let showHistory: (String) -> Void
+    @Environment(DragWatch.self) private var drag
     @State private var dailyFailed = false
     @Environment(\.listsBesideNote) private var besideNote
     @Environment(\.itemActions) private var actions
@@ -154,16 +207,9 @@ private struct FolderList: View {
             SelectableRow(
                 selected: section == .tags, select: choose(section: .tags), title: Text("Tags"), icon: .tag)
         }
-        FavoritesSection(session: session) { column = .detail }
-        SavedViewsSection(session: session) { column = .detail }
-        Section {
-            SelectableRow(
-                selected: section == .notes && folder == "", select: choose(""), title: Text("Top Level"),
-                icon: .inbox,
-                count: session.root.childDocuments.count
-            )
-            .modifier(FolderDragDrop(vault: session.vault.id, path: ""))
-        }
+        FavoritesSection(session: session) { showFromFirstScreen(VaultPath.parent(of: session.openNotePath ?? "")) }
+        SavedViewsSection(session: session) { showFromFirstScreen("") }
+        if !isPhone { outsideFoldersRow }
         let rows = session.root.folderRows(
             expanded: session.expanded, showsAttachmentFolders: session.showsAttachmentFolders)
         if !rows.isEmpty {
@@ -180,9 +226,57 @@ private struct FolderList: View {
                     .modifier(FolderDragDrop(vault: session.vault.id, path: row.id))
                 }
             } header: {
+                // Takes a drop also while the row of the notes outside folders is hidden.
                 SectionTitle("Folders")
+                    .modifier(FolderDragDrop(vault: session.vault.id, path: ""))
             }
         }
+        if isPhone { documentRows(isVaultEmpty: rows.isEmpty && documents.isEmpty) }
+    }
+
+    /// The row of the tablet for the notes that lie in no folder.
+    @ViewBuilder private var outsideFoldersRow: some View {
+        let count = session.root.childDocuments.count
+        let selected = section == .notes && folder == ""
+        if OutsideFoldersRow.isShown(count: count, isSelected: selected, isDragging: drag.isDragging) {
+            Section {
+                SelectableRow(
+                    selected: selected, select: choose(""), title: Text("Notes Outside Folders"), icon: .inbox,
+                    count: count
+                )
+                .modifier(FolderDragDrop(vault: session.vault.id, path: ""))
+            }
+        }
+    }
+
+    /// The documents directly in the vault, on the first screen of the phone.
+    @ViewBuilder private func documentRows(isVaultEmpty: Bool) -> some View {
+        if !documents.isEmpty {
+            Section {
+                ForEach(documents) { note in
+                    NoteRow(
+                        session: session, note: note, showNote: { showFromFirstScreen("") },
+                        showHistory: showHistory)
+                }
+            }
+        } else if isVaultEmpty && !session.isLoading {
+            Section {
+                Text("There are no notes in this vault yet. Tap + to make the first one.")
+                    .font(.footnote)
+                    .foregroundStyle(palette.muted)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            }
+        }
+    }
+
+    /// Shows the note column. On the phone `back` then returns to the list of `back`, for `""` to the first screen.
+    private func showFromFirstScreen(_ back: String) {
+        if isPhone {
+            folder = back
+            section = .notes
+        }
+        column = .detail
     }
 
     /// The actions of a folder (long press).

@@ -5399,6 +5399,38 @@
         }
       }
     },
+    "New Folder…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nová složka…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Folder…"
+          }
+        }
+      }
+    },
+    "Notes Outside Folders": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky mimo složky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes Outside Folders"
+          }
+        }
+      }
+    },
     "New name": {
       "localizations": {
         "cs": {
@@ -9815,6 +9847,22 @@
         }
       }
     },
+    "There are no notes in this vault yet. Tap + to make the first one.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ve vaultu zatím nejsou žádné poznámky. První vytvoříte tlačítkem +."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no notes in this vault yet. Tap + to make the first one."
+          }
+        }
+      }
+    },
     "There are too many headers.": {
       "localizations": {
         "cs": {
@@ -10355,22 +10403,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tomorrow"
-          }
-        }
-      }
-    },
-    "Top Level": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kořen vaultu"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Top Level"
           }
         }
       }

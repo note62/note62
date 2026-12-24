@@ -41,6 +41,7 @@ struct VaultView: View {
     @State private var windowCount = NoteWindows.count
     @State private var metrics = NoteColumnMetrics()
     @State private var listSelection = ListSelectionHold()
+    @State private var drag = DragWatch()
     @State private var noteRequests = NoteColumnRequests()
     @State private var agent: AgentSheetHost
     @State private var panel = SidePanelModel()
@@ -96,6 +97,7 @@ struct VaultView: View {
         .onChange(of: strictLineBreaks, initial: true) { host.strictLineBreaks = strictLineBreaks }
         .environment(metrics)
         .environment(listSelection)
+        .environment(drag)
         .environment(noteRequests)
         .environment(agent)
         .environment(
@@ -389,65 +391,99 @@ struct NotesSplitView: View {
     @Environment(\.openOwner) private var owner
 
     var body: some View {
+        Group {
+            if isPhone && sizeClass == .compact { phoneStack } else { splitView }
+        }
+        .environment(\.listsBesideNote, sizeClass == .regular)
+        // Rename, move, delete and pin of the notes and folders of the lists.
+        .itemManagement(session)
+    }
+
+    private var splitView: some View {
         NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
-            FolderColumn(
-                session: session, model: model, search: search, isPhone: isPhone,
-                isCompact: sizeClass == .compact, folder: $folder, section: $section, column: $column,
-                searchRequest: searchRequest
-            )
-            .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 320)
+            folderColumn.navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 320)
         } content: {
-            // The phone has the tasks in a tab of their own.
-            switch isPhone && section == .tasks ? .notes : section {
-            case .notes:
-                NoteListColumn(session: session, folder: folder, column: $column)
-                    .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
-            case .tags:
-                TagsColumn(session: session, openTag: openTag)
-                    .quickCapture(
-                        session: session,
-                        newNote: NewNotePlace(folder: folder) { make in
-                            // Owned by the tab: a note ready after another tab was chosen only waits for this one.
-                            let created = await OpenOwner.run(owner) { await make() }
-                            if created != nil { column = .detail }
-                            return created != nil
-                        }
-                    )
-                    .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
-            case .tasks:
-                TasksView(
-                    session: session,
-                    open: { row in
-                        session.openFromList(row.notePath, besideList: sizeClass == .regular) {
-                            session.open(row.notePath, line: .disk(DiskLine(row.line)))
-                        }
-                        column = .detail
-                    },
-                    show: { kind in
-                        session.openFixedView(kind)
-                        column = .detail
+            contentColumn
+        } detail: {
+            noteColumn
+        }
+    }
+
+    /// The phone in a narrow window: a stack in which the list of notes is skipped when it would list the notes
+    /// outside folders, which the first screen shows itself.
+    private var phoneStack: some View {
+        let showsList = section == .tags || !folder.isEmpty
+        let path = Binding(
+            get: { PhoneNotesStack.path(for: column, showsList: showsList) },
+            set: { column = PhoneNotesStack.column(for: $0) })
+        return NavigationStack(path: path) {
+            folderColumn
+                .navigationDestination(for: PhoneNotesScreen.self) { screen in
+                    switch screen {
+                    case .list: contentColumn
+                    case .note: noteColumn
                     }
-                )
+                }
+        }
+    }
+
+    private var folderColumn: some View {
+        FolderColumn(
+            session: session, model: model, search: search, isPhone: isPhone,
+            isCompact: sizeClass == .compact, folder: $folder, section: $section, column: $column,
+            searchRequest: searchRequest)
+    }
+
+    @ViewBuilder private var noteColumn: some View {
+        if showsNote {
+            NoteOrView(session: session, host: host, mode: $mode)
+        } else {
+            PhoneNotePlaceholder()
+        }
+    }
+
+    // The phone has the tasks in a tab of their own.
+    @ViewBuilder private var contentColumn: some View {
+        switch isPhone && section == .tasks ? .notes : section {
+        case .notes:
+            NoteListColumn(session: session, folder: folder, column: $column)
+                .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
+        case .tags:
+            TagsColumn(session: session, openTag: openTag)
                 .quickCapture(
                     session: session,
                     newNote: NewNotePlace(folder: folder) { make in
-                        let created = await make()
+                        // Owned by the tab: a note ready after another tab was chosen only waits for this one.
+                        let created = await OpenOwner.run(owner) { await make() }
                         if created != nil { column = .detail }
                         return created != nil
                     }
                 )
                 .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
-            }
-        } detail: {
-            if showsNote {
-                NoteOrView(session: session, host: host, mode: $mode)
-            } else {
-                PhoneNotePlaceholder()
-            }
+        case .tasks:
+            TasksView(
+                session: session,
+                open: { row in
+                    session.openFromList(row.notePath, besideList: sizeClass == .regular) {
+                        session.open(row.notePath, line: .disk(DiskLine(row.line)))
+                    }
+                    column = .detail
+                },
+                show: { kind in
+                    session.openFixedView(kind)
+                    column = .detail
+                }
+            )
+            .quickCapture(
+                session: session,
+                newNote: NewNotePlace(folder: folder) { make in
+                    let created = await make()
+                    if created != nil { column = .detail }
+                    return created != nil
+                }
+            )
+            .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
         }
-        .environment(\.listsBesideNote, sizeClass == .regular)
-        // Rename, move, delete and pin of the notes and folders of the lists.
-        .itemManagement(session)
     }
 }
 
