@@ -54,7 +54,6 @@ public final class TaskNotificationService {
 
     /// The tasks of `session` were changed or synchronized, also without a window (iOS: the badge of the app icon).
     @ObservationIgnored public var tasksChanged: @MainActor (VaultSession) async -> Void = { _ in }
-
     /// A change of a button waits to be sent: the app arranges the retry right away (iOS).
     @ObservationIgnored public var changeWaits: @MainActor (VaultSession) -> Void = { _ in }
 
