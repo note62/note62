@@ -172,6 +172,14 @@ extension SyncService {
         }
     }
 
+    func applyEnabled(_ on: Bool) throws {
+        var updated = account
+        updated.isEnabled = on
+        try accounts.save(updated, vault: vault.id)
+        account = updated
+        if !on { clearState() }
+    }
+
     /// Forgets the secrets of this vault in the Keychain and turns the synchronization off.
     public func removeCredentials() async throws {
         try await exclusive {

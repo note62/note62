@@ -132,13 +132,22 @@ extension SyncService {
         }
     }
 
-    func downloadProgressSink() -> @Sendable (DownloadProgress) -> Void {
-        { [weak self] progress in
-            Task { @MainActor in self?.initialDownloadProgress = progress }
-        }
+    /// Both sides may hold notes after an interrupted download; the server is only read then, so joining is safe.
+    var firstSyncMode: FirstSyncMode {
+        account.initialDownloadPending ? .merge : firstSync.choice ?? firstSync.fallback
     }
 
-    func downloadedCheck() -> @Sendable (RemoteFileInfo) -> Bool {
+    /// The adapter of the engine for `account`, read-only while its first download has not finished.
+    func enginePreparation(for account: SyncAccount) -> AdapterPreparation {
+        let report: @Sendable (DownloadProgress) -> Void = { [weak self] progress in
+            Task { @MainActor in self?.initialDownloadProgress = progress }
+        }
+        return AdapterPreparation(
+            account: account, vault: vault.id, keys: keys,
+            download: account.initialDownloadPending ? .init(exists: downloadedCheck(), report: report) : nil)
+    }
+
+    private func downloadedCheck() -> @Sendable (RemoteFileInfo) -> Bool {
         let root = vault.rootURL
         return { entry in
             let path = root.appendingPathComponent(entry.path).path

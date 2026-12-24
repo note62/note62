@@ -66,18 +66,22 @@ private func text(_ folder: URL, _ path: String) -> String? {
     try? String(contentsOf: folder.appendingPathComponent(path), encoding: .utf8)
 }
 
-/// An encrypted server with one note, set up by a Mac.
+/// An encrypted server with one note and the Mac that set it up.
+private struct EncryptedServer {
+    let server: InMemoryRemoteServer
+    let recovery: RecoveryKey
+    let mac: EncryptionClient
+}
+
 @MainActor
-private func encryptedServer(
-    keys: any VaultKeyStore = InMemoryVaultKeyStore()
-) async throws -> (InMemoryRemoteServer, RecoveryKey, EncryptionClient) {
+private func encryptedServer(keys: any VaultKeyStore = InMemoryVaultKeyStore()) async throws -> EncryptedServer {
     let server = InMemoryRemoteServer()
     let mac = try EncryptionClient(server: server, files: ["Secret.md": "secret"], keys: keys)
     let recovery = try await mac.setUpEncryption()
     mac.service.start()
     await mac.service.syncNow()
     mac.service.stop()
-    return (server, recovery, mac)
+    return EncryptedServer(server: server, recovery: recovery, mac: mac)
 }
 
 private func done(_ model: ConnectServerVaultModel) async -> URL? {
@@ -219,7 +223,7 @@ private func done(_ model: ConnectServerVaultModel) async -> URL? {
     }
 
     @Test func wrongPasswordChangesNothingAndTheRightOneDownloads() async throws {
-        let (server, _, _) = try await encryptedServer()
+        let server = try await encryptedServer().server
         let before = await server.snapshot
         let phone = try Phone(server: server)
         let model = await phone.model()
@@ -243,14 +247,15 @@ private func done(_ model: ConnectServerVaultModel) async -> URL? {
     }
 
     @Test func recoveryKeyOpensTheVaultWithoutChangingTheServer() async throws {
-        let (server, recovery, _) = try await encryptedServer()
+        let encrypted = try await encryptedServer()
+        let server = encrypted.server
         let before = await server.snapshot
         let phone = try Phone(server: server)
         let model = await phone.model()
         await model.connect()
 
         model.usesRecoveryKey = true
-        model.recoveryPhrase = recovery.phrase
+        model.recoveryPhrase = encrypted.recovery.phrase
         await model.unlock()
 
         #expect(await done(model) != nil)
@@ -259,8 +264,9 @@ private func done(_ model: ConnectServerVaultModel) async -> URL? {
 
     @Test func sharedKeyAsksForNoPassword() async throws {
         let iCloud = FakeICloudKeychain()
-        let (server, _, mac) = try await encryptedServer(keys: SharingKeyStore(iCloud: iCloud))
-        try await mac.service.setKeyShared(true)
+        let encrypted = try await encryptedServer(keys: SharingKeyStore(iCloud: iCloud))
+        let server = encrypted.server
+        try await encrypted.mac.service.setKeyShared(true)
         let phone = try Phone(server: server, keys: SharingKeyStore(iCloud: iCloud))
         let model = await phone.model()
 

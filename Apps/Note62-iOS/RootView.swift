@@ -51,13 +51,15 @@ struct RootView: View {
         .environment(\.themePalette, ThemePalette(theme))
         .environment(
             \.chooseFolder,
-            ChooseFolder(connectServer: { isConnectingServer = true }) { create in
-                if create {
-                    isCreatingVault = true
-                } else {
-                    isPicking = true
-                }
-            }
+            ChooseFolder(
+                connectServer: { isConnectingServer = true },
+                action: { create in
+                    if create {
+                        isCreatingVault = true
+                    } else {
+                        isPicking = true
+                    }
+                })
         )
         // The theme: forced light or dark, and the accent color of the app (docs/14).
         .preferredColorScheme(appearance.preferredColorScheme)
