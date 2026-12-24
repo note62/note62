@@ -231,6 +231,21 @@ import ThemeKit
         }
     }
 
+    /// A lit note icon of the ribbon (#1208) is the accent text of the ribbon without its tile, on the ribbon itself
+    /// and on the tile under the pointer.
+    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+    func aLitIconOfTheRibbonIsReadableWithoutItsTile(id: String, appearance: Appearance) throws {
+        let theme = try #require(Theme.builtIn.first { $0.id == id })
+        let base = palette(theme, appearance)
+        let tokens = try #require(theme.resolved(appearance) ?? theme.resolved(.light))
+        let found = base.foregrounds(for: .rail)
+        let icon = found?.accentText ?? tokens[.railIconActive]
+        let ribbon = found?.background ?? tokens[.railBG].composited(over: tokens[.background].withAlpha(1))
+        let pointer = (found?.hover ?? tokens[.hoverBG]).composited(over: ribbon)
+        #expect(Self.drawnRatio(icon, ribbon) >= 3, "\(id) \(appearance)")
+        #expect(Self.drawnRatio(icon, pointer) >= 3, "under the pointer, \(id) \(appearance)")
+    }
+
     /// A surface with its own background gets the general palette back, in every part of the window.
     @Test func aSurfaceWithItsOwnBackgroundGetsThePagePalette() throws {
         for (area, tokens) in Self.coloredAreas {
