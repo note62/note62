@@ -47,11 +47,12 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         ) { [weak self] _ in
             MainActor.assumeIsolated { _ = self?.deskModel.flushForQuit() }
         }
-        // Another window may bring another vault, with daily notes on or off.
-        NotificationCenter.default.addObserver(
-            forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.applyShortcuts() }
+        // Daily notes can be turned on or off, or another vault brought forward: looked at again when the window
+        // changes and when the app is left, which is before a global shortcut is used from another app.
+        for name in [NSWindow.didBecomeKeyNotification, NSApplication.didResignActiveNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.applyShortcuts() }
+            }
         }
         apply()
         startShareClips()
@@ -93,15 +94,12 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
     }
 
-    /// The shortcuts need the icon (the desk opens under it); a change of the settings or of the daily notes of the
-    /// vault counts at once.
+    /// The shortcuts need the icon (the desk opens under it); a change of the settings counts at once.
     private func applyShortcuts() {
         GlobalShortcut.shared.onPress = { [weak self] in self?.pressed($0) }
-        let dailyNotes = withObservationTracking {
-            dailyNotesAvailable
-        } onChange: { [weak self] in
-            Task { @MainActor in self?.applyShortcuts() }
-        }
+        // Unlike `dailyNotesAvailable` this changes nothing (no session is dropped): it runs very often.
+        let window = NoteLinkOpener.shared.activeModel?.session
+        let dailyNotes = (window ?? standalone?.session)?.dailyNotesEnabled ?? true
         GlobalShortcut.shared.apply(CaptureDesk.globalShortcuts(dailyNotesEnabled: dailyNotes))
     }
 
@@ -204,8 +202,13 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             // A desk open for the note gives way to the task.
             if panel != nil, deskModel.mode != .task { closeDesk() }
             togglePopover(mode: .task)
-        case .newNote: perform(.newNote)
-        case .today: perform(.openToday)
+        // The desk would stay over the note that opens.
+        case .newNote:
+            closeDesk()
+            perform(.newNote)
+        case .today:
+            closeDesk()
+            perform(.openToday)
         }
     }
 

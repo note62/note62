@@ -57,6 +57,7 @@ struct MenuBarSettingsView: View {
             }
             .disabled(!iconEnabled)
         }
+        .padding(.vertical, 4)
     }
 
     /// The mark of the icon (#927), a template image.
