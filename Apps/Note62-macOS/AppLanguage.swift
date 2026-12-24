@@ -66,6 +66,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 /// Settings › General: the language of the app, the mode notes open in and what the app does at the start.
 struct GeneralSettingsView: View {
     @Environment(\.chrome) private var chrome
+    @Environment(ActiveSync.self) private var active
     @State private var language = AppLanguage.stored
     @AppStorage(DefaultViewMode.storageKey) private var defaultMode = DefaultViewMode.lastUsed
     @AppStorage(StartupBehavior.storageKey) private var startup = StartupBehavior.restore
@@ -73,6 +74,10 @@ struct GeneralSettingsView: View {
     @AppStorage(CaptureDesk.targetKey) private var captureTarget = CaptureDesk.Target.capture.rawValue
     /// The language the running app started with, to tell whether the choice differs from it.
     @State private var running = Bundle.main.preferredLocalizations.first ?? "en"
+
+    private var startupChoices: [StartupBehavior] {
+        StartupBehavior.choices(openVaultHomePage: active.session?.homePage, current: startup)
+    }
 
     /// The choice is not the language the app runs in ("Follow System": the language of the system is).
     private var needsRestart: Bool {
@@ -109,10 +114,10 @@ struct GeneralSettingsView: View {
             }
             Section {
                 LabeledContent("When Note62 Starts") {
-                    AppPopup(options: StartupBehavior.allCases.map { ($0, $0.title) }, selection: $startup)
+                    AppPopup(options: startupChoices.map { ($0, $0.title) }, selection: $startup)
                 }
             } footer: {
-                Text("Reopening brings back the vault you used last with its tabs. An empty window shows your vaults.")
+                Text("When Note62 starts hint")
                     .foregroundStyle(.secondary)
             }
             // The icon itself is switched on in Settings › Appearance (#928); its window is set up here.
@@ -152,6 +157,7 @@ extension StartupBehavior {
     var title: Text {
         switch self {
         case .restore: Text("Reopen Last Vault and Tabs")
+        case .homePage: Text("Open Last Vault With Home Page")
         case .empty: Text("Start With an Empty Window")
         }
     }

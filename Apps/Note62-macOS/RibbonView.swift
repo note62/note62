@@ -66,7 +66,9 @@ struct RibbonView: View {
             VStack(spacing: 2) {
                 // Only for a home page that is a note which exists (the daily note has its own button below).
                 if session.homeButtonPath != nil {
-                    RibbonButton(symbol: .home, label: "Home note", help: "Home note") {
+                    RibbonButton(
+                        symbol: .home, label: "Home note", help: "Home note", isLit: session.isHomeNoteShown
+                    ) {
                         session.openHomeNoteAndReveal()
                     }
                 }
@@ -78,7 +80,10 @@ struct RibbonView: View {
                 sectionButton(.tasks, help: "Tasks")
                 sectionButton(.views, help: "Views")
                 if session.dailyNoteCommands.contains(.today) {
-                    RibbonButton(symbol: .dailyNote, label: "Daily Note", help: "Open today’s daily note (⌘D)") {
+                    RibbonButton(
+                        symbol: .dailyNote, label: "Daily Note", help: "Open today’s daily note (⌘D)",
+                        isLit: session.isTodaysNoteShown
+                    ) {
                         // A hidden sidebar stays hidden: its layer would close at once, because a note opens.
                         Task { await DailyNoteCommand.today.performAndReveal(in: session) }
                     }
@@ -141,12 +146,14 @@ struct RibbonView: View {
     }
 }
 
-/// An icon of the ribbon: muted, with a hover tile; the selected one has the soft accent tile.
+/// An icon of the ribbon: muted, with a hover tile; the selected one has the soft accent tile. A lit one (its note
+/// is on screen) has the accent color only: the tile stays the sign of the section shown in the panel.
 private struct RibbonButton: View {
     let symbol: AppIcon
     let label: LocalizedStringKey
     let help: LocalizedStringKey
     var isSelected = false
+    var isLit = false
     let action: () -> Void
     @Environment(\.chrome) private var chrome
     @State private var hovering = false
@@ -154,7 +161,7 @@ private struct RibbonButton: View {
     var body: some View {
         Button(action: action) {
             AppIconView(symbol, size: 16.5)
-                .foregroundStyle(isSelected ? chrome.accentText : (hovering ? chrome.text : chrome.muted))
+                .foregroundStyle(isSelected || isLit ? chrome.accentText : (hovering ? chrome.text : chrome.muted))
                 .frame(width: 30, height: 30)
                 .background(
                     RoundedRectangle(cornerRadius: 7)
@@ -167,7 +174,7 @@ private struct RibbonButton: View {
         .onHover { hovering = $0 }
         .help(help)
         .accessibilityLabel(Text(label))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAddTraits(isSelected || isLit ? .isSelected : [])
     }
 }
 

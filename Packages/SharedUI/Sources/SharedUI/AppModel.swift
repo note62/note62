@@ -146,13 +146,13 @@ public final class AppModel {
     public var lastVaultID: UUID? { store.lastVaultID }
 
     /// Opens the vault used last. Without one (or when it cannot be opened) the welcome screen stays.
-    public func restoreLastVault() async {
+    public func restoreLastVault(start: VaultStart = .byHand) async {
         // A vault that is being opened (a window restored to its own vault) is not replaced by the last one.
         if case .opening = phase { return }
         guard session == nil, let id = store.lastVaultID, let recent = recents.first(where: { $0.id == id }) else {
             return
         }
-        await open(recent: recent)
+        await open(recent: recent, start: start)
     }
 
     /// Off for a model that opens a vault behind the user's back (a button of a notification in the background): the
@@ -160,7 +160,7 @@ public final class AppModel {
     @ObservationIgnored public var remembersOpenedVaults = true
 
     /// Opens a vault from the list of remembered vaults.
-    public func open(recent: RecentVault) async {
+    public func open(recent: RecentVault, start: VaultStart = .byHand) async {
         let name = recent.name
         let token = beginOpening()
         let resolved: (url: URL, isStale: Bool)
@@ -184,7 +184,7 @@ public final class AppModel {
         if resolved.isStale { fresh = try? bookmarks.make(resolved.url) }
         await open(
             scope: scope, name: name, bookmark: remembersOpenedVaults ? fresh ?? recent.bookmark : nil, welcome: false,
-            token: token)
+            token: token, start: start)
         // The folder is gone: nothing in the system search could be opened any more.
         if token == openRequest, failure == .folderMissing(name: name) { vaultsDidBecomeUnavailable([recent.id]) }
     }
@@ -211,7 +211,9 @@ public final class AppModel {
             token: token)
     }
 
-    func open(scope: SecurityScope, name: String, bookmark: Data?, welcome: Bool, token: Int) async {
+    func open(
+        scope: SecurityScope, name: String, bookmark: Data?, welcome: Bool, token: Int, start: VaultStart = .byHand
+    ) async {
         let note = welcome ? welcomeNote() : nil
         // An adoption of the shared vault ID that a crash left unfinished: the folder is reachable now.
         await finishPendingVaultIDAdoptions()
@@ -241,7 +243,7 @@ public final class AppModel {
             if Self.adoptingVaultIDs.contains(vault.id) {
                 // Another window is giving the vault the server's ID: open it under the ID it ends with.
                 await Self.waitForAdoption(of: vault.id)
-                await open(scope: scope, name: name, bookmark: bookmark, welcome: welcome, token: token)
+                await open(scope: scope, name: name, bookmark: bookmark, welcome: welcome, token: token, start: start)
                 return
             }
             if let bookmark { remember(vault, bookmark: bookmark) }
@@ -252,6 +254,7 @@ public final class AppModel {
                 versionHistoryDirectory: applicationSupport.map {
                     VaultSupportFolders.history(applicationSupport: $0, vaultID: vault.id)
                 }, preferences: .standard)
+            session.startMode = start
             session.setEnrichment(enrichment)
             session.setReadsAttachments(readsAttachments)
             session.rootDidDisappear = { [weak self, weak session] in

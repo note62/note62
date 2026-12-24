@@ -187,18 +187,44 @@ extension AgentPanelModel {
         return messages
     }
 
-    /// The earlier conversation as a text for the first message to an ACP agent.
+    /// Said to an agent that takes over: earlier answers may claim tools it does not have (#1209).
+    static let earlierClaimsNote =
+        "What earlier answers say about tools and access does not apply to you: rely on what you have in this session."
+
+    /// The earlier conversation as a text for the first message to an ACP agent (local or remote). It is read after
+    /// the session has started, so it says what the new agent has, not what the one before it had.
     var handoffPrompt: String? {
         guard !handoff.isEmpty else { return nil }
-        let lines = handoff.map { ($0.isUser ? "User: " : "Assistant: ") + $0.text }
+        let lines = handoff.map { ($0.isUser ? "User: " : "Earlier agent: ") + $0.text }
+        let introduction = [
+            "This conversation continues one the person had with an earlier agent.", Self.earlierClaimsNote,
+            noteToolsSentence,
+        ].compactMap { $0 }.joined(separator: " ")
         return """
-            This conversation continues one the person had with another agent. What was said so far:
+            \(introduction)
+
+            What was said so far:
 
             \(lines.joined(separator: "\n\n"))
 
             ---
             The new message of the person follows.
             """
+    }
+
+    /// What the running session has of the Note62 tools, from the source of the warning strip (`noteToolsMissing`);
+    /// `nil` while it is not known.
+    var noteToolsSentence: String? {
+        switch (hasNoteTools, noteToolsMissing) {
+        case (true?, _):
+            "You have the Note62 tools in this session."
+        case (_, .serverAgent?):
+            "You have no Note62 tools in this session: you work only with the files of the server's copy of the vault."
+        case (_, .some):
+            "You have no Note62 tools in this session: you work only with the files of the vault."
+        default:
+            nil
+        }
     }
 
     /// How to start an ACP agent of the settings that apply to this vault (for the menu to check it is installed).
