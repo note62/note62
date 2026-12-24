@@ -235,9 +235,7 @@ struct RootView: View {
             return
         }
         #endif
-        if StartupBehavior(stored: UserDefaults.standard.string(forKey: StartupBehavior.storageKey)).restoresLastVault {
-            await model.restoreLastVault()
-        }
+        await model.startWindow()
     }
 
     #if DEBUG

@@ -196,6 +196,8 @@ public final class VaultSession {
     @ObservationIgnored var noteTask: Task<Void, Never>?
     /// Opens the home page when the vault was opened (``VaultSession/openHomePageOnStart()``).
     @ObservationIgnored var homeStartTask: Task<Void, Never>?
+    /// How the window is filled when the vault is opened; set before ``start()``.
+    @ObservationIgnored var startMode = VaultStart.byHand
     /// Whether the window opens the home page when the vault is opened and closes the tab of a note that vanished
     /// from the disk: the window of the Mac does; the phone follows a deleted note with its own navigation.
     @ObservationIgnored var managesTabs = VaultSession.platformManagesTabs
@@ -333,12 +335,7 @@ public final class VaultSession {
         await reloadAfterRecovery()
         guard !stopped else { return }  // closed during the scan: nothing may be attached now
         if scanFailure == nil {
-            restoreWorkspace()
-            // A card carried into a vault opened again (#1022) stays over the restored tabs, without a home page.
-            if externalFile == nil { openHomePageOnStart() }
-            // The home page is open when the start ends: a link that opens a note right after it (a closed vault
-            // opened by `note62://open`) is not replaced by a daily note created in the meantime.
-            await homeStartTask?.value
+            await showNotesAtStart()
             guard !stopped else { return }
         }
         isLoading = false

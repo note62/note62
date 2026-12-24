@@ -42,6 +42,8 @@ public enum EditorPreferences {
 public enum StartupBehavior: String, CaseIterable, Identifiable, Sendable {
     /// Open the vault used last, with its tabs and expanded folders (the behavior before the setting existed).
     case restore
+    /// Open the vault used last with its home page only, without the tabs (#1206).
+    case homePage
     /// Show the welcome window with the list of vaults; nothing is opened.
     case empty
 
@@ -55,5 +57,5 @@ public enum StartupBehavior: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Whether the vault used last is opened at the start.
-    public var restoresLastVault: Bool { self == .restore }
+    public var restoresLastVault: Bool { self != .empty }
 }
