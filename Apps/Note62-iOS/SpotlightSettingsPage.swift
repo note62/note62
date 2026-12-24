@@ -23,7 +23,7 @@ struct SpotlightSettingsPage: View {
             if settings.isEnabled { foldersSection }
         }
         .settingsPage("Spotlight")
-        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+        .onReceive(DefaultsChanges.shared.publisher) { _ in
             settings = SpotlightSettingsStore.load()
         }
     }

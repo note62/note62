@@ -94,7 +94,7 @@ struct RootView: View {
                     save: { [model] in model.session?.saveOpenNote() }, sync: { [model] in model.session?.sync }))
         }
         .onDisappear { SystemBackgroundTime.sync.windowClosed(windowID) }
-        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+        .onReceive(DefaultsChanges.shared.publisher) { _ in
             model.refreshRecents()
             SpotlightService.settingsMayHaveChanged()
         }
