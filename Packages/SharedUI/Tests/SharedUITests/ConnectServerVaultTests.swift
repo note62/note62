@@ -1,0 +1,271 @@
+import Foundation
+import SyncKit
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+/// One phone: the folder of its vaults, its stores and keys, and a connection to the server in memory.
+@MainActor
+private struct Phone {
+    let documents: TempFolder
+    let support: TempFolder
+    let stores = InMemorySyncStores()
+    let keys: any VaultKeyStore
+    let backend: MemorySyncBackend
+    let services: SyncServices
+
+    init(
+        server: InMemoryRemoteServer, keys: any VaultKeyStore = InMemoryVaultKeyStore(),
+        hooks: AdapterHooks = AdapterHooks()
+    ) throws {
+        documents = try TempFolder()
+        support = try TempFolder()
+        self.keys = keys
+        backend = MemorySyncBackend(server: server, hooks: hooks, deviceName: "Phone")
+        services = SyncServices(
+            accounts: FileSyncAccountStore(applicationSupport: support.url), credentials: stores, backend: backend,
+            keys: keys, encryption: fastEncryption, schedule: fastSchedule, firstSync: .ask)
+    }
+
+    func model(expensive: Bool = false) async -> ConnectServerVaultModel {
+        let model = ConnectServerVaultModel(
+            documents: documents.url, services: services, applicationSupport: support.url,
+            isExpensive: { expensive })
+        await model.prepare()
+        model.name = "Test Vault"
+        model.settings?.webDAVURL = "https://example.test/dav/"
+        model.settings?.user = "tester"
+        model.settings?.password = "correct-horse-battery"
+        return model
+    }
+
+    var folders: [String] { (try? FileManager.default.contentsOfDirectory(atPath: documents.url.path)) ?? [] }
+
+    var supportFiles: [String] {
+        FileManager.default.enumerator(atPath: support.url.path)?.compactMap { $0 as? String }
+            .filter { $0.hasSuffix(".json") } ?? []
+    }
+
+    /// The service of the vault as the app makes it when it opens the folder.
+    func opened(_ folder: URL) throws -> SyncService {
+        let service = SyncService(vault: try Vault.open(at: folder), services: services)
+        service.start()
+        return service
+    }
+}
+
+private func serverWithNotes() async -> InMemoryRemoteServer {
+    let server = InMemoryRemoteServer()
+    _ = await server.put("One.md", "one")
+    _ = await server.put("Folder/Two.md", "two")
+    return server
+}
+
+private func text(_ folder: URL, _ path: String) -> String? {
+    try? String(contentsOf: folder.appendingPathComponent(path), encoding: .utf8)
+}
+
+/// An encrypted server with one note, set up by a Mac.
+@MainActor
+private func encryptedServer(
+    keys: any VaultKeyStore = InMemoryVaultKeyStore()
+) async throws -> (InMemoryRemoteServer, RecoveryKey, EncryptionClient) {
+    let server = InMemoryRemoteServer()
+    let mac = try EncryptionClient(server: server, files: ["Secret.md": "secret"], keys: keys)
+    let recovery = try await mac.setUpEncryption()
+    mac.service.start()
+    await mac.service.syncNow()
+    mac.service.stop()
+    return (server, recovery, mac)
+}
+
+private func done(_ model: ConnectServerVaultModel) async -> URL? {
+    if case .done(let folder) = await model.step { return folder }
+    return nil
+}
+
+@MainActor
+@Suite struct ConnectServerVaultTests {
+    @Test func plainServerIsDownloadedWithoutAnyWrite() async throws {
+        let server = await serverWithNotes()
+        let before = await server.snapshot
+        let phone = try Phone(server: server)
+        let model = await phone.model()
+
+        await model.connect()
+        let folder = try #require(await done(model))
+        #expect(folder.lastPathComponent == "Test Vault")
+        #expect(phone.folders == ["Test Vault"])
+        // No welcome note, no PARA folders, and the account waits for the download.
+        #expect(text(folder, "One.md") == nil)
+        let service = try phone.opened(folder)
+        #expect(service.isInitialDownloadPending)
+
+        await service.syncNow()
+
+        #expect(text(folder, "One.md") == "one")
+        #expect(text(folder, "Folder/Two.md") == "two")
+        #expect(service.firstSyncQuestion == nil)
+        #expect(!service.isInitialDownloadPending)
+        #expect(await server.snapshot.filter { $0.key != SyncedMetadata.vaultIDFile } == before)
+        service.stop()
+    }
+
+    @Test func serverIsOnlyReadUntilEverythingArrived() async throws {
+        let server = await serverWithNotes()
+        let hooks = AdapterHooks()
+        let phone = try Phone(server: server, hooks: hooks)
+        let model = await phone.model()
+        await model.connect()
+        let folder = try #require(await done(model))
+        let before = await server.snapshot
+        hooks.setFault { operation, path in operation == "read" && path == "Folder/Two.md" ? .networkBefore : nil }
+        let service = try phone.opened(folder)
+
+        await service.syncNow()
+        #expect(service.isInitialDownloadPending)
+        #expect(text(folder, "Folder/Two.md") == nil)
+
+        // What the person writes meanwhile stays here until the rest has arrived.
+        try Data("changed".utf8).write(to: folder.appendingPathComponent("One.md"))
+        try Data("new".utf8).write(to: folder.appendingPathComponent("Mine.md"))
+        await service.syncNow()
+        #expect(service.isInitialDownloadPending)
+        #expect(await server.snapshot == before)
+
+        // The interrupted download goes on the next time, also in a new start of the app.
+        service.stop()
+        hooks.setFault(nil)
+        let again = try phone.opened(folder)
+        await again.syncNow()
+        #expect(text(folder, "Folder/Two.md") == "two")
+        #expect(!again.isInitialDownloadPending)
+        await again.syncNow()
+        #expect(await server.text("One.md") == "changed")
+        #expect(await server.text("Mine.md") == "new")
+        again.stop()
+    }
+
+    @Test func expensiveConnectionAsksBeforeTheDownload() async throws {
+        let phone = try Phone(server: await serverWithNotes())
+        let model = await phone.model(expensive: true)
+
+        await model.connect()
+        #expect(model.step == .confirmDownload(RemoteTotals(files: 2, bytes: 6)))
+        #expect(phone.folders.first?.hasPrefix(".connect-") == true)
+
+        await model.confirmDownload()
+        #expect(await done(model) != nil)
+    }
+
+    @Test func emptyServerOffersNoDownloadAndLeavesNothing() async throws {
+        let server = InMemoryRemoteServer()
+        let phone = try Phone(server: server)
+        let model = await phone.model()
+        let vault = try #require(model.settings?.service.vault.id)
+
+        await model.connect()
+        #expect(model.step == .emptyServer)
+        await model.discard()
+
+        #expect(phone.folders.isEmpty)
+        #expect(phone.supportFiles.isEmpty)
+        #expect(try await phone.stores.secret(for: vault) == nil)
+        #expect(await server.paths().isEmpty)
+    }
+
+    @Test func failedConnectionLeavesNothing() async throws {
+        let hooks = AdapterHooks()
+        hooks.setFault { operation, _ in operation == "list" ? .networkBefore : nil }
+        let phone = try Phone(server: await serverWithNotes(), hooks: hooks)
+        let model = await phone.model()
+        let vault = try #require(model.settings?.service.vault.id)
+
+        await model.connect()
+        #expect(model.step == .form)
+        #expect(model.connectionFailure != nil || model.setupError != nil)
+        await model.discard()
+
+        #expect(phone.folders.isEmpty)
+        #expect(phone.supportFiles.isEmpty)
+        #expect(try await phone.stores.secret(for: vault) == nil)
+    }
+
+    @Test func takenNameIsRefused() async throws {
+        let phone = try Phone(server: await serverWithNotes())
+        try FileManager.default.createDirectory(
+            at: phone.documents.url.appendingPathComponent("Test Vault"), withIntermediateDirectories: false)
+        let model = await phone.model()
+
+        await model.connect()
+        #expect(model.step == .form)
+        #expect(model.failure != nil)
+    }
+
+    @Test func leftoverOfAnEndedAppIsRemoved() async throws {
+        let phone = try Phone(server: await serverWithNotes())
+        let left = phone.documents.url.appendingPathComponent(".connect-leftover", isDirectory: true)
+        try FileManager.default.createDirectory(at: left, withIntermediateDirectories: false)
+        let vault = try Vault.open(at: left)
+        try await phone.stores.setSecret(testSecret, for: vault.id)
+
+        let model = await phone.model()
+
+        #expect(!phone.folders.contains(".connect-leftover"))
+        #expect(try await phone.stores.secret(for: vault.id) == nil)
+        await model.discard()
+        #expect(phone.folders.isEmpty)
+    }
+
+    @Test func wrongPasswordChangesNothingAndTheRightOneDownloads() async throws {
+        let (server, _, _) = try await encryptedServer()
+        let before = await server.snapshot
+        let phone = try Phone(server: server)
+        let model = await phone.model()
+        await model.connect()
+        #expect(model.step == .password)
+
+        model.password = otherVaultPassword
+        await model.unlock()
+        #expect(model.step == .password)
+        #expect(model.setupError == .encryption(.wrongPassword))
+
+        model.password = testVaultPassword
+        await model.unlock()
+        let folder = try #require(await done(model))
+        let service = try phone.opened(folder)
+        await service.syncNow()
+        #expect(text(folder, "Secret.md") == "secret")
+        #expect(!service.isInitialDownloadPending)
+        #expect(await server.snapshot.filter { before[$0.key] != nil } == before)
+        service.stop()
+    }
+
+    @Test func recoveryKeyOpensTheVaultWithoutChangingTheServer() async throws {
+        let (server, recovery, _) = try await encryptedServer()
+        let before = await server.snapshot
+        let phone = try Phone(server: server)
+        let model = await phone.model()
+        await model.connect()
+
+        model.usesRecoveryKey = true
+        model.recoveryPhrase = recovery.phrase
+        await model.unlock()
+
+        #expect(await done(model) != nil)
+        #expect(await server.snapshot == before)
+    }
+
+    @Test func sharedKeyAsksForNoPassword() async throws {
+        let iCloud = FakeICloudKeychain()
+        let (server, _, mac) = try await encryptedServer(keys: SharingKeyStore(iCloud: iCloud))
+        try await mac.service.setKeyShared(true)
+        let phone = try Phone(server: server, keys: SharingKeyStore(iCloud: iCloud))
+        let model = await phone.model()
+
+        await model.connect()
+
+        #expect(await done(model) != nil)
+    }
+}
