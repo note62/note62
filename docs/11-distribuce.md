@@ -134,7 +134,7 @@ The same source as for the Mac release (`scripts/release-lib.sh`): the **version
 ### One-time setup (owner)
 
 1. Membership in the Apple Developer Program, and the Apple ID added in Xcode › Settings › Accounts. Accept any pending agreements on [developer.apple.com](https://developer.apple.com/account) and in App Store Connect.
-2. Certificates, Identifiers & Profiles › Identifiers: register the App ID `com.note62.app` (platform iOS). No capability has to be switched on.
+2. Certificates, Identifiers & Profiles › Identifiers: register the App ID `com.note62.app` (platform iOS). No capability has to be switched on. The Keychain access groups of the app (its own and `com.note62.app.direct`, for the vault key shared with the Mac, [ADR 0007](adr/0007-sifrovani-vaultu.md)) need nothing either: provisioning profiles allow every group of the team, and automatic signing fills in the prefix. The Mac release must be signed by the same team, with `<team>.com.note62.app.direct` as its Keychain group.
 3. Register at least one iPhone or iPad in the account (connecting it to Xcode does it). Automatic signing of an archive needs it.
 4. App Store Connect › Apps › New App: platform iOS, name, primary language, bundle ID `com.note62.app`, any SKU.
 5. App Store Connect › App Privacy: “Data Not Collected”, and the URL of the privacy policy.
