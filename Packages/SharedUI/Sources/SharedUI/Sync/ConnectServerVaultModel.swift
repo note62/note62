@@ -14,7 +14,7 @@ import VaultKit
 @MainActor
 @Observable
 public final class ConnectServerVaultModel {
-    public enum Step: Equatable {
+    public enum Step: Equatable, Sendable {
         /// The name and the server.
         case form
         /// The server holds an encrypted vault and this device has no key for it.
