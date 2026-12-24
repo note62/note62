@@ -10,6 +10,8 @@ struct NewNotePlace {
     let folder: String
     /// Runs the job that writes the note and shows what it made; says whether it made one.
     let show: @MainActor (_ make: @MainActor () async -> String?) async -> Bool
+    /// The last item of the menu, "New Folder…", where the list has no button of its own for it.
+    var newFolder: (@MainActor () -> Void)?
 }
 
 /// The "+" of the quick capture (docs/09): a menu in the bar of a tab with New Note, To Inbox, Task, Photo and Scan.
@@ -67,6 +69,10 @@ private struct QuickCaptureMenuModifier: ViewModifier {
                     host.station(for: session)
                     host.isScanning = true
                 }
+            }
+            if let newFolder = newNote.newFolder {
+                Divider()
+                Button("New Folder…", icon: .newFolder) { newFolder() }
             }
         } label: {
             Label("Quick Capture", icon: .add)
