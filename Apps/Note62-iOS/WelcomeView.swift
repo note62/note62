@@ -1,7 +1,7 @@
 import SharedUI
 import SwiftUI
 
-/// First launch (or no vault open): open an existing folder or create a new vault.
+/// First launch (or no vault open): create a new vault, open a folder elsewhere, or one of the vaults.
 struct WelcomeView: View {
     let model: AppModel
     @Environment(\.chooseFolder) private var chooseFolder
@@ -17,19 +17,19 @@ struct WelcomeView: View {
                     Text("Welcome to Note62")
                         .font(.largeTitle.weight(.semibold))
                         .multilineTextAlignment(.center)
-                    Text("Your notes are plain Markdown files in a folder you choose.")
+                    Text("Your notes are plain Markdown files.")
                         .foregroundStyle(palette.muted)
                         .multilineTextAlignment(.center)
                 }
                 VStack(spacing: 10) {
-                    Button("Open Existing Folder…") { chooseFolder(create: false) }
-                        .buttonStyle(.borderedProminent)
                     Button("Create New Vault…") { chooseFolder(create: true) }
+                        .buttonStyle(.borderedProminent)
+                    Button("Open Folder…") { chooseFolder(create: false) }
                         .buttonStyle(.bordered)
                 }
                 .controlSize(.large)
-                if !model.recents.isEmpty {
-                    recentVaults
+                if !shownRecents.isEmpty || !model.unlistedVaults.isEmpty {
+                    vaults
                 }
             }
             .padding(32)
@@ -38,25 +38,46 @@ struct WelcomeView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .background(palette.background)
+        // The Files app may have changed Documents meanwhile.
+        .onAppear { model.refreshRecents() }
     }
 
-    private var recentVaults: some View {
+    /// The last six vaults from elsewhere, and every vault of Documents: the list is the only way to those.
+    private var shownRecents: [RecentVault] {
+        model.listedRecents.enumerated()
+            .filter { $0.offset < 6 || model.isInContainer($0.element) }
+            .map(\.element)
+    }
+
+    private var vaults: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Recent Vaults")
                 .font(.headline)
-            ForEach(model.recents.prefix(6)) { recent in
-                Button {
-                    Task { await model.open(recent: recent) }
-                } label: {
-                    Label(recent.name, icon: .folder)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 4)
+            ForEach(shownRecents) { recent in
+                let row = vaultButton(recent.name) { await model.open(recent: recent) }
+                // A vault of Documents would come back: it is deleted in the Files app.
+                if model.isInContainer(recent) {
+                    row
+                } else {
+                    row.contextMenu {
+                        Button("Remove from List", role: .destructive) { model.forget(recent) }
+                    }
                 }
-                .contextMenu {
-                    Button("Remove from List", role: .destructive) { model.forget(recent) }
-                }
+            }
+            ForEach(model.unlistedVaults, id: \.self) { folder in
+                vaultButton(folder.lastPathComponent) { await model.open(folder: folder) }
             }
         }
         .padding(.top, 12)
+    }
+
+    private func vaultButton(_ name: String, open: @escaping () async -> Void) -> some View {
+        Button {
+            Task { await open() }
+        } label: {
+            Label(name, icon: .folder)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 4)
+        }
     }
 }

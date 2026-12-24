@@ -86,7 +86,11 @@ struct RootView: View {
         .onChange(of: scenePhase, initial: true) { previous, phase in
             if phase != .active { model.session?.saveOpenNote() }
             // Not at the start, when the session opens and starts its own run.
-            if phase == .active, previous != phase { model.session?.sync?.appDidBecomeActive() }
+            if phase == .active, previous != phase {
+                model.session?.sync?.appDidBecomeActive()
+                // Vaults may have been added, renamed or deleted in the Files app.
+                model.refreshRecents()
+            }
             if phase == .background { SyncBackgroundRefresh.schedule(for: model.session) }
             SystemBackgroundTime.sync.windowChanged(
                 windowID, phase: phase,
