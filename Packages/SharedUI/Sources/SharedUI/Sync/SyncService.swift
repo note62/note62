@@ -118,6 +118,8 @@ public final class SyncService {
     /// The number of the latest progress report taken (the reports hop to the main actor and may arrive out of order).
     @ObservationIgnored var conversionSequence = 0
     @ObservationIgnored var conversionRunID = 0
+    /// How far the first download of a connected vault is (`FirstDownload.swift`); `nil` when none is going on.
+    public internal(set) var initialDownloadProgress: DownloadProgress?
     /// Files the last run left for later (they change on the server, or wait for a lock): this Mac may hold an older
     /// version of them, so it is not a complete copy yet.
     public internal(set) var deferredFiles: [String] = []
@@ -413,7 +415,9 @@ public final class SyncService {
         guard current == generation, !Task.isCancelled else { return }
         do {
             let engine = try await engine(allowMassDeletion: allowMassDeletion, generation: current)
-            await engine.setFirstSyncMode(firstSync.choice ?? firstSync.fallback)
+            // Both sides may hold notes after an interrupted download; the server is only read, so joining is safe.
+            let mode = account.initialDownloadPending ? .merge : firstSync.choice ?? firstSync.fallback
+            await engine.setFirstSyncMode(mode)
             outcome = .success(try await engine.sync())
             shared = await engine.sharedVaultID
             cursor = await engine.remoteToken
@@ -445,7 +449,9 @@ public final class SyncService {
             failure = nil
             forgetFirstSync()
             consecutiveFailures = 0
-            arm(after: rerunRequested ? schedule.debounce : schedule.interval)
+            // What was changed here during the first download is sent right after it.
+            let completed = finishInitialDownload(after: report)
+            arm(after: rerunRequested || completed ? schedule.debounce : schedule.interval)
             noteServerVaultID(shared, failure: report.sharedVaultIDFailure)
         case .failure(let error):
             let failed = SyncFailure(error)
@@ -478,7 +484,10 @@ public final class SyncService {
         guard let secret, secret.kind == account.kind else { throw SyncSetupError.missingCredentials }
         let built = try await backend.makeEngine(
             account: account, vault: vault, principal: secret.identity, allowMassDeletion: allowMassDeletion,
-            preparation: AdapterPreparation(account: account, vault: vault.id, keys: keys))
+            preparation: AdapterPreparation(
+                account: account, vault: vault.id, keys: keys,
+                download: account.initialDownloadPending
+                    ? .init(exists: downloadedCheck(), report: downloadProgressSink()) : nil))
         // The account or the secrets changed while the engine was being built: it belongs to the old ones and must
         // not be kept for the next run.
         guard current == generation else { throw CancellationError() }
@@ -586,6 +595,7 @@ public final class SyncService {
     func clearState() {
         failure = nil
         failedFiles = []
+        initialDownloadProgress = nil
         deferredFiles = []
         lockMetadataFailures = []
         (skippedFiles, notDownloadedFiles) = ([], [])

@@ -125,6 +125,7 @@ struct FolderColumn: View {
         }
         if !model.listedRecents.isEmpty || !model.unlistedVaults.isEmpty { Divider() }
         Button("New Vault…") { chooseFolder(create: true) }
+        Button("Connect a Vault from a Server…") { chooseFolder.connectServer() }
         Button("Open Folder…") { chooseFolder(create: false) }
         Divider()
         if isPhone {

@@ -122,6 +122,8 @@ extension SyncService {
         var updated = new
         updated.isEncrypted = stored.isEncrypted
         updated.recoveryKeyPending = new.sameConnection(as: stored) && stored.recoveryKeyPending
+        // A first download that goes on stays one; another place starts without it.
+        updated.initialDownloadPending = new.sameConnection(as: stored) && stored.initialDownloadPending
         if updated.isEnabled, updated.recoveryKeyPending {
             throw SyncSetupError.encryption(.recoveryKeyNotConfirmed)
         }

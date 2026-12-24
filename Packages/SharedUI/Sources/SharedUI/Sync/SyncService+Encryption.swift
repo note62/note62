@@ -91,6 +91,21 @@ extension SyncService {
         }
     }
 
+    /// Opens the encrypted vault with the recovery key (24 words) and keeps its key on this device. Unlike
+    /// ``recoverEncryption(recoveryPhrase:newPassword:)`` nothing on the server changes.
+    public func unlockEncryption(recoveryPhrase: String) async throws {
+        let recoveryKey = try parse(recoveryPhrase)
+        try await exclusive {
+            await quiesce()
+            defer { resume() }
+            let unlocked = try await mapped {
+                try await VaultEncryption.unlock(
+                    try await rawAdapter(), recoveryKey: recoveryKey, configuration: encryption)
+            }
+            try await adopt(unlocked.key, holdingSync: account.recoveryKeyPending)
+        }
+    }
+
     /// The user has the recovery key of this vault saved (it was shown before, here or on another device): the
     /// synchronization may be turned on. Nothing on the server changes.
     public func confirmRecoveryKeySaved() async throws {

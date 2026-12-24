@@ -12,6 +12,7 @@ struct RootView: View {
     @State private var captures = QuickCaptureHost.ofDevice()
     @State private var isPicking = false
     @State private var isCreatingVault = false
+    @State private var isConnectingServer = false
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -42,6 +43,7 @@ struct RootView: View {
         .background(ActivityWatcher())
         .quickCapturePresentation(captures)
         .sheet(isPresented: $isCreatingVault) { NewVaultSheet(appModel: model) }
+        .sheet(isPresented: $isConnectingServer) { ConnectServerVaultSheet(appModel: model) }
         .environment(captures)
         .task(id: model.session.map(ObjectIdentifier.init)) {
             if let session = model.session { captures.station(for: session) } else { captures.release() }
@@ -49,7 +51,7 @@ struct RootView: View {
         .environment(\.themePalette, ThemePalette(theme))
         .environment(
             \.chooseFolder,
-            ChooseFolder { create in
+            ChooseFolder(connectServer: { isConnectingServer = true }) { create in
                 if create {
                     isCreatingVault = true
                 } else {
@@ -135,6 +137,8 @@ struct RootView: View {
 
 /// Opens a folder chosen in the system picker (`create`: the "New Vault" dialog).
 struct ChooseFolder {
+    /// "Connect a Vault from a Server" (#1214).
+    var connectServer: () -> Void = {}
     let action: (_ create: Bool) -> Void
 
     func callAsFunction(create: Bool) { action(create) }

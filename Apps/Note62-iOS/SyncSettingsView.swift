@@ -23,29 +23,12 @@ struct SyncSettingsView: View {
     var body: some View {
         @Bindable var model = model
         Form {
-            Section {
-                LabeledContent("Vault", value: service.vault.name)
-                Picker("Server Type", selection: $model.kind) {
-                    Text("WebDAV").tag(SyncAdapterKind.webDAV)
-                    Text("S3").tag(SyncAdapterKind.s3)
-                }
-                switch model.kind {
-                case .webDAV: webDAVFields
-                case .s3: s3Fields
-                }
-            } header: {
-                Text("Server")
-            } footer: {
-                Text(
-                    // swiftlint:disable:next line_length
-                    "The user name and the password are kept in the Keychain of this device, never in a file or in a log. Locked notes are sent only as encrypted files."
-                )
-            }
+            SyncServerSection(model: model, vaultName: service.vault.name)
             if model.kind == .webDAV { SyncHeadersSection(model: model) }
             Section {
                 ActionButton(title: "Test Connection") { Task { await model.test() } }
                     .disabled(!model.canTest || model.testState == .testing)
-                testResult
+                SyncTestResult(state: model.testState)
             }
             SyncEncryptionSection(
                 model: model, service: service, passwordMode: $passwordMode, confirmsRenewal: $confirmsRenewal,
@@ -115,9 +98,36 @@ struct SyncSettingsView: View {
         case .resume: "Resume Synchronizing"
         }
     }
+}
+
+/// The address and the credentials of a server, in Synchronization › Server and in "Connect a Vault from a Server".
+struct SyncServerSection: View {
+    @Bindable var model: SyncSettingsModel
+    /// Shown above the server, when the vault exists already.
+    var vaultName: String?
+
+    var body: some View {
+        Section {
+            if let vaultName { LabeledContent("Vault", value: vaultName) }
+            Picker("Server Type", selection: $model.kind) {
+                Text("WebDAV").tag(SyncAdapterKind.webDAV)
+                Text("S3").tag(SyncAdapterKind.s3)
+            }
+            switch model.kind {
+            case .webDAV: webDAVFields
+            case .s3: s3Fields
+            }
+        } header: {
+            Text("Server")
+        } footer: {
+            Text(
+                // swiftlint:disable:next line_length
+                "The user name and the password are kept in the Keychain of this device, never in a file or in a log. Locked notes are sent only as encrypted files."
+            )
+        }
+    }
 
     @ViewBuilder private var webDAVFields: some View {
-        @Bindable var model = model
         TextField(
             "Address", text: $model.webDAVURL, prompt: Text(verbatim: "https://cloud.example.org/dav/Notes/")
         )
@@ -130,7 +140,6 @@ struct SyncSettingsView: View {
     }
 
     @ViewBuilder private var s3Fields: some View {
-        @Bindable var model = model
         TextField("Endpoint", text: $model.s3Endpoint, prompt: Text(verbatim: "https://s3.example.org"))
             .keyboardType(.URL)
             .plainInput()
@@ -143,9 +152,14 @@ struct SyncSettingsView: View {
             "Secret Access Key", text: $model.secretKey,
             prompt: model.hasStoredSecret ? Text("Stored in the Keychain") : nil)
     }
+}
 
-    @ViewBuilder private var testResult: some View {
-        switch model.testState {
+/// What came of the test of the connection.
+struct SyncTestResult: View {
+    let state: SyncSettingsModel.TestState
+
+    var body: some View {
+        switch state {
         case .idle:
             EmptyView()
         case .testing:
