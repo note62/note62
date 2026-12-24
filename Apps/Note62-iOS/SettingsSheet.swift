@@ -30,9 +30,20 @@ struct SettingsSheet: View {
                     link(.licenses, "Licenses", .note)
                     link(.about, "About", .info)
                 }
-                Section("Vault") {
+                Section {
                     link(.folders, "Folders and Roles", .folder)
                     link(.protection, "Password Protection", .lock)
+                } header: {
+                    Text("Vault")
+                } footer: {
+                    // The only copy of a vault in the app goes with the app (#1213).
+                    if VaultContainer.app.relativePath(of: session.vault.rootURL) != nil,
+                        session.sync?.isEnabled != true
+                    {
+                        Text(
+                            "This vault is kept only in the app. Deleting Note62 deletes it, unless you set up synchronization."
+                        )
+                    }
                 }
             }
             .settingsPage("Settings")
