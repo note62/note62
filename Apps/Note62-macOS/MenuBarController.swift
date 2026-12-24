@@ -375,13 +375,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             case .action(let action, let title, let isEnabled):
                 let item = ClosureMenuItem(title: Self.text(title)) { [weak self] in self?.perform(action) }
                 item.isEnabled = isEnabled
-                if let shortcut = CaptureDesk.menuShortcut(for: action, dailyNotesEnabled: dailyNotes),
-                    let key = shortcut.keyEquivalent
-                {
-                    item.keyEquivalent = key
-                    item.keyEquivalentModifierMask = Self.flags(of: shortcut)
-                    // The recorded sign is already the one of the layout.
-                    item.allowsAutomaticKeyEquivalentLocalization = false
+                if let shortcut = CaptureDesk.menuShortcut(for: action, dailyNotesEnabled: dailyNotes) {
+                    Self.show(shortcut, beside: item)
                 }
                 menu.addItem(item)
             case .submenu(let title, let entries):
@@ -393,6 +388,14 @@ final class MenuBarController: NSObject, NSMenuDelegate {
                 menu.addItem(item)
             }
         }
+    }
+
+    private static func show(_ shortcut: CaptureDesk.Shortcut, beside item: NSMenuItem) {
+        guard let key = shortcut.keyEquivalent else { return }
+        item.keyEquivalent = key
+        item.keyEquivalentModifierMask = flags(of: shortcut)
+        // The recorded sign is already the one of the layout.
+        item.allowsAutomaticKeyEquivalentLocalization = false
     }
 
     private static func flags(of shortcut: CaptureDesk.Shortcut) -> NSEvent.ModifierFlags {

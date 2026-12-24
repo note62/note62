@@ -87,7 +87,9 @@ extension CaptureDesk.Shortcut {
 
     /// The `keyEquivalent` of a menu item for this shortcut; `nil` for a key without a sign.
     public var keyEquivalent: String? {
-        if let code = Self.menuCharacters[keyCode], let scalar = UnicodeScalar(code) { return String(Character(scalar)) }
+        if let code = Self.menuCharacters[keyCode], let scalar = UnicodeScalar(code) {
+            return String(Character(scalar))
+        }
         // The sign as `display` writes it, without the modifiers.
         let sign = CaptureDesk.Shortcut(keyCode: keyCode, modifiers: 0, label: label).display()
         return sign.count == 1 ? sign.lowercased() : nil
