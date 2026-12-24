@@ -22377,18 +22377,50 @@
         }
       }
     },
-    "Task Notifications": {
+    "Badge on the app icon": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Upozornění na úkoly"
+            "value": "Odznak na ikoně aplikace"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Task Notifications"
+            "value": "Badge on the app icon"
+          }
+        }
+      }
+    },
+    "Badge hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Počet nedokončených úkolů s termínem dnes nebo dřív. Změní se o půlnoci i při zavřené aplikaci. Změny z jiného zařízení se projeví až po další synchronizaci a její čas určuje systém."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The number of unfinished tasks due today or earlier. It changes at midnight also while the app is closed. Changes made on another device appear after the next synchronization, and the system decides when that is."
+          }
+        }
+      }
+    },
+    "Badges are turned off for Note62 in Settings.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odznaky aplikace Note62 jsou v Nastavení vypnuté."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Badges are turned off for Note62 in Settings."
           }
         }
       }

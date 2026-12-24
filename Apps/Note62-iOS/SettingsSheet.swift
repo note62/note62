@@ -26,7 +26,7 @@ struct SettingsSheet: View {
                     link(.editor, "Editor", .alignLeft)
                     link(.attachments, "Attachments", .attachment)
                     link(.spotlight, "Spotlight", .search)
-                    link(.notifications, "Task Notifications", .calendarClock)
+                    link(.notifications, "Tasks", .calendarClock)
                     link(.licenses, "Licenses", .note)
                     link(.about, "About", .info)
                 }

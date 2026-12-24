@@ -52,6 +52,9 @@ public final class TaskNotificationService {
         await session.sync?.sendWrittenChanges() ?? true
     }
 
+    /// The tasks of `session` were changed or synchronized, also without a window (iOS: the badge of the app icon).
+    @ObservationIgnored public var tasksChanged: @MainActor (VaultSession) async -> Void = { _ in }
+
     /// A change of a button waits to be sent: the app arranges the retry right away (iOS).
     @ObservationIgnored public var changeWaits: @MainActor (VaultSession) -> Void = { _ in }
 
@@ -228,6 +231,7 @@ public final class TaskNotificationService {
         attach(session)
         await work()
         await replanFromDisk()
+        await tasksChanged(session)
         detach(session, keepingFailures: true)
     }
 
@@ -416,6 +420,7 @@ public final class TaskNotificationService {
         markUnsent(session.vault.id)
         changeWaits(session)
         await replanFromDisk()
+        await tasksChanged(session)
         await send(session)
     }
 
@@ -492,11 +497,6 @@ public final class TaskNotificationService {
     /// Whether a click on a notification still waits for its note: a window must not restore another one over it.
     public var hasWaitingOpen: Bool { waiting.contains { $0.kind == .open } }
 
-    /// The vault has been scanned and its index is built (or there is none): a response can find its note.
-    private static func isReady(_ session: VaultSession) -> Bool {
-        !session.isLoading && session.indexState != .building
-    }
-
     /// The vault of the oldest waiting response that no window has open (a click: that the window of the user does not
     /// show): the app has to open it, or the response waits for ever.
     public var requestedVaultID: UUID? { requested?.vaultID }
@@ -571,6 +571,13 @@ public final class TaskNotificationService {
             return nil
         }
         return actionFailures.first { $0.vaultID == session.vault.id }
+    }
+}
+
+extension TaskNotificationService {
+    /// The vault has been scanned and its index is built (or there is none): a response can find its note.
+    private static func isReady(_ session: VaultSession) -> Bool {
+        !session.isLoading && session.indexState != .building
     }
 }
 

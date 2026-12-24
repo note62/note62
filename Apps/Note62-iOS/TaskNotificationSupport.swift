@@ -65,6 +65,7 @@ private struct SceneTaskNotifications: ViewModifier {
         let time = BackgroundTime()
         Task {
             await service.replanFromDisk()
+            if let session = model.session { await AppIconBadges.shared.update(session: session) }
             time.end()
         }
     }

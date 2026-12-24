@@ -117,6 +117,7 @@ struct RootView: View {
         .sceneState(model: model, isRestoring: $isRestoring)
         .noteLinks(for: model, isReady: hasStarted && !isRestoring)
         .taskNotifications(for: model)
+        .appIconBadge(for: model, hasStarted: hasStarted)
     }
 
     private func start() async {
