@@ -368,7 +368,7 @@ extension VaultView {
 }
 
 /// The three columns: folders, the notes of a folder (or the tasks) and the note. On the phone this is the Notes
-/// tab, where the same `NavigationSplitView` collapses into a stack (folders → notes → note).
+/// tab: in a narrow window a stack (folders → notes → note) without a list for the notes outside folders.
 struct NotesSplitView: View {
     let session: VaultSession
     let model: AppModel
