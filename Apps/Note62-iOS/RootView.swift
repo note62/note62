@@ -86,7 +86,14 @@ struct RootView: View {
         .onChange(of: scenePhase, initial: true) { previous, phase in
             if phase != .active { model.session?.saveOpenNote() }
             // Not at the start, when the session opens and starts its own run.
-            if phase == .active, previous != phase { model.session?.sync?.appDidBecomeActive() }
+            if phase == .active, previous != phase {
+                let sync = model.session?.sync
+                sync?.appDidBecomeActive()
+                // A vault that waits for its password: the shared key may have arrived meanwhile (ADR 0007).
+                Task { await sync?.lookForSharedKey() }
+                // Vaults may have been added, renamed or deleted in the Files app.
+                model.refreshRecents()
+            }
             if phase == .background { SyncBackgroundRefresh.schedule(for: model.session) }
             SystemBackgroundTime.sync.windowChanged(
                 windowID, phase: phase,
@@ -94,7 +101,7 @@ struct RootView: View {
                     save: { [model] in model.session?.saveOpenNote() }, sync: { [model] in model.session?.sync }))
         }
         .onDisappear { SystemBackgroundTime.sync.windowClosed(windowID) }
-        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+        .onReceive(DefaultsChanges.shared.publisher) { _ in
             model.refreshRecents()
             SpotlightService.settingsMayHaveChanged()
         }

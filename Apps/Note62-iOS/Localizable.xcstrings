@@ -6215,22 +6215,6 @@
         }
       }
     },
-    "Open Existing Folder…": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otevřít existující složku…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Existing Folder…"
-          }
-        }
-      }
-    },
     "Open in New Window": {
       "localizations": {
         "cs": {
@@ -11107,22 +11091,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your latest changes could not be synchronized, so the agent on the server would work with an older copy of the notes. Check the synchronization and send the message again."
-          }
-        }
-      }
-    },
-    "Your notes are plain Markdown files in a folder you choose.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Poznámky jsou obyčejné soubory Markdown ve složce, kterou si vyberete."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your notes are plain Markdown files in a folder you choose."
           }
         }
       }
@@ -22521,54 +22489,6 @@
         }
       }
     },
-    "Location": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Umístění"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Location"
-          }
-        }
-      }
-    },
-    "Choose…": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vybrat…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose…"
-          }
-        }
-      }
-    },
-    "Choose a location": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zvolte umístění"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose a location"
-          }
-        }
-      }
-    },
     "Create PARA structure": {
       "localizations": {
         "cs": {
@@ -22773,6 +22693,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Edit Note"
+          }
+        }
+      }
+    },
+    "Open Folder…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít složku…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Folder…"
+          }
+        }
+      }
+    },
+    "Your notes are plain Markdown files.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaše poznámky jsou obyčejné soubory Markdown."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your notes are plain Markdown files."
+          }
+        }
+      }
+    },
+    "The vault is kept in the app. Deleting Note62 deletes it, unless you set up synchronization.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault je uložený v aplikaci. Smazáním Note62 se smaže i on, pokud nenastavíte synchronizaci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault is kept in the app. Deleting Note62 deletes it, unless you set up synchronization."
+          }
+        }
+      }
+    },
+    "This vault is kept only in the app. Deleting Note62 deletes it, unless you set up synchronization.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault je uložený jen v aplikaci. Smazáním Note62 se smaže i on, pokud nenastavíte synchronizaci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault is kept only in the app. Deleting Note62 deletes it, unless you set up synchronization."
           }
         }
       }

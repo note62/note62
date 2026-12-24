@@ -1,3 +1,4 @@
+import AgentKit
 import Foundation
 
 #if canImport(Security)
@@ -14,12 +15,15 @@ public struct KeychainSyncCredentialStore: SyncCredentialStore {
     }
 
     private func query(_ vault: UUID, headers: Bool = false) -> [String: Any] {
-        [
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: vault.uuidString.lowercased() + (headers ? ".headers" : ""),
             kSecUseDataProtectionKeychain as String: true,
         ]
+        // Never the items of the Mac app, whose group the iOS app can reach (ADR 0007).
+        if let group = KeychainAccessGroups.own { query[kSecAttrAccessGroup as String] = group }
+        return query
     }
 
     public func secret(for vault: UUID) async throws -> SyncSecret? {

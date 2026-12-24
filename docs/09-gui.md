@@ -319,9 +319,16 @@ Panel agenta (záložka Agent): hlavička (44 pt; `AgentHeader`, #1041) má vlev
 
 “New Drawing” is the last button of the choice “Add Attachment”. The canvas covers the screen, with Cancel and Done in the navigation bar and the system tool picker. A tap on a drawing in the preview opens it again. Cancel asks “Discard the drawing?” only when something was drawn. The rules are in [05](05-prilohy.md#kresby-apple-pencil).
 
-## New vault on iPhone and iPad (#1203)
+## New vault on iPhone and iPad (#1203, #1213)
 
-“Create New Vault…” on the welcome screen and “New Vault…” in the vault menu open a sheet, as on the Mac: **Vault Name** (with the messages of `NewVaultNameIssue`), **Location** (the chosen folder and “Choose…”, which opens the system folder picker; nothing is chosen at first), **Create PARA structure** (off by default), Cancel and Create (Return creates, Esc cancels). Create makes a new folder in the location and opens it as the vault, with the welcome note. A folder of that name asks “Open as Vault” (opened as it is) or “Choose Another Name”; a file of that name is an error, and so is a file that is only in the cloud. Nothing is overwritten or deleted. The decisions are those of `NewVaultModel`; on iOS the folder is made off the main thread through file coordination, the access to the location is held until the vault is open, and the vault is opened through the bookmark of the new folder. A failure stays in the sheet with the typed name. Cancel during the creation opens nothing; a folder already made stays, empty. “Open Existing Folder…” and “Open Vault…” open the picked folder itself.
+The vaults live in the app: a person does not have to think about folders.
+
+- **Welcome screen,** in this order: “Create New Vault…” (prominent), “Open Folder…” (a vault elsewhere, for example iCloud Drive; it behaves as before), then the recent vaults and every vault of the Documents folder. “Connect a Vault from a Server” will come between the two buttons.
+- **Vault menu:** the vaults, “New Vault…”, “Open Folder…”.
+- **Sheet:** “Create New Vault…” and “New Vault…” open it: **Vault Name** (with the messages of `NewVaultNameIssue`), **Create PARA structure** (off by default), one sentence that the vault is kept in the app and deleting Note62 deletes it unless synchronization is set up, Cancel and Create (Return creates, Esc cancels). There is no choice of the location. Create makes a new folder of that name in Documents and opens it as the vault, with the welcome note. A folder of that name asks “Open as Vault” (opened as it is) or “Choose Another Name”; a file of that name is an error. Nothing is overwritten or deleted. The decisions are those of `NewVaultModel`; the folder is made off the main thread through file coordination. A failure stays in the sheet with the typed name. Cancel during the creation opens nothing; a folder already made stays, empty.
+- **Files app:** the vaults are under On My iPhone / iPad › Note62. Changes made there are picked up like other changes from outside; the list is read again when the app comes to the foreground.
+- **Deleting and renaming** a vault of the app happens in the Files app only; Note62 has no delete action and no “Remove from List” for it. A vault whose folder is gone is not listed; its settings, synchronization state and keys stay stored, so it works again when the folder returns. Vaults from other places keep “Remove from List”.
+- **Settings** of a vault of the app without synchronization say under “Vault” that deleting Note62 deletes it.
 
 ## Opening notes and the bar of the note on iPhone and iPad (#1202)
 

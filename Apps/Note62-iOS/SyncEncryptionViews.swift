@@ -16,6 +16,7 @@ struct SyncEncryptionSection: View {
     @Binding var confirmsRenewal: Bool
     @Binding var confirmsRemoval: Bool
     let convert: (EncryptionConversion) -> Void
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Section {
@@ -118,6 +119,9 @@ struct SyncEncryptionSection: View {
         )
         .foregroundStyle(.secondary)
         SecureField("Password", text: $model.encryptionPassword)
+            // iCloud Keychain may deliver the shared key later: looked for when the prompt appears and when the app
+            // comes to the foreground.
+            .task(id: scenePhase) { if scenePhase == .active { await model.lookForSharedKey() } }
         ActionButton(title: "Unlock", kind: .primary) { Task { await model.submitPassword() } }
             .disabled(model.encryptionPassword.isEmpty)
         ActionButton(title: "Forgot the password?") { passwordMode = .recover }
