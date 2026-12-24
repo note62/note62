@@ -33,6 +33,24 @@ struct NoteColumn: View {
         NoteLayoutPolicy.availableModes(isRegularWidth: sizeClass == .regular, columnWidth: metrics?.width)
     }
 
+    private var barItems: NoteBarItems {
+        NoteBarItems(
+            hasNote: session.openNote != nil, offersNoteMenu: offersNoteMenu,
+            isNarrow: UIDevice.current.userInterfaceIdiom == .phone || sizeClass == .compact, modes: modes,
+            shown: effectiveMode)
+    }
+
+    private var modePicker: some View {
+        Picker("View Mode", selection: Binding(get: { effectiveMode }, set: { mode = $0 })) {
+            ForEach(modes) { mode in
+                Label(mode.title, icon: mode.symbol).tag(mode)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelStyle(.iconOnly)
+        .frame(width: CGFloat(modes.count) * 52)
+    }
+
     var body: some View {
         content
             .background(palette.background)
@@ -47,21 +65,22 @@ struct NoteColumn: View {
             .navigationBarTitleDisplayMode(.inline)
             .dailyNoteTitleMenu(session, mode: $mode)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
-                if session.openNote != nil {
+                if !barItems.agentIsInMenu {
+                    ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
+                }
+                if barItems.modeControl == .picker {
+                    ToolbarItem(placement: .topBarTrailing) { modePicker }
+                }
+                if case .toggle(let target) = barItems.modeControl {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Picker("View Mode", selection: Binding(get: { effectiveMode }, set: { mode = $0 })) {
-                            ForEach(modes) { mode in
-                                Label(mode.title, icon: mode.symbol).tag(mode)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelStyle(.iconOnly)
-                        .frame(width: CGFloat(modes.count) * 52)
+                        Button(
+                            target == .preview ? "Show Preview" : "Edit Note",
+                            icon: target == .preview ? .previewView : .edit
+                        ) { mode = target }
                     }
-                    if offersNoteMenu {
-                        ToolbarItem(placement: .topBarTrailing) { noteMenu }
-                    }
+                }
+                if barItems.showsNoteMenu {
+                    ToolbarItem(placement: .topBarTrailing) { noteMenu }
                 }
             }
             // The preview keeps the text of the last note: it must not outlive the note.
@@ -135,6 +154,14 @@ struct NoteColumn: View {
     /// The actions of the open note.
     private var noteMenu: some View {
         Menu {
+            if barItems.agentIsInMenu, let panel {
+                Button {
+                    panel.toggle(.agent)
+                } label: {
+                    Label("Agent", icon: .agent)
+                }
+                Divider()
+            }
             Button {
                 find()
             } label: {

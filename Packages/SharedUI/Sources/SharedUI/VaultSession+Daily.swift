@@ -91,7 +91,9 @@ extension VaultSession {
             return .failure(failure)
         case .success(let note):
             await handle([.changed(note.path)])
-            open(note.path, line: note.line.map { .disk(DiskLine($0)) })
+            openCreated(
+                note.path, line: note.line.map { .disk(DiskLine($0)) },
+                caret: note.line.map { .line(DiskLine($0)) } ?? .end)
             return .success(note.path)
         }
     }
@@ -159,9 +161,7 @@ extension VaultSession {
         let show: (String, CaretTarget?) -> Void = { [self] path, caret in
             guard reveal else { return }
             guard let caret else { return open(path) }
-            pendingCaret = (path, caret)
-            openRequests.editorCount += 1
-            open(path)
+            openCreated(path, caret: caret)
         }
         let moment = now()
         let day = date ?? moment

@@ -322,7 +322,8 @@ extension VaultSession {
 
     /// Opens `path` after the tree knows it: a note that was just written by another editor (the desk) is not in the
     /// tree until the change is taken in, and `open(_:)` ignores a path the tree does not have.
-    public func openAfterRefresh(_ path: String) async {
+    /// - Parameter asNewNote: the person asked for a new note: it opens to be written in (`openCreated`).
+    public func openAfterRefresh(_ path: String, asNewNote: Bool = false) async {
         // The folder too: a note in a folder that is new to the tree is not found by its own change alone.
         let folder = VaultPath.parent(of: path)
         await handle(folder.isEmpty ? [.changed(path)] : [.changed(path), .subtreeChanged(folder)])
@@ -349,7 +350,7 @@ extension VaultSession {
             components \(VaultPath.components(path).count, privacy: .public), \
             parent in tree \(parentFound, privacy: .public)
             """)
-        open(path)
+        if asNewNote { openCreated(path) } else { open(path) }
         if openNotePath.map(VaultPath.normalized) != VaultPath.normalized(path) {
             let reason = found == nil ? "not in the tree" : "refused or parked"
             log.error("open after refresh: the note is not open afterwards, reason \(reason, privacy: .public)")

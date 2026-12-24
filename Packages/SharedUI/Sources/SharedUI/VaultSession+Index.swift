@@ -402,7 +402,7 @@ extension VaultSession {
         }.value
         guard let path else { return nil }
         await handle([.changed(path)])
-        if opening { open(path) }
+        if opening { openCreated(path) }
         return path
     }
 
@@ -418,7 +418,7 @@ extension VaultSession {
         }.value
         guard let path else { return nil }
         await handle([.changed(path)])
-        open(path)
+        openCreated(path)
         return path
     }
 

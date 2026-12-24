@@ -52,6 +52,9 @@ struct FolderColumn: View {
                 ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
             }
             ToolbarItem(placement: .topBarTrailing) { SyncToolbarButton(session: session) }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Settings", icon: .settings) { sheets.shown = .settings(start: nil) }
+            }
         }
         .sheet(item: $trashBrowser) { model in
             TrashSheet(model: model) { trashBrowser = nil }
@@ -102,6 +105,7 @@ private struct FolderList: View {
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
     @State private var dailyFailed = false
+    @Environment(\.listsBesideNote) private var besideNote
     @Environment(\.itemActions) private var actions
     @Environment(\.themePalette) private var palette
 
@@ -113,7 +117,7 @@ private struct FolderList: View {
                     open: { result in
                         // A file is shown over the window: no column changes.
                         let isFile = session.opensInViewer(result.path)
-                        session.reveal(result.path)
+                        session.openFromList(result.path, besideList: besideNote) { session.reveal(result.path) }
                         if !isFile { column = .detail }
                     }, dismissesSearch: true)
             } else {
@@ -238,7 +242,13 @@ private struct FolderList: View {
     /// The daily note of today (created when it is missing), the same as on the Mac.
     private func openToday() {
         Task {
-            if await session.openDailyNote() != nil { column = .detail } else { dailyFailed = true }
+            let opening = session.beginListOpening(besideList: besideNote)
+            guard let path = await session.openDailyNote() else {
+                dailyFailed = true
+                return
+            }
+            session.endListOpening(opening, of: path)
+            column = .detail
         }
     }
 

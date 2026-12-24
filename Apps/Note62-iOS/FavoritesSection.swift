@@ -10,6 +10,7 @@ struct FavoritesSection: View {
     let showNote: () -> Void
     @AppStorage("favoritesSort") private var sortRaw = FavoriteOrder.custom.rawValue
     @State private var modified: [String: Date] = [:]
+    @Environment(\.listsBesideNote) private var besideNote
     @Environment(\.themePalette) private var palette
 
     private var order: FavoriteOrder { FavoriteOrder(rawValue: sortRaw) ?? .custom }
@@ -110,7 +111,7 @@ struct FavoritesSection: View {
             session.attachmentOpener?(path)
             return
         }
-        session.select(path)
+        session.openFromList(path, besideList: besideNote) { session.select(path) }
         showNote()
     }
 }

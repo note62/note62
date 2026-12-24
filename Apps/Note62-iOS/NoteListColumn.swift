@@ -14,6 +14,7 @@ struct NoteListColumn: View {
     @Environment(\.itemActions) private var actions
     @Environment(\.themePalette) private var palette
     @Environment(\.openOwner) private var owner
+    @Environment(\.listsBesideNote) private var besideNote
 
     /// The notes of the folder, the pinned ones first.
     private var notes: [TreeItem] {
@@ -88,7 +89,7 @@ struct NoteListColumn: View {
         let selected = session.openNotePath == note.id
         let pinned = session.isPinned(note.id)
         return Button {
-            session.select(note.id)
+            session.openFromList(note.id, besideList: besideNote) { session.select(note.id) }
             column = .detail
         } label: {
             HStack(spacing: 8) {

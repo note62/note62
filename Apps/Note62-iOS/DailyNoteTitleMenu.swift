@@ -10,10 +10,14 @@ private struct DailyNoteTitleMenu: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .toolbarTitleMenu {
+            // Only a daily note has the menu: an empty one would still show the arrow beside every title. It is
+            // toolbar content, so the column is not rebuilt when the note changes.
+            .toolbar {
                 if session.openDailyNoteDate != nil {
-                    Button("Previous Day", icon: .chevronLeft) { open(-1) }
-                    Button("Next Day", icon: .chevronRight) { open(1) }
+                    ToolbarTitleMenu {
+                        Button("Previous Day", icon: .chevronLeft) { open(-1) }
+                        Button("Next Day", icon: .chevronRight) { open(1) }
+                    }
                 }
             }
             .noDailyNoteAlert($failed)
