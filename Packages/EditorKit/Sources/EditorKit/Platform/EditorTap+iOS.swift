@@ -8,11 +8,6 @@ extension EditorController {
     /// do not begin, so the caret and the keyboard stay where they are.
     func installCheckboxTap() {
         let tap = UITapGestureRecognizer(target: self, action: #selector(tappedCheckbox(_:)))
-        // The Pencil keeps placing the caret and writing.
-        tap.allowedTouchTypes = [
-            NSNumber(value: UITouch.TouchType.direct.rawValue),
-            NSNumber(value: UITouch.TouchType.indirectPointer.rawValue),
-        ]
         tap.delegate = self
         textView.checkboxTap = tap
         textView.isOnCheckbox = { [weak self] point in self?.checkbox(at: point) != nil }
@@ -67,13 +62,13 @@ extension EditorController {
     /// stay.
     private func toggleTask(box: Int) {
         let text = textView.textStorage.string as NSString
-        let result = TaskTap.edit(box: box, in: text, selection: textView.selectedRange) {
+        let edit = TaskTap.edit(box: box, in: text, selection: textView.selectedRange) {
             core.edit(for: .toggleTask, selection: $0)
         }
-        guard let result else { return }
+        guard let edit else { return }
         hideCompletion()
         let offset = textView.contentOffset
-        apply(result.edit, keeping: result.keeping)
+        apply(edit)
         textView.setContentOffset(offset, animated: false)
     }
 

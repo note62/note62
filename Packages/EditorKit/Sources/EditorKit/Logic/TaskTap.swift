@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import MarkdownKit
 
@@ -43,13 +42,39 @@ enum TaskTap {
             x: min(start, textStartX), y: checkbox.minY, width: abs(start - textStartX), height: checkbox.height)
     }
 
-    /// The edit of a tap on the checkbox at `box`. The user's selection stays: on the line of the task the command
-    /// runs with it (exactly as ⌘Enter), elsewhere it runs on the task and `keeping` is the selection to carry over.
-    static func edit(
-        box: Int, in text: NSString, selection: NSRange, toggle: (NSRange) -> TextEdit?
-    ) -> (edit: TextEdit, keeping: NSRange?)? {
-        let isOnLine = text.lineParts(at: selection.location).content == text.lineParts(at: box).content
-        guard let edit = toggle(isOnLine ? selection : NSRange(location: box, length: 0)) else { return nil }
-        return (edit, isOnLine ? nil : selection)
+    /// The edit of a tap on the checkbox at `box`: what the command does on that task, with the user's selection
+    /// carried over by line and column (the command's own selection drops a range on a recurring task and is made
+    /// for the caret on the task).
+    static func edit(box: Int, in text: NSString, selection: NSRange, toggle: (NSRange) -> TextEdit?) -> TextEdit? {
+        guard var edit = toggle(NSRange(location: box, length: 0)) else { return nil }
+        let new = edit.applying(to: text as String) as NSString
+        let old = text.lineParts(at: box).content
+        // A recurring task gains or loses a line above itself; the task moves by that many lines.
+        let oldStarts = lineStarts(of: text)
+        let newStarts = lineStarts(of: new)
+        let line = oldStarts.lastIndex { $0 <= box } ?? 0
+        let moved = max(0, min(newStarts.count - 1, line + newStarts.count - oldStarts.count))
+        let task = new.lineParts(at: newStarts[moved]).content
+        func map(_ position: Int) -> Int {
+            if position > NSMaxRange(old) { return position + new.length - text.length }
+            if position >= old.location { return task.location + min(position - old.location, task.length) }
+            return min(position, task.location)
+        }
+        let start = map(selection.location)
+        edit.selection = NSRange(location: start, length: map(NSMaxRange(selection)) - start)
+        return edit
+    }
+
+    private static func lineStarts(of text: NSString) -> [Int] {
+        var starts = [0]
+        var location = 0
+        while location < text.length {
+            var end = 0
+            var contentsEnd = 0
+            text.getLineStart(nil, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: location, length: 0))
+            if end > contentsEnd { starts.append(end) }
+            location = end
+        }
+        return starts
     }
 }

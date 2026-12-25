@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import MarkdownKit
 import Testing
@@ -59,17 +58,13 @@ import Testing
 
     private func tap(_ text: String, selection: NSRange, box: Int) throws -> (text: String, selection: NSRange) {
         let nsText = text as NSString
-        let result = try #require(
+        let edit = try #require(
             TaskTap.edit(box: box, in: nsText, selection: selection) {
                 EditorCommands.edit(
                     .toggleTask, in: nsText, selection: $0,
                     context: EditorContext(lineKind: .plain, today: "2026-01-02"))
             })
-        let edited = result.edit.applying(to: text)
-        guard let keeping = result.keeping else { return (edited, result.edit.selection) }
-        let start = result.edit.map(keeping.location)
-        let end = result.edit.map(keeping.location + keeping.length)
-        return (edited, NSRange(location: start, length: end - start))
+        return (edit.applying(to: text), edit.selection)
     }
 
     @Test func theCaretElsewhereStaysAtItsPlace() throws {
@@ -92,5 +87,17 @@ import Testing
         let result = try tap(text, selection: NSRange(location: caret, length: 0), box: 2)
         #expect(result.text.components(separatedBy: "\n").count == 3)
         #expect(result.selection.location == (result.text as NSString).length)
+    }
+
+    @Test func aSelectionOnARecurringTaskStays() throws {
+        let text = "- [ ] abc every day @2026-01-02\nend"
+        let done = try tap(text, selection: NSRange(location: 6, length: 3), box: 2)
+        #expect((done.text as NSString).substring(with: done.selection) == "abc")
+        #expect((done.text as NSString).lineRange(for: done.selection).location > 0)
+        // Reopening removes the occurrence above again, and the selection follows the task back.
+        let box = (done.text as NSString).range(of: "[x]").location
+        let reopened = try tap(done.text, selection: done.selection, box: box)
+        #expect(reopened.text == text)
+        #expect(reopened.selection == NSRange(location: 6, length: 3))
     }
 }

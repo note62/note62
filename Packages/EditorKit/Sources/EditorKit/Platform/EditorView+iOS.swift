@@ -22,6 +22,8 @@ final class EditorTextView: UITextView {
     /// The tap on the checkbox of a task, and whether a point is on its finger target.
     var checkboxTap: UIGestureRecognizer?
     var isOnCheckbox: (CGPoint) -> Bool = { _ in false }
+    /// The last touch is the Pencil's: it places the caret and writes, on a checkbox too.
+    var isPencilTouch = false
     /// The actions of VoiceOver for the line of the caret.
     var taskActions: () -> [UIAccessibilityCustomAction] = { [] }
 
@@ -135,7 +137,7 @@ final class EditorTextView: UITextView {
         // A tap on a checkbox is not a tap in the text: the caret stays. Scrolling and a long press work as always.
         let isOtherTap =
             gestureRecognizer !== checkboxTap && gestureRecognizer !== panGestureRecognizer
-            && !(gestureRecognizer is UILongPressGestureRecognizer)
+            && !(gestureRecognizer is UILongPressGestureRecognizer) && !isPencilTouch
         if isOtherTap, isOnCheckbox(point) { return false }
         return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
@@ -435,7 +437,10 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
     // MARK: UIGestureRecognizerDelegate
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        !textView.isOnSuggestions(touch.location(in: textView))
+        // Asked when the touch begins, so before any recognizer of the text view would begin.
+        textView.isPencilTouch = touch.type == .pencil
+        if gestureRecognizer === textView.checkboxTap, textView.isPencilTouch { return false }
+        return !textView.isOnSuggestions(touch.location(in: textView))
     }
 
     /// The tap on a date goes along with the taps of the text view (the caret still moves there).
