@@ -23,6 +23,36 @@ import Testing
         return !vault.isExcluded("Private/a.md", isDirectory: false)
     }
 
+    private struct EvictedSettings: CloudFileSource {
+        func isDataless(path: String, flags: UInt32) -> Bool { path.hasSuffix("/settings.json") }
+        func requestDownload(of url: URL) {}
+    }
+
+    @Test func theReaderTellsTheCasesApart() throws {
+        let root = try makeVault(settings: #"{"ignore": ["Private/"]}"#)
+        let url = root.appendingPathComponent(".note62/settings.json")
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let vault = try Vault.open(at: root)
+        func read() -> VaultSettingsFile { VaultSettings.readFile(of: vault) }
+
+        #expect(read() == .read(VaultSettings(), ignore: ["Private/"]))
+        #expect(VaultSettings.readFile(of: try Vault.open(at: root, cloud: EvictedSettings())) == .notDownloaded)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+        #expect(read() == .unreadable)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+        for damaged in [#"{"ignore": ["Private/"],"#, "[]", #"{"ignore": "Private/"}"#] {
+            try Data(damaged.utf8).write(to: url)
+            #expect(read() == .damaged(VaultSettings()), "\(damaged)")
+        }
+        try Data(#"{"templatesFolder": "Forms", "ignore": 1}"#.utf8).write(to: url)
+        #expect(read() == .damaged(VaultSettings(templatesFolder: "Forms")))
+        try FileManager.default.removeItem(at: url)
+        #expect(read() == .missing)
+    }
+
     @Test func readableRulesHideTheFolder() throws {
         let root = try makeVault(settings: #"{"ignore": ["Private/"]}"#)
         defer { try? FileManager.default.removeItem(at: root) }
