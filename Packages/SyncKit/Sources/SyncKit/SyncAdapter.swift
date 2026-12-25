@@ -38,13 +38,20 @@ public struct RemoteFileInfo: Sendable, Equatable {
     /// resolution (an ETag from size and seconds, a weak ETag) and the file was written too recently to be sure.
     /// The engine then compares content before it trusts the version ("racy" remote entry, `docs/06-sync.md`).
     public var isRacy: Bool
+    /// When the server got this content (`Last-Modified`, seconds since 1970), if a download says it. Not the time of
+    /// the edit on the other device: the format does not carry that one.
+    public var modified: Double?
 
-    public init(path: String, version: String, size: Int64, contentHash: String? = nil, isRacy: Bool = false) {
+    public init(
+        path: String, version: String, size: Int64, contentHash: String? = nil, isRacy: Bool = false,
+        modified: Double? = nil
+    ) {
         self.path = path
         self.version = version
         self.size = size
         self.contentHash = contentHash
         self.isRacy = isRacy
+        self.modified = modified
     }
 }
 

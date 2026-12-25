@@ -162,6 +162,11 @@ struct WebDAVSession: Sendable {
         return formatter.date(from: text)
     }
 
+    /// The `Last-Modified` of an answer, seconds since 1970.
+    static func lastModified(_ headers: [String: String]) -> Double? {
+        headers["last-modified"].flatMap(parseHTTPDate)?.timeIntervalSince1970
+    }
+
     static let propfindBody = Data(
         """
         <?xml version="1.0" encoding="utf-8"?>
