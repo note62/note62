@@ -43,7 +43,7 @@ extension VaultSession {
         guard let item = root.item(at: path), item.kind == .note, !item.isLocked,
             !isInLockedFolder(VaultPath.parent(of: path))
         else { return false }
-        return !VaultPath.isDescendant(path, of: settings.templatesFolder)
+        return !TemplatesFolder(settings.templatesFolder, in: vault).contains(path)
     }
 
     /// Writes the note at `path`, as it is now, into the templates folder under `name` and opens the template.
@@ -133,19 +133,31 @@ extension VaultSession {
         applyFolderRoles(to: loadedSettings)
     }
 
-    /// Follows `vault.json` (the roles, "Don't use") when it changes outside this window: another window or a
-    /// synchronized device. The vault watcher never reports `.note62/`, so the file is read at an interval off the
+    /// Follows `vault.json` (the roles, "Don't use") and `settings.json` when they change outside this window: another
+    /// window or a synchronized device. The vault watcher never reports `.note62/`, so the file is read at an interval off the
     /// main thread (like the saved views); only a change reaches the main thread.
-    func startFolderRolesWatch(interval: Duration = .seconds(2)) {
+    func startFolderRolesWatch(
+        interval: Duration = .seconds(2),
+        read readSettings: @escaping @Sendable (Vault) async -> VaultSettings? = {
+            VaultSettings.loadIfAvailable(from: $0)
+        }
+    ) {
         folderRolesWatch.task?.cancel()
         let vault = vault
         folderRolesWatch.task = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: interval)
                 guard !Task.isCancelled, let self else { return }
-                await Task.detached(priority: .utility) { vault.refreshFolderRoles() }.value
-                // Nothing is set when nothing changed, so observers are not woken every interval.
-                applyFolderRoles(to: loadedSettings)
+                let saves = settingsSaves
+                let read = await Task.detached(priority: .utility) {
+                    vault.refreshFolderRoles()
+                    return await readSettings(vault)
+                }.value
+                // `settings.json` changes outside this window too (the templates, #1093). A file that is not
+                // downloaded says nothing, and neither does a read that this window has saved over meanwhile: what
+                // is loaded stays. Nothing is set when nothing changed, so observers are not woken every interval.
+                let current = saves == settingsSaves ? read : nil
+                applyFolderRoles(to: current ?? loadedSettings)
                 refreshHomePage()
             }
         }
@@ -158,7 +170,9 @@ extension VaultSession {
 
     func applyFolderRoles(to loaded: VaultSettings) {
         loadedSettings = loaded
-        let resolved = vault.resolvingFolderRoles(loaded)
+        var resolved = vault.resolvingFolderRoles(loaded)
+        resolved.templatesFolder = TemplatesFolder(resolved.templatesFolder, in: vault).path
+        let templatesMoved = resolved.templatesFolder != settings.templatesFolder
         if resolved != settings { settings = resolved }
         let enabled = !vault.folderRoles.isUnused(.journal)
         if enabled != dailyNotesEnabled { dailyNotesEnabled = enabled }
@@ -170,6 +184,9 @@ extension VaultSession {
         if archive != enrichmentJob.archiveFolder || local != enrichmentJob.localTaskFolders {
             enrichmentJob.archiveFolder = archive
             enrichmentJob.localTaskFolders = local
+            indexRevision += 1
+        } else if templatesMoved {
+            // The tasks of the templates are left out too.
             indexRevision += 1
         }
     }

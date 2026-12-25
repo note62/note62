@@ -94,6 +94,7 @@ private struct VaultRolesForm: View {
             } footer: {
                 Text("Folder roles hint")
             }
+            TemplateSettingsSection(session: session)
             if model.structureOutdated {
                 Section {
                     HStack {
@@ -178,5 +179,43 @@ struct RoleFolderPopup: View {
         case .dontUse: Text("Don’t use").italic().foregroundStyle(chrome.muted)
         case .folder(let name): Label(name, icon: .folder)
         }
+    }
+}
+
+/// The folder of the templates and the template of the daily notes (docs/03).
+private struct TemplateSettingsSection: View {
+    let session: VaultSession
+    @Environment(\.chrome) private var chrome
+    @State private var failure: String?
+
+    var body: some View {
+        Section {
+            LabeledContent("Templates folder") {
+                AppPopup(
+                    options: session.templateFolderChoices.map { ($0, Text(verbatim: $0)) },
+                    selection: binding(session.settings.templatesFolder, session.setTemplatesFolder))
+            }
+            LabeledContent("Daily note template") {
+                AppPopup(
+                    options: [("", Text("None"))] + session.templates.map { ($0.path, Text(verbatim: $0.name)) },
+                    selection: binding(session.dailyTemplatePath, session.setDailyTemplate))
+            }
+            if let failure { Text(failure).foregroundStyle(chrome.dangerText) }
+        } header: {
+            Text("Templates")
+        }
+    }
+
+    private func binding(_ value: String, _ set: @escaping (String) throws -> Void) -> Binding<String> {
+        Binding(
+            get: { value },
+            set: { new in
+                do {
+                    try set(new)
+                    failure = nil
+                } catch {
+                    failure = error.localizedDescription
+                }
+            })
     }
 }
