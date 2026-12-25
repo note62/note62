@@ -206,6 +206,12 @@ private struct NotesDialogs: ViewModifier {
     func body(content: Content) -> some View {
         content
             .noteHistory($dialogs.historyPath, in: session)
+            .templateNoteSheet($dialogs.newItem) { make in
+                let made = await make()
+                // The window shows the note that was made, in the narrow layout too.
+                if made != nil { SceneOpenedNotes.announce(session) }
+                return made != nil
+            }
             .newFolderPrompt(in: dialogs.newFolderParent, of: session, asking: $dialogs.isAskingFolderName)
             .sheet(item: $dialogs.moving) { model in
                 BulkMoveSheet(session: session, model: model) { outcome in

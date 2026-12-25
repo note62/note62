@@ -13,6 +13,8 @@ final class MenuBarController: NSObject {
     private static let removedVaultKey = "menuBarVaultID"
 
     private var item: NSStatusItem?
+    /// The window AppKit keeps for the status item; its appearance is the one of the menu bar (#1283).
+    var statusWindow: NSWindow? { item?.button?.window }
     /// The badge with the number of tasks over the icon (#930); the rules and the drawing are `MenuBarTaskBadge`.
     private var badge: MenuBarTaskBadge?
     private var appearance: AppearanceModel?
@@ -130,22 +132,6 @@ final class MenuBarController: NSObject {
     }
 
     // MARK: Window
-
-    /// Opens the window under the icon with the caret where asked; an open window only takes the keyboard.
-    func openWindow(focus: MenuWindow.Focus) {
-        let trigger: MenuWindow.Trigger =
-            switch focus {
-            case .note: .quickNoteShortcut
-            case .search: .searchShortcut
-            case .newTask: .newTaskShortcut
-            }
-        if panel != nil, deskModel.mode == Self.mode(for: trigger) {
-            takeKeyboard()
-        } else {
-            closeDesk()
-            show(trigger)
-        }
-    }
 
     private static func mode(for trigger: MenuWindow.Trigger) -> CaptureDeskModel.Mode {
         trigger == .newTaskShortcut ? .task : .note
@@ -281,6 +267,8 @@ final class MenuBarController: NSObject {
         case .today:
             closeDesk()
             openToday()
+        case .search:
+            openWindow(focus: .search)
         }
     }
 
@@ -461,6 +449,26 @@ final class MenuBarController: NSObject {
             openMainWindow()
         } else {
             NSWorkspace.shared.open(Bundle.main.bundleURL)
+        }
+    }
+}
+
+// MARK: - The window of the icon
+
+extension MenuBarController {
+    /// Opens the window under the icon with the caret where asked; an open window only takes the keyboard.
+    func openWindow(focus: MenuWindow.Focus) {
+        let trigger: MenuWindow.Trigger =
+            switch focus {
+            case .note: .quickNoteShortcut
+            case .search: .searchShortcut
+            case .newTask: .newTaskShortcut
+            }
+        if panel != nil, deskModel.mode == Self.mode(for: trigger) {
+            takeKeyboard()
+        } else {
+            closeDesk()
+            show(trigger)
         }
     }
 }

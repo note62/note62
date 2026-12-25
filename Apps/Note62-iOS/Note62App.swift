@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct Note62App: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var appearance = AppearanceModel.forDevice()
 
     init() {

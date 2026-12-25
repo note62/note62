@@ -176,6 +176,7 @@ private struct FavoriteRow: View {
             Button("Open") { choose(false) }
             if item?.opensInEditor == true { Button("Open in New Tab") { choose(true) } }
             Button("Show in Tree", action: reveal)
+            PrintFileButton(session: session, path: path)
             Divider()
             Button("Remove from Favorites") { session.setFavorite(path, false) }
                 .disabled(!session.canChangeFavorites)

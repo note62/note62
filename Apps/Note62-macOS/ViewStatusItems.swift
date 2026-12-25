@@ -8,7 +8,6 @@ import TasksKit
 struct ViewStatusItems: View {
     let session: VaultSession
     let model: ViewPanelModel
-    @Environment(\.chrome) private var chrome
 
     var body: some View {
         if session.index != nil, let summary = ViewSummary.make(for: model) {
@@ -36,7 +35,7 @@ struct ViewStatusItems: View {
         if calendar.overdue > 0 {
             StatusItemButton(
                 help: "Show the overdue tasks", action: { session.showTaskView(.overdue) },
-                label: { OverdueBadge(palette: chrome) { Text("\(calendar.overdue) overdue") } })
+                label: { OverdueBadge { Text("\(calendar.overdue) overdue") } })
         }
         if calendar.undated > 0 {
             StatusItemButton(

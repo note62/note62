@@ -155,6 +155,12 @@ struct NoteActionList {
         let unlocked = session.locks.state == .unlocked
         switch item.kind {
         case .note:
+            if session.canSaveAsTemplate(path) {
+                list.append(
+                    NoteAction(id: "saveAsTemplate", group: .manage, title: "Save as Template…") {
+                        items.saveAsTemplate(path)
+                    })
+            }
             list += protectionActions(forNote: path, isLocked: item.isLocked)
         case .folder:
             if session.canChangeLocalTasks(path) {

@@ -1,3 +1,4 @@
+#if canImport(AppKit)
 import Testing
 import ThemeKit
 
@@ -18,3 +19,4 @@ struct EditorBackgroundTests {
         #expect(boxed.tokens == plain.tokens)
     }
 }
+#endif

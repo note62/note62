@@ -5,7 +5,7 @@ import Foundation
 extension CaptureDesk {
     /// What a global shortcut does.
     public enum GlobalAction: String, CaseIterable, Sendable {
-        case quickNote, newTask, newNote, today
+        case quickNote, newTask, newNote, today, search
 
         /// The key in `UserDefaults`; absent means the default, an empty string means off.
         public var storageKey: String {
@@ -14,6 +14,7 @@ extension CaptureDesk {
             case .newTask: "menuBarTaskShortcut"
             case .newNote: "menuBarNewNoteShortcut"
             case .today: "menuBarTodayShortcut"
+            case .search: "menuBarSearchShortcut"
             }
         }
 
@@ -21,7 +22,7 @@ extension CaptureDesk {
             switch self {
             case .quickNote: .standard
             case .newTask: Shortcut(keyCode: 17, modifiers: Shortcut.command | Shortcut.option)
-            case .newNote, .today: nil
+            case .newNote, .today, .search: nil
             }
         }
     }

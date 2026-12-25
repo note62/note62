@@ -174,6 +174,7 @@ struct MainWindowView: View {
         #endif
         .focusedSceneValue(\.noteActions, NoteExport.actions(session: session, host: host, themes: themes))
         .environment(\.windowNoteActions, NoteExport.actions(session: session, host: host, themes: themes))
+        .modifier(FilePrintSupport(session: session, host: host, themes: themes))
         .focusedSceneValue(\.lockFlow, $lockFlow)
         .lockDialogs(session: session, flow: $lockFlow)
         .environment(\.lockFlowBinding, $lockFlow)
@@ -184,7 +185,7 @@ struct MainWindowView: View {
         .focusedSceneValue(\.newItem, $newItem)
         .environment(\.newItemBinding, $newItem)
         .trashBrowser(of: session)
-        .itemManagement(session, model: trashing, refactor: $refactor, lockFlow: $lockFlow)
+        .itemManagement(session, model: trashing, refactor: $refactor, lockFlow: $lockFlow, newItem: $newItem)
         .lockLifecycle(session: session)
         // Again over everything: the panels laid over the window (search, palette), the undo bar and the sheets
         // are outside the first one and would fall back to the light colors (docs/09).
@@ -461,9 +462,7 @@ extension MainWindowView {
             },
             NoteExport.wordCommand(note), AgentInstructionsAction.paletteCommand(session, appearance: appearance),
             JSONFormatAction.paletteCommand(session),
-            PaletteCommand(id: "print", title: String(localized: "Print…"), shortcut: "⌘P", isEnabled: note != nil) {
-                note?.printNote()
-            },
+            FilePrinting.paletteCommand(FilePrinting.command(session: session, host: host, themes: themes)),
             PaletteCommand(id: "modeEditor", title: String(localized: "Show Editor"), isEnabled: hasNote) {
                 viewMode = .editor
             },
@@ -504,7 +503,7 @@ extension MainWindowView {
             PaletteCommand(id: "closeVault", title: String(localized: "Close Vault")) {
                 model.closeVault()
             },
-        ] + PaletteCommand.dailyNotes(session) + [PaletteCommand.gitIgnore(session)]
+        ] + PaletteCommand.dailyNotes(session) + templateCommands + [PaletteCommand.gitIgnore(session)]
     }
 }
 
