@@ -454,7 +454,7 @@ The layout of the iPhone (#1226, mockup `docs/design/iphone-layout.html`): a bot
 
 ### Stav první verze (F5-1, F5-4)
 
-- Vault se vybírá systémovým výběrem složky (security-scoped bookmark, `AppModel` ze `SharedUI`), vaulty jsou na iPadu v přepínači pod sloupcem Notes na iPhonu a v úzkém okně iPadu v menu; popisuje (níže, [Settings on iPhone and iPad](#settings-on-iphone-and-ipad-1146)).
+- Vault se vybírá systémovým výběrem složky (security-scoped bookmark, `AppModel` ze `SharedUI`), vaulty jsou na iPadu v přepínači pod sloupcem Notes, na iPhonu a v úzkém okně iPadu v menu; popisuje (níže, [Settings on iPhone and iPad](#settings-on-iphone-and-ipad-1146)).
 - Poznámka: přepínač Editor / Náhled (na iPadu i Vedle sebe), ukládání přes `OpenNote`.
 - **Synchronizace (F5-6):** ikona stavu (vypnuto / synchronizováno / probíhá / chyba nebo konflikty) je na iPadu položka Sync v liště ikon (na iPhonu a v úzkém okně iPadu řádek Sync v menu) a otevře sheet Synchronizace se stavem, tlačítkem „Synchronizovat“, konflikty a nastavením (server, šifrování); podrobně v [06](06-sync.md).
 - **iPad:** vlastní lišta a sloupce v širokém okně, rozložení iPhonu v úzkém ([iPad](#ipad)).
