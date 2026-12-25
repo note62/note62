@@ -28,6 +28,7 @@ struct NoteColumn: View {
     @Environment(SidePanelModel.self) private var panel: SidePanelModel?
     @Environment(NoteColumnRequests.self) private var requests: NoteColumnRequests?
     @Environment(\.placeName) private var placeName
+    @Environment(\.noteBarShowsPath) private var showsPath
 
     /// Side by side needs room (docs/09): the regular width of a window and a column wide enough for two halves.
     private var modes: [ViewMode] {
@@ -65,7 +66,19 @@ struct NoteColumn: View {
             .navigationTitle(placeName ?? title)
             .navigationBarTitleDisplayMode(.inline)
             .dailyNoteTitleMenu(session, mode: $mode)
+            // Beside the rail the folder is on the left; the title stays only where it holds the menu of a daily note.
+            .toolbar(removing: showsPath && session.openDailyNoteDate == nil ? .title : nil)
             .toolbar {
+                if showsPath && !folderPath.isEmpty {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Text(verbatim: folderPath)
+                            .font(.subheadline)
+                            .foregroundStyle(palette.muted)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
                 if !barItems.agentIsInMenu {
                     ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
                 }
@@ -270,6 +283,8 @@ struct NoteColumn: View {
         session.openNote?.editor.dismissFindPanel()
         if effectiveMode != .editor { host.controller.dismissFind() }
     }
+
+    private var folderPath: String { NoteFolderPath.text(ofNoteAt: session.openNotePath) }
 
     private var title: String {
         guard let path = session.openNotePath else { return "" }
