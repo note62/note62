@@ -10,6 +10,16 @@ import SwiftUI
 /// takes the control away again and writes its own title whenever it updates the window: setting the style once does
 /// nothing. The style, the title and the limits are therefore watched and put back.
 struct SettingsWindowSizing: NSViewRepresentable {
+    /// The window of the Settings scene, once it was shown.
+    @MainActor private(set) static weak var window: NSWindow?
+
+    /// Closes the Settings window so that what was just asked for is in front; with a sheet open it stays, so that
+    /// nothing typed is lost.
+    @MainActor static func closeUnlessSheetOpen() {
+        guard let window, window.isVisible, window.attachedSheet == nil else { return }
+        window.close()
+    }
+
     let minWidth: CGFloat
     let minHeight: CGFloat
     /// The content height the list needs; a window opened lower (a saved frame) is made this high (#910).
@@ -50,6 +60,7 @@ struct SettingsWindowSizing: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            if let window { SettingsWindowSizing.window = window }
             let reapply: @Sendable () -> Void = { [weak self] in
                 MainActor.assumeIsolated { self?.apply() }
             }

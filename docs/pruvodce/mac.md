@@ -273,11 +273,12 @@ Soubor › **„Koš…“** otevře seznam položek; každá zůstane v koši 3
 
 ## Vzhled a nastavení
 
-Nastavení (⌘,) má karty „Obecné“, „Vzhled“, „Editor“, „Vault“, „Zabezpečení“, „Synchronizace“, „Úkoly“, „Agent“. Karty Vault, Zabezpečení, Synchronizace a Agent platí pro vault aktivního okna („Tato nastavení platí pro vault „…“.“).
+Nastavení (⌘,) má karty „Obecné“, „Vzhled“, „Editor“, „Lišta menu“, „Vault“, „Zabezpečení“, „Synchronizace“, „Úkoly“, „Agent“. Karty Vault, Zabezpečení, Synchronizace a Agent platí pro vault aktivního okna („Tato nastavení platí pro vault „…“.“).
 
 - **Obecné:** „Jazyk“ (podle systému, čeština, angličtina; změna po restartu).
 - **Vzhled:** „Vzhled“ (systém, světlý, tmavý), „Téma ve světlém režimu“ a „Téma v tmavém režimu“ (Note62, Papír, Vysoký kontrast), „Použít Vysoký kontrast, když to systém požaduje (Zvýšit kontrast)“, „Akcentní barva“, volby tématu, „Vlastní témata“ („Načíst téma…“, „Odebrat…“ u každého tématu, „Načíst témata znovu“), „Obnovit výchozí vzhled“. Vlastní téma je soubor `.note62theme`: vyberete ho v „Načíst téma…“ nebo na něj dvakrát kliknete ve Finderu; před instalací se ukáže název, autor, verze a kontrast, po ní nabídka „Použít hned“.
 - **Editor:** „Velikost textu“ (11–20 pt, výchozí 13; také ⌘+, ⌘− a ⌘0), „Čísla řádků“.
+- **Lišta menu:** ikona v liště menu a její značka, odznak s počtem úkolů, kam píše okno ikony, poznámka rychlé poznámky (nastavení vaultu) a globální zkratky: rychlá poznámka (⌥⌘N), nový úkol (⌥⌘T), nová poznámka a dnešní poznámka (bez zkratky, dokud ji nenastavíte). Zkratky platí z kterékoli aplikace, dokud je ikona zobrazená; menu ikony je ukazuje.
 - **Vault:** „Role složek“, „Vytvořit strukturu PARA“, „Hledat podle významu a v obrázcích a PDF“.
 - **Zabezpečení:** „Zamknout po nečinnosti“, „Klíč pro obnovení“, „Ochrana klíčů“.
 - **Synchronizace:** viz [výše](#synchronizace-a-šifrování).

@@ -8,6 +8,8 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
     case appearance
     case editor
     case tasks
+    /// Everything about the icon in the menu bar (docs/09).
+    case menuBar
     // Vault
     /// The roles of the folders and the button that creates the PARA structure.
     case folders
@@ -48,7 +50,7 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
 
     public var group: Group {
         switch self {
-        case .general, .appearance, .editor, .tasks: .application
+        case .general, .appearance, .editor, .tasks, .menuBar: .application
         case .folders, .homePage, .search, .attachments, .security, .sync: .vault
         case .agents, .agentRules, .mcp, .agentHistory: .agent
         case .diagnostics: .advanced
@@ -58,7 +60,7 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
     /// Whether the section edits the vault of the window the user was in last (the bar with its name is shown above).
     public var appliesToVault: Bool {
         switch self {
-        case .general, .appearance, .editor, .tasks: false
+        case .general, .appearance, .editor, .tasks, .menuBar: false
         default: true
         }
     }

@@ -213,12 +213,6 @@ public enum CaptureDesk {
         }
     }
 
-    /// The shortcut as stored: the default when nothing is stored, `nil` when it is off (cleared) or unreadable.
-    public static func storedShortcut(_ defaults: UserDefaults = .standard) -> Shortcut? {
-        guard let value = defaults.string(forKey: shortcutKey) else { return .standard }
-        return Shortcut(stored: value)
-    }
-
     // MARK: Menu
 
     /// What a click on an entry of the menu does (the app maps it onto the windows).

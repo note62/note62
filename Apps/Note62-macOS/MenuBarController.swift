@@ -6,7 +6,7 @@ import VaultKit
 /// The icon of the app in the menu bar (docs/09, "Ikona v menubaru"): a left click opens the capture desk, a right
 /// click the menu. The rules are in `CaptureDesk`; this wires them to the status item, the panel and the windows.
 @MainActor
-final class MenuBarController: NSObject {
+final class MenuBarController: NSObject, NSMenuDelegate {
     static let shared = MenuBarController()
 
     /// The setting of the removed "Vault" submenu: deleted at the start, nothing reads it any more.
@@ -47,6 +47,13 @@ final class MenuBarController: NSObject {
         ) { [weak self] _ in
             MainActor.assumeIsolated { _ = self?.deskModel.flushForQuit() }
         }
+        // Daily notes can be turned on or off, or another vault brought forward: looked at again when the window
+        // changes and when the app is left, which is before a global shortcut is used from another app.
+        for name in [NSWindow.didBecomeKeyNotification, NSApplication.didResignActiveNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.applyShortcuts() }
+            }
+        }
         apply()
         startShareClips()
     }
@@ -64,9 +71,7 @@ final class MenuBarController: NSObject {
         // The session of the desk without a window follows the search settings like a window does (#907).
         standalone?.setEnrichment(SearchSettings.enrichment)
         standalone?.setReadsAttachments(SearchSettings.readsAttachments)
-        // The shortcut opens the desk under the icon, so it needs the icon; a change of the setting counts at once.
-        GlobalShortcut.shared.onPress = { [weak self] in self?.showDeskFromShortcut() }
-        GlobalShortcut.shared.apply(CaptureDesk.isIconEnabled() ? CaptureDesk.storedShortcut() : nil)
+        applyShortcuts()
         if CaptureDesk.isIconEnabled() {
             // The mark chosen in the appearance settings (#927); its change is saved to the defaults, so it lands here.
             let image = MenuBarIcon.image(appearance?.settings.menuBarIcon ?? .squareCircle)
@@ -87,6 +92,15 @@ final class MenuBarController: NSObject {
             NSStatusBar.system.removeStatusItem(item)
             self.item = nil
         }
+    }
+
+    /// The shortcuts need the icon (the desk opens under it); a change of the settings counts at once.
+    private func applyShortcuts() {
+        GlobalShortcut.shared.onPress = { [weak self] in self?.pressed($0) }
+        // Unlike `dailyNotesAvailable` this changes nothing (no session is dropped): it runs very often.
+        let window = NoteLinkOpener.shared.activeModel?.session
+        let dailyNotes = (window ?? standalone?.session)?.dailyNotesEnabled ?? true
+        GlobalShortcut.shared.apply(CaptureDesk.globalShortcuts(dailyNotesEnabled: dailyNotes))
     }
 
     /// Shows the badge of the tasks over the icon (`nil` hides it); called when the counts or the badge switch change.
@@ -180,9 +194,22 @@ final class MenuBarController: NSObject {
         clickMonitors = [global, local].compactMap { $0 }
     }
 
-    /// The global shortcut opens the desk, or closes it when it is already open.
-    private func showDeskFromShortcut() {
-        togglePopover(mode: .note)
+    private func pressed(_ action: CaptureDesk.GlobalAction) {
+        switch action {
+        // Opens the desk, or closes it when it is already open.
+        case .quickNote: togglePopover(mode: .note)
+        case .newTask:
+            // A desk open for the note gives way to the task.
+            if panel != nil, deskModel.mode != .task { closeDesk() }
+            togglePopover(mode: .task)
+        // The desk would stay over the note that opens.
+        case .newNote:
+            closeDesk()
+            perform(.newNote)
+        case .today:
+            closeDesk()
+            perform(.openToday)
+        }
     }
 
     /// Writes the desk before the app quits; the names of the notes whose text could be kept nowhere.
@@ -332,13 +359,18 @@ final class MenuBarController: NSObject {
         }
         let entries = CaptureDesk.menu(recents: notes, hasVault: session != nil || !model.recents.isEmpty)
         let menu = NSMenu()
-        build(entries, into: menu)
+        build(entries, into: menu, dailyNotes: session?.dailyNotesEnabled ?? true)
+        menu.delegate = self
         item.menu = menu
         item.button?.performClick(nil)
         item.menu = nil
     }
 
-    private func build(_ entries: [CaptureDesk.MenuEntry], into menu: NSMenu) {
+    func menuWillOpen(_ menu: NSMenu) { GlobalShortcut.shared.menuIsOpen = true }
+
+    func menuDidClose(_ menu: NSMenu) { GlobalShortcut.shared.menuIsOpen = false }
+
+    private func build(_ entries: [CaptureDesk.MenuEntry], into menu: NSMenu, dailyNotes: Bool) {
         for entry in entries {
             switch entry {
             case .separator:
@@ -346,16 +378,38 @@ final class MenuBarController: NSObject {
             case .action(let action, let title, let isEnabled):
                 let item = ClosureMenuItem(title: Self.text(title)) { [weak self] in self?.perform(action) }
                 item.isEnabled = isEnabled
+                if let shortcut = CaptureDesk.menuShortcut(
+                    for: action, dailyNotesEnabled: dailyNotes, layoutSign: GlobalShortcut.sign
+                ) {
+                    Self.show(shortcut, beside: item)
+                }
                 menu.addItem(item)
             case .submenu(let title, let entries):
                 let item = NSMenuItem(title: Self.text(title), action: nil, keyEquivalent: "")
                 let submenu = NSMenu()
-                build(entries, into: submenu)
+                build(entries, into: submenu, dailyNotes: dailyNotes)
                 item.submenu = submenu
                 item.isEnabled = !entries.isEmpty
                 menu.addItem(item)
             }
         }
+    }
+
+    private static func show(_ shortcut: CaptureDesk.Shortcut, beside item: NSMenuItem) {
+        guard let key = shortcut.keyEquivalent else { return }
+        item.keyEquivalent = key
+        item.keyEquivalentModifierMask = flags(of: shortcut)
+        // The recorded sign is already the one of the layout.
+        item.allowsAutomaticKeyEquivalentLocalization = false
+    }
+
+    private static func flags(of shortcut: CaptureDesk.Shortcut) -> NSEvent.ModifierFlags {
+        var flags: NSEvent.ModifierFlags = []
+        if shortcut.modifiers & CaptureDesk.Shortcut.command != 0 { flags.insert(.command) }
+        if shortcut.modifiers & CaptureDesk.Shortcut.option != 0 { flags.insert(.option) }
+        if shortcut.modifiers & CaptureDesk.Shortcut.control != 0 { flags.insert(.control) }
+        if shortcut.modifiers & CaptureDesk.Shortcut.shift != 0 { flags.insert(.shift) }
+        return flags
     }
 
     private static func text(_ title: CaptureDesk.MenuTitle) -> String {
@@ -373,6 +427,11 @@ final class MenuBarController: NSObject {
     }
 
     private func perform(_ action: CaptureDesk.MenuAction) {
+        // The note or the search asked for must not stay behind the Settings window.
+        switch action {
+        case .newNote, .openToday, .openRecent, .search: SettingsWindowSizing.closeUnlessSheetOpen()
+        case .addTask, .openApp, .openSettings, .quit: break
+        }
         switch action {
         case .newNote:
             Task {
