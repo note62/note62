@@ -88,6 +88,8 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 | `get_daily_note` | write | denní poznámka dnešního nebo zadaného dne (`date`), s `create: true` ji vytvoří ze šablony denních poznámek |
 | `complete_task` | write | zkratka za `update_task` se stavem `done` |
 
+`list_habits`, `get_habit`, `log_habit` and `unlog_habit` are offered by the server of the app only ([08](08-agent.md)), not by `note62d`.
+
 - MCP resources `note62://note/<cesta>` pro poznámky (aby je klient mohl připojit jako kontext) zatím nejsou: `MCPServer` neobsluhuje `resources/*`.
 - Bez GUI není schvalování zápisů jako v aplikaci. Ochrana: oprávnění tokenu, vyloučené složky, **každý zápis se uloží do historie verzí** a do auditního logu (kdo – token, kdy, co), takže jde vrátit. Volitelně režim „jen návrhy“ (viz níže).
 - Headless může zároveň sloužit jako **vzdálený ACP agent pro iOS** (08): server spustí agenta, který nad vaultem pracuje, a předává mu zprávy z WebSocketu `…/.note62d/acp`. Ve výchozím stavu je to **vypnuté**; zapíná se konfigurací `[acp]` a tokenem s rozsahem `acp`, viz „Vzdálení ACP agenti“ níže.

@@ -42,6 +42,7 @@ public enum VaultInstructions {
             "Access to a Note62 vault of Markdown notes. Use search_notes to find notes, read_note to read one "
             + "(long notes come in parts), list_notes to browse folders, get_backlinks for links between notes and "
             + "list_tasks for the tasks. Locked notes cannot be read. "
+            + "For habits there are list_habits and get_habit. "
         if writable {
             text +=
                 "You can also change the vault: create_note, append_to_note, edit_note, add_task, update_task, "
@@ -53,6 +54,7 @@ public enum VaultInstructions {
                 + "(a small file as base64). "
                 + "Earlier texts: list_versions, read_version and restore_version; get_daily_note (create: true makes "
                 + "the note from the template of the daily notes); complete_task ticks a task. "
+                + "log_habit checks a day of a habit and unlog_habit takes it back. "
                 + "To get rid of a note, archive it (archive_note) rather than deleting it; empty_trash deletes "
                 + "for good and only when the owner asks. Every change keeps the "
                 + "earlier text in the version history, so prefer these tools to editing files on the disk."

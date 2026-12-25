@@ -138,8 +138,8 @@ public final class LocalMCPServer: @unchecked Sendable {
     ) -> MCPHTTPEndpoint.ServerFactory {
         let access = NoteAccess(configuration: configuration)
         let tools =
-            readOnlyNoteTools(configuration) + [vaultInstructionsTool(configuration)]
-            + (writes.map { noteWriteTools($0, actor: actor) } ?? [])
+            readOnlyNoteTools(configuration) + [vaultInstructionsTool(configuration)] + habitTools(configuration)
+            + (writes.map { noteWriteTools($0, actor: actor) + habitWriteTools($0, actor: actor) } ?? [])
         let writable = writes != nil
         let log = log
         // The rules of the vault are read when a client connects, so a changed file reaches the next client.
