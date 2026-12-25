@@ -179,6 +179,8 @@ public final class VaultSession {
     private let backend: VaultWatchBackend
     let autosaveDelay: Duration
     let indexLocation: IndexLocation
+    /// Which folders the excluded paths meant (`reconcileExcludedFolders`).
+    @ObservationIgnored let excludedMemory: ExcludedFolderMemory?
     let recentsStore: (any NoteRecentsStore)?
     /// The folder of the version history (``HistoryMoves``); `nil`: moved notes keep their versions where they are.
     let versionHistoryDirectory: URL?
@@ -295,6 +297,7 @@ public final class VaultSession {
         self.backend = watcherBackend
         self.autosaveDelay = autosaveDelay
         self.indexLocation = indexLocation
+        excludedMemory = Self.excludedFolderMemory(for: vault, index: indexLocation)
         self.recentsStore = recentsStore
         self.versionHistoryDirectory = versionHistoryDirectory
         self.trashSweepStore = trashSweepStore
@@ -334,6 +337,7 @@ public final class VaultSession {
             self.watcher = nil
             return
         }
+        reconcileExcludedFolders(nil)
         await reloadAfterRecovery()
         guard !stopped else { return }  // closed during the scan: nothing may be attached now
         if scanFailure == nil {
@@ -554,6 +558,7 @@ public final class VaultSession {
             rootDidDisappear()
             return
         }
+        reconcileExcludedFolders(batch)
         indexEvents?.yield(batch)
         broadcast(batch)
         if batch.contains(where: Self.mayTouchDiagram) { diagramRevision += 1 }
