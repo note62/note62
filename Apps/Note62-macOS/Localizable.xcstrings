@@ -409,6 +409,38 @@
         }
       }
     },
+    "Temporary tab": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dočasná karta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporary tab"
+          }
+        }
+      }
+    },
+    "Temporary tab: the next note replaces it. Double-click to keep it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dočasná karta: další poznámka ji nahradí. Dvojklikem ji ponecháte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporary tab: the next note replaces it. Double-click to keep it."
+          }
+        }
+      }
+    },
     "The file .note62/settings.json cannot be read now, so Note62 does not know which folders to ignore. If it is stored in iCloud Drive, wait until it is downloaded, then try again.": {
       "localizations": {
         "cs": {
