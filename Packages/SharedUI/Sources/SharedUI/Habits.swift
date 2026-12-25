@@ -50,4 +50,6 @@ final class HabitStore {
     @ObservationIgnored var readAgain = false
     /// Grows with every change the session made itself, so that a read started before it does not undo it.
     @ObservationIgnored var generation = 0
+    /// Called for every note a read parses, on the thread that parses it (tests).
+    @ObservationIgnored var willParse: (@Sendable () -> Void)?
 }

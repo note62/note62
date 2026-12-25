@@ -45,19 +45,31 @@ extension VaultSession {
         let store = enrichmentJob.habits
         let generation = store.generation
         guard let paths = try? await index.habitPaths() else { return }
+        guard let today = habitToday else { return }
         let vault = vault
-        let texts = await OffMain.job { paths.map { ($0, try? vault.readNote(at: $0)) } }.value
+        // The editor has the newest text of an open note: taken here, parsed with the files off the main thread.
+        let open = Dictionary(
+            paths.compactMap { path in editor(holding: path).map { (path, $0.editor.text) } },
+            uniquingKeysWith: { first, _ in first })
+        let willParse = store.willParse
+        let found = await OffMain.job {
+            paths.map { path -> ParsedNote in
+                guard let text = open[path] ?? (try? vault.readNote(at: path)) else {
+                    return ParsedNote(path: path, readable: false, habit: nil)
+                }
+                willParse?()
+                let habit = Habit(path: path, text: text, today: today)
+                return ParsedNote(path: path, readable: true, habit: habit)
+            }
+        }.value
         guard generation == store.generation else {
             store.readAgain = true
             return
         }
-        guard let today = habitToday else { return }
         let previous = Dictionary(store.habits.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
-        let habits = texts.compactMap { path, disk -> Habit? in
-            // The editor has the newest text of an open note; a note that cannot be read now keeps what it showed.
-            guard let text = editor(holding: path)?.editor.text ?? disk else { return previous[path]?.on(today) }
-            return Habit(path: path, text: text, today: today)
-        }.sorted(by: Habit.precedes)
+        // A note that cannot be read now keeps what it showed.
+        let habits = found.compactMap { $0.readable ? $0.habit : previous[$0.path]?.on(today) }
+            .sorted(by: Habit.precedes)
         if habits != store.habits { store.habits = habits }
     }
 
@@ -129,4 +141,12 @@ extension VaultSession {
         }
         return try ViewEditor(vault: vault).rewrite(path, change)
     }
+}
+
+/// What a read found in one note the index names.
+private struct ParsedNote: Sendable {
+    let path: String
+    let readable: Bool
+    /// Nil also for a readable note that has no key `habit` any more.
+    let habit: Habit?
 }

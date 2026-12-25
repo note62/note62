@@ -102,6 +102,24 @@ import VaultKit
         #expect(await eventually { session.habits.map(\.name) == ["Water"] })
     }
 
+    @Test func recordsAreParsedOffTheMainThread() async throws {
+        let folder = try TempFolder()
+        try folder.write("Read.md", note("every day"))
+        try folder.write("Run.md", note("3x week"))
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        #expect(await eventually { session.habits.count == 2 })
+        session.open("Run.md")
+        #expect(await eventually { session.openNote?.path == "Run.md" })
+        let threads = ParseThreads()
+        session.enrichmentJob.habits.willParse = { threads.record() }
+
+        try folder.write("Read.md", note("every day", [try day(0)]))
+        #expect(await eventually { session.habits.first?.status.isCheckedToday == true })
+        #expect(threads.count >= 2)
+        #expect(!threads.sawMain)
+    }
+
     @Test func leftOutNotesAreNoHabits() async throws {
         let folder = try TempFolder()
         try folder.write("Kept.md", note("every day"))
@@ -132,5 +150,18 @@ import VaultKit
         #expect(try text(session, "Gym.md") == "Changed outside.\n")
         session.dismissHabitFailure()
         #expect(session.habitFailure == nil)
+    }
+}
+
+private final class ParseThreads: @unchecked Sendable {
+    private let lock = NSLock()
+    private var threads: [Bool] = []
+
+    var count: Int { lock.withLock { threads.count } }
+    var sawMain: Bool { lock.withLock { threads.contains(true) } }
+
+    func record() {
+        let main = Thread.isMainThread
+        lock.withLock { threads.append(main) }
     }
 }
