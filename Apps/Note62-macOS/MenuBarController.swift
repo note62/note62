@@ -468,8 +468,10 @@ final class MenuBarController: NSObject {
 // MARK: - The click that closed the desk
 
 extension MenuBarController {
+    /// The presses of both buttons that act on the icon, as the system counts them.
     private static func pressCount() -> UInt32 {
         CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown)
+            &+ CGEventSource.counterForEventType(.combinedSessionState, eventType: .rightMouseDown)
     }
 
     private func iconFrame() -> CGRect? {
