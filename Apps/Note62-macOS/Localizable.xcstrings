@@ -32149,13 +32149,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dock ji ukazuje, dokud Note62 běží, a když je Note62 připnutá v Docku, i po jejím ukončení."
+            "value": "Ukazuje ji Dock, Stage Manager i Finder."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Dock shows it while Note62 is running and, when Note62 is kept in the Dock, also after it quits."
+            "value": "The Dock, Stage Manager and Finder show it."
           }
         }
       }

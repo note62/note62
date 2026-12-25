@@ -128,6 +128,7 @@ Podrobnosti, které tabulka neříká (implementace v `EditorKit`, `Logic/`):
 - **Checkbox of a task:** a tap switches the task exactly as ⌘Enter does (`done:` date, the next occurrence of a recurring task, the app's own toggle, one step of undo). The selection, the keyboard and the scrolling stay. The finger target lies on the line of the task, ends where its text starts (the first letters are not covered) and reaches back over the checkbox and the marker to at least 44 pt (mirrored on a right-to-left line). Only a marker the tokenizer reads as a task counts: nothing in code, comments or the frontmatter, nothing in a read-only note and in the source text of a data file. A long press, scrolling and selecting work as before, and the Apple Pencil does not toggle.
 - **VoiceOver:** the editor has the action "Toggle Task Done" for the task on the line of the caret.
 - Logic: `TaskTap` (`EditorKit/Logic`); the glyph positions are found by the iOS controller.
+- **Link** (a wikilink, embed or Markdown link into the vault, as ⌘-click on the Mac): with the keyboard hidden (the editor is not being written in) or in a read-only note a tap opens it and the keyboard stays hidden; while writing a tap places the caret. ⌘-tap with a hardware keyboard opens it always, **Open Link** is in the edit menu of the text and an action of VoiceOver for the link at the caret. A link that points nowhere takes the tap as plain text does; the Apple Pencil does not open. Logic: `LinkTap`.
 
 ## Lišta nad klávesnicí (iOS)
 
