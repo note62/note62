@@ -79,9 +79,13 @@ public enum QuickCapture {
     }
 
     /// `current` with `line` added as the last line.
-    public static func appending(_ line: String, to current: String) -> String {
+    /// With `asParagraph` an empty line separates it from the text before, so that it does not continue a list or a
+    /// paragraph.
+    public static func appending(_ line: String, to current: String, asParagraph: Bool = false) -> String {
         if current.isEmpty { return line + "\n" }
-        return current + (current.hasSuffix("\n") ? "" : "\n") + line + "\n"
+        var start = current + (current.hasSuffix("\n") ? "" : "\n")
+        if asParagraph, !start.hasSuffix("\n\n") { start += "\n" }
+        return start + line + "\n"
     }
 }
 
@@ -109,7 +113,7 @@ extension VaultSession {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw QuickCaptureError.empty }
         guard let line = QuickCapture.taskLine(from: text) else { throw QuickCaptureError.failed(message: "") }
         let path = VaultPath.join(captureFolder, QuickCapture.tasksNote)
-        return try await appendTaskLine(line, to: path)
+        return try await appendLine(line, to: path)
     }
 
     /// Adds one open task as the last line of the note at `path`, which must exist or be creatable by a write.
@@ -118,7 +122,7 @@ extension VaultSession {
     func captureTask(_ text: String, appendingTo path: String) async throws -> String {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw QuickCaptureError.empty }
         guard let line = QuickCapture.taskLine(from: text) else { throw QuickCaptureError.failed(message: "") }
-        return try await appendTaskLine(line, to: path)
+        return try await appendLine(line, to: path)
     }
 
     /// Adds one open task to today's daily note (created without opening it) when the daily notes are on, else to
@@ -138,12 +142,13 @@ extension VaultSession {
         guard let path = await openDailyNote(reveal: false), path == planned else {
             throw QuickCaptureError.failed(message: "")
         }
-        return try await appendTaskLine(line, to: path)
+        return try await appendLine(line, to: path)
     }
 
     /// Writes `line` as the last line of the note at `path`: through its editor when it is open (nothing typed there
     /// is lost), else through the file.
-    private func appendTaskLine(_ line: String, to path: String) async throws -> String {
+    @discardableResult
+    func appendLine(_ line: String, to path: String, asParagraph: Bool = false) async throws -> String {
         let folder = VaultPath.parent(of: path)
         refreshLockedFolders()
         guard !isInLockedFolder(folder), !isLockedPath(path),
@@ -158,7 +163,7 @@ extension VaultSession {
         let editors = isStopped ? [] : [openNote].compactMap { $0 } + unsavedClosedNotes
         let editor = editors.first { VaultPath.normalized($0.path) == key }
         if let editor {
-            let updated = QuickCapture.appending(line, to: editor.editor.text)
+            let updated = QuickCapture.appending(line, to: editor.editor.text, asParagraph: asParagraph)
             guard editor.editor.applyTextChange(to: updated) else { throw QuickCaptureError.failed(message: "") }
             return path
         }
@@ -170,7 +175,7 @@ extension VaultSession {
                 do { current = try vault.readNote(at: path) } catch VaultError.notFound {
                     (current, created) = ("", true)
                 }
-                let appended = QuickCapture.appending(line, to: current)
+                let appended = QuickCapture.appending(line, to: current, asParagraph: asParagraph)
                 // A note the line creates gets its stable ID (docs/02, "New notes").
                 let text = created ? StableNoteID.newNote(appended) : appended
                 try vault.writeNote(text, to: path, ifUnchangedFrom: current)
@@ -222,9 +227,9 @@ extension VaultSession {
     }
 
     func captureSources(
-        _ sources: [AttachmentSource], title: String, extraText: String? = nil
+        _ sources: [AttachmentSource], title: String, extraText: String? = nil, folder: String? = nil
     ) async throws -> CapturedNote {
-        let folder = captureFolder
+        let folder = folder ?? captureFolder
         refreshLockedFolders()
         // The attachments of a protected folder would lie next to its encrypted notes in plain form.
         guard !isInLockedFolder(folder) else { throw QuickCaptureError.locked }
@@ -242,7 +247,7 @@ extension VaultSession {
         }
         let links = stored.map { AttachmentLink.text(for: $0, from: futureNote, style: attachmentLinkStyle) }
         let text = VoiceNote.noteText(links: links, transcript: extraText)
-        let path = try await writeCapturedNote(title: name, text: text)
+        let path = try await writeCapturedNote(title: name, text: text, folder: folder)
         return CapturedNote(path: path, attachments: stored)
     }
 

@@ -228,12 +228,12 @@ private func separators(_ query: String, lineStart: Bool = true, templates: [Sla
 }
 
 @Suite struct SlashEditTests {
-    private func apply(_ id: String, in marked: String, templateText: String? = nil) throws -> String {
+    private func apply(_ id: String, in marked: String) throws -> String {
         let caret = (marked as NSString).range(of: "‸").location
         let text = marked.replacingOccurrences(of: "‸", with: "") as NSString
         let context = try #require(SlashMenu.context(in: text, caret: caret))
         let item = try #require(SlashMenu.items.first { $0.id == id } ?? SlashMenu.items.first)
-        let edit = SlashMenu.edit(accepting: item, in: context, templateText: templateText)
+        let edit = SlashMenu.edit(accepting: item, in: context)
         let result = text.replacingCharacters(in: edit.range, with: edit.replacement) as NSString
         return result.replacingCharacters(in: NSRange(location: edit.selection.location, length: 0), with: "‸")
     }
@@ -268,15 +268,6 @@ private func separators(_ query: String, lineStart: Bool = true, templates: [Sla
         #expect(try apply("date", in: "meet /dne‸") == "meet @‸")
         #expect(try apply("link", in: "see /od‸") == "see [[‸]]")
         #expect(try apply("badge", in: "state /st‸") == "state [‸]{.badge .gray}")
-    }
-
-    @Test func aTemplateTextIsInsertedAsItIs() throws {
-        let item = SlashItem(
-            id: "template:T.md", english: "T", czech: "T", keywords: [], isBlock: true, symbol: .file, followUp: .none)
-        let context = SlashContext(range: NSRange(location: 0, length: 3), query: "sch", isLineStart: true)
-        let edit = SlashMenu.edit(accepting: item, in: context, templateText: "# A\n\nB")
-        #expect(edit.replacement == "# A\n\nB")
-        #expect(edit.selection == NSRange(location: 6, length: 0))
     }
 }
 

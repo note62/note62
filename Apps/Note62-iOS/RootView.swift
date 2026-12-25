@@ -111,7 +111,11 @@ struct RootView: View {
                 vault: BackgroundSceneVault(
                     save: { [model] in model.session?.saveOpenNote() }, sync: { [model] in model.session?.sync }))
         }
-        .onDisappear { SystemBackgroundTime.sync.windowClosed(windowID) }
+        .onDisappear {
+            SystemBackgroundTime.sync.windowClosed(windowID)
+            // A scan whose question is still open is stored at the next opening of its vault.
+            captures.station?.text.keepScanForLater()
+        }
         .onReceive(DefaultsChanges.shared.publisher) { _ in
             model.refreshRecents()
             SpotlightService.settingsMayHaveChanged()
