@@ -94,7 +94,7 @@ N62LOCK 1
 | Odkazy | `[[Zamčená poznámka]]` funguje (název je znám); vložení `![[…]]` ukáže „Zamčeno“ |
 | Přejmenování a přesun jiných poznámek | index nezná odkazy uvnitř zamčených poznámek. Při přejmenování nebo přesunu **čitelné** poznámky se jejich text nedešifruje, odkazy v nich se **nepřepisují**, odkaz v zamčené poznámce na přejmenovanou nebo přesunutou poznámku či přílohu přestane fungovat a opraví se ručně; dialog na Macu na zamčené poznámky upozorní ([09](09-gui.md)). Odložený přepis odkazů při odemknutí se nedělá. Přejmenování, přesun a smazání **samotné zamčené poznámky** (a složky, která nějakou drží) viz „Přesun, přejmenování a smazání zamčených poznámek“ níže. Žurnál přechodů zamknutí a odemknutí je hotový, viz „Stav žurnálu a příloh“ níže |
 | Přílohy a „Nepoužité přílohy“ | přílohy zamčené poznámky jsou zašifrované (`.n62lock`) a příkaz „Nepoužité přílohy“ (05) je **nikdy nenabízí** ke smazání. Nezašifrované přílohy nabídne jen tehdy, když nejsou ve vaultu žádné zamčené poznámky, nebo po odemknutí, kdy se odkazy ze zamčených poznámek projdou v paměti; jinak je výsledek označený „neúplný – zamčené poznámky nebyly prohledány“ a nabídne odemknout |
-| Export, tisk, sdílení | jen v odemčeném stavu a po potvrzení |
+| Export, tisk, sdílení | jen v odemčeném stavu a po potvrzení. Tisk chráněné přílohy (#1098): v zamčeném stavu je „Tisk…“ vypnutý, po potvrzení se dešifruje jen do paměti |
 | Schránka | kopírování z odemčené poznámky jde do schránky s expirací (`UIPasteboard` `expirationDate`, na Macu vymazání po 2 min – návrh; zatím se expirace uplatňuje jen u klíče pro obnovení, ne u textu zkopírovaného ze zamčené poznámky) |
 
 ## Synchronizace a historie

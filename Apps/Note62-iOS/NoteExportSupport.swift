@@ -36,7 +36,7 @@ final class ViewAnchor {
     }
 }
 
-private struct ViewAnchorReader: UIViewRepresentable {
+struct ViewAnchorReader: UIViewRepresentable {
     let anchor: ViewAnchor
 
     func makeUIView(context: Context) -> UIView {

@@ -100,6 +100,7 @@ struct NoteRow: View {
             }
         }
         favoriteButton(note.id)
+        PrintFileButton(session: session, path: note.id)
         if let selectNote {
             Button {
                 selectNote.run(note.id)

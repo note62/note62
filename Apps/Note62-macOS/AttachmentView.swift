@@ -33,6 +33,7 @@ enum AttachmentOpener {
 /// Middle column while an attachment is open: its name and actions above the Quick Look preview.
 struct AttachmentView: View {
     @Environment(\.chrome) private var chrome
+    @Environment(\.printFile) private var printFile
     let session: VaultSession
     let path: String
 
@@ -63,6 +64,14 @@ struct AttachmentView: View {
                     AttachmentOpener.showInFinder(path, in: session)
                 } label: {
                     Label("Show in Finder", icon: .folder)
+                }
+                if PrintableFile(path: path) != nil {
+                    Button {
+                        printFile?.run(path)
+                    } label: {
+                        Label("Print…", icon: .printer)
+                    }
+                    .disabled(!session.canPrintFile(path))
                 }
             }
             .labelStyle(.titleAndIcon)
