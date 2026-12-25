@@ -227,9 +227,9 @@ extension VaultSession {
     }
 
     func captureSources(
-        _ sources: [AttachmentSource], title: String, extraText: String? = nil
+        _ sources: [AttachmentSource], title: String, extraText: String? = nil, folder: String? = nil
     ) async throws -> CapturedNote {
-        let folder = captureFolder
+        let folder = folder ?? captureFolder
         refreshLockedFolders()
         // The attachments of a protected folder would lie next to its encrypted notes in plain form.
         guard !isInLockedFolder(folder) else { throw QuickCaptureError.locked }
@@ -247,7 +247,7 @@ extension VaultSession {
         }
         let links = stored.map { AttachmentLink.text(for: $0, from: futureNote, style: attachmentLinkStyle) }
         let text = VoiceNote.noteText(links: links, transcript: extraText)
-        let path = try await writeCapturedNote(title: name, text: text)
+        let path = try await writeCapturedNote(title: name, text: text, folder: folder)
         return CapturedNote(path: path, attachments: stored)
     }
 

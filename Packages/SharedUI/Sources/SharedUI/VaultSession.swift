@@ -244,6 +244,8 @@ public final class VaultSession {
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
     /// A picture that was tapped in the preview; the app opens it when it is a drawing (``drawingToEdit(at:)``).
     @ObservationIgnored public var drawingOpener: (@MainActor (String, Int?) -> Void)?
+    /// Opens the canvas for New Drawing of the menu of New Note.
+    @ObservationIgnored public var newDrawingOpener: (@MainActor (NewDrawingPlace) -> Void)?
     /// The drawings on a canvas, by their draft: each keeps itself when the vault is closed (``OpenDrawing``).
     @ObservationIgnored var openDrawings: [UUID: @MainActor () -> Void] = [:]
     /// Forms that hold typed text of the open note outside its editor (``NotePropertiesModel/follow(_:)``).
@@ -464,8 +466,6 @@ public final class VaultSession {
         rebuildRows()
         persistWorkspace()
     }
-
-    public func toggle(_ path: String) { setExpanded(path, !expanded.contains(path)) }
 
     // MARK: - Selection and the open note
 
