@@ -13,6 +13,7 @@ struct AppearanceSettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
+    @AppStorage(RibbonLabels.storageKey) private var ribbonShowsLabels = RibbonLabels.shownByDefault
     @State private var importer = ThemeImportModel()
     @State private var isImporting = false
     @State private var themeToRemove: Theme?
@@ -31,6 +32,7 @@ struct AppearanceSettingsView: View {
                 modeSection
                 themeSection
                 noteSection
+                ribbonSection
                 sidebarFoldersSection
                 optionsSection(for: active.theme)
                 SnippetsSection()
@@ -238,6 +240,18 @@ struct AppearanceSettingsView: View {
             SettingsBoxDivider()
             SettingsRow("Accent Color", hint: "Accent color hint") {
                 AccentColorRow(active: active)
+            }
+        }
+    }
+
+    // MARK: Ribbon
+
+    /// The look of the ribbon, also in its context menu.
+    private var ribbonSection: some View {
+        SettingsBox("Sidebar Ribbon") {
+            SettingsRow("Show labels in the sidebar ribbon") {
+                Toggle(RibbonLabels.title, isOn: $ribbonShowsLabels)
+                    .labelsHidden()
             }
         }
     }

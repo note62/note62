@@ -17,7 +17,7 @@ extension EnvironmentValues {
 }
 
 /// An open vault: folders, the notes of a folder and the open note. Three columns on the tablet; on the phone
-/// (compact width) a tab bar with Notes, Tasks, Search and Today, see docs/09.
+/// (compact width) the places of the bottom bar, see docs/09.
 struct VaultView: View {
     let session: VaultSession
     let model: AppModel
@@ -30,7 +30,9 @@ struct VaultView: View {
     @AppStorage(EditorPreferences.strictLineBreaksKey) private var strictLineBreaks = false
     @State private var host = PreviewHost()
     @State private var search: VaultSearchModel
-    @State private var phoneTab = PhoneTab.notes
+    @State private var phoneTab = AppPlace.notes
+    /// The order of the files of a folder, the setting of the sort menu of Notes.
+    @AppStorage(TreeSortMenu.key) private var sortRaw = TreeSortOrder.nameAscending.rawValue
     /// The note an intent opened while another tab of the phone was shown, until the Notes tab takes it.
     @State private var handoff: String?
     @State private var overlay: TabletOverlay?
@@ -59,7 +61,7 @@ struct VaultView: View {
     @Environment(\.chooseFolder) private var chooseFolder
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
-    /// The phone gets the tab bar, whatever its orientation; the tablet always the columns (they fold by themselves
+    /// The phone gets the bottom bar, whatever its orientation; the tablet always the columns (they fold by themselves
     /// in a narrow window).
     private let isPhone = UIDevice.current.userInterfaceIdiom == .phone
 
@@ -83,6 +85,9 @@ struct VaultView: View {
                     showsNote: true, folder: $folder, section: $section, column: $column, visibility: $visibility,
                     searchRequest: searchRequest, openTag: showTag)
             }
+        }
+        .onChange(of: sortRaw, initial: true) {
+            session.sortOrder = TreeSortOrder(rawValue: sortRaw) ?? .nameAscending
         }
         .modifier(
             SidePanelPresentation(
