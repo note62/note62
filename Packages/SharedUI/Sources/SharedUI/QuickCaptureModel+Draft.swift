@@ -20,13 +20,25 @@ extension QuickCaptureModel {
     }
 
     /// Opens the sheet again with the text the app was ended with. Nothing is written into the vault.
-    public func restoreDraft() async {
-        guard let drafts, textKind == nil else { return }
+    /// - Returns: `false` when a draft still waits (for the key of the vault, or for the open sheet to close), so it
+    ///   is to be tried again.
+    @discardableResult
+    public func restoreDraft() async -> Bool {
+        guard let drafts else { return true }
+        guard drafts.hasDraft else { return true }
+        guard textKind == nil else { return false }
         let seal = await draftSeal()
-        guard textKind == nil, let stored = drafts.read(seal: seal) else { return }
-        guard !isProtectedTarget(stored.kind) else { return drafts.remove() }
+        guard textKind == nil, let stored = drafts.read(seal: seal) else { return false }
+        guard !isProtectedTarget(stored.kind) else {
+            drafts.remove()
+            return true
+        }
+        let wasPlain = drafts.holdsPlainDraft
         textKind = stored.kind
         draft = stored.text
+        // A readable draft of before the vault was encrypted is encrypted at once, or removed without the key.
+        if wasPlain { await persistDraft() }
+        return true
     }
 
     func scheduleDraftStore() {

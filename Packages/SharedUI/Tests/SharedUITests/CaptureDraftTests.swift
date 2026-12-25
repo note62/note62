@@ -130,6 +130,34 @@ import VaultKit
     }
 
     @Test(.timeLimit(.minutes(1)))
+    func aDraftThatWaitsForItsKeyIsTriedAgain() async throws {
+        let session = try await open()
+        defer { session.stop() }
+        let key = try VaultKey.generate()
+        await type("draft-text", .inbox, in: model(session, seal: .key(key)))
+
+        let waiting = model(session, seal: .unavailable)
+        #expect(await !waiting.restoreDraft())
+        waiting.draftSeal = { .key(key) }
+        #expect(await waiting.restoreDraft())
+        #expect(waiting.draft == "draft-text")
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+    func aReadableDraftDoesNotStayOnceTheVaultIsEncrypted(hasKey: Bool) async throws {
+        let session = try await open()
+        defer { session.stop() }
+        await type("draft-text", .inbox, in: model(session))
+
+        let later = model(session, seal: hasKey ? .key(try VaultKey.generate()) : .unavailable)
+        #expect(await later.restoreDraft())
+
+        #expect(later.draft == "draft-text")
+        #expect(stored(session)?.range(of: Data("draft-text".utf8)) == nil)
+        #expect((stored(session) != nil) == hasKey)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
     func withoutTheKeyNothingIsStored() async throws {
         let session = try await open()
         defer { session.stop() }

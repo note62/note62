@@ -51,7 +51,7 @@ public struct CaptureDraftStore: Sendable {
             data = Data([Self.sealedMark]) + combined
         case .unavailable:
             // An encrypted draft of before stays; a readable one (the vault was not encrypted then) goes.
-            if (try? Data(contentsOf: file))?.first == Self.plainMark { remove() }
+            if holdsPlainDraft { remove() }
             return
         }
         let manager = FileManager.default
@@ -63,13 +63,19 @@ public struct CaptureDraftStore: Sendable {
         try? url.setResourceValues(values)
     }
 
+    /// Whether a draft is stored, readable now or not.
+    var hasDraft: Bool { FileManager.default.fileExists(atPath: file.path) }
+
+    /// Whether the stored draft is readable without a key (it was made before the vault was encrypted).
+    var holdsPlainDraft: Bool { (try? Data(contentsOf: file))?.first == Self.plainMark }
+
     /// The stored draft; `nil` when there is none or it cannot be opened now (it waits for its key).
     func read(seal: CaptureDraftSeal) -> CaptureDraft? {
         guard let data = try? Data(contentsOf: file), let mark = data.first else { return nil }
         let body = data.dropFirst()
         let json: Data?
         switch (mark, seal) {
-        case (Self.plainMark, .plain):
+        case (Self.plainMark, _):
             json = Data(body)
         case (Self.sealedMark, .key(let key)):
             json = (try? AES.GCM.SealedBox(combined: body)).flatMap {
