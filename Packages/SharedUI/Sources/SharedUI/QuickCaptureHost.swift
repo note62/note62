@@ -30,6 +30,7 @@ public final class QuickCaptureHost {
         if isChoosingPhoto || isTakingPhoto || isScanning { return true }
         guard let station else { return false }
         return station.voice.state != .idle || station.text.textKind != nil || station.text.failure != nil
+            || station.text.pendingScan != nil
     }
 
     /// The station of `session`. Work in progress keeps the one it was started in, so what is recorded or typed goes

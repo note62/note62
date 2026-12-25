@@ -40,14 +40,22 @@ public final class QuickCaptureModel {
     public private(set) var failure: QuickCaptureError?
     /// The name of the folder the last capture was written to (shown as a confirmation for a moment).
     public private(set) var saved: String?
-    /// Whether a text is being written (a second save is ignored meanwhile).
-    public private(set) var isSaving = false
+    /// Whether a text or a scan is being written (a second save is ignored meanwhile).
+    public internal(set) var isSaving = false
+    /// The scan that waits for the answer where it goes.
+    public internal(set) var pendingScan: PendingScan?
+    /// Why the pending scan could not be stored.
+    public internal(set) var scanFailure: QuickCaptureError?
+    /// Where the last scan went (shown as a confirmation for a moment).
+    public internal(set) var storedScan: StoredScan?
+    /// Where a pending scan is kept on the device; `nil`: it is only in memory.
+    let scans: ScanDrafts?
 
     /// Called right after the draft is taken, before it is written: a seam for tests that type during the write.
     var afterSnapshot: (@MainActor () -> Void)?
 
     let session: VaultSession
-    private let titles: Titles
+    let titles: Titles
     /// Where the draft is kept on the device; `nil`: it is only in memory.
     let drafts: CaptureDraftStore?
     /// How long typing pauses before the draft is stored.
@@ -59,11 +67,13 @@ public final class QuickCaptureModel {
     @ObservationIgnored var draftRevision = 0
 
     public init(
-        session: VaultSession, titles: Titles, drafts: CaptureDraftStore? = nil, draftDelay: Duration = .seconds(1)
+        session: VaultSession, titles: Titles, drafts: CaptureDraftStore? = nil, scans: ScanDrafts? = nil,
+        draftDelay: Duration = .seconds(1)
     ) {
         self.session = session
         self.titles = titles
         self.drafts = drafts
+        self.scans = scans
         self.draftDelay = draftDelay
         draftSeal = { await Self.seal(of: session) }
         watchProtection()
@@ -121,11 +131,6 @@ public final class QuickCaptureModel {
         await run { try await self.session.capturePhoto(data, fileExtension: fileExtension, title: self.titles.photo) }
     }
 
-    /// Stores the pages of a scan (JPEG data) as one PDF attachment of a new note in the Inbox folder.
-    public func saveScan(_ pages: [Data]) async {
-        await run { try await self.session.captureScan(pages: pages, title: self.titles.scan) }
-    }
-
     /// Makes a new note with `make` (which says whether it did); a note that could not be made is a failure, not
     /// silence.
     public func newNote(_ make: () async -> Bool) async {
@@ -139,6 +144,8 @@ public final class QuickCaptureModel {
     }
 
     public func dismissFailure() { failure = nil }
+
+    func report(_ error: QuickCaptureError) { record(error) }
 
     public func dismissSaved() { saved = nil }
 

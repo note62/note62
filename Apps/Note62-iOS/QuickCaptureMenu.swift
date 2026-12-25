@@ -161,8 +161,41 @@ private struct QuickCaptureMenuModifier: ViewModifier {
         return await newNote.show { await session.createNote(named: name, in: newNote.folder) }
     }
 
+    /// Where a scan went, with the way to the note.
+    private func scanConfirmation(_ stored: StoredScan, of model: QuickCaptureModel) -> some View {
+        HStack(spacing: 12) {
+            Text("Scan saved to \(stored.name)")
+                .font(.callout)
+                .foregroundStyle(palette.text)
+                .lineLimitForTextSize()
+            ActionButton(title: "Open") {
+                model.dismissStoredScan()
+                Task {
+                    _ = await newNote.show {
+                        session.open(stored.path)
+                        return stored.path
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 4)
+        .background(palette.chrome, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.border))
+        .padding(.horizontal, 10)
+        .padding(.bottom, 12)
+        .task(id: stored.path) {
+            AccessibilityNotification.Announcement(String(localized: "Scan saved to \(stored.name)")).post()
+            // VoiceOver needs the time to get to the button.
+            try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 60 : 6))
+            if !Task.isCancelled { model.dismissStoredScan() }
+        }
+    }
+
     @ViewBuilder private var toast: some View {
-        if let station = host.station, station.session === session, let saved = station.text.saved {
+        if let station = host.station, station.session === session, let stored = station.text.storedScan {
+            scanConfirmation(stored, of: station.text)
+        } else if let station = host.station, station.session === session, let saved = station.text.saved {
             Text("Saved to \(saved)")
                 .font(.callout)
                 .foregroundStyle(palette.text)
@@ -208,7 +241,8 @@ extension QuickCaptureHost {
                 title: String(localized: "Voice note"),
                 locale: VoiceNote.locale(preferredLanguages: Locale.preferredLanguages))
             let drafts = CaptureDraftStore(applicationSupport: support, vaultID: session.vault.id)
-            return (QuickCaptureModel(session: session, titles: titles, drafts: drafts), voice)
+            let scans = ScanDrafts(applicationSupport: support, vaultID: session.vault.id)
+            return (QuickCaptureModel(session: session, titles: titles, drafts: drafts, scans: scans), voice)
         }
     }
 }
@@ -271,6 +305,7 @@ private struct QuickCapturePresentation: ViewModifier {
                 )
                 .ignoresSafeArea()
             }
+            .scanDestinationSheet(station.text, session: station.session)
             .task(id: station.text.saved) {
                 guard station.text.saved != nil else { return }
                 try? await Task.sleep(for: .seconds(2.5))
@@ -306,7 +341,7 @@ private struct QuickCapturePresentation: ViewModifier {
             model.report(String(localized: "The scanned pages could not be read."))
             return
         }
-        await model.saveScan(data)
+        await model.takeScan(data)
     }
 
     private func store(_ item: PhotosPickerItem) async {

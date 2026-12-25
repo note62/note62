@@ -25461,6 +25461,150 @@
         }
       }
     },
+    "Where should the scan go?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kam uložit sken?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where should the scan go?"
+          }
+        }
+      }
+    },
+    "Today's Daily Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dnešní denní poznámka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's Daily Note"
+          }
+        }
+      }
+    },
+    "New Note in the Inbox": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nová poznámka v Inboxu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Note in the Inbox"
+          }
+        }
+      }
+    },
+    "Another Note…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jiná poznámka…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another Note…"
+          }
+        }
+      }
+    },
+    "Today's daily note is protected, and a protected note takes no attachments here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dnešní denní poznámka je chráněná a chráněná poznámka tady nepřijímá přílohy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's daily note is protected, and a protected note takes no attachments here."
+          }
+        }
+      }
+    },
+    "Save Later": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložit později"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Later"
+          }
+        }
+      }
+    },
+    "Discard the scanned pages?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zahodit naskenované stránky?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard the scanned pages?"
+          }
+        }
+      }
+    },
+    "An unfinished scan was saved": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nedokončený sken byl uložen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An unfinished scan was saved"
+          }
+        }
+      }
+    },
+    "Scan saved to %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sken uložen do %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan saved to %@"
+          }
+        }
+      }
+    },
     "Print a protected file?": {
       "localizations": {
         "cs": {
