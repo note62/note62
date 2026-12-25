@@ -94,7 +94,7 @@ struct TaskViewPanel: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if !model.isLoaded {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if model.sections.isEmpty {
+        } else if model.sections.isEmpty, !showsHabits {
             // Without the frame the empty state hugs its text and the header slides to the middle.
             empty.frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -109,12 +109,18 @@ struct TaskViewPanel: View {
                                 .transition(.opacity)
                         }
                     }
+                    if model.kind == .today { TodayHabitsSection(session: session) }
                 }
                 .animation(.easeOut(duration: 0.25), value: model.sections.flatMap { $0.rows.map(\.id) })
                 .padding(.horizontal, 20)
                 .padding(.bottom, 16)
             }
         }
+    }
+
+    /// Today also lists the habits still to do, under the tasks.
+    private var showsHabits: Bool {
+        model.kind == .today && (!session.todaysHabits.isEmpty || session.habitFailure != nil)
     }
 
     @ViewBuilder private var empty: some View {
