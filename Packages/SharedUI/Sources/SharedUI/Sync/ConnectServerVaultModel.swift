@@ -54,6 +54,9 @@ public final class ConnectServerVaultModel {
     @ObservationIgnored private var staging: URL?
     /// The dialog is gone; a preparation that still runs cleans up after itself.
     @ObservationIgnored private var isDiscarded = false
+    /// The steps that run now, whoever started them, and the removals that wait for them.
+    @ObservationIgnored private var runningSteps = 0
+    @ObservationIgnored private var waitingForSteps: [CheckedContinuation<Void, Never>] = []
 
     public init(
         documents: URL, services: SyncServices, applicationSupport: URL?,
@@ -163,6 +166,10 @@ public final class ConnectServerVaultModel {
     public func discard() async {
         if case .done = step { return }
         isDiscarded = true
+        // A step that runs may still save a key or the account (the lookup of the shared key is not cancelled with
+        // the others): the removal comes after it.
+        while runningSteps > 0 { await withCheckedContinuation { waitingForSteps.append($0) } }
+        if case .done = step { return }
         settings = nil
         guard let folder = staging else { return }
         staging = nil
@@ -174,7 +181,15 @@ public final class ConnectServerVaultModel {
 
     private func work(_ action: () async throws -> Void) async {
         isWorking = true
-        defer { isWorking = false }
+        runningSteps += 1
+        defer {
+            runningSteps -= 1
+            isWorking = runningSteps > 0
+            if runningSteps == 0 {
+                waitingForSteps.forEach { $0.resume() }
+                waitingForSteps = []
+            }
+        }
         connectionFailure = nil
         setupError = nil
         do {
@@ -189,7 +204,7 @@ public final class ConnectServerVaultModel {
     private func checkDownload() async throws {
         guard let service = settings?.service else { return }
         let totals = try await service.remoteTotals()
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, !isDiscarded else { return }
         if totals.files == 0 {
             step = .emptyServer
         } else if await isExpensive() {
@@ -201,7 +216,9 @@ public final class ConnectServerVaultModel {
 
     /// The folder gets its name, and the account is turned on; the opened vault runs the download.
     private func startDownload() async throws {
-        guard let service = settings?.service, let folder = staging, !Task.isCancelled else { return }
+        guard let service = settings?.service, let folder = staging, !Task.isCancelled, !isDiscarded else {
+            return
+        }
         let target = documents.appending(path: trimmedName, directoryHint: .isDirectory)
         guard !exists(trimmedName) else {
             failure = String(localized: "A folder or a file with this name already exists. Choose another name.")
@@ -211,7 +228,7 @@ public final class ConnectServerVaultModel {
         try await service.beginInitialDownload()
         try await service.setEnabled(true)
         // Cancelled while turning on: ``discard()`` removes everything.
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, !isDiscarded else { return }
         do {
             try Vault.rename(manifestIn: folder, to: trimmedName)
             try FileManager.default.moveItem(at: folder, to: target)
