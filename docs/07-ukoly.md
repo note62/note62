@@ -221,7 +221,7 @@ include: done
 
 ## Rychlé zadání úkolu (Mac)
 
-The field of a new task is a permanent part of the window under the menu bar icon (#1303, `QuickTaskView`): one line for the text and under it a row of chips and a hint. A click moves the caret into it; the global shortcut ⌥⌘T opens the window with the caret there, and with the window open only moves it.
+The field of a new task is a permanent part of the window under the menu bar icon (#1303, `QuickTaskView`): one line for the text and under it a row of chips. Under the chips there is only what has something to say: a task that could not be added, the suggested tags, and in a window opened by the shortcut the hint about Return and ⌘Return. Where an added task went shows for a moment in the emptied field, so the window keeps its height. A click moves the caret into it; the global shortcut ⌥⌘T opens the window with the caret there, and with the window open only moves it.
 
 - **Čipy** Termín (popover jako u úkolu v pohledu, `DuePopover`: rychlé volby, kalendář, odebrání), Priorita (Žádná, `!`, `!!`, `!!!`), Opakování (předvolby `TaskRecurrence.presets`) a Tagy (přidat, odebrat). Všechny ovládací prvky pod polem (čipy a volba cíle) jsou stejné čipy: ikona 12 pt, písmo a výška 24 pt jako ostatní malá tlačítka, menu bez systémového vzhledu odkazu (`.menuStyle(.button)` s `.plain`). Datum v čipu je ve formátu podle jazyka a regionu (`pá 20. 12.`, `Fri, 12/20`; `QuickTaskFormat.dueLabel`).
 - **Tokeny v textu:** `@2026-12-20`, `!!`, `every week`, `#tag` čte gramatika výše (`QuickTaskDraft` nad `TaskItem`, žádný vlastní parser) a čipy je hned ukážou. Čip zapíše token na konec řádku nebo ho nahradí; zbytek textu se nemění. Řádek jen z tokenů (bez vlastního textu) se nepřidá.

@@ -183,7 +183,7 @@ private struct MenuWindowNote: View {
 
     private var heading: some View {
         HStack(spacing: 8) {
-            Text(title).textCase(.uppercase).chromeFont(11.5, .semibold).foregroundStyle(chrome.muted)
+            Text(title).textCase(.uppercase).chromeFont(11.5, .semibold).foregroundStyle(chrome.sectionHeading)
                 .accessibilityAddTraits(.isHeader)
             if let note { saveState(note.status) }
             Spacer()
@@ -284,7 +284,7 @@ private struct MenuWindowFiles: View {
                 AppIconView(icon, size: 12)
                 Text(title).textCase(.uppercase).chromeFont(11.5, .semibold)
             }
-            .foregroundStyle(chrome.muted)
+            .foregroundStyle(chrome.sectionHeading)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             .padding(.bottom, 2)
