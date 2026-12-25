@@ -225,6 +225,7 @@ public actor SyncEngine {
         state.awaitsFirstSync = false
         var keep = Set(state.entries.values.map(\.hash))
         for conflict in state.conflicts { keep.formUnion(conflict.contentHashes) }
+        keep.formUnion(state.sending.values)
         // The state first: the saved (older) state still refers to base contents, so they must outlive it until
         // the new one is saved, or a crash in between would leave entries without their base for a merge.
         try await storage.saveState(state)
@@ -504,6 +505,7 @@ public actor SyncEngine {
         recordedAt: Double? = nil
     ) async throws {
         if Self.isMergeable(path) { try await storage.saveBaseContent(data, hash: hash) }
+        state.sending[path] = nil
         state.entries[path] = SyncBaseEntry(
             hash: hash, size: Int64(data.count), modified: modified, remoteVersion: remoteVersion,
             recordedAt: recordedAt ?? clock(), remoteRacy: remoteRacy)
