@@ -46,10 +46,11 @@ struct TabletRail: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .frame(width: width)
-        .background(palette.chrome.ignoresSafeArea())
         .overlay(alignment: .trailing) { ThinDivider(.vertical, palette: palette).ignoresSafeArea() }
         .contentShape(Rectangle())
-        .contextMenu { Toggle(RibbonLabels.title, isOn: $showsLabels) }
+        .rowContextMenu(title: RibbonLabels.title, icon: .leftPanelOpen) {
+            Toggle(RibbonLabels.title, isOn: $showsLabels)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
     }

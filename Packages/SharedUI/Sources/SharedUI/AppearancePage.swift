@@ -6,6 +6,9 @@ import ThemeKit
 public struct ThemePreviewColors: Sendable, Equatable {
     public var rail: RGBA
     public var sidebar: RGBA
+    /// The bottom of the gradient of the rail and of the sidebar, `nil` for a flat one (`sidebar.bgEnd`).
+    public var railBottom: RGBA?
+    public var sidebarBottom: RGBA?
     public var background: RGBA
     public var accent: RGBA
     public var text: RGBA
@@ -30,6 +33,8 @@ public struct ThemePreviewColors: Sendable, Equatable {
         }
         rail = tokens.composedBackground(of: .rail)
         sidebar = tokens.composedBackground(of: .sidebar)
+        railBottom = tokens.gradientColors(of: .rail)?.bottom
+        sidebarBottom = tokens.gradientColors(of: .sidebar)?.bottom
         background = tokens[.background].withAlpha(1)
         accent = tokens[.accent]
         text = tokens[.text]

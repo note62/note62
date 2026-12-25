@@ -42,7 +42,7 @@ struct TagsColumn: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(palette.background)
+        .background(palette.underGradient(palette.background))
         .overlay {
             if tags?.isEmpty == true && !session.isLoading {
                 ContentUnavailableView(

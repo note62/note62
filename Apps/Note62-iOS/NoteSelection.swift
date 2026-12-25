@@ -77,7 +77,7 @@ private struct NoteSelecting: ViewModifier {
         .environment(\.editMode, .constant(.active))
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(palette.background)
+        .background(palette.underGradient(palette.background))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Button("Done") { dialogs.finishSelecting() } }
             ToolbarItemGroup(placement: .bottomBar) { buttons }
@@ -99,7 +99,7 @@ private struct NoteSelecting: ViewModifier {
         .foregroundStyle(palette.dimColor(folderStyle.isDimmed(note.id)) ?? palette.text)
         .opacity(palette.dimOpacity(folderStyle.isDimmed(note.id)))
         .frame(minHeight: 44)
-        .listRowBackground(palette.background)
+        .listRowBackground(palette.underGradient(palette.background))
         .modifier(
             NoteDrag(vault: session.vault.id, path: note.id, selection: dialogs.picked.contains(note.id) ? paths : []))
     }
@@ -134,7 +134,7 @@ private struct NoteSelecting: ViewModifier {
         .opacity(palette.dimOpacity(folderStyle.isDimmed(row.id)))
         .accessibilityValue(row.isExpanded ? Text("Expanded") : Text("Collapsed"))
         .selectionDisabled()
-        .listRowBackground(palette.background)
+        .listRowBackground(palette.underGradient(palette.background))
     }
 
     @ViewBuilder private var buttons: some View {

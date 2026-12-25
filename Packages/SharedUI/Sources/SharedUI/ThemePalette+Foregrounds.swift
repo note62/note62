@@ -51,6 +51,8 @@ extension ThemePalette {
     struct Foregrounds: Equatable {
         /// The background of the part, over the window background.
         var background: RGBA
+        /// What the foregrounds were chosen against: the background, or the colors of a gradient.
+        var grounds: [RGBA]
         var text: RGBA
         var muted: RGBA
         /// The tile under the pointer, translucent.
@@ -88,6 +90,8 @@ extension ThemePalette {
         var alwaysOwnHover = false
         /// What the part is drawn over (see ``ThemePalette/parentBackground(of:)``); the page when not given.
         var parent: RGBA?
+        /// Every opaque color of a part with a gradient; `nil` for a flat one.
+        var gradient: [RGBA]?
         /// The contrast of the muted color: 3 : 1 for a part (icons), 4.5 : 1 on a surface that carries text.
         var mutedMinimum = Contrast.aaLargeText
     }
@@ -100,20 +104,21 @@ extension ThemePalette {
             return AreaSpec(
                 background: tokens[.toolbarBG], foreground: tokens[.toolbarFG], text: tokens[.sidebarFG],
                 muted: tokens[.toolbarFG],
-                own: [.toolbarBG, .toolbarFG, .sidebarBG, .sidebarFG, .sidebarMuted],
+                own: [.toolbarBG, .toolbarFG, .sidebarBG, .sidebarBGEnd, .sidebarFG, .sidebarMuted],
                 selectedText: tokens[.treeSelectionFG], selectedTile: tokens[.treeSelectionBG],
                 selectedMinimum: Contrast.aaNormalText)
         case .rail:
             return AreaSpec(
                 background: tokens[.railBG], foreground: tokens[.railIcon], text: tokens[.text],
                 muted: tokens[.railIcon],
-                own: [.railBG, .railIcon, .railIconActive, .railActiveBG], selectedText: tokens[.railIconActive],
+                own: [.railBG, .railIcon, .railIconActive, .railActiveBG, .sidebarBGEnd],
+                selectedText: tokens[.railIconActive],
                 selectedTile: tokens[.railActiveBG], selectedMinimum: Contrast.aaLargeText)
         case .sidebar:
             return AreaSpec(
                 background: tokens[.sidebarBG], foreground: tokens[.sidebarFG], text: tokens[.sidebarFG],
                 muted: tokens[.sidebarMuted],
-                own: [.sidebarBG, .sidebarFG, .sidebarMuted], selectedText: tokens[.treeSelectionFG],
+                own: [.sidebarBG, .sidebarBGEnd, .sidebarFG, .sidebarMuted], selectedText: tokens[.treeSelectionFG],
                 selectedTile: tokens[.treeSelectionBG], selectedMinimum: Contrast.aaNormalText)
         case .tabBar:
             return AreaSpec(
@@ -163,6 +168,8 @@ extension ThemePalette {
         guard var part = spec(for: area) else { return nil }
         guard part.own.contains(where: { defined.contains($0) }) else { return nil }
         part.parent = (frame ?? self).parentBackground(of: area)
+        part.gradient = gradientGrounds(of: area)
+        part.background = hardestBackground(of: area, for: part.foreground, else: part.background)
         return derive(part)
     }
 
@@ -172,7 +179,18 @@ extension ThemePalette {
     static func resolveForeground(
         on background: RGBA, candidates: [RGBA], minimum: Double = Contrast.aaNormalText
     ) -> RGBA {
-        func drawn(_ color: RGBA) -> Double { Contrast.ratio(color.composited(over: background), background) }
+        resolveForeground(on: [background], candidates: candidates, minimum: minimum)
+    }
+
+    /// The contrast of `color` as it is drawn where it reads worst.
+    static func worstRatio(_ color: RGBA, on grounds: [RGBA]) -> Double {
+        grounds.map { Contrast.ratio(color.composited(over: $0), $0) }.min() ?? 1
+    }
+
+    static func resolveForeground(
+        on grounds: [RGBA], candidates: [RGBA], minimum: Double = Contrast.aaNormalText
+    ) -> RGBA {
+        func drawn(_ color: RGBA) -> Double { worstRatio(color, on: grounds) }
         let all = candidates + [RGBA.black, RGBA.white]
         if let holding = all.first(where: { drawn($0) >= minimum }) { return holding }
         return all.max { drawn($0) < drawn($1) } ?? RGBA.black
@@ -186,17 +204,23 @@ extension ThemePalette {
         options: [(tile: RGBA, foreground: RGBA)], minimum: Double, on background: RGBA, fallback: RGBA,
         alsoOnTile: [(color: RGBA, minimum: Double)] = []
     ) -> (tile: RGBA, foreground: RGBA) {
-        func holds(_ color: RGBA, _ base: RGBA) -> Bool {
-            Contrast.ratio(color.composited(over: base), base) >= minimum
-        }
+        resolveState(
+            options: options, minimum: minimum, on: [background], fallback: fallback, alsoOnTile: alsoOnTile)
+    }
+
+    static func resolveState(
+        options: [(tile: RGBA, foreground: RGBA)], minimum: Double, on grounds: [RGBA], fallback: RGBA,
+        alsoOnTile: [(color: RGBA, minimum: Double)] = []
+    ) -> (tile: RGBA, foreground: RGBA) {
         for option in options {
-            let tile = option.tile.composited(over: background)
-            let extras = alsoOnTile.allSatisfy {
-                Contrast.ratio($0.color.composited(over: tile), tile) >= $0.minimum
-            }
-            if holds(option.foreground, background) && holds(option.foreground, tile) && extras { return option }
+            let tiles = grounds.map { option.tile.composited(over: $0) }
+            let extras = alsoOnTile.allSatisfy { worstRatio($0.color, on: tiles) >= $0.minimum }
+            let reads =
+                worstRatio(option.foreground, on: grounds) >= minimum
+                && worstRatio(option.foreground, on: tiles) >= minimum
+            if reads && extras { return option }
         }
-        let foreground = resolveForeground(on: background, candidates: [fallback], minimum: minimum)
+        let foreground = resolveForeground(on: grounds, candidates: [fallback], minimum: minimum)
         return (RGBA(red: 0, green: 0, blue: 0, alpha: 0), foreground)
     }
 
@@ -205,12 +229,11 @@ extension ThemePalette {
     private func derive(_ part: AreaSpec) -> Foregrounds {
         let page = part.parent ?? resolved[.background].withAlpha(1)
         let background = part.background.composited(over: page)
+        let grounds = part.gradient ?? [background]
         // The foreground of the part is a candidate, never taken as it is: a theme may set only the background, and
         // the foreground is then the text of the page (dark) on a dark bar.
-        let foreground = Self.resolveForeground(on: background, candidates: [part.foreground])
-        func ratio(_ color: RGBA, over base: RGBA = background) -> Double {
-            Contrast.ratio(foreground: color, background: base, over: base)
-        }
+        let foreground = Self.resolveForeground(on: grounds, candidates: [part.foreground])
+        func ratio(_ color: RGBA) -> Double { Self.worstRatio(color, on: grounds) }
         func faded(_ amount: Double) -> RGBA { foreground.withAlpha(amount).composited(over: background) }
         // The tile of the part itself: the foreground at 10 %, 6 %, 3 %, so that a mid-gray background keeps its text.
         func ownTiles(_ amounts: [Double]) -> [RGBA] { amounts.map { foreground.withAlpha($0) } }
@@ -223,20 +246,20 @@ extension ThemePalette {
                 ratio($0) >= part.mutedMinimum
             } ?? foreground
         let dangerText = Self.readableDanger(
-            dark: isDark, minimum: Contrast.aaNormalText, over: background, text: true, else: foreground)
+            dark: isDark, minimum: Contrast.aaNormalText, over: grounds, text: true, else: foreground)
         let themeHover = defined.contains(.hoverBG) && !part.alwaysOwnHover ? [resolved[.hoverBG]] : []
         let hoverState = Self.resolveState(
             options: (themeHover + ownTiles([0.10, 0.06, 0.03])).flatMap { tile in
                 [part.text, foreground].map { (tile: tile, foreground: $0) }
-            }, minimum: Contrast.aaNormalText, on: background, fallback: foreground,
+            }, minimum: Contrast.aaNormalText, on: grounds, fallback: foreground,
             alsoOnTile: [(muted, Contrast.aaLargeText), (dangerText, Contrast.aaNormalText)])
         let hover = hoverState.tile
         let text = hoverState.foreground
-        let accent = Self.readableAccent(resolved[.accent], over: background, else: foreground)
+        let accent = Self.readableAccent(resolved[.accent], over: grounds, else: foreground)
         let themeSelection = part.alwaysOwnHover ? [] : [(tile: part.selectedTile, foreground: part.selectedText)]
         let selectionState = Self.resolveState(
             options: themeSelection + ownTiles([0.12, 0.06, 0.03]).map { (tile: $0, foreground: foreground) },
-            minimum: part.selectedMinimum, on: background, fallback: foreground)
+            minimum: part.selectedMinimum, on: grounds, fallback: foreground)
         let fill = [accent, foreground].first { ratio($0) >= Contrast.aaLargeText } ?? foreground
         let fillBase = fill.composited(over: background)
         let labels = [RGBA.white, RGBA.black]
@@ -244,14 +267,14 @@ extension ThemePalette {
             labels.first { Contrast.ratio($0, fillBase) >= Contrast.aaNormalText }
             ?? labels.max { Contrast.ratio($0, fillBase) < Contrast.ratio($1, fillBase) } ?? .white
         let danger = Self.readableDanger(
-            dark: isDark, minimum: Contrast.aaLargeText, over: background, text: false, else: foreground)
-        let status = Self.statusColors(dark: isDark, tokens: resolved, over: background, fallback: text)
+            dark: isDark, minimum: Contrast.aaLargeText, over: grounds, text: false, else: foreground)
+        let status = Self.statusColors(dark: isDark, tokens: resolved, over: grounds, fallback: text)
         let hairlineOriginal = resolved[.divider]
         func visible(_ line: RGBA) -> RGBA {
             ratio(line) >= Self.lineContrast ? line : foreground.withAlpha(0.25).composited(over: background)
         }
         return Foregrounds(
-            background: background, text: text, muted: muted, hover: hover,
+            background: background, grounds: grounds, text: text, muted: muted, hover: hover,
             faint: ratio(resolved[.syntaxMarker]) >= Contrast.aaLargeText ? resolved[.syntaxMarker] : muted,
             border: visible(resolved[.border]), hairline: visible(hairlineOriginal),
             accent: accent, accentFill: fill, onAccentFill: onFill,
@@ -284,9 +307,11 @@ extension ThemePalette {
     /// the inspector): the same hue moved toward black or white until it holds `aaLargeText`, not a neutral color,
     /// so that the dots, the chip and the primary button of the part stay the accent. `fallback` only if no shade holds.
     static func readableAccent(_ accent: RGBA, over background: RGBA, else fallback: RGBA) -> RGBA {
-        func ratio(_ color: RGBA) -> Double {
-            Contrast.ratio(foreground: color, background: background, over: background)
-        }
+        readableAccent(accent, over: [background], else: fallback)
+    }
+
+    static func readableAccent(_ accent: RGBA, over grounds: [RGBA], else fallback: RGBA) -> RGBA {
+        func ratio(_ color: RGBA) -> Double { worstRatio(color, on: grounds) }
         guard ratio(accent) < Contrast.aaLargeText else { return accent }
         let target = ratio(.black) >= ratio(.white) ? RGBA.black : .white
         for step in 1...20 {
@@ -301,8 +326,9 @@ extension ThemePalette {
     mutating func keepAccentTreeIconReadable(in area: Area) {
         let token = resolved[.treeIcon]
         guard area == .sidebar, token == resolved[.accent] else { return }
-        let hovered = members.hoverTile.composited(over: base)
-        let atRest = Self.readableAccent(token, over: base, else: members.muted)
+        let grounds = gradientGrounds(of: area) ?? [base]
+        let hovered = grounds.map { members.hoverTile.composited(over: $0) }
+        let atRest = Self.readableAccent(token, over: grounds, else: members.muted)
         applyParts([.treeIcon: Self.readableAccent(atRest, over: hovered, else: members.muted)])
     }
 
@@ -413,10 +439,10 @@ extension ThemePalette {
     /// it reads there, then the green and the amber of the appearance, then the ones of the other appearance, then
     /// `fallback`. The diff colors are made for the diff background only, so they are never used as they are.
     static func statusColors(
-        dark: Bool, tokens: ResolvedTokens, over background: RGBA, fallback: RGBA
+        dark: Bool, tokens: ResolvedTokens, over grounds: [RGBA], fallback: RGBA
     ) -> (success: RGBA, warning: RGBA) {
         func pick(_ candidates: [RGBA]) -> RGBA {
-            resolveForeground(on: background, candidates: candidates + [fallback])
+            resolveForeground(on: grounds, candidates: candidates + [fallback])
         }
         func green(_ dark: Bool) -> RGBA {
             dark ? RGBA(red8: 0x7D, green8: 0xD9, blue8: 0x9E) : RGBA(red8: 0x1E, green8: 0x6B, blue8: 0x3A)
@@ -442,12 +468,12 @@ extension ThemePalette {
     /// The red of the appearance when it reads on the background, otherwise the red of the other appearance, or
     /// the foreground of the part when neither reads.
     private static func readableDanger(
-        dark: Bool, minimum: Double, over background: RGBA, text: Bool, else fallback: RGBA
+        dark: Bool, minimum: Double, over grounds: [RGBA], text: Bool, else fallback: RGBA
     ) -> RGBA {
         let own = dangerRGBA(dark: dark, text: text)
         let other = dangerRGBA(dark: !dark, text: text)
-        if Contrast.ratio(own, background) >= minimum { return own }
-        if Contrast.ratio(other, background) >= minimum { return other }
+        if worstRatio(own, on: grounds) >= minimum { return own }
+        if worstRatio(other, on: grounds) >= minimum { return other }
         // Neither red reads on this bar (a mid-gray one): the foreground of the part does.
         return fallback
     }
@@ -460,12 +486,10 @@ extension ThemePalette {
     }
 
     func adjustedParts(for area: Area, _ found: Foregrounds) -> [PartKey: RGBA] {
-        let bar = found.background
+        let bar = found.grounds
         // A translucent color is measured as it is drawn: over the background it lies on.
-        func ratio(_ color: RGBA, over base: RGBA) -> Double {
-            Contrast.ratio(foreground: color, background: base, over: base)
-        }
-        func holding(_ color: RGBA, _ minimum: Double, over base: RGBA, else other: RGBA) -> RGBA {
+        func ratio(_ color: RGBA, over grounds: [RGBA]) -> Double { Self.worstRatio(color, on: grounds) }
+        func holding(_ color: RGBA, _ minimum: Double, over base: [RGBA], else other: RGBA) -> RGBA {
             ratio(color, over: base) >= minimum ? color : other
         }
         func icon(_ color: RGBA) -> RGBA {

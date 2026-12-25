@@ -21,8 +21,14 @@ public struct ResolvedTokens: Sendable, Equatable {
     private let colors: [ColorToken: RGBA]
     /// Whether highlighted text (`==text==`) is bold (`highlight.bold`).
     public let highlightBold: Bool
+    /// The parts of the window painted with the gradient of the sidebar (`sidebar.bg` to `sidebar.bgEnd`).
+    public let gradientAreas: Set<WindowArea>
 
-    init(appearance: Appearance, colors: [ColorToken: RGBA], highlightBold: Bool) {
+    init(
+        appearance: Appearance, colors: [ColorToken: RGBA], highlightBold: Bool,
+        gradientAreas: Set<WindowArea> = []
+    ) {
+        self.gradientAreas = gradientAreas
         self.appearance = appearance
         self.colors = colors
         self.highlightBold = highlightBold
@@ -86,6 +92,26 @@ extension ResolvedTokens {
     /// The background of `area` as it is really drawn: its token composed over its parent, recursively.
     public func composedBackground(of area: WindowArea, frame: ResolvedTokens? = nil) -> RGBA {
         self[area.backgroundToken].composited(over: parentBackground(of: area, frame: frame))
+    }
+
+    /// The two ends of the gradient behind `area` as they are drawn, opaque; `nil` for a part without it.
+    public func gradientColors(of area: WindowArea, frame: ResolvedTokens? = nil) -> (top: RGBA, bottom: RGBA)? {
+        guard gradientAreas.contains(area) else { return nil }
+        let parent = parentBackground(of: area, frame: frame)
+        return (self[.sidebarBG].composited(over: parent), self[.sidebarBGEnd].composited(over: parent))
+    }
+
+    /// Every background text of `area` can lie on: its own, or, for the rail and the sidebar with a gradient, both
+    /// ends of it and the middle.
+    public func backgrounds(of area: WindowArea, frame: ResolvedTokens? = nil) -> [RGBA] {
+        // The top bar shows only the top of the gradient, which is its own composed background.
+        guard area != .toolbar, let ends = gradientColors(of: area, frame: frame) else {
+            return [composedBackground(of: area, frame: frame)]
+        }
+        let middle = RGBA(
+            red: (ends.top.red + ends.bottom.red) / 2, green: (ends.top.green + ends.bottom.green) / 2,
+            blue: (ends.top.blue + ends.bottom.blue) / 2, alpha: 1)
+        return [ends.top, middle, ends.bottom]
     }
 }
 
@@ -176,20 +202,29 @@ public struct ContrastResult: Sendable, Equatable {
 
 extension ResolvedTokens {
     /// The background of a pair as it is drawn, opaque: the token composed over the composed background of the part
-    /// it lies in (the token of the part itself when that is the background), over the page for a page pair.
+    /// it lies in (the token of the part itself when that is the background), over the page for a page pair. In a
+    /// part with a gradient it is the one of its ``effectiveBackgrounds(of:)`` where the pair reads worst.
     public func effectiveBackground(of pair: ContrastPair) -> RGBA {
+        let all = effectiveBackgrounds(of: pair)
+        return all.min { ratio(of: pair, on: $0) < ratio(of: pair, on: $1) } ?? self[.background]
+    }
+
+    /// Every background the pair can be drawn on: one, or three along a gradient.
+    public func effectiveBackgrounds(of pair: ContrastPair) -> [RGBA] {
         guard let area = pair.area else {
-            return self[pair.background].composited(over: self[.background].withAlpha(1))
+            return [self[pair.background].composited(over: self[.background].withAlpha(1))]
         }
-        if pair.background == area.backgroundToken { return composedBackground(of: area) }
-        return self[pair.background].composited(over: composedBackground(of: area))
+        if pair.background == area.backgroundToken { return backgrounds(of: area) }
+        return backgrounds(of: area).map { self[pair.background].composited(over: $0) }
+    }
+
+    private func ratio(of pair: ContrastPair, on background: RGBA) -> Double {
+        Contrast.ratio(foreground: self[pair.foreground], background: background, over: background)
     }
 
     /// The contrast of a pair on its effective background (see ``effectiveBackground(of:)``).
     public func contrast(of pair: ContrastPair) -> ContrastResult {
-        let background = effectiveBackground(of: pair)
-        let ratio = Contrast.ratio(foreground: self[pair.foreground], background: background, over: background)
-        return ContrastResult(pair: pair, ratio: ratio)
+        ContrastResult(pair: pair, ratio: ratio(of: pair, on: effectiveBackground(of: pair)))
     }
 
     /// The contrast of every pair of `pairs` (default `ContrastPair.standard`), in the order of `pairs`.

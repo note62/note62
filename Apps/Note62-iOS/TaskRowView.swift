@@ -18,6 +18,9 @@ struct TaskRowView: View {
     private var isClosed: Bool { task.state == .done || task.state == .cancelled || task.state == .postponed }
     private var isStruck: Bool { task.state == .done || task.state == .cancelled }
 
+    /// Swipe actions are drawn beside the row, not on the gradient behind it.
+    private var page: ThemePalette { palette.scoped(to: .page) }
+
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             TaskMarker(state: task.state, text: task.text) { model.toggle(row) }
@@ -43,16 +46,16 @@ struct TaskRowView: View {
         .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 14))
         .listRowSeparatorTint(palette.border)
         .listRowBackground(Color.clear)
-        .contextMenu { menu }
-        .sheet(isPresented: $dateSheet) { sheet }
+        .rowContextMenu(title: task.text, icon: .tasks) { menu }
+        .sheet(isPresented: $dateSheet) { sheet.onPagePalette() }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if !isClosed {
                 Button {
                     model.complete(row)
                 } label: {
-                    Label("Done", icon: .check).foregroundStyle(palette.background)
+                    Label("Done", icon: .check).foregroundStyle(page.background)
                 }
-                .tint(palette.accent)
+                .tint(page.accent)
             }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -60,9 +63,9 @@ struct TaskRowView: View {
                 Button {
                     model.postponeToTomorrow(row)
                 } label: {
-                    Label("Tomorrow", icon: .calendarClock).foregroundStyle(palette.background)
+                    Label("Tomorrow", icon: .calendarClock).foregroundStyle(page.background)
                 }
-                .tint(palette.text)
+                .tint(page.text)
             }
         }
     }
