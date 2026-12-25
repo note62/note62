@@ -153,6 +153,9 @@ public struct SyncState: Codable, Sendable, Equatable {
     /// an account whose files were all deleted later is no new join. Stored only while set: a state without the key
     /// (also one written before it existed) has synchronized.
     public var awaitsFirstSync: Bool
+    /// Paths with the hash of content that is being uploaded and is not recorded yet. A later run that finds that
+    /// content on the server (the answer was lost) takes it as the last synchronized one. Stored only when not empty.
+    public var sending: [String: String] = [:]
 
     public init(
         formatVersion: Int = SyncState.currentFormatVersion, remoteIdentifier: String? = nil,
@@ -173,7 +176,7 @@ public struct SyncState: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case formatVersion, remoteIdentifier, remoteToken, remoteTokenScope, entries, conflicts, listingIssues
-        case lockRetry, folders, keptRemoteFolders, awaitsFirstSync
+        case lockRetry, folders, keptRemoteFolders, awaitsFirstSync, sending
     }
 
     public init(from decoder: any Decoder) throws {
@@ -189,6 +192,7 @@ public struct SyncState: Codable, Sendable, Equatable {
         folders = try container.decodeIfPresent([String].self, forKey: .folders)
         keptRemoteFolders = try container.decodeIfPresent([String].self, forKey: .keptRemoteFolders) ?? []
         awaitsFirstSync = try container.decodeIfPresent(Bool.self, forKey: .awaitsFirstSync) ?? false
+        sending = try container.decodeIfPresent([String: String].self, forKey: .sending) ?? [:]
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -205,6 +209,7 @@ public struct SyncState: Codable, Sendable, Equatable {
         try container.encodeIfPresent(folders, forKey: .folders)
         if !keptRemoteFolders.isEmpty { try container.encode(keptRemoteFolders, forKey: .keptRemoteFolders) }
         if awaitsFirstSync { try container.encode(true, forKey: .awaitsFirstSync) }
+        if !sending.isEmpty { try container.encode(sending, forKey: .sending) }
     }
 }
 
