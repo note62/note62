@@ -10,19 +10,20 @@ import ThemeKit
 /// something is typed, the results stand in place of `content`. `content` only shrinks to nothing meanwhile, it is
 /// not removed, so what is typed in it stays. The rules are in `MenuWindowSearchModel`.
 struct MenuWindowSearchArea<Content: View>: View {
-    let session: VaultSession?
-    let layout: MenuWindow.Layout
+    let state: MenuWindowState
     /// The note of the window: it takes the keyboard when it appears.
     let desk: CaptureDeskModel
     /// Opens the note at this path in the main window.
     let open: (String) -> Void
     let close: () -> Void
     @ViewBuilder let content: Content
-    @State private var model: MenuWindowSearchModel?
     @Environment(\.chrome) private var chrome
 
+    private var session: VaultSession? { state.session }
+    private var layout: MenuWindow.Layout { state.layout }
+
     var body: some View {
-        let search = layout.parts.contains(.search) ? model : nil
+        let search = layout.parts.contains(.search) ? state.search : nil
         let isSearching = search?.isSearching == true
         VStack(spacing: 0) {
             if let search { field(search) }
@@ -31,6 +32,8 @@ struct MenuWindowSearchArea<Content: View>: View {
                 .clipped()
                 .opacity(isSearching ? 0 : 1)
                 .allowsHitTesting(!isSearching)
+                // Nor may a shortcut of something out of sight act (⌘Return of a new task).
+                .disabled(isSearching)
                 .accessibilityHidden(isSearching)
             if let search, isSearching {
                 ThinDivider(palette: chrome)
@@ -41,13 +44,13 @@ struct MenuWindowSearchArea<Content: View>: View {
         }
         .task(id: session.map(ObjectIdentifier.init)) {
             // The search of another vault is left: it must not go on with a session that is gone.
-            model?.query = ""
-            model = session.map { MenuWindowSearchModel(session: $0) }
+            state.search?.query = ""
+            state.search = session.map { MenuWindowSearchModel(session: $0) }
         }
-        .onChange(of: session?.indexRevision) { model?.refresh() }
-        .onChange(of: session?.indexState) { model?.refresh() }
+        .onChange(of: session?.indexRevision) { state.search?.refresh() }
+        .onChange(of: session?.indexState) { state.search?.refresh() }
         // Meanings of notes and the text of attachments arrive without a change of the index.
-        .onChange(of: session?.searchRevision) { model?.refresh() }
+        .onChange(of: session?.searchRevision) { state.search?.refresh() }
     }
 
     private var noteIsShown: Bool {
@@ -59,7 +62,7 @@ struct MenuWindowSearchArea<Content: View>: View {
             AppIconView(.search, size: 14).foregroundStyle(chrome.muted).accessibilityHidden(true)
             MenuSearchField(
                 text: Binding(get: { search.query }, set: { search.query = $0 }),
-                takesKeyboard: layout.focus == .search,
+                takesKeyboard: layout.focus == .search, focusRequest: state.searchFocusRequest,
                 noteIsShown: noteIsShown, keepsKeyboard: search.keepsKeyboard(openedFor: layout.focus),
                 color: NSColor(chrome.text),
                 move: { search.moveSelection(by: $0) },
@@ -191,6 +194,8 @@ private struct MenuSearchField: NSViewRepresentable {
     @Binding var text: String
     /// The window was opened for a search.
     let takesKeyboard: Bool
+    /// A new value moves the caret into the field.
+    let focusRequest: Int
     let noteIsShown: Bool
     /// The field takes the keyboard back once the note is shown.
     let keepsKeyboard: Bool
@@ -205,6 +210,7 @@ private struct MenuSearchField: NSViewRepresentable {
         let field = MenuSearchTextField()
         field.takesKeyboard = takesKeyboard
         field.noteIsShown = noteIsShown
+        field.focusRequest = focusRequest
         field.delegate = context.coordinator
         field.isBordered = false
         field.drawsBackground = false
@@ -224,6 +230,8 @@ private struct MenuSearchField: NSViewRepresentable {
         field.textColor = color
         if noteIsShown, !field.noteIsShown, keepsKeyboard { field.takeKeyboard() }
         field.noteIsShown = noteIsShown
+        if focusRequest != field.focusRequest { field.takeKeyboard() }
+        field.focusRequest = focusRequest
     }
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
@@ -255,6 +263,7 @@ private struct MenuSearchField: NSViewRepresentable {
 private final class MenuSearchTextField: NSTextField {
     var takesKeyboard = false
     var noteIsShown = false
+    var focusRequest = 0
     /// Off while the window chooses where the caret starts, so it is not here unless the window is for a search.
     private var isOpenForKeyboard = false
 

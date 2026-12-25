@@ -146,6 +146,7 @@ final class MenuBarController: NSObject {
         let layout = MenuWindow.layout(for: trigger, enabled: MenuWindow.enabledParts())
         deskModel.takesFocus = layout.focus == .note
         windowState.layout = layout
+        windowState.search = nil
         windowState.session = deskSessionNow()
         windowState.taskFocusRequest = layout.focus == .newTask ? 0 : nil
         windowState.maxHeight = (button.window?.screen?.visibleFrame.height).map { $0 - 8 } ?? 800
@@ -259,9 +260,8 @@ final class MenuBarController: NSObject {
 
     private func pressed(_ action: CaptureDesk.GlobalAction) {
         switch action {
-        // Opens the window, or closes it when it is already open.
-        case .quickNote: toggle(.quickNoteShortcut)
-        // An open window only moves the caret into the field.
+        // An open window only moves the caret into the field; the quick note closes it when the caret is there.
+        case .quickNote: perform(.quickNoteShortcut, caretIsInNote: caretIsInNote)
         case .newTask: openWindow(focus: .newTask)
         // The window would stay over the note that opens.
         case .newNote:
@@ -462,7 +462,7 @@ final class MenuBarController: NSObject {
 // MARK: - The window of the icon
 
 extension MenuBarController {
-    /// Opens the window under the icon with the caret where asked; an open window only takes the keyboard.
+    /// Opens the window under the icon with the caret where asked; an open window only moves the caret.
     func openWindow(focus: MenuWindow.Focus) {
         let trigger: MenuWindow.Trigger =
             switch focus {
@@ -470,19 +470,46 @@ extension MenuBarController {
             case .search: .searchShortcut
             case .newTask: .newTaskShortcut
             }
-        guard panel != nil else { return show(trigger) }
+        perform(trigger, caretIsInNote: false)
+    }
+
+    private func perform(_ trigger: MenuWindow.Trigger, caretIsInNote: Bool) {
+        let open = panel == nil ? nil : windowState.layout
+        switch MenuWindow.step(for: trigger, open: open, caretIsInNote: caretIsInNote) {
+        case .show: show(trigger)
+        case .close: closeDesk()
+        case .replace:
+            closeDesk()
+            show(trigger)
+        case .moveCaret(let focus): moveCaret(to: focus)
+        }
+    }
+
+    /// Whether the caret is in the note, or on its way there, or the note part has no editor to take it.
+    private var caretIsInNote: Bool {
+        switch deskModel.state {
+        case .noVault, .locked, .failed: return true
+        case .loading: return windowState.layout.focus == .note && deskModel.takesFocus
+        case .ready:
+            // The fields of the window edit with a field editor; only the note is a text view of its own.
+            guard let text = panel?.firstResponder as? NSTextView else { return false }
+            return !text.isFieldEditor
+        }
+    }
+
+    private func moveCaret(to focus: MenuWindow.Focus) {
         takeKeyboard()
         deskModel.takesFocus = focus == .note
+        windowState.layout.focus = focus
         switch focus {
-        case .note: deskModel.focusNote()
+        case .search: windowState.searchFocusRequest += 1
+        case .note:
+            // The results stand over the note and the tasks: they give way first.
+            windowState.search?.query = ""
+            deskModel.focusNote()
         case .newTask:
-            // A part that the open window does not show cannot take the caret: the window of the shortcut does.
-            guard windowState.layout.parts.contains(.tasks) else {
-                closeDesk()
-                return show(trigger)
-            }
+            windowState.search?.query = ""
             windowState.taskFocusRequest = (windowState.taskFocusRequest ?? 0) + 1
-        case .search: break
         }
     }
 }

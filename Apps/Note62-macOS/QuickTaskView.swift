@@ -12,6 +12,8 @@ import ThemeKit
 /// ⌘Return keeps it open.
 struct QuickTaskView: View {
     let model: CaptureDeskModel
+    /// The vault of the window: what is typed and not added is kept for it.
+    let vaultID: UUID
     let chrome: ChromePalette
     var close: () -> Void
     /// Shows the note a task went to in the app (a window of its vault, which opens when there is none).
@@ -21,7 +23,6 @@ struct QuickTaskView: View {
     var focusRequest: Int?
     /// The path of the note and the text of the line that was added.
     var onAdded: (String, String) -> Void = { _, _ in }
-    @State private var text = ""
     @State private var failure: String?
     @State private var confirmation: String?
     @State private var isSaving = false
@@ -33,6 +34,11 @@ struct QuickTaskView: View {
     @FocusState private var focused: Bool
     @Environment(\.locale) private var locale
 
+    /// The line of the field. The desk keeps it, so it is there when the window opens again.
+    private var text: String {
+        get { model.taskDraft(for: vaultID) }
+        nonmutating set { model.setTaskDraft(newValue, for: vaultID) }
+    }
     private var draft: QuickTaskDraft { QuickTaskDraft(text: text) }
     private var today: TaskDate { TaskDates.day(Date()) ?? TaskDate(year: 2000, month: 1, day: 1)! }
     /// Tags of the vault that complete the `#word` at the end of the line.
@@ -42,7 +48,7 @@ struct QuickTaskView: View {
     var body: some View {
         let draft = draft
         VStack(alignment: .leading, spacing: 10) {
-            TextField(text: $text, prompt: Text(verbatim: prompt)) { Text("Task") }
+            TextField(text: Binding(get: { text }, set: { text = $0 }), prompt: Text(verbatim: prompt)) { Text("Task") }
                 .textFieldStyle(.roundedBorder)
                 .focused($focused)
                 .onSubmit { Task { await add(closesOnReturn ? .addAndClose : .addAndKeepOpen) } }
@@ -278,7 +284,7 @@ struct QuickTaskView: View {
         case .success(let path):
             // Typing continues while the note is written: only what was sent leaves the field.
             let left = QuickCapture.draft(after: sent, current: text)
-            text = left.text
+            model.taskWasAdded(sent, for: vaultID)
             confirmation = Self.confirmation(of: path, due: due, today: today, locale: locale)
             onAdded(path, line)
             if key.opensNote, let session { openNote(path, session) }

@@ -30,7 +30,8 @@ struct MenuWindowTasks: View {
         VStack(alignment: .leading, spacing: 8) {
             if showsList { heading }
             QuickTaskView(
-                model: desk, chrome: chrome, close: actions.close, openNote: actions.openTaskNote,
+                model: desk, vaultID: session.vault.id, chrome: chrome, close: actions.close,
+                openNote: actions.openTaskNote,
                 closesOnReturn: state.layout.closesAfterAdding, focusRequest: state.taskFocusRequest,
                 onAdded: { added = AddedTask(path: $0, line: $1) }
             )
@@ -125,7 +126,7 @@ private struct MenuWindowTaskRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            TaskCircle(state: row.task.state, label: isDone ? "Task done" : "Task open", action: toggle)
+            TaskCircle(state: row.task.state, label: stateLabel, action: toggle)
             Button(action: open) {
                 Text(verbatim: row.task.text)
                     .strikethrough(isDone)
@@ -143,6 +144,14 @@ private struct MenuWindowTaskRow: View {
             }
         }
         .background(RoundedRectangle(cornerRadius: 6).fill(isHighlighted ? chrome.accentSoft : .clear))
+    }
+
+    private var stateLabel: LocalizedStringKey {
+        switch row.task.state {
+        case .done: "Task done"
+        case .inProgress: "Task in progress"
+        default: "Task open"
+        }
     }
 
     /// The time of a task of today, else "today", "yesterday" or the date; nothing for a done one.
