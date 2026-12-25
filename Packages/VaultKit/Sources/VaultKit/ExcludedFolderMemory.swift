@@ -33,6 +33,10 @@ public final class ExcludedFolderMemory: @unchecked Sendable {
         public var to: String
         /// Recognized by the names of the files only: the old path stays on the lists too.
         public var guessed: Bool
+
+        public init(from: String, to: String, guessed: Bool) {
+            (self.from, self.to, self.guessed) = (from, to, guessed)
+        }
     }
 
     private static let registryLock = NSLock()

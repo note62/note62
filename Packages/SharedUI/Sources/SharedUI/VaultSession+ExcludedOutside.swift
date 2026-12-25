@@ -41,13 +41,19 @@ extension VaultSession {
         }.value
         guard !isStopped else { return }
         // What a move in the app is moving right now it takes along itself.
-        for move in moves where !pathsInRefactor.contains(where: { related($0, move.from) }) {
-            let paths = [(from: move.from, to: move.to)]
-            var exclusions = beginExclusionMove(paths)
+        follow(moves.filter { move in !pathsInRefactor.contains { related($0, move.from) } })
+    }
+
+    /// Puts the lists in line with folders that are elsewhere now. Every new path is added before an old one is
+    /// dropped: two folders may have gone from the same listed path (they differ in case only).
+    func follow(_ moves: [ExcludedFolderMemory.Move]) {
+        var begun = moves.map { move in
+            var exclusions = beginExclusionMove([(from: move.from, to: move.to)])
             exclusions.keepsOld = move.guessed
-            endExclusionMove(&exclusions, moved: true)
-            excludedMemory.moved(paths)
+            return exclusions
         }
+        for index in begun.indices { endExclusionMove(&begun[index], moved: true) }
+        excludedMemory?.moved(moves.map { (from: $0.from, to: $0.to) })
     }
 
     /// A folder was put on a list: which folder it is is remembered at once, so that a rename that comes before any

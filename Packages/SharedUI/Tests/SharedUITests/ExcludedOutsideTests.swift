@@ -76,6 +76,23 @@ import VaultKit
         #expect(SpotlightSettingsStore.load(defaults).excludedFolders.contains(to))
     }
 
+    /// `Private` and `private` on a volume that tells case apart: both went elsewhere at once.
+    @Test func twoFoldersThatLeftOneListedPathAreBothListed() async throws {
+        let fixture = try fixture()
+        let session = try await excluding(fixture)
+        defer { session.stop() }
+        try fixture.folder.write("HiddenA/a.md", "a")
+        try fixture.folder.write("HiddenB/b.md", "b")
+        try FileManager.default.removeItem(at: fixture.folder.url.appendingPathComponent("Private"))
+
+        session.follow([
+            .init(from: "Private", to: "HiddenA", guessed: false),
+            .init(from: "Private", to: "HiddenB", guessed: false),
+        ])
+
+        #expect(list(session) == ["HiddenA", "HiddenB"])
+    }
+
     @Test func aFolderExcludedWhileTheAppRunsIsKnownAtOnce() async throws {
         let fixture = try fixture()
         let session = try await open(fixture)
