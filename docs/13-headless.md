@@ -220,6 +220,8 @@ Tokeny a tajemství kanálů musí mít aspoň 20 znaků (tajemství lze místo 
 
 Jedna instance může sloužit víc vaultů. Každý má jméno (`a-z`, `0-9`, `-`, `_`, nejvýš 64 znaků; názvy `v`, `healthz`, `mcp`, `ical`, `dav` jsou rezervované) a vlastní index, vyloučené složky, sledování změn, relace MCP, mezipaměť kalendářů a kanál změn. Nic z toho se mezi vaulty nesdílí.
 
+**A vault whose ignore rules are not known is not served (#1321).** When `.note62/settings.json` of a vault cannot be read or is damaged ([01](01-architektura.md)), `note62d` logs the vault and the reason at the start and serves the other vaults. Requests of a known token for that vault get `503` (not `404`, so that a client does not take it for gone; a remote agent's connection is closed with `1013`, an outage which the client tries again), `/healthz` answers `error` and the metrics count the vault as failed. With no vault left the start is refused. The commands for one vault (`history`, `restore`, `encryption`) refuse such a vault with the reason. After the file is fixed, restart the server. The calendar feeds of the vault answer `404`.
+
 ```toml
 [[vaults]]
 name = "main"

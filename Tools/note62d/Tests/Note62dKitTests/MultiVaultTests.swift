@@ -69,6 +69,50 @@ private func status(
 }
 
 struct MultiVaultRoutingTests {
+    @Test func theHistoryOfAVaultThatIsNotServedStaysProtected() async throws {
+        let env = try await TwoVaults()
+        try Data("{".utf8).write(to: env.sandbox.appendingPathComponent(".note62/settings.json"))
+        var configuration = env.server.configuration
+        configuration.vaults[1].stateDirectory = env.main.appendingPathComponent("history").path
+        #expect(throws: ConfigurationError.self) {
+            _ = try NoteServer(configuration: configuration, log: { _ in })
+        }
+    }
+
+    @Test func theFoldersOfARefusedVaultAreKnownWhenItsSettingsAreOnlyAPlaceholder() async throws {
+        let env = try await TwoVaults()
+        let placeholder = env.sandbox.appendingPathComponent(".note62/.settings.json.icloud")
+        try Data().write(to: placeholder)
+        let refused = try NoteServer.openVaults(env.server.configuration).refused
+        #expect(refused.map(\.name) == ["sandbox"])
+        #expect(refused.first?.index != nil)
+        #expect(refused.first?.state != nil)
+    }
+
+    @Test func aVaultWithDamagedSettingsIsNotServedAndTheOthersAre() async throws {
+        let env = try await TwoVaults()
+        let settings = env.sandbox.appendingPathComponent(".note62/settings.json")
+        try Data("{".utf8).write(to: settings)
+        let server = try NoteServer(configuration: env.server.configuration, log: { _ in })
+        try await server.synchronize()
+        try await server.makeApplication().test(.router) { client in
+            let depth = headers(bothSecret, [(.depth, "0")])
+            let main = try await status(client, "/v/main/dav/", method: propfind, depth)
+            #expect(main.code == 207)
+            let sandbox = try await status(client, "/v/sandbox/dav/", method: propfind, depth)
+            #expect(sandbox == .serviceUnavailable)
+            let nobody = try await status(client, "/v/sandbox/dav/", method: propfind)
+            #expect(nobody == .unauthorized)
+            let health = try await status(client, "/healthz")
+            #expect(health == .serviceUnavailable)
+        }
+        // With no vault left to serve the start is refused.
+        try Data("{".utf8).write(to: env.main.appendingPathComponent(".note62/settings.json"))
+        #expect(throws: ConfigurationError.self) {
+            _ = try NoteServer(configuration: env.server.configuration, log: { _ in })
+        }
+    }
+
     @Test func everyVaultHasItsOwnAddressesAndTheDefaultAlsoHasThePlainOnes() async throws {
         let env = try await TwoVaults()
         try await env.run { client in
