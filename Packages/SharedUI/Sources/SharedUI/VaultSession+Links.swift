@@ -23,6 +23,7 @@ extension VaultSession {
         editor.suggestionProvider = { [weak self] context in
             self?.linkSuggestions(for: context, from: path) ?? []
         }
+        editor.deferredSuggestionProvider = { [weak self] context in self?.linkSuggestionJob(for: context) }
         editor.tagProvider = { [weak self] in self?.editorTags ?? [] }
         editor.badgeProvider = { [weak self] in self?.editorBadges() ?? [] }
         editor.tableHeaderProvider = { [weak self] target, isWikilink in
@@ -95,7 +96,7 @@ extension VaultSession {
         }
         editorTags = ((try? await index.tags()) ?? []).map { EditorTag(name: $0.name, count: $0.noteCount) }
         badgeUses = (try? await index.badgeUses()) ?? []
-        linkCandidatesCache = nil
+        suggestionNamesCache = nil
         openNote?.editor.linkStatesDidChange()
     }
 
@@ -224,7 +225,7 @@ extension VaultSession {
     // MARK: - Suggestions
 
     /// How many suggestions the list shows at most.
-    static let suggestionLimit = 30
+    nonisolated static let suggestionLimit = 30
 
     func linkSuggestions(for context: LinkCompletionContext, from note: String) -> [LinkSuggestion] {
         switch context.stage {
@@ -240,69 +241,30 @@ extension VaultSession {
         }
     }
 
-    private var linkCandidates: [QuickOpenCandidate] {
-        if let cached = linkCandidatesCache { return cached }
-        let built = Self.candidates(tree: root, indexed: indexedNotes)
-        linkCandidatesCache = built
+    /// The names for `[[` and `![[` as the tree and the index are now.
+    private var suggestionNames: LinkSuggestionNames {
+        if let cached = suggestionNamesCache { return cached }
+        let built = LinkSuggestionNames(tree: root, indexed: indexedNotes)
+        suggestionNamesCache = built
         return built
     }
 
     private func noteSuggestions(for context: LinkCompletionContext) -> [LinkSuggestion] {
-        let query = context.query.trimmingCharacters(in: .whitespaces)
-        let candidates = linkCandidates
-        // A name that two notes have is written with its folder, so that the link is not ambiguous.
-        var stems: [String: Int] = [:]
-        for candidate in candidates { stems[VaultPath.folded(Self.stem(candidate.path)), default: 0] += 1 }
-        func insertText(_ path: String) -> String {
-            let stem = Self.stem(path)
-            if stems[VaultPath.folded(stem), default: 0] > 1 {
-                return VaultPath.join(VaultPath.parent(of: path), stem)
-            }
-            return stem
-        }
-        let model = QuickOpenModel(candidates: candidates, limit: Self.suggestionLimit)
-        model.query = query
-        var result: [LinkSuggestion] = model.results.map { hit in
-            let alias = hit.matchedAlias.map { "= \($0)" }
-            let folder = hit.folder.isEmpty ? nil : hit.folder
-            return LinkSuggestion(
-                kind: .note, title: hit.title, detail: alias ?? folder,
-                insertText: insertText(hit.path))
-        }
-        if context.isEmbed { result = embedSuggestions(query: query) + result }
-        let exists = candidates.contains { VaultPath.folded(Self.stem($0.path)) == VaultPath.folded(query) }
-        let newName = Self.fileName(forTitle: query)
-        if !query.isEmpty, !exists, !newName.isEmpty, !context.isEmbed {
-            result.append(
-                LinkSuggestion(kind: .create, title: createNoteSuggestionTitle(newName), insertText: newName))
-        }
-        return result
+        linkSuggestionJob(for: context)?() ?? []
     }
 
-    /// Files of the vault (images, PDFs, ...) whose name matches, for `![[`.
-    private func embedSuggestions(query: String) -> [LinkSuggestion] {
-        var files: [TreeItem] = []
-        func walk(_ item: TreeItem) {
-            for child in item.children {
-                if child.isFolder { walk(child) } else if child.isAttachment { files.append(child) }
-            }
-        }
-        walk(root)
-        var names: [String: Int] = [:]
-        // A protected attachment (`pic.png.n62lock`) is linked by its plain name: that is what the links resolve.
-        func plainName(_ file: TreeItem) -> String { LockedAttachment.plainName(of: file.name) ?? file.name }
-        for file in files { names[VaultPath.folded(plainName(file)), default: 0] += 1 }
-        let words = FuzzyMatcher.words(query)
-        let ranked = files.compactMap { file -> (TreeItem, Double)? in
-            FuzzyMatcher.score(words: words, in: plainName(file)).map { (file, $0) }
-        }.sorted { $0.1 > $1.1 }
-        return ranked.prefix(10).map { file, _ in
-            let unique = names[VaultPath.folded(plainName(file)), default: 0] == 1
-            let plainPath = LockedAttachment.plainPath(of: file.id) ?? file.id
-            return LinkSuggestion(
-                kind: .attachment, title: plainName(file), detail: VaultPath.parent(of: file.id),
-                insertText: unique ? plainName(file) : plainPath)
-        }
+    /// The suggestions of notes (and of files for `![[`) as a job that can run off the main thread; `nil` for the
+    /// other stages, which read a file of the vault.
+    func linkSuggestionJob(for context: LinkCompletionContext) -> (@Sendable () -> [LinkSuggestion])? {
+        guard case .note = context.stage else { return nil }
+        let query = context.query.trimmingCharacters(in: .whitespaces)
+        let newName = Self.fileName(forTitle: query)
+        let create =
+            query.isEmpty || newName.isEmpty || context.isEmbed
+            ? nil : LinkSuggestion(kind: .create, title: createNoteSuggestionTitle(newName), insertText: newName)
+        let names = suggestionNames
+        let isEmbed = context.isEmbed
+        return { names.suggestions(query: query, isEmbed: isEmbed, create: create, limit: Self.suggestionLimit) }
     }
 
     private func headingSuggestions(of name: String, query: String, from note: String) -> [LinkSuggestion] {
@@ -335,10 +297,6 @@ extension VaultSession {
         let link = EditorLink(kind: .wikilink, range: NSRange(location: 0, length: 0), target: name)
         guard let target = resolve(link, from: note), root.item(at: target.path)?.kind == .note else { return nil }
         return noteText(target.path)?.text
-    }
-
-    private nonisolated static func stem(_ path: String) -> String {
-        LockedNoteName.stem(VaultPath.name(of: path))
     }
 
     // MARK: - Create

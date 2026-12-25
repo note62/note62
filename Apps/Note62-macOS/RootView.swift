@@ -140,7 +140,12 @@ struct RootView: View {
             .onReceive(NotificationCenter.default.publisher(for: .menuBarSearch)) { _ in
                 if NoteLinkOpener.shared.activeModel === model, model.session != nil { overlay = .search }
             }
-            .task { await start() }
+            // Typed text that cannot be written is not dropped without asking (docs/09).
+            .background(WindowCloseGuard(model: model))
+            .task {
+                model.confirmDiscard = { LeaveQuestion.discards($0) }
+                await start()
+            }
             .onDisappear { model.shutdown() }
     }
 
