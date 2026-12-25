@@ -8,7 +8,7 @@ import Observation
 @MainActor @Observable
 public final class QuickCaptureModel {
     /// What a text becomes.
-    public enum TextKind: Sendable, Equatable, Identifiable {
+    public enum TextKind: String, Sendable, Equatable, Identifiable, Codable {
         case inbox
         case task
 
@@ -29,9 +29,13 @@ public final class QuickCaptureModel {
     }
 
     /// The text sheet that is open (`nil`: none).
-    public var textKind: TextKind?
+    public var textKind: TextKind? {
+        didSet { if textKind == nil, oldValue != nil { discardStoredDraft() } }
+    }
     /// The text in the sheet: kept until it is written, also after a failure, so it can be saved again.
-    public var draft = ""
+    public var draft = "" {
+        didSet { if draft != oldValue { scheduleDraftStore() } }
+    }
     /// What went wrong last; cleared by the next capture or by ``dismissFailure()``.
     public private(set) var failure: QuickCaptureError?
     /// The name of the folder the last capture was written to (shown as a confirmation for a moment).
@@ -44,10 +48,25 @@ public final class QuickCaptureModel {
 
     let session: VaultSession
     private let titles: Titles
+    /// Where the draft is kept on the device; `nil`: it is only in memory.
+    let drafts: CaptureDraftStore?
+    /// How long typing pauses before the draft is stored.
+    let draftDelay: Duration
+    /// A seam for tests: how the draft of this vault may be stored.
+    @ObservationIgnored var draftSeal: @MainActor () async -> CaptureDraftSeal = { .plain }
+    @ObservationIgnored var draftTimer: Task<Void, Never>?
+    /// Counts what makes a store that waits for the key outdated.
+    @ObservationIgnored var draftRevision = 0
 
-    public init(session: VaultSession, titles: Titles) {
+    public init(
+        session: VaultSession, titles: Titles, drafts: CaptureDraftStore? = nil, draftDelay: Duration = .seconds(1)
+    ) {
         self.session = session
         self.titles = titles
+        self.drafts = drafts
+        self.draftDelay = draftDelay
+        draftSeal = { await Self.seal(of: session) }
+        watchProtection()
     }
 
     // MARK: Text
