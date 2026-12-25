@@ -453,6 +453,10 @@ public final class AppModel {
         store.recents = list
         recents = Self.sorted(list)
         if store.lastVaultID == recent.id { store.lastVaultID = nil }
+        // The text kept of an open capture sheet goes with the vault (docs/09).
+        if let applicationSupport {
+            CaptureDraftStore(applicationSupport: applicationSupport, vaultID: recent.id).remove()
+        }
         vaultsDidBecomeUnavailable([recent.id])
     }
 }

@@ -189,7 +189,8 @@ extension QuickCaptureHost {
                 pendingDirectory: directory.appendingPathComponent("VoiceNotes", isDirectory: true),
                 title: String(localized: "Voice note"),
                 locale: VoiceNote.locale(preferredLanguages: Locale.preferredLanguages))
-            return (QuickCaptureModel(session: session, titles: titles), voice)
+            let drafts = CaptureDraftStore(applicationSupport: support, vaultID: session.vault.id)
+            return (QuickCaptureModel(session: session, titles: titles, drafts: drafts), voice)
         }
     }
 }
@@ -221,6 +222,11 @@ private struct QuickCapturePresentation: ViewModifier {
                 if phase != .active { Task { await voice.interrupt() } }
             }
             .task { await VoiceRecovery.recoverOnce(for: station.session, with: voice) }
+            // The text the system ended the app with comes back in its sheet (docs/09).
+            .task { await DraftRecovery.restoreOnce(for: station.session.vault.id, with: station.text) }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { Task { await station.text.persistDraft() } }
+            }
             .photosPicker(isPresented: $host.isChoosingPhoto, selection: $photo, matching: .images)
             .onChange(of: photo) { _, item in
                 guard let item else { return }
@@ -300,6 +306,16 @@ private struct QuickCapturePresentation: ViewModifier {
     static func recoverOnce(for session: VaultSession, with model: VoiceNoteModel) async {
         guard done.insert(ObjectIdentifier(session)).inserted else { return }
         await model.recoverLeftovers()
+    }
+}
+
+/// Restores the stored draft of a vault once in a run of the app (two windows of one vault must not both show it).
+@MainActor enum DraftRecovery {
+    private static var done = Set<UUID>()
+
+    static func restoreOnce(for vault: UUID, with model: QuickCaptureModel) async {
+        guard done.insert(vault).inserted else { return }
+        await model.restoreDraft()
     }
 }
 
