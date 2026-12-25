@@ -39,6 +39,16 @@ The record of the mailbox (`ShareClip`) also carries what the iPhone and the iPa
 - **Places of the window:** the app leaves `SharePlaces.json` (the vault and its folders) in the shared container. A locked folder and everything in it is never listed.
 - **Container:** `SharedContainer` (`VaultKit`) reads the identifier (`Note62AppGroup` in `Info.plist`), gives the folder, says what is missing and writes files that cannot be read while an iPhone or iPad is locked. A record that cannot be read for that reason waits; only a record that does not decode is put aside.
 
+### iPhone and iPad: share to Note62 (#1353)
+
+**Note62** is in the share sheet for one web address or a text (images, PDFs and files are part 2).
+
+- **Extension** (`Apps/Note62-iOS-ShareExtension`, `com.note62.app.share`). The model and the reading of the shared items are those of the Mac extension (`Apps/Note62-ShareExtension`), the window is its own: title, place (Inbox, WebClips and the folders of the app; WebClips for an address, the Inbox for a text), tags, comment, a preview, Cancel and Save. After Save one is back in the app one shared from.
+- **Vault:** the window offers no choice of vaults; the note goes into the vault used last. A chosen folder counts only in the vault it was listed from.
+- **Takeover** (`ShareTakeover` in the app): when a vault is opened, when a window becomes active, when the mailbox changes while the app runs, and at the start of the background refresh, before the synchronization. One intake serves all windows. The background refresh is asked for only for the synchronization and the notifications, so a record can wait until the app is opened.
+- **Folders for the window:** written when the app takes over, when it is left and when the locked folders change.
+- **Without the App Group** (unsigned builds, `NOTE62_IOS_SHARING` not set, see [docs/11](11-distribuce.md#sharing-to-note62-owner-once)) the window says that sharing is not set up and Save is off.
+
 ## Rozšíření Safari (iOS a Mac)
 
 Rozšíření Safari (Safari Web Extension) uloží stránku, na kterou se uživatel dívá, jako poznámku (#722, zatím odloženo). Doplňuje sdílení výše: na Macu tlačítko v liště Safari, na iPhonu a iPadu položka v nabídce stránky (ikona „aA“ nebo dílek skládačky). Jedno rozšíření pro obě platformy, hlavní je iOS. Na Macu už jde stránku do WebClips poslat i z menu Sdílet, bez rozšíření Safari, viz [Mac: „Přidat do WebClips“](#mac-přidat-do-webclips-803) (#803).

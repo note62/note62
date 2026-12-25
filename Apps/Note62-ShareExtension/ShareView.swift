@@ -20,7 +20,7 @@ struct ShareView: View {
             switch model.phase {
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, minHeight: 90)
-            case .noAddress:
+            case .nothing:
                 message(Text("Nothing to add: the shared content has no web address."), palette)
             case .ready:
                 form(palette)

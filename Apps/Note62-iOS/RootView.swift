@@ -141,6 +141,7 @@ struct RootView: View {
         .noteLinks(for: model, isReady: hasStarted && !isRestoring)
         .taskNotifications(for: model)
         .appIconBadge(for: model, hasStarted: hasStarted)
+        .modifier(ShareTakeoverModifier(model: model))
     }
 
     private func createVaultIfAsked() {
