@@ -18,6 +18,7 @@ struct MenuWindowSearchArea<Content: View>: View {
     let close: () -> Void
     @ViewBuilder let content: Content
     @Environment(\.chrome) private var chrome
+    @Environment(\.menuBox) private var box
 
     private var session: VaultSession? { state.session }
     private var layout: MenuWindow.Layout { state.layout }
@@ -59,19 +60,19 @@ struct MenuWindowSearchArea<Content: View>: View {
 
     private func field(_ search: MenuWindowSearchModel) -> some View {
         HStack(spacing: 8) {
-            AppIconView(.search, size: 14).foregroundStyle(chrome.muted).accessibilityHidden(true)
+            AppIconView(.search, size: 14).foregroundStyle(box.muted).accessibilityHidden(true)
             MenuSearchField(
                 text: Binding(get: { search.query }, set: { search.query = $0 }),
                 takesKeyboard: layout.focus == .search, focus: layout.focus, focusRequest: state.searchFocusRequest,
                 noteIsShown: noteIsShown, keepsKeyboard: search.keepsKeyboard(openedFor: layout.focus),
-                color: NSColor(chrome.text),
+                color: NSColor(box.text),
                 move: { search.moveSelection(by: $0) },
                 submit: { if let hit = search.selected { open(hit.path) } },
                 cancel: { if !search.clear() { close() } })
         }
         .padding(.horizontal, 10)
         .frame(height: 32)
-        .background(RoundedRectangle(cornerRadius: 8).fill(chrome.chrome))
+        .background(RoundedRectangle(cornerRadius: 8).fill(box.areaBackground))
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
     }
@@ -125,7 +126,7 @@ private struct MenuWindowResults: View {
     }
 
     private func heading(_ title: LocalizedStringKey) -> some View {
-        Text(title).textCase(.uppercase).chromeFont(11.5, .semibold).foregroundStyle(chrome.muted)
+        Text(title).textCase(.uppercase).chromeFont(11.5, .semibold).foregroundStyle(chrome.sectionHeading)
             .accessibilityAddTraits(.isHeader)
             .padding(.top, 4)
     }
