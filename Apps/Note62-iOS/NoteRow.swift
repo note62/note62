@@ -10,6 +10,8 @@ struct NoteRow: View {
     /// Shows what was opened (in a narrow window the columns are a stack).
     let showNote: () -> Void
     let showHistory: (String) -> Void
+    /// The level of the row in the tree, which indents it under its folder; nil in a flat list.
+    var depth: Int?
     @Environment(\.itemActions) private var actions
     @Environment(\.themePalette) private var palette
     @Environment(\.listsBesideNote) private var besideNote
@@ -26,6 +28,7 @@ struct NoteRow: View {
             open()
         } label: {
             HStack(spacing: 8) {
+                if let depth { TreeIndent(depth: depth) }
                 AppIconView(note.treeIcon)
                     .foregroundStyle(selected ? palette.accentText : palette.muted)
                     .iconColumn()
@@ -200,6 +203,22 @@ struct NoteRow: View {
                 Label("Protect with Password…", icon: .lock)
             }
         }
+    }
+}
+
+/// The space before a file in the tree: the levels and the room of the chevron of a folder, so that the icons of one
+/// level line up.
+struct TreeIndent: View {
+    let depth: Int
+
+    var body: some View {
+        // The row spaces its parts by 8 points; a folder has 4 between the levels, the chevron and the icon.
+        HStack(spacing: 4) {
+            Color.clear.frame(width: CGFloat(depth) * 16, height: 1)
+            Color.clear.frame(height: 1).iconColumn(28, icon: 14.5)
+        }
+        .padding(.trailing, -4)
+        .accessibilityHidden(true)
     }
 }
 

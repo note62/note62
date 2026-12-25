@@ -50,17 +50,20 @@ extension NotesSplitView {
                 if $0 == .content { showsList.wrappedValue = true }
             })
         let path = Binding(
-            get: { showsList.wrappedValue ? [PhoneNotesScreen.list] : [] },
+            get: { showsList.wrappedValue ? [TabletNotesList()] : [] },
             set: { showsList.wrappedValue = !$0.isEmpty })
         return NavigationStack(path: path) {
             FolderColumn(
-                session: session, model: model, search: search, isPhone: false, isCompact: false,
+                session: session, model: model, search: search, isCompact: false,
                 isBesideRail: true, folder: $folder, section: $section, column: shownColumn
             )
-            .navigationDestination(for: PhoneNotesScreen.self) { _ in contentColumn }
+            .navigationDestination(for: TabletNotesList.self) { _ in contentColumn }
         }
     }
 }
+
+/// The list of notes pushed over the folders.
+private struct TabletNotesList: Hashable {}
 
 /// Trash and the vaults, at the foot of the column of Notes.
 struct TabletNotesFooter: View {
