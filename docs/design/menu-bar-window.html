@@ -24,8 +24,8 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .sec { border-top: 1px solid var(--border, #e6e8eb); padding: 9px 8px; }
 .cap { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; min-height: 26px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted-foreground, #6b6f76); }
 .cap .m { font-weight: 500; letter-spacing: 0; text-transform: none; font-size: 12px; } .cap span:last-child { display: flex; align-items: center; }
-textarea { display: block; width: 100%; box-sizing: border-box; border: 0; outline: 0; resize: none; background: none; height: 150px; padding: 5px 8px; font-size: 14px; line-height: 1.55; }
-.stat { padding: 2px 8px 0; font-size: 11.5px; }
+textarea { display: block; width: calc(100% - 16px); margin: 4px 8px 8px; box-sizing: border-box; border: 0; outline: 0; resize: none; border-radius: 9px; background: color-mix(in srgb, var(--muted, #eceef1) 60%, var(--popover, #fff)); height: 160px; padding: 9px 11px; font-size: 14px; line-height: 1.55; }
+.cap span.sv { display: inline; margin-left: 8px; font-size: 11.5px; }
 .row { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; min-height: 30px; padding: 4px 8px; border-radius: 7px; }
 .row svg { color: var(--muted-foreground, #6b6f76); }
 .row .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .row .k { font-size: 12px; }
@@ -75,11 +75,9 @@ const I = {
 const ic = (n, c = '') => `<svg viewBox="0 0 24 24" class="${c}" aria-hidden="true">${I[n]}</svg>`;
 const $ = i => document.getElementById(i), esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 let text = 'Petr chce nabídku do středy.\nDo dílny objednat filtr, starý už netěsní.\n\nNápad na článek: proč zase píšu ručně.';
-let q = '', last = -1, at = '12:43';
+let saving = 0, q = '', last = -1, at = '12:43';
 const tasks = [['Zaplatit pojistku', 'včera', 1, 0], ['Poslat Petrovi nabídku', '14:00', 0, 0], ['Objednat filtr', 'dnes', 0, 0], ['Zalít kytky', 'dnes', 0, 0], ['Zavolat do servisu', 'dnes', 0, 1], ['Zálohovat fotky', 'dnes', 0, 1]].map(([t, d, late, done]) => ({ t, d, late, done: !!done }));
 const notes = { fav: ['Dílna', 'Nákupní seznam', 'Nápady', 'Knihy k přečtení', 'Recepty'], rec: ['Schůzka 23. prosince', 'Odvzdušnění topení', 'Cesty 2026', 'Revize kotle', 'Dárky'] };
-const words = n => n === 1 ? 'slovo' : n > 1 && n < 5 ? 'slova' : 'slov', lines = n => n === 1 ? 'řádek' : n > 1 && n < 5 ? 'řádky' : 'řádků';
-const stat = () => { const w = text.split(/\s+/).filter(Boolean).length, l = text.split('\n').length; return `${l} ${lines(l)} · ${w} ${words(w)} · uloženo právě teď`; };
 const item = (i, t, k, a, open) => `<button class="row" data-a="${a}" ${open === undefined ? '' : `aria-expanded="${open}"`}>${ic(i)}<span class="t">${t}</span>${k === '>' ? ic('right', open ? 'turn' : '') : `<span class="m k">${k}</span>`}</button>`;
 const five = (i, h, k) => `<div><div class="cap"><span class="h">${ic(i)}${h}</span></div>${notes[k].slice(0, 5).map(n => `<button class="row"><span class="t">${n}</span></button>`).join('')}</div>`;
 function main() {
@@ -88,8 +86,8 @@ function main() {
     return `<div class="sec" style="min-height:240px">${hit.length ? `<div class="cap"><span>Poznámky</span></div>${hit.map(n => `<button class="row"><span class="t">${esc(n)}</span></button>`).join('')}` : ''}${th.length ? `<div class="cap"><span>Úkoly</span></div>${th.map(t => row(t)).join('')}` : ''}${hit.length + th.length ? '' : '<div class="row m">Nic nenalezeno.</div>'}</div>`;
   }
   const list = [...tasks.filter(t => !t.done).sort((a, b) => b.late - a.late), ...tasks.filter(t => t.done)], show = list.slice(0, 10);
-  return `<div class="sec"><div class="cap"><span>Dnešní poznámka</span><span><button class="ib" aria-label="Sdílet" title="Sdílet">${ic('share')}</button><button class="ib" aria-label="Otevřít v okně" title="Otevřít v okně">${ic('app')}</button></span></div>
-    <textarea id="ed" aria-label="Dnešní poznámka" spellcheck="false">${esc(text)}</textarea><div class="stat m" id="st">${stat()}</div></div>
+  return `<div class="sec"><div class="cap"><span>Dnešní poznámka<span class="m sv" id="st" role="status">Uloženo</span></span><span><button class="ib" aria-label="Sdílet" title="Sdílet">${ic('share')}</button><button class="ib" aria-label="Otevřít v okně" title="Otevřít v okně">${ic('app')}</button></span></div>
+    <textarea id="ed" aria-label="Dnešní poznámka" spellcheck="false">${esc(text)}</textarea></div>
   <div class="sec"><div class="cap"><span>Dnes</span><span class="m">${tasks.filter(t => t.done).length} z ${tasks.length} hotovo</span></div>
     <div class="qt"><input id="nt" aria-label="Úkol" placeholder="Nový úkol  ⌥⌘T"><div class="chips" id="ch">${chips('')}</div><div class="hint m" id="hi">Return úkol přidá a můžeš psát další.</div></div>${show.map(row).join('')}${list.length > 10 ? `<button class="row m"><span class="t">Dalších ${list.length - 10} v aplikaci</span>${ic('right')}</button>` : ''}</div>`;
 }
@@ -116,7 +114,7 @@ function bind() {
       render('nt'); $('hi').textContent = later ? `Přidáno do dnešní poznámky, termín ${later[0]}.` : 'Přidáno do: Dnešní poznámka';
     };
   }
-  if ($('ed')) $('ed').oninput = e => { text = e.target.value; $('st').textContent = stat(); };
+  if ($('ed')) $('ed').oninput = e => { text = e.target.value; $('st').textContent = 'Ukládá se…'; clearTimeout(saving); saving = setTimeout(() => { if ($('st')) $('st').textContent = 'Uloženo'; }, 700); };
 }
 const chip = (i, x, on) => `<button class="chip ${on ? 'on' : ''}">${ic(i)}${esc(x)}</button>`;
 function chips(v) {
