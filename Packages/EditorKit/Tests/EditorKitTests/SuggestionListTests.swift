@@ -81,6 +81,55 @@ import UIKit
         #expect(offered("[[Pl", configuration: EditorConfiguration(isPlainText: true)) == .none)
     }
 
+    @Test func aBadgeTypedByHandIsOfferedOnlyInPlainText() {
+        #expect(offered("---\na: [x]{\n---", behindCaret: 4) == .none)
+        #expect(offered("`[x]{`", behindCaret: 1) == .none)
+        #expect(offered("%% [x]{ %%", behindCaret: 3) == .none)
+        #expect(titles(offered("[x]{.bl")).count == 1)
+        #expect(titles(offered("| a |\n| --- |\n| [x]{")).count == BadgeColor.allCases.count)
+        for text in [
+            "```\n[x]{", "> [!tip]{", "- [a]{", "[a]: http://a\n\n[a]{",
+        ] {
+            let found = offered(text)
+            if text == "- [a]{" {
+                #expect(titles(found).count == BadgeColor.allCases.count, "\(text)")
+            } else {
+                #expect(found == .none, "\(text)")
+            }
+        }
+    }
+
+    @Test func theSlashMenuOffersTheBadgesOfTheVaultBehindTheNewOne() throws {
+        let editor = editor("/badge")
+        let session = editor.core.session
+        session.badgeProvider = { [EditorBadge(text: "done", color: .green), EditorBadge(text: "done", color: .red)] }
+        let rows = try #require(session.suggestions(at: 6)).suggestions
+        #expect(rows.first?.insertText == "badge")
+        #expect(rows.dropFirst().map(\.kind) == [.usedBadge(.green), .usedBadge(.red)])
+        #expect(rows.last?.chipColor == .red)
+        #expect(Set(rows.map(\.id)).count == rows.count)
+        // A bare `/` is the menu of commands only.
+        let bare = self.editor("/")
+        bare.core.session.badgeProvider = { [EditorBadge(text: "done", color: .green)] }
+        let all = try #require(bare.core.session.suggestions(at: 1)).suggestions
+        #expect(all.allSatisfy { $0.kind == .command })
+    }
+
+    @Test func aBadgeOfTheVaultIsWrittenWhole() {
+        let edit = BadgeCommands.badge(text: "done", color: .green, over: NSRange(location: 2, length: 4))
+        #expect(edit.replacement == "[done]{.badge .green}")
+        #expect(edit.selection == NSRange(location: 2 + 21, length: 0))
+    }
+
+    @Test func aSelectionInsideAnAddressTakesNoBadge() {
+        for text in ["https://example.com", "<https://example.com>"] {
+            let core = editor(text).core
+            #expect(core.highlight.excludesBadge(in: (text as NSString).range(of: "example")), "\(text)")
+        }
+        let core = editor("an example").core
+        #expect(!core.highlight.excludesBadge(in: NSRange(location: 3, length: 7)))
+    }
+
     @Test func theListStaysOnlyInTheSameCompletion() {
         let context = LinkCompletionContext(
             stage: .note, isEmbed: false, query: "a", range: NSRange(location: 2, length: 1), trailing: .open)

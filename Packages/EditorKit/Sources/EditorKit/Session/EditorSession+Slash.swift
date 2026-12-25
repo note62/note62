@@ -12,6 +12,7 @@ extension EditorSession {
         if isCSVFile { return directive }
         return directive
             ?? LinkCompletion.context(in: text, caret: caret) ?? CalloutCompletion.context(in: text, caret: caret)
+            ?? BadgeCompletion.context(in: text, caret: caret)
             ?? TokenCompletion.context(in: text, caret: caret)
             ?? slashContext(in: text, caret: caret).map {
                 LinkCompletionContext(stage: .slash, isEmbed: false, query: $0.query, range: $0.range, trailing: .open)
@@ -41,6 +42,45 @@ extension EditorSession {
         buffer.applyCommand(edit)
         if item.followUp == .badge { buffer.showBadgeMenu(at: edit.selection.location) }
         if item.followUp == .attachment { requestAttachmentPicker() }
+    }
+
+    /// How many badges of the vault the slash menu offers.
+    public static let usedBadgeLimit = 10
+
+    /// The rows of the slash menu: the commands and, behind a typed query that finds "Badge", the badges the vault
+    /// uses already (the new empty badge stays in front of them).
+    func slashSuggestions(_ slash: SlashContext) -> [LinkSuggestion] {
+        let items = slashItems(slash)
+        var rows = items.map {
+            LinkSuggestion(kind: .command, title: $0.title(), insertText: $0.id, symbol: $0.symbol, group: $0.group)
+        }
+        guard !slash.query.isEmpty, items.contains(where: { $0.id == "badge" }) else { return rows }
+        rows += (badgeProvider?() ?? []).prefix(Self.usedBadgeLimit).map { badge in
+            // The color is said under the text too: two colors of one text must not sound the same.
+            LinkSuggestion(
+                kind: .usedBadge(badge.color), title: badge.text,
+                detail: Bundle.module.localizedString(forKey: "badge.\(badge.color.rawValue)", value: nil, table: nil),
+                group: .usedBadges)
+        }
+        return rows
+    }
+
+    /// A command of the slash menu, a badge of the vault and the color of a badge typed by hand are no insertion into
+    /// a link. `true` when `suggestion` was one of them.
+    func acceptedByEditor(
+        _ suggestion: LinkSuggestion, in context: LinkCompletionContext, buffer: EditorBuffer
+    ) -> Bool {
+        if suggestion.kind == .command {
+            acceptCommand(suggestion.insertText, in: context, buffer: buffer)
+        } else if case .usedBadge(let color) = suggestion.kind {
+            buffer.applyCommand(BadgeCommands.badge(text: suggestion.insertText, color: color, over: context.range))
+        } else if context.stage == .badge {
+            guard let color = BadgeColor(rawValue: suggestion.insertText) else { return true }
+            buffer.applyCommand(BadgeCommands.complete(color: color, over: context.range))
+        } else {
+            return false
+        }
+        return true
     }
 
     /// The command "Attachment…" (slash menu, menu, palette): asks the app to pick the files.
@@ -120,6 +160,14 @@ extension EditorSession {
         let edit = BadgeCommands.insert(color: .gray, in: text, selection: selection)
         buffer.applyCommand(edit)
         buffer.showBadgeMenu(at: edit.selection.location)
+    }
+
+    /// "Make Badge": the selected text becomes a badge of `color` (one step of undo).
+    public func makeBadge(color: BadgeColor) {
+        guard let buffer, let selection = buffer.currentSelection() else { return }
+        let text = buffer.text as NSString
+        guard BadgeCommands.canWrap(in: text, selection: selection) else { return }
+        buffer.applyCommand(BadgeCommands.insert(color: color, in: text, selection: selection))
     }
 
     /// The badge gets another color (one step of undo).

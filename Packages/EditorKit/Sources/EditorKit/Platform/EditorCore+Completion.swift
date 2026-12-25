@@ -16,10 +16,15 @@ extension EditorCore {
     /// the frontmatter.
     func typingCompletion(at selection: NSRange, isEditable: Bool, isComposing: Bool) -> TypingCompletion {
         let isPlainText = configuration.isPlainText
-        guard selection.length == 0, isEditable, !isComposing, !isPlainText || configuration.isCSV,
-            highlight.lineKind(at: selection.location) == .plain
-        else { return .none }
-        if !isPlainText, let context = session.dateContext(at: selection.location, typingOnly: true) {
+        guard selection.length == 0, isEditable, !isComposing, !isPlainText || configuration.isCSV else {
+            return .none
+        }
+        let kind = highlight.lineKind(at: selection.location)
+        // In a table only a badge is offered (the cells are where states are marked).
+        let isBadgeInTable = kind == .table && session.completionContext(at: selection.location)?.stage == .badge
+        guard kind == .plain || isBadgeInTable else { return .none }
+        let mayBeDate = !isPlainText && !isBadgeInTable
+        if mayBeDate, let context = session.dateContext(at: selection.location, typingOnly: true) {
             return .date(context)
         }
         guard let found = session.suggestions(at: selection.location) else { return .none }
@@ -27,6 +32,9 @@ extension EditorCore {
         if found.context.stage == .slash, highlight.isInCommentOrInlineCode(before: selection.location) {
             return .none
         }
+        // The brackets may be a link, a callout marker or a checkbox, and code or a comment takes no badge.
+        let bracket = NSRange(location: found.context.range.location - 2, length: 1)
+        if found.context.stage == .badge, highlight.excludesBadge(in: bracket) { return .none }
         return .list(found.context, found.suggestions)
     }
 }

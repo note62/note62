@@ -6,6 +6,17 @@ public enum BadgeColor: String, CaseIterable, Sendable, Equatable {
     case gray, blue, green, yellow, orange, red, purple
 }
 
+/// A badge the vault uses already (the same text in two colors is two of them).
+public struct EditorBadge: Equatable, Sendable {
+    public var text: String
+    public var color: BadgeColor
+
+    public init(text: String, color: BadgeColor) {
+        self.text = text
+        self.color = color
+    }
+}
+
 /// A badge in the text: `[text]{.badge .color}`.
 public struct BadgeSpan: Equatable, Sendable {
     /// The whole badge, brackets and attributes included.
@@ -58,6 +69,37 @@ public enum BadgeCommands {
         return TextEdit(
             range: NSRange(location: selection.location, length: 0), replacement: "[]{.badge .\(color.rawValue)}",
             selection: NSRange(location: selection.location + 1, length: 0))
+    }
+
+    /// The braces of a badge typed by hand, written whole over `range` (what follows the `{`).
+    public static func complete(color: BadgeColor, over range: NSRange) -> TextEdit {
+        let attributes = ".badge .\(color.rawValue)}"
+        return TextEdit(
+            range: range, replacement: attributes,
+            selection: NSRange(location: range.location + (attributes as NSString).length, length: 0))
+    }
+
+    /// A whole badge written over `range` (the badge the vault uses already, picked in the slash menu).
+    public static func badge(text: String, color: BadgeColor, over range: NSRange) -> TextEdit {
+        let badge = "[\(text)]{.badge .\(color.rawValue)}"
+        return TextEdit(
+            range: range, replacement: badge,
+            selection: NSRange(location: range.location + (badge as NSString).length, length: 0))
+    }
+
+    /// Whether "Make Badge" can wrap `selection`: some text of one line that is not inside brackets already (the
+    /// text of a badge or of a link).
+    public static func canWrap(in text: NSString, selection: NSRange) -> Bool {
+        guard selection.location >= 0, selection.length > 0, NSMaxRange(selection) <= text.length else { return false }
+        let selected = text.substring(with: selection)
+        guard selected.rangeOfCharacter(from: CharacterSet(charactersIn: "\n\r\u{2028}\u{2029}[]")) == nil,
+            !selected.allSatisfy(\.isWhitespace)
+        else { return false }
+        let line = text.lineParts(at: selection.location).content
+        let before = NSRange(location: line.location, length: selection.location - line.location)
+        let bracket = text.rangeOfCharacter(
+            from: CharacterSet(charactersIn: "[]"), options: .backwards, range: before)
+        return bracket.location == NSNotFound || text.substring(with: bracket) == "]"
     }
 
     /// The same badge in another color (other classes of its attributes stay).
