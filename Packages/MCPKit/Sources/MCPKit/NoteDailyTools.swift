@@ -126,7 +126,8 @@ extension NoteWriter {
     /// the templates folder, subfolders included, by the vault path, else by the name, else by the path plus `.md`
     /// (letter case is ignored). A template the agent may not read does not count.
     private func dailyTemplatePath(_ reference: String, _ settings: VaultSettings) -> String? {
-        guard let tree = try? vault.scan(subtree: settings.templatesFolder) else { return nil }
+        let folder = TemplatesFolder(settings.templatesFolder, in: vault).path
+        guard let tree = try? vault.scan(subtree: folder) else { return nil }
         let all = tree.notes.filter { (try? policy.existing($0.path)) != nil }
             .map { (path: $0.path, name: String($0.name.dropLast(3))) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
