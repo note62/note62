@@ -24,6 +24,7 @@ extension VaultSession {
             self?.linkSuggestions(for: context, from: path) ?? []
         }
         editor.tagProvider = { [weak self] in self?.editorTags ?? [] }
+        editor.badgeProvider = { [weak self] in self?.editorBadges() ?? [] }
         editor.tableHeaderProvider = { [weak self] target, isWikilink in
             self?.csvHeader(of: target, isWikilink: isWikilink, from: path)
         }
@@ -93,6 +94,7 @@ extension VaultSession {
             linkRevision += 1
         }
         editorTags = ((try? await index.tags()) ?? []).map { EditorTag(name: $0.name, count: $0.noteCount) }
+        badgeUses = (try? await index.badgeUses()) ?? []
         linkCandidatesCache = nil
         openNote?.editor.linkStatesDidChange()
     }

@@ -53,7 +53,7 @@ private struct CompletionList: View {
             } else {
                 Color.clear.frame(width: 16, height: 1).accessibilityHidden(true)
             }
-            if suggestion.kind == .badgeColor, let color = BadgeColor(rawValue: suggestion.insertText) {
+            if let color = suggestion.chipColor {
                 // the color as the badge will look like
                 Text(suggestion.title)
                     .font(.system(size: 11, weight: .semibold))

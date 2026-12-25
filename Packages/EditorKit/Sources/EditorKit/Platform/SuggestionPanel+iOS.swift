@@ -160,7 +160,7 @@ private struct SuggestionRows: View {
     }
 
     @ViewBuilder private func title(_ suggestion: LinkSuggestion) -> some View {
-        if suggestion.kind == .badgeColor, let color = BadgeColor(rawValue: suggestion.insertText) {
+        if let color = suggestion.chipColor {
             // the color as the badge will look like
             Text(suggestion.title)
                 .font(.body.weight(.semibold))

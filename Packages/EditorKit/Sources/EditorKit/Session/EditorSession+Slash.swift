@@ -44,13 +44,36 @@ extension EditorSession {
         if item.followUp == .attachment { requestAttachmentPicker() }
     }
 
-    /// A command of the slash menu and the color of a badge typed by hand are no insertion into a link. `true` when
-    /// `suggestion` was one of them.
+    /// How many badges of the vault the slash menu offers.
+    static let usedBadgeLimit = 10
+
+    /// The rows of the slash menu: the commands and, behind a typed query that finds "Badge", the badges the vault
+    /// uses already (the new empty badge stays in front of them).
+    func slashSuggestions(_ slash: SlashContext) -> [LinkSuggestion] {
+        let items = slashItems(slash)
+        var rows = items.map {
+            LinkSuggestion(kind: .command, title: $0.title(), insertText: $0.id, symbol: $0.symbol, group: $0.group)
+        }
+        guard !slash.query.isEmpty, items.contains(where: { $0.id == "badge" }) else { return rows }
+        rows += (badgeProvider?() ?? []).prefix(Self.usedBadgeLimit).map { badge in
+            // The color is said under the text too: two colors of one text must not sound the same.
+            LinkSuggestion(
+                kind: .usedBadge(badge.color), title: badge.text,
+                detail: Bundle.module.localizedString(forKey: "badge.\(badge.color.rawValue)", value: nil, table: nil),
+                group: .usedBadges)
+        }
+        return rows
+    }
+
+    /// A command of the slash menu, a badge of the vault and the color of a badge typed by hand are no insertion into
+    /// a link. `true` when `suggestion` was one of them.
     func acceptedByEditor(
         _ suggestion: LinkSuggestion, in context: LinkCompletionContext, buffer: EditorBuffer
     ) -> Bool {
         if suggestion.kind == .command {
             acceptCommand(suggestion.insertText, in: context, buffer: buffer)
+        } else if case .usedBadge(let color) = suggestion.kind {
+            buffer.applyCommand(BadgeCommands.badge(text: suggestion.insertText, color: color, over: context.range))
         } else if context.stage == .badge {
             guard let color = BadgeColor(rawValue: suggestion.insertText) else { return true }
             buffer.applyCommand(BadgeCommands.complete(color: color, over: context.range))

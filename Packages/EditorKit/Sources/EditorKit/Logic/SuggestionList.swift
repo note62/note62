@@ -42,9 +42,18 @@ extension LinkSuggestion {
         case .recurrence: .sync
         case .tag: .number
         case .command: .slash
-        case .badgeColor: .circleFilled
+        case .badgeColor, .usedBadge: .circleFilled
         case .badgeRemove: .trash
         case .calloutClass, .tableDirective: nil
+        }
+    }
+
+    /// The color of a row that is drawn as the chip of a badge.
+    var chipColor: BadgeColor? {
+        switch kind {
+        case .badgeColor: BadgeColor(rawValue: insertText)
+        case .usedBadge(let color): color
+        default: nil
         }
     }
 

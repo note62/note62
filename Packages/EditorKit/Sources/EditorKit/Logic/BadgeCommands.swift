@@ -6,6 +6,17 @@ public enum BadgeColor: String, CaseIterable, Sendable, Equatable {
     case gray, blue, green, yellow, orange, red, purple
 }
 
+/// A badge the vault uses already (the same text in two colors is two of them).
+public struct EditorBadge: Equatable, Sendable {
+    public var text: String
+    public var color: BadgeColor
+
+    public init(text: String, color: BadgeColor) {
+        self.text = text
+        self.color = color
+    }
+}
+
 /// A badge in the text: `[text]{.badge .color}`.
 public struct BadgeSpan: Equatable, Sendable {
     /// The whole badge, brackets and attributes included.
@@ -66,6 +77,14 @@ public enum BadgeCommands {
         return TextEdit(
             range: range, replacement: attributes,
             selection: NSRange(location: range.location + (attributes as NSString).length, length: 0))
+    }
+
+    /// A whole badge written over `range` (the badge the vault uses already, picked in the slash menu).
+    public static func badge(text: String, color: BadgeColor, over range: NSRange) -> TextEdit {
+        let badge = "[\(text)]{.badge .\(color.rawValue)}"
+        return TextEdit(
+            range: range, replacement: badge,
+            selection: NSRange(location: range.location + (badge as NSString).length, length: 0))
     }
 
     /// Whether "Make Badge" can wrap `selection`: some text of one line that is not inside brackets already (the
