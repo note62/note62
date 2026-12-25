@@ -28528,22 +28528,6 @@
         }
       }
     },
-    "These notes were locked on another device and cannot be saved without the key of the vault: %@. Keep Note62 open, copy the text or unlock the vault first.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tyto poznámky zamkla jiné zařízení a bez klíče vaultu je nejde uložit: %@. Nechte Note62 otevřené, text si zkopírujte nebo nejdřív odemkněte vault."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "These notes were locked on another device and cannot be saved without the key of the vault: %@. Keep Note62 open, copy the text or unlock the vault first."
-          }
-        }
-      }
-    },
     "Don't Quit": {
       "localizations": {
         "cs": {
@@ -29484,6 +29468,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The text of these notes could not be saved, not even as a copy beside the note: %@. If you quit now, the text is discarded. Keep Note62 open and copy the text first."
+          }
+        }
+      }
+    },
+    "The text of these notes could not be saved, not even as a copy beside the note: %@. If you quit now, the text is discarded. Keep Note62 open and copy the text first, or remove what blocks saving (a full disk, a disconnected drive, missing permission, a locked vault).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text těchto poznámek se nepodařilo uložit, ani jako kopii vedle poznámky: %@. Když teď skončíte, text propadne. Nechte Note62 otevřené a text nejdřív zkopírujte, nebo odstraňte, co brání uložení (plný disk, odpojený disk, chybějící oprávnění, zamčený vault)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of these notes could not be saved, not even as a copy beside the note: %@. If you quit now, the text is discarded. Keep Note62 open and copy the text first, or remove what blocks saving (a full disk, a disconnected drive, missing permission, a locked vault)."
           }
         }
       }
