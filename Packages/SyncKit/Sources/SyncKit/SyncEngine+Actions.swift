@@ -32,7 +32,7 @@ extension SyncEngine {
             let fresh = attempt > 0
             let (localState, localInfo) = try await self.localState(path, fresh: fresh)
             var remote = fresh ? try await freshRemote(path) : initialRemote(path)
-            try await settleSentContent(path, remote: remote)
+            try await settleSentContent(path, local: localState, remote: remote)
             var stillRacy = false
             if let verified = try await verifyRacyRemote(path, remote: remote) {
                 remote = verified.remote

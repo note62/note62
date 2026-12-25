@@ -19,7 +19,12 @@ extension SyncEngine {
 
     /// When the server holds what an earlier upload sent, that content is the last synchronized one: what was typed
     /// since is an ordinary edit of this device, not a conflict with its own older text.
-    func settleSentContent(_ path: String, remote: RemoteState) async throws {
+    func settleSentContent(_ path: String, local: LocalState, remote: RemoteState) async throws {
+        // The run may have removed the file itself (the choice to take what the server has).
+        if local == .absent {
+            state.sending[path] = nil
+            return
+        }
         guard let sent = state.sending[path], case .present(var version, var hash) = remote else { return }
         if let base = state.entries[path], RemoteVersion.same(version, base.remoteVersion) { return }
         var racy = remoteRacy[path] ?? false

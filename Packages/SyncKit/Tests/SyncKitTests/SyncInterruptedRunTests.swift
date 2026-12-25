@@ -151,6 +151,21 @@ import Testing
         if !recreated { #expect(await mac.local.text("note.md") == "Meet at ten\n") }
     }
 
+    /// The choice removes the local file during the run: the pending upload must not turn that into a deletion.
+    @Test func takingTheServerVersionAfterALostFirstUploadDownloadsIt() async throws {
+        let mac = TestDevice("Mac", server: server, clock: clock)
+        await mac.edit("note.md", "Meet\n")
+        mac.hooks.setFault { operation, _ in operation == "write" ? .networkAfter : nil }
+        await #expect(throws: (any Error).self) { try await mac.sync() }
+        mac.hooks.setFault(nil)
+
+        await mac.edit("note.md", "Meet at ten\n")
+        await mac.engine.setFirstSyncMode(.useServer)
+        let report = try await mac.sync()
+        #expect(report.deletedRemote == [])
+        #expect(await mac.local.text("note.md") == "Meet\n")
+    }
+
     @Test func anotherDevicesTextAfterALostAnswerIsStillAConflict() async throws {
         let mac = TestDevice("Mac", server: server, clock: clock)
         await mac.edit("note.md", "Meet\n")
