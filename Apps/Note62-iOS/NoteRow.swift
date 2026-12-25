@@ -13,6 +13,7 @@ struct NoteRow: View {
     @Environment(\.itemActions) private var actions
     @Environment(\.themePalette) private var palette
     @Environment(\.listsBesideNote) private var besideNote
+    @Environment(\.selectNote) private var selectNote
 
     var body: some View {
         row(note)
@@ -117,6 +118,13 @@ struct NoteRow: View {
             }
         }
         favoriteButton(note.id)
+        if let selectNote {
+            Button {
+                selectNote(note.id)
+            } label: {
+                Label("Select", icon: .checkSquare)
+            }
+        }
         Button {
             actions.rename(note.id)
         } label: {

@@ -10023,18 +10023,18 @@
         }
       }
     },
-    "There are no notes in this vault yet. Tap + to make the first one.": {
+    "There are no notes in this vault yet. Tap New Note to make the first one.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ve vaultu zatím nejsou žádné poznámky. První vytvoříte tlačítkem +."
+            "value": "Ve vaultu zatím nejsou žádné poznámky. První vytvoříte tlačítkem Nová poznámka."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "There are no notes in this vault yet. Tap + to make the first one."
+            "value": "There are no notes in this vault yet. Tap New Note to make the first one."
           }
         }
       }
@@ -22981,6 +22981,214 @@
           "stringUnit": {
             "state": "translated",
             "value": "This vault is kept only in the app. Deleting Note62 deletes it, unless you set up synchronization."
+          }
+        }
+      }
+    },
+    "Home": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Domů"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home"
+          }
+        }
+      }
+    },
+    "Menu": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nabídka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu"
+          }
+        }
+      }
+    },
+    "Synchronization needs attention": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace vyžaduje pozornost"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronization needs attention"
+          }
+        }
+      }
+    },
+    "Close Menu": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zavřít nabídku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Menu"
+          }
+        }
+      }
+    },
+    "Manage Vaults…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spravovat vaulty…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage Vaults…"
+          }
+        }
+      }
+    },
+    "Manage Vaults": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Správa vaultů"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage Vaults"
+          }
+        }
+      }
+    },
+    "Vaults": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaulty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaults"
+          }
+        }
+      }
+    },
+    "New Note from Template %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nová poznámka ze šablony %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Note from Template %@"
+          }
+        }
+      }
+    },
+    "No favorites": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné oblíbené"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No favorites"
+          }
+        }
+      }
+    },
+    "Touch and hold a note to add it to the favorites.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podržením poznámky ji přidáte mezi oblíbené."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch and hold a note to add it to the favorites."
+          }
+        }
+      }
+    },
+    "No views": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné pohledy"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No views"
+          }
+        }
+      }
+    },
+    "Sync": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync"
+          }
+        }
+      }
+    },
+    "Name (Z to A)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název (Z–A)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name (Z to A)"
           }
         }
       }

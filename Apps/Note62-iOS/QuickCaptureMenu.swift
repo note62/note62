@@ -14,12 +14,23 @@ struct NewNotePlace {
     var newFolder: (@MainActor () -> Void)?
 }
 
-/// The "+" of the quick capture (docs/09): a menu in the bar of a tab with New Note, To Inbox, Task, Photo and Scan.
+/// Which button of the quick capture a bar has.
+enum CaptureButton {
+    /// The "+" with everything (the lists of the iPad).
+    case all
+    /// Notes of the iPhone: a tap makes a note, a long press offers the rest.
+    case newNote
+    /// Tasks of the iPhone.
+    case newTask
+}
+
+/// The quick capture (docs/09): a button in the bar with New Note, To Inbox, Task, Photo and Scan.
 /// It only starts a capture; what asks for the input is ``QuickCapturePresentation`` of the window, so a column that
 /// is rebuilt takes nothing with it.
 private struct QuickCaptureMenuModifier: ViewModifier {
     let session: VaultSession
     let newNote: NewNotePlace
+    let button: CaptureButton
 
     @State private var templateNote: NewItemModel?
     @Environment(QuickCaptureHost.self) private var host
@@ -28,55 +39,103 @@ private struct QuickCaptureMenuModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { menu }
+                ToolbarItem(placement: .topBarTrailing) { barButton }
             }
             .templateNoteSheet($templateNote, show: newNote.show)
             .overlay(alignment: .bottom) { toast }
     }
 
-    private var menu: some View {
-        Menu {
-            Button("New Note", icon: .newNote) {
-                Task { await host.station(for: session).text.newNote(makeNote) }
+    @ViewBuilder private var barButton: some View {
+        switch button {
+        case .all:
+            Menu {
+                Button("New Note", icon: .newNote, action: startNote)
+                captureItems
+            } label: {
+                Label("Quick Capture", icon: .add)
             }
-            TemplateMenu(templates: session.templates) {
-                templateNote = session.newItemModel(.template($0.path), in: newNote.folder)
+        case .newNote:
+            Menu {
+                captureItems
+            } label: {
+                Label("New Note", icon: .newNote)
+            } primaryAction: {
+                startNote()
             }
-            Menu("New Diagram", icon: .diagram) {
-                ForEach(DiagramFile.allCases, id: \.self) { language in
-                    Button(language.menuTitle) {
-                        templateNote = session.newItemModel(.diagram(language), in: newNote.folder)
-                    }
-                }
-            }
-            Button("To Inbox", icon: .inbox) { host.station(for: session).text.beginText(.inbox) }
-            Button("Task", icon: .tasks) { host.station(for: session).text.beginText(.task) }
-            Menu("Photo", icon: .camera) {
-                Button("Choose from Library", icon: .photos) {
-                    host.station(for: session)
-                    host.isChoosingPhoto = true
-                }
-                if CameraPicker.isAvailable {
-                    Button("Take Photo", icon: .camera) {
-                        host.station(for: session)
-                        host.isTakingPhoto = true
-                    }
-                }
-            }
-            Button("Voice Note", icon: .microphone) { host.station(for: session).voice.open() }
-            if DocumentScanner.isAvailable {
-                Button("Scan Document", icon: .scanDocument) {
-                    host.station(for: session)
-                    host.isScanning = true
-                }
-            }
-            if let newFolder = newNote.newFolder {
-                Divider()
-                Button("New Folder…", icon: .newFolder) { newFolder() }
-            }
-        } label: {
-            Label("Quick Capture", icon: .add)
+            // The long press is not easy to find with VoiceOver: the same as actions of the button.
+            .accessibilityActions { accessibilityItems }
+        case .newTask:
+            Button("New Task", icon: .add) { host.station(for: session).text.beginText(.task) }
         }
+    }
+
+    @ViewBuilder private var captureItems: some View {
+        TemplateMenu(templates: session.templates) {
+            templateNote = session.newItemModel(.template($0.path), in: newNote.folder)
+        }
+        Menu("New Diagram", icon: .diagram) {
+            ForEach(DiagramFile.allCases, id: \.self) { language in
+                Button(language.menuTitle) { makeDiagram(language) }
+            }
+        }
+        Button("To Inbox", icon: .inbox) { host.station(for: session).text.beginText(.inbox) }
+        Button("Task", icon: .tasks) { host.station(for: session).text.beginText(.task) }
+        Menu("Photo", icon: .camera) {
+            Button("Choose from Library", icon: .photos, action: choosePhoto)
+            if CameraPicker.isAvailable {
+                Button("Take Photo", icon: .camera, action: takePhoto)
+            }
+        }
+        Button("Voice Note", icon: .microphone) { host.station(for: session).voice.open() }
+        if DocumentScanner.isAvailable {
+            Button("Scan Document", icon: .scanDocument, action: scan)
+        }
+        if let newFolder = newNote.newFolder {
+            Divider()
+            Button("New Folder…", icon: .newFolder) { newFolder() }
+        }
+    }
+
+    /// The items of the long press without submenus, which VoiceOver actions cannot have.
+    @ViewBuilder private var accessibilityItems: some View {
+        ForEach(session.templates) { template in
+            Button("New Note from Template \(template.name)") {
+                templateNote = session.newItemModel(.template(template.path), in: newNote.folder)
+            }
+        }
+        ForEach(DiagramFile.allCases, id: \.self) { language in
+            Button(language.menuTitle) { makeDiagram(language) }
+        }
+        Button("To Inbox") { host.station(for: session).text.beginText(.inbox) }
+        Button("Task") { host.station(for: session).text.beginText(.task) }
+        Button("Choose from Library", action: choosePhoto)
+        if CameraPicker.isAvailable { Button("Take Photo", action: takePhoto) }
+        Button("Voice Note") { host.station(for: session).voice.open() }
+        if DocumentScanner.isAvailable { Button("Scan Document", action: scan) }
+        if let newFolder = newNote.newFolder { Button("New Folder…") { newFolder() } }
+    }
+
+    private func startNote() {
+        Task { await host.station(for: session).text.newNote(makeNote) }
+    }
+
+    private func makeDiagram(_ language: DiagramFile) {
+        templateNote = session.newItemModel(.diagram(language), in: newNote.folder)
+    }
+
+    private func choosePhoto() {
+        host.station(for: session)
+        host.isChoosingPhoto = true
+    }
+
+    private func takePhoto() {
+        host.station(for: session)
+        host.isTakingPhoto = true
+    }
+
+    private func scan() {
+        host.station(for: session)
+        host.isScanning = true
     }
 
     private func makeNote() async -> Bool {
@@ -267,9 +326,9 @@ enum QuickCaptureText {
 }
 
 extension View {
-    /// Adds the "+" of the quick capture to the bar of the view. `newNote` says where a new note goes.
-    func quickCapture(session: VaultSession, newNote: NewNotePlace) -> some View {
-        modifier(QuickCaptureMenuModifier(session: session, newNote: newNote))
+    /// Adds the button of the quick capture to the bar of the view. `newNote` says where a new note goes.
+    func quickCapture(session: VaultSession, newNote: NewNotePlace, button: CaptureButton = .all) -> some View {
+        modifier(QuickCaptureMenuModifier(session: session, newNote: newNote, button: button))
     }
 }
 

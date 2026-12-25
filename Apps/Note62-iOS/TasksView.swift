@@ -12,12 +12,14 @@ struct TasksView: View {
     let open: (TaskViewRow) -> Void
     /// The buttons of the board and of the calendar of tasks.
     let show: (NewViewKind) -> Void
+    /// Where the board and the calendar are offered: the left side of the bar of the phone has the menu.
+    var viewButtons = ToolbarItemPlacement.topBarLeading
     /// Made once, when the view appears (a view is built many times, its state only once).
     @State private var model: TaskViewModel?
 
     var body: some View {
         if let model {
-            TasksContent(session: session, model: model, open: open, show: show)
+            TasksContent(session: session, model: model, open: open, show: show, viewButtons: viewButtons)
         } else {
             Color.clear.onAppear { model = TaskViewModel(session: session, kind: .today) }
         }
@@ -30,6 +32,8 @@ private struct TasksContent: View {
     let model: TaskViewModel
     let open: (TaskViewRow) -> Void
     let show: (NewViewKind) -> Void
+    let viewButtons: ToolbarItemPlacement
+    @Environment(\.isPlaceShown) private var isShown
     @Environment(\.themePalette) private var palette
     @Environment(\.scenePhase) private var scenePhase
 
@@ -56,14 +60,14 @@ private struct TasksContent: View {
         .navigationTitle("Tasks")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: viewButtons) {
                 Button {
                     show(.taskBoard)
                 } label: {
                     Label("Board of Tasks", icon: .kanban)
                 }
             }
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: viewButtons) {
                 Button {
                     show(.calendar)
                 } label: {
@@ -84,6 +88,7 @@ private struct TasksContent: View {
         // A task completed here leaves the view when the app goes to the background or the view is left.
         .onChange(of: scenePhase) { if scenePhase != .active { model.flushPendingRemovals() } }
         .onDisappear { model.flushPendingRemovals() }
+        .onChange(of: isShown) { if !isShown { model.flushPendingRemovals() } }
     }
 
     private var rolesKey: String {
