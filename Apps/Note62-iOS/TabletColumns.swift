@@ -1,3 +1,4 @@
+import EditorKit
 import SharedUI
 import SwiftUI
 import ThemeKit

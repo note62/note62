@@ -68,7 +68,8 @@ struct VaultView: View {
     /// The layout of the iPhone: on the phone whatever its orientation, on the tablet in a narrow window.
     private var usesPhoneLayout: Bool { isPhone || sizeClass == .compact }
 
-    var body: some View {
+    /// The layout of the window, with what keeps it on the open note.
+    private var layout: some View {
         Group {
             if usesPhoneLayout {
                 PhoneTabs(
@@ -81,84 +82,6 @@ struct VaultView: View {
                     section: $section, column: $column, columnShown: $columnShown,
                     wantsSearchFocus: $wantsSearchFocus, choose: choose, openTag: showTag)
             }
-        }
-        .onChange(of: sortRaw, initial: true) {
-            session.sortOrder = TreeSortOrder(rawValue: sortRaw) ?? .nameAscending
-        }
-        .modifier(
-            SidePanelPresentation(
-                panel: panel, session: session, agent: agent, host: host, mode: shownMode, isPhone: isPhone,
-                onSheetDismiss: openAgentNote)
-        )
-        .safeAreaInset(edge: .top, spacing: 0) { FirstDownloadStrip(service: session.sync) }
-        .environment(panel)
-        // Here and not on the note column: the pickers, the camera and the scanner stay when that column is rebuilt.
-        .attachmentInsertion(session: session)
-        // Settings › General and Editor apply to the open vault at once (docs/09).
-        .modifier(DefaultViewModeApplier(session: session, viewMode: $mode, appliesToOpenNote: true))
-        .onChange(of: strictLineBreaks, initial: true) { host.strictLineBreaks = strictLineBreaks }
-        .environment(metrics)
-        .environment(listSelection)
-        .environment(noteRequests)
-        .environment(agent)
-        .environment(
-            \.openAgentNote,
-            EnvironmentAction { path in
-                agent.noteToOpen = path
-                // The sheet closes and then the note is shown; the panel stays beside it.
-                if panel.sheetPart == .agent { panel.close() } else { openAgentNote() }
-            }
-        )
-        .onDisappear { agent.shutdown() }
-        .onChange(of: scenePhase) { if scenePhase != .active { agent.saveHistory() } }
-        .background(WindowSceneReader(handle: window))
-        // The shortcuts of the hardware keyboard and the menu that ⌘ shows (the iPad only).
-        .focusedSceneValue(\.tabletScene, isPhone ? nil : tabletScene)
-        .templateNoteSheet($templateNote) { make in
-            let created = await make()
-            if created != nil { showNote() }
-            return created != nil
-        }
-        .noDailyNoteAlert($dailyFailed)
-        .archiveShortcut($archiving, failure: $archiveFailure, in: session)
-        .archiveUnsetAlert($archiveUnset)
-        // Quick Look cannot come up over a sheet: a file chosen there is opened when the sheet is gone.
-        .sheet(item: $overlay, onDismiss: openChosenFile) { _ in
-            QuickOpenSheet(session: session, noteIsShown: sizeClass == .regular || column == .detail) { outcome in
-                overlay = nil
-                switch outcome {
-                case .note: showNote()
-                case .file(let path): chosenFile = path
-                case .nothing: break
-                }
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIScene.didActivateNotification)) { _ in
-            windowCount = NoteWindows.count
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIScene.didDisconnectNotification)) { _ in
-            windowCount = NoteWindows.count
-        }
-        .onReceive(NotificationCenter.default.publisher(for: SceneOpenedNotes.notification)) { notification in
-            if notification.object as? VaultSession === session { showOpenedNote() }
-        }
-        .onAppear {
-            showOpenedNote()
-            host.showEditor = { mode = .editor }
-            // A link to an attachment in a note opens it with Quick Look (docs/05), one to a diagram or data file in
-            // the editor.
-            session.attachmentOpener = { path in if !session.openInEditor(path) { openAttachment(path) } }
-            session.taskTexts = .localized
-            agent.followHistoryProtection()
-            if let path = session.openNotePath { folder = VaultPath.parent(of: path) }
-            #if DEBUG
-            // Screenshots: `-N62Column content|detail` starts on that column of the phone stack, `-N62Columns all`
-            // shows all three columns of the tablet.
-            if UserDefaults.standard.string(forKey: "N62Columns") == "all" { visibility = .all }
-            if let name = UserDefaults.standard.string(forKey: "N62Column") {
-                column = name == "detail" ? .detail : .content
-            }
-            #endif
         }
         // The list of notes follows the note that was opened from a link or from the search; the tree of the phone
         // expands its folder.
@@ -174,26 +97,108 @@ struct VaultView: View {
         .onChange(of: usesPhoneLayout) { _, narrow in resize(narrow: narrow) }
         // The folder of the list follows a rename or a move, and gives way to its parent when it is deleted.
         .onChange(of: session.pathChange.revision) { folder = session.pathChange.followed(folder: folder) }
-        .quickLookPreview($attachmentPreview)
-        .attachmentAlerts(session: session)
-        .alert(
-            "The attachment could not be opened",
-            isPresented: Binding(get: { attachmentIssue != nil }, set: { if !$0 { attachmentIssue = nil } })
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            if attachmentIssue == .locked {
-                Text("This file is protected and cannot be opened here.")
-            } else {
-                Text("The attachment is not in the vault any more.")
+    }
+
+    var body: some View {
+        Group { layout }
+            .onChange(of: sortRaw, initial: true) {
+                session.sortOrder = TreeSortOrder(rawValue: sortRaw) ?? .nameAscending
             }
-        }
-        // Automatic locking of the protected notes and the cover of the app switcher (docs/16).
-        .lockLifecycle(session: session)
-        .onChange(of: session.indexRevision) { search.refresh() }
-        .onChange(of: session.searchRevision) { search.refresh() }
-        // Last, so that the alerts above also find the sheets of the window in the environment.
-        .windowSheets(sheets, session: session)
+            .modifier(
+                SidePanelPresentation(
+                    panel: panel, session: session, agent: agent, host: host, mode: shownMode, isPhone: isPhone,
+                    onSheetDismiss: openAgentNote)
+            )
+            .safeAreaInset(edge: .top, spacing: 0) { FirstDownloadStrip(service: session.sync) }
+            .environment(panel)
+            // Here and not on the note column: the pickers, the camera and the scanner stay when that column is rebuilt.
+            .attachmentInsertion(session: session)
+            // Settings › General and Editor apply to the open vault at once (docs/09).
+            .modifier(DefaultViewModeApplier(session: session, viewMode: $mode, appliesToOpenNote: true))
+            .onChange(of: strictLineBreaks, initial: true) { host.strictLineBreaks = strictLineBreaks }
+            .environment(metrics)
+            .environment(listSelection)
+            .environment(noteRequests)
+            .environment(agent)
+            .environment(
+                \.openAgentNote,
+                EnvironmentAction { path in
+                    agent.noteToOpen = path
+                    // The sheet closes and then the note is shown; the panel stays beside it.
+                    if panel.sheetPart == .agent { panel.close() } else { openAgentNote() }
+                }
+            )
+            .onDisappear { agent.shutdown() }
+            .onChange(of: scenePhase) { if scenePhase != .active { agent.saveHistory() } }
+            .background(WindowSceneReader(handle: window))
+            // The shortcuts of the hardware keyboard and the menu that ⌘ shows (the iPad only).
+            .focusedSceneValue(\.tabletScene, isPhone ? nil : tabletScene)
+            .templateNoteSheet($templateNote) { make in
+                let created = await make()
+                if created != nil { showNote() }
+                return created != nil
+            }
+            .noDailyNoteAlert($dailyFailed)
+            .archiveShortcut($archiving, failure: $archiveFailure, in: session)
+            .archiveUnsetAlert($archiveUnset)
+            // Quick Look cannot come up over a sheet: a file chosen there is opened when the sheet is gone.
+            .sheet(item: $overlay, onDismiss: openChosenFile) { _ in
+                QuickOpenSheet(session: session, noteIsShown: sizeClass == .regular || column == .detail) { outcome in
+                    overlay = nil
+                    switch outcome {
+                    case .note: showNote()
+                    case .file(let path): chosenFile = path
+                    case .nothing: break
+                    }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIScene.didActivateNotification)) { _ in
+                windowCount = NoteWindows.count
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIScene.didDisconnectNotification)) { _ in
+                windowCount = NoteWindows.count
+            }
+            .onReceive(NotificationCenter.default.publisher(for: SceneOpenedNotes.notification)) { notification in
+                if notification.object as? VaultSession === session { showOpenedNote() }
+            }
+            .onAppear {
+                showOpenedNote()
+                host.showEditor = { mode = .editor }
+                // A link to an attachment in a note opens it with Quick Look (docs/05), one to a diagram or data file in
+                // the editor.
+                session.attachmentOpener = { path in if !session.openInEditor(path) { openAttachment(path) } }
+                session.taskTexts = .localized
+                agent.followHistoryProtection()
+                if let path = session.openNotePath { folder = VaultPath.parent(of: path) }
+                #if DEBUG
+                // Screenshots: `-N62Column content|detail` starts on that column of the phone stack, `-N62Columns all`
+                // shows all three columns of the tablet.
+                if UserDefaults.standard.string(forKey: "N62Columns") == "all" { visibility = .all }
+                if let name = UserDefaults.standard.string(forKey: "N62Column") {
+                    column = name == "detail" ? .detail : .content
+                }
+                #endif
+            }
+            .quickLookPreview($attachmentPreview)
+            .attachmentAlerts(session: session)
+            .alert(
+                "The attachment could not be opened",
+                isPresented: Binding(get: { attachmentIssue != nil }, set: { if !$0 { attachmentIssue = nil } })
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                if attachmentIssue == .locked {
+                    Text("This file is protected and cannot be opened here.")
+                } else {
+                    Text("The attachment is not in the vault any more.")
+                }
+            }
+            // Automatic locking of the protected notes and the cover of the app switcher (docs/16).
+            .lockLifecycle(session: session)
+            .onChange(of: session.indexRevision) { search.refresh() }
+            .onChange(of: session.searchRevision) { search.refresh() }
+            // Last, so that the alerts above also find the sheets of the window in the environment.
+            .windowSheets(sheets, session: session)
     }
 }
 
