@@ -9,12 +9,12 @@ extension EnvironmentValues {
     @Entry var listsBesideNote = false
 }
 
-/// An open vault: folders, the notes of a folder and the open note. Three columns on the tablet; on the phone
-/// (compact width) the places of the bottom bar, see docs/09.
+/// An open vault. A wide window of the tablet has the rail, the column of its place and the note; the phone and a
+/// narrow window of the tablet have the places of the bottom bar, see docs/09.
 struct VaultView: View {
     let session: VaultSession
     let model: AppModel
-    /// The folder whose notes the middle column lists (`""` is the top level of the vault).
+    /// The folder of the note opened last (`""` is the top level of the vault).
     @State private var folder = ""
     @State private var section = ContentSection.notes
     @State private var column = NavigationSplitViewColumn.sidebar
@@ -32,14 +32,12 @@ struct VaultView: View {
     /// The name dialog of a note from a template, asked for by the menu of the hardware keyboard.
     @State private var templateNote: NewItemModel?
     @State private var dailyFailed = false
-    @State private var searchRequest = 0
-    /// Beside the rail: the list of notes is pushed over the folders, and ⌘K asks for the search field.
-    @State private var showsList = false
+    /// The column of the tablet that lies over the note (portrait), and whether ⌘K asks for the search field.
+    @State private var columnShown = false
     @State private var wantsSearchFocus = false
     @State private var windowCount = NoteWindows.count
     @State private var metrics = NoteColumnMetrics()
     @State private var listSelection = ListSelectionHold()
-    @State private var drag = DragWatch()
     @State private var noteRequests = NoteColumnRequests()
     @State private var agent: AgentSheetHost
     @State private var panel = SidePanelModel()
@@ -57,8 +55,7 @@ struct VaultView: View {
     @Environment(\.chooseFolder) private var chooseFolder
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
-    /// The phone gets the bottom bar, whatever its orientation; the tablet always the columns (they fold by themselves
-    /// in a narrow window).
+    /// The device, for what a narrow window does not change (the menu of the hardware keyboard).
     private let isPhone = UIDevice.current.userInterfaceIdiom == .phone
 
     init(session: VaultSession, model: AppModel) {
@@ -68,15 +65,21 @@ struct VaultView: View {
         _agent = State(initialValue: AgentSheetHost(session: session))
     }
 
+    /// The layout of the iPhone: on the phone whatever its orientation, on the tablet in a narrow window.
+    private var usesPhoneLayout: Bool { isPhone || sizeClass == .compact }
+
     var body: some View {
         Group {
-            if isPhone {
+            if usesPhoneLayout {
                 PhoneTabs(
                     session: session, model: model, host: host, mode: $mode, search: search, folder: $folder,
                     section: $section, column: $column, visibility: $visibility, tab: $phoneTab,
                     handoff: $handoff)
             } else {
-                tablet
+                TabletLayout(
+                    session: session, model: model, host: host, mode: $mode, search: search, folder: $folder,
+                    section: $section, column: $column, columnShown: $columnShown,
+                    wantsSearchFocus: $wantsSearchFocus, choose: choose, openTag: showTag)
             }
         }
         .onChange(of: sortRaw, initial: true) {
@@ -96,7 +99,6 @@ struct VaultView: View {
         .onChange(of: strictLineBreaks, initial: true) { host.strictLineBreaks = strictLineBreaks }
         .environment(metrics)
         .environment(listSelection)
-        .environment(drag)
         .environment(noteRequests)
         .environment(agent)
         .environment(
@@ -114,7 +116,7 @@ struct VaultView: View {
         .focusedSceneValue(\.tabletScene, isPhone ? nil : tabletScene)
         .templateNoteSheet($templateNote) { make in
             let created = await make()
-            if created != nil { column = .detail }
+            if created != nil { showNote() }
             return created != nil
         }
         .noDailyNoteAlert($dailyFailed)
@@ -125,7 +127,7 @@ struct VaultView: View {
             QuickOpenSheet(session: session, noteIsShown: sizeClass == .regular || column == .detail) { outcome in
                 overlay = nil
                 switch outcome {
-                case .note: column = .detail
+                case .note: showNote()
                 case .file(let path): chosenFile = path
                 case .nothing: break
                 }
@@ -158,11 +160,18 @@ struct VaultView: View {
             }
             #endif
         }
-        // The list of notes follows the note that was opened from a link or from the search.
+        // The list of notes follows the note that was opened from a link or from the search; the tree of the phone
+        // expands its folder.
         .onChange(of: session.openNotePath) {
             guard !listSelection.isSelecting else { return }
-            if let path = session.openNotePath, !isPhone || phoneTab == .notes { folder = VaultPath.parent(of: path) }
+            if let path = session.openNotePath, !usesPhoneLayout || phoneTab == .notes {
+                folder = VaultPath.parent(of: path)
+                session.expandFolders(through: folder)
+            }
         }
+        .onChange(of: folder, initial: true) { session.expandFolders(through: folder) }
+        // A window of the tablet that gets narrow or wide again keeps what it shows.
+        .onChange(of: usesPhoneLayout) { _, narrow in resize(narrow: narrow) }
         // The folder of the list follows a rename or a move, and gives way to its parent when it is deleted.
         .onChange(of: session.pathChange.revision) { folder = session.pathChange.followed(folder: folder) }
         .quickLookPreview($attachmentPreview)
@@ -196,21 +205,9 @@ enum TabletOverlay: String, Identifiable {
 }
 
 extension VaultView {
-    /// The rail and the columns beside it; a narrow window keeps the columns without the rail.
-    private var tablet: some View {
-        let hasRail = sizeClass == .regular
-        return HStack(spacing: 0) {
-            if hasRail { TabletRail(session: session, section: section, choose: choose) }
-            NotesSplitView(
-                session: session, model: model, host: host, mode: $mode, search: search, isPhone: false,
-                showsNote: true, folder: $folder, section: $section, column: $column, visibility: $visibility,
-                searchRequest: searchRequest, hasRail: hasRail, showsList: $showsList,
-                wantsSearchFocus: $wantsSearchFocus, openTag: showTag)
-        }
-    }
-
     /// A tap on an item of the rail.
     private func choose(_ item: RailItem) {
+        columnShown = TabletColumnArrangement.isShown(afterChoosing: item, shown: columnShown, section: section)
         switch item {
         case .home:
             guard let path = session.homeButtonPath else { return }
@@ -221,11 +218,8 @@ extension VaultView {
         case .settings: sheets.shown = .settings(start: nil)
         default:
             guard let target = item.column else { return }
-            // A tap on the place on screen goes back to its first screen.
-            if target == .notes && section == .notes { showsList = false }
             section = target
-            column = target == .notes && !showsList ? .sidebar : .content
-            visibility = .all
+            if target == .notes { session.expandFolderOfMarkedNote() }
         }
     }
 
@@ -253,12 +247,34 @@ extension VaultView {
         agent.noteToOpen = nil
         session.open(path)
         mode = .editor
-        if isPhone {
+        if usesPhoneLayout {
             handoff = path
             phoneTab = .notes
         }
         folder = VaultPath.parent(of: path)
         column = .detail
+        columnShown = false
+    }
+
+    /// What was opened by a shortcut or a dialog comes on screen.
+    private func showNote() {
+        column = .detail
+        columnShown = false
+        if usesPhoneLayout && !isPhone && phoneTab != .notes {
+            handoff = session.openNotePath
+            phoneTab = .notes
+        }
+    }
+
+    private func resize(narrow: Bool) {
+        let showsNote = session.openNotePath != nil || session.openView != nil
+        if narrow {
+            phoneTab = TabletResize.place(for: section, showsNote: showsNote)
+        } else if let shown = TabletResize.section(for: phoneTab) {
+            section = shown
+        }
+        column = showsNote ? .detail : .sidebar
+        columnShown = false
     }
 
     private func openChosenFile() {
@@ -276,7 +292,7 @@ extension VaultView {
     /// a stack), on the Notes tab of the phone.
     private func showOpenedNote() {
         guard SceneOpenedNotes.take(session) else { return }
-        let target = OpenedNoteDestination.destination(isPhone: isPhone, notesTabSelected: phoneTab == .notes)
+        let target = OpenedNoteDestination.destination(isPhone: usesPhoneLayout, notesTabSelected: phoneTab == .notes)
         // The Tasks and Search tabs do not push an editor for a note opened from outside: go to Notes.
         if target.selectsNotesTab {
             // The Notes tab gets the note before it is chosen, or it would bring back the note it showed last.
@@ -284,7 +300,10 @@ extension VaultView {
             phoneTab = .notes
             if let path = session.openNotePath { folder = VaultPath.parent(of: path) }
         }
-        if target.showsNote { column = .detail }
+        if target.showsNote {
+            column = .detail
+            columnShown = false
+        }
     }
 
     private var canSplit: Bool {
@@ -312,7 +331,7 @@ extension VaultView {
             }
             // A note that was just created is there to be written in.
             if session.editorRequestCount != before { mode = .editor }
-            column = .detail
+            showNote()
         }
     }
 
@@ -346,7 +365,7 @@ extension VaultView {
         case .settings: sheets.shown = .settings(start: nil)
         case .attachment: session.openNote?.editor.requestAttachmentPicker()
         case .print:
-            column = .detail
+            showNote()
             noteRequests.pending = shortcut
         case .archive: archiveOpenNote()
         default: break
@@ -355,7 +374,7 @@ extension VaultView {
 
     /// In a narrow window the sheet of the note comes up over its column.
     private func togglePanel(_ part: SidePanelPart) {
-        if panel.place == .sheet { column = .detail }
+        if panel.place == .sheet { showNote() }
         panel.toggle(part)
     }
 
@@ -381,16 +400,16 @@ extension VaultView {
         case .newNote:
             Task {
                 let name = String(localized: "Untitled")
-                if await session.createNote(named: name, in: folder) != nil { column = .detail }
+                if await session.createNote(named: name, in: folder) != nil { showNote() }
             }
         case .quickOpen:
             overlay = .quickOpen
         case .search:
-            visibility = .all
-            column = .sidebar
-            searchRequest += 1
-            if !isPhone && sizeClass == .regular {
+            if usesPhoneLayout {
+                phoneTab = .search
+            } else {
                 section = .search
+                columnShown = true
                 wantsSearchFocus = true
             }
         case .closeWindow:
@@ -401,12 +420,12 @@ extension VaultView {
             mode = NoteLayoutPolicy.toggledSplit(from: shown, canSplit: canSplit)
         case .back:
             session.goBack()
-            column = .detail
+            showNote()
         case .forward:
             session.goForward()
-            column = .detail
+            showNote()
         case .today:
-            Task { if await session.openDailyNote() != nil { column = .detail } }
+            Task { if await session.openDailyNote() != nil { showNote() } }
         case .previousDay, .nextDay:
             openAdjacentDay(shortcut == .previousDay ? -1 : 1)
         default:
@@ -415,132 +434,58 @@ extension VaultView {
     }
 }
 
-/// The three columns: folders, the notes of a folder (or the tasks) and the note. On the phone this is the Notes
-/// tab: in a narrow window a stack (folders → notes → note) without a list for the notes outside folders.
+/// The Notes tab of the phone: the tree and the note, as a stack in a narrow window and beside each other in a wide
+/// one.
 struct NotesSplitView: View {
     let session: VaultSession
-    let model: AppModel
     let host: PreviewHost
     @Binding var mode: ViewMode
-    let search: VaultSearchModel
-    let isPhone: Bool
     /// Whether the note column shows the editor: only one tab at a time does, because there is one open note.
     let showsNote: Bool
     @Binding var folder: String
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
     @Binding var visibility: NavigationSplitViewVisibility
-    /// Counts the requests (⌘K) to put the cursor in the search field of the first column.
-    var searchRequest = 0
-    /// The rail of the iPad is beside the columns (`railSplit`).
-    var hasRail = false
-    var showsList: Binding<Bool> = .constant(false)
-    var wantsSearchFocus: Binding<Bool> = .constant(false)
     /// Of the window: inside a column of the split view the size class is that of the column.
     @Environment(\.horizontalSizeClass) private var sizeClass
-    /// Shows the notes with a tag.
-    let openTag: (String) -> Void
-    @Environment(\.openOwner) private var owner
 
     var body: some View {
         Group {
-            if isPhone && sizeClass == .compact {
-                phoneStack
-            } else if hasRail {
-                railSplit
-            } else {
-                splitView
-            }
+            if sizeClass == .compact { stack } else { columns }
         }
         .environment(\.listsBesideNote, sizeClass == .regular)
-        // Rename, move, delete and pin of the notes and folders of the lists.
+        // Rename, move, delete and pin of the notes and folders of the tree.
         .itemManagement(session)
     }
 
-    private var splitView: some View {
+    /// The tree, and the note over it.
+    private var stack: some View {
+        let path = Binding(
+            get: { column == .detail ? [PhoneNoteRoute()] : [] },
+            set: { if $0.isEmpty { column = .sidebar } })
+        return NavigationStack(path: path) {
+            tree.navigationDestination(for: PhoneNoteRoute.self) { _ in noteColumn }
+        }
+    }
+
+    /// A wide window (a large phone in landscape): the tree beside the note.
+    private var columns: some View {
         NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
-            folderColumn.navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 320)
-        } content: {
-            contentColumn
+            tree.navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 320)
         } detail: {
             noteColumn
         }
     }
 
-    /// The phone in a narrow window: a stack in which the list of notes is skipped when it would list the notes
-    /// outside folders, which the first screen shows itself.
-    private var phoneStack: some View {
-        let showsList = section == .tags || !folder.isEmpty
-        let path = Binding(
-            get: { PhoneNotesStack.path(for: column, showsList: showsList) },
-            set: { column = PhoneNotesStack.column(for: $0) })
-        return NavigationStack(path: path) {
-            folderColumn
-                .navigationDestination(for: PhoneNotesScreen.self) { screen in
-                    switch screen {
-                    case .list: contentColumn
-                    case .note: noteColumn
-                    }
-                }
-        }
+    private var tree: some View {
+        PhoneNotesTreeScreen(session: session, folder: $folder, section: $section, column: $column)
     }
 
-    private var folderColumn: some View {
-        FolderColumn(
-            session: session, model: model, search: search, isPhone: isPhone,
-            isCompact: sizeClass == .compact, folder: $folder, section: $section, column: $column,
-            searchRequest: searchRequest)
-    }
-
-    @ViewBuilder var noteColumn: some View {
+    @ViewBuilder private var noteColumn: some View {
         if showsNote {
             NoteOrView(session: session, host: host, mode: $mode)
         } else {
             PhoneNotePlaceholder()
-        }
-    }
-
-    // The phone has the tasks in a tab of their own.
-    @ViewBuilder var contentColumn: some View {
-        switch isPhone && section == .tasks ? .notes : section {
-        case .notes, .search, .favorites, .views:
-            NoteListColumn(session: session, folder: folder, column: $column)
-                .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
-        case .tags:
-            TagsColumn(session: session, openTag: openTag)
-                .quickCapture(
-                    session: session,
-                    newNote: NewNotePlace(folder: folder) { make in
-                        // Owned by the tab: a note ready after another tab was chosen only waits for this one.
-                        let created = await OpenOwner.run(owner) { await make() }
-                        if created != nil { column = .detail }
-                        return created != nil
-                    }
-                )
-                .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
-        case .tasks:
-            TasksView(
-                session: session,
-                open: { row in
-                    session.openFromList(row.notePath, besideList: sizeClass == .regular) {
-                        session.open(row.notePath, line: .disk(DiskLine(row.line)))
-                    }
-                    column = .detail
-                },
-                show: { kind in
-                    session.openFixedView(kind)
-                    column = .detail
-                }
-            )
-            .quickCapture(
-                session: session,
-                newNote: NewNotePlace(folder: folder) { make in
-                    let created = await make()
-                    if created != nil { column = .detail }
-                    return created != nil
-                }
-            )
-            .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
         }
     }
 }

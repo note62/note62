@@ -85,6 +85,10 @@ struct PhoneTabs: View {
             }
         }
         .environment(\.placeMenu, menuButton)
+        .onAppear {
+            visited.insert(tab)
+            if tab == .notes && column == .detail { memory.record(session.openNotePath, for: .notes) }
+        }
         .modifier(KeyboardPresence(isShown: $keyboardShown))
         .sheet(item: $menuSheet, onDismiss: runAfterSheet, content: menuContent)
         .sheet(item: $trashBrowser) { model in
@@ -105,6 +109,7 @@ struct PhoneTabs: View {
             restoreNote(for: new)
             // A note made in Notes while another place was on screen is waiting in its stack.
             if new == .notes, memory.path(for: .notes) != nil { column = .detail }
+            if new == .notes { session.expandFolderOfMarkedNote() }
         }
         // A note that was renamed, moved or deleted: the places follow it, or forget it.
         .onChange(of: session.pathChange.revision) { memory.apply(session.pathChange) }
@@ -146,9 +151,8 @@ struct PhoneTabs: View {
         switch place {
         case .notes:
             NotesSplitView(
-                session: session, model: model, host: host, mode: $mode, search: search, isPhone: true,
-                showsNote: tab == .notes, folder: $folder, section: $section, column: $column,
-                visibility: $visibility, openTag: showTag)
+                session: session, host: host, mode: $mode, showsNote: tab == .notes, folder: $folder,
+                section: $section, column: $column, visibility: $visibility)
         case .tasks:
             PhoneTasksTab(
                 session: session, host: host, mode: $mode, isActive: tab == .tasks, memory: $memory,

@@ -43,6 +43,32 @@ import Testing
         #expect(TabletRailMetrics.minItemHeight >= 44)
     }
 
+    @Test func theColumnIsBesideTheNoteInAWideLandscapeWindowOnly() {
+        #expect(TabletColumnArrangement.isBeside(width: 1194, height: 834))
+        #expect(!TabletColumnArrangement.isBeside(width: 834, height: 1194))
+        #expect(!TabletColumnArrangement.isBeside(width: 1032, height: 1376))
+        #expect(!TabletColumnArrangement.isBeside(width: 795, height: 700))
+    }
+
+    @Test func aTapOnAPlaceSlidesItsColumnInAndAgainOut() {
+        let shown = { (item: RailItem, shown: Bool, section: ContentSection) in
+            TabletColumnArrangement.isShown(afterChoosing: item, shown: shown, section: section)
+        }
+        #expect(shown(.notes, false, .notes))
+        #expect(!shown(.notes, true, .notes))
+        #expect(shown(.tasks, true, .notes))
+        #expect(!shown(.home, true, .notes))
+        #expect(!shown(.settings, true, .notes))
+    }
+
+    @Test func aResizedWindowKeepsTheNoteOrThePlace() {
+        #expect(TabletResize.place(for: .tasks, showsNote: true) == .notes)
+        #expect(TabletResize.place(for: .tasks, showsNote: false) == .tasks)
+        #expect(TabletResize.place(for: .favorites, showsNote: false) == .notes)
+        #expect(TabletResize.section(for: .search) == .search)
+        #expect(TabletResize.section(for: .today) == nil)
+    }
+
     @Test func theBarOfTheNoteShowsTheFolderOfTheNote() {
         #expect(NoteFolderPath.text(ofNoteAt: "Projects/Garden/Spring plan.md") == "Projects / Garden")
         #expect(NoteFolderPath.text(ofNoteAt: "Start here.md") == "")

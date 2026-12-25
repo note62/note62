@@ -86,68 +86,32 @@ private struct RefactorPresentation: ViewModifier {
     }
 }
 
-/// Whether something of the vault is being dragged: the tablet then shows the row of the notes outside folders, also
-/// an empty one. Known from iOS 27; before it the header of the folders takes such a drop.
-@MainActor
-@Observable
-final class DragWatch {
-    var isDragging = false
-}
-
-private struct DragTracking: ViewModifier {
-    @Environment(DragWatch.self) private var drag
-
-    func body(content: Content) -> some View {
-        // The modifier came with the SDK of iOS 27, which Xcode 26 does not have.
-        #if compiler(>=6.4)
-        if #available(iOS 27, *) {
-            content.onDragSessionUpdated { session in
-                switch session.phase {
-                case .initial, .active: drag.isDragging = true
-                case .ended, .dataTransferCompleted: drag.isDragging = false
-                default: break
-                }
-            }
-        } else {
-            content
-        }
-        #else
-        content
-        #endif
-    }
-}
-
-/// Drags a note of a list to a folder (the iPad; on the phone the folders and the notes are never on screen together).
+/// Drags a note of the tree to a folder.
 struct NoteDrag: ViewModifier {
     let vault: UUID
     let path: String
     var selection: [String] = []
 
     func body(content: Content) -> some View {
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            content.draggable(DraggedItem(vault: vault, path: path, selection: selection))
-                .modifier(DragTracking())
-        } else {
-            content
-        }
+        content.draggable(DraggedItem(vault: vault, path: path, selection: selection))
     }
 }
 
-/// A folder of the first column takes what is dragged onto it (`""` is the vault) and can be dragged itself.
+/// A folder takes what is dragged onto it (`""` is the vault) and can be dragged itself. A file of the tree takes it for
+/// its folder, which is not dragged by it.
 struct FolderDragDrop: ViewModifier {
     let vault: UUID
     let path: String
+    var isDraggable = true
     @Environment(\.itemActions) private var actions
     @Environment(\.themePalette) private var palette
     @State private var isTargeted = false
 
     func body(content: Content) -> some View {
-        if UIDevice.current.userInterfaceIdiom != .pad {
-            content
-        } else if path.isEmpty {
+        if path.isEmpty || !isDraggable {
             target(content)
         } else {
-            target(content.draggable(DraggedItem(vault: vault, path: path)).modifier(DragTracking()))
+            target(content.draggable(DraggedItem(vault: vault, path: path)))
         }
     }
 
