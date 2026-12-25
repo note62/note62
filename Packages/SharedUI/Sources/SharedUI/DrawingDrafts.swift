@@ -12,27 +12,46 @@ public struct DrawingDrafts: Sendable {
     @MainActor fileprivate static var held: Set<UUID> = []
 
     private let directory: URL
+    private let fileExtension: String
 
     public init(applicationSupport: URL, vaultID: UUID) {
-        directory = VaultSupportFolder.root(applicationSupport: applicationSupport, vaultID: vaultID)
-            .appendingPathComponent("Drawings", isDirectory: true)
+        self.init(
+            applicationSupport: applicationSupport, vaultID: vaultID, folder: "Drawings",
+            fileExtension: DrawingFile.fileExtension)
     }
+
+    /// The drafts of another kind of file, kept the same way: the pages of a scan (``ScanDrafts``).
+    init(applicationSupport: URL, vaultID: UUID, folder: String, fileExtension: String) {
+        directory = VaultSupportFolder.root(applicationSupport: applicationSupport, vaultID: vaultID)
+            .appendingPathComponent(folder, isDirectory: true)
+        self.fileExtension = fileExtension
+    }
+
+    /// Takes the draft `id` out of the reach of the recovery (it is on screen), or gives it back.
+    @MainActor func hold(_ id: UUID) { Self.held.insert(id) }
+    @MainActor func release(_ id: UUID) { Self.held.remove(id) }
 
     fileprivate func exists(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: file(id).path) }
 
     private func file(_ id: UUID) -> URL {
-        directory.appendingPathComponent(id.uuidString + "." + DrawingFile.fileExtension)
+        directory.appendingPathComponent(id.uuidString + "." + fileExtension)
     }
 
     /// Keeps `png` as the draft `id`; `nil` (nothing drawn or nothing changed any more) removes an earlier one.
-    public func keep(_ png: Data?, id: UUID) {
-        guard let png else { return discard(id: id) }
+    /// Returns whether the drafts now say what was asked: `false` when the draft could not be written.
+    @discardableResult
+    public func keep(_ png: Data?, id: UUID) -> Bool {
+        guard let png else {
+            discard(id: id)
+            return true
+        }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         #if os(iOS)
-        try? png.write(to: file(id), options: [.atomic, .completeFileProtection])
+        let options: Data.WritingOptions = [.atomic, .completeFileProtection]
         #else
-        try? png.write(to: file(id), options: .atomic)
+        let options: Data.WritingOptions = .atomic
         #endif
+        return (try? png.write(to: file(id), options: options)) != nil
     }
 
     public func discard(id: UUID) {
@@ -43,6 +62,15 @@ public struct DrawingDrafts: Sendable {
     /// draft that cannot be stored stays for the next time.
     @MainActor
     public func recover(into session: VaultSession, name: String) async -> [String] {
+        await recover(while: session) { data in
+            guard DrawingFile.drawing(in: data) != nil else { return nil }
+            return try? await session.captureSources([.drawing(data, base: name)], title: name).path
+        }
+    }
+
+    /// Hands every draft that nothing holds to `store`, which returns where it went; a stored draft is removed.
+    @MainActor
+    func recover(while session: VaultSession, store: (Data) async -> String?) async -> [String] {
         let files =
             (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         var notes: [String] = []
@@ -51,11 +79,9 @@ public struct DrawingDrafts: Sendable {
                 Self.held.insert(id).inserted
             else { continue }
             defer { Self.held.remove(id) }
-            guard let data = try? Data(contentsOf: url), DrawingFile.drawing(in: data) != nil,
-                let note = try? await session.captureSources([.drawing(data, base: name)], title: name)
-            else { continue }
+            guard let data = try? Data(contentsOf: url), let note = await store(data) else { continue }
             try? FileManager.default.removeItem(at: url)
-            notes.append(note.path)
+            notes.append(note)
         }
         return notes
     }

@@ -85,7 +85,7 @@ import VaultKit
         let folder = try TempFolder()
         let (session, model) = try await make(folder)
         defer { session.stop() }
-        await model.saveScan([Data([1, 2, 3])])
+        await model.takeScan([Data([1, 2, 3])])
         #expect(model.failure != nil)
         #expect(model.saved == nil)
         await model.savePhoto(Data([1]), fileExtension: "jpg")
