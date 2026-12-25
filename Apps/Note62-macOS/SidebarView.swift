@@ -242,14 +242,13 @@ private struct FilesSidebar: View {
 
     var body: some View {
         // The settings that style the tree (docs/14): bold and dimmed folders, the same for every theme.
-        let boldFolders = appearance.settings.boldFolders
-        let dimmed = Set(appearance.settings.dimFolders)
+        let folderStyle = TreeFolderStyle(settings: appearance.settings)
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 1) {
                         ForEach(session.rows) { row in
-                            treeRow(row, boldFolders: boldFolders, dimmed: dimmed)
+                            treeRow(row, folderStyle: folderStyle)
                         }
                     }
                     .padding(.horizontal, 6)
@@ -320,21 +319,17 @@ private struct FilesSidebar: View {
         }
     }
 
-    /// A row is dimmed when its path, or the path of a folder above it, is in the list of the option.
-    private static func isDimmed(_ path: String, in dimmed: Set<String>) -> Bool {
-        dimmed.contains { $0 == path || path.hasPrefix($0 + "/") }
-    }
-
     /// The Git mark of a row: the state of a file, or the strongest state below a folder (nil outside a repository).
     private func gitMark(for row: TreeRow) -> GitFileState? {
         guard let snapshot = git?.snapshot else { return nil }
         return row.item.isFolder ? snapshot.mark(forFolder: row.id) : snapshot.mark(forFile: row.id)
     }
 
-    private func treeRow(_ row: TreeRow, boldFolders: Bool, dimmed: Set<String>) -> some View {
+    private func treeRow(_ row: TreeRow, folderStyle: TreeFolderStyle) -> some View {
         SidebarRow(
-            row: row, isSelected: session.isSelected(row.id), boldFolder: boldFolders && row.item.isFolder,
-            dimmed: Self.isDimmed(row.id, in: dimmed), isLockedFolder: session.isInLockedFolder(row.id),
+            row: row, isSelected: session.isSelected(row.id),
+            boldFolder: folderStyle.isBold(isFolder: row.item.isFolder), dimmed: folderStyle.isDimmed(row.id),
+            isLockedFolder: session.isInLockedFolder(row.id),
             hasLocalTasks: row.item.isFolder && session.hasLocalTasks(row.id), gitMark: gitMark(for: row)
         ) {
             let modifiers = NSEvent.modifierFlags

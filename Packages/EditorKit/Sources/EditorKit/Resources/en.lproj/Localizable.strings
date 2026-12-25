@@ -167,3 +167,4 @@
 // The list of suggestions on iOS.
 "completion.label" = "Suggestions";
 "completion.close" = "Close Suggestions";
+"link.open" = "Open Link";

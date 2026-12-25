@@ -122,6 +122,10 @@ import VaultKit
         try await phone.sync()
         #expect(phone.text(path) == "body { max-width: 80em; margin: 0 auto; }\n")
 
+        // Something stays: a server that lists no file at all is asked about (#1269).
+        try mac.write("Note.md", "stays\n")
+        try await mac.sync()
+        try await phone.sync()
         try phone.remove(path)
         let deleted = try await phone.sync()
         #expect(deleted.deletedRemote == [path])

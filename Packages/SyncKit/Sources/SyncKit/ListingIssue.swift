@@ -21,6 +21,9 @@ public struct ListingIssue: Sendable, Equatable, Hashable, Codable {
     /// For ``Kind/nameNotNFC``: the name (in NFC) of the file that is synchronized and that this name collides with
     /// after normalization. `nil` when no such file is on the server, or when the listing did not show it.
     public var collidesWith: String?
+    /// For ``Kind/nameNotNFC`` of a folder: the folder of the plain name is on the server too. It is not a collision
+    /// that can be repaired like that of a file, it only says that the plain folder is synchronized.
+    public var hasFolderTwin: Bool?
 
     public init(kind: Kind, name: String, collidesWith: String? = nil) {
         self.kind = kind
@@ -29,13 +32,19 @@ public struct ListingIssue: Sendable, Equatable, Hashable, Codable {
     }
 
     /// `issues` where every name that is not in NFC and whose NFC form is among `kept` says which file it collides with.
-    public static func markingCollisions(_ issues: [ListingIssue], keptPaths kept: Set<String>) -> [ListingIssue] {
+    public static func markingCollisions(
+        _ issues: [ListingIssue], keptPaths kept: Set<String>, keptFolders: Set<String> = []
+    ) -> [ListingIssue] {
         issues.map { issue in
             guard issue.kind == .nameNotNFC, issue.collidesWith == nil else { return issue }
             let composed = issue.name.precomposedStringWithCanonicalMapping
-            guard kept.contains(composed) else { return issue }
             var marked = issue
-            marked.collidesWith = composed
+            // Adapters name a folder with or without the trailing slash.
+            if keptFolders.contains(composed.hasSuffix("/") ? String(composed.dropLast()) : composed) {
+                marked.hasFolderTwin = true
+            } else if kept.contains(composed) {
+                marked.collidesWith = composed
+            }
             return marked
         }
     }
@@ -46,7 +55,8 @@ public struct ListingIssue: Sendable, Equatable, Hashable, Codable {
         guard !complete else { return seen }
         // The same name seen again keeps what is known of it (a change listing does not see the file it collides with).
         let merged = known.map { old in
-            old.collidesWith != nil ? old : (seen.first { $0.kind == old.kind && $0.name == old.name } ?? old)
+            old.collidesWith != nil || old.hasFolderTwin == true
+                ? old : (seen.first { $0.kind == old.kind && $0.name == old.name } ?? old)
         }
         return merged + seen.filter { new in !merged.contains { $0.kind == new.kind && $0.name == new.name } }
     }

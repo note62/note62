@@ -76,12 +76,14 @@ public struct RefactorOutcome: Sendable, Equatable {
     public let rewrittenLinkCount: Int
     /// The new path of the item.
     public let destination: String
+    /// What it did to the excluded folders.
+    var exclusions = ExclusionMove()
 
     /// The outcome without the text of the locked notes that the receipt holds (for what outlives the unlocking).
     func discardingLockedText() -> RefactorOutcome {
         RefactorOutcome(
             request: request, receipt: receipt.discardingLockedText(), changedNoteCount: changedNoteCount,
-            rewrittenLinkCount: rewrittenLinkCount, destination: destination)
+            rewrittenLinkCount: rewrittenLinkCount, destination: destination, exclusions: exclusions)
     }
 }
 
@@ -273,6 +275,10 @@ extension VaultSession {
             // The preview may be old: a protected attachment that arrived since (synchronization) counts as well.
             throw RefactorError.protectedAttachment
         }
+        // Excluded before a file moves, so nothing can read a new path; whatever stops the move, the list is put right.
+        var exclusions = beginExclusionMove(plan.moves.map { ($0.from, $0.to) })
+        var moved = false
+        defer { if !moved { endExclusionMove(&exclusions, moved: false) } }
         let tools = try await refactorTools(needsLocked: plan.usesLockedNotes)
         let (refactor, indexer, held) = (tools.refactor, tools.indexer, tools.held)
         defer { if held { releaseLockedKey() } }
@@ -291,12 +297,14 @@ extension VaultSession {
         } catch {
             throw RefactorError.other((error as NSError).localizedDescription)
         }
+        moved = true
         let autoLocked = await didChangeFiles(
             moves: receipt.moves.map { ($0.from, $0.to) }, edited: receipt.editedPaths,
             lockedEdited: receipt.lockedEditedPaths, indexer: indexer, rewrites: receipt, shown: shown)
+        endExclusionMove(&exclusions, moved: true)
         let outcome = RefactorOutcome(
             request: preview.request, receipt: receipt, changedNoteCount: preview.changedNoteCount,
-            rewrittenLinkCount: preview.rewrittenLinkCount, destination: preview.destination)
+            rewrittenLinkCount: preview.rewrittenLinkCount, destination: preview.destination, exclusions: exclusions)
         // A note that was locked on arrival is no longer the file the receipt describes: no undo is offered. Nor is one
         // for a locked note whose links were rewritten: the receipt would keep its text in memory after the lock.
         earlierRefactors = []
@@ -324,6 +332,9 @@ extension VaultSession {
         try prepareVaultForPlan()
         let receipt = outcome.receipt
         if receipt.usesLockedNotes, locks.currentSession == nil { throw RefactorError.lockedNote }
+        var exclusions = beginExclusionMove(receipt.moves.map { ($0.to, $0.from) })
+        var moved = false
+        defer { if !moved { endExclusionMove(&exclusions, moved: false) } }
         let tools = try await refactorTools(needsLocked: receipt.usesLockedNotes)
         let (refactor, indexer, held) = (tools.refactor, tools.indexer, tools.held)
         defer { if held { releaseLockedKey() } }
@@ -332,6 +343,7 @@ extension VaultSession {
         pathsInRefactor += moving
         defer { endRefactor(of: moving) }
         let shown = ShownState(selection: selection, attachment: openAttachmentPath, tree: treeSelection)
+        prepareExclusionUndo(outcome.exclusions, edited: receipt.editedPaths)
         let undone: LinkChangeReceipt
         do {
             undone = try await OffMain.job { try refactor.undo(receipt) }.value
@@ -340,11 +352,13 @@ extension VaultSession {
         } catch {
             throw RefactorError.other((error as NSError).localizedDescription)
         }
+        moved = true
         // The undo is an operation of its own: its receipt tells the index what moved back and which notes got
         // their old text (the tasks of those notes keep their ids, docs/01).
         await didChangeFiles(
             moves: undone.moves.map { ($0.from, $0.to) }, edited: undone.editedPaths,
             lockedEdited: undone.lockedEditedPaths, indexer: indexer, rewrites: undone, shown: shown)
+        endExclusionMove(&exclusions, moved: true)
     }
 
     /// The refactor is over: its old paths no longer shield the tabs of vanished notes.
@@ -414,7 +428,6 @@ extension VaultSession {
         changeSelection { $0.remap(map) }
         selection = selection.map(map)
         openAttachmentPath = openAttachmentPath.map(map)
-        items.pinned = items.pinned.map(map)
         remapFavorites(moves)
         remapHomePage(moves)
         recordPathChange(moves: moves)
