@@ -347,7 +347,7 @@ private struct FilesSidebar: View {
             // The second click of a double-click renames; the first one has selected (and opened) the item already.
             let renames = InlineRenameModel.startsRename(
                 clickCount: NSApp.currentEvent.clickCountOfMouseUp,
-                extendsSelection: !modifiers.isDisjoint(with: [.command, .shift]))
+                extendsSelection: modifiers.extendsSelection)
             if renames {
                 itemActions.beginRename(row.id, .tree)
                 return

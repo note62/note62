@@ -1,3 +1,4 @@
+import AppKit
 import SharedUI
 import SwiftUI
 
@@ -42,7 +43,11 @@ struct BreadcrumbView: View {
                 .frame(width: 240)
         } else {
             Text(LockedNoteName.stem(crumb.name)).fontWeight(.semibold).foregroundStyle(chrome.text)
-                .onTapGesture(count: 2) { itemActions.beginRename(crumb.path, .title) }
+                .onTapGesture(count: 2) {
+                    let renames = InlineRenameModel.startsRename(
+                        clickCount: 2, extendsSelection: NSEvent.modifierFlags.extendsSelection)
+                    if renames { itemActions.beginRename(crumb.path, .title) }
+                }
                 .accessibilityAction(named: Text("Rename…")) { itemActions.beginRename(crumb.path, .title) }
         }
     }

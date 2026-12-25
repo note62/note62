@@ -41,6 +41,11 @@ struct InlineNameField: View {
     }
 }
 
+extension NSEvent.ModifierFlags {
+    /// ⌘ and ⇧ build a selection; a click with them never renames.
+    var extendsSelection: Bool { !isDisjoint(with: [.command, .shift]) }
+}
+
 extension NSEvent? {
     /// The number of clicks of the event when it ends a click; other events (the accessibility action comes with a
     /// key press) count as one.
