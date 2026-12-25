@@ -159,6 +159,8 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
     var completion: LinkCompletionContext?
     var badgeSpan: BadgeSpan?
     var completionCheck: Task<Void, Never>?
+    /// The list being computed off the main thread.
+    var pendingSuggestions: PendingSuggestions?
     var suppressCompletion = false
     var announced: String?
     private var keyboardObservers: [ObserverBag] = []

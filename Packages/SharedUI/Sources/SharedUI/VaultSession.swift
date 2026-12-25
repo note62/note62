@@ -224,7 +224,7 @@ public final class VaultSession {
     @ObservationIgnored var indexer: VaultIndexer?
     /// What the links of the editors are resolved with, built from the tree and the index on demand.
     @ObservationIgnored var linkIndexCache: NoteLinkIndex?
-    @ObservationIgnored var linkCandidatesCache: [QuickOpenCandidate]?
+    @ObservationIgnored var suggestionNamesCache: LinkSuggestionNames?
     /// Notes of the index (titles and aliases), for links by alias and for the suggestions.
     @ObservationIgnored var indexedNotes: [IndexedNote] = []
     /// Folded alias to the notes that have it.
@@ -419,7 +419,7 @@ public final class VaultSession {
         root = newRoot
         linkRevision += 1
         linkIndexCache = nil
-        linkCandidatesCache = nil
+        suggestionNamesCache = nil
         rebuildRows()
         openNote?.editor.linkStatesDidChange()
     }

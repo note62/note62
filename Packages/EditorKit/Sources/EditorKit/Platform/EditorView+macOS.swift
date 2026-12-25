@@ -182,6 +182,8 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     /// The callout whose list of colors and icons is shown.
     var calloutSpan: CalloutSpan?
     var completionCheck: Task<Void, Never>?
+    /// The list being computed off the main thread.
+    var pendingSuggestions: PendingSuggestions?
     var datePopup: DatePopupView?
     var dateContext: DatePickContext?
     /// The next edit is the one that put a suggestion or a date into the text: no list is shown for it.
@@ -422,6 +424,12 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
 
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if datePopup != nil, handleDateCommand(commandSelector) { return true }
+        // Return and Tab accept what belongs to the typed text, not the list of an older one.
+        if commandSelector == #selector(NSResponder.insertNewline(_:))
+            || commandSelector == #selector(NSResponder.insertTab(_:))
+        {
+            finishPendingSuggestions()
+        }
         if popup != nil, handleCompletionCommand(commandSelector) { return true }
         switch commandSelector {
         case #selector(NSResponder.insertNewline(_:)): return run(.newline)
