@@ -271,8 +271,8 @@ import Testing
         await mac.local.put("b.md", "b\n")
         try await mac.sync()
 
-        let folder = try #require(server.filePaths().first { $0.contains("/") }?.split(separator: "/").first)
-        transport.fault.set(.folderGone, folder: String(folder))
+        let path = try #require(server.filePaths().first { $0.contains("/") })
+        transport.fault.set(.folderGone, folder: String(path.prefix { $0 != "/" }))
         await #expect(throws: SyncAdapterError.self) { try await mac.sync() }
         #expect(await mac.local.paths() == ["b.md", "work/a.md"])
     }
