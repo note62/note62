@@ -95,7 +95,7 @@ struct NotesTree: View {
         .accessibilityValue(value(of: row, count: count))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default, toggle)
-        .contextMenu {
+        .rowContextMenu(title: row.item.treeTitle, icon: row.item.treeIcon) {
             Button("New Note", icon: .newNote) { newNote(row.id) }
             Button("New Folder…", icon: .newFolder) { newFolder(row.id) }
             TemplateMenu(templates: session.templates) {

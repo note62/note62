@@ -49,7 +49,7 @@ private struct QuickCaptureMenuModifier: ViewModifier {
                 ToolbarItem(placement: .topBarTrailing) { barButton }
             }
             .templateNoteSheet($templateNote, show: newNote.show)
-            .overlay(alignment: .bottom) { toast }
+            .overlay(alignment: .bottom) { toast.onPagePalette() }
     }
 
     @ViewBuilder private var barButton: some View {
@@ -172,7 +172,7 @@ private struct QuickCaptureMenuModifier: ViewModifier {
         HStack(spacing: 12) {
             Text("Scan saved to \(stored.name)")
                 .font(.callout)
-                .foregroundStyle(palette.text)
+                .foregroundStyle(page.text)
                 .lineLimitForTextSize()
             ActionButton(title: "Open") {
                 model.dismissStoredScan()
@@ -186,8 +186,8 @@ private struct QuickCaptureMenuModifier: ViewModifier {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 4)
-        .background(palette.chrome, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.border))
+        .background(page.chrome, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(page.border))
         .padding(.horizontal, 10)
         .padding(.bottom, 12)
         .task(id: stored.path) {
@@ -198,17 +198,20 @@ private struct QuickCaptureMenuModifier: ViewModifier {
         }
     }
 
+    /// The confirmations float over the column: they are surfaces of their own, in the colors of the page.
+    private var page: ThemePalette { palette.scoped(to: .page) }
+
     @ViewBuilder private var toast: some View {
         if let station = host.station, station.session === session, let stored = station.text.storedScan {
             scanConfirmation(stored, of: station.text)
         } else if let station = host.station, station.session === session, let saved = station.text.saved {
             Text("Saved to \(saved)")
                 .font(.callout)
-                .foregroundStyle(palette.text)
+                .foregroundStyle(page.text)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(palette.chrome, in: Capsule())
-                .overlay(Capsule().stroke(palette.border))
+                .background(page.chrome, in: Capsule())
+                .overlay(Capsule().stroke(page.border))
                 .padding(.bottom, 12)
                 .transition(.opacity)
         }

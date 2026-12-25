@@ -72,10 +72,13 @@ private struct RefactorPresentation: ViewModifier {
         content
             .sheet(item: $model, onDismiss: unlockIfAsked) { item in
                 RefactorSheet(
-                    session: session, model: item, onUnlock: { unlocksAfter = true }, onClose: { model = nil })
+                    session: session, model: item, onUnlock: { unlocksAfter = true }, onClose: { model = nil }
+                )
+                .onPagePalette()
             }
             .sheet(item: $lockFlow) { flow in
                 LockFlowSheet(session: session, flow: flow) { lockFlow = nil }
+                    .onPagePalette()
             }
     }
 
@@ -93,7 +96,9 @@ struct NoteDrag: ViewModifier {
     var selection: [String] = []
 
     func body(content: Content) -> some View {
-        content.draggable(DraggedItem(vault: vault, path: path, selection: selection))
+        content.rowDraggable(
+            DraggedItem(vault: vault, path: path, selection: selection),
+            title: (path as NSString).lastPathComponent, icon: .note)
     }
 }
 
@@ -111,7 +116,10 @@ struct FolderDragDrop: ViewModifier {
         if path.isEmpty || !isDraggable {
             target(content)
         } else {
-            target(content.draggable(DraggedItem(vault: vault, path: path)))
+            target(
+                content.rowDraggable(
+                    DraggedItem(vault: vault, path: path), title: (path as NSString).lastPathComponent,
+                    icon: .folder))
         }
     }
 

@@ -19,6 +19,9 @@ struct NoteRow: View {
     @Environment(NotesDialogsModel.self) private var dialogs: NotesDialogsModel?
     @Environment(AppearanceModel.self) private var appearance
 
+    /// Swipe actions are drawn beside the row, not on the gradient behind it.
+    private var page: ThemePalette { palette.scoped(to: .page) }
+
     var body: some View {
         row(note)
     }
@@ -51,8 +54,8 @@ struct NoteRow: View {
         .listRowSeparator(.hidden)
         .listRowBackground(RowBackground(selected: selected))
         .swipeActions(edge: .trailing, allowsFullSwipe: false) { trailingSwipe(note) }
-        .swipeActions(edge: .leading) { favoriteButton(note.id).tint(palette.accent) }
-        .contextMenu { noteMenu(note) }
+        .swipeActions(edge: .leading) { favoriteButton(note.id).tint(page.accent) }
+        .rowContextMenu(title: note.treeTitle, icon: note.treeIcon) { noteMenu(note) }
         .modifier(NoteDrag(vault: session.vault.id, path: note.id))
     }
 
@@ -74,20 +77,20 @@ struct NoteRow: View {
         } label: {
             Label("Move to Trash", icon: .trash)
         }
-        .tint(palette.danger)
+        .tint(page.danger)
         Button {
             actions.move(note.id)
         } label: {
             Label("Move…", icon: .folder)
         }
-        .tint(palette.accent)
+        .tint(page.accent)
         if actions.showsArchive(note.id) {
             Button {
                 actions.archive(note.id)
             } label: {
                 Label("Move to Archive", icon: .archive)
             }
-            .tint(palette.muted)
+            .tint(page.muted)
         }
     }
 

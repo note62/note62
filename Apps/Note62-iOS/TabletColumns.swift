@@ -212,9 +212,11 @@ struct TabletNotesFooter: View {
         .background(palette.underGradient(palette.chrome))
         .sheet(item: $trashBrowser) { model in
             TrashSheet(model: model) { trashBrowser = nil }
+                .onPagePalette()
         }
         .sheet(isPresented: $managingVaults, onDismiss: runAfterSheet) {
             ManageVaultsSheet(session: session, model: model) { afterSheet = $0 }
+                .onPagePalette()
         }
     }
 
