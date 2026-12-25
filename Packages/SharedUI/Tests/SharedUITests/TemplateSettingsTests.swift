@@ -67,6 +67,17 @@ import VaultKit
         #expect(VaultSettings.load(from: session.vault).templatesFolder == "Templates")
     }
 
+    @Test func aChangeOfTheSettingsByAnotherWindowIsTakenOver() async throws {
+        let folder = try vaultFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        session.startFolderRolesWatch(interval: .milliseconds(20))
+        try VaultSettings.saveTemplates(folder: "Forms", dailyTemplate: "Forms/Sheet.md", to: session.vault)
+        #expect(await eventually { session.settings.templatesFolder == "Forms" })
+        #expect(session.dailyTemplatePath == "Forms/Sheet.md")
+        #expect(try await openTasks(session) == ["Templates/Daily.md", "Work.md"])
+    }
+
     @Test func aSettingsFileThatIsNotReadableIsNotOverwritten() async throws {
         let folder = try vaultFolder()
         try folder.write(".note62/settings.json", "{ broken")
