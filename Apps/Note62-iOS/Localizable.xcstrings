@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "a habit": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "návyk"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a habit"
+          }
+        }
+      }
+    },
     "Bold Folders": {
       "localizations": {
         "cs": {
@@ -13,6 +29,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bold Folders"
+          }
+        }
+      }
+    },
+    "Checked off %@ for %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaškrtl %1$@ za %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checked off %1$@ for %2$@"
+          }
+        }
+      }
+    },
+    "Checked off %@ for today": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaškrtl %@ za dnešek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checked off %@ for today"
+          }
+        }
+      }
+    },
+    "Checking off %@ for %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaškrtávám %1$@ za %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking off %1$@ for %2$@"
+          }
+        }
+      }
+    },
+    "Checking off %@ for today": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaškrtávám %@ za dnešek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking off %@ for today"
           }
         }
       }
@@ -33,6 +113,22 @@
         }
       }
     },
+    "habit “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "návyk „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "habit “%@”"
+          }
+        }
+      }
+    },
     "Insert Template": {
       "localizations": {
         "cs": {
@@ -45,6 +141,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Insert Template"
+          }
+        }
+      }
+    },
+    "Loaded habits": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Načetl návyky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loaded habits"
+          }
+        }
+      }
+    },
+    "Loading habits": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Načítám návyky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading habits"
           }
         }
       }
@@ -157,6 +285,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Templates"
+          }
+        }
+      }
+    },
+    "Unchecked %@ for %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušil zaškrtnutí: %1$@ za %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unchecked %1$@ for %2$@"
+          }
+        }
+      }
+    },
+    "Unchecked %@ for today": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušil zaškrtnutí: %@ za dnešek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unchecked %@ for today"
+          }
+        }
+      }
+    },
+    "Unchecking %@ for %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruším zaškrtnutí: %1$@ za %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unchecking %1$@ for %2$@"
+          }
+        }
+      }
+    },
+    "Unchecking %@ for today": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruším zaškrtnutí: %@ za dnešek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unchecking %@ for today"
           }
         }
       }
