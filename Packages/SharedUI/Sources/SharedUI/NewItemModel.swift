@@ -78,6 +78,10 @@ public final class NewItemModel: Identifiable {
         }
     }
 
+    /// Everything the dialog says under the field: what is wrong with the name and why the last ``create()`` made
+    /// nothing.
+    public var messages: [String] { [message, failure?.message].compactMap { $0 } }
+
     private func exists(_ base: String) -> Bool {
         guard let session else { return false }
         var paths = [VaultPath.join(folder, base + "." + kind.fileExtension)]

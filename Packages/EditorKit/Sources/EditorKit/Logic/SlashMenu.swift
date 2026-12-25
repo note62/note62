@@ -35,7 +35,7 @@ public struct SlashItem: Equatable, Sendable, Identifiable {
 
     /// The group of the menu the command stands in; the list shows a thin line between two groups.
     public enum Group: Int, Comparable, Sendable {
-        case headings, lists, blocks, inserts, templates
+        case headings, lists, blocks, inserts, templates, usedBadges
 
         public static func < (lhs: Group, rhs: Group) -> Bool { lhs.rawValue < rhs.rawValue }
     }
