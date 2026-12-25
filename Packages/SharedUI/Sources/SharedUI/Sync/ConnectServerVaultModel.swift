@@ -52,6 +52,8 @@ public final class ConnectServerVaultModel {
     @ObservationIgnored private let applicationSupport: URL?
     @ObservationIgnored private let isExpensive: @Sendable () async -> Bool
     @ObservationIgnored private var staging: URL?
+    /// The dialog is gone; a preparation that still runs cleans up after itself.
+    @ObservationIgnored private var isDiscarded = false
 
     public init(
         documents: URL, services: SyncServices, applicationSupport: URL?,
@@ -80,6 +82,7 @@ public final class ConnectServerVaultModel {
     public func prepare() async {
         guard settings == nil else { return }
         await removeLeftovers()
+        guard !isDiscarded else { return }
         let folder = documents.appending(path: Self.stagingPrefix + UUID().uuidString, directoryHint: .isDirectory)
         // Before the first suspension: another window that prepares meanwhile must not remove it as a leftover.
         Self.active.insert(folder.lastPathComponent)
@@ -87,6 +90,11 @@ public final class ConnectServerVaultModel {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
             let model = SyncSettingsModel(service: try await service(of: folder))
             await model.load()
+            guard !isDiscarded, !Task.isCancelled else {
+                await remove(folder)
+                Self.active.remove(folder.lastPathComponent)
+                return
+            }
             staging = folder
             settings = model
         } catch {
@@ -154,6 +162,7 @@ public final class ConnectServerVaultModel {
     /// Removes everything the setup made, unless the vault is downloading already.
     public func discard() async {
         if case .done = step { return }
+        isDiscarded = true
         settings = nil
         guard let folder = staging else { return }
         staging = nil

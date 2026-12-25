@@ -220,6 +220,21 @@ private func done(_ model: ConnectServerVaultModel) async -> URL? {
         #expect(phone.folders.isEmpty)
     }
 
+    @Test func closingWhileThePreparationRunsLeavesNothing() async throws {
+        let phone = try Phone(server: await serverWithNotes())
+        let model = ConnectServerVaultModel(
+            documents: phone.documents.url, services: phone.services, applicationSupport: phone.support.url,
+            isExpensive: { false })
+
+        let preparation = Task { await model.prepare() }
+        await Task.yield()
+        await model.discard()
+        await preparation.value
+
+        #expect(phone.folders.isEmpty)
+        #expect(model.settings == nil)
+    }
+
     @Test func heldBackLockFilesKeepTheDownloadGoing() async throws {
         let phone = try Phone(server: await serverWithNotes())
         let model = await phone.model()
