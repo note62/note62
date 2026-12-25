@@ -12,6 +12,9 @@ struct TasksView: View {
     let open: (TaskViewRow) -> Void
     /// The buttons of the board and of the calendar of tasks.
     let show: (NewViewKind) -> Void
+    /// A tap on a habit opens its detail; the path of the one whose detail is beside the list.
+    let openHabit: (Habit) -> Void
+    var selectedHabit: String?
     /// Where the board and the calendar are offered: the left side of the bar of the phone has the menu.
     var viewButtons = ToolbarItemPlacement.topBarLeading
     /// Made once, when the view appears (a view is built many times, its state only once).
@@ -19,7 +22,9 @@ struct TasksView: View {
 
     var body: some View {
         if let model {
-            TasksContent(session: session, model: model, open: open, show: show, viewButtons: viewButtons)
+            TasksContent(
+                session: session, model: model, open: open, show: show, openHabit: openHabit,
+                selectedHabit: selectedHabit, viewButtons: viewButtons)
         } else {
             Color.clear.onAppear { model = TaskViewModel(session: session, kind: .today) }
         }
@@ -32,7 +37,11 @@ private struct TasksContent: View {
     let model: TaskViewModel
     let open: (TaskViewRow) -> Void
     let show: (NewViewKind) -> Void
+    let openHabit: (Habit) -> Void
+    let selectedHabit: String?
     let viewButtons: ToolbarItemPlacement
+    /// The chip Habits is chosen.
+    @State private var habitsChosen = false
     @Environment(\.isPlaceShown) private var isShown
     @Environment(\.themePalette) private var palette
     @Environment(\.scenePhase) private var scenePhase
@@ -54,7 +63,11 @@ private struct TasksContent: View {
     var body: some View {
         VStack(spacing: 0) {
             kindBar
-            content
+            if showsHabitList {
+                HabitList(session: session, selected: selectedHabit, open: openHabit)
+            } else {
+                content
+            }
         }
         .background(palette.underGradient(palette.background))
         .navigationTitle("Tasks")
@@ -76,7 +89,14 @@ private struct TasksContent: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let failure = model.failure { FailureBar(failure: failure) { model.dismissFailure() } }
+            VStack(spacing: 0) {
+                if let failure = model.failure, !showsHabitList {
+                    FailureBar(message: TaskEditFailureText.message(failure)) { model.dismissFailure() }
+                }
+                if let failure = session.habitFailure, showsHabitList || model.kind == .today {
+                    FailureBar(message: HabitText.failure(failure)) { session.dismissHabitFailure() }
+                }
+            }
         }
         .task(
             id: Trigger(
@@ -90,6 +110,12 @@ private struct TasksContent: View {
         .onDisappear { model.flushPendingRemovals() }
         .onChange(of: isShown) { if !isShown { model.flushPendingRemovals() } }
     }
+
+    /// The chip and its list are there only while there is a habit.
+    private var showsHabitList: Bool { habitsChosen && !session.habits.isEmpty }
+
+    /// Today also lists the habits still to do, under the tasks.
+    private var todaysHabits: [Habit] { model.kind == .today ? session.todaysHabits : [] }
 
     private var rolesKey: String {
         session.vault.folderRoles.fingerprint
@@ -105,17 +131,16 @@ private struct TasksContent: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(Self.kinds, id: \.self) { kind in
-                    Button {
+                    chip(title(kind), isSelected: !showsHabitList && model.kind == kind) {
+                        habitsChosen = false
                         model.select(kind)
-                    } label: {
-                        title(kind)
                     }
-                    .buttonStyle(AppButtonStyle(model.kind == kind ? .selected : .secondary, palette: palette))
-                    // The style is 24 pt high; the touch target is the size of a finger.
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                    .onTapGesture { model.select(kind) }
-                    .accessibilityAddTraits(model.kind == kind ? .isSelected : [])
+                }
+                if !session.habits.isEmpty {
+                    chip(Text("Habits"), isSelected: showsHabitList) {
+                        model.flushPendingRemovals()
+                        habitsChosen = true
+                    }
                 }
             }
             .padding(.horizontal, 14)
@@ -124,10 +149,20 @@ private struct TasksContent: View {
         .accessibilityLabel(Text("Views of tasks"))
     }
 
+    private func chip(_ title: Text, isSelected: Bool, choose: @escaping () -> Void) -> some View {
+        Button(action: choose) { title }
+            .buttonStyle(AppButtonStyle(isSelected ? .selected : .secondary, palette: palette))
+            // The style is 24 pt high; the touch target is the size of a finger.
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: choose)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
     @ViewBuilder private var content: some View {
         if !model.isLoaded {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if model.sections.isEmpty {
+        } else if model.sections.isEmpty && todaysHabits.isEmpty {
             empty
         } else {
             List {
@@ -140,10 +175,30 @@ private struct TasksContent: View {
                         header(section)
                     }
                 }
+                habitsOfToday
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .animation(.easeOut(duration: 0.25), value: model.sections.flatMap { $0.rows.map(\.id) })
+        }
+    }
+
+    @ViewBuilder private var habitsOfToday: some View {
+        if !todaysHabits.isEmpty {
+            Section {
+                ForEach(todaysHabits) { habit in
+                    HabitListRow(
+                        session: session, habit: habit, detail: HabitText.todayDetail(habit),
+                        isSelected: habit.path == selectedHabit, open: openHabit)
+                }
+            } header: {
+                Text("Habits")
+                    .font(.caption.weight(.semibold))
+                    .textCase(.uppercase)
+                    .tracking(0.6)
+                    .foregroundStyle(palette.muted)
+                    .accessibilityAddTraits(.isHeader)
+            }
         }
     }
 
@@ -170,16 +225,16 @@ private struct TasksContent: View {
     }
 }
 
-/// Why the last change of a task was not written; the bar stays until it is dismissed.
+/// Why the last change of a task or of a habit was not written; the bar stays until it is dismissed.
 private struct FailureBar: View {
-    let failure: TaskEditFailure
+    let message: String
     let dismiss: () -> Void
     @Environment(\.themePalette) private var palette
 
     var body: some View {
         HStack(spacing: 8) {
             AppIconView(.alert).foregroundStyle(palette.dangerText)
-            Text(verbatim: TaskEditFailureText.message(failure)).font(.footnote)
+            Text(verbatim: message).font(.footnote)
             Spacer(minLength: 0)
             Button(action: dismiss) {
                 AppIconView(.close).frame(minWidth: 44, minHeight: 44)

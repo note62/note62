@@ -1,0 +1,264 @@
+import IconKit
+import IconKitUI
+import SwiftUI
+import TasksKit
+import ThemeKit
+
+/// The detail of a habit (#1052), the same on the Mac, the iPad and the iPhone: the goal and its state, the
+/// calendar of a month, where a day is added or removed, the last 12 weeks and the statistics.
+///
+/// The one who shows it gives it `.id(path)`, so that another habit starts at the month of today.
+public struct HabitDetailView: View {
+    @State private var model: HabitDetailModel
+    private let openNote: (String) -> Void
+    @Environment(\.themePalette) private var environmentPalette
+    @Environment(\.locale) private var locale
+    /// The text size of the system on iOS; 1 on the Mac.
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+
+    /// - Parameters:
+    ///   - path: `Habit.path` of the habit.
+    ///   - openNote: opens the note of the path.
+    public init(session: VaultSession, path: String, openNote: @escaping (String) -> Void) {
+        _model = State(initialValue: HabitDetailModel(session: session, path: path))
+        self.openNote = openNote
+    }
+
+    private var palette: ThemePalette { environmentPalette.scoped(to: .page) }
+
+    public var body: some View {
+        Group {
+            if let habit = model.habit {
+                detail(habit)
+            } else {
+                ContentUnavailableView {
+                    Text("This habit is not here any more")
+                        .font(palette.font(15 * scale, .semibold))
+                } description: {
+                    Text("Its note was moved, deleted or locked, or it has no key “habit” now.")
+                        .font(palette.font(13 * scale))
+                }
+                .foregroundStyle(palette.muted)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(palette.areaBackground)
+        .foregroundStyle(palette.text)
+        .task(id: model.request) { await model.refresh() }
+        .onAppear { model.session.dismissHabitFailure() }
+        .onDisappear { model.session.dismissHabitFailure() }
+    }
+
+    private func detail(_ habit: Habit) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                header(habit)
+                if let message = model.failureMessage { failure(message) }
+                if let figures = model.figures {
+                    // Side by side where there is room, as in the design; otherwise one below the other.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: 32) {
+                            calendar(figures)
+                            overview(habit, figures)
+                        }
+                        VStack(alignment: .leading, spacing: 20) {
+                            calendar(figures)
+                            overview(habit, figures)
+                        }
+                    }
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func header(_ habit: Habit) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: habit.name)
+                .font(palette.font(18 * scale, .semibold))
+                .accessibilityAddTraits(.isHeader)
+            Text(verbatim: HabitDetailText.summary(habit, locale: locale))
+                .font(palette.font(13 * scale))
+                .foregroundStyle(palette.muted)
+            Button("Open Note") { openNote(habit.path) }
+                .buttonStyle(AppButtonStyle(.secondary, palette: palette))
+                .padding(.top, 4)
+        }
+    }
+
+    private func failure(_ message: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            AppIconView(.alert).accessibilityHidden(true)
+            Text(verbatim: message).fixedSize(horizontal: false, vertical: true)
+            Button("Dismiss") { model.session.dismissHabitFailure() }
+                .buttonStyle(AppButtonStyle(.text, palette: palette))
+        }
+        .font(palette.font(12 * scale))
+        .foregroundStyle(palette.dangerText)
+    }
+
+    private func caption(_ text: Text) -> some View {
+        text.font(palette.font(12 * scale, .semibold))
+            .foregroundStyle(palette.muted)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    // MARK: - The month
+
+    private func calendar(_ figures: HabitDetailFigures) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            monthBar(figures.request.month)
+            Grid(horizontalSpacing: 4, verticalSpacing: 4) {
+                GridRow {
+                    ForEach(HabitDetailText.weekdays(locale: locale), id: \.self) { name in
+                        Text(verbatim: name)
+                            .font(palette.font(11 * scale))
+                            .foregroundStyle(palette.muted)
+                            .accessibilityHidden(true)
+                    }
+                }
+                ForEach(Array(figures.month.enumerated()), id: \.offset) { _, week in
+                    GridRow {
+                        ForEach(0..<week.count, id: \.self) { column in
+                            if let day = week[column] {
+                                dayButton(day, today: figures.request.today)
+                            } else {
+                                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                            }
+                        }
+                    }
+                }
+            }
+            Text("Select a day to add or remove it.")
+                .font(palette.font(12 * scale))
+                .foregroundStyle(palette.muted)
+                .padding(.top, 4)
+        }
+        // The ideal width decides whether the overview fits beside it.
+        .frame(minWidth: 7 * 30, idealWidth: 7 * 40 * scale, maxWidth: 7 * 40 * scale)
+    }
+
+    private func monthBar(_ month: TaskDate) -> some View {
+        HStack(spacing: 4) {
+            caption(Text(verbatim: HabitDetailText.month(month, locale: locale)))
+            Spacer(minLength: 8)
+            monthButton(.chevronLeft, "Previous Month", offset: -1)
+            monthButton(.chevronRight, "Next Month", offset: 1)
+                .disabled(!model.canShowNextMonth)
+        }
+    }
+
+    private func monthButton(_ icon: AppIcon, _ label: LocalizedStringKey, offset: Int) -> some View {
+        Button {
+            model.showMonth(offset: offset)
+        } label: {
+            AppIconView(icon, size: 14)
+        }
+        .buttonStyle(AppButtonStyle(.text, palette: palette))
+        .accessibilityLabel(Text(label))
+        .help(Text(label))
+    }
+
+    private func dayButton(_ day: HabitOverviewDay, today: TaskDate) -> some View {
+        let shape = RoundedRectangle(cornerRadius: AppButtonStyle.radius, style: .continuous)
+        let done = day.mark == .done
+        return Button {
+            model.toggle(day.date)
+        } label: {
+            VStack(spacing: 0) {
+                Text(verbatim: "\(day.date.day)").font(palette.font(13 * scale, done ? .semibold : .regular))
+                // A mark besides the color.
+                Group {
+                    switch day.mark {
+                    case .done: AppIconView(.check, size: 10)
+                    case .missed: AppIconView(.close, size: 10)
+                    case .empty, .future: Color.clear.frame(width: 1, height: 10 * scale)
+                    }
+                }
+            }
+            .foregroundStyle(done ? palette.areaBackground : palette.text)
+            .frame(maxWidth: .infinity, minHeight: 34 * scale)
+            .background(shape.fill(done ? palette.success : day.mark == .missed ? .clear : palette.control))
+            .overlay(shape.strokeBorder(palette.danger, lineWidth: day.mark == .missed ? 1.5 : 0))
+            .padding(2)
+            .overlay(
+                RoundedRectangle(cornerRadius: AppButtonStyle.radius + 2, style: .continuous)
+                    .strokeBorder(palette.text, lineWidth: day.date == today ? 2 : 0)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(day.mark == .future)
+        .opacity(day.mark == .future ? 0.4 : 1)
+        .accessibilityLabel(Text(verbatim: HabitDetailText.day(day, today: today, locale: locale)))
+    }
+
+    // MARK: - The last weeks and the statistics
+
+    private func overview(_ habit: Habit, _ figures: HabitDetailFigures) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            caption(Text("Last 12 Weeks"))
+            weeks(figures.weeks)
+            if case .unreadable = habit.goal {
+                Text(
+                    "The goal cannot be read, so there are no statistics. Write for example “every day”, “3x week” or “10x month”."
+                )
+                .font(palette.font(13 * scale))
+                .foregroundStyle(palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 320, alignment: .leading)
+            } else {
+                statistics(figures.statistics)
+            }
+        }
+    }
+
+    private func weeks(_ weeks: [[HabitOverviewDay]]) -> some View {
+        HStack(alignment: .top, spacing: 3) {
+            ForEach(weeks, id: \.first?.date) { week in
+                VStack(spacing: 3) {
+                    ForEach(week, id: \.date) { square($0.mark) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: HabitDetailText.week(week, locale: locale)))
+            }
+        }
+        // Twelve columns stay on the screen of a phone at the largest text sizes too.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    /// Done is filled, missed an outline with a cross, empty a small dot: told apart without the colors.
+    private func square(_ mark: HabitOverviewDay.Mark) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
+        return ZStack {
+            switch mark {
+            case .done: shape.fill(palette.success)
+            case .missed:
+                shape.strokeBorder(palette.danger, lineWidth: 1.5)
+                AppIconView(.close, size: 8).foregroundStyle(palette.danger)
+            case .empty:
+                shape.fill(palette.control)
+                Circle().fill(palette.muted).frame(width: 3, height: 3)
+            case .future: Color.clear
+            }
+        }
+        .frame(width: 13, height: 13)
+    }
+
+    private func statistics(_ statistics: HabitStatistics) -> some View {
+        let figures = HabitDetailText.statistics(statistics)
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 20) { ForEach(figures, id: \.label, content: figure) }
+            VStack(alignment: .leading, spacing: 8) { ForEach(figures, id: \.label, content: figure) }
+        }
+    }
+
+    private func figure(_ figure: HabitDetailText.Figure) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: figure.value).font(palette.font(19 * scale, .semibold))
+            Text(verbatim: figure.label).font(palette.font(12 * scale)).foregroundStyle(palette.muted)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}

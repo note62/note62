@@ -12,6 +12,11 @@ extension EnvironmentValues {
     @Entry var noteBarShowsPath = false
 }
 
+/// What the detail of a habit is shown for.
+private struct HabitShown: Hashable {
+    let path: String
+}
+
 struct TabletLayout: View {
     let session: VaultSession
     let model: AppModel
@@ -32,6 +37,8 @@ struct TabletLayout: View {
     let openTag: (String) -> Void
     /// The window without what the keyboard takes: it must not turn portrait into landscape.
     @State private var windowSize = CGSize.zero
+    /// The habit whose detail lies over the note.
+    @State private var habit: HabitShown?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.themePalette) private var palette
 
@@ -57,6 +64,14 @@ struct TabletLayout: View {
                             if beside {
                                 ToolbarItem(placement: .topBarLeading) { columnButton }
                             }
+                        }
+                        .navigationDestination(item: $habit) { shown in
+                            HabitDetailView(session: session, path: shown.path) { notePath in
+                                habit = nil
+                                session.openFromList(notePath, besideList: false) { session.open(notePath) }
+                            }
+                            .id(shown.path)
+                            .navigationBarTitleDisplayMode(.inline)
                         }
                 }
                 .padding(.leading, beside && onScreen ? width : 0)
@@ -94,6 +109,9 @@ struct TabletLayout: View {
         }
         .environment(\.listsBesideNote, beside && onScreen)
         .onChange(of: beside, initial: true) { columnIsBeside = beside }
+        // A note or a view opened meanwhile takes the place of the detail of a habit.
+        .onChange(of: session.noteOpenCount) { habit = nil }
+        .onChange(of: session.taskView == nil && session.openView == nil) { habit = nil }
         // ⌘K and a tag ask for the search field, which is in the column.
         .onChange(of: wantsSearchFocus) { if wantsSearchFocus && beside { columnHidden = false } }
         // Rename, move, delete and pin of the notes and folders of the tree.
@@ -165,7 +183,12 @@ struct TabletLayout: View {
             show: { kind in
                 session.openFixedView(kind)
                 chosen.wrappedValue = .detail
-            }
+            },
+            openHabit: {
+                habit = HabitShown(path: $0.path)
+                chosen.wrappedValue = .detail
+            },
+            selectedHabit: habit?.path
         )
         .quickCapture(session: session, newNote: newNotePlace)
     }
