@@ -13,8 +13,6 @@ struct AppearanceSettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
-    /// The icon in the menu bar (and the quick-note window it opens), moved here from General (#928).
-    @AppStorage(CaptureDesk.iconEnabledKey) private var menuBarIconEnabled = CaptureDesk.iconEnabledByDefault
     @State private var importer = ThemeImportModel()
     @State private var isImporting = false
     @State private var themeToRemove: Theme?
@@ -37,7 +35,6 @@ struct AppearanceSettingsView: View {
                 optionsSection(for: active.theme)
                 SnippetsSection()
                 dockIconSection
-                menuBarIconSection
                 HStack {
                     Spacer()
                     Button("Reset Appearance") {
@@ -326,49 +323,6 @@ extension AppearanceSettingsView {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(14)
-        }
-    }
-
-    /// The icon in the menu bar (moved here from General) and its mark, a template image; the marks can be chosen
-    /// only while the icon is shown.
-    var menuBarIconSection: some View {
-        SettingsBox("Menu Bar Icon") {
-            SettingsRow(
-                "Show Icon in the Menu Bar",
-                hint: """
-                    The icon opens a small window for quick notes (its note is chosen in Settings › Folders and Roles). \
-                    While it is on, Note62 keeps running after the last window is closed.
-                    """
-            ) {
-                Toggle("Show Icon in the Menu Bar", isOn: $menuBarIconEnabled).labelsHidden()
-            }
-            SettingsBoxDivider()
-            LazyVGrid(
-                columns: SelectionCardGrid.columns(SelectionCardGrid.menuBarIcon, spacing: 12), alignment: .leading,
-                spacing: 12
-            ) {
-                ForEach(MenuBarIconStyle.gridOrder) { style in
-                    SelectionCard(
-                        title: nil,
-                        isSelected: menuBarIconEnabled && appearance.isSelected(menuBarIcon: style),
-                        previewHeight: SelectionCardGrid.menuBarIcon.previewHeight,
-                        width: SelectionCardGrid.menuBarIcon.width
-                    ) {
-                        appearance.setMenuBarIcon(style)
-                    } preview: {
-                        Image(nsImage: MenuBarIcon.image(style))
-                            .renderingMode(.template)
-                            .foregroundStyle(chrome.text)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(chrome.background)
-                    }
-                    .help(Text(style.title))
-                    .accessibilityLabel(Text(style.title))
-                }
-            }
-            .padding(14)
-            .disabled(!menuBarIconEnabled)
-            .opacity(menuBarIconEnabled ? 1 : 0.5)
         }
     }
 }
