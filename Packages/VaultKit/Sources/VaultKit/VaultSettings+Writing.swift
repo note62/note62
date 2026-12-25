@@ -1,17 +1,17 @@
 import Foundation
 
 extension VaultSettings {
-    /// The templates folder as `settings.json` has it now; `nil` when the file cannot be read without waiting for a
-    /// cloud provider (it is not downloaded).
-    public static func templatesFolder(in vault: Vault) -> String? {
+    /// ``load(from:)`` that tells apart a file that cannot be read without waiting for a cloud provider (it is not
+    /// downloaded): `nil` then, so that what was read last can stay.
+    public static func loadIfAvailable(from vault: Vault) -> VaultSettings? {
         let components = [Vault.metadataFolderName, "settings.json"]
         do {
             let data = try vault.readFileData(components: components, path: components.joined(separator: "/"))
-            return data.count <= 1_000_000 ? VaultSettings(json: data).templatesFolder : defaultTemplatesFolder
+            return data.count <= 1_000_000 ? VaultSettings(json: data) : VaultSettings()
         } catch VaultError.notDownloaded {
             return nil
         } catch {
-            return defaultTemplatesFolder
+            return VaultSettings()
         }
     }
 

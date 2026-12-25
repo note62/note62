@@ -21,7 +21,7 @@ final class ArchiveRoleSource: @unchecked Sendable {
         lastKnown = vault?.folderRoles[.archive]
         lastKnownLocal = vault?.folderRoles.localTaskFolders ?? []
         self.vault = vault
-        lastKnownTemplates = vault.flatMap(VaultSettings.templatesFolder(in:))
+        lastKnownTemplates = vault.flatMap(VaultSettings.loadIfAvailable(from:))?.templatesFolder
     }
 
     /// Reads the roles of `vault` from now on (the store of the latest opener; it is the same store while any window
@@ -40,7 +40,7 @@ final class ArchiveRoleSource: @unchecked Sendable {
     /// the file is not downloaded the folder seen last stays.
     func templatesFolder() -> String? {
         guard let vault = lock.withLock({ vault }) else { return nil }
-        let read = VaultSettings.templatesFolder(in: vault)
+        let read = VaultSettings.loadIfAvailable(from: vault)?.templatesFolder
         return lock.withLock {
             if let read { lastKnownTemplates = read }
             return lastKnownTemplates

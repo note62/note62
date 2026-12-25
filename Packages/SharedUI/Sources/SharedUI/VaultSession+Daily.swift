@@ -146,13 +146,14 @@ extension VaultSession {
                 guard !Task.isCancelled, let self else { return }
                 let read = await Task.detached(priority: .utility) {
                     vault.refreshFolderRoles()
-                    return VaultSettings.load(from: vault)
+                    return VaultSettings.loadIfAvailable(from: vault)
                 }.value
                 // `settings.json` changes outside this window too (the templates, #1093).
-                let changed = read != seen
-                seen = read
+                // A file that is not downloaded says nothing: what was read last stays.
+                let changed = read.flatMap { $0 != seen ? $0 : nil }
+                if let changed { seen = changed }
                 // Nothing is set when nothing changed, so observers are not woken every interval.
-                applyFolderRoles(to: changed ? read : loadedSettings)
+                applyFolderRoles(to: changed ?? loadedSettings)
                 refreshHomePage()
             }
         }
