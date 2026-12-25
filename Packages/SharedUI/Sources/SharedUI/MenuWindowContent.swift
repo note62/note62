@@ -52,6 +52,31 @@ public enum MenuWindow {
         public var closesAfterAdding: Bool
     }
 
+    /// What a shortcut or a click does.
+    public enum Step: Equatable, Sendable {
+        /// No window is open: open one.
+        case show
+        case close
+        /// The open window has not the part of the shortcut: the window of the shortcut takes its place.
+        case replace
+        /// The open window stays and the caret goes to the field.
+        case moveCaret(Focus)
+    }
+
+    /// What `trigger` does with the window that is `open` (`nil`: none). `caretIsInNote` also when the note part says
+    /// why there is no editor, so there is nowhere for the caret to go.
+    public static func step(for trigger: Trigger, open: Layout?, caretIsInNote: Bool) -> Step {
+        guard let open else { return .show }
+        guard let part = trigger.part else { return .close }
+        guard open.parts.contains(part) else { return .replace }
+        switch trigger {
+        case .quickNoteShortcut: return caretIsInNote ? .close : .moveCaret(.note)
+        case .newTaskShortcut: return .moveCaret(.newTask)
+        case .searchShortcut: return .moveCaret(.search)
+        case .click: return .close
+        }
+    }
+
     /// The parts that are turned on: all of them until the user turns one off.
     public static func enabledParts(_ defaults: UserDefaults = .standard) -> Set<Part> {
         Set(Part.allCases.filter { defaults.object(forKey: $0.storageKey) as? Bool ?? Part.isEnabledByDefault })
