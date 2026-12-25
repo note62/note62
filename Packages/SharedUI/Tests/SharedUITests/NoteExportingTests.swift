@@ -19,6 +19,57 @@ import VaultKit
     }
 }
 
+/// Print and export must not work on a note the person does not see (#1239). No window is opened.
+@MainActor
+@Suite struct ExportableNoteTests {
+    private func session() async throws -> (VaultSession, TempFolder) {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        try folder.writeBytes("picture.png", [0x89, 0x50, 0x4E, 0x47])
+        let session = try await makeIndexedSession(folder)
+        session.open("A.md")
+        #expect(await eventually { session.openNote != nil })
+        return (session, folder)
+    }
+
+    private func finish(_ session: VaultSession, _ folder: TempFolder) {
+        session.stop()
+        withExtendedLifetime(folder) {}
+    }
+
+    @Test func theNoteOnScreenIsOffered() async throws {
+        let (session, folder) = try await session()
+        defer { finish(session, folder) }
+        #expect(session.exportableNote?.path == "A.md")
+    }
+
+    @Test func aNoteBehindAnAttachmentIsNotOffered() async throws {
+        let (session, folder) = try await session()
+        defer { finish(session, folder) }
+        session.select("picture.png")
+        #expect(session.openAttachmentPath == "picture.png")
+        #expect(session.exportableNote == nil)
+        session.closeAttachment()
+        #expect(session.exportableNote?.path == "A.md")
+    }
+
+    @Test func aNoteBehindAListOfTasksIsNotOffered() async throws {
+        let (session, folder) = try await session()
+        defer { finish(session, folder) }
+        session.openInTab(.tasks(.today))
+        #expect(session.taskView != nil)
+        #expect(session.exportableNote == nil)
+    }
+
+    @Test func aNoteBehindAViewIsNotOffered() async throws {
+        let (session, folder) = try await session()
+        defer { finish(session, folder) }
+        session.openNewView(.table)
+        #expect(session.openView != nil)
+        #expect(session.exportableNote == nil)
+    }
+}
+
 @Suite struct NoteExportNameTests {
     @Test func theNameOfTheFileIsTheNameOfTheNote() {
         #expect(NoteExportFormat.pdf.fileName(for: "A/B/Plan.md") == "Plan.pdf")
