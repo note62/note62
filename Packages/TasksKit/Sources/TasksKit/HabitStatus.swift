@@ -128,25 +128,38 @@ public struct HabitOverviewDay: Sendable, Hashable {
     public static func weeks(
         _ count: Int = 12, goal: HabitGoal, days: Set<TaskDate>, today: TaskDate
     ) -> [[HabitOverviewDay]] {
-        let past = days.filter { $0 <= today }
-        let missed = goal.periods(of: past, through: today).filter { !$0.isMet && !$0.isFirst && $0.end < today }
         let monday = today.monday
-        return (0..<count).reversed().map { back in
-            (0..<7).compactMap { offset in
-                guard let date = monday.adding(days: offset - 7 * back) else { return nil }
-                let mark: Mark =
-                    if date > today {
-                        .future
-                    } else if days.contains(date) {
-                        .done
-                    } else if missed.contains(where: { $0.start <= date && date <= $0.end }) {
-                        .missed
-                    } else {
-                        .empty
-                    }
-                return HabitOverviewDay(date: date, mark: mark)
-            }
+        guard count > 0, let start = monday.adding(days: -7 * (count - 1)), let end = monday.adding(days: 6)
+        else { return [] }
+        let all = self.days(from: start, through: end, goal: goal, days: days, today: today)
+        return stride(from: 0, to: all.count, by: 7).map { Array(all[$0..<min($0 + 7, all.count)]) }
+    }
+
+    /// Every day from `start` to `end`, each with its mark.
+    public static func days(
+        from start: TaskDate, through end: TaskDate, goal: HabitGoal, days: Set<TaskDate>, today: TaskDate
+    ) -> [HabitOverviewDay] {
+        let past = days.filter { $0 <= today }
+        // Only the periods that reach into the range: a long history is not searched for every day.
+        let missed = goal.periods(of: past, through: today)
+            .filter { !$0.isMet && !$0.isFirst && $0.end < today && $0.end >= start && $0.start <= end }
+        var result: [HabitOverviewDay] = []
+        var next: TaskDate? = start
+        while let date = next, date <= end {
+            let mark: Mark =
+                if date > today {
+                    .future
+                } else if days.contains(date) {
+                    .done
+                } else if missed.contains(where: { $0.start <= date && date <= $0.end }) {
+                    .missed
+                } else {
+                    .empty
+                }
+            result.append(HabitOverviewDay(date: date, mark: mark))
+            next = date.adding(days: 1)
         }
+        return result
     }
 }
 
