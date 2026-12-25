@@ -138,6 +138,35 @@ private typealias JSONValue = MCPKit.JSONValue
         #expect(model.serverDescription == nil)
     }
 
+    @Test func aRenamedExcludedFolderStaysHiddenFromTheServer() async throws {
+        let folder = try TempFolder()
+        try folder.write("Private/Note.md", "# Synthetic\n")
+        let session = VaultSession(
+            vault: try Vault.open(at: folder.url), watcherBackend: .polling(interval: 0.1),
+            indexLocation: .directory(folder.url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)),
+            dayNotifications: NotificationCenter(), preferences: defaults)
+        await session.start()
+        await session.waitForIndex()
+        defer { session.stop() }
+        let settings = AgentSettingsModel(
+            store: UserDefaultsAgentSettingsStore(defaults: defaults), secrets: InMemorySecretStore())
+        _ = settings.addExcludedFolder("Private", for: session.vault.id)
+        let model = try makeModel()
+        model.follow(settings)
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        let owner = NSObject()
+        model.attach(session: session, owner: owner)
+        let token = try #require(model.token)
+
+        let preview = try await session.planRefactor(.rename(path: "Private", name: "Hidden"))
+        _ = try await session.applyRefactor(preview)
+        try await Task.sleep(for: .milliseconds(200))
+
+        let answer = try await call(model, "read_note", ["path": "Hidden/Note.md"], token: token)
+        #expect(answer?["isError"]?.boolValue == true)
+    }
+
     @Test func portsBelowTheUserRangeAreRefused() throws {
         let model = try makeModel()
         let before = model.port
