@@ -215,6 +215,12 @@ public actor InMemoryLocalStore: SyncLocalStore {
         return item.data
     }
 
+    public func write(_ data: Data, to path: String, expectedHash: String?, modified: Double?) async throws -> Bool {
+        guard try await write(data, to: path, expectedHash: expectedHash) else { return false }
+        if let modified { files[path]?.modified = modified }
+        return true
+    }
+
     public func write(_ data: Data, to path: String, expectedHash: String?) async throws -> Bool {
         await beforeOperation?(self, "write")
         switch (expectedHash, files[path]) {
