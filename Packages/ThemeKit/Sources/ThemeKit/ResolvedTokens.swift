@@ -101,9 +101,11 @@ extension ResolvedTokens {
         return (self[.sidebarBG].composited(over: parent), self[.sidebarBGEnd].composited(over: parent))
     }
 
-    /// Every background text of `area` can lie on: its own, or both ends of the gradient and the middle.
+    /// Every background text of `area` can lie on: its own, or, for the rail and the sidebar with a gradient, both
+    /// ends of it and the middle.
     public func backgrounds(of area: WindowArea, frame: ResolvedTokens? = nil) -> [RGBA] {
-        guard let ends = gradientColors(of: area, frame: frame) else {
+        // The top bar shows only the top of the gradient, which is its own composed background.
+        guard area != .toolbar, let ends = gradientColors(of: area, frame: frame) else {
             return [composedBackground(of: area, frame: frame)]
         }
         let middle = RGBA(

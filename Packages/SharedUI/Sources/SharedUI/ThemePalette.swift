@@ -282,6 +282,7 @@ public struct ThemePalette: Equatable, Sendable {
             palette.apply(foregrounds)
             palette.applyParts(adjustedParts(for: area, foregrounds))
         }
+        palette.adaptTaskColors(to: area)
         var resolved = palette.resolvingTiles(
             for: area, selectionMinimum: spec(for: area)?.selectedMinimum ?? Contrast.aaNormalText)
         // After the tiles: the icon has to hold on the hover tile that is really painted.

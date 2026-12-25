@@ -109,4 +109,30 @@ private func theme(_ tokens: String) throws -> Theme {
             }
         }
     }
+
+    /// The top bar shows only the top of the gradient: its colors are chosen there, not at the bottom.
+    @Test func theColorsOfTheTopBarAreChosenOnTheTopOfTheGradient() throws {
+        let custom = try theme(
+            ##""sidebar": {"bg": "#FFFFFF", "bgEnd": "#101010"}, "toolbar": {"fg": "#000000"}"##)
+        let bar = palette(custom).scoped(to: .toolbar)
+        let top = try #require(RGBA(hex: "#FFFFFF"))
+        #expect(Contrast.ratio(bar.members.text, top) >= Contrast.aaNormalText)
+        #expect(Contrast.ratio(bar.members.muted, top) >= Contrast.aaLargeText)
+        let pair = ContrastPair(.toolbarFG, on: .toolbarBG, in: .toolbar, minimum: Contrast.aaLargeText)
+        #expect(try #require(custom.resolved(.light)).contrast(of: pair).passes)
+    }
+
+    /// The rows of tasks on the iPad lie on the gradient: their tags and priorities are adapted to it.
+    @Test func theTagAndThePriorityOfATaskReadOnTheGradient() throws {
+        let custom = try theme(
+            ##""sidebar": {"bg": "#123456", "bgEnd": "#123457"}, "tag": {"fg": "#123456"}, "##
+                + ##""syntax": {"priority": "#123456"}"##)
+        let sidebar = palette(custom).scoped(to: .sidebar)
+        let tokens = try #require(custom.resolved(.light))
+        for ground in tokens.backgrounds(of: .sidebar) {
+            #expect(Contrast.ratio(sidebar.members.tag, ground) >= Contrast.aaNormalText)
+            #expect(Contrast.ratio(sidebar.members.priority, ground) >= Contrast.aaNormalText)
+        }
+        #expect(sidebar.tag == sidebar.members.tag.color && sidebar.priority == sidebar.members.priority.color)
+    }
 }

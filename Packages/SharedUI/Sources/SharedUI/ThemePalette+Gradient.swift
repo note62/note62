@@ -53,6 +53,16 @@ extension ThemePalette {
         return resolved.backgrounds(of: windowArea)
     }
 
+    /// The tag and the priority of a task are drawn straight on the row (the tasks in the column of the iPad): over
+    /// a gradient they have to hold on it, not on the page.
+    mutating func adaptTaskColors(to area: Area) {
+        guard let grounds = gradientGrounds(of: area) else { return }
+        members.tag = Self.resolveForeground(on: grounds, candidates: [members.tag, members.text])
+        members.priority = Self.resolveForeground(on: grounds, candidates: [members.priority, members.text])
+        tag = members.tag.color
+        priority = members.priority.color
+    }
+
     /// The color the foregrounds of `area` are chosen against: along a gradient the one where `foreground` reads
     /// worst.
     func hardestBackground(of area: Area, for foreground: RGBA, else background: RGBA) -> RGBA {

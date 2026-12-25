@@ -65,6 +65,13 @@ private func light(_ tokens: String) throws -> ResolvedTokens {
     #expect(result.contrast(of: ContrastPair(.railIcon, on: .railBG, in: .rail, minimum: 3)).ratio < 1.5)
 }
 
+@Test func theTopBarIsCheckedOnTheTopOfTheGradientOnly() throws {
+    let result = try light(##""sidebar": {"bg": "#FFFFFF", "bgEnd": "#000000"}, "toolbar": {"fg": "#000000"}"##)
+    #expect(result.backgrounds(of: .toolbar).map(\.hex) == ["#FFFFFF"])
+    let pair = ContrastPair(.toolbarFG, on: .toolbarBG, in: .toolbar, minimum: Contrast.aaLargeText)
+    #expect(result.contrast(of: pair).passes)
+}
+
 @Test func builtInThemesWithoutAnEndColorHaveNoGradient() throws {
     for theme in Theme.builtIn where theme.id != "ocean" {
         for appearance in Appearance.allCases {
