@@ -40,6 +40,8 @@ extension VaultSession {
     }
 
     private func step(_ move: (inout NavigationHistory, (String) -> Bool) -> NoteLocation?) {
+        // As above: a typed property keeps the tab before the history moves away from its note.
+        commitPendingForms()
         guard let index = activeTabIndex else { return }
         recordCaret()
         let exists = noteExists(in: root)
@@ -60,6 +62,8 @@ extension VaultSession {
             return
         }
         // The note the active tab shows already stays in it.
+        // What was typed in a field and not confirmed is written first: it can make the tab a permanent one.
+        commitPendingForms()
         if existing == nil { useTabForPlainOpening() }
         guard let index = activeTabIndex else { return }
         recordCaret()
@@ -101,10 +105,11 @@ extension VaultSession {
     /// Moves the tab `id` by `places` in the bar (a drag); a moved tab is kept.
     public func moveTab(_ id: UUID, by places: Int) {
         guard let from = tabs.firstIndex(where: { $0.id == id }) else { return }
+        // Any drag keeps the tab, also one too short to change its place.
+        keepTab(id)
         let target = min(max(from + places, 0), tabs.count - 1)
         guard target != from else { return }
         tabs.insert(tabs.remove(at: from), at: target)
-        keepTab(id)
         persistWorkspace()
     }
 

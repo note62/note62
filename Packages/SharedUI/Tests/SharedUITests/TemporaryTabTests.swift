@@ -97,6 +97,37 @@ private func tabs(_ session: VaultSession) -> [String] {
         #expect(tabs(session) == ["A.md?"])
     }
 
+    @Test func aPropertyNotConfirmedYetKeepsTheTab() async throws {
+        let folder = try notes()
+        try folder.write("A.md", "---\nstatus: old\n---\n# A\n")
+        let session = try await session(folder)
+        defer { session.stop() }
+
+        session.select("A.md")
+        #expect(await shows(session, "A.md"))
+        let note = try #require(session.openNote)
+        let buffer = ViewLikeBuffer()
+        buffer.session = note.editor
+        note.editor.attach(buffer)
+        let form = NotePropertiesModel()
+        form.read(note)
+        #expect(form.follow(session))
+        form.type("new", in: try #require(form.state.properties.first { $0.key == "status" }))
+        session.select("B.md")
+        #expect(tabs(session) == ["A.md", "B.md?"])
+        #expect(await eventually { (try? session.vault.readNote(at: "A.md"))?.contains("status: new") == true })
+    }
+
+    @Test func aDragThatDoesNotMoveTheTabKeepsItToo() async throws {
+        let folder = try notes()
+        let session = try await session(folder)
+        defer { session.stop() }
+
+        session.select("A.md")
+        session.moveTab(session.tabs[0].id, by: 0)
+        #expect(tabs(session) == ["A.md"])
+    }
+
     @Test func movingATabKeepsIt() async throws {
         let folder = try notes()
         let session = try await session(folder)
