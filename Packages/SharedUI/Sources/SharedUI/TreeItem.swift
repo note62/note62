@@ -52,6 +52,12 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
 
     public var isDataFile: Bool { dataFile != nil }
 
+    /// An attachment with neither a preview nor an editor here: a click hands it to the app of the system. A
+    /// protected one is never written out readable, so it opens nowhere.
+    public var opensInAnotherApp: Bool {
+        kind == .attachment && !isEditedSource && !attachmentKind.hasPreview && !isProtectedAttachment
+    }
+
     /// What a tab shows in the editor: a note, or a file of source text the platform edits.
     public var opensInEditor: Bool {
         kind == .note || (isEditedSource && (Self.editsMarkupFiles || !isMarkupFile))
