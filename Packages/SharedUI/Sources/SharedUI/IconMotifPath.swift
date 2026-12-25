@@ -54,14 +54,15 @@ public enum IconMotifPath {
                 }
             return motif(style.motif, center: center, width: width)
         }
-        let square = CGRect(x: 0, y: 0, width: side, height: side).insetBy(dx: 1.5 * unit, dy: 1.5 * unit)
+        // The whole box: the mark is as big as the icons beside it (#1315).
+        let square = CGRect(x: 0, y: 0, width: side, height: side)
         let path = CGMutablePath()
         path.addRoundedRect(in: square, cornerWidth: square.width * 0.3, cornerHeight: square.width * 0.3)
         let hole =
             switch style.motif {
             case .circle: square.width * 0.46
-            case .heart: 8.6 * unit
-            case .digits: 10.5 * unit
+            case .heart: square.width * 8.6 / 15
+            case .digits: square.width * 0.7
             }
         path.addPath(motif(style.motif, center: center, width: hole))
         return path
