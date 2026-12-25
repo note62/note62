@@ -1,5 +1,11 @@
 import Foundation
 
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
 /// What this device remembers about the folders excluded from agents, so that a folder renamed or moved outside the app
 /// stays excluded (docs/08, "Soukromí"). The exclusion lists hold paths; this holds which folder a path meant (device,
 /// inode and creation date) and the names of the files in it, for a folder that arrives again as a new one. It is kept
@@ -47,6 +53,8 @@ public final class ExcludedFolderMemory: @unchecked Sendable {
     private let file: URL
     private let lock = NSLock()
     private var entries: [Entry]
+    /// Tests change the disk here: after the folders were listed, before the lists are taken over.
+    var didList: (@Sendable () -> Void)?
 
     private init(vault: Vault, file: URL) {
         self.vault = vault
@@ -116,11 +124,14 @@ public final class ExcludedFolderMemory: @unchecked Sendable {
         }
         // Listed outside the lock: the checks of the agents do not wait for it.
         let read = stale.map { path in (path, contents(of: path).filter { !$0.isFolder }.map(\.path)) }
+        didList?()
         return lock.withLock {
             for (path, names) in read {
-                guard let index = entries.firstIndex(where: { $0.path == path }), let mark = mark(path) else {
-                    continue
-                }
+                // Another folder under the name than the remembered one: it is taken over only when the remembered
+                // one was searched for and is not there, or it would be lost for good.
+                guard let index = entries.firstIndex(where: { $0.path == path }), let mark = mark(path),
+                    mark == entries[index].mark || entries[index].lost
+                else { continue }
                 // Replaced in place (a checkout writes the folder anew): the path still means it.
                 entries[index].mark = mark
                 entries[index].lost = false
@@ -252,11 +263,18 @@ public final class ExcludedFolderMemory: @unchecked Sendable {
     /// The identity of the folder at `path`; `nil` when there is no folder.
     private func mark(_ path: String) -> Mark? {
         var info = stat()
-        guard lstat(root.appendingPathComponent(path).path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else {
-            return nil
-        }
+        guard lstat(root.appendingPathComponent(path).path, &info) == 0,
+            info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR)
+        else { return nil }
+        #if canImport(Darwin)
         let created = Double(info.st_birthtimespec.tv_sec) + Double(info.st_birthtimespec.tv_nsec) / 1e9
-        return Mark(device: UInt64(bitPattern: Int64(info.st_dev)), inode: UInt64(info.st_ino), created: created)
+        #else
+        // No creation date here; the app, which needs it, does not run on this system.
+        let created = 0.0
+        #endif
+        return Mark(
+            device: UInt64(truncatingIfNeeded: info.st_dev), inode: UInt64(truncatingIfNeeded: info.st_ino),
+            created: created)
     }
 
     private func save() {
