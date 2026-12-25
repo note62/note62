@@ -23,7 +23,7 @@ public enum CaptureDesk {
     public struct Press: Equatable, Sendable {
         /// Where, in screen coordinates.
         public var location: CGPoint
-        /// How many presses of the left button the system had counted, this one included.
+        /// How many presses of the left and right buttons the system had counted, this one included.
         public var count: UInt32
 
         public init(location: CGPoint, count: UInt32) {
