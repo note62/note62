@@ -398,7 +398,8 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         return syntax.tokens(in: range.location..<NSMaxRange(range)).contains { token in
             switch token.kind {
             case .inlineCode, .comment, .math, .link, .image, .linkReference, .imageReference, .linkTarget,
-                .footnoteReference, .wikilink, .embed, .calloutMarker, .taskCheckbox, .inlineHTML, .badgeAttributes:
+                .footnoteReference, .wikilink, .embed, .calloutMarker, .taskCheckbox, .inlineHTML, .badgeAttributes,
+                .url:
                 true
             default: false
             }
