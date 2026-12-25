@@ -196,6 +196,39 @@ import VaultKit
         #expect(first.draft == "draft-text")
     }
 
+    /// The app tries again whenever the capture becomes idle, so the next draft follows the closed sheet.
+    @Test(.timeLimit(.minutes(1)))
+    func theNextDraftOpensOnceNothingElseIsOpen() async throws {
+        let session = try await open()
+        defer { session.stop() }
+        await type("first", .inbox, in: model(session))
+        await type("second", .task, in: model(session))
+        let host = QuickCaptureHost { session in
+            let pending = FileManager.default.temporaryDirectory
+                .appendingPathComponent("voice-\(UUID().uuidString)", isDirectory: true)
+            return (
+                model(session),
+                VoiceNoteModel(
+                    session: session, recorder: SilentRecorder(), transcriber: SilentTranscriber(),
+                    pendingDirectory: pending, title: "Voice", locale: Locale(identifier: "en_US"))
+            )
+        }
+        let text = host.station(for: session).text
+
+        #expect(await !host.restoreDraftWhenIdle())
+        #expect(text.draft == "first")
+        text.draft = "typed"
+        #expect(await !host.restoreDraftWhenIdle())
+        #expect(text.draft == "typed")
+        text.cancelText()
+        host.isScanning = true
+        #expect(await !host.restoreDraftWhenIdle())
+        #expect(text.textKind == nil)
+        host.isScanning = false
+        #expect(await host.restoreDraftWhenIdle())
+        #expect(text.draft == "second")
+    }
+
     @Test(.timeLimit(.minutes(1)), arguments: [true, false])
     func aReadableDraftDoesNotStayOnceTheVaultIsEncrypted(hasKey: Bool) async throws {
         let session = try await open()

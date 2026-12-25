@@ -33,6 +33,13 @@ public final class QuickCaptureHost {
             || station.text.pendingScan != nil
     }
 
+    /// Opens the next stored draft (``QuickCaptureModel/restoreDraft()``), but never over something else of the
+    /// capture. Returns `false` when it is to be tried again.
+    public func restoreDraftWhenIdle() async -> Bool {
+        guard let station, !isInProgress else { return false }
+        return await station.text.restoreDraft()
+    }
+
     /// What a scan that waits for its question depends on (``KeptScans``): after a change it is worth asking again.
     public struct ScanReadiness: Equatable {
         let station: ObjectIdentifier?
