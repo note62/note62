@@ -13,6 +13,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private static let removedVaultKey = "menuBarVaultID"
 
     private var item: NSStatusItem?
+    /// The window AppKit keeps for the status item; its appearance is the one of the menu bar (#1283).
+    var statusWindow: NSWindow? { item?.button?.window }
     /// The badge with the number of tasks over the icon (#930); the rules and the drawing are `MenuBarTaskBadge`.
     private var badge: MenuBarTaskBadge?
     private var appearance: AppearanceModel?
