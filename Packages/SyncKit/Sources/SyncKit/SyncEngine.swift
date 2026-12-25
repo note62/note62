@@ -184,6 +184,8 @@ public actor SyncEngine {
         listedFiles = [:]
         operationsSinceSave = 0
         try await scanLocal()
+        // An upload that was tried belongs to a file that is here: a later file of the same path starts without it.
+        state.sending = state.sending.filter { localInfos[$0.key] != nil }
         // A state from before folders were synchronized knows none of them: an incremental listing would not show the
         // folders that are on the server already, so everything is listed once.
         if syncsFolders && state.folders == nil { state.remoteToken = nil }
@@ -229,6 +231,7 @@ public actor SyncEngine {
         state.awaitsFirstSync = false
         var keep = Set(state.entries.values.map(\.hash))
         for conflict in state.conflicts { keep.formUnion(conflict.contentHashes) }
+        keep.formUnion(state.sending.values)
         // The state first: the saved (older) state still refers to base contents, so they must outlive it until
         // the new one is saved, or a crash in between would leave entries without their base for a merge.
         try await storage.saveState(state)
@@ -513,6 +516,7 @@ public actor SyncEngine {
         recordedAt: Double? = nil
     ) async throws {
         if Self.isMergeable(path) { try await storage.saveBaseContent(data, hash: hash) }
+        state.sending[path] = nil
         state.entries[path] = SyncBaseEntry(
             hash: hash, size: Int64(data.count), modified: modified, remoteVersion: remoteVersion,
             recordedAt: recordedAt ?? clock(), remoteRacy: remoteRacy)
