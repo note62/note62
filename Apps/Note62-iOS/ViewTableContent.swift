@@ -84,8 +84,7 @@ struct ViewTableContent: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .listRowBackground(Color.clear)
-        .listRowSeparatorTint(palette.border)
+        .rowLine(leading: 16)
     }
 
     /// The title cell, or the file name when the view does not show the title column.
