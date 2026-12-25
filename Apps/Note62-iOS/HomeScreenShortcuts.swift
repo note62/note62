@@ -49,7 +49,9 @@ extension HomeScreenAction {
 /// sheet may be open, and before the vault is.
 @MainActor
 enum OutsideScanner {
-    private static var coordinator: DocumentScanner.Coordinator?
+    /// The delegates of the scanners that are open, one for each: a controller holds its delegate weakly, and two
+    /// windows of the iPad can have a scanner each.
+    private static var coordinators: [UUID: DocumentScanner.Coordinator] = [:]
 
     static func present(
         in handle: WindowHandle, onPages: @escaping ([UIImage]) -> Void, onFailure: @escaping (String) -> Void
@@ -64,14 +66,15 @@ enum OutsideScanner {
         while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
         guard let top, !(top is VNDocumentCameraViewController) else { return }
         let controller = VNDocumentCameraViewController()
+        let id = UUID()
         let scanner = DocumentScanner(
             onPages: onPages, onFailure: onFailure,
             onClose: { [weak controller] in
                 controller?.dismiss(animated: true)
-                coordinator = nil
+                coordinators[id] = nil
             })
         let delegate = scanner.makeCoordinator()
-        coordinator = delegate
+        coordinators[id] = delegate
         controller.delegate = delegate
         controller.modalPresentationStyle = .fullScreen
         top.present(controller, animated: true)

@@ -52,4 +52,27 @@ import Testing
         let none = await KeptScan.keep([], vaultID: session.vault.id, applicationSupport: support.url)
         #expect(none?.vaultID == nil)
     }
+
+    @Test func aTaskFromOutsideNeverEmptiesAnOpenOrStoredDraft() async throws {
+        let folder = try TempFolder()
+        let support = try TempFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let titles = QuickCaptureModel.Titles(quickNote: "Quick note", photo: "Photo", scan: "Scan")
+        let drafts = CaptureDraftStore(applicationSupport: support.url, vaultID: session.vault.id)
+        let first = QuickCaptureModel(session: session, titles: titles, drafts: drafts)
+        first.beginText(.inbox)
+        first.draft = "Half a thought"
+        await first.beginTextFromOutside(.task)
+        #expect(first.textKind == .inbox && first.draft == "Half a thought")
+        await first.persistDraft()
+
+        // The app was ended: the stored draft comes back instead of an empty task.
+        let second = QuickCaptureModel(session: session, titles: titles, drafts: drafts)
+        await second.beginTextFromOutside(.task)
+        #expect(second.textKind == .inbox && second.draft == "Half a thought")
+        second.cancelText()
+        await second.beginTextFromOutside(.task)
+        #expect(second.textKind == .task && second.draft.isEmpty)
+    }
 }

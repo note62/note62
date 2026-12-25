@@ -28,6 +28,7 @@ struct HomeScreenModifier: ViewModifier {
         var waiting: HomeScreenAction?
         var session: ObjectIdentifier?
         var isLoading: Bool
+        var isOpening: Bool
         var isReady: Bool
         var kept: Bool
         var phase: ScenePhase
@@ -36,7 +37,8 @@ struct HomeScreenModifier: ViewModifier {
     private var progress: Progress {
         Progress(
             waiting: inbox.waiting(for: windowID), session: model.session.map(ObjectIdentifier.init),
-            isLoading: model.session?.isLoading ?? false, isReady: isReady, kept: kept != nil, phase: scenePhase)
+            isLoading: model.session?.isLoading ?? false, isOpening: model.isOpening, isReady: isReady,
+            kept: kept != nil, phase: scenePhase)
     }
 
     func body(content: Content) -> some View {
@@ -61,7 +63,8 @@ struct HomeScreenModifier: ViewModifier {
             inbox.finish(for: windowID)
             scan()
         }
-        guard isReady, model.session?.isLoading != true else { return }
+        // While another vault is being opened there is no session: what waits, waits on.
+        guard isReady, !model.isOpening, model.session?.isLoading != true else { return }
         if let scan = kept { ask(scan) }
         if inbox.waiting(for: windowID) != nil {
             if model.session == nil { inbox.finish(for: windowID) } else { inbox.makeReady(for: windowID) }

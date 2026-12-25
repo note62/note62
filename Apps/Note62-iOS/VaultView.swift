@@ -420,7 +420,9 @@ extension VaultView {
         guard let action = HomeScreenInbox.shared.ready(for: windowID) else { return }
         HomeScreenInbox.shared.finish(for: windowID)
         switch action {
-        case .newTask: captures.station(for: session).text.beginText(.task)
+        case .newTask:
+            let text = captures.station(for: session).text
+            Task { await text.beginTextFromOutside(.task) }
         case .newNote:
             Task {
                 let name = String(localized: "Untitled")

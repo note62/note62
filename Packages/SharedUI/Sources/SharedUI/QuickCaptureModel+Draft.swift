@@ -41,6 +41,14 @@ extension QuickCaptureModel {
         return true
     }
 
+    /// Opens the sheet of `kind` for a start from outside the app, where one may be open already or a draft may still
+    /// wait to be restored: what was typed is shown, never replaced by an empty one.
+    public func beginTextFromOutside(_ kind: TextKind) async {
+        guard textKind == nil else { return }
+        await restoreDraft()
+        if textKind == nil { beginText(kind) }
+    }
+
     func scheduleDraftStore() {
         guard drafts != nil, textKind != nil else { return }
         draftTimer?.cancel()
