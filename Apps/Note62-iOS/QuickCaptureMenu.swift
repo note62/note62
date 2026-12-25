@@ -80,11 +80,13 @@ private struct QuickCaptureMenuModifier: ViewModifier {
         TemplateMenu(templates: session.templates) {
             templateNote = session.newItemModel(.template($0.path), in: newNote.folder)
         }
+        Button("New Template…", icon: .noteAdd) { templateNote = session.newTemplateModel() }
         Menu("New Diagram", icon: .diagram) {
             ForEach(DiagramFile.allCases, id: \.self) { language in
                 Button(language.menuTitle) { makeDiagram(language) }
             }
         }
+        Button("New Drawing", icon: .editLine, action: startDrawing)
         Button("To Inbox", icon: .inbox) { host.station(for: session).text.beginText(.inbox) }
         Button("Task", icon: .tasks) { host.station(for: session).text.beginText(.task) }
         Menu("Photo", icon: .camera) {
@@ -115,9 +117,11 @@ private struct QuickCaptureMenuModifier: ViewModifier {
                 templateNote = session.newItemModel(.template(template.path), in: newNote.folder)
             }
         }
+        Button("New Template…") { templateNote = session.newTemplateModel() }
         ForEach(DiagramFile.allCases, id: \.self) { language in
             Button(language.menuTitle) { makeDiagram(language) }
         }
+        Button("New Drawing", action: startDrawing)
         Button("To Inbox") { host.station(for: session).text.beginText(.inbox) }
         Button("Task") { host.station(for: session).text.beginText(.task) }
         Button("Choose from Library", action: choosePhoto)
@@ -137,6 +141,10 @@ private struct QuickCaptureMenuModifier: ViewModifier {
 
     private func makeDiagram(_ language: DiagramFile) {
         templateNote = session.newItemModel(.diagram(language), in: newNote.folder)
+    }
+
+    private func startDrawing() {
+        session.newDrawingOpener?(NewDrawingPlace(folder: newNote.folder, show: newNote.show))
     }
 
     private func choosePhoto() {

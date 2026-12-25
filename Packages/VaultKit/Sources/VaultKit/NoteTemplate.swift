@@ -6,6 +6,8 @@ public struct RenderedTemplate: Equatable, Sendable {
     public var text: String
     /// The 0-based line of `{{cursor}}`, where the caret goes once the note is open.
     public var cursorLine: Int?
+    /// The UTF-16 offset of `{{cursor}}` in ``text``.
+    public var cursorOffset: Int?
     /// The folder the template asks for (`folder:` in its front matter), already checked to stay in the vault.
     public var folder: String?
 }
@@ -33,6 +35,7 @@ public enum NoteTemplate {
         let (body, folder) = extractFolder(template)
         var output = ""
         var cursorLine: Int?
+        var cursorOffset: Int?
         var rest = body.startIndex
         let matches = variable?.matches(in: body, range: NSRange(body.startIndex..., in: body)) ?? []
         for match in matches {
@@ -60,12 +63,15 @@ public enum NoteTemplate {
             }
             guard let value else { continue }
             output += body[rest..<whole.lowerBound]
-            if name == "cursor", cursorLine == nil { cursorLine = output.filter { $0 == "\n" }.count }
+            if name == "cursor", cursorLine == nil {
+                cursorLine = output.filter { $0 == "\n" }.count
+                cursorOffset = output.utf16.count
+            }
             output += value
             rest = whole.upperBound
         }
         output += body[rest...]
-        return RenderedTemplate(text: output, cursorLine: cursorLine, folder: folder)
+        return RenderedTemplate(text: output, cursorLine: cursorLine, cursorOffset: cursorOffset, folder: folder)
     }
 
     /// Takes the `folder:` key out of the front matter of the template (it is an instruction for Note62, not

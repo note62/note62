@@ -90,3 +90,6 @@
 "docx.imagesOmitted" = "(Některé obrázky v dokumentu nejsou: nepodařilo se je exportovat.)";
 "docx.diagram" = "Diagram (%@)";
 "docx.tooLarge" = "Poznámka je příliš velká na export do Wordu.";
+"print.pdfPages.one" = "%d strana";
+"print.pdfPages.few" = "%d strany";
+"print.pdfPages.other" = "%d stran";

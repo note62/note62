@@ -8,11 +8,15 @@ public enum NewItemKind: Sendable, Equatable {
     /// A note rendered from the template at this path.
     case template(String)
     case diagram(DiagramFile)
+    /// A new, empty template in the templates folder.
+    case newTemplate
+    /// A template made of the note at this path ("Save as Template").
+    case saveAsTemplate(String)
 
     /// The extension the file gets (without the dot).
     var fileExtension: String {
         switch self {
-        case .note, .template: "md"
+        case .note, .template, .newTemplate, .saveAsTemplate: "md"
         case .diagram(let language): language.defaultExtension
         }
     }
@@ -37,6 +41,8 @@ public final class NewItemModel: Identifiable {
     public let kind: NewItemKind
     /// The folder of the new file (`""` is the vault itself).
     public let folder: String
+    /// The user chose ``folder`` in its menu: a note from a template goes there, not to the `folder:` of the template.
+    public let folderPicked: Bool
     public var name: String
     public private(set) var isCreating = false
     /// Why the last ``create()`` of a note from a template made nothing.
@@ -44,10 +50,11 @@ public final class NewItemModel: Identifiable {
 
     @ObservationIgnored private weak var session: VaultSession?
 
-    init(session: VaultSession, kind: NewItemKind, folder: String) {
+    init(session: VaultSession, kind: NewItemKind, folder: String, folderPicked: Bool = false) {
         self.session = session
         self.kind = kind
         self.folder = folder
+        self.folderPicked = folderPicked
         name = String(localized: "Untitled")
     }
 
@@ -104,13 +111,17 @@ public final class NewItemModel: Identifiable {
         switch kind {
         case .note: return await session.createNote(named: base, in: folder)
         case .template(let path):
-            switch await session.makeNote(fromTemplate: path, named: base, in: folder) {
+            let made = await session.makeNote(
+                fromTemplate: path, named: base, in: folder, folderPicked: folderPicked)
+            switch made {
             case .success(let created): return created
             case .failure(let reason):
                 failure = reason
                 return nil
             }
         case .diagram(let language): return await session.createDiagram(language, named: base, in: folder)
+        case .newTemplate: return await session.createNote(named: base, in: folder)
+        case .saveAsTemplate(let path): return await session.saveAsTemplate(path, named: base)
         }
     }
 }
@@ -119,5 +130,24 @@ extension VaultSession {
     /// The dialog for a new note (or diagram) in `folder`, which is `newNoteFolder` unless said otherwise.
     public func newItemModel(_ kind: NewItemKind, in folder: String? = nil) -> NewItemModel {
         NewItemModel(session: self, kind: kind, folder: folder ?? newNoteFolder)
+    }
+
+    /// "New Note from Template" in the menu of `folder`.
+    public func newItemModel(fromTemplate template: String, inPickedFolder folder: String) -> NewItemModel {
+        NewItemModel(session: self, kind: .template(template), folder: folder, folderPicked: true)
+    }
+
+    /// The dialog "New Template": the note goes to the templates folder, which is made when it is missing.
+    public func newTemplateModel() -> NewItemModel {
+        NewItemModel(session: self, kind: .newTemplate, folder: settings.templatesFolder)
+    }
+
+    /// The dialog "Save as Template" for the note at `path`, with its name filled in; `nil` when the note cannot
+    /// become a template.
+    public func saveAsTemplateModel(for path: String) -> NewItemModel? {
+        guard canSaveAsTemplate(path), let item = root.item(at: path) else { return nil }
+        let model = NewItemModel(session: self, kind: .saveAsTemplate(path), folder: settings.templatesFolder)
+        model.name = item.displayName
+        return model
     }
 }

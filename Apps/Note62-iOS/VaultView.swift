@@ -210,6 +210,8 @@ struct VaultView: View {
             .onChange(of: session.searchRevision) { search.refresh() }
             // Last, so that the alerts above also find the sheets of the window in the environment.
             .windowSheets(sheets, session: session)
+            // Outermost, so that the long-press menus of the sheets find it too.
+            .modifier(FilePrintSupport(session: session, host: host))
     }
 }
 

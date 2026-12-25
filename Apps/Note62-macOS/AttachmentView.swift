@@ -14,9 +14,7 @@ enum AttachmentOpener {
     static func open(_ path: String, in session: VaultSession) {
         guard let item = session.root.item(at: path), item.isAttachment else { return }
         session.select(path)
-        // A diagram source opens in the editor like a note.
-        if item.isDiagram || item.isCSV || item.isDataFile { return }
-        if !item.attachmentKind.hasPreview { openInSystem(path, in: session) }
+        if item.opensInAnotherApp { openInSystem(path, in: session) }
     }
 
     static func openInSystem(_ path: String, in session: VaultSession) {
@@ -35,6 +33,7 @@ enum AttachmentOpener {
 /// Middle column while an attachment is open: its name and actions above the Quick Look preview.
 struct AttachmentView: View {
     @Environment(\.chrome) private var chrome
+    @Environment(\.printFile) private var printFile
     let session: VaultSession
     let path: String
 
@@ -65,6 +64,14 @@ struct AttachmentView: View {
                     AttachmentOpener.showInFinder(path, in: session)
                 } label: {
                     Label("Show in Finder", icon: .folder)
+                }
+                if PrintableFile(path: path) != nil {
+                    Button {
+                        printFile?.run(path)
+                    } label: {
+                        Label("Print…", icon: .printer)
+                    }
+                    .disabled(!session.canPrintFile(path))
                 }
             }
             .labelStyle(.titleAndIcon)

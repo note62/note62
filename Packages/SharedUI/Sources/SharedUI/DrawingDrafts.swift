@@ -96,6 +96,8 @@ public final class OpenDrawing {
     private weak var session: VaultSession?
     /// What the drawing is made for, and the note that showed it: when either is protected, nothing is written.
     private let paths: [String]
+    /// The folder of a drawing that becomes a note of its own; `nil` for one of a note.
+    private let folder: String?
     private let picture: @MainActor () -> Data?
     private var closed = false
 
@@ -106,7 +108,25 @@ public final class OpenDrawing {
         self.session = session
         self.drafts = drafts
         self.paths = [target] + (session.openNotePath.map { [$0] } ?? [])
+        self.folder = nil
         self.picture = picture
+        register(in: session)
+    }
+
+    /// A drawing that becomes a new note of `folder` (New Drawing): the note that happens to be open is not its note.
+    public init(
+        session: VaultSession, drafts: DrawingDrafts, newIn folder: String,
+        picture: @escaping @MainActor () -> Data?
+    ) {
+        self.session = session
+        self.drafts = drafts
+        self.paths = []
+        self.folder = folder
+        self.picture = picture
+        register(in: session)
+    }
+
+    private func register(in session: VaultSession) {
         DrawingDrafts.held.insert(id)
         session.openDrawings[id] = { [weak self] in self?.close() }
     }
@@ -114,7 +134,9 @@ public final class OpenDrawing {
     /// Keeps the draft as the drawing is now, or removes it.
     public func keep() {
         guard !closed, let session else { return }
-        let isProtected = paths.contains { session.isDrawingProtected($0) }
+        session.refreshLockedFolders()
+        let isProtected =
+            paths.contains { session.isDrawingProtected($0) } || folder.map(session.isInLockedFolder) == true
         drafts.keep(isProtected ? nil : picture(), id: id)
     }
 

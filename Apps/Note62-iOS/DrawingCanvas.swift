@@ -9,11 +9,14 @@ enum DrawingRequest: Identifiable {
     /// A new drawing for the note `target`.
     case new(target: String)
     case edit(EditableDrawing)
+    /// A new drawing that becomes a note of its own (New Drawing of the menu of New Note).
+    case newNote(NewDrawingPlace)
 
     var id: String {
         switch self {
         case .new(let target): "new " + target
         case .edit(let drawing): "edit " + drawing.path
+        case .newNote(let place): "new note " + place.folder
         }
     }
 }
@@ -42,6 +45,10 @@ struct DrawingCanvasModifier: ViewModifier {
                 else { return }
                 request.wrappedValue = .edit(drawing)
             }
+        }
+        session.newDrawingOpener = { [weak session] place in
+            guard request.wrappedValue == nil, session?.offersNewDrawing(in: place.folder) == true else { return }
+            request.wrappedValue = .newNote(place)
         }
     }
 }
@@ -218,14 +225,17 @@ private struct DrawingSheet: View {
 
     private func follow() {
         guard open == nil else { return }
-        let target =
-            switch request {
-            case .new(let target): target
-            case .edit(let drawing): drawing.path
-            }
-        open = OpenDrawing(session: session, drafts: .of(session), target: target) { [canvas, initial] in
+        let picture = { @MainActor [canvas, initial] () -> Data? in
             let drawing = canvas.drawing
             return drawing != initial && !drawing.strokes.isEmpty ? DrawingImage.png(drawing) : nil
+        }
+        switch request {
+        case .new(let target):
+            open = OpenDrawing(session: session, drafts: .of(session), target: target, picture: picture)
+        case .edit(let drawing):
+            open = OpenDrawing(session: session, drafts: .of(session), target: drawing.path, picture: picture)
+        case .newNote(let place):
+            open = OpenDrawing(session: session, drafts: .of(session), newIn: place.folder, picture: picture)
         }
     }
 
@@ -254,6 +264,11 @@ private struct DrawingSheet: View {
             case .savedAsNew(let path, let place): notice = .changed(savedAt: path, link: place)
             case .failed: report()
             }
+        case .newNote(let place):
+            let title = String(localized: "Drawing")
+            let made = await place.show { await session.createDrawingNote(png, in: place.folder, title: title) }
+            guard made else { return report() }
+            finish()
         }
     }
 
