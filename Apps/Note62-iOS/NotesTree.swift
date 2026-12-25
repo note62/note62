@@ -1,0 +1,249 @@
+import SharedUI
+import SwiftUI
+import VaultKit
+
+/// The tree of the vault as on the Mac (docs/09): folders expand in place with their notes below them. It is the first
+/// screen of Notes on the iPhone; what is done with a note or a new one is up to the screen around it.
+struct NotesTree: View {
+    let session: VaultSession
+    /// New Note in a folder, from its menu.
+    let newNote: (String) -> Void
+    /// New Folder in a folder, from its menu.
+    let newFolder: (String) -> Void
+    /// Shows what was opened (in a narrow window the columns are a stack).
+    let showNote: () -> Void
+    let showHistory: (String) -> Void
+    @Environment(\.itemActions) private var actions
+    @Environment(\.themePalette) private var palette
+    @Environment(\.isPlaceShown) private var isShown
+    /// The note the list was last scrolled to while it was on screen.
+    @State private var scrolledTo: String?
+
+    /// What decides the scrolling to the marked row.
+    private struct Marked: Equatable {
+        let path: String?
+        let isShown: Bool
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            List {
+                ForEach(session.rows) { row in
+                    if row.item.isFolder {
+                        folderRow(row)
+                    } else {
+                        NoteRow(
+                            session: session, note: row.item, showNote: showNote, showHistory: showHistory,
+                            depth: row.depth
+                        )
+                        // A drop on a file goes to its folder, as on the Mac.
+                        .modifier(
+                            FolderDragDrop(
+                                vault: session.vault.id, path: VaultPath.parent(of: row.id), isDraggable: false))
+                    }
+                }
+                if session.rows.isEmpty && !session.isLoading {
+                    Text("There are no notes in this vault yet. Tap New Note to make the first one.")
+                        .font(.footnote)
+                        .foregroundStyle(palette.muted)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(palette.chrome)
+            // The marked row comes into view when a link, a search or an intent opened it; a visible one stays.
+            .onChange(of: Marked(path: session.openNotePath, isShown: isShown), initial: true) {
+                guard isShown, let path = session.openNotePath, path != scrolledTo else { return }
+                scrolledTo = path
+                // After the folders above it have been expanded.
+                Task { proxy.scrollTo(path) }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { VaultStatusLabel(session: session) }
+        .overlay {
+            if session.isLoading { ProgressView("Reading vault…") }
+        }
+    }
+
+    private func folderRow(_ row: TreeRow) -> some View {
+        let toggle = { session.toggle(row.id) }
+        let count = row.item.documentCount
+        return SelectableRow(
+            selected: false, select: toggle, title: Text(verbatim: row.item.treeTitle), icon: row.item.treeIcon,
+            count: count, depth: row.depth, disclosure: row.isExpandable ? (row.isExpanded, toggle) : nil,
+            marks: FolderMarks(session: session, path: row.id)
+        )
+        // One element for VoiceOver: the name, the number and whether it is open.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: row.item.treeTitle))
+        .accessibilityValue(value(of: row, count: count))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, toggle)
+        .contextMenu {
+            Button("New Note", icon: .newNote) { newNote(row.id) }
+            Button("New Folder…", icon: .newFolder) { newFolder(row.id) }
+            Divider()
+            FolderMenuItems(session: session, path: row.id, actions: actions)
+        }
+        .modifier(FolderDragDrop(vault: session.vault.id, path: row.id))
+    }
+
+    private func value(of row: TreeRow, count: Int) -> Text {
+        var parts: [String] = []
+        if row.isExpandable {
+            parts.append(row.isExpanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
+        }
+        if count > 0 { parts.append(count.formatted()) }
+        if session.isInLockedFolder(row.id) { parts.append(String(localized: "Locked folder")) }
+        if session.hasLocalTasks(row.id) { parts.append(String(localized: "Tasks only in notes")) }
+        return Text(verbatim: parts.joined(separator: ", "))
+    }
+}
+
+/// The small marks of a folder in the tree of the Mac: locked, and tasks that stay in its notes.
+struct FolderMarks: View {
+    let session: VaultSession
+    let path: String
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        if session.isInLockedFolder(path) {
+            AppIconView(.lock, size: 12).foregroundStyle(palette.faint)
+        }
+        if session.hasLocalTasks(path) {
+            AppIconView(.tasksOff, size: 12).foregroundStyle(palette.faint)
+        }
+    }
+}
+
+/// The actions of a folder that the list of the iPad and the tree share (long press).
+struct FolderMenuItems: View {
+    let session: VaultSession
+    let path: String
+    let actions: ItemActions
+
+    var body: some View {
+        Button {
+            actions.rename(path)
+        } label: {
+            Label("Rename…", icon: .edit)
+        }
+        Button {
+            actions.move(path)
+        } label: {
+            Label("Move…", icon: .folder)
+        }
+        if actions.showsArchive(path) {
+            Button {
+                actions.archive(path)
+            } label: {
+                Label("Move to Archive", icon: .archive)
+            }
+        }
+        Divider()
+        Button {
+            actions.lock(.lock(path: path, isFolder: true))
+        } label: {
+            Label("Protect Folder with Password…", icon: .lock)
+        }
+        Button {
+            actions.lock(.unlockForGood(path: path, isFolder: true))
+        } label: {
+            Label("Remove Folder Password Protection…", icon: .unlock)
+        }
+        .disabled(session.locks.state != .unlocked)
+        Divider()
+        Button(role: .destructive) {
+            actions.trash(path)
+        } label: {
+            Label("Move to Trash", icon: .trash)
+        }
+    }
+}
+
+/// What is going on with the vault, below a list of its folders.
+struct VaultStatusLabel: View {
+    let session: VaultSession
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        if session.indexState == .building {
+            label("Indexing…", icon: .sync)
+        } else if session.scanFailure != nil {
+            label("The vault folder cannot be read.", icon: .alert)
+        }
+    }
+
+    private func label(_ title: LocalizedStringKey, icon: AppIcon) -> some View {
+        Label(title, icon: icon)
+            .font(.caption)
+            .foregroundStyle(palette.muted)
+            .padding(8)
+    }
+}
+
+/// The first screen of Notes on the iPhone: the tree with its bar (menu, sort order, New Note) and what the rows ask
+/// for. The selection of notes replaces the whole screen, bar included.
+struct PhoneNotesTreeScreen: View {
+    let session: VaultSession
+    @Binding var folder: String
+    @Binding var section: ContentSection
+    @Binding var column: NavigationSplitViewColumn
+    @State private var historyPath: String?
+    @State private var askingFolderName = false
+    /// The folder a new one is made in, chosen when it is asked for.
+    @State private var newFolderParent = ""
+    @Environment(\.openOwner) private var owner
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        NotesTree(
+            session: session, newNote: makeNote, newFolder: askFolderName, showNote: showNote,
+            showHistory: { historyPath = $0 }
+        )
+        .navigationTitle("Notes")
+        .navigationBarTitleDisplayMode(.inline)
+        .placeMenuButton()
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { TreeSortMenu() } }
+        .quickCapture(session: session, newNote: newNotePlace(in: session.treeNewNoteFolder), place: .notes)
+        .noteSelecting(session, folder: "", notes: [], showsMenu: false, tree: true)
+        .noteHistory($historyPath, in: session)
+        .newFolderPrompt(in: newFolderParent, of: session, asking: $askingFolderName)
+        // A synchronization or a program may have written the favorites since they were last read.
+        .task { await session.refreshFavorites() }
+        .onChange(of: scenePhase) {
+            if scenePhase == .active { Task { await session.refreshFavorites() } }
+        }
+    }
+
+    private func newNotePlace(in target: String) -> NewNotePlace {
+        NewNotePlace(
+            folder: target,
+            show: { make in
+                let created = await OpenOwner.run(owner) { await make() }
+                if let created {
+                    folder = VaultPath.parent(of: created)
+                    showNote()
+                }
+                return created != nil
+            },
+            newFolder: { askFolderName(in: target) })
+    }
+
+    private func makeNote(in target: String) {
+        let name = String(localized: "Untitled")
+        Task { _ = await newNotePlace(in: target).show { await session.createNote(named: name, in: target) } }
+    }
+
+    private func askFolderName(in parent: String) {
+        newFolderParent = parent
+        askingFolderName = true
+    }
+
+    private func showNote() {
+        section = .notes
+        column = .detail
+    }
+}

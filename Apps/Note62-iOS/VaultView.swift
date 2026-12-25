@@ -165,11 +165,16 @@ struct VaultView: View {
             }
             #endif
         }
-        // The list of notes follows the note that was opened from a link or from the search.
+        // The list of notes follows the note that was opened from a link or from the search; the tree of the phone
+        // expands its folder.
         .onChange(of: session.openNotePath) {
             guard !listSelection.isSelecting else { return }
-            if let path = session.openNotePath, !isPhone || phoneTab == .notes { folder = VaultPath.parent(of: path) }
+            if let path = session.openNotePath, !isPhone || phoneTab == .notes {
+                folder = VaultPath.parent(of: path)
+                if isPhone { session.expandFolders(through: folder) }
+            }
         }
+        .onChange(of: folder, initial: true) { if isPhone { session.expandFolders(through: folder) } }
         // The folder of the list follows a rename or a move, and gives way to its parent when it is deleted.
         .onChange(of: session.pathChange.revision) { folder = session.pathChange.followed(folder: folder) }
         .quickLookPreview($attachmentPreview)
@@ -374,7 +379,7 @@ extension VaultView {
 }
 
 /// The three columns: folders, the notes of a folder (or the tasks) and the note. On the phone this is the Notes
-/// tab: in a narrow window a stack (folders → notes → note) without a list for the notes outside folders.
+/// tab: the tree and the note, as a stack in a narrow window and beside each other in a wide one.
 struct NotesSplitView: View {
     let session: VaultSession
     let model: AppModel
@@ -398,7 +403,13 @@ struct NotesSplitView: View {
 
     var body: some View {
         Group {
-            if isPhone && sizeClass == .compact { phoneStack } else { splitView }
+            if !isPhone {
+                splitView
+            } else if sizeClass == .compact {
+                phoneStack
+            } else {
+                phoneColumns
+            }
         }
         .environment(\.listsBesideNote, sizeClass == .regular)
         // Rename, move, delete and pin of the notes and folders of the lists.
@@ -415,27 +426,32 @@ struct NotesSplitView: View {
         }
     }
 
-    /// The phone in a narrow window: a stack in which the list of notes is skipped when it would list the notes
-    /// outside folders, which the first screen shows itself.
+    /// The phone in a narrow window: the tree, and the note over it.
     private var phoneStack: some View {
-        let showsList = section == .tags || !folder.isEmpty
         let path = Binding(
-            get: { PhoneNotesStack.path(for: column, showsList: showsList) },
-            set: { column = PhoneNotesStack.column(for: $0) })
+            get: { column == .detail ? [PhoneNoteRoute()] : [] },
+            set: { if $0.isEmpty { column = .sidebar } })
         return NavigationStack(path: path) {
-            folderColumn
-                .navigationDestination(for: PhoneNotesScreen.self) { screen in
-                    switch screen {
-                    case .list: contentColumn
-                    case .note: noteColumn
-                    }
-                }
+            tree.navigationDestination(for: PhoneNoteRoute.self) { _ in noteColumn }
         }
+    }
+
+    /// The phone in a wide window (a large one in landscape): the tree beside the note.
+    private var phoneColumns: some View {
+        NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
+            tree.navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 320)
+        } detail: {
+            noteColumn
+        }
+    }
+
+    private var tree: some View {
+        PhoneNotesTreeScreen(session: session, folder: $folder, section: $section, column: $column)
     }
 
     private var folderColumn: some View {
         FolderColumn(
-            session: session, model: model, search: search, isPhone: isPhone,
+            session: session, model: model, search: search,
             isCompact: sizeClass == .compact, folder: $folder, section: $section, column: $column,
             searchRequest: searchRequest)
     }
@@ -448,9 +464,8 @@ struct NotesSplitView: View {
         }
     }
 
-    // The phone has the tasks in a tab of their own.
     @ViewBuilder private var contentColumn: some View {
-        switch isPhone && section == .tasks ? .notes : section {
+        switch section {
         case .notes:
             NoteListColumn(session: session, folder: folder, column: $column)
                 .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
