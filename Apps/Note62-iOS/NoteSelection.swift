@@ -2,8 +2,8 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
-// More notes of a list at once (docs/09): "Select" in the menu of the list turns on the standard edit mode, with pin,
-// move, archive and the trash. The work is the one of the Mac (`VaultSession+BulkItems`).
+// More notes of a list or of the tree at once (docs/09): "Select" in the menu of the list (on the phone in the long
+// press of a note of the tree) turns on the standard edit mode, with pin, move, archive and the trash. The work is the one of the Mac (`VaultSession+BulkItems`).
 
 /// Whether a list of the window is in the selection: the list then stays on its folder, also when the open note moves
 /// (the notes that could not be moved stay in sight).
@@ -13,15 +13,25 @@ final class ListSelectionHold {
     var isSelecting = false
 }
 
+extension EnvironmentValues {
+    @Entry var selectNote: SelectNote?
+}
+
+/// Starts the selection with the note picked (the long press of a note on the phone).
+struct SelectNote {
+    let run: (String) -> Void
+}
+
 private struct NoteSelecting: ViewModifier {
     let session: VaultSession
     let folder: String
     let notes: [TreeItem]
-    /// Turns the selection on from outside (the first screen of the phone, from the menu of the vault); without it the
-    /// list has its own menu with "Select".
-    var request: Binding<Bool>?
+    /// Whether the list has its own menu with "Select" (the tree of the phone does not).
+    var showsMenu = true
+    /// The notes are picked in the tree (`notes` is then empty): folders expand, files of any of them can be picked.
+    var tree = false
 
-    @State private var ownSelecting = false
+    @State private var selecting = false
     @State private var picked: Set<String> = []
     @State private var confirming: Confirmation?
     @State private var moving: BulkMoveModel?
@@ -42,24 +52,19 @@ private struct NoteSelecting: ViewModifier {
         }
     }
 
-    private var selecting: Bool {
-        get { request?.wrappedValue ?? ownSelecting }
-        nonmutating set {
-            if let request { request.wrappedValue = newValue } else { ownSelecting = newValue }
-        }
-    }
-
     /// The picked notes in the order of the list.
-    private var paths: [String] { notes.map(\.id).filter(picked.contains) }
+    private var paths: [String] {
+        tree ? session.pickedInTree(picked) : notes.map(\.id).filter(picked.contains)
+    }
 
     func body(content: Content) -> some View {
         Group {
             if selecting {
                 list
-            } else if request != nil {
-                content
+            } else if !showsMenu {
+                content.environment(\.selectNote, startSelecting)
             } else {
-                content.toolbar {
+                content.environment(\.selectNote, startSelecting).toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
                             Button("Select", icon: .checkSquare) { selecting = true }
@@ -75,7 +80,9 @@ private struct NoteSelecting: ViewModifier {
         .onChange(of: selecting, initial: true) { hold.isSelecting = selecting }
         .onAppear { hold.isSelecting = selecting }
         .onDisappear { hold.isSelecting = false }
-        .onChange(of: notes.map(\.id)) { _, ids in picked.formIntersection(ids) }
+        .onChange(of: notes.map(\.id)) { _, ids in
+            if !tree { picked.formIntersection(ids) }
+        }
         .confirmationDialog(
             question, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
             titleVisibility: .visible, presenting: confirming
@@ -104,24 +111,26 @@ private struct NoteSelecting: ViewModifier {
         }
     }
 
+    private var startSelecting: SelectNote? {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return nil }
+        return SelectNote { path in
+            picked = [path]
+            selecting = true
+        }
+    }
+
     private var list: some View {
         List(selection: $picked) {
-            ForEach(notes) { note in
-                HStack(spacing: 8) {
-                    AppIconView(note.treeIcon).foregroundStyle(palette.muted).iconColumn()
-                    Text(verbatim: note.displayName).lineLimitForTextSize()
-                    Spacer(minLength: 0)
-                    if session.isPinned(note.id) {
-                        AppIconView(.pinFilled, size: 14.5)
-                            .foregroundStyle(palette.muted)
-                            .accessibilityLabel(Text("Pinned"))
+            if tree {
+                ForEach(session.rows) { row in
+                    if row.item.isFolder {
+                        folderRow(row)
+                    } else {
+                        pickRow(row.item, depth: row.depth)
                     }
                 }
-                .foregroundStyle(palette.text)
-                .frame(minHeight: 44)
-                .listRowBackground(palette.background)
-                .modifier(
-                    NoteDrag(vault: session.vault.id, path: note.id, selection: picked.contains(note.id) ? paths : []))
+            } else {
+                ForEach(notes) { pickRow($0) }
             }
         }
         .environment(\.editMode, .constant(.active))
@@ -133,6 +142,52 @@ private struct NoteSelecting: ViewModifier {
             ToolbarItemGroup(placement: .bottomBar) { buttons }
         }
         .toolbar(.hidden, for: .tabBar)
+    }
+
+    private func pickRow(_ note: TreeItem, depth: Int? = nil) -> some View {
+        HStack(spacing: 8) {
+            if let depth { TreeIndent(depth: depth) }
+            AppIconView(note.treeIcon).foregroundStyle(palette.muted).iconColumn()
+            Text(verbatim: note.displayName).lineLimitForTextSize()
+            Spacer(minLength: 0)
+            if session.isPinned(note.id) {
+                AppIconView(.pinFilled, size: 14.5)
+                    .foregroundStyle(palette.muted)
+                    .accessibilityLabel(Text("Pinned"))
+            }
+        }
+        .foregroundStyle(palette.text)
+        .frame(minHeight: 44)
+        .listRowBackground(palette.background)
+        .modifier(NoteDrag(vault: session.vault.id, path: note.id, selection: picked.contains(note.id) ? paths : []))
+    }
+
+    /// A folder of the tree only opens and closes; it is not picked itself.
+    private func folderRow(_ row: TreeRow) -> some View {
+        Button {
+            session.toggle(row.id)
+        } label: {
+            HStack(spacing: 4) {
+                Color.clear.frame(width: CGFloat(row.depth) * 16, height: 1)
+                AppIconView(.chevronRight, size: 14.5)
+                    .rotationEffect(.degrees(row.isExpanded ? 90 : 0))
+                    .foregroundStyle(palette.faint)
+                    .iconColumn(28, icon: 14.5)
+                    .opacity(row.isExpandable ? 1 : 0)
+                HStack(spacing: 8) {
+                    AppIconView(row.item.treeIcon).foregroundStyle(palette.muted).iconColumn()
+                    Text(verbatim: row.item.treeTitle).lineLimitForTextSize()
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(palette.text)
+        .accessibilityValue(row.isExpanded ? Text("Expanded") : Text("Collapsed"))
+        .selectionDisabled()
+        .listRowBackground(palette.background)
     }
 
     @ViewBuilder private var buttons: some View {
@@ -278,10 +333,10 @@ private struct BulkMoveSheet: View {
 }
 
 extension View {
-    /// Adds "Select" to the menu of a list of notes.
+    /// Adds the selection of more notes to a list of notes.
     func noteSelecting(
-        _ session: VaultSession, folder: String, notes: [TreeItem], selecting: Binding<Bool>? = nil
+        _ session: VaultSession, folder: String, notes: [TreeItem], showsMenu: Bool = true, tree: Bool = false
     ) -> some View {
-        modifier(NoteSelecting(session: session, folder: folder, notes: notes, request: selecting))
+        modifier(NoteSelecting(session: session, folder: folder, notes: notes, showsMenu: showsMenu, tree: tree))
     }
 }

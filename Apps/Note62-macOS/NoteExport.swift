@@ -58,8 +58,7 @@ enum NoteExport {
 
     static func actions(session: VaultSession, host: PreviewHost, themes: NoteThemes) -> NoteActions? {
         // A locked note is exported only after it was unlocked for good (docs/16: no copy of plain text by accident).
-        guard let open = session.openNote, NoteExportRules.isOffered(path: open.path, isPlainText: open.isPlainText)
-        else { return nil }
+        guard session.exportableNote != nil else { return nil }
         return NoteActions(
             exportHTML: { Task { await export(.html, session: session, host: host, theme: themes.surface) } },
             exportPDF: { Task { await export(.pdf, session: session, host: host, theme: themes.surface) } },
@@ -70,7 +69,7 @@ enum NoteExport {
 
     /// Asks where to save and writes the file. The text is the one in the editor, with unsaved changes too.
     static func export(_ format: Format, session: VaultSession, host: PreviewHost, theme: ActiveTheme) async {
-        guard let note = session.openNote else { return }
+        guard let note = session.exportableNote else { return }
         let panel = NSSavePanel()
         panel.title = format.title
         panel.prompt = String(localized: "Export")
@@ -93,7 +92,7 @@ enum NoteExport {
 
     /// ⌘P: the print panel of the system. Paper is printed with the light appearance of the chosen theme.
     static func printNote(session: VaultSession, host: PreviewHost, theme: ActiveTheme) async {
-        guard let note = session.openNote, let window = NSApp.keyWindow,
+        guard let note = session.exportableNote, let window = NSApp.keyWindow,
             let exporter = host.makeExporter(session: session, note: note.path, text: note.text, theme: theme)
         else { return }
         do {

@@ -14,6 +14,17 @@ public enum NoteExportRules {
     }
 }
 
+extension VaultSession {
+    /// The open note when the Mac window shows it and it can be exported or printed (``NoteExportRules``). An
+    /// attachment, a view, a list of tasks or a file from outside covers the note: the person does not see it.
+    public var exportableNote: OpenNote? {
+        guard !showsNonNote, let note = openNote,
+            NoteExportRules.isOffered(path: note.path, isPlainText: note.isPlainText)
+        else { return nil }
+        return note
+    }
+}
+
 /// The formats a note is exported to.
 public enum NoteExportFormat: CaseIterable, Sendable {
     case html

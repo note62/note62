@@ -33695,6 +33695,294 @@
           }
         }
       }
+    },
+    "Unlock with Face ID": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknout přes Face ID"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock with Face ID"
+          }
+        }
+      }
+    },
+    "Unlock with Optic ID": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknout přes Optic ID"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock with Optic ID"
+          }
+        }
+      }
+    },
+    "Attachments that could not be processed stay as they were (%lld). First: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohy, které se nepodařilo zpracovat, zůstaly beze změny (%lld). První: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attachments that could not be processed stay as they were (%lld). First: %@"
+          }
+        }
+      }
+    },
+    "The scan could not be turned into a PDF.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sken se nepodařilo převést na PDF."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The scan could not be turned into a PDF."
+          }
+        }
+      }
+    },
+    "The note was closed before the file was ready, so nothing was added.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka se zavřela dřív, než byl soubor připravený, takže se nic nepřidalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note was closed before the file was ready, so nothing was added."
+          }
+        }
+      }
+    },
+    "The Inbox folder is protected, so nothing is written to it from here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka Inbox je chráněná, proto se do ní odsud nic nezapisuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Inbox folder is protected, so nothing is written to it from here."
+          }
+        }
+      }
+    },
+    "The capture could not be written to the vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zachycení se nepodařilo zapsat do vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The capture could not be written to the vault."
+          }
+        }
+      }
+    },
+    "The file could not be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor nelze přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file could not be read."
+          }
+        }
+      }
+    },
+    "A protected note takes no attachments.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamčená poznámka přílohy nepřijímá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A protected note takes no attachments."
+          }
+        }
+      }
+    },
+    "The keys of the protected notes cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíče chráněných poznámek se nepodařilo přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The keys of the protected notes cannot be read."
+          }
+        }
+      }
+    },
+    "The file is not a valid protected file.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor není platný chráněný soubor."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is not a valid protected file."
+          }
+        }
+      }
+    },
+    "The file could not be encrypted.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor se nepodařilo zašifrovat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file could not be encrypted."
+          }
+        }
+      }
+    },
+    "A protected attachment can be at most 50 MB.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chráněná příloha může mít nejvýše 50 MB."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A protected attachment can be at most 50 MB."
+          }
+        }
+      }
+    },
+    "Only notes and folders can be moved to the archive.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do archivu lze přesunout jen poznámky a složky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only notes and folders can be moved to the archive."
+          }
+        }
+      }
+    },
+    "An interrupted lock did not finish: an attachment was added or shared meanwhile, so the note stays as it is.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přerušené zamknutí se nedokončilo: mezitím přibyla nebo se začala sdílet příloha, poznámka zůstala beze změny."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An interrupted lock did not finish: an attachment was added or shared meanwhile, so the note stays as it is."
+          }
+        }
+      }
+    },
+    "An interrupted lock could not protect this attachment, so it stays readable. Lock the note again to retry.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přerušené zamknutí nemohlo tuto přílohu ochránit, proto zůstala čitelná. Zamkněte poznámku znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An interrupted lock could not protect this attachment, so it stays readable. Lock the note again to retry."
+          }
+        }
+      }
+    },
+    "A change that was interrupted left this file next to its counterpart. It was kept as it is.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přerušená změna nechala tento soubor vedle jeho protějšku. Zůstal beze změny."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A change that was interrupted left this file next to its counterpart. It was kept as it is."
+          }
+        }
+      }
+    },
+    "A folder or a file with this name already exists. Choose another name.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka nebo soubor s tímto názvem už existuje. Zvolte jiný název."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A folder or a file with this name already exists. Choose another name."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
