@@ -7,6 +7,7 @@ struct BreadcrumbView: View {
     let session: VaultSession
     @Environment(\.revealSidebarSection) private var revealSidebarSection
     @Environment(\.chrome) private var chrome
+    @Environment(\.itemActions) private var itemActions
 
     var body: some View {
         let crumbs = session.breadcrumb
@@ -18,7 +19,7 @@ struct BreadcrumbView: View {
                         .accessibilityHidden(true)
                 }
                 if index == crumbs.count - 1 {
-                    Text(LockedNoteName.stem(crumb.name)).fontWeight(.semibold).foregroundStyle(chrome.text)
+                    name(of: crumb)
                 } else {
                     Button(crumb.name) {
                         revealSidebarSection(.files)
@@ -32,5 +33,17 @@ struct BreadcrumbView: View {
         .chromeFont(13)
         .lineLimit(1)
         .accessibilityElement(children: .contain)
+    }
+
+    /// The name above the note: a double-click turns it into a field.
+    @ViewBuilder private func name(of crumb: (name: String, path: String)) -> some View {
+        if let model = itemActions.inline.model(for: crumb.path, at: .title, in: session) {
+            InlineNameField(model: model, actions: itemActions)
+                .frame(width: 240)
+        } else {
+            Text(LockedNoteName.stem(crumb.name)).fontWeight(.semibold).foregroundStyle(chrome.text)
+                .onTapGesture(count: 2) { itemActions.beginRename(crumb.path, .title) }
+                .accessibilityAction(named: Text("Rename…")) { itemActions.beginRename(crumb.path, .title) }
+        }
     }
 }
