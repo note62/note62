@@ -212,6 +212,10 @@ final class MenuBarController: NSObject {
                 self?.closeDesk()
                 self?.inWindow(of: session) { $0.showTaskView(.today) }
             },
+            showList: { [weak self] section, session in
+                self?.closeDesk()
+                self?.inWindow(of: session) { $0.requestedListSection = section }
+            },
             close: closer(of: panel))
         return MenuWindowView(state: windowState, desk: deskModel, actions: actions)
             // The panel is as high as the content.
