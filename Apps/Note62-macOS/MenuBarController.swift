@@ -378,7 +378,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             case .action(let action, let title, let isEnabled):
                 let item = ClosureMenuItem(title: Self.text(title)) { [weak self] in self?.perform(action) }
                 item.isEnabled = isEnabled
-                if let shortcut = CaptureDesk.menuShortcut(for: action, dailyNotesEnabled: dailyNotes) {
+                if let shortcut = CaptureDesk.menuShortcut(
+                    for: action, dailyNotesEnabled: dailyNotes, layoutSign: GlobalShortcut.sign
+                ) {
                     Self.show(shortcut, beside: item)
                 }
                 menu.addItem(item)

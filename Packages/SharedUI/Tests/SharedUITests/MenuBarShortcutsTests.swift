@@ -86,6 +86,33 @@ import Testing
         #expect(shown(.addTask) == nil)
     }
 
+    @Test func aShortcutOfTheAppIsNotShownWhenAGlobalOneUsesIt() {
+        let scratch = TestDefaults("MenuBarShortcutsTests")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
+        defaults.set(shortcut(45, command).stored, forKey: CaptureDesk.GlobalAction.newTask.storageKey)
+        #expect(CaptureDesk.menuShortcut(for: .newNote, defaults: defaults, dailyNotesEnabled: true) == nil)
+        #expect(
+            CaptureDesk.menuShortcut(for: .addTask, defaults: defaults, dailyNotesEnabled: true)?.display() == "⌘N")
+    }
+
+    @Test func aGlobalShortcutShowsTheSignOfTheLayoutInUse() {
+        let scratch = TestDefaults("MenuBarShortcutsTests")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
+        // Recorded as ⌃Y on a US keyboard; the same physical key writes Z on a German one.
+        let recorded = CaptureDesk.Shortcut(keyCode: 16, modifiers: CaptureDesk.Shortcut.control, label: "y")
+        defaults.set(recorded.stored, forKey: CaptureDesk.GlobalAction.newTask.storageKey)
+        func shown(_ action: CaptureDesk.MenuAction) -> String? {
+            CaptureDesk.menuShortcut(
+                for: action, defaults: defaults, dailyNotesEnabled: true, layoutSign: { _, _ in "z" }
+            )?.keyEquivalent
+        }
+        #expect(shown(.addTask) == "z")
+        // The ones of the app are characters, whatever the layout.
+        #expect(shown(.newNote) == "n")
+    }
+
     @Test func aMenuItemGetsTheKeyOfTheShortcut() {
         #expect(CaptureDesk.Shortcut.standard.keyEquivalent == "n")
         #expect(shortcut(49, command).keyEquivalent == " ")

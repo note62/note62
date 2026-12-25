@@ -12,6 +12,7 @@ struct ShortcutRecorder: View {
     let title: LocalizedStringKey
 
     @Environment(\.chrome) private var chrome
+    @Environment(\.isEnabled) private var isEnabled
     @AppStorage private var stored: String?
     /// The other shortcuts decide whether the default of this one is free, so a change of them redraws the row.
     @AppStorage(CaptureDesk.GlobalAction.quickNote.storageKey) private var quickNote: String?
@@ -65,6 +66,8 @@ struct ShortcutRecorder: View {
         // Another row started recording, or this one stopped.
         .onChange(of: recording) { _, now in if !now { removeMonitor() } }
         .onDisappear(perform: stopRecording)
+        // A disabled row (the icon turned off) must not keep taking the keys.
+        .onChange(of: isEnabled) { _, enabled in if !enabled { stopRecording() } }
         // Closing the window does not always remove its views; the shortcuts must not stay off.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
             stopRecording()

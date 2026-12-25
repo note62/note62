@@ -31,6 +31,26 @@ final class GlobalShortcut {
     @ObservationIgnored private var handler: EventHandlerRef?
     @ObservationIgnored var onPress: (@MainActor (Action) -> Void)?
 
+    /// What the physical key writes in the keyboard layout in use now (the hot keys are physical keys).
+    static func sign(ofKey keyCode: Int, shift: Bool) -> String? {
+        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+            let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
+        else { return nil }
+        let data = Unmanaged<CFData>.fromOpaque(property).takeUnretainedValue() as Data
+        return data.withUnsafeBytes { buffer -> String? in
+            guard let layout = buffer.bindMemory(to: UCKeyboardLayout.self).baseAddress else { return nil }
+            var deadKeys: UInt32 = 0
+            var length = 0
+            var characters = [UniChar](repeating: 0, count: 4)
+            let status = UCKeyTranslate(
+                layout, UInt16(keyCode), UInt16(kUCKeyActionDisplay), shift ? UInt32(shiftKey >> 8) : 0,
+                UInt32(LMGetKbdType()), OptionBits(kUCKeyTranslateNoDeadKeysMask), &deadKeys, characters.count,
+                &length, &characters)
+            guard status == noErr, length > 0 else { return nil }
+            return String(utf16CodeUnits: characters, count: length)
+        }
+    }
+
     /// Makes `shortcuts` the registered ones. Registering the same shortcut again does nothing.
     func apply(_ shortcuts: [Action: CaptureDesk.Shortcut]) {
         wanted = shortcuts

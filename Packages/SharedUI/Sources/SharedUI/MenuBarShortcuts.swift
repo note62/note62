@@ -58,19 +58,37 @@ extension CaptureDesk {
         return shortcuts
     }
 
+    /// What the key `keyCode` (with Shift or without) writes in the layout of the keyboard in use; `nil` if unknown.
+    public typealias LayoutSign = (_ keyCode: Int, _ shift: Bool) -> String?
+
     /// The shortcut the menu of the icon shows beside an entry: the global one when set, else the one of the app
-    /// (⌘N, ⌘D). "Add Task…" has only the global one.
+    /// (⌘N, ⌘D) unless a global one already uses it. "Add Task…" has only the global one. A global shortcut is a
+    /// physical key, so its sign is that of the layout in use now (`layoutSign`); the ones of the app are characters.
     public static func menuShortcut(
-        for action: MenuAction, defaults: UserDefaults = .standard, dailyNotesEnabled: Bool
+        for action: MenuAction, defaults: UserDefaults = .standard, dailyNotesEnabled: Bool,
+        layoutSign: LayoutSign = { _, _ in nil }
     ) -> Shortcut? {
+        func global(_ action: GlobalAction) -> Shortcut? {
+            guard let stored = storedShortcut(defaults, for: action) else { return nil }
+            let sign = layoutSign(stored.keyCode, stored.modifiers & Shortcut.shift != 0)
+            return Shortcut(keyCode: stored.keyCode, modifiers: stored.modifiers, label: sign ?? stored.label)
+        }
+        func ofTheApp(_ shortcut: Shortcut, besides action: GlobalAction) -> Shortcut? {
+            let taken = GlobalAction.allCases.contains { other in
+                guard other != action, let used = global(other) else { return false }
+                return used.modifiers == shortcut.modifiers && used.keyEquivalent == shortcut.keyEquivalent
+            }
+            return taken ? nil : shortcut
+        }
         switch action {
         case .newNote:
-            return storedShortcut(defaults, for: .newNote) ?? Shortcut(keyCode: 45, modifiers: Shortcut.command)
+            return global(.newNote)
+                ?? ofTheApp(Shortcut(keyCode: 45, modifiers: Shortcut.command), besides: .newNote)
         case .addTask:
-            return storedShortcut(defaults, for: .newTask)
+            return global(.newTask)
         case .openToday:
             guard dailyNotesEnabled else { return nil }
-            return storedShortcut(defaults, for: .today) ?? Shortcut(keyCode: 2, modifiers: Shortcut.command)
+            return global(.today) ?? ofTheApp(Shortcut(keyCode: 2, modifiers: Shortcut.command), besides: .today)
         case .openRecent, .search, .openApp, .openSettings, .quit:
             return nil
         }
