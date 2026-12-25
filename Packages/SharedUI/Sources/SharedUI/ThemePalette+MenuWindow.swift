@@ -43,6 +43,11 @@ public struct MenuWindowPalettes: Equatable, Sendable {
 }
 
 extension ThemePalette {
+    /// The line between two parts of the menu bar window (#1356). The parts have no other edge there, so it is stronger
+    /// than the divider of the main window.
+    public var menuWindowDivider: Color { menuWindowDividerRGBA.color }
+    var menuWindowDividerRGBA: RGBA { members.text.withAlpha(0.25) }
+
     /// The outline of a check box is `faint`. A theme that leaves the sidebar alone keeps its faint marker on a
     /// chrome that may be much darker than the page; there the muted color outlines the box.
     fileprivate func keepingCheckBoxes(of page: ThemePalette) -> ThemePalette {

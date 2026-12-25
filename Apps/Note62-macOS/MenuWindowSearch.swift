@@ -37,7 +37,7 @@ struct MenuWindowSearchArea<Content: View>: View {
                 .disabled(isSearching)
                 .accessibilityHidden(isSearching)
             if let search, isSearching {
-                ThinDivider(palette: chrome)
+                ThinDivider(color: chrome.menuWindowDivider)
                 MenuWindowResults(model: search, open: open)
                     // The keyboard may be on a result; Esc empties the search from there too.
                     .onExitCommand { if !search.clear() { close() } }

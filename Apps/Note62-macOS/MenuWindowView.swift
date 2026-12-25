@@ -73,16 +73,16 @@ struct MenuWindowView: View {
     /// The note and the tasks. The results of a search take this place while something is typed (issue #1303).
     @ViewBuilder private var noteAndTasks: some View {
         if state.layout.parts.contains(.note) {
-            ThinDivider(palette: chrome)
+            ThinDivider(color: chrome.menuWindowDivider)
             MenuWindowNote(desk: desk, session: state.session, active: active, actions: actions)
         }
         if let session = state.session, state.layout.parts.contains(.tasks) {
-            ThinDivider(palette: chrome)
+            ThinDivider(color: chrome.menuWindowDivider)
             MenuWindowTasks(session: session, desk: desk, state: state, actions: actions)
                 .id(session.vault.id)
         } else if state.layout.parts.contains(.tasks), !state.layout.parts.contains(.note), hasNoVault {
             // The note part says it otherwise.
-            ThinDivider(palette: chrome)
+            ThinDivider(color: chrome.menuWindowDivider)
             Text("Open a vault in Note62 first.").chromeFont(13).foregroundStyle(chrome.muted)
                 .frame(maxWidth: .infinity).padding(24)
         }
@@ -295,12 +295,12 @@ private struct MenuWindowFiles: View {
         let recents = parts.contains(.recents) ? session.menuWindowRecents(recent.rows ?? []) : []
         VStack(spacing: 0) {
             if !favorites.isEmpty || !recents.isEmpty {
-                ThinDivider(palette: chrome)
+                ThinDivider(color: chrome.menuWindowDivider)
                 // Scrolls when the window does not fit on the screen.
                 ScrollView {
                     VStack(spacing: 0) {
                         if !favorites.isEmpty { list(.favorites, "Favorites", favorites) }
-                        if !favorites.isEmpty, !recents.isEmpty { ThinDivider(palette: chrome) }
+                        if !favorites.isEmpty, !recents.isEmpty { ThinDivider(color: chrome.menuWindowDivider) }
                         if !recents.isEmpty { list(.recent, "Recent", recents) }
                     }
                     .onGeometryChange(for: CGFloat.self, of: \.size.height) { naturalHeight = $0 }

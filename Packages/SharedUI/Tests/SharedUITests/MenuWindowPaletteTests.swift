@@ -79,6 +79,16 @@ import ThemeKit
         }
     }
 
+    @Test(arguments: Appearance.allCases) func theLineBetweenThePartsIsSeen(appearance: Appearance) throws {
+        for (theme, active) in try Self.each(appearance) {
+            let window = MenuWindowPalettes(active).window
+            for ground in Self.grounds(window) {
+                let line = Self.ratio(window.menuWindowDividerRGBA, ground)
+                #expect(line >= 1.4, "\(theme.id) \(line)")
+            }
+        }
+    }
+
     @Test(arguments: Appearance.allCases) func theBoxStandsOutAndItsTextReads(appearance: Appearance) throws {
         for (theme, active) in try Self.each(appearance) {
             let palettes = MenuWindowPalettes(active)
