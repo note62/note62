@@ -41,7 +41,7 @@ public enum AgentVaultStructure {
                 areas: vault.folder(for: .areas), resources: vault.folder(for: .resources),
                 archive: vault.folder(for: .archive),
                 journal: vault.folderRoles.isUnused(.journal) ? nil : vault.folder(for: .journal),
-                templates: VaultSettings.load(from: vault).templatesFolder)
+                templates: TemplatesFolder(VaultSettings.load(from: vault).templatesFolder, in: vault).path)
         }
 
         /// True when some role has a folder; without one there is no block (the templates alone are no structure).

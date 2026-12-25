@@ -9,6 +9,7 @@ extension AgentInstructionsFile.Folders {
         let settings = vault.resolvingFolderRoles(VaultSettings.load(from: vault))
         let daily = vault.folderRoles.isUnused(.journal) || settings.dailyFolder.isEmpty ? nil : settings.dailyFolder
         let inbox = vault.folder(for: .inbox).flatMap { $0.isEmpty ? nil : $0 }
-        self.init(daily: daily, templates: settings.templatesFolder, inbox: inbox)
+        let templates = TemplatesFolder(settings.templatesFolder, in: vault).path
+        self.init(daily: daily, templates: templates, inbox: inbox)
     }
 }

@@ -1,3 +1,4 @@
+import Observation
 import SharedUI
 import SwiftUI
 import UIKit
@@ -124,7 +125,9 @@ enum NoteWindows {
 }
 
 /// The window scene of a window, found from its own view hierarchy (`WindowSceneReader`).
+/// Observable: what waits for the window of a scene looks again when the view has found it.
 @MainActor
+@Observable
 final class WindowHandle {
     weak var scene: UIWindowScene?
 }

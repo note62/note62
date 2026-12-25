@@ -12,11 +12,17 @@ extension QuickCaptureModel {
         guard let drafts, let kind = textKind else { return }
         draftRevision += 1
         let revision = draftRevision
-        guard !draft.isEmpty, !isProtectedTarget(kind) else { return drafts.remove() }
+        guard !draft.isEmpty, !isProtectedTarget(kind) else {
+            if let draftFile { drafts.remove(draftFile) }
+            return
+        }
         let seal = await draftSeal()
         // Changed, cancelled or saved while the key was loaded.
         guard revision == draftRevision, textKind == kind else { return }
-        drafts.write(CaptureDraft(kind: kind, text: draft), seal: seal)
+        let file = draftFile ?? drafts.freeFile()
+        draftFile = file
+        drafts.claim(file, for: self)
+        drafts.write(CaptureDraft(kind: kind, text: draft), seal: seal, to: file)
     }
 
     /// Opens the sheet again with the text the app was ended with. Nothing is written into the vault.
@@ -24,21 +30,42 @@ extension QuickCaptureModel {
     ///   is to be tried again.
     @discardableResult
     public func restoreDraft() async -> Bool {
-        guard let drafts else { return true }
-        guard drafts.hasDraft else { return true }
-        guard textKind == nil else { return false }
+        guard let drafts, drafts.hasDraft else { return true }
         let seal = await draftSeal()
-        guard textKind == nil, let stored = drafts.read(seal: seal) else { return false }
-        guard !isProtectedTarget(stored.kind) else {
-            drafts.remove()
-            return true
+        var waits = false
+        for file in drafts.files {
+            let isElsewhere = drafts.isOwned(file, byOtherThan: self)
+            guard let stored = drafts.read(file, seal: seal) else {
+                waits = waits || !isElsewhere
+                continue
+            }
+            guard !isProtectedTarget(stored.kind) else {
+                drafts.remove(file)
+                continue
+            }
+            // Another window has it on screen, or it is the text of this sheet.
+            guard !isElsewhere, file != draftFile else { continue }
+            guard textKind == nil else {
+                waits = true
+                continue
+            }
+            let wasPlain = drafts.holdsPlainDraft(file)
+            draftFile = file
+            drafts.claim(file, for: self)
+            textKind = stored.kind
+            draft = stored.text
+            // A readable draft of before the vault was encrypted is encrypted at once, or removed without the key.
+            if wasPlain { await persistDraft() }
         }
-        let wasPlain = drafts.holdsPlainDraft
-        textKind = stored.kind
-        draft = stored.text
-        // A readable draft of before the vault was encrypted is encrypted at once, or removed without the key.
-        if wasPlain { await persistDraft() }
-        return true
+        return !waits
+    }
+
+    /// Opens the sheet of `kind` for a start from outside the app, where one may be open already or a draft may still
+    /// wait to be restored: what was typed is shown, never replaced by an empty one.
+    public func beginTextFromOutside(_ kind: TextKind) async {
+        guard textKind == nil else { return }
+        await restoreDraft()
+        if textKind == nil { beginText(kind) }
     }
 
     func scheduleDraftStore() {
@@ -56,7 +83,11 @@ extension QuickCaptureModel {
     func discardStoredDraft() {
         draftTimer?.cancel()
         draftRevision += 1
-        drafts?.remove()
+        if let draftFile {
+            drafts?.remove(draftFile)
+            drafts?.release(draftFile)
+        }
+        draftFile = nil
     }
 
     /// Notes are about to be protected: a draft that would go to them or their folder is deleted.
@@ -65,7 +96,9 @@ extension QuickCaptureModel {
         _ = session.observeProtection { [weak self] paths in
             guard let self else { return }
             let folder = session.captureFolder + "/"
-            if paths.contains(where: { $0.hasPrefix(folder) }) { discardStoredDraft() }
+            guard paths.contains(where: { $0.hasPrefix(folder) }) else { return }
+            discardStoredDraft()
+            drafts?.remove()
         }
     }
 

@@ -32,6 +32,8 @@ final class EditorStyle {
     /// The minimum height of a line; `nil` leaves it to the font.
     let lineHeight: CGFloat?
     let tokens: ResolvedTokens
+    /// Replaces the background of the theme under the text.
+    private let background: RGBA?
     private let fontName: String
     private var attributeCache: [TextStyle: [NSAttributedString.Key: Any]] = [:]
     private var fontCache: [FontKey: PlatformFont] = [:]
@@ -63,8 +65,9 @@ final class EditorStyle {
     ///   - accent: the accent color of the user, replaces the `accent` token.
     init(
         theme: Theme, appearance: Appearance, fontSize: CGFloat = EditorStyle.defaultFontSize, accent: RGBA? = nil,
-        lineHeight: CGFloat? = nil
+        lineHeight: CGFloat? = nil, background: RGBA? = nil
     ) {
+        self.background = background
         let usable = theme.supports(appearance) ? appearance : (theme.appearances.first ?? .light)
         self.lineHeight = lineHeight
         self.theme = theme
@@ -94,7 +97,7 @@ final class EditorStyle {
         return tokens[token].platformColor
     }
 
-    var backgroundColor: PlatformColor { tokens[.background].platformColor }
+    var backgroundColor: PlatformColor { (background ?? tokens[.background]).platformColor }
     var cursorColor: PlatformColor { tokens[.cursor].platformColor }
     var selectionColor: PlatformColor { tokens[.selection].platformColor }
 

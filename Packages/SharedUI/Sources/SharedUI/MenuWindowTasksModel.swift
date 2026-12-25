@@ -47,6 +47,7 @@ public final class MenuWindowTasksModel {
     public private(set) var loadFailure: String?
     /// Why the last click was not written.
     public var failure: TaskEditFailure? { editor.failure }
+    public func dismissFailure() { editor.dismissFailure() }
 
     /// A click that the index does not show yet.
     private struct Pending {

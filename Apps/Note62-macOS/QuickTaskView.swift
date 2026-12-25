@@ -5,20 +5,26 @@ import SwiftUI
 import TasksKit
 import ThemeKit
 
-/// "Add Task…" from the menu of the icon (docs/07, "Rychlé zadání"): one line for the text and under it the chips of
-/// the due date, priority, repeat and tags. A token typed into the line shows in its chip at once (the grammar is
-/// `TasksKit`'s, see ``QuickTaskDraft``); a chip writes its token into the line. Return adds the task and closes the
-/// window, ⌘Return adds it and keeps the window open with an empty field.
+/// The field of a new task in the window under the icon (docs/07, "Rychlé zadání"): one line for the text and under it
+/// the chips of the due date, priority, repeat and tags. A token typed into the line shows in its chip at once (the grammar is
+/// `TasksKit`'s, see ``QuickTaskDraft``); a chip writes its token into the line. Return adds the task and empties
+/// the field; with `closesOnReturn` (the window was opened by the shortcut of a new task) Return closes the window and
+/// ⌘Return keeps it open.
 struct QuickTaskView: View {
     let model: CaptureDeskModel
+    /// The vault of the window: what is typed and not added is kept for it.
+    let vaultID: UUID
     let chrome: ChromePalette
     var close: () -> Void
     /// Shows the note a task went to in the app (a window of its vault, which opens when there is none).
     var openNote: (String, VaultSession) -> Void = { _, _ in }
-    @State private var text = ""
+    var closesOnReturn = false
+    /// A new value moves the caret into the field; `nil` leaves the caret where it is.
+    var focusRequest: Int?
+    /// The path of the note and the text of the line that was added.
+    var onAdded: (String, String) -> Void = { _, _ in }
     @State private var failure: String?
     @State private var confirmation: String?
-    @State private var isSaving = false
     @State private var confirmationTimer: Task<Void, Never>?
     @State private var showsDue = false
     @State private var showsTags = false
@@ -27,6 +33,11 @@ struct QuickTaskView: View {
     @FocusState private var focused: Bool
     @Environment(\.locale) private var locale
 
+    /// The line of the field. The desk keeps it, so it is there when the window opens again.
+    private var text: String {
+        get { model.taskDraft(for: vaultID) }
+        nonmutating set { model.setTaskDraft(newValue, for: vaultID) }
+    }
     private var draft: QuickTaskDraft { QuickTaskDraft(text: text) }
     private var today: TaskDate { TaskDates.day(Date()) ?? TaskDate(year: 2000, month: 1, day: 1)! }
     /// Tags of the vault that complete the `#word` at the end of the line.
@@ -36,10 +47,10 @@ struct QuickTaskView: View {
     var body: some View {
         let draft = draft
         VStack(alignment: .leading, spacing: 10) {
-            TextField("Task", text: $text)
+            TextField(text: Binding(get: { text }, set: { text = $0 }), prompt: Text(verbatim: prompt)) { Text("Task") }
                 .textFieldStyle(.roundedBorder)
                 .focused($focused)
-                .onSubmit { Task { await add(.addAndClose) } }
+                .onSubmit { Task { await add(closesOnReturn ? .addAndClose : .addAndKeepOpen) } }
                 .accessibilityLabel(Text("Task"))
                 .onKeyPress(.tab) {
                     // Tab takes the first suggested tag, else it moves on as usual.
@@ -66,9 +77,19 @@ struct QuickTaskView: View {
                 .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
         }
         .padding(14)
-        .onAppear { focused = true }
+        .onAppear { if focusRequest != nil { focused = true } }
+        // A click into the field while the note loads: the note must not take the caret back.
+        .onChange(of: focused) { _, isFocused in if isFocused { model.takesFocus = false } }
+        .onChange(of: focusRequest) { _, request in if request != nil { focused = true } }
+        // Esc clears what is typed first, then closes the window.
+        .onExitCommand { if text.isEmpty { close() } else { text = "" } }
         // Again when the vault becomes available (the window can open while the vault is still being restored).
         .task(id: model.tagsSource) { knownTags = await model.knownTags() }
+    }
+
+    private var prompt: String {
+        let shortcut = CaptureDesk.storedShortcut(for: .newTask)?.display(spaceName: String(localized: "Space"))
+        return [String(localized: "New Task"), shortcut].compactMap(\.self).joined(separator: "  ")
     }
 
     /// The tags of the vault that start with what is typed after `#`: a click (or Tab, for the first) completes it.
@@ -95,8 +116,12 @@ struct QuickTaskView: View {
         } else if let confirmation {
             Text(confirmation).chromeFont(11.5).foregroundStyle(chrome.accentText)
         } else {
-            Text("Return adds the task, ⌘Return adds it and keeps the window open.")
-                .chromeFont(11.5).foregroundStyle(chrome.muted)
+            Text(
+                closesOnReturn
+                    ? "Return adds the task, ⌘Return adds it and keeps the window open."
+                    : "Return adds the task and you can type another."
+            )
+            .chromeFont(11.5).foregroundStyle(chrome.muted)
         }
     }
 
@@ -227,6 +252,13 @@ struct QuickTaskView: View {
 
     // MARK: Writing
 
+    /// Where the task went; a task for another day than today names the date too.
+    private static func confirmation(of path: String, due: TaskDue?, today: TaskDate, locale: Locale) -> String {
+        let note = QuickTaskFormat.noteName(path)
+        guard let due, due.date != today else { return String(localized: "Added to \(note)") }
+        return String(localized: "Added to \(note), due \(QuickTaskFormat.dueLabel(due, locale: locale))")
+    }
+
     /// A chip sets its token in the line; the field keeps the keyboard.
     private func change(_ edit: (inout QuickTaskDraft) -> Void) {
         var changed = draft
@@ -238,20 +270,19 @@ struct QuickTaskView: View {
 
     private func add(_ key: QuickTaskKey) async {
         // A term in words becomes the token `@YYYY-MM-DD` here, on adding (docs/07).
-        guard !isSaving, let line = draft.resolvingNaturalDue(today: today, locale: locale).line else { return }
-        isSaving = true
+        guard let line = draft.resolvingNaturalDue(today: today, locale: locale).line else { return }
         failure = nil
         let sent = text
+        let due = draft.resolvingNaturalDue(today: today, locale: locale).due
         let session = model.writingSession
         let result = await model.addTask(line, to: target)
-        // Only the write is guarded: the confirmation below runs on its own timer.
-        isSaving = false
         switch result {
         case .success(let path):
             // Typing continues while the note is written: only what was sent leaves the field.
             let left = QuickCapture.draft(after: sent, current: text)
-            text = left.text
-            confirmation = String(localized: "Added to \(QuickTaskFormat.noteName(path))")
+            model.taskWasAdded(sent, for: vaultID)
+            confirmation = Self.confirmation(of: path, due: due, today: today, locale: locale)
+            onAdded(path, line)
             if key.opensNote, let session { openNote(path, session) }
             let closes = key.closesWindow && left.close
             // A newer add replaces the timer, so it can neither clear its confirmation nor close the window.

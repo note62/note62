@@ -83,6 +83,16 @@ struct AgentVaultStructureTests {
         #expect(full.hasRoles)
     }
 
+    /// The usual Mac volume ignores letter case, so the default `Templates` is the folder `templates`.
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: NSTemporaryDirectory().uppercased())))
+    func theFolderOfTemplatesIsNamedAsTheVaultSpellsIt() throws {
+        try withVault { vault, root in
+            try FileManager.default.createDirectory(
+                at: root.appendingPathComponent("templates"), withIntermediateDirectories: false)
+            #expect(AgentVaultStructure.Layout(vault: vault).templates == "templates")
+        }
+    }
+
     // MARK: Merging
 
     @Test func replacingKeepsTheTextBeforeAndAfterTheBlock() throws {
