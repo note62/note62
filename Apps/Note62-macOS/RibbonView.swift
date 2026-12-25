@@ -218,8 +218,7 @@ private struct RibbonButton: View {
                     // A font of a theme may be wider than the system one.
                     .minimumScaleFactor(0.8)
             }
-            .padding(.horizontal, RibbonMetrics.labelInset - 2)
-            .frame(width: metrics.width - 4, height: 40)
+            .frame(width: metrics.width - 2 * RibbonMetrics.labelInset, height: 40)
         } else {
             AppIconView(symbol, size: 16.5)
                 .frame(width: 30, height: 30)

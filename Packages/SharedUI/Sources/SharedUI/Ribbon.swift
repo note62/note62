@@ -72,7 +72,7 @@ public struct RibbonMetrics: Equatable, Sendable {
     public static let labeledWidth: CGFloat = 64
     /// The size of the font of a label and its margin to each edge of the ribbon.
     public static let labelSize: CGFloat = 10
-    public static let labelInset: CGFloat = 3
+    public static let labelInset: CGFloat = 2
 
     /// Where the traffic lights and the space after them end, from the left edge of the window: before the icons of
     /// the header of the left panel, and before the tabs while the panel is hidden.
