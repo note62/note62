@@ -85,6 +85,8 @@ public final class EditorSession {
     public var linkStateProvider: ((EditorLink) -> EditorLinkState)?
     /// The suggestions for the `[[` the caret is in; empty hides the list. Without it there is no list.
     public var suggestionProvider: ((LinkCompletionContext) -> [LinkSuggestion])?
+    /// A job for a list that takes long (`[[` by name), run off the main thread; `nil`: ``suggestionProvider``.
+    public var deferredSuggestionProvider: ((LinkCompletionContext) -> (@Sendable () -> [LinkSuggestion])?)?
     /// The text is a CSV file: the directive lines of a table are its `#` lines at the top (docs/22).
     public var isCSVFile = false
     /// The names of the columns of the CSV file that a note embeds, by the target as written in the embed; `nil`
