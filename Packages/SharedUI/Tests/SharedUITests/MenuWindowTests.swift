@@ -54,6 +54,27 @@ import VaultKit
         #expect(MenuWindow.layout(for: .click, enabled: enabled).parts == enabled)
     }
 
+    @Test func aShortcutMovesTheCaretInAnOpenWindow() {
+        let all = Set(MenuWindow.Part.allCases)
+        let open = MenuWindow.layout(for: .click, enabled: all)
+        func step(_ trigger: MenuWindow.Trigger, _ caretInNote: Bool = false) -> MenuWindow.Step {
+            MenuWindow.step(for: trigger, open: open, caretIsInNote: caretInNote)
+        }
+        #expect(MenuWindow.step(for: .searchShortcut, open: nil, caretIsInNote: false) == .show)
+        #expect(step(.searchShortcut, true) == .moveCaret(.search))
+        #expect(step(.newTaskShortcut) == .moveCaret(.newTask))
+        #expect(step(.quickNoteShortcut) == .moveCaret(.note))
+        // Pressed with the caret already in the note, it closes the window as before; a click always does.
+        #expect(step(.quickNoteShortcut, true) == .close)
+        #expect(step(.click) == .close)
+    }
+
+    @Test(arguments: [MenuWindow.Trigger.quickNoteShortcut, .newTaskShortcut, .searchShortcut])
+    func aShortcutOfAPartThatIsNotThereShowsItsWindow(trigger: MenuWindow.Trigger) {
+        let open = MenuWindow.layout(for: .click, enabled: [.favorites])
+        #expect(MenuWindow.step(for: trigger, open: open, caretIsInNote: false) == .replace)
+    }
+
     @Test func theHeaderTellsTheStateOfTheSynchronization() {
         let failure = SyncFailure(kind: .network, detail: "offline")
         #expect(MenuWindowSyncState(.off) == nil)
@@ -230,5 +251,111 @@ import VaultKit
         #expect(await search("order path:Work") == [])
         #expect(await search("  ") == [])
         #expect(!model.isSearching)
+    }
+
+    @Test func theSelectionGoesThroughTheNotesAndThenTheTasks() async throws {
+        let folder = try TempFolder()
+        try folder.write("Garden.md", "seeds and soil\n")
+        try folder.write("Home/Tasks.md", "- [ ] buy seeds\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = MenuWindowSearchModel(session: session, debounce: .zero)
+        #expect(model.selected == nil && !model.foundNothing)
+        model.query = "seeds"
+        await model.settle()
+        // Both notes have the word; the task comes after them.
+        #expect(model.hits.count == 3)
+        #expect(Set(model.hits.prefix(2).map(\.path)) == ["Garden.md", "Home/Tasks.md"])
+        #expect(model.hits.last == model.tasks.first.map(MenuWindowHit.task))
+        #expect(model.selected == model.hits.first)
+        model.moveSelection(by: -1)
+        #expect(model.selected == model.hits.first)
+        model.moveSelection(by: 100)
+        #expect(model.selected == model.hits.last)
+        model.query = "seed"
+        #expect(model.selected == model.hits.first)
+
+        model.query = "nowhere"
+        await model.settle()
+        #expect(model.foundNothing)
+
+        // Esc clears the search first; the second one is for the window.
+        #expect(model.clear())
+        #expect(!model.isSearching && !model.foundNothing)
+        #expect(!model.clear())
+    }
+
+    @Test func aBoxOfAFoundTaskChecksIt() async throws {
+        let folder = try TempFolder()
+        try folder.write("Tasks.md", "- [ ] buy seeds\n- [ ] sow seeds\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = MenuWindowSearchModel(session: session, debounce: .zero)
+        model.query = "seeds"
+        await model.settle()
+        model.toggle(try #require(model.tasks.first { $0.task.text == "buy seeds" }))
+        #expect(model.tasks.map(\.task.text) == ["sow seeds"])
+        #expect(model.failure == nil)
+        let written = try String(contentsOf: folder.url.appendingPathComponent("Tasks.md"), encoding: .utf8)
+        #expect(written.contains("- [x] buy seeds"))
+        // The index may still say the task is open.
+        model.refresh()
+        await model.settle()
+        #expect(model.tasks.map(\.task.text) == ["sow seeds"])
+    }
+
+    /// A checked task is only held back while the index still reports its old line.
+    @Test func aCheckedTaskThatIsOpenedAgainComesBack() async throws {
+        let folder = try TempFolder()
+        try folder.write("Tasks.md", "- [ ] buy seeds\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = MenuWindowSearchModel(session: session, debounce: .zero)
+        model.query = "seeds"
+        await model.settle()
+        model.toggle(try #require(model.tasks.first))
+        // The index catches up: it no longer reports the open line.
+        #expect(
+            await eventuallyQuery {
+                model.refresh()
+                await model.settle()
+                return !model.holdsBack
+            })
+        try folder.write("Tasks.md", "- [ ] buy seeds\n")
+        #expect(
+            await eventuallyQuery {
+                model.refresh()
+                await model.settle()
+                return model.tasks.map(\.task.text) == ["buy seeds"]
+            })
+    }
+
+    /// The note takes the keyboard when it appears; the search takes it back when the person is searching.
+    @Test func theSearchKeepsTheKeyboardFromANoteThatAppears() async throws {
+        let folder = try TempFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = MenuWindowSearchModel(session: session, debounce: .zero)
+        #expect(!model.keepsKeyboard(openedFor: .note))
+        #expect(model.keepsKeyboard(openedFor: .search))
+        model.query = "seeds"
+        #expect(model.keepsKeyboard(openedFor: .note))
+    }
+
+    /// The line of a new task outlives the window: closing it lets the note go, not what is typed.
+    @Test func aTypedTaskWaitsForItsVault() {
+        let desk = CaptureDeskModel()
+        let first = UUID()
+        let second = UUID()
+        desk.setTaskDraft("buy seeds @2030-01-01", for: first)
+        desk.close()
+        #expect(desk.taskDraft(for: first) == "buy seeds @2030-01-01")
+        #expect(desk.taskDraft(for: second).isEmpty)
+        // What was typed while the line was written stays; the line itself goes.
+        desk.setTaskDraft("buy seeds @2030-01-01 and soil", for: first)
+        desk.taskWasAdded("buy seeds @2030-01-01", for: first)
+        #expect(desk.taskDraft(for: first).trimmingCharacters(in: .whitespaces) == "and soil")
+        desk.setTaskDraft("", for: first)
+        #expect(desk.taskDraft(for: first).isEmpty)
     }
 }

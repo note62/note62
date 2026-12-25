@@ -81,8 +81,11 @@ struct AboutSettingsPage: View {
 struct FolderRolesSettingsPage: View {
     @State private var model: FolderRolesModel
     @Environment(\.themePalette) private var palette
+    private let session: VaultSession
+    @State private var templateFailure: String?
 
     init(session: VaultSession) {
+        self.session = session
         _model = State(
             initialValue: FolderRolesModel(vault: session.vault) { session.folderRolesDidChange() })
     }
@@ -96,6 +99,7 @@ struct FolderRolesSettingsPage: View {
             } footer: {
                 Text("Folder roles hint")
             }
+            templates
             if model.structureOutdated {
                 Section {
                     ActionButton(title: "Update AGENTS.md") { model.refreshStructureBlock() }
@@ -114,6 +118,36 @@ struct FolderRolesSettingsPage: View {
         }
         .settingsPage("Folders and Roles")
         .onAppear { model.reload() }
+    }
+
+    /// The folder of the templates and the template of the daily notes (docs/03).
+    private var templates: some View {
+        Section {
+            let folder = binding(session.settings.templatesFolder, session.setTemplatesFolder)
+            Picker("Templates folder", selection: folder) {
+                ForEach(session.templateFolderChoices, id: \.self) { Label($0, icon: .folder).tag($0) }
+            }
+            Picker("Daily note template", selection: binding(session.dailyTemplatePath, session.setDailyTemplate)) {
+                Text("None").tag("")
+                ForEach(session.templates) { Text(verbatim: $0.name).tag($0.path) }
+            }
+            if let templateFailure { Text(templateFailure).foregroundStyle(palette.dangerText) }
+        } header: {
+            Text("Templates")
+        }
+    }
+
+    private func binding(_ value: String, _ set: @escaping (String) throws -> Void) -> Binding<String> {
+        Binding(
+            get: { value },
+            set: { new in
+                do {
+                    try set(new)
+                    templateFailure = nil
+                } catch {
+                    templateFailure = error.localizedDescription
+                }
+            })
     }
 
     private func picker(_ role: FolderRole) -> some View {

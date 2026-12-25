@@ -3,8 +3,10 @@ import Foundation
 import SyncKit
 import VaultKit
 
-// The text of the To Inbox and Task sheets on the device, for when the system ends the app (docs/09): one file per
-// vault in the storage of the app, never in the vault. It has complete data protection and is left out of backups.
+// The text of the To Inbox and Task sheets on the device, for when the system ends the app (docs/09): files in the
+// storage of the app, per vault, never in the vault. Every open sheet writes and removes only its own file, so that
+// another capture never takes away a text that still waits. They have complete data protection and are left out of
+// backups.
 
 /// What is kept of an open sheet.
 struct CaptureDraft: Codable, Equatable {
@@ -27,18 +29,55 @@ public struct CaptureDraftStore: Sendable {
     private static let sealedMark: UInt8 = 1
     private static let label = Data("N62 capture draft v1".utf8)
 
+    private static let name = "capture-draft"
+
+    /// The files that open sheets write, by path. An entry ends with the sheet, or with its model.
+    @MainActor private static var owners: [String: Owner] = [:]
+
+    private struct Owner {
+        weak var model: AnyObject?
+    }
+
+    private let directory: URL
+    /// Where the draft lies when no other one does.
     let file: URL
 
     public init(applicationSupport: URL, vaultID: UUID) {
-        file = VaultSupportFolder.root(applicationSupport: applicationSupport, vaultID: vaultID)
-            .appendingPathComponent("capture-draft")
+        directory = VaultSupportFolder.root(applicationSupport: applicationSupport, vaultID: vaultID)
+        file = directory.appendingPathComponent(Self.name)
     }
 
+    /// Every stored draft, ``file`` first.
+    var files: [URL] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        return names.filter { $0 == Self.name || $0.hasPrefix(Self.name + "-") }.sorted()
+            .map { directory.appendingPathComponent($0) }
+    }
+
+    /// A file no draft is in and no sheet writes.
+    @MainActor func freeFile() -> URL {
+        if !FileManager.default.fileExists(atPath: file.path), !isOwned(file, byOtherThan: nil) { return file }
+        return directory.appendingPathComponent(Self.name + "-" + UUID().uuidString)
+    }
+
+    @MainActor func isOwned(_ file: URL, byOtherThan model: AnyObject?) -> Bool {
+        guard let owner = Self.owners[file.path]?.model else { return false }
+        return owner !== model
+    }
+
+    @MainActor func claim(_ file: URL, for model: AnyObject) { Self.owners[file.path] = Owner(model: model) }
+    @MainActor func release(_ file: URL) { Self.owners[file.path] = nil }
+
+    /// Removes every draft of the vault.
     public func remove() {
+        files.forEach(remove)
+    }
+
+    func remove(_ file: URL) {
         try? FileManager.default.removeItem(at: file)
     }
 
-    func write(_ draft: CaptureDraft, seal: CaptureDraftSeal) {
+    func write(_ draft: CaptureDraft, seal: CaptureDraftSeal, to file: URL) {
         guard let json = try? JSONEncoder().encode(draft) else { return }
         var data: Data
         switch seal {
@@ -51,7 +90,7 @@ public struct CaptureDraftStore: Sendable {
             data = Data([Self.sealedMark]) + combined
         case .unavailable:
             // An encrypted draft of before stays; a readable one (the vault was not encrypted then) goes.
-            if holdsPlainDraft { remove() }
+            files.filter(holdsPlainDraft).forEach(remove)
             return
         }
         let manager = FileManager.default
@@ -64,13 +103,13 @@ public struct CaptureDraftStore: Sendable {
     }
 
     /// Whether a draft is stored, readable now or not.
-    var hasDraft: Bool { FileManager.default.fileExists(atPath: file.path) }
+    var hasDraft: Bool { !files.isEmpty }
 
-    /// Whether the stored draft is readable without a key (it was made before the vault was encrypted).
-    var holdsPlainDraft: Bool { (try? Data(contentsOf: file))?.first == Self.plainMark }
+    /// Whether the draft in `file` is readable without a key (it was made before the vault was encrypted).
+    func holdsPlainDraft(_ file: URL) -> Bool { (try? Data(contentsOf: file))?.first == Self.plainMark }
 
-    /// The stored draft; `nil` when there is none or it cannot be opened now (it waits for its key).
-    func read(seal: CaptureDraftSeal) -> CaptureDraft? {
+    /// The draft in `file`; `nil` when there is none or it cannot be opened now (it waits for its key).
+    func read(_ file: URL, seal: CaptureDraftSeal) -> CaptureDraft? {
         guard let data = try? Data(contentsOf: file), let mark = data.first else { return nil }
         let body = data.dropFirst()
         let json: Data?

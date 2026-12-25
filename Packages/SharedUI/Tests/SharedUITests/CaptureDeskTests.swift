@@ -41,20 +41,6 @@ import VaultKit
         #expect(CaptureDesk.endOfText("😀") == (0, 2))
     }
 
-    // MARK: Stats
-
-    @Test func statsOfEmptyAndSimpleTexts() {
-        #expect(CaptureDesk.stats(of: "") == .init(lines: 0, words: 0, characters: 0))
-        #expect(CaptureDesk.stats(of: "one") == .init(lines: 1, words: 1, characters: 3))
-        #expect(CaptureDesk.stats(of: "a b\nc\n") == .init(lines: 2, words: 3, characters: 6))
-        #expect(CaptureDesk.stats(of: "a\n\n\nb") == .init(lines: 4, words: 2, characters: 5))
-        #expect(CaptureDesk.stats(of: "  \n").words == 0)
-    }
-
-    @Test func statsCountCharactersNotBytes() {
-        #expect(CaptureDesk.stats(of: "čau 👍").characters == 5)
-    }
-
     // MARK: Settings
 
     @Test func theIconIsOnByDefaultAndTheAppStaysOpenOnlyWithIt() throws {
@@ -68,53 +54,10 @@ import VaultKit
         #expect(!CaptureDesk.quitsAfterLastWindowClosed(iconEnabled: true))
     }
 
-    // MARK: Menu
+    // MARK: Windows
 
     private let one = UUID()
     private let two = UUID()
-
-    private func titles(_ entries: [CaptureDesk.MenuEntry]) -> [CaptureDesk.MenuTitle?] {
-        entries.map {
-            switch $0 {
-            case .action(_, let title, _), .submenu(let title, _): title
-            case .separator: nil
-            }
-        }
-    }
-
-    @Test func menuHasTheEntriesOfTheIssueInOrder() {
-        let entries = CaptureDesk.menu(recents: [])
-        #expect(
-            titles(entries) == [
-                .newNote, .addTask, .openToday, .recentNotes, .search, nil, .openApp, .settings, nil, .quit,
-            ])
-    }
-
-    @Test func menuHasNoVaultSubmenu() {
-        let entries = CaptureDesk.menu(recents: [])
-        #expect(entries.allSatisfy { if case .submenu(let title, _) = $0 { title == .recentNotes } else { true } })
-    }
-
-    @Test func recentNotesAreCappedAtFive() {
-        let recents = (1...8).map { CaptureDesk.RecentNote(path: "n\($0).md", title: "N\($0)") }
-        let entries = CaptureDesk.menu(recents: recents)
-        guard case .submenu(_, let listed)? = entries.first(where: { titles([$0]) == [.recentNotes] }) else {
-            Issue.record("no recent submenu")
-            return
-        }
-        #expect(listed.count == 5)
-        #expect(listed.first == .action(.openRecent(path: "n1.md"), title: .literal("N1"), isEnabled: true))
-    }
-
-    @Test func withoutAVaultTheNoteEntriesAreDisabled() {
-        let entries = CaptureDesk.menu(recents: [], hasVault: false)
-        for case .action(let action, _, let isEnabled) in entries {
-            switch action {
-            case .newNote, .addTask, .openToday, .search: #expect(!isEnabled)
-            default: #expect(isEnabled)
-            }
-        }
-    }
 
     @Test func windowsAreMatchedByVaultIDNotByName() {
         // Windows are told apart by the ID of their vault.

@@ -123,3 +123,13 @@ extension VaultSession {
         return nil
     }
 }
+
+extension VaultSession {
+    /// Collapses every folder of the tree.
+    public func collapseAll() {
+        guard !expanded.isEmpty else { return }
+        expanded = []
+        rebuildRows()
+        persistWorkspace()
+    }
+}

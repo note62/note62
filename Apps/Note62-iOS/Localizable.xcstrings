@@ -17,6 +17,22 @@
         }
       }
     },
+    "Daily note template": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Šablona denní poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily note template"
+          }
+        }
+      }
+    },
     "Insert Template": {
       "localizations": {
         "cs": {
@@ -65,6 +81,22 @@
         }
       }
     },
+    "None": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádná"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        }
+      }
+    },
     "Save as Template": {
       "localizations": {
         "cs": {
@@ -93,6 +125,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Save as Template…"
+          }
+        }
+      }
+    },
+    "Templates folder": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka šablon"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Templates folder"
+          }
+        }
+      }
+    },
+    "Templates": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Šablony"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Templates"
           }
         }
       }
@@ -25617,6 +25681,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Scan saved to %@"
+          }
+        }
+      }
+    },
+    "The scan will be saved when its vault opens.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sken se uloží, až se otevře jeho vault."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The scan will be saved when its vault opens."
+          }
+        }
+      }
+    },
+    "The scanned pages could not be saved. Open their vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naskenované stránky se nepodařilo uložit. Otevřete jejich vault."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The scanned pages could not be saved. Open their vault."
           }
         }
       }
