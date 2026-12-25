@@ -28,8 +28,6 @@ public final class CaptureDeskModel {
     /// Whether a vault is set for the desk (observed, so a view that needs the vault, such as the tags of the quick
     /// task, loads again when it appears).
     public private(set) var hasVault = false
-    /// When the note was last written by the desk (shown relatively in the status line).
-    public var savedAt: Date?
     /// The path of the note the desk shows now (not the target of the setting, which can name another day's note).
     public var shownPath: String? {
         if case .ready(let note) = state { note.path } else { nil }
