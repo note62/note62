@@ -14,7 +14,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .pop { width: 500px; max-width: 100%; box-sizing: border-box; margin-left: auto; background: var(--popover, #fff); color: var(--popover-foreground, #171717); border-radius: 14px; box-shadow: 0 0 0 .5px rgba(0,0,0,.18), 0 14px 40px rgba(0,0,0,.3); overflow: hidden; }
 .pop[hidden] { display: none; }
 .m { color: var(--muted-foreground, #6b6f76); }
-.head { display: flex; align-items: center; gap: 10px; padding: 13px 16px 10px; }
+.head { display: flex; align-items: center; gap: 4px; padding: 13px 16px 10px; }
 .head div { flex: 1; } .head b { display: block; font-size: 16px; line-height: 1.25; } .head .m { font-size: 12px; }
 .ib { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: var(--muted-foreground, #6b6f76); }
 .ib:hover, .row:hover { background: var(--accent, #eef0f2); color: var(--accent-foreground, #171717); }
@@ -34,6 +34,7 @@ textarea { display: block; width: 100%; box-sizing: border-box; border: 0; outli
 .o { width: 16px; height: 16px; border: 1.5px solid var(--muted-foreground, #8a8f97); border-radius: 4px; box-sizing: border-box; flex: none; display: grid; place-items: center; }
 .done .o { background: #2f9e5b; border-color: #2f9e5b; } .done .o svg { width: 12px; height: 12px; stroke-width: 3; color: #fff; }
 .done .t { text-decoration: line-through; color: var(--muted-foreground, #6b6f76); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; } .two > div { min-width: 0; }
 .late { color: #c43d2f; }
 .qt { margin: 4px 8px 8px; padding: 10px; border-radius: 9px; background: var(--muted, #f1f2f4); }
 .qt input { width: 100%; box-sizing: border-box; border: 1px solid var(--input, #cfd3d9); border-radius: 6px; padding: 5px 8px; background: var(--background, #fff); }
@@ -73,13 +74,13 @@ const I = {
 const ic = (n, c = '') => `<svg viewBox="0 0 24 24" class="${c}" aria-hidden="true">${I[n]}</svg>`;
 const $ = i => document.getElementById(i), esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 let text = 'Petr chce nabídku do středy.\nDo dílny objednat filtr, starý už netěsní.\n\nNápad na článek: proč zase píšu ručně.';
-let q = '', fly = '', last = -1, at = '12:43';
+let q = '', last = -1, at = '12:43';
 const tasks = [['Zaplatit pojistku', 'včera', 1, 0], ['Poslat Petrovi nabídku', '14:00', 0, 0], ['Objednat filtr', 'dnes', 0, 0], ['Zalít kytky', 'dnes', 0, 0], ['Zavolat do servisu', 'dnes', 0, 1], ['Zálohovat fotky', 'dnes', 0, 1]].map(([t, d, late, done]) => ({ t, d, late, done: !!done }));
-const notes = { fav: ['Dílna', 'Nákupní seznam', 'Nápady'], rec: ['Schůzka 23. prosince', 'Odvzdušnění topení', 'Cesty 2026'] };
+const notes = { fav: ['Dílna', 'Nákupní seznam', 'Nápady', 'Knihy k přečtení', 'Recepty'], rec: ['Schůzka 23. prosince', 'Odvzdušnění topení', 'Cesty 2026', 'Revize kotle', 'Dárky'] };
 const words = n => n === 1 ? 'slovo' : n > 1 && n < 5 ? 'slova' : 'slov', lines = n => n === 1 ? 'řádek' : n > 1 && n < 5 ? 'řádky' : 'řádků';
 const stat = () => { const w = text.split(/\s+/).filter(Boolean).length, l = text.split('\n').length; return `${l} ${lines(l)} · ${w} ${words(w)} · uloženo právě teď`; };
 const item = (i, t, k, a, open) => `<button class="row" data-a="${a}" ${open === undefined ? '' : `aria-expanded="${open}"`}>${ic(i)}<span class="t">${t}</span>${k === '>' ? ic('right', open ? 'turn' : '') : `<span class="m k">${k}</span>`}</button>`;
-const sub = k => fly === k ? `<div class="sub">${notes[k].map(n => `<button class="row"><span class="t">${n}</span></button>`).join('')}</div>` : '';
+const five = (i, h, k) => `<div><div class="cap"><span>${h}</span></div>${notes[k].slice(0, 5).map(n => `<button class="row">${ic(i)}<span class="t">${n}</span></button>`).join('')}</div>`;
 function main() {
   if (q) {
     const hit = [...new Set([...notes.fav, ...notes.rec])].filter(n => n.toLowerCase().includes(q.toLowerCase())), th = tasks.filter(t => t.t.toLowerCase().includes(q.toLowerCase()));
@@ -92,15 +93,13 @@ function main() {
     <div class="qt"><input id="nt" aria-label="Úkol" placeholder="Nový úkol  ⌥⌘T"><div class="chips" id="ch">${chips('')}</div><div class="hint m" id="hi">Return úkol přidá a můžeš psát další.</div></div>${show.map(row).join('')}${list.length > 10 ? `<button class="row m"><span class="t">Dalších ${list.length - 10} v aplikaci</span>${ic('right')}</button>` : ''}</div>`;
 }
 const row = t => `<button class="row ${t.done ? 'done' : ''} ${tasks.indexOf(t) === last ? 'new' : ''}" data-t="${tasks.indexOf(t)}" role="checkbox" aria-checked="${t.done}"><span class="o">${t.done ? ic('check') : ''}</span><span class="t">${esc(t.t)}</span><span class="k ${t.late && !t.done ? 'late' : 'm'}">${t.done ? '' : t.d}</span></button>`;
-const sum = () => { const o = tasks.filter(t => !t.done), l = o.filter(t => t.late).length; return `${o.length ? `${o.length} ${o.length === 1 ? 'úkol' : o.length < 5 ? 'úkoly' : 'úkolů'} na dnes` : 'Na dnešek hotovo'}${l ? ` · ${l} po termínu` : ''} · synchronizováno ${at}`; };
+const sum = () => 'Synchronizováno';
 function render(focus) {
-  $('pop').innerHTML = `<div class="head"><div><b>Note62</b><span class="m">${sum()}</span></div><button class="ib" id="sync" aria-label="Synchronizovat" title="Synchronizovat">${ic('sync')}</button></div>
+  $('pop').innerHTML = `<div class="head"><div><b>Note62</b><span class="m">${sum()}</span></div><button class="ib" id="sync" aria-label="Synchronizovat" title="Synchronizovat">${ic('sync')}</button><button class="ib" aria-label="Nová poznámka" title="Nová poznámka ⌘N">${ic('note')}</button><button class="ib" aria-label="Nastavení" title="Nastavení… ⌘,">${ic('gear')}</button></div>
   <div class="search">${ic('search')}<input id="s" type="text" aria-label="Hledat" placeholder="Hledat poznámky a úkoly…" value="${esc(q)}"></div>
   <div id="b">${main()}</div>
-  <div class="sec">${item('note', 'Nová poznámka', '⌘N', 'x')}</div>
-  <div class="sec">${item('star', 'Oblíbené', '>', 'fav', fly === 'fav')}${sub('fav')}${item('history', 'Poslední poznámky', '>', 'rec', fly === 'rec')}${sub('rec')}</div>
-  <div class="sec">${item('app', 'Otevřít Note62', '', 'x')}${item('gear', 'Nastavení…', '⌘,', 'x')}</div>
-  <div class="sec">${item('power', 'Ukončit Note62', '⌘Q', 'x')}</div>`;
+  <div class="sec two">${five('star', 'Oblíbené', 'fav')}${five('history', 'Poslední poznámky', 'rec')}</div>
+  <div class="sec">${item('app', 'Otevřít Note62', '', 'x')}</div>`;
   $('s').oninput = e => { q = e.target.value; $('b').innerHTML = main(); bind(); };
   $('sync').onclick = e => { const b = e.currentTarget; b.classList.remove('spin'); void b.offsetWidth; b.classList.add('spin'); };
   bind(); if (focus && $(focus)) $(focus).focus({ preventScroll: true });
@@ -128,7 +127,6 @@ $('icon').onclick = () => { const p = $('pop'); p.hidden = !p.hidden; last = -1;
 $('pop').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.t) { tasks[d.t].done = !tasks[d.t].done; render(); }
-  else if (d.a === 'fav' || d.a === 'rec') { fly = fly === d.a ? '' : d.a; render(); }
 });
 document.addEventListener('keydown', e => {
   if (e.code !== 'KeyT' || !e.altKey || !e.metaKey) return;
