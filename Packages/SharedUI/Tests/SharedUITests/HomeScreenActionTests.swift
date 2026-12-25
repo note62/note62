@@ -75,4 +75,37 @@ import Testing
         await second.beginTextFromOutside(.task)
         #expect(second.textKind == .task && second.draft.isEmpty)
     }
+
+    @Test func pagesThatAreOnlyInMemoryAreNeverGivenUp() async throws {
+        let support = try TempFolder()
+        // A file where the storage folder would be: nothing can be written there.
+        try support.write("blocked", "")
+        let page = Data(
+            base64Encoded:
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4//8/AwAI/AL+X8nUAQAAAABJRU5ErkJggg==")!
+        let vault = UUID()
+        let unwritten = try #require(
+            await KeptScan.keep(
+                [page], vaultID: vault, applicationSupport: support.url.appendingPathComponent("blocked")))
+        let written = try #require(await KeptScan.keep([page], vaultID: vault, applicationSupport: support.url))
+        var scans = KeptScans()
+        scans.add(unwritten)
+        scans.add(written)
+        guard case .stuck = scans.next(vaultID: UUID(), canAsk: false), scans.count == 2 else {
+            Issue.record("the only copy was given up")
+            return
+        }
+        guard case .wait = scans.next(vaultID: vault, canAsk: false) else {
+            Issue.record("asked over an open question")
+            return
+        }
+        guard case .ask = scans.next(vaultID: vault, canAsk: true) else {
+            Issue.record("not asked")
+            return
+        }
+        guard case .leftForLater = scans.next(vaultID: nil, canAsk: false), scans.isEmpty else {
+            Issue.record("pages on the disk wait in memory")
+            return
+        }
+    }
 }

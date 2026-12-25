@@ -27,3 +27,41 @@ public struct KeptScan: Sendable {
     @MainActor
     public func release() { drafts.files.release(id) }
 }
+
+/// The scans that wait for their vault. One whose pages are not on the disk is never given up: memory has the only
+/// copy.
+public struct KeptScans: Sendable {
+    public enum Step: Sendable {
+        /// Ask where this one goes now.
+        case ask(KeptScan)
+        /// Another vault is open: the pages are on the disk and are stored when their vault opens.
+        case leftForLater
+        /// Another vault is open and the pages are in memory only: they stay here.
+        case stuck
+        case wait
+    }
+
+    private var scans: [KeptScan] = []
+
+    public init() {}
+
+    public var isEmpty: Bool { scans.isEmpty }
+    public var count: Int { scans.count }
+
+    public mutating func add(_ scan: KeptScan) { scans.append(scan) }
+
+    /// What happens to the oldest scan with the vault `vaultID` open; `canAsk`: no other question is open.
+    @MainActor
+    public mutating func next(vaultID: UUID?, canAsk: Bool) -> Step {
+        guard let scan = scans.first else { return .wait }
+        if scan.vaultID == vaultID {
+            guard canAsk else { return .wait }
+            scans.removeFirst()
+            return .ask(scan)
+        }
+        guard scan.isKept else { return .stuck }
+        scan.release()
+        scans.removeFirst()
+        return .leftForLater
+    }
+}

@@ -424,9 +424,15 @@ extension VaultView {
             let text = captures.station(for: session).text
             Task { await text.beginTextFromOutside(.task) }
         case .newNote:
+            // A note that cannot be made is said, as with New Note in the app.
+            let text = captures.station(for: session).text
             Task {
-                let name = String(localized: "Untitled")
-                if await session.createNote(named: name, in: folder) != nil { showInNotes() }
+                await text.newNote {
+                    let name = String(localized: "Untitled")
+                    guard await session.createNote(named: name, in: folder) != nil else { return false }
+                    showInNotes()
+                    return true
+                }
             }
         case .today:
             Task {

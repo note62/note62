@@ -10,7 +10,9 @@ struct HomeScreenModifier: ViewModifier {
     /// The window has opened its vault and brought back its note.
     let isReady: Bool
 
-    @State private var kept: KeptScan?
+    @State private var kept = KeptScans()
+    /// The pages in memory only have been said to be so.
+    @State private var saidStuck = false
     @State private var failure: String?
     @Environment(\.scenePhase) private var scenePhase
     private let inbox = HomeScreenInbox.shared
@@ -30,7 +32,8 @@ struct HomeScreenModifier: ViewModifier {
         var isLoading: Bool
         var isOpening: Bool
         var isReady: Bool
-        var kept: Bool
+        var kept: Int
+        var isAsking: Bool
         var phase: ScenePhase
     }
 
@@ -38,7 +41,8 @@ struct HomeScreenModifier: ViewModifier {
         Progress(
             waiting: inbox.waiting(for: windowID), session: model.session.map(ObjectIdentifier.init),
             isLoading: model.session?.isLoading ?? false, isOpening: model.isOpening, isReady: isReady,
-            kept: kept != nil, phase: scenePhase)
+            kept: kept.count,
+            isAsking: captures.station?.text.pendingScan != nil, phase: scenePhase)
     }
 
     func body(content: Content) -> some View {
@@ -65,7 +69,7 @@ struct HomeScreenModifier: ViewModifier {
         }
         // While another vault is being opened there is no session: what waits, waits on.
         guard isReady, !model.isOpening, model.session?.isLoading != true else { return }
-        if let scan = kept { ask(scan) }
+        ask()
         if inbox.waiting(for: windowID) != nil {
             if model.session == nil { inbox.finish(for: windowID) } else { inbox.makeReady(for: windowID) }
         }
@@ -92,23 +96,21 @@ struct HomeScreenModifier: ViewModifier {
             failure = String(localized: "The scanned pages could not be read.")
             return
         }
-        kept?.release()
-        kept = scan
+        kept.add(scan)
     }
 
-    private func ask(_ scan: KeptScan) {
-        kept = nil
-        if let session = model.session, session.vault.id == scan.vaultID {
-            let station = captures.station(for: session)
-            if station.session === session {
-                station.text.ask(scan, fromOutside: true)
-                return
-            }
+    private func ask() {
+        guard !kept.isEmpty else { return }
+        let station = model.session.map { captures.station(for: $0) }
+        // Work in progress keeps the station of its own vault, and an open question its own pages.
+        let canAsk = station.map { $0.session === model.session && $0.text.pendingScan == nil } ?? false
+        switch kept.next(vaultID: model.session?.vault.id, canAsk: canAsk) {
+        case .ask(let scan): station?.text.ask(scan, fromOutside: true)
+        case .leftForLater: failure = String(localized: "The scan will be saved when its vault opens.")
+        case .stuck:
+            if !saidStuck { failure = String(localized: "The scanned pages could not be saved. Open their vault.") }
+            saidStuck = true
+        case .wait: break
         }
-        scan.release()
-        failure =
-            scan.isKept
-            ? String(localized: "The scan will be saved when its vault opens.")
-            : String(localized: "The scanned pages could not be saved.")
     }
 }
