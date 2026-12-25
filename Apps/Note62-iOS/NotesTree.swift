@@ -3,7 +3,7 @@ import SwiftUI
 import VaultKit
 
 /// The tree of the vault as on the Mac (docs/09): folders expand in place with their notes below them. It is the first
-/// screen of Notes on the iPhone; what is done with a note or a new one is up to the screen around it.
+/// screen of Notes on the iPhone and its column on the iPad; what is done with a note or a new one is up to the screen around it.
 struct NotesTree: View {
     let session: VaultSession
     /// New Note in a folder, from its menu.
@@ -48,6 +48,15 @@ struct NotesTree: View {
                         .foregroundStyle(palette.muted)
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
+                }
+                // The space below the tree is the vault itself, as on the Mac: what is dropped there goes to its root.
+                if !session.rows.isEmpty {
+                    Color.clear
+                        .frame(height: 44)
+                        .modifier(FolderDragDrop(vault: session.vault.id, path: ""))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .accessibilityHidden(true)
                 }
             }
             .listStyle(.plain)
@@ -184,7 +193,8 @@ struct VaultStatusLabel: View {
     }
 }
 
-/// The first screen of Notes on the iPhone: the tree with its bar (menu, sort order, New Note) and what the rows ask
+/// The first screen of Notes on the iPhone and the column of Notes on the iPad: the tree with its bar (menu on the
+/// phone, sort order, New Note) and what the rows ask
 /// for. The selection of notes replaces the whole screen, bar included.
 struct PhoneNotesTreeScreen: View {
     let session: VaultSession
@@ -208,7 +218,7 @@ struct PhoneNotesTreeScreen: View {
         .placeMenuButton()
         .toolbar { ToolbarItem(placement: .topBarTrailing) { TreeSortMenu() } }
         .quickCapture(session: session, newNote: newNotePlace(in: session.treeNewNoteFolder), place: .notes)
-        .noteSelecting(session, folder: "", notes: [], showsMenu: false, tree: true)
+        .noteSelecting(session)
         .noteHistory($historyPath, in: session)
         .newFolderPrompt(in: newFolderParent, of: session, asking: $askingFolderName)
         // A synchronization or a program may have written the favorites since they were last read.

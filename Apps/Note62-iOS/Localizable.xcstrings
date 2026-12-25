@@ -325,22 +325,6 @@
         }
       }
     },
-    "List Actions": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Akce se seznamem"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "List Actions"
-          }
-        }
-      }
-    },
     "Move %lld items": {
       "localizations": {
         "cs": {
@@ -4595,22 +4579,6 @@
         }
       }
     },
-    "Folders": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Složky"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Folders"
-          }
-        }
-      }
-    },
     "For a reverse proxy that asks for its own header. The values are kept in the Keychain of this device, never in a file or in a log.": {
       "localizations": {
         "cs": {
@@ -5671,22 +5639,6 @@
         }
       }
     },
-    "Notes Outside Folders": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Poznámky mimo složky"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notes Outside Folders"
-          }
-        }
-      }
-    },
     "New name": {
       "localizations": {
         "cs": {
@@ -5923,22 +5875,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "No note selected"
-          }
-        }
-      }
-    },
-    "No notes": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Žádné poznámky"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No notes"
           }
         }
       }
@@ -6643,22 +6579,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opens the note with this name."
-          }
-        }
-      }
-    },
-    "Opens today's note": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otevře dnešní poznámku"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opens today's note"
           }
         }
       }
@@ -10071,22 +9991,6 @@
         }
       }
     },
-    "There are no notes in this folder yet.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "V této složce zatím nejsou žádné poznámky."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "There are no notes in this folder yet."
-          }
-        }
-      }
-    },
     "There are no notes in this vault yet. Tap New Note to make the first one.": {
       "localizations": {
         "cs": {
@@ -10691,22 +10595,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Trash"
-          }
-        }
-      }
-    },
-    "Trash…": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Koš…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trash…"
           }
         }
       }
