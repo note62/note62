@@ -27,6 +27,7 @@ struct NoteColumn: View {
     @State private var cleanupFailure: String?
     @Environment(SidePanelModel.self) private var panel: SidePanelModel?
     @Environment(NoteColumnRequests.self) private var requests: NoteColumnRequests?
+    @Environment(\.placeName) private var placeName
 
     /// Side by side needs room (docs/09): the regular width of a window and a column wide enough for two halves.
     private var modes: [ViewMode] {
@@ -61,7 +62,7 @@ struct NoteColumn: View {
                     if metrics?.width != width { metrics?.width = width }
                 }
             )
-            .navigationTitle(title)
+            .navigationTitle(placeName ?? title)
             .navigationBarTitleDisplayMode(.inline)
             .dailyNoteTitleMenu(session, mode: $mode)
             .toolbar {
