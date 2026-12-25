@@ -111,7 +111,11 @@ struct RootView: View {
                 vault: BackgroundSceneVault(
                     save: { [model] in model.session?.saveOpenNote() }, sync: { [model] in model.session?.sync }))
         }
-        .onDisappear { SystemBackgroundTime.sync.windowClosed(windowID) }
+        .onDisappear {
+            SystemBackgroundTime.sync.windowClosed(windowID)
+            // A scan whose question is still open is stored at the next opening of its vault.
+            captures.station?.text.keepScanForLater()
+        }
         .onReceive(DefaultsChanges.shared.publisher) { _ in
             model.refreshRecents()
             SpotlightService.settingsMayHaveChanged()
@@ -127,6 +131,10 @@ struct RootView: View {
             hasStarted = true
         }
         .sceneState(model: model, isRestoring: $isRestoring)
+        .modifier(
+            HomeScreenModifier(
+                model: model, captures: captures, window: window, isReady: hasStarted && !isRestoring)
+        )
         .noteLinks(for: model, isReady: hasStarted && !isRestoring)
         .taskNotifications(for: model)
         .appIconBadge(for: model, hasStarted: hasStarted)

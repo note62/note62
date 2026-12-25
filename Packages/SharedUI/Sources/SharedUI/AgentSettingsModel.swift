@@ -166,6 +166,7 @@ public struct UserDefaultsAgentSettingsStore: AgentSettingsStore, @unchecked Sen
 
     public func save(_ settings: AgentSettings) {
         if let data = try? JSONEncoder().encode(settings) { defaults.set(data, forKey: key) }
+        NotificationCenter.default.post(name: .excludedFoldersSaved, object: nil)
     }
 
     private var migratedKey: String { "\(key).vaultsMigrated" }
@@ -198,6 +199,7 @@ public struct UserDefaultsAgentSettingsStore: AgentSettingsStore, @unchecked Sen
 
     public func saveOverride(_ settings: AgentSettings, for vault: UUID) {
         if let data = try? JSONEncoder().encode(settings) { defaults.set(data, forKey: overrideKey(vault)) }
+        NotificationCenter.default.post(name: .excludedFoldersSaved, object: nil)
     }
 
     public func removeOverride(for vault: UUID) { defaults.removeObject(forKey: overrideKey(vault)) }

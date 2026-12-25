@@ -59,6 +59,17 @@ import Testing
         #expect(CaptureDesk.globalShortcuts(defaults, dailyNotesEnabled: false)[.today] == nil)
     }
 
+    @Test func theSearchHasNoShortcutUntilOneIsRecorded() {
+        let scratch = TestDefaults("MenuBarShortcutsTests")
+        defer { scratch.cleanup() }
+        let defaults = scratch.defaults
+        #expect(CaptureDesk.globalShortcuts(defaults, dailyNotesEnabled: true)[.search] == nil)
+        defaults.set(shortcut(3, command | option).stored, forKey: "menuBarSearchShortcut")
+        #expect(
+            CaptureDesk.globalShortcuts(defaults, dailyNotesEnabled: false)[.search] == shortcut(3, command | option))
+        #expect(CaptureDesk.action(using: shortcut(3, command | option), besides: .newNote, in: defaults) == .search)
+    }
+
     @Test func nothingIsRegisteredWithoutTheIcon() {
         let scratch = TestDefaults("MenuBarShortcutsTests")
         defer { scratch.cleanup() }

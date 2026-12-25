@@ -35,10 +35,12 @@ extension EditorSession {
     /// asks for its color; a date and a link go on with the popover or the suggestions the text starts.
     func acceptCommand(_ id: String, in context: LinkCompletionContext, buffer: EditorBuffer) {
         guard let item = SlashMenu.items.first(where: { $0.id == id }) ?? templateItem(id) else { return }
+        if id.hasPrefix("template:") {
+            insertTemplate(String(id.dropFirst("template:".count)), over: context.range)
+            return
+        }
         let slash = SlashContext(range: context.range, query: context.query, isLineStart: true)
-        let template = id.hasPrefix("template:") ? templateText?(String(id.dropFirst("template:".count))) : nil
-        if id.hasPrefix("template:"), template == nil { return }
-        let edit = SlashMenu.edit(accepting: item, in: slash, templateText: template)
+        let edit = SlashMenu.edit(accepting: item, in: slash)
         buffer.applyCommand(edit)
         if item.followUp == .badge { buffer.showBadgeMenu(at: edit.selection.location) }
         if item.followUp == .attachment { requestAttachmentPicker() }
@@ -85,6 +87,22 @@ extension EditorSession {
 
     /// The command "Attachment…" (slash menu, menu, palette): asks the app to pick the files.
     public func requestAttachmentPicker() { attachmentPicker?() }
+
+    /// Inserts the template at `path` over `range`, else over the selection, as one step of undo.
+    public func insertTemplate(_ path: String, over range: NSRange? = nil) {
+        let current = buffer?.text ?? text
+        let length = (current as NSString).length
+        var target = range ?? buffer.map { $0.currentSelection() ?? NSRange(location: length, length: 0) } ?? selection
+        target.location = min(target.location, length)
+        target.length = min(target.length, length - target.location)
+        guard let edit = templateEdit?(path, current, target) else { return }
+        if let buffer {
+            buffer.applyCommand(edit)
+        } else {
+            applyTextChange(to: (current as NSString).replacingCharacters(in: edit.range, with: edit.replacement))
+            selection = edit.selection
+        }
+    }
 
     /// Inserts `text` over the selection (at the caret) as one step of undo; the caret goes behind it.
     public func insertAtSelection(_ text: String) {

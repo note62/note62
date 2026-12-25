@@ -25,6 +25,8 @@ struct NewItemSheet: View {
         switch model.kind {
         case .note, .template: String(localized: "New Note")
         case .diagram(let language): language.paletteTitle
+        case .newTemplate: String(localized: "New Template")
+        case .saveAsTemplate: String(localized: "Save as Template")
         }
     }
 

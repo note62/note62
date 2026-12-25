@@ -7,7 +7,6 @@ import SwiftUI
 /// the view that lists them. Nothing until the index is ready.
 struct TaskStatisticsItems: View {
     let session: VaultSession
-    @Environment(\.chrome) private var chrome
 
     var body: some View {
         if session.index != nil {
@@ -16,7 +15,7 @@ struct TaskStatisticsItems: View {
             item("Show the tasks due today", .today) { Text("\(counts.today) today") }
             if counts.overdue > 0 {
                 item("Show the overdue tasks", .overdue) {
-                    OverdueBadge(palette: chrome) { Text("\(counts.overdue) overdue") }
+                    OverdueBadge { Text("\(counts.overdue) overdue") }
                 }
             }
             item("Show the tasks by priority", .byPriority) { Text("\(counts.highPriority) high priority") }

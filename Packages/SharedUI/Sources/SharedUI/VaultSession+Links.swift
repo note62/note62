@@ -33,8 +33,10 @@ extension VaultSession {
         editor.templateProvider = { [weak self] in
             self?.templates.map { SlashTemplate(name: $0.name, path: $0.path) } ?? []
         }
-        editor.templateText = { [weak self] templatePath in
-            self?.insertableTemplateText(at: templatePath, noteTitle: LockedNoteName.stem(VaultPath.name(of: path)))
+        editor.templateEdit = { [weak self] templatePath, text, range in
+            self?.templateEdit(
+                at: templatePath, into: text, over: range,
+                noteTitle: LockedNoteName.stem(VaultPath.name(of: path)))
         }
         editor.suggestionAccepted = { [weak self] suggestion in
             guard suggestion.kind == .create else { return }
@@ -43,21 +45,15 @@ extension VaultSession {
         editor.linkStatesDidChange()
     }
 
-    /// The text of the template at `path` for pasting into a note: variables filled in (`{{title}}` is the name of
-    /// the note without its extension, as for a new note), the frontmatter and the `{{cursor}}` mark left out (the
-    /// caret goes behind the text). `nil` when it cannot be read.
-    func insertableTemplateText(at path: String, noteTitle: String) -> String? {
+    /// The edit that inserts the template at `path` into `text`: variables filled in (`{{title}}` is the name of the
+    /// note without its extension, as for a new note), `folder:` left out, the rest as `TemplateInsertion` says.
+    /// `nil` when the template cannot be read.
+    func templateEdit(at path: String, into text: String, over range: NSRange, noteTitle: String) -> TextEdit? {
         guard let source = try? vault.readNote(at: path) else { return nil }
         let moment = now()
-        var text = NoteTemplate.render(source, title: noteTitle, date: moment, now: moment, settings: settings).text
-        text = Self.withoutFrontmatter(text)
-        return text.trimmingCharacters(in: .newlines)
-    }
-
-    /// The text without its frontmatter, as the parser of the notes sees it (`---` or `...` closes it, LF or CRLF).
-    static func withoutFrontmatter(_ text: String) -> String {
-        guard let end = MarkdownDocument(text).frontmatter?.location.range.upperBound else { return text }
-        return (text as NSString).substring(from: min(end, (text as NSString).length))
+        let rendered = NoteTemplate.render(
+            NoteText.withLineFeeds(source), title: noteTitle, date: moment, now: moment, settings: settings)
+        return TemplateInsertion.edit(inserting: rendered, into: text, selection: range)
     }
 
     /// The index has new content: aliases and titles are read again.

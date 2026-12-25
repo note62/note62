@@ -40,6 +40,16 @@ struct MenuBarSettingsView: View {
                     window is closed.
                     """)
             }
+            Section {
+                MenuWindowPartToggle(part: .search, title: "Search")
+                MenuWindowPartToggle(part: .note, title: "Note")
+                MenuWindowPartToggle(part: .tasks, title: "Tasks for Today")
+                MenuWindowPartToggle(part: .favorites, title: "Favorites")
+                MenuWindowPartToggle(part: .recents, title: "Recent Notes")
+            } header: {
+                Text("Parts of the Window")
+            }
+            .disabled(!iconEnabled)
             quickNote
             Section {
                 ShortcutRecorder(action: .quickNote, title: "Open Quick Note Window")
@@ -47,6 +57,7 @@ struct MenuBarSettingsView: View {
                 ShortcutRecorder(action: .newNote, title: "New Note")
                 ShortcutRecorder(action: .today, title: "Today’s Note")
                     .disabled(!dailyNotes)
+                ShortcutRecorder(action: .search, title: "Search")
                 if !dailyNotes {
                     Text("Daily notes are off in this vault.").foregroundStyle(chrome.muted)
                 }
@@ -102,5 +113,20 @@ struct MenuBarSettingsView: View {
                 Text("Quick Note")
             }
         }
+    }
+}
+
+/// The switch of one part of the window of the icon (#1303).
+private struct MenuWindowPartToggle: View {
+    let title: LocalizedStringKey
+    @AppStorage private var isOn: Bool
+
+    init(part: MenuWindow.Part, title: LocalizedStringKey) {
+        self.title = title
+        _isOn = AppStorage(wrappedValue: MenuWindow.Part.isEnabledByDefault, part.storageKey)
+    }
+
+    var body: some View {
+        Toggle(title, isOn: $isOn)
     }
 }
