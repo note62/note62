@@ -69,6 +69,16 @@ private func status(
 }
 
 struct MultiVaultRoutingTests {
+    @Test func theHistoryOfAVaultThatIsNotServedStaysProtected() async throws {
+        let env = try await TwoVaults()
+        try Data("{".utf8).write(to: env.sandbox.appendingPathComponent(".note62/settings.json"))
+        var configuration = env.server.configuration
+        configuration.vaults[1].stateDirectory = env.main.appendingPathComponent("history").path
+        #expect(throws: ConfigurationError.self) {
+            _ = try NoteServer(configuration: configuration, log: { _ in })
+        }
+    }
+
     @Test func aVaultWithDamagedSettingsIsNotServedAndTheOthersAre() async throws {
         let env = try await TwoVaults()
         let settings = env.sandbox.appendingPathComponent(".note62/settings.json")

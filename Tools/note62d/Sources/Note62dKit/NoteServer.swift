@@ -351,14 +351,20 @@ public final class NoteServer: Sendable {
             authorization: request.headers[.authorization], allowBasic: basic)
         if route.service == nil, known != nil {
             // Not "not found": a client must not take a vault that is not served for one that is gone.
-            let last = route.base.split(separator: "/").last.map { String($0).removingPercentEncoding ?? "" }
-            let name = route.named ? last : configuration.defaultVault
-            if let name, refusedVaults.contains(name) {
+            if isRefused(route) {
                 return json(.serviceUnavailable, ["error": "the vault is not served, see the log of the server"])
             }
             return Response(status: .notFound)
         }
         return basic ? DAVEndpoint.unauthorized() : unauthorized()
+    }
+
+    /// Whether the address leads to a configured vault that is not served.
+    func isRefused(_ route: Route) -> Bool {
+        guard route.service == nil else { return false }
+        let last = route.base.split(separator: "/").last.map { String($0).removingPercentEncoding ?? "" }
+        guard let name = route.named ? last : configuration.defaultVault else { return false }
+        return refusedVaults.contains(name)
     }
 
     // MARK: Endpoints

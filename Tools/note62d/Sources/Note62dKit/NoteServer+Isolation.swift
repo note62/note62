@@ -27,7 +27,20 @@ extension NoteServer {
                 vault = try Vault.open(at: root)
             } catch let error as VaultError {
                 guard let reason = error.settingsRefusal else { throw error }
-                refused.append(RefusedVault(name: entry.name, root: root, reason: reason))
+                // Its index and history stay protected from the other vaults. Where they are by default follows from
+                // the vault ID, which is read without the settings.
+                let probe = try? Vault.open(at: root, ignore: IgnoreRules(patterns: []))
+                let index =
+                    try entry.indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
+                    ?? probe.map {
+                        try Self.defaultIndexDirectory(
+                            vaultID: $0.id, name: entry.name, shared: configuration.vaults.count > 1)
+                    }
+                let shared = configuration.vaults.count > 1
+                let state =
+                    try probe.map { try Self.stateDirectory(for: entry, vault: $0, shared: shared) }
+                    ?? entry.stateDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
+                refused.append(RefusedVault(name: entry.name, root: root, index: index, state: state, reason: reason))
                 continue
             }
             let directory =
@@ -42,7 +55,7 @@ extension NoteServer {
         try Self.checkIsolation(
             opened.map {
                 VaultPlace(name: $0.configuration.name, root: $0.vault.rootURL, index: $0.index, state: $0.state)
-            } + refused.map { VaultPlace(name: $0.name, root: $0.root) })
+            } + refused.map { VaultPlace(name: $0.name, root: $0.root, index: $0.index, state: $0.state) })
         return (opened, refused)
     }
 
@@ -97,6 +110,8 @@ extension NoteServer {
     struct RefusedVault {
         var name: String
         var root: URL
+        var index: URL?
+        var state: URL?
         var reason: String
     }
 
