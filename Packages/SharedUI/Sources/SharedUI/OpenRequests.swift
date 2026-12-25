@@ -22,12 +22,13 @@ struct ParkedEditorRequest {
 extension VaultSession {
     /// Shows a note the person has just made: in the editor whatever the default view mode is, with the caret (and the
     /// keyboard) in its text (docs/09). Every way to make a note opens it through here. A note of a tab of the phone
-    /// that is not on screen keeps the request until the tab shows it.
-    public func openCreated(_ path: String, line: NoteLine? = nil, caret: CaretTarget = .end) {
+    /// that is not on screen keeps the request until the tab shows it. A new note gets a permanent tab; a daily
+    /// note is opened like any other (`plainly`), in the temporary tab.
+    public func openCreated(_ path: String, line: NoteLine? = nil, caret: CaretTarget = .end, plainly: Bool = false) {
         pendingCaret = (path, caret)
         let opened = noteOpenCount
         openRequests.editorCount += 1
-        open(path, line: line)
+        open(path, line: line, inNewTab: !plainly && abilities.showsTabs)
         guard noteOpenCount == opened else { return }
         if let owner = OpenOwner.current, !owner.isActive() {
             openRequests.parkedEditors[VaultPath.normalized(path)] = ParkedEditorRequest(caret: caret)

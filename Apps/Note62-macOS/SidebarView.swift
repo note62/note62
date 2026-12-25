@@ -352,6 +352,8 @@ private struct FilesSidebar: View {
                 session.toggleSelection(row.id)
             } else if modifiers.contains(.shift) {
                 session.extendSelection(to: row.id)
+            } else if modifiers.contains(.option), row.item.opensInEditor {
+                session.open(row.id, inNewTab: true)
             } else {
                 choose(row.id)
                 if row.item.isFolder, row.isExpandable { session.toggle(row.id) }
