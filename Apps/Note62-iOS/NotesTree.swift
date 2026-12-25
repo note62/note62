@@ -201,17 +201,14 @@ struct PhoneNotesTreeScreen: View {
     @Binding var folder: String
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
-    @State private var historyPath: String?
-    @State private var askingFolderName = false
-    /// The folder a new one is made in, chosen when it is asked for.
-    @State private var newFolderParent = ""
+    @Environment(NotesDialogsModel.self) private var dialogs
     @Environment(\.openOwner) private var owner
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NotesTree(
             session: session, newNote: makeNote, newFolder: askFolderName, showNote: showNote,
-            showHistory: { historyPath = $0 }
+            showHistory: { dialogs.historyPath = $0 }
         )
         .navigationTitle("Notes")
         .navigationBarTitleDisplayMode(.inline)
@@ -219,8 +216,6 @@ struct PhoneNotesTreeScreen: View {
         .toolbar { ToolbarItem(placement: .topBarTrailing) { TreeSortMenu() } }
         .quickCapture(session: session, newNote: newNotePlace(in: session.treeNewNoteFolder), place: .notes)
         .noteSelecting(session)
-        .noteHistory($historyPath, in: session)
-        .newFolderPrompt(in: newFolderParent, of: session, asking: $askingFolderName)
         // A synchronization or a program may have written the favorites since they were last read.
         .task { await session.refreshFavorites() }
         .onChange(of: scenePhase) {
@@ -248,8 +243,7 @@ struct PhoneNotesTreeScreen: View {
     }
 
     private func askFolderName(in parent: String) {
-        newFolderParent = parent
-        askingFolderName = true
+        dialogs.askNewFolder(in: parent)
     }
 
     private func showNote() {

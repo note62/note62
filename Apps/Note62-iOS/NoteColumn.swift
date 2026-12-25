@@ -20,7 +20,7 @@ struct NoteColumn: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var export = NoteExportModel()
     @State private var linkFailure: String?
-    @State private var historyPath: String?
+    @Environment(NotesDialogsModel.self) private var dialogs
     /// Asked from the menu of the editor. The column asks by itself: it is also shown outside the lists
     /// (the tabs of the phone), where `itemActions` does nothing.
     @State private var completedTasks: ItemManagement.CompletedTasks?
@@ -101,7 +101,6 @@ struct NoteColumn: View {
             .onChange(of: session.openNote == nil, initial: true) { if session.openNote == nil { host.clear() } }
             // Going back to the list: nothing typed is lost.
             .onDisappear { session.openNote?.saveNow() }
-            .noteHistory($historyPath, in: session)
             .modifier(CompletedTasksDialog(request: $completedTasks, delete: deleteCompletedTasks))
             .alert(
                 "The change could not be made",
@@ -212,7 +211,7 @@ struct NoteColumn: View {
             }
             if let path = historyOffer {
                 Button {
-                    historyPath = path
+                    dialogs.historyPath = path
                 } label: {
                     Label("Version History…", icon: .history)
                 }
