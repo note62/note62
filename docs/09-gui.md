@@ -602,6 +602,10 @@ Pravidla pro všechny ovládací prvky na Macu; platí pro nový i upravovaný k
 - **Test pravidel:** `ControlRulesSourceTests` (`Packages/SharedUI/Tests/SharedUITests`) prochází zdrojáky `Apps/Note62-macOS` a balíčků s UI a selže, když přibude `.buttonStyle(.bordered)`, `.borderedProminent`, `.link`, `.borderless`, `.pickerStyle(.segmented)` / `.menu` / `.inline` / `.radioGroup` nebo `.onTapGesture`. Dnešní odchylky jsou v seznamu výjimek (soubor: počet), který se s opravami po oblastech zkracuje; test selže i tehdy, když oprava ze seznamu chybí.
 - **Ověření:** vzhled ověřuje vlastník v testovacím buildu, agenti aplikaci nespouštějí. Audit odchylek od těchto pravidel a jeho oprava po oblastech je v #849.
 
+## Habit detail (#1052)
+
+`HabitDetailView` (content in [07](07-ukoly.md#detail-of-a-habit)) uses the palette of the page. The calendar and the overview stand side by side where there is room, otherwise one below the other. No state is told by color alone: a done day is filled and has a check, a missed one is outlined in the danger color with a cross, today has a ring, a day to come is dimmed; in the 12 weeks an empty day is a small dot. Day cells are `.plain` buttons drawn from the theme, their VoiceOver label is the full date with the state; a week of the overview is one element. The overview stops growing with the text size at `xxxLarge`.
+
 ## Přístupnost
 
 - VoiceOver popisky u chipů a čtverečků úkolů (v náhledu) („Úkol otevřený, termín zítra 9:30, priorita vysoká“).
