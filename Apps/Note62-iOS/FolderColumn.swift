@@ -2,8 +2,9 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
-/// First column: the folders of the vault. On the iPad also the vault menu and the search (which replaces the folders
-/// while a query is typed); the phone has those in its menu and its bar.
+/// First column: the folders of the vault. In a narrow window of the iPad also the vault menu and the search (which
+/// replaces the folders while a query is typed); the phone has those in its menu and its bar, the wide window of the
+/// iPad in its rail and at the foot of the column.
 struct FolderColumn: View {
     let session: VaultSession
     let model: AppModel
@@ -13,6 +14,8 @@ struct FolderColumn: View {
     let isPhone: Bool
     /// Whether the window is narrow: the columns are a stack and the note column may be out of reach.
     let isCompact: Bool
+    /// The column of Notes beside the rail of the iPad: what the rail has is not repeated here.
+    var isBesideRail = false
     @Binding var folder: String
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
@@ -32,11 +35,14 @@ struct FolderColumn: View {
     var body: some View {
         @Bindable var search = search
         let list = FolderList(
-            session: session, search: search, isPhone: isPhone, documents: documents, folder: $folder,
+            session: session, search: search, isPhone: isPhone, isBesideRail: isBesideRail,
+            documents: documents, folder: $folder,
             section: $section, column: $column, showHistory: { historyPath = $0 })
         Group {
             if isPhone {
                 phoneScreen(list)
+            } else if isBesideRail {
+                besideRail(list)
             } else {
                 list.searchable(text: $search.query, prompt: Text("Search Vault")).searchFocused($searchFocused)
                     .toolbar {
@@ -56,9 +62,9 @@ struct FolderColumn: View {
         .onChange(of: scenePhase) {
             if scenePhase == .active { Task { await session.refreshFavorites() } }
         }
-        .navigationTitle(isPhone ? String(localized: "Notes") : session.vault.name)
+        .navigationTitle(isPhone || isBesideRail ? String(localized: "Notes") : session.vault.name)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { if !isPhone { ToolbarTitleMenu { vaultMenu } } }
+        .toolbar { if !isPhone && !isBesideRail { ToolbarTitleMenu { vaultMenu } } }
         .sheet(item: $trashBrowser) { model in
             TrashSheet(model: model) { trashBrowser = nil }
         }
@@ -86,9 +92,17 @@ struct FolderColumn: View {
             .newFolderPrompt(in: "", of: session, asking: $askingFolderName)
     }
 
+    /// The header of the column of Notes: the sort order and New Note (the rest in its long press).
+    private func besideRail(_ list: FolderList) -> some View {
+        list
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { TreeSortMenu() } }
+            .quickCapture(session: session, newNote: newNotePlace, button: .newNote)
+            .newFolderPrompt(in: folder, of: session, asking: $askingFolderName)
+    }
+
     private var newNotePlace: NewNotePlace {
         NewNotePlace(
-            folder: "",
+            folder: isBesideRail ? folder : "",
             show: { make in
                 let created = await OpenOwner.run(owner) { await make() }
                 if created != nil {
@@ -145,6 +159,7 @@ private struct FolderList: View {
     let session: VaultSession
     let search: VaultSearchModel
     let isPhone: Bool
+    let isBesideRail: Bool
     let documents: [TreeItem]
     @Binding var folder: String
     @Binding var section: ContentSection
@@ -158,7 +173,7 @@ private struct FolderList: View {
 
     var body: some View {
         List {
-            if !isPhone && search.phase != .idle {
+            if !isPhone && !isBesideRail && search.phase != .idle {
                 SearchResultsList(
                     search: search,
                     open: { result in
@@ -186,7 +201,7 @@ private struct FolderList: View {
     }
 
     @ViewBuilder private var folders: some View {
-        if !isPhone {
+        if !isPhone && !isBesideRail {
             Section {
                 SelectableRow(
                     selected: false, select: openToday, title: Text("Today"), icon: .calendar
@@ -197,16 +212,16 @@ private struct FolderList: View {
                     icon: .tasks)
             }
         }
-        // The phone has the tags in its bar, the favorites and the views in its menu.
-        if !isPhone {
+        // The phone has the tags in its bar, the favorites and the views in its menu; the rail has them all.
+        if !isPhone && !isBesideRail {
             Section {
                 SelectableRow(
                     selected: section == .tags, select: choose(section: .tags), title: Text("Tags"), icon: .tag)
             }
             FavoritesSection(session: session) { column = .detail }
             SavedViewsSection(session: session) { column = .detail }
-            outsideFoldersRow
         }
+        if !isPhone { outsideFoldersRow }
         let rows = session.root.folderRows(
             expanded: session.expanded, showsAttachmentFolders: session.showsAttachmentFolders)
         if !rows.isEmpty {
