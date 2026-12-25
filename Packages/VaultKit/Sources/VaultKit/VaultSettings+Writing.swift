@@ -20,6 +20,7 @@ extension VaultSettings {
         let data = try JSONSerialization.data(
             withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         let directory = try vault.openDirectory([Vault.metadataFolderName], create: true, path: url.path)
+        defer { close(directory) }
         try AtomicFile.write(data + Data("\n".utf8), inDirectory: directory, name: "settings.json", path: url.path)
     }
 }

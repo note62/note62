@@ -8,7 +8,8 @@ extension VaultSession {
     public var templateFolderChoices: [String] {
         var found: Set<String> = [VaultSettings.defaultTemplatesFolder, settings.templatesFolder]
         func collect(_ items: [TreeItem]) {
-            for item in items where item.isFolder {
+            // A hidden folder cannot hold the templates: the settings refuse such a path.
+            for item in items where item.isFolder && !item.name.hasPrefix(".") {
                 found.insert(item.id)
                 collect(item.children)
             }
@@ -24,12 +25,14 @@ extension VaultSession {
 
     /// Sets the templates folder; the daily template is kept when it is one of the templates of the new folder.
     public func setTemplatesFolder(_ folder: String) throws {
-        try saveTemplateSettings(folder: folder, dailyTemplate: loadedSettings.dailyTemplate)
+        // The other value comes from the file: another window may have set it meanwhile.
+        try saveTemplateSettings(folder: folder, dailyTemplate: VaultSettings.load(from: vault).dailyTemplate)
     }
 
     /// Sets the template of the daily notes; `""` for none (a daily note gets a heading with the date).
     public func setDailyTemplate(_ path: String) throws {
-        try saveTemplateSettings(folder: settings.templatesFolder, dailyTemplate: path.isEmpty ? nil : path)
+        try saveTemplateSettings(
+            folder: VaultSettings.load(from: vault).templatesFolder, dailyTemplate: path.isEmpty ? nil : path)
     }
 
     private func saveTemplateSettings(folder: String, dailyTemplate: String?) throws {

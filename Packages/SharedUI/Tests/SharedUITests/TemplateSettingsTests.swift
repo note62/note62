@@ -53,6 +53,20 @@ import VaultKit
         #expect(VaultSettings.load(from: session.vault).dailyTemplate == nil)
     }
 
+    @Test func aChangeKeepsWhatAnotherWindowSetAndHiddenFoldersAreNotOffered() async throws {
+        let folder = try vaultFolder()
+        try folder.write(".hidden/Inner/a.md", "a\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        #expect(session.templateFolderChoices == ["Forms", "Templates"])
+        try folder.write(".note62/settings.json", #"{"dailyTemplate": "Templates/Daily.md"}"#)
+        try session.setTemplatesFolder("Forms")
+        #expect(VaultSettings.load(from: session.vault).dailyTemplate == "Templates/Daily.md")
+        try folder.write(".note62/settings.json", #"{"templatesFolder": "Templates"}"#)
+        try session.setDailyTemplate("Templates/Daily.md")
+        #expect(VaultSettings.load(from: session.vault).templatesFolder == "Templates")
+    }
+
     @Test func aSettingsFileThatIsNotReadableIsNotOverwritten() async throws {
         let folder = try vaultFolder()
         try folder.write(".note62/settings.json", "{ broken")
