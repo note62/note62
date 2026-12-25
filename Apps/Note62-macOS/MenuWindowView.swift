@@ -1,0 +1,264 @@
+import EditorKit
+import IconKit
+import IconKitUI
+import Observation
+import SharedUI
+import SwiftUI
+import ThemeKit
+
+/// What the window under the icon was opened with (issue #1303); `MenuBarController` fills it.
+@MainActor @Observable
+final class MenuWindowState {
+    var layout = MenuWindow.layout(for: .click, enabled: MenuWindow.enabledParts())
+    /// The vault of the window; `nil` until it is open, and without a vault.
+    var session: VaultSession?
+}
+
+/// What the window under the icon asks the app to do.
+struct MenuWindowActions {
+    var newNote: () -> Void
+    var openApp: () -> Void
+    var openSettings: () -> Void
+    var openFile: (String) -> Void
+    var openNoteInApp: () -> Void
+    var close: () -> Void
+}
+
+/// The window under the icon in the menu bar: the header, the note and the favorite and recent notes (docs/09,
+/// "Ikona v menubaru"). The rules are in `SharedUI` (`MenuWindow`).
+struct MenuWindowView: View {
+    let state: MenuWindowState
+    let desk: CaptureDeskModel
+    let actions: MenuWindowActions
+    @Environment(AppearanceModel.self) private var appearance
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    static let width: CGFloat = 500
+
+    private var active: ActiveTheme { appearance.active(colorScheme, contrast) }
+    private var chrome: ChromePalette { ChromePalette(active) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            MenuWindowHeader(session: state.session, actions: actions)
+            if state.layout.parts.contains(.note) {
+                ThinDivider(palette: chrome)
+                MenuWindowNote(desk: desk, session: state.session, active: active, actions: actions)
+            }
+            if let session = state.session {
+                MenuWindowFiles(session: session, parts: state.layout.parts, open: actions.openFile)
+            }
+        }
+        .frame(width: Self.width)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(chrome.background)
+        .background {
+            // ⌘Q has no button in the window; the app is not active, so its menu does not get the keys.
+            Button("") { NSApp.terminate(nil) }
+                .keyboardShortcut("q", modifiers: .command)
+                .opacity(0).accessibilityHidden(true)
+        }
+        .environment(\.chrome, chrome)
+        .preferredColorScheme(appearance.preferredColorScheme)
+        .tint(chrome.accent)
+        .onExitCommand(perform: actions.close)
+    }
+}
+
+/// "Note62", the state of the synchronization and the four actions.
+private struct MenuWindowHeader: View {
+    let session: VaultSession?
+    let actions: MenuWindowActions
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        let sync = session?.menuWindowSyncState
+        HStack(spacing: 8) {
+            Text(verbatim: "Note62").chromeFont(15, .bold).foregroundStyle(chrome.text)
+            if let sync {
+                Text(Self.title(sync)).chromeFont(12).foregroundStyle(chrome.muted).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if sync != nil {
+                AppIconButton(.sync, label: "Synchronize Now") {
+                    Task { await session?.sync?.syncNow() }
+                }
+            }
+            AppIconButton(.newNote, label: "New Note", action: actions.newNote)
+                .keyboardShortcut("n", modifiers: .command)
+            AppIconButton(.openWindow, label: "Open Note62", action: actions.openApp)
+            AppIconButton(.settings, label: "Settings", action: actions.openSettings)
+                .keyboardShortcut(",", modifiers: .command)
+        }
+        .padding(.leading, 16).padding(.trailing, 10)
+        .padding(.vertical, 8)
+    }
+
+    private static func title(_ state: MenuWindowSyncState) -> LocalizedStringKey {
+        switch state {
+        case .synchronized: "Synchronized"
+        case .synchronizing: "Synchronizing…"
+        case .failed: SyncIndicator.error.headline
+        case .conflicts: SyncIndicator.conflicts.headline
+        case .incomplete: SyncIndicator.incomplete.headline
+        }
+    }
+}
+
+/// The editor of the quick note or of today's note in a box, under its heading with the state of saving.
+private struct MenuWindowNote: View {
+    let desk: CaptureDeskModel
+    let session: VaultSession?
+    let active: ActiveTheme
+    let actions: MenuWindowActions
+    @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
+    @AppStorage(CaptureDesk.targetKey) private var targetName = CaptureDesk.Target.capture.rawValue
+    @Environment(\.chrome) private var chrome
+
+    private static let editorHeight: CGFloat = 160
+
+    private var title: LocalizedStringKey {
+        let daily = targetName == CaptureDesk.Target.dailyNote.rawValue && session?.dailyNotesEnabled == true
+        return daily ? "Today's Note" : "Quick Note"
+    }
+
+    private var note: OpenNote? {
+        if case .ready(let note) = desk.state { note } else { nil }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            heading
+            content
+                .frame(height: Self.editorHeight)
+                .frame(maxWidth: .infinity)
+                .background(chrome.chrome)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 14)
+    }
+
+    private var heading: some View {
+        HStack(spacing: 8) {
+            Text(title).textCase(.uppercase).chromeFont(11.5, .semibold).foregroundStyle(chrome.muted)
+                .accessibilityAddTraits(.isHeader)
+            if let note { saveState(note.status) }
+            Spacer()
+            if let note, CaptureDesk.canShare(note.text) {
+                // `ShareLink` is no `Button`, so it gets the frame of `AppIconButton` by hand.
+                ShareLink(item: note.text) {
+                    AppIconView(.share, size: 15.5)
+                        .foregroundStyle(chrome.muted)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Share")
+                .accessibilityLabel(Text("Share"))
+            }
+            AppIconButton(.openWindow, label: "Open in Note62", action: actions.openNoteInApp)
+        }
+        .frame(height: 28)
+    }
+
+    @ViewBuilder private func saveState(_ status: SaveStatus) -> some View {
+        switch status {
+        case .saved: Text("Saved").chromeFont(12).foregroundStyle(chrome.muted)
+        case .unsaved, .saving: Text("Saving…").chromeFont(12).foregroundStyle(chrome.muted)
+        case .failed(let message):
+            Text("Not saved").chromeFont(12).foregroundStyle(chrome.dangerText).help(Text(verbatim: message))
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch desk.state {
+        case .loading:
+            ProgressView().frame(maxHeight: .infinity)
+        case .ready(let note):
+            EditorView(
+                session: note.editor,
+                configuration: EditorConfiguration(
+                    theme: active.theme, fontSize: CGFloat(TextSize.clamped(fontSize)) + 2, lineWidth: nil,
+                    accent: active.accent, horizontalMargin: 12, verticalMargin: 10,
+                    background: ThemePalette.chromeRGBA(active))
+            )
+            // Same choice as in the main editor: saving is paused until the user settles the conflict.
+            .alert(
+                "The note changed on disk",
+                isPresented: Binding(get: { note.conflict != nil }, set: { _ in })
+            ) {
+                Button("Keep My Version", role: .cancel) { note.resolveConflict(.keepLocal) }
+                Button("Load from Disk", role: .destructive) { note.resolveConflict(.useDisk) }
+            } message: {
+                Text("The file was changed by another app while you had unsaved changes here.")
+            }
+        case .noVault:
+            message(String(localized: "Open a vault in Note62 first."))
+        case .locked:
+            message(String(localized: "The note is protected, so nothing is written to it from here."))
+        case .failed(let text):
+            message(text.isEmpty ? String(localized: "The note could not be read.") : text)
+        }
+    }
+
+    private func message(_ text: String) -> some View {
+        Text(text).chromeFont(13).foregroundStyle(chrome.muted).multilineTextAlignment(.center).padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// "Favorites" and "Recent" side by side; a part without files is left out and the other one takes the width.
+private struct MenuWindowFiles: View {
+    let session: VaultSession
+    let parts: Set<MenuWindow.Part>
+    let open: (String) -> Void
+    @State private var favorites: [MenuWindowFile] = []
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        let favorites = parts.contains(.favorites) ? favorites : []
+        let recents = parts.contains(.recents) ? session.menuWindowRecents : []
+        VStack(spacing: 0) {
+            if !favorites.isEmpty || !recents.isEmpty {
+                ThinDivider(palette: chrome)
+                HStack(alignment: .top, spacing: 16) {
+                    if !favorites.isEmpty { column(.favorite, "Favorites", favorites) }
+                    if !recents.isEmpty { column(.history, "Recent", recents) }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+            }
+        }
+        // Another vault brought new paths, or a favorite was added or removed.
+        .task(id: session.favoritePaths) {
+            await session.refreshFavorites()
+            self.favorites = await session.menuWindowFavorites()
+        }
+    }
+
+    private func column(_ icon: AppIcon, _ title: LocalizedStringKey, _ files: [MenuWindowFile]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                AppIconView(icon, size: 12)
+                Text(title).textCase(.uppercase).chromeFont(11.5, .semibold)
+            }
+            .foregroundStyle(chrome.muted)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.bottom, 2)
+            ForEach(files) { file in
+                Button {
+                    open(file.path)
+                } label: {
+                    Text(verbatim: file.name).chromeFont(13).foregroundStyle(chrome.text)
+                        .lineLimit(1).truncationMode(.tail)
+                        .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(Text(verbatim: file.name))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}

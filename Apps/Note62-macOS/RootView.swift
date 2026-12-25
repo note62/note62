@@ -136,10 +136,6 @@ struct RootView: View {
             .onReceive(DefaultsChanges.shared.publisher) { _ in
                 model.refreshRecents()
             }
-            // "Search…" in the menu of the icon in the menu bar: the window in front opens the search.
-            .onReceive(NotificationCenter.default.publisher(for: .menuBarSearch)) { _ in
-                if NoteLinkOpener.shared.activeModel === model, model.session != nil { overlay = .search }
-            }
             // Typed text that cannot be written is not dropped without asking (docs/09).
             .background(WindowCloseGuard(model: model))
             .task {

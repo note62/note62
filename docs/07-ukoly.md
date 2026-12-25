@@ -220,7 +220,7 @@ include: done
 
 ## Rychlé zadání úkolu (Mac)
 
-Okno **Přidat úkol…** z menu ikony v menubaru (`QuickTaskView`, `CaptureDesk.size(for:)`) je kompaktní: jeden řádek textu a pod ním řádek čipů, výška podle obsahu. Po otevření je fokus v poli.
+Okno nového úkolu u ikony v menubaru (globální zkratka ⌥⌘T) (`QuickTaskView`, `CaptureDesk.size(for:)`) je kompaktní: jeden řádek textu a pod ním řádek čipů, výška podle obsahu. Po otevření je fokus v poli.
 
 - **Čipy** Termín (popover jako u úkolu v pohledu, `DuePopover`: rychlé volby, kalendář, odebrání), Priorita (Žádná, `!`, `!!`, `!!!`), Opakování (předvolby `TaskRecurrence.presets`) a Tagy (přidat, odebrat). Všechny ovládací prvky pod polem (čipy a volba cíle) jsou stejné čipy: ikona 12 pt, písmo a výška 24 pt jako ostatní malá tlačítka, menu bez systémového vzhledu odkazu (`.menuStyle(.button)` s `.plain`). Datum v čipu je ve formátu podle jazyka a regionu (`pá 20. 12.`, `Fri, 12/20`; `QuickTaskFormat.dueLabel`).
 - **Tokeny v textu:** `@2026-12-20`, `!!`, `every week`, `#tag` čte gramatika výše (`QuickTaskDraft` nad `TaskItem`, žádný vlastní parser) a čipy je hned ukážou. Čip zapíše token na konec řádku nebo ho nahradí; zbytek textu se nemění. Řádek jen z tokenů (bez vlastního textu) se nepřidá.
