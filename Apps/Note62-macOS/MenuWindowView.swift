@@ -81,7 +81,13 @@ struct MenuWindowView: View {
             if !(state.layout.isAlone && state.layout.parts == [.tasks]) || hasNoVault {
                 MenuWindowHeader(session: state.session, actions: actions)
             }
-            noteAndTasks
+            // The results of a search stand in place of what is in here.
+            MenuWindowSearchArea(
+                session: state.session, layout: state.layout, desk: desk, open: actions.openFile,
+                close: actions.close
+            ) {
+                noteAndTasks
+            }
             if let session = state.session {
                 MenuWindowFiles(session: session, parts: state.layout.parts, open: actions.openFile)
             }
