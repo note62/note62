@@ -20,10 +20,12 @@ extension TaskItem {
     public func nextDue(completedOn day: TaskDate) -> TaskDue? { next(completedOn: day)?.due }
 
     /// `nextDue(completedOn:)` and the recurrence of that occurrence (`<N>x` counted down).
-    func next(completedOn day: TaskDate) -> (due: TaskDue, recurrence: TaskRecurrence)? {
+    /// `reminded`: the occurrence a reminder was about; it counts as done, so the next one comes after it.
+    func next(completedOn day: TaskDate, reminded: TaskDate? = nil) -> (due: TaskDue, recurrence: TaskRecurrence)? {
         guard let recurrence else { return nil }
         let base = recurrence.afterDone ? day : due?.date ?? day
-        guard let date = recurrence.nextOccurrence(after: base, notBefore: day), recurrence.allows(1, at: date)
+        let floor = max(day, reminded?.adding(days: 1) ?? day)
+        guard let date = recurrence.nextOccurrence(after: base, notBefore: floor), recurrence.allows(1, at: date)
         else { return nil }
         return (TaskDue(date: date, time: due?.time), recurrence.advanced(by: 1))
     }
@@ -51,11 +53,14 @@ extension TaskItem {
     /// would be outside the years 1...9999, or no copy of the line can be inserted without changing which lines of
     /// the note are tasks, comments or code, or without losing its due date or recurrence (checked by parsing the
     /// result; as a last resort the copy loses its one unmatched `%%`).
-    public static func completeRecurring(in text: String, line: Int, today: TaskDate) -> TaskCompletion? {
+    public static func completeRecurring(
+        in text: String, line: Int, today: TaskDate, reminded: TaskDate? = nil
+    ) -> TaskCompletion? {
         guard line >= 0 else { return nil }
         let lines = splitLines(text)
         guard line < lines.count, let task = parseAll(in: text).first(where: { $0.lineNumber == line }),
-            [.open, .inProgress, .postponed].contains(task.state), let next = task.next(completedOn: today)
+            [.open, .inProgress, .postponed].contains(task.state),
+            let next = task.next(completedOn: today, reminded: reminded)
         else { return nil }
         let nextDue = next.due
 
@@ -125,16 +130,21 @@ extension TaskItem {
         guard state == .open || state == .inProgress, line > 0 else { return nil }
         let tasks = parseAll(in: text)
         guard let task = tasks.first(where: { $0.lineNumber == line }), task.state == .done,
-            let above = tasks.first(where: { $0.lineNumber == line - 1 }), above.state == .open,
-            let next = task.next(completedOn: task.completedOn ?? today)
+            let above = tasks.first(where: { $0.lineNumber == line - 1 }), above.state == .open
         else { return nil }
-        var expected = task
-        expected.setState(.open)
-        expected.removeOpenComment()
-        expected.setDue(next.due)
-        expected.setRecurrence(next.recurrence)
-        expected.removeBlockID()
-        guard matchesOccurrence(above, expected),
+        // Completed by hand, or with the reminder of the day it was done, which skips that day as well.
+        let done = task.completedOn ?? today
+        let inserted = [nil, done].contains { reminded in
+            guard let next = task.next(completedOn: done, reminded: reminded) else { return false }
+            var expected = task
+            expected.setState(.open)
+            expected.removeOpenComment()
+            expected.setDue(next.due)
+            expected.setRecurrence(next.recurrence)
+            expected.removeBlockID()
+            return matchesOccurrence(above, expected)
+        }
+        guard inserted,
             let reopened = edit(in: text, line: line, { $0.setState(state, completedOn: nil) })
         else { return nil }
         let lines = splitLines(reopened)

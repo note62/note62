@@ -98,7 +98,7 @@ public final class UserNotificationsCenter: NSObject, TaskNotificationCenter {
         content.userInfo = [
             "vault": scheduled.vaultID.uuidString, "task": scheduled.reminder.id,
             "path": scheduled.reminder.notePath, "line": scheduled.reminder.line,
-            "source": scheduled.reminder.source,
+            "source": scheduled.reminder.source, "date": scheduled.reminder.date.description,
         ]
         return content
     }
@@ -120,7 +120,7 @@ public final class UserNotificationsCenter: NSObject, TaskNotificationCenter {
         return DeliveredReminder(vaultID: vault, taskID: task)
     }
 
-    nonisolated private static func response(in info: [AnyHashable: Any], action: String) -> TaskNotificationResponse? {
+    nonisolated static func response(in info: [AnyHashable: Any], action: String) -> TaskNotificationResponse? {
         guard let delivered = reminder(in: info), let path = info["path"] as? String, let line = info["line"] as? Int,
             let source = info["source"] as? String
         else { return nil }
@@ -134,7 +134,7 @@ public final class UserNotificationsCenter: NSObject, TaskNotificationCenter {
         }
         return TaskNotificationResponse(
             kind: kind, vaultID: delivered.vaultID, taskID: delivered.taskID, notePath: path, line: line,
-            source: source)
+            source: source, occurrence: (info["date"] as? String).flatMap(TaskDate.init))
     }
 }
 
