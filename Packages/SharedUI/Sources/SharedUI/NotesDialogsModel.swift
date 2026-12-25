@@ -17,6 +17,8 @@ public final class NotesDialogsModel {
     public var moving: BulkMoveModel?
     /// Why a change of the picked notes could not be made.
     public var failure: String?
+    /// The name of a new note or template that a row of the tree asked for.
+    public var newItem: NewItemModel?
 
     public init() {}
 

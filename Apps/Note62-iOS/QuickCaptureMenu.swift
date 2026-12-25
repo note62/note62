@@ -80,6 +80,7 @@ private struct QuickCaptureMenuModifier: ViewModifier {
         TemplateMenu(templates: session.templates) {
             templateNote = session.newItemModel(.template($0.path), in: newNote.folder)
         }
+        Button("New Template…", icon: .noteAdd) { templateNote = session.newTemplateModel() }
         Menu("New Diagram", icon: .diagram) {
             ForEach(DiagramFile.allCases, id: \.self) { language in
                 Button(language.menuTitle) { makeDiagram(language) }
@@ -116,6 +117,7 @@ private struct QuickCaptureMenuModifier: ViewModifier {
                 templateNote = session.newItemModel(.template(template.path), in: newNote.folder)
             }
         }
+        Button("New Template…") { templateNote = session.newTemplateModel() }
         ForEach(DiagramFile.allCases, id: \.self) { language in
             Button(language.menuTitle) { makeDiagram(language) }
         }

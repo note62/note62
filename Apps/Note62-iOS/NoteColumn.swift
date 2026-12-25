@@ -66,8 +66,6 @@ struct NoteColumn: View {
             .navigationTitle(placeName ?? title)
             .navigationBarTitleDisplayMode(.inline)
             .dailyNoteTitleMenu(session, mode: $mode)
-            // Beside the rail the folder is on the left; the title stays only where it holds the menu of a daily note.
-            .toolbar(removing: showsPath && session.openDailyNoteDate == nil ? .title : nil)
             .toolbar {
                 if showsPath && !folderPath.isEmpty {
                     ToolbarItem(placement: .topBarLeading) {
@@ -195,6 +193,13 @@ struct NoteColumn: View {
                 }
             }
             if let path = favoriteOffer { favoriteButton(path) }
+            if let path = session.openNotePath, session.canSaveAsTemplate(path) {
+                Button {
+                    dialogs.newItem = session.saveAsTemplateModel(for: path)
+                } label: {
+                    Label("Save as Template…", icon: .noteAdd)
+                }
+            }
             if propertiesOffered {
                 Button {
                     panel?.show(.properties)

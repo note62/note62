@@ -455,3 +455,7 @@ extension VaultSession {
         closeTabs(Set(showing))
     }
 }
+
+extension VaultSession {
+    public func toggle(_ path: String) { setExpanded(path, !expanded.contains(path)) }
+}
