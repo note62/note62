@@ -75,6 +75,8 @@ public struct NoteAccess: Sendable {
         // `resources/x.md` opens a file in an excluded `Resources`. Compare in a spelling-free form.
         let comparable = Self.key(path)
         return excluded.contains { VaultPath.isDescendant(comparable, of: $0) }
+            // Also a folder of the list that was renamed or moved outside the app.
+            || ExcludedFolderMemory.covers(path, root: vault.rootURL, listed: excluded)
     }
 
     /// A path without case and Unicode normalization differences, only for comparing against the exclusions.
