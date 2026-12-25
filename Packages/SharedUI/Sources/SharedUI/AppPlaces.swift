@@ -18,25 +18,21 @@ public enum AppPlace: Hashable, CaseIterable, Sendable {
         }
     }
 
-    /// What the top bar of the first screen of the place has on the right: only what belongs to the place.
-    public var barItems: [PlaceBarItem] {
+    /// The button of the quick capture that the top bar of the first screen of the place has: only what belongs to
+    /// the place.
+    public var capture: PlaceCapture? {
         switch self {
-        case .notes: [.sortNotes, .newNote]
-        case .tasks: [.taskViews, .newTask]
-        case .tags: [.sortTags]
-        case .home, .today, .search: []
+        case .notes: .newNote
+        case .tasks: .newTask
+        case .home, .today, .tags, .search: nil
         }
     }
 }
 
-public enum PlaceBarItem: Hashable, Sendable {
-    case sortNotes
+public enum PlaceCapture: Hashable, Sendable {
     /// A tap makes a note, a long press offers the other captures.
     case newNote
     case newTask
-    /// The board and the calendar of tasks.
-    case taskViews
-    case sortTags
 }
 
 /// What the menu says about the synchronization of the vault.

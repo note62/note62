@@ -332,6 +332,17 @@ extension View {
     }
 }
 
+extension View {
+    /// The button of the quick capture that the place of the phone has, if any (`AppPlace.capture`).
+    @ViewBuilder func quickCapture(session: VaultSession, newNote: NewNotePlace, place: AppPlace) -> some View {
+        switch place.capture {
+        case .newNote: quickCapture(session: session, newNote: newNote, button: .newNote)
+        case .newTask: quickCapture(session: session, newNote: newNote, button: .newTask)
+        case nil: self
+        }
+    }
+}
+
 extension DiagramFile {
     /// The name of the language in the menu "New Diagram".
     var menuTitle: LocalizedStringKey {

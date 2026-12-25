@@ -80,7 +80,7 @@ struct FolderColumn: View {
         list
             .placeMenuButton()
             .toolbar { ToolbarItem(placement: .topBarTrailing) { TreeSortMenu() } }
-            .quickCapture(session: session, newNote: newNotePlace, button: .newNote)
+            .quickCapture(session: session, newNote: newNotePlace, place: .notes)
             .noteSelecting(session, folder: "", notes: documents, showsMenu: false)
             .noteHistory($historyPath, in: session)
             .newFolderPrompt(in: "", of: session, asking: $askingFolderName)

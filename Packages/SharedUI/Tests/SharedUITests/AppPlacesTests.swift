@@ -14,12 +14,11 @@ import Testing
         #expect(AppPlace.shown(hasHomePage: true, dailyNotes: false).prefix(2) == [.home, .notes])
     }
 
-    @Test func theBarHasOnlyWhatBelongsToThePlace() {
-        #expect(AppPlace.notes.barItems == [.sortNotes, .newNote])
-        #expect(AppPlace.tasks.barItems == [.taskViews, .newTask])
-        #expect(AppPlace.tags.barItems == [.sortTags])
-        for place in [AppPlace.home, .today, .search] {
-            #expect(place.barItems.isEmpty)
+    @Test func aPlaceHasOnlyTheCaptureThatBelongsToIt() {
+        #expect(AppPlace.notes.capture == .newNote)
+        #expect(AppPlace.tasks.capture == .newTask)
+        for place in [AppPlace.home, .today, .tags, .search] {
+            #expect(place.capture == nil)
         }
     }
 

@@ -63,8 +63,8 @@ struct NoteListColumn: View {
         }
         .noteHistory($historyPath, in: session)
         .quickCapture(
-            session: session,
-            newNote: newNotePlace, button: isPhone ? .newNote : .all
+            session: session, newNote: newNotePlace,
+            button: isPhone && AppPlace.notes.capture == .newNote ? .newNote : .all
         )
         .newFolderPrompt(in: folder, of: session, asking: $askingFolderName)
     }

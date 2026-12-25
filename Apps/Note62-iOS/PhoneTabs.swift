@@ -156,15 +156,20 @@ struct PhoneTabs: View {
         case .search:
             PhoneSearchTab(
                 session: session, search: search, host: host, mode: $mode, isActive: tab == .search,
-                memory: $memory, returned: returned)
+                memory: $memory, newNote: newNotePlace, returned: returned)
         case .tags:
             NavigationStack {
                 TagsColumn(session: session, openTag: showTag).placeMenuButton()
+                    .quickCapture(session: session, newNote: newNotePlace, place: .tags)
             }
         case .today:
-            PhoneTodayTab(session: session, host: host, mode: $mode, isActive: tab == .today, returned: returned)
+            PhoneTodayTab(
+                session: session, host: host, mode: $mode, isActive: tab == .today, newNote: newNotePlace,
+                returned: returned)
         case .home:
-            PhoneHomeTab(session: session, host: host, mode: $mode, isActive: tab == .home, returned: returned)
+            PhoneHomeTab(
+                session: session, host: host, mode: $mode, isActive: tab == .home, newNote: newNotePlace,
+                returned: returned)
         }
     }
 
@@ -315,7 +320,7 @@ struct PhoneTasksTab: View {
                 viewButtons: .topBarTrailing
             )
             .placeMenuButton()
-            .quickCapture(session: session, newNote: newNote, button: .newTask)
+            .quickCapture(session: session, newNote: newNote, place: .tasks)
             .navigationDestination(for: PhoneTasksRoute.self) { route in
                 switch route {
                 case .view(let kind):
@@ -376,6 +381,7 @@ struct PhoneSearchTab: View {
     @Binding var mode: ViewMode
     let isActive: Bool
     @Binding var memory: NoteTabMemory<AppPlace>
+    let newNote: NewNotePlace
     let returned: Int
     @State private var path: [PhoneNoteRoute] = []
     @State private var missing = false
@@ -423,6 +429,7 @@ struct PhoneSearchTab: View {
                 prompt: Text("Search Vault")
             )
             .placeMenuButton()
+            .quickCapture(session: session, newNote: newNote, place: .search)
             .navigationDestination(for: PhoneNoteRoute.self) { _ in
                 PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
             }
@@ -452,6 +459,7 @@ struct PhoneTodayTab: View {
     let host: PreviewHost
     @Binding var mode: ViewMode
     let isActive: Bool
+    let newNote: NewNotePlace
     let returned: Int
     @State private var failed = false
     @Environment(\.openOwner) private var owner
@@ -470,6 +478,7 @@ struct PhoneTodayTab: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .placeMenuButton()
+            .quickCapture(session: session, newNote: newNote, place: .today)
         }
         .task(id: PlaceVisit(isActive: isActive, returned: returned)) {
             guard isActive else { return }
@@ -487,6 +496,7 @@ struct PhoneHomeTab: View {
     let host: PreviewHost
     @Binding var mode: ViewMode
     let isActive: Bool
+    let newNote: NewNotePlace
     let returned: Int
 
     var body: some View {
@@ -495,6 +505,7 @@ struct PhoneHomeTab: View {
                 .environment(\.placeName, session.isHomeNoteShown ? String(localized: "Home") : nil)
                 .navigationBarTitleDisplayMode(.inline)
                 .placeMenuButton()
+                .quickCapture(session: session, newNote: newNote, place: .home)
         }
         .task(id: PlaceVisit(isActive: isActive, returned: returned, path: session.homeButtonPath)) {
             guard isActive, let path = session.homeButtonPath else { return }
