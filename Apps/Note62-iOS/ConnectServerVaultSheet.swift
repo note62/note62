@@ -31,8 +31,13 @@ struct ConnectServerVaultSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", role: .cancel) { dismiss() }
-                        .keyboardShortcut(.cancelAction)
+                    Button("Cancel", role: .cancel) {
+                        // At once: `onDisappear` comes after the dismissal animation, a setup that finishes during it
+                        // would still open the vault.
+                        cancel()
+                        dismiss()
+                    }
+                    .keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .confirmationAction) { confirmation }
             }

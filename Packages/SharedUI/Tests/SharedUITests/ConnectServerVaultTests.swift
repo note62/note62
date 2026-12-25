@@ -1,5 +1,5 @@
 import Foundation
-import LockKit
+@_spi(Testing) import LockKit
 import SyncKit
 import Testing
 import VaultKit
@@ -19,13 +19,17 @@ private struct Phone {
 
     init(
         server: InMemoryRemoteServer, keys: any VaultKeyStore = InMemoryVaultKeyStore(),
-        hooks: AdapterHooks = AdapterHooks()
+        hooks: AdapterHooks = AdapterHooks(), lockSupport: (@Sendable (Vault) -> SyncLockSupport)? = nil,
+        maximumFileSize: Int64? = nil
     ) throws {
         documents = try TempFolder()
         support = try TempFolder()
         self.keys = keys
         credentials = HookedCredentials(base: stores)
-        backend = MemorySyncBackend(server: server, hooks: hooks, deviceName: "Phone")
+        var memory = MemorySyncBackend(server: server, hooks: hooks, deviceName: "Phone")
+        memory.lockSupport = lockSupport
+        if let maximumFileSize { memory.maximumFileSize = maximumFileSize }
+        backend = memory
         services = SyncServices(
             accounts: FileSyncAccountStore(applicationSupport: support.url), credentials: credentials, backend: backend,
             keys: keys, encryption: fastEncryption, schedule: fastSchedule, firstSync: .ask)
@@ -88,6 +92,49 @@ private func serverWithNotes() async -> InMemoryRemoteServer {
     _ = await server.put("One.md", "one")
     _ = await server.put("Folder/Two.md", "two")
     return server
+}
+
+/// Another device locked `Secret.md`; a third one uploaded a readable version of it afterwards.
+private func serverWithLateUpload(tooLarge: Bool = false) async throws -> (
+    server: InMemoryRemoteServer, lock: @Sendable (Vault) -> SyncLockSupport
+) {
+    let server = await serverWithNotes()
+    let created = try LockKeyFile.create(
+        password: "pw", suite: .classical, withRecovery: false,
+        kdf: KDFParameters.argon2id(timeCost: 1, memoryKiB: 8, parallelism: 1, salt: Data(repeating: 7, count: 16)),
+        policy: .testing, random: SystemLockRandom())
+    let other = try TempFolder()
+    let storage = LockKeyStorage(vaultRoot: other.url)
+    try storage.save(created.file)
+    try storage.save(try LockedIndex(primaryKid: created.file.kid))
+    let keyFile = ".note62/lock-keys/\(created.file.kid).json"
+    for path in [".note62/locked.json", keyFile] {
+        _ = await server.put(path, try Data(contentsOf: other.url.appendingPathComponent(path)))
+    }
+    var items = [LockJournalRecord.Item(from: "Secret.md", to: "Secret.md.n62lock", mode: .inPlace)]
+    if tooLarge {
+        items.append(.init(from: "Large.md", to: "Large.md.n62lock", mode: .inPlace))
+        let large = Data(repeating: 1, count: 20_000)
+        _ = await server.put("Large.md.n62lock", try LockedFile.encrypt(large, to: created.unlocked.publicKey))
+        _ = await server.put("Large.md", Data("late upload".utf8))
+    }
+    let record = try LockJournalRecord.transition(
+        .lock, items: items, device: "mac", time: Date(timeIntervalSince1970: 1_800_000_000))
+    let encoder = JSONEncoder()
+    encoder.dateEncodingStrategy = .iso8601
+    _ = await server.put(record.relativePath, try encoder.encode(record))
+    _ = await server.put(
+        "Secret.md.n62lock", try LockedFile.encrypt(Data("secret".utf8), to: created.unlocked.publicKey))
+    _ = await server.put("Secret.md", Data("late upload".utf8))
+    let publicKey = created.unlocked.publicKey
+    let kid = created.file.kid
+    return (
+        server,
+        { _ in
+            SyncLockSupport(
+                deviceID: "phone", encrypt: { try? LockedFile.encrypt($0, to: publicKey) }, hasKey: { $0 == kid })
+        }
+    )
 }
 
 private func text(_ folder: URL, _ path: String) -> String? {
@@ -248,6 +295,44 @@ private func done(_ model: ConnectServerVaultModel) async -> URL? {
         report.lockDeferred = []
         #expect(service.finishInitialDownload(after: report))
         await model.discard()
+    }
+
+    /// The lock of another device with a late readable upload: the repair deletes on the server, which is refused.
+    @Test func refusedLockRepairDoesNotKeepTheDownloadGoing() async throws {
+        let (server, lock) = try await serverWithLateUpload()
+        let phone = try Phone(server: server, lockSupport: lock)
+        let model = await phone.model()
+        await model.connect()
+        let folder = try #require(await done(model))
+        let before = await server.snapshot
+        let service = try phone.opened(folder)
+
+        // The first run brings the encrypted note, the readable file waits for it.
+        await service.syncNow()
+        #expect(service.isInitialDownloadPending)
+        // The second one repairs the lock as far as a download may: the deletion on the server is refused.
+        await service.syncNow()
+        #expect(!service.isInitialDownloadPending)
+        // Still reported, as an ordinary synchronization reports a held file, and nothing was written meanwhile.
+        #expect(service.deferredFiles == ["Secret.md"])
+        #expect(await server.snapshot == before)
+        service.stop()
+    }
+
+    /// A file held for another reason (here: its encrypted twin is over the size limit) keeps the download pending.
+    @Test func missingFileKeepsTheDownloadGoingBesideARefusedLockRepair() async throws {
+        let (server, lock) = try await serverWithLateUpload(tooLarge: true)
+        let phone = try Phone(server: server, lockSupport: lock, maximumFileSize: 10_000)
+        let model = await phone.model()
+        await model.connect()
+        let folder = try #require(await done(model))
+        let service = try phone.opened(folder)
+
+        await service.syncNow()
+        await service.syncNow()
+        #expect(service.deferredFiles.sorted() == ["Large.md", "Secret.md"])
+        #expect(service.isInitialDownloadPending)
+        service.stop()
     }
 
     @Test func emptyServerOffersNoDownloadAndLeavesNothing() async throws {
