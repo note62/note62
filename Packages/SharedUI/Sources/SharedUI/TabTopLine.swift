@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The accent line on the top edge of the active tab (#1205): full thickness and color along the straight edge; in
-/// each round top corner it gets thinner and lighter and is gone where the arc meets the side of the tab. Its outer
-/// edge is the edge of the tab, only the inner edge moves. Fill the whole tab with it.
+/// each round top corner it gets thinner, fades near the side and is gone where the arc meets the side of the tab. Its
+/// outer edge is the edge of the tab, only the inner edge moves. Fill the whole tab with it.
 public struct TabTopLine: View {
     private let color: Color
 
@@ -45,13 +45,17 @@ public struct TabTopLine: View {
 struct TabTopLineShape: Shape {
     static let thickness: CGFloat = 4
     static let radius: CGFloat = 8
+    /// The part of the arc next to the side where the color fades. With a longer one the surface of the tab shines
+    /// through the line as a light spot in the corner (#1236).
+    static let fadeEnd = 0.45
 
     static func thickness(at position: Double) -> CGFloat {
         thickness * CGFloat(sin(position * .pi / 2))
     }
 
     static func opacity(at position: Double) -> Double {
-        position * position * (3 - 2 * position)
+        let part = min(position / fadeEnd, 1)
+        return part * part * (3 - 2 * part)
     }
 
     func path(in rect: CGRect) -> Path {

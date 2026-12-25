@@ -2,8 +2,8 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
-/// First column: the folders of the vault, the vault menu and the search (which replaces the folders while a
-/// query is typed).
+/// First column: the folders of the vault and the vault menu. On the iPad also the search (which replaces the folders
+/// while a query is typed); the phone has it in its bar.
 struct FolderColumn: View {
     let session: VaultSession
     let model: AppModel
@@ -57,7 +57,7 @@ struct FolderColumn: View {
         .onChange(of: scenePhase) {
             if scenePhase == .active { Task { await session.refreshFavorites() } }
         }
-        .navigationTitle(session.vault.name)
+        .navigationTitle(isPhone ? String(localized: "Notes") : session.vault.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarTitleMenu { vaultMenu }
         .sheet(item: $trashBrowser) { model in
@@ -75,18 +75,18 @@ struct FolderColumn: View {
         Button("Settings", icon: .settings) { sheets.shown = .settings(start: nil) }
     }
 
-    /// The bar of the first screen of the phone (agent, sync, "+", settings) and what its documents and the "+" ask
-    /// for. The selection of documents replaces the whole screen, bar included.
+    /// The bar of the first screen of the phone (agent, sync and settings on the left, sort order and New Note on the
+    /// right) and what its documents and New Note ask for. The selection of documents replaces the whole screen, bar
+    /// included.
     private func phoneScreen(_ list: FolderList) -> some View {
         list
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
-                ToolbarItem(placement: .topBarTrailing) { SyncToolbarButton(session: session) }
+                ToolbarItem(placement: .topBarLeading) { AgentToolbarButton() }
+                ToolbarItem(placement: .topBarLeading) { SyncToolbarButton(session: session) }
+                ToolbarItem(placement: .topBarLeading) { settingsButton }
+                ToolbarItem(placement: .topBarTrailing) { TreeSortMenu() }
             }
-            .quickCapture(session: session, newNote: newNotePlace)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { settingsButton }
-            }
+            .quickCapture(session: session, newNote: newNotePlace, place: .notes)
             .noteSelecting(session, folder: "", notes: documents, selecting: $selecting)
             .noteHistory($historyPath, in: session)
             .newFolderPrompt(in: "", of: session, asking: $askingFolderName)
@@ -207,9 +207,12 @@ private struct FolderList: View {
                     icon: .tasks)
             }
         }
-        Section {
-            SelectableRow(
-                selected: section == .tags, select: choose(section: .tags), title: Text("Tags"), icon: .tag)
+        // The phone has the tags in its bar.
+        if !isPhone {
+            Section {
+                SelectableRow(
+                    selected: section == .tags, select: choose(section: .tags), title: Text("Tags"), icon: .tag)
+            }
         }
         FavoritesSection(session: session) { showFromFirstScreen(VaultPath.parent(of: session.openNotePath ?? "")) }
         SavedViewsSection(session: session) { showFromFirstScreen("") }
@@ -265,7 +268,7 @@ private struct FolderList: View {
             }
         } else if isVaultEmpty && !session.isLoading {
             Section {
-                Text("There are no notes in this vault yet. Tap + to make the first one.")
+                Text("There are no notes in this vault yet. Tap New Note to make the first one.")
                     .font(.footnote)
                     .foregroundStyle(palette.muted)
                     .listRowSeparator(.hidden)
