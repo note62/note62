@@ -100,4 +100,20 @@ import Testing
         #expect(reopened.text == text)
         #expect(reopened.selection == NSRange(location: 6, length: 3))
     }
+
+    @Test(arguments: ["^id", "abc", "id"])
+    func aSelectionKeepsItsTextWhenDoneComesAndGoes(selected: String) throws {
+        let open = "- [ ] abc ^id"
+        let done = try tap(open, selection: (open as NSString).range(of: selected), box: 2)
+        #expect(done.text == "- [x] abc done:2026-01-02 ^id")
+        #expect((done.text as NSString).substring(with: done.selection) == selected)
+        let reopened = try tap(done.text, selection: done.selection, box: 2)
+        #expect(reopened.text == open)
+        #expect((reopened.text as NSString).substring(with: reopened.selection) == selected)
+    }
+
+    @Test func aCaretAtTheEndStaysBeforeDone() throws {
+        let result = try tap("- [ ] abc", selection: NSRange(location: 9, length: 0), box: 2)
+        #expect(result.selection == NSRange(location: 9, length: 0))
+    }
 }

@@ -43,7 +43,7 @@ enum TaskTap {
     }
 
     /// The edit of a tap on the checkbox at `box`: what the command does on that task, with the user's selection
-    /// carried over by line and column (the command's own selection drops a range on a recurring task and is made
+    /// carried over to the same text (the command's own selection drops a range on a recurring task and is made
     /// for the caret on the task).
     static func edit(box: Int, in text: NSString, selection: NSRange, toggle: (NSRange) -> TextEdit?) -> TextEdit? {
         guard var edit = toggle(NSRange(location: box, length: 0)) else { return nil }
@@ -55,13 +55,24 @@ enum TaskTap {
         let line = oldStarts.lastIndex { $0 <= box } ?? 0
         let moved = max(0, min(newStarts.count - 1, line + newStarts.count - oldStarts.count))
         let task = new.lineParts(at: newStarts[moved]).content
-        func map(_ position: Int) -> Int {
+        // What the command changed inside the line: the marker, `done:` put in or taken out (before a block ID).
+        let changes = Array(new.substring(with: task).utf16).difference(from: Array(text.substring(with: old).utf16))
+        func map(_ position: Int, startsRange: Bool) -> Int {
             if position > NSMaxRange(old) { return position + new.length - text.length }
-            if position >= old.location { return task.location + min(position - old.location, task.length) }
-            return min(position, task.location)
+            guard position >= old.location else { return min(position, task.location) }
+            let column = position - old.location
+            var moved = column
+            for case .remove(let offset, _, _) in changes.removals where offset < column { moved -= 1 }
+            // Text put in at the position goes before the start of a selection and after a caret or an end.
+            for case .insert(let offset, _, _) in changes.insertions
+            where offset < moved || (startsRange && offset == moved) {
+                moved += 1
+            }
+            return task.location + min(moved, task.length)
         }
-        let start = map(selection.location)
-        edit.selection = NSRange(location: start, length: map(NSMaxRange(selection)) - start)
+        let start = map(selection.location, startsRange: selection.length > 0)
+        let end = selection.length > 0 ? map(NSMaxRange(selection), startsRange: false) : start
+        edit.selection = NSRange(location: start, length: max(0, end - start))
         return edit
     }
 
