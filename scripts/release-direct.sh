@@ -250,6 +250,11 @@ if [[ -n $SHARE_PROFILE ]]; then
 fi
 sign --entitlements "$SHARE_ENTITLEMENTS" "$SHARE"
 rm -f "$SHARE_ENTITLEMENTS"
+# The Dock tile plug-in (#934, docs/09) is nested code, too: signed on its own before the app, without entitlements
+# (the Dock loads it; it only reads the preferences of the app).
+DOCK_TILE=$APP/Contents/PlugIns/Note62DockTile.docktileplugin
+if ! ((DRY)) && [[ ! -d $DOCK_TILE ]]; then problem "the Dock tile plug-in is missing in the built app"; fi
+sign "$DOCK_TILE"
 sign --entitlements "$ENTITLEMENTS_FILE" "$APP"
 step "Verify signature"
 run codesign --verify --deep --strict --verbose=2 "$APP"

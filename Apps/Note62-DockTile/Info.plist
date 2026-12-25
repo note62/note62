@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged into the generated Info.plist of Note62-DockTile (#934): the class the Dock instantiates. -->
+<plist version="1.0">
+<dict>
+	<key>NSPrincipalClass</key>
+	<string>Note62DockTilePlugIn</string>
+</dict>
+</plist>

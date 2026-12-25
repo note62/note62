@@ -1,3 +1,6 @@
+// No imports beyond the standard library: the Dock tile plug-in (`Apps/Note62-DockTile`, #934) compiles this file
+// on its own, without SharedUI and ThemeKit.
+
 /// Which variant of the app icon the Dock shows (#695): light or dark. Which one the app picks for its mode is
 /// `DockIconVariant.variant(mode:system:)`.
 public enum DockIconVariant: String, Sendable, CaseIterable {
