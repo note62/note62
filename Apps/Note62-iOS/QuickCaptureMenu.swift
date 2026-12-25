@@ -283,8 +283,12 @@ private struct QuickCapturePresentation: ViewModifier {
             // The text the system ended the app with comes back in its sheet (docs/09).
             // Again after a run of the synchronization and a return to the app: the key of an encrypted vault may
             // have arrived.
-            .task(id: DraftRecovery.Attempt(run: station.session.sync?.lastCompletedRun, phase: scenePhase)) {
-                await DraftRecovery.restoreOnce(for: station.session.vault.id, with: station.text)
+            // And after a sheet of the capture closed: another draft may wait behind the one it showed.
+            .task(
+                id: DraftRecovery.Attempt(
+                    run: station.session.sync?.lastCompletedRun, phase: scenePhase, isBusy: host.isInProgress)
+            ) {
+                await DraftRecovery.restoreOnce(for: station.session.vault.id, with: host)
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active { Task { await station.text.persistDraft() } }
@@ -378,13 +382,14 @@ private struct QuickCapturePresentation: ViewModifier {
     struct Attempt: Equatable {
         let run: Int?
         let phase: ScenePhase
+        let isBusy: Bool
     }
 
     private static var done = Set<UUID>()
 
-    static func restoreOnce(for vault: UUID, with model: QuickCaptureModel) async {
+    static func restoreOnce(for vault: UUID, with host: QuickCaptureHost) async {
         guard done.insert(vault).inserted else { return }
-        if await !model.restoreDraft() { done.remove(vault) }
+        if await !host.restoreDraftWhenIdle() { done.remove(vault) }
     }
 }
 

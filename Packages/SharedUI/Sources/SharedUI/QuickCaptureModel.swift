@@ -58,6 +58,8 @@ public final class QuickCaptureModel {
     let titles: Titles
     /// Where the draft is kept on the device; `nil`: it is only in memory.
     let drafts: CaptureDraftStore?
+    /// The file of the draft of the open sheet, once it has one.
+    @ObservationIgnored var draftFile: URL?
     /// How long typing pauses before the draft is stored.
     let draftDelay: Duration
     /// A seam for tests: how the draft of this vault may be stored.

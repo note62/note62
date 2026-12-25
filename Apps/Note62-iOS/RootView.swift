@@ -131,6 +131,10 @@ struct RootView: View {
             hasStarted = true
         }
         .sceneState(model: model, isRestoring: $isRestoring)
+        .modifier(
+            HomeScreenModifier(
+                model: model, captures: captures, window: window, isReady: hasStarted && !isRestoring)
+        )
         .noteLinks(for: model, isReady: hasStarted && !isRestoring)
         .taskNotifications(for: model)
         .appIconBadge(for: model, hasStarted: hasStarted)
