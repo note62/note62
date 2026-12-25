@@ -2,7 +2,7 @@
 import AppKit
 
 /// Puts the chosen icon on the app bundle itself (#1238): Stage Manager and Finder show the icon of the bundle, which
-/// `applicationIconImage` does not change. The writer is `NSWorkspace.setIcon`, which adds
+/// neither `applicationIconImage` nor the Dock tile plug-in changes. The writer is `NSWorkspace.setIcon`, which adds
 /// the file `Icon\r` and the Finder information of the bundle folder; the signed contents stay, but
 /// `codesign --verify --strict` rejects the app while the icon is set (docs/09).
 @MainActor
