@@ -180,6 +180,10 @@ Skupiny 1 až 3 a 5 se nabízejí jen na začátku řádku; uprostřed řádku z
 
 Příkaz **Vložit štítek** (lomítkové menu a paleta příkazů) vloží `[text]{.badge .barva}`; vybraný text na jednom řádku obalí, jinak vloží prázdný štítek s kurzorem v závorkách. Hned se otevře nabídka sedmi barev (šedá, modrá, zelená, žlutá, oranžová, červená, fialová) s náhledem chipu. Klik na hotový štítek (kurzor skončí v něm) otevře stejnou nabídku s aktuální barvou vybranou a s volbou **Odstranit štítek** (zůstane text). Změna barvy zachová další třídy v `{…}`, je jeden krok zpět. Čisté funkce jsou `BadgeCommands` (`span`, `insert`, `recolor`, `remove`).
 
+**Writing a badge by hand** (Mac, iPhone, iPad): after `[text]{` the editor offers the seven colors as chips and Return writes `.badge .colour}` (one step of undo). Typing filters: while the braces can still become `.badge` all colors stay (`{`, `{.b`, `{.badge `), otherwise the colors whose English or Czech name starts with what was typed (`{.gr`, `{.badge .gre`, `{zel`, without diacritics). Nothing is offered in code, a comment or the frontmatter, behind a link, a wiki link, an image, a footnote, a task checkbox or a callout marker, with empty brackets, when a whole badge is written already, or when the braces hold anything besides a color. `BadgeCompletion` reads only the line of the caret; `EditorCore.typingCompletion` decides.
+
+**Make Badge** (Mac): the context menu over a selection has a submenu of the seven colors that wraps the selection. It is there only for a selection of one line that is not inside brackets, code, a comment, math or a link (`BadgeCommands.canWrap`).
+
 ## Našeptávání
 
 Jedno společné rozhraní (popover u kurzoru na Macu, lišta nad klávesnicí na iOS):
