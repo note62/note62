@@ -59,6 +59,8 @@ public actor SyncEngine {
     var handled: Set<String> = []
     /// `isRacy` of the remote files seen in this run (listing, `stat`, `read`), by path.
     var remoteRacy: [String: Bool] = [:]
+    /// Files a later `stat` of this run showed, by path: newer than the listing (``readWhole(_:)``).
+    var listedFiles: [String: RemoteFileInfo] = [:]
     var isRunning = false
     /// A readable file whose version can collide with another write (`isRacy`) that a lock started here has to delete:
     /// the content hash and when it was first seen. It is deleted only once the same content stayed for the racy window.
@@ -179,6 +181,7 @@ public actor SyncEngine {
         localHashes = [:]
         handled = []
         remoteRacy = [:]
+        listedFiles = [:]
         operationsSinceSave = 0
         try await scanLocal()
         // A state from before folders were synchronized knows none of them: an incremental listing would not show the
@@ -187,6 +190,7 @@ public actor SyncEngine {
         let listing = try await listRemote()
         discardCarriedStateUnlessRemoteMatches(listing)
         excludeIgnoredPaths()
+        hideUnaddressablePaths()
         await removeUntouchedStarterFiles()
         try await applyFirstSyncMode()
         // After the choice: a run that only asks it downloads nothing.
@@ -444,6 +448,7 @@ public actor SyncEngine {
         // Grown beyond the limit meanwhile: neither present nor absent, the path is left alone.
         if info.size > options.sizeLimit(for: path) { throw SyncAdapterError.tooLarge(path) }
         remoteRacy[path] = info.isRacy
+        listedFiles[path] = info
         return .present(version: info.version, hash: info.contentHash)
     }
 

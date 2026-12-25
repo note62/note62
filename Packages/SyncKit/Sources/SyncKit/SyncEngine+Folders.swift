@@ -77,7 +77,7 @@ extension SyncEngine {
     func guardAgainstMassFolderDeletion() throws {
         guard syncsFolders, let known = state.folders, let scanned = localFolders else { return }
         let kept = Set(state.keptRemoteFolders).subtracting(scanned)
-        let tracked = known.filter { folderInScope($0) && !kept.contains($0) }
+        let tracked = known.filter { folderInScope($0) && !kept.contains($0) && !skippedPaths.contains($0) }
         if !options.allowMassRemoteDeletion {
             let missing = tracked.filter { !initialRemoteFolder($0) }.count
             if missing >= 10 && missing * 2 >= tracked.count {

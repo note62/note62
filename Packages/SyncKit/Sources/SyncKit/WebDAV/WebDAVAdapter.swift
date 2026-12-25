@@ -133,7 +133,9 @@ public actor WebDAVAdapter: SyncAdapter {
             let folder = queue.removeFirst()
             guard let resources = try await session.propfind(folder, depth: "1", collection: true) else {
                 if folder == start { return nil }
-                continue  // removed while listing
+                // Listed a moment ago: it was removed or renamed while we listed, or the server answers wrongly. A
+                // listing without its files would delete them here, so the run stops; the next one lists again.
+                throw SyncAdapterError.server("PROPFIND: a listed folder answers not found")
             }
             // A listing in which not one address lies below the base URL is not an empty vault: the server (or a proxy
             // in front of it) spells its addresses another way than the base URL does. Say so instead of syncing
@@ -153,11 +155,11 @@ public actor WebDAVAdapter: SyncAdapter {
                     if let etag = resource.etag { result.folderETags[path] = etag }
                     // A collection named in another normalization (NFD) cannot be addressed by its NFC form either:
                     // not reported as a folder, so it is neither created here nor taken for one that can be deleted.
-                    if names.raw.unicodeScalars.elementsEqual(path.unicodeScalars) {
-                        result.folders.insert(path)
-                    } else {
+                    guard names.raw.unicodeScalars.elementsEqual(path.unicodeScalars) else {
                         issues.append(ListingIssue(kind: .nameNotNFC, name: names.raw))
+                        continue
                     }
+                    result.folders.insert(path)
                     if skipUnchanged, let etag = resource.etag, let snapshot = reusableSnapshot(of: path, etag: etag) {
                         for file in snapshot.files where result.seen.insert(file.path).inserted {
                             result.files.append(file)
