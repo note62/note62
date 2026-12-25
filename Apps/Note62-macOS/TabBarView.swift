@@ -2,6 +2,7 @@ import AppKit
 import SharedUI
 import SwiftUI
 import ThemeKit
+import VaultKit
 
 /// The top bar of the middle column (docs/09), at the very top of the window: the tabs in the
 /// style of Obsidian (fixed width, the active one is the surface of the note with round top corners, thin lines
@@ -148,6 +149,7 @@ private struct TabItemView: View {
         switch tab.view {
         case .tasks(let kind): return TaskViewTitle.symbol(kind)
         case .saved: return .table
+        case .habit: return .checkCircle
         case .draft(let id)?: return session.draftModel(id).map { ViewText.symbol(of: $0.definition.layout) } ?? .table
         case nil: return nil
         }
@@ -160,6 +162,9 @@ private struct TabItemView: View {
         switch tab.view {
         case .tasks(let kind): return shortened(TaskViewTitle.string(kind), limit: limit)
         case .saved(let name): return shortened(name, limit: limit)
+        case .habit(let path):
+            let file = VaultPath.name(of: path)
+            return shortened(file.lowercased().hasSuffix(".md") ? String(file.dropLast(3)) : file, limit: limit)
         case .draft(let id):
             return shortened(session.draftTitle(id), limit: limit)
         case nil: break

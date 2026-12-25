@@ -44,6 +44,7 @@ public struct Habit: Identifiable, Hashable, Sendable {
 @Observable
 final class HabitStore {
     var habits: [Habit] = []
+    var isRead = false
     /// The last check that was not written.
     var failure: TaskEditFailure?
     @ObservationIgnored var reading: Task<Void, Never>?

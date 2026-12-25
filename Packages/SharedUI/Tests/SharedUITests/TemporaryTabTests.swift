@@ -128,6 +128,23 @@ private func tabs(_ session: VaultSession) -> [String] {
         #expect(tabs(session) == ["A.md"])
     }
 
+    @Test func theDetailOfAHabitStaysWhenANoteIsClickedAndAfterARestart() async throws {
+        let folder = try notes()
+        let store = MemoryWorkspaceStore()
+        let first = try await session(folder, store: store)
+        first.select("A.md")
+        first.showHabit(atPath: "C.md")
+        first.select("B.md")
+        #expect(first.tabs.map(\.view) == [nil, .habit("C.md")])
+        #expect(tabs(first) == ["B.md?", "-"])
+        first.stop()
+
+        let second = try await session(folder, store: store)
+        defer { second.stop() }
+        #expect(second.tabs.map(\.view) == [nil, .habit("C.md")])
+        #expect(tabs(second) == ["B.md?", "-"])
+    }
+
     @Test func movingATabKeepsIt() async throws {
         let folder = try notes()
         let session = try await session(folder)
