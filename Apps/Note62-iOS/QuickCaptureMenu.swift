@@ -86,6 +86,7 @@ private struct QuickCaptureMenuModifier: ViewModifier {
                 Button(language.menuTitle) { makeDiagram(language) }
             }
         }
+        Button("New Drawing", icon: .editLine, action: startDrawing)
         Button("To Inbox", icon: .inbox) { host.station(for: session).text.beginText(.inbox) }
         Button("Task", icon: .tasks) { host.station(for: session).text.beginText(.task) }
         Menu("Photo", icon: .camera) {
@@ -120,6 +121,7 @@ private struct QuickCaptureMenuModifier: ViewModifier {
         ForEach(DiagramFile.allCases, id: \.self) { language in
             Button(language.menuTitle) { makeDiagram(language) }
         }
+        Button("New Drawing", action: startDrawing)
         Button("To Inbox") { host.station(for: session).text.beginText(.inbox) }
         Button("Task") { host.station(for: session).text.beginText(.task) }
         Button("Choose from Library", action: choosePhoto)
@@ -139,6 +141,10 @@ private struct QuickCaptureMenuModifier: ViewModifier {
 
     private func makeDiagram(_ language: DiagramFile) {
         templateNote = session.newItemModel(.diagram(language), in: newNote.folder)
+    }
+
+    private func startDrawing() {
+        session.newDrawingOpener?(NewDrawingPlace(folder: newNote.folder, show: newNote.show))
     }
 
     private func choosePhoto() {
