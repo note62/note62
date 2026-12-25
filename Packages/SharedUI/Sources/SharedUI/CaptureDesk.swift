@@ -19,6 +19,27 @@ public enum CaptureDesk {
     ) -> String {
         localization.hasPrefix("cs") ? "Zápisník.md" : "Scratchpad.md"
     }
+    /// A press of the mouse outside of the desk that closed it.
+    public struct Press: Equatable, Sendable {
+        /// Where, in screen coordinates.
+        public var location: CGPoint
+        /// How many presses of the left button the system had counted, this one included.
+        public var count: UInt32
+
+        public init(location: CGPoint, count: UInt32) {
+            (self.location, self.count) = (location, count)
+        }
+    }
+
+    /// Whether the click now being handled on the icon is the one whose press closed the desk: the icon acts on the
+    /// release, when the desk is gone already, and would open it again. `count`: the presses counted by now.
+    public static func closedByThisClick(_ press: Press?, count: UInt32, iconFrame: CGRect?) -> Bool {
+        guard let press, let iconFrame, press.count == count else { return false }
+        // The top edge of the screen belongs to the icon, which `CGRect.contains` would leave out.
+        return press.location.x >= iconFrame.minX && press.location.x < iconFrame.maxX
+            && press.location.y >= iconFrame.minY && press.location.y <= iconFrame.maxY
+    }
+
     /// The key of the setting "Show icon in the menu bar" in `UserDefaults`.
     public static let iconEnabledKey = "menuBarIconEnabled"
     /// The icon is on until the user turns it off.
