@@ -54,6 +54,12 @@ final class FakeS3Server: WebDAVTransport, @unchecked Sendable {
         lock.unlock()
     }
 
+    func remove(_ key: String) {
+        lock.lock()
+        objects[key] = nil
+        lock.unlock()
+    }
+
     func data(_ key: String) -> Data? {
         lock.lock()
         defer { lock.unlock() }

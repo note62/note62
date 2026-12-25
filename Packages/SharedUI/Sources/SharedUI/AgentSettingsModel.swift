@@ -286,6 +286,9 @@ public final class AgentSettingsModel {
     /// The settings of the vaults read so far (`nil`: the vault has none).
     @ObservationIgnored var overrideCache: [UUID: AgentSettings?] = [:]
     @ObservationIgnored private let account: String
+    /// The vaults whose excluded folders a rename or a move is rewriting now.
+    @ObservationIgnored var movingExclusions: Set<UUID> = []
+    @ObservationIgnored private var exclusionObservers: NotificationTokens?
 
     /// The models the settings offer (any other ID can be typed).
     public static let knownModels = ClaudeConfiguration.knownModels
@@ -298,6 +301,7 @@ public final class AgentSettingsModel {
         self.account = account
         settings = store.load()
         legacyMigrated = store.legacyVaultsMigrated()
+        exclusionObservers = observeExclusionMoves()
     }
 
     /// A readable name of a model ID: `claude-sonnet-5-5` is "Claude Sonnet 5.5". An ID of another shape is

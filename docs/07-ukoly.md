@@ -100,7 +100,7 @@ Exporty (iCal, Připomínky, Kalendář) a notifikace potřebují stabilní ID �
   1. nechá hotový řádek s `done:` (historie),
   2. **nad něj** vloží nový otevřený řádek se stejným textem, tagy a prioritou a s posunutým termínem.
 - Nový termín se počítá **od původního termínu** (návrh). Když je i tak v minulosti, posune se na první výskyt, který není před dneškem (dnešek se počítá), aby nevznikla řada zmeškaných úkolů.
-- Měsíční opakování z 31. jde na poslední den kratšího měsíce.
+- Měsíční opakování z 31. jde na poslední den kratšího měsíce. Po dokončení se do souboru zapíše zkrácené datum a další výskyty se počítají od něj: měsíční úkol z 31. po únoru zůstane na 28. (roční z 29. 2. na 28. 2.). Zatím je to tak záměrně.
 - Čas termínu se zachová.
 - Opakovaný úkol bez termínu: termín se dopočítá od data dokončení.
 - **Upřesnění (TasksKit):**
@@ -128,7 +128,7 @@ Exporty (iCal, Připomínky, Kalendář) a notifikace potřebují stabilní ID �
 - iOS dovoluje nejvýš 64 naplánovaných notifikací na aplikaci (macOS drží stejný strop). Plánuje se tedy 60 nejbližších a seznam se obnoví při každé změně indexu a při spuštění na pozadí. Dokud index vaultu není hotový, zůstává starý plán, aby částečný index nesmazal správné notifikace. Vault, jehož index selhal, se z plánování vynechá, ostatní se plánují dál a to, co je pro vynechaný vault už naplánované, zůstane (do doby, kdy má upozornění přijít).
 - O oprávnění se aplikace ptá až ve chvíli, kdy je co plánovat. Odmítnuté oprávnění Nastavení ukáže s odkazem do Nastavení systému. Přepínač notifikací je v Nastavení, pane Úkoly.
 - Akce v notifikaci: **Hotovo**, **Odložit o 1 h** (délka je v Nastavení: 15 min, 30 min, 1 h, 2 h), **Zítra**. Akce upraví řádek v souboru stejnými funkcemi `TasksKit` jako ⌘Enter a změna se synchronizuje:
-  - **Hotovo:** `[x]` a `done:` s dneškem; opakovaný úkol dostane další výskyt (viz Opakování).
+  - **Hotovo:** `[x]` a `done:` s dneškem; opakovaný úkol dostane další výskyt (viz Opakování). A reminder of a recurring task remembers the date of its occurrence: that occurrence counts as done and the task moves to the next one after it (not before today), also when the date in the file is older. A notification delivered by an older version has no date and behaves like checking the task off by hand.
   - **Odložit:** termín se posune na teď + délka odložení (datum i čas, po půlnoci i datum). U opakovaného úkolu se tím posune jen tento výskyt, další se počítají od nového termínu.
   - **Zítra:** datum termínu je zítřejší den v pásmu zařízení, čas se nemění (úkol bez času zůstane bez času).
   - Úkol se hledá podle řádku z notifikace. Když se poznámka mezitím změnila, vezme se jediný otevřený úkol s přesně stejným řádkem; jinak se nic nezmění (nikdy se nesáhne na jiný úkol). Index slouží jen k nalezení poznámky a řádku (přesun, přejmenování); řádek úkolu se porovnává s tím z notifikace, takže upravený úkol akce nezmění. Neuložený text v editoru se před akcí zapíše do souboru; nejde-li zapsat (nevyřešený konflikt), soubor se nezmění. Úkol v zamčené poznámce akce nemění. Když akce nic nezmění (úkol už není na místě, úkol je v zamčené poznámce, poznámka má neuložené změny, které nejdou zapsat, soubor se opakovaně mění, poznámka se právě zamyká nebo zápis selže), `TaskNotificationService` si důvod (lokalizovaný text) uloží do fronty `actionFailures` podle vaultu. Akce běží na pozadí, takže selhání zůstane, dokud ho uživatel nepotvrdí: další akce, ani úspěšná, ho nesmaže. Okno vaultu ukáže nejstarší čekající selhání svého vaultu v upozornění „Úkol se nezměnil“ (po OK další); je-li vault otevřený ve více oknech, ukáže ho jen to, které se k němu připojilo první (`failureToShow(in:)`). Zavře-li se poslední okno vaultu, jeho čekající selhání se zahodí a nezobrazí se později.
@@ -155,7 +155,7 @@ Pevné pohledy místo dotazovacího jazyka:
 | **Podle tagu** | výběr tagu v postranním panelu |
 | **Hotové** | dokončené za posledních 7/30 dnů podle `done:` |
 
-V postranním panelu na Macu jdou pohledy v pořadí Dnes, Podle oblasti, Podle priority, Po termínu, Rozpracované, Nadcházející, Bez termínu, Odložené, Hotové a každý má počet úkolů, které po otevření ukáže. Počty se počítají v indexu (`VaultIndex.taskCounts`): Podle oblasti = všechny otevřené a rozpracované úkoly (sjednocení otevřených pohledů), Podle priority = z nich jen úkoly s prioritou `!`, `!!` nebo `!!!`, Bez termínu = stav `[ ]` bez termínu, Odložené = stav `[~]`, Hotové = stav `[x]` s `done:` v posledních 7 dnech.
+V postranním panelu na Macu jdou pohledy v pořadí Dnes, Podle oblasti, Podle priority, Po termínu, Rozpracované, Nadcházející, Bez termínu, Odložené, Hotové a každý má počet úkolů, které po otevření ukáže; u pohledu Dnes je to ale jen počet úkolů s dnešním termínem, otevřený pohled ukáže i ty po termínu (`TaskViewModel.headerCount`). Počty se počítají v indexu (`VaultIndex.taskCounts`): Podle oblasti = všechny otevřené a rozpracované úkoly (sjednocení otevřených pohledů), Podle priority = z nich jen úkoly s prioritou `!`, `!!` nebo `!!!`, Bez termínu = stav `[ ]` bez termínu, Odložené = stav `[~]`, Hotové = stav `[x]` s `done:` v posledních 7 dnech.
 
 - Řazení: termín, potom priorita, potom poznámka. Filtry nad pohledem: složka, tag, priorita.
 - **Upřesnění (TasksKit):**

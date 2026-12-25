@@ -51,6 +51,24 @@ struct TaskNotificationDeliveryTests {
         return session
     }
 
+    @Test func theDateOfTheReminderTravelsWithTheNotificationToTheNote() async throws {
+        let parsed = UserNotificationsCenter.response(
+            in: [
+                "vault": UUID().uuidString, "task": "t", "path": "a.md", "line": 0, "source": "s",
+                "date": "2040-06-01",
+            ], action: TaskReminderAction.done.rawValue)
+        #expect(parsed?.occurrence == TaskDate("2040-06-01"))
+
+        let (harness, _) = try await setUp()
+        defer { harness.stop() }
+        let session = try await window(harness)
+        defer { session.stop() }
+        var done = try response(harness, .action(.done))
+        done.occurrence = TaskDate("2040-06-01")
+        await harness.service.perform(done, in: session)
+        #expect(try harness.read("a.md").hasPrefix("- [ ] water the plants @2040-06-02 10:00 every day\n"))
+    }
+
     @Test func aButtonWithWindowsAttachedIsCarriedOutAndSentOnce() async throws {
         let (harness, log) = try await setUp()
         defer { harness.stop() }

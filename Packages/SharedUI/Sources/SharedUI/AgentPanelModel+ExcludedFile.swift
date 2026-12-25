@@ -7,7 +7,9 @@ extension AgentPanelModel {
     /// the settings, whether or not it is on screen. A file that cannot be written now is tried again at the next
     /// change.
     func syncExcludedFoldersFile() {
-        guard !isShutDown else { return }
+        // While a move rewrites the folders the block stays: the move checks the file it planned from, and writes the
+        // block itself when it is over.
+        guard !isShutDown, !settings.movingExclusions.contains(vault.id) else { return }
         let folders = AgentNoteAccess(vault: vault, excludedFolders: effective.excludedFolders).excludedFolders
         guard folders != syncedExcludedFolders else { return }
         do {
