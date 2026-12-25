@@ -215,6 +215,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         case .today:
             closeDesk()
             perform(.openToday)
+        case .search:
+            openWindow(focus: .search)
         }
     }
 
@@ -504,6 +506,16 @@ final class MenuBarController: NSObject, NSMenuDelegate {
                 try? await Task.sleep(for: .milliseconds(100))
             }
         }
+    }
+}
+
+// MARK: - The window of the icon
+
+extension MenuBarController {
+    /// Opens the window under the icon with the caret where asked; an open window stays. The window of #1303, with
+    /// its search, is not there yet: the desk opens.
+    func openWindow(focus: MenuWindow.Focus) {
+        if panel == nil { togglePopover(mode: focus == .newTask ? .task : .note) }
     }
 }
 
