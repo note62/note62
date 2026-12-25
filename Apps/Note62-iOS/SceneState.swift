@@ -95,7 +95,17 @@ struct SceneState: ViewModifier {
             record()
         case .switchVault(let id):
             switched = true
-            if let recent = model.recents.first(where: { $0.id == id }) { Task { await model.open(recent: recent) } }
+            if let recent = model.recents.first(where: { $0.id == id }) {
+                Task {
+                    await model.open(recent: recent)
+                    // A switch the person declined (unsaved text) changes nothing that would call `advance()`: the
+                    // restoration ends here.
+                    if model.session != nil, model.session?.vault.id != id, !model.isOpening, pending?.vaultID == id {
+                        pending = nil
+                        record()
+                    }
+                }
+            }
         }
     }
 

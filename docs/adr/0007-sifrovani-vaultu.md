@@ -212,6 +212,10 @@ Rozhodnutí vlastníka (varianta A z popisu PR #620): vault, který už na serve
 - **Co uživatel dostane na konci:** původní data na starém místě zůstala (čitelná při zapnutí šifrování, šifrovaná při vypnutí) a smaže je uživatel sám; ostatní zařízení je třeba přepnout na novou adresu (a při zapnutí šifrování zadat heslo) a do té doby nesmějí synchronizovat se starým místem, jinak se jejich změny na nový server nedostanou. Klient bez šifrování (i starší verze) nový šifrovaný server odmítne jako šifrovaný (`remoteIsEncrypted`), takže se nic nesmíchá.
 - **Neřeší se:** automatické přepnutí ostatních zařízení, mazání starého místa, převod za běhu synchronizace jiného zařízení (změna, kterou jiné zařízení zapsalo na starý server po poslední synchronizaci tohoto Macu, se do nového místa nedostane sama; zařízení, které ji zapsalo, ji po přepnutí na novou adresu nahraje z místní kopie).
 
+### Drafts of the quick capture (#1265)
+
+In an encrypted vault the draft of the To Inbox and Task sheets on iOS is stored only encrypted: AES-256-GCM with a key derived by HKDF from the vault key (label `N62 capture draft v1`), in the storage of the app, outside the vault. Without the key nothing is stored. A protected target (docs/16) stores nothing at all.
+
 ### Mimo rozsah části 2
 
 - iOS: nastavení a běh jsou hotové (F5-6, #312), viz [06](../06-sync.md); chování šifrování je stejné jako na Macu (od #304 včetně zrušení klíče pro obnovení a potíží výpisu).

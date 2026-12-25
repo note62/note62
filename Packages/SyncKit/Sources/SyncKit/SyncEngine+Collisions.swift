@@ -8,6 +8,8 @@ import VaultKit
 /// The engine therefore looks at such groups before it decides anything:
 /// - a rename that only changes the case (`a.md` to `A.md`, on either side, with unchanged content) is applied as
 ///   a rename on the other side;
+/// - a rename that both sides have made already and the state has not recorded (the answer of the server was lost, or
+///   the app ended before the state was saved) moves the record to the new name;
 /// - every other group is left alone (neither downloaded, uploaded nor deleted) and reported in
 ///   ``SyncReport/collisions``, so nothing is overwritten or lost until the user renames one of the files.
 extension SyncEngine {
@@ -33,6 +35,10 @@ extension SyncEngine {
     /// `true` when the group is a pure rename of the recorded file that could be applied on the other side.
     private func applyCaseRename(_ names: [String]) async throws -> Bool {
         guard names.count == 2 else { return false }
+        for (old, new) in [(names[0], names[1]), (names[1], names[0])] where isOnlyRecorded(old) {
+            try await forgetRenamed(old, to: new)
+            return true
+        }
         for (old, new) in [(names[0], names[1]), (names[1], names[0])] {
             guard let base = state.entries[old], state.entries[new] == nil, !base.remoteRacy else { continue }
             let oldLocal = localInfos[old] != nil
@@ -79,6 +85,28 @@ extension SyncEngine {
             }
         }
         return false
+    }
+
+    /// A name the state knows and neither side has any more.
+    private func isOnlyRecorded(_ path: String) -> Bool {
+        state.entries[path] != nil && localInfos[path] == nil && notDownloaded[path] == nil
+            && initialRemote(path) == .absent
+    }
+
+    /// The record of `old`, a name that is gone, is in the way of `new`. When both sides have `new`, the record is
+    /// its last synchronized state (an edit made since on one side goes to the other); otherwise it is dropped, so
+    /// that `new` is taken for a new file and nothing is deleted.
+    private func forgetRenamed(_ old: String, to new: String) async throws {
+        let onBothSides = localInfos[new] != nil && initialRemote(new) != .absent
+        if onBothSides, var base = state.entries[old], state.entries[new] == nil {
+            // The file is hashed, whatever its size and time.
+            base.size = -1
+            base.modified = Self.untrustedTime
+            state.entries[new] = base
+            await history.moved(from: old, to: new)
+        }
+        state.entries[old] = nil
+        try await countOperation()
     }
 
     /// A case-insensitive volume moves the file into the folder that already exists under another spelling

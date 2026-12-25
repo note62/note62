@@ -54,6 +54,7 @@ import Testing
         let mac = device("Mac")
         let phone = device("Phone")
         await mac.edit("a.md", "keep me\n")
+        await mac.edit("stays.md", "stays\n")
         try await mac.sync()
         try await phone.sync()
         await mac.local.remove("a.md")
@@ -61,7 +62,7 @@ import Testing
         #expect(deleted.deletedRemote == ["a.md"])
         let result = try await phone.sync()
         #expect(result.deletedLocal == ["a.md"])
-        #expect(await phone.local.paths().isEmpty)
+        #expect(await phone.local.paths() == ["stays.md"])
         let trashed = await phone.local.trashed
         #expect(trashed.map(\.path) == ["a.md"])
         #expect(trashed.first?.data == Data("keep me\n".utf8))

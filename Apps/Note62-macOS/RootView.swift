@@ -58,7 +58,9 @@ struct RootView: View {
             .preferredColorScheme(appearance.preferredColorScheme)
             .tint(appearance.active(colorScheme, contrast).tint)
             .modifier(McpAttachment(model: model))
-            .modifier(DockBadgeModifier(activeSync: activeSync, session: model.session))
+            .modifier(
+                DockBadgeModifier(activeSync: activeSync, session: model.session, isWelcome: isWelcome)
+            )
             .taskNotifications(for: model)
             .noteLinks(for: model)
             // The setting of the search by meaning takes effect in the open vault at once (Settings › Search).
@@ -71,6 +73,10 @@ struct RootView: View {
             .focusedSceneValue(\.viewMode, model.session == nil ? nil : $viewMode)
             .focusedSceneValue(\.overlay, model.session == nil ? nil : $overlay)
             .modifier(DefaultViewModeApplier(session: model.session, viewMode: $viewMode))
+    }
+
+    private var isWelcome: Bool {
+        if case .welcome = model.phase { true } else { false }
     }
 
     private func activeVault(_ content: some View) -> some View {
@@ -140,7 +146,12 @@ struct RootView: View {
             .onReceive(NotificationCenter.default.publisher(for: .menuBarSearch)) { _ in
                 if NoteLinkOpener.shared.activeModel === model, model.session != nil { overlay = .search }
             }
-            .task { await start() }
+            // Typed text that cannot be written is not dropped without asking (docs/09).
+            .background(WindowCloseGuard(model: model))
+            .task {
+                model.confirmDiscard = { LeaveQuestion.discards($0) }
+                await start()
+            }
             .onDisappear { model.shutdown() }
     }
 

@@ -12,7 +12,6 @@ struct ItemActions {
     var archive: (String) -> Void = { _ in }
     /// Whether the rows offer Archive: not for what is in the archive already.
     var showsArchive: (String) -> Bool = { _ in false }
-    var togglePin: (String) -> Void = { _ in }
     /// Puts the link to the note on the pasteboard (Copy Link).
     var copyLink: (String) -> Void = { _ in }
     /// Opens the dialog of the password protection (protect, remove the protection, unlock all).
@@ -123,7 +122,6 @@ struct ItemManagement: ViewModifier {
                 }
             },
             showsArchive: { session.shouldOfferArchive($0) },
-            togglePin: { path in session.setPinned(path, !session.isPinned(path)) },
             copyLink: { path in Task { failure = await copyNoteLink(path, in: session) } },
             lock: { lockFlow = $0 },
             deleteCompletedTasks: { path in

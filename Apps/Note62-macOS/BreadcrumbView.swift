@@ -42,13 +42,19 @@ struct BreadcrumbView: View {
             InlineNameField(model: model, actions: itemActions)
                 .frame(width: 240)
         } else {
-            Text(LockedNoteName.stem(crumb.name)).fontWeight(.semibold).foregroundStyle(chrome.text)
-                .onTapGesture(count: 2) {
-                    let renames = InlineRenameModel.startsRename(
-                        clickCount: 2, extendsSelection: NSEvent.modifierFlags.extendsSelection)
-                    if renames { itemActions.beginRename(crumb.path, .title) }
-                }
-                .accessibilityAction(named: Text("Rename…")) { itemActions.beginRename(crumb.path, .title) }
+            // A button, not a tap gesture (docs/09, controls): only the second click of a double-click renames; a
+            // press from the keyboard is not a mouse event and renames at once.
+            Button {
+                let event = NSApp.currentEvent
+                let clicks = event?.type == .leftMouseUp ? event?.clickCount ?? 2 : 2
+                let renames = InlineRenameModel.startsRename(
+                    clickCount: clicks, extendsSelection: NSEvent.modifierFlags.extendsSelection)
+                if renames { itemActions.beginRename(crumb.path, .title) }
+            } label: {
+                Text(LockedNoteName.stem(crumb.name)).fontWeight(.semibold).foregroundStyle(chrome.text)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAction(named: Text("Rename…")) { itemActions.beginRename(crumb.path, .title) }
         }
     }
 }

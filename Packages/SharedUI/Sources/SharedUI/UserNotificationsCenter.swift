@@ -9,7 +9,7 @@ import UserNotifications
 public final class UserNotificationsCenter: NSObject, TaskNotificationCenter {
     static let categoryIdentifier = "note62.task"
     static let identifierPrefix = "note62.task."
-    /// The start of the identifiers of the scheduled badges of the app icon (iOS).
+    /// The start of the identifiers of the scheduled badges of the app icon.
     public nonisolated static let badgeIdentifierPrefix = "note62.badge."
 
     public var onResponse: (@MainActor (TaskNotificationResponse) async -> Void)?
@@ -98,7 +98,7 @@ public final class UserNotificationsCenter: NSObject, TaskNotificationCenter {
         content.userInfo = [
             "vault": scheduled.vaultID.uuidString, "task": scheduled.reminder.id,
             "path": scheduled.reminder.notePath, "line": scheduled.reminder.line,
-            "source": scheduled.reminder.source,
+            "source": scheduled.reminder.source, "date": scheduled.reminder.date.description,
         ]
         return content
     }
@@ -120,7 +120,7 @@ public final class UserNotificationsCenter: NSObject, TaskNotificationCenter {
         return DeliveredReminder(vaultID: vault, taskID: task)
     }
 
-    nonisolated private static func response(in info: [AnyHashable: Any], action: String) -> TaskNotificationResponse? {
+    nonisolated static func response(in info: [AnyHashable: Any], action: String) -> TaskNotificationResponse? {
         guard let delivered = reminder(in: info), let path = info["path"] as? String, let line = info["line"] as? Int,
             let source = info["source"] as? String
         else { return nil }
@@ -134,7 +134,7 @@ public final class UserNotificationsCenter: NSObject, TaskNotificationCenter {
         }
         return TaskNotificationResponse(
             kind: kind, vaultID: delivered.vaultID, taskID: delivered.taskID, notePath: path, line: line,
-            source: source)
+            source: source, occurrence: (info["date"] as? String).flatMap(TaskDate.init))
     }
 }
 
@@ -144,7 +144,7 @@ extension UserNotificationsCenter: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        // A scheduled number of the app icon (iOS) has nothing to show.
+        // A scheduled number of the app icon has nothing to show.
         let isBadge = notification.request.identifier.hasPrefix(Self.badgeIdentifierPrefix)
         completionHandler(isBadge ? [.badge] : [.banner, .list, .sound])
     }

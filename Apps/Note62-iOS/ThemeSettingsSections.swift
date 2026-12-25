@@ -232,7 +232,7 @@ private struct ThemeOptionRow: View {
 }
 
 /// A list of folders typed as text; the text is kept while typing and reported on every change.
-private struct FolderListField: View {
+struct FolderListField: View {
     let label: String
     let stored: [String]
     let onChange: ([String]) -> Void
