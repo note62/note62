@@ -44,14 +44,8 @@ public enum CaptureDesk {
     public static let iconEnabledKey = "menuBarIconEnabled"
     /// The icon is on until the user turns it off.
     public static let iconEnabledByDefault = true
-    /// The size of the window: the note is an editor, the quick task is one field and a row of chips, as high as
-    /// they are.
-    public static func size(for mode: CaptureDeskModel.Mode) -> CGSize {
-        switch mode {
-        case .note: CGSize(width: 500, height: 400)
-        case .task: CGSize(width: 500, height: 121)
-        }
-    }
+    /// The width of the window.
+    public static let windowWidth: CGFloat = 500
 
     /// The key of the setting "Capture target" in `UserDefaults`.
     public static let targetKey = "menuBarTarget"

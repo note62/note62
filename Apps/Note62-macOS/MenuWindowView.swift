@@ -12,6 +12,15 @@ final class MenuWindowState {
     var layout = MenuWindow.layout(for: .click, enabled: MenuWindow.enabledParts())
     /// The vault of the window; `nil` until it is open, and without a vault.
     var session: VaultSession?
+    /// Changes when the caret is asked into the field of a new task; `nil` when the window was opened elsewhere.
+    var taskFocusRequest: Int?
+    /// The height the screen leaves for the window, and how much of the list of tasks is shown.
+    var maxHeight: CGFloat = 800
+    var listHeight: CGFloat = 0
+    var contentHeight: CGFloat = 0
+
+    /// How high the list of tasks may be: what the screen leaves after the rest of the window.
+    var listLimit: CGFloat { max(60, maxHeight - (contentHeight - listHeight)) }
 }
 
 /// What the window under the icon asks the app to do.
@@ -21,10 +30,15 @@ struct MenuWindowActions {
     var openSettings: () -> Void
     var openFile: (String) -> Void
     var openNoteInApp: () -> Void
+    /// Shows the note a new task went to.
+    var openTaskNote: (String, VaultSession) -> Void
+    /// Shows a task of the list in its note.
+    var openTask: (TaskViewRow, VaultSession) -> Void
+    var showTodayTasks: (VaultSession) -> Void
     var close: () -> Void
 }
 
-/// The window under the icon in the menu bar: the header, the note and the favorite and recent notes (docs/09,
+/// The window under the icon in the menu bar: the header, the note, the tasks and the favorite and recent notes (docs/09,
 /// "Ikona v menubaru"). The rules are in `SharedUI` (`MenuWindow`).
 struct MenuWindowView: View {
     let state: MenuWindowState
@@ -39,13 +53,25 @@ struct MenuWindowView: View {
     private var active: ActiveTheme { appearance.active(colorScheme, contrast) }
     private var chrome: ChromePalette { ChromePalette(active) }
 
+    /// The note and the tasks. The results of a search take this place while something is typed (issue #1303).
+    @ViewBuilder private var noteAndTasks: some View {
+        if state.layout.parts.contains(.note) {
+            ThinDivider(palette: chrome)
+            MenuWindowNote(desk: desk, session: state.session, active: active, actions: actions)
+        }
+        if let session = state.session, state.layout.parts.contains(.tasks) {
+            ThinDivider(palette: chrome)
+            MenuWindowTasks(session: session, desk: desk, state: state, actions: actions)
+                .id(session.vault.id)
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            MenuWindowHeader(session: state.session, actions: actions)
-            if state.layout.parts.contains(.note) {
-                ThinDivider(palette: chrome)
-                MenuWindowNote(desk: desk, session: state.session, active: active, actions: actions)
+            if !(state.layout.isAlone && state.layout.parts == [.tasks]) {
+                MenuWindowHeader(session: state.session, actions: actions)
             }
+            noteAndTasks
             if let session = state.session {
                 MenuWindowFiles(session: session, parts: state.layout.parts, open: actions.openFile)
             }
