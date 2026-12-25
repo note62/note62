@@ -42,23 +42,25 @@ public final class ExcludedFolderMemory: @unchecked Sendable {
     private static let registryLock = NSLock()
     nonisolated(unsafe) private static var registry: [String: ExcludedFolderMemory] = [:]
 
-    private let root: URL
+    private let vault: Vault
+    private var root: URL { vault.rootURL }
     private let file: URL
     private let lock = NSLock()
     private var entries: [Entry]
 
-    private init(root: URL, file: URL) {
-        self.root = root
+    private init(vault: Vault, file: URL) {
+        self.vault = vault
         self.file = file
         entries = (try? JSONDecoder().decode([Entry].self, from: Data(contentsOf: file))) ?? []
     }
 
-    /// The memory of the vault at `root`, kept in `file`. From now on ``covers(_:root:listed:)`` asks it.
-    public static func attach(root: URL, file: URL) -> ExcludedFolderMemory {
+    /// The memory of `vault`, kept in `file`. From now on ``covers(_:root:listed:)`` asks it.
+    public static func attach(vault: Vault, file: URL) -> ExcludedFolderMemory {
         registryLock.withLock {
-            if let memory = registry[root.path], memory.file == file { return memory }
-            let memory = ExcludedFolderMemory(root: root, file: file)
-            registry[root.path] = memory
+            let key = vault.rootURL.path
+            if let memory = registry[key], memory.file == file { return memory }
+            let memory = ExcludedFolderMemory(vault: vault, file: file)
+            registry[key] = memory
             return memory
         }
     }
@@ -227,14 +229,16 @@ public final class ExcludedFolderMemory: @unchecked Sendable {
             .max { ($0.value, $1.key) < ($1.value, $0.key) }?.key
     }
 
-    /// The files and folders under `folder`, relative to it. Hidden ones are left out.
+    /// The files and folders under `folder`, relative to it. What the vault ignores is left out; hidden folders that
+    /// are content of the vault are not.
     private func contents(of folder: String) -> [(path: String, isFolder: Bool)] {
         let base = folder.isEmpty ? root : root.appendingPathComponent(folder)
         guard let enumerator = FileManager.default.enumerator(atPath: base.path) else { return [] }
         var result: [(path: String, isFolder: Bool)] = []
         while let path = enumerator.nextObject() as? String {
             let type = enumerator.fileAttributes?[.type] as? FileAttributeType
-            if VaultPath.name(of: path).hasPrefix(".") {
+            let inVault = folder.isEmpty ? path : folder + "/" + path
+            if vault.isExcluded(inVault, isDirectory: type == .typeDirectory) {
                 if type == .typeDirectory { enumerator.skipDescendants() }
                 continue
             }

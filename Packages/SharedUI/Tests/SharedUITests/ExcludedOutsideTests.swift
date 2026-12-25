@@ -93,6 +93,32 @@ import VaultKit
         #expect(list(session) == ["HiddenA", "HiddenB"])
     }
 
+    @Test func theReplacementOfTheOldNameIsRememberedToo() async throws {
+        let fixture = try fixture()
+        let session = try await excluding(fixture)
+        defer { session.stop() }
+        try move("Private", "Hidden", in: fixture)
+        try fixture.folder.write("Private/New.md", "# New\n")
+        await session.handle([.subtreeChanged("")])
+
+        // Renamed before anything else says so.
+        try move("Private", "Other", in: fixture)
+
+        #expect(!canUse("Other/New.md", session))
+    }
+
+    @Test func aFolderMovedIntoAHiddenOneIsFollowed() async throws {
+        let fixture = try fixture()
+        let session = try await excluding(fixture)
+        defer { session.stop() }
+
+        try move("Private", ".Archive/Private", in: fixture)
+        #expect(!canUse(".Archive/Private/One.md", session))
+
+        await session.handle([.subtreeChanged("")])
+        #expect(list(session) == [".Archive/Private"])
+    }
+
     @Test func aFolderExcludedWhileTheAppRunsIsKnownAtOnce() async throws {
         let fixture = try fixture()
         let session = try await open(fixture)

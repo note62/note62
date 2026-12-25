@@ -16,7 +16,7 @@ extension VaultSession {
             else { return nil }
             folder = VaultSupportFolder.root(applicationSupport: base, vaultID: vault.id)
         }
-        return .attach(root: vault.rootURL, file: folder.appendingPathComponent("excluded-folders.json"))
+        return .attach(vault: vault, file: folder.appendingPathComponent("excluded-folders.json"))
     }
 
     /// Follows the excluded folders that are elsewhere now. `batch`: what the watcher reports (`nil`: the vault was
@@ -54,6 +54,8 @@ extension VaultSession {
         }
         for index in begun.indices { endExclusionMove(&begun[index], moved: true) }
         excludedMemory?.moved(moves.map { (from: $0.from, to: $0.to) })
+        // A folder that stayed listed under an old name (a new one is there) is remembered as itself.
+        rememberExcludedFolders()
     }
 
     /// A folder was put on a list: which folder it is is remembered at once, so that a rename that comes before any
