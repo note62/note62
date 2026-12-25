@@ -3,6 +3,7 @@ import Foundation
 /// The safeguards that stop a run before it deletes most of what is synchronized.
 extension SyncEngine {
     /// A complete listing that lacks most of the known files is more likely a broken server than a mass deletion.
+    /// One without any file at all asks whatever their number: an unmounted disk or a wrong folder looks like that.
     func guardAgainstBrokenListing() throws {
         guard !options.allowMassRemoteDeletion else { return }
         // Only what this run synchronizes: not the files the filter now excludes, not the oversized ones.
@@ -17,7 +18,8 @@ extension SyncEngine {
             remoteView.entries[$0] == nil && (remoteView.isComplete || remoteView.deleted.contains($0))
                 && !isReplacedByLockTransition($0)
         }.count
-        if missing >= 10 && missing * 2 >= known {
+        let listsNothing = remoteView.isComplete && remoteView.entries.isEmpty && missing > 0
+        if listsNothing || (missing >= 10 && missing * 2 >= known) {
             throw SyncError.suspiciousRemoteDeletion(missing: missing, known: known)
         }
     }

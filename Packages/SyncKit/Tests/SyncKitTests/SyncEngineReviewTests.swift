@@ -239,6 +239,7 @@ private actor ScalarStrictLocalStore: SyncLocalStore {
         let mac = device("Mac")
         let phone = device("Phone")
         await mac.edit("a.md", "one\n")
+        await mac.edit("stays.md", "stays\n")
         try await mac.sync()
         try await phone.sync()
         try await phone.local.remove("a.md")

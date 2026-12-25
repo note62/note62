@@ -124,7 +124,8 @@ import VaultKit
         try await second.sync()
         await first.local.remove("Ideas.md")
         try await first.sync()
-        #expect(try await second.sync().deletedLocal == ["Ideas.md"])
+        // The server lists no file at all, so the deletion is asked about and confirmed (#1269).
+        #expect(try await second.confirmingDeletion(on: join.server).deletedLocal == ["Ideas.md"])
         await first.edit("Other.md", "# Other\n")
         try await first.sync()
         await second.edit("Mine.md", "# Mine\n")
