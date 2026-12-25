@@ -19,6 +19,16 @@ final class EditorTextView: UITextView {
     /// Takes an attachment on the pasteboard instead of the text view; `nil`: the paste stays the text view's.
     var attachmentPaste: () -> (([NSItemProvider]) -> Void)? = { nil }
     var isPlainText: () -> Bool = { false }
+    /// The tap on the checkbox of a task, and whether a point is on its finger target.
+    var checkboxTap: UIGestureRecognizer?
+    var isOnCheckbox: (CGPoint) -> Bool = { _ in false }
+    /// The actions of VoiceOver for the line of the caret.
+    var taskActions: () -> [UIAccessibilityCustomAction] = { [] }
+
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+        get { (super.accessibilityCustomActions ?? []) + taskActions() }
+        set { super.accessibilityCustomActions = newValue }
+    }
 
     private static let inputNames: [String: String] = [
         UIKeyCommand.inputUpArrow: "up", UIKeyCommand.inputDownArrow: "down", UIKeyCommand.inputLeftArrow: "left",
@@ -122,6 +132,12 @@ final class EditorTextView: UITextView {
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         let point = gestureRecognizer.location(in: self)
         if gestureRecognizer !== panGestureRecognizer, isOnSuggestions(point) { return false }
+        // A tap on a checkbox is not a tap in the text: the caret stays. Scrolling and a long press work as always.
+        if gestureRecognizer !== checkboxTap, gestureRecognizer !== panGestureRecognizer,
+            !(gestureRecognizer is UILongPressGestureRecognizer), isOnCheckbox(point)
+        {
+            return false
+        }
         return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 
@@ -219,6 +235,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         tap.cancelsTouchesInView = false
         tap.delaysTouchesEnded = false
         textView.addGestureRecognizer(tap)
+        installCheckboxTap()
         textView.isPlainText = { [weak self] in self?.core.configuration.isPlainText ?? false }
         keyboardObservers.append(
             HardwareKeyboard.observe { [weak self] in
