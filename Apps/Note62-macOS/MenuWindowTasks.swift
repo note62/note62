@@ -39,7 +39,7 @@ struct MenuWindowTasks: View {
             if let failure = tasks.failure { failureLine(failure) }
             if showsList { list }
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
+        .padding(.horizontal, 16).padding(.top, showsList ? 8 : 12).padding(.bottom, 12)
         .task(id: [session.indexRevision, session.dayRevision]) { await tasks.reload() }
         .onChange(of: session.indexState) { Task { await tasks.reload() } }
         .task(id: added) {
@@ -51,14 +51,17 @@ struct MenuWindowTasks: View {
     }
 
     private var heading: some View {
-        HStack {
-            Text("Today").textCase(.uppercase).chromeFont(11.5, .semibold).accessibilityAddTraits(.isHeader)
-            Spacer()
+        HStack(spacing: 8) {
+            Text("Today").textCase(.uppercase).chromeFont(11.5, .semibold).foregroundStyle(chrome.sectionHeading)
+                .accessibilityAddTraits(.isHeader)
             if tasks.list.totalCount > 0 {
                 Text("\(tasks.list.doneCount) of \(tasks.list.totalCount) done").chromeFont(12)
+                    .foregroundStyle(chrome.muted)
             }
+            Spacer()
+            AppIconButton(.tasks, label: "Show Today’s Tasks") { actions.showTodayTasks(session) }
         }
-        .foregroundStyle(chrome.muted)
+        .frame(height: 28)
     }
 
     private func failureLine(_ failure: TaskEditFailure) -> some View {
@@ -71,13 +74,12 @@ struct MenuWindowTasks: View {
 
     @ViewBuilder private var list: some View {
         let rows = tasks.list.rows
-        let more = tasks.list.moreCount
         if let failure = tasks.loadFailure {
             Text(verbatim: failure).chromeFont(12).foregroundStyle(chrome.dangerText)
         }
         if !rows.isEmpty {
             // Scrolls when the window does not fit on the screen; the rest of the window stays.
-            let natural = CGFloat(rows.count + (more > 0 ? 1 : 0)) * Self.rowHeight
+            let natural = CGFloat(rows.count) * Self.rowHeight
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(rows) { row in
@@ -87,21 +89,11 @@ struct MenuWindowTasks: View {
                         )
                         .frame(height: Self.rowHeight)
                     }
-                    if more > 0 {
-                        Button {
-                            actions.showTodayTasks(session)
-                        } label: {
-                            Text("\(more) more in the app").chromeFont(12).foregroundStyle(chrome.accentText)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .frame(height: Self.rowHeight)
-                    }
                 }
             }
             .frame(height: min(natural, state.listLimit))
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { state.listHeight = $0 }
+            .onDisappear { state.listHeight = 0 }
         }
     }
 }
