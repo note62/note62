@@ -109,9 +109,8 @@ struct TabletLayout: View {
         }
         .environment(\.listsBesideNote, beside && onScreen)
         .onChange(of: beside, initial: true) { columnIsBeside = beside }
-        // A note or a view opened meanwhile takes the place of the detail of a habit.
-        .onChange(of: session.noteOpenCount) { habit = nil }
-        .onChange(of: session.taskView == nil && session.openView == nil) { habit = nil }
+        // Anything else asked for takes the place of the detail of a habit.
+        .onChange(of: session.placeShownCount) { habit = nil }
         // ⌘K and a tag ask for the search field, which is in the column.
         .onChange(of: wantsSearchFocus) { if wantsSearchFocus && beside { columnHidden = false } }
         // Rename, move, delete and pin of the notes and folders of the tree.
