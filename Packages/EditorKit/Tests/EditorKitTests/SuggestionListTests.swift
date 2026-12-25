@@ -121,6 +121,15 @@ import UIKit
         #expect(edit.selection == NSRange(location: 2 + 21, length: 0))
     }
 
+    @Test func aSelectionInsideAnAddressTakesNoBadge() {
+        for text in ["https://example.com", "<https://example.com>"] {
+            let core = editor(text).core
+            #expect(core.highlight.excludesBadge(in: (text as NSString).range(of: "example")), "\(text)")
+        }
+        let core = editor("an example").core
+        #expect(!core.highlight.excludesBadge(in: NSRange(location: 3, length: 7)))
+    }
+
     @Test func theListStaysOnlyInTheSameCompletion() {
         let context = LinkCompletionContext(
             stage: .note, isEmbed: false, query: "a", range: NSRange(location: 2, length: 1), trailing: .open)

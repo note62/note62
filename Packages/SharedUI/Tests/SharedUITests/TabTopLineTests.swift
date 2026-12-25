@@ -14,8 +14,17 @@ import Testing
         let samples = (0...100).map { Double($0) / 100 }
         for (before, after) in zip(samples, samples.dropFirst()) {
             #expect(TabTopLineShape.thickness(at: before) < TabTopLineShape.thickness(at: after))
-            #expect(TabTopLineShape.opacity(at: before) < TabTopLineShape.opacity(at: after))
+            #expect(TabTopLineShape.opacity(at: before) <= TabTopLineShape.opacity(at: after))
         }
+    }
+
+    /// A line that fades early lets the surface of the tab shine through as a light spot in the corner.
+    @Test func theColorStaysFullOverMostOfTheArcAndFadesOnlyNearTheSide() {
+        for position in [0.45, 0.5, 0.75] {
+            #expect(TabTopLineShape.opacity(at: position) == 1)
+        }
+        #expect(TabTopLineShape.opacity(at: 0.3) > 0.7)
+        #expect(TabTopLineShape.opacity(at: 0.1) < 0.2)
     }
 
     // `cgPath`: `Path.contains` is off by a few tenths of a point next to a curve.
