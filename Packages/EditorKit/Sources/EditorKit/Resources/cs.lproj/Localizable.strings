@@ -28,6 +28,7 @@
 "badge.purple" = "Fialová";
 "callout.noIcon" = "Bez ikony";
 "badge.remove" = "Odstranit štítek";
+"badge.make" = "Vytvořit štítek";
 "accessory.tag" = "Vložit tag";
 "accessory.date" = "Vložit datum";
 "accessory.wikiLink" = "Vložit odkaz na poznámku";

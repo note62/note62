@@ -297,6 +297,7 @@ public final class EditorSession {
             guard let buffer else { return nil }
             found = CalloutCompletion.suggestions(
                 query: context.query, written: CalloutCompletion.written(in: buffer.text as NSString, caret: caret))
+        case .badge: found = BadgeCompletion.suggestions(query: context.query)
         case .tableDirective:
             found =
                 buffer.map {
@@ -321,10 +322,7 @@ public final class EditorSession {
     /// Puts a suggestion into the text like a typed edit (undoable); the caret goes behind the link.
     public func accept(_ suggestion: LinkSuggestion, in context: LinkCompletionContext) {
         guard let buffer else { return }
-        if suggestion.kind == .command {
-            acceptCommand(suggestion.insertText, in: context, buffer: buffer)
-            return
-        }
+        if acceptedByEditor(suggestion, in: context, buffer: buffer) { return }
         buffer.applyCommand(LinkCompletion.edit(accepting: suggestion, in: context))
         suggestionAccepted?(suggestion)
     }

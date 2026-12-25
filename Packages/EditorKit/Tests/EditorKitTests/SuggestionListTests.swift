@@ -81,6 +81,33 @@ import UIKit
         #expect(offered("[[Pl", configuration: EditorConfiguration(isPlainText: true)) == .none)
     }
 
+    @Test func aBadgeTypedByHandIsOfferedOnlyInPlainText() {
+        #expect(offered("---\na: [x]{\n---", behindCaret: 4) == .none)
+        #expect(offered("`[x]{`", behindCaret: 1) == .none)
+        #expect(offered("%% [x]{ %%", behindCaret: 3) == .none)
+        #expect(titles(offered("[x]{.bl")).count == 1)
+        #expect(titles(offered("| a |\n| --- |\n| [x]{")).count == BadgeColor.allCases.count)
+        for text in [
+            "```\n[x]{", "> [!tip]{", "- [a]{", "[a]: http://a\n\n[a]{",
+        ] {
+            let found = offered(text)
+            if text == "- [a]{" {
+                #expect(titles(found).count == BadgeColor.allCases.count, "\(text)")
+            } else {
+                #expect(found == .none, "\(text)")
+            }
+        }
+    }
+
+    @Test func aSelectionInsideAnAddressTakesNoBadge() {
+        for text in ["https://example.com", "<https://example.com>"] {
+            let core = editor(text).core
+            #expect(core.highlight.excludesBadge(in: (text as NSString).range(of: "example")), "\(text)")
+        }
+        let core = editor("an example").core
+        #expect(!core.highlight.excludesBadge(in: NSRange(location: 3, length: 7)))
+    }
+
     @Test func theListStaysOnlyInTheSameCompletion() {
         let context = LinkCompletionContext(
             stage: .note, isEmbed: false, query: "a", range: NSRange(location: 2, length: 1), trailing: .open)

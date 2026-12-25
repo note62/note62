@@ -60,6 +60,29 @@ public enum BadgeCommands {
             selection: NSRange(location: selection.location + 1, length: 0))
     }
 
+    /// The braces of a badge typed by hand, written whole over `range` (what follows the `{`).
+    public static func complete(color: BadgeColor, over range: NSRange) -> TextEdit {
+        let attributes = ".badge .\(color.rawValue)}"
+        return TextEdit(
+            range: range, replacement: attributes,
+            selection: NSRange(location: range.location + (attributes as NSString).length, length: 0))
+    }
+
+    /// Whether "Make Badge" can wrap `selection`: some text of one line that is not inside brackets already (the
+    /// text of a badge or of a link).
+    public static func canWrap(in text: NSString, selection: NSRange) -> Bool {
+        guard selection.location >= 0, selection.length > 0, NSMaxRange(selection) <= text.length else { return false }
+        let selected = text.substring(with: selection)
+        guard selected.rangeOfCharacter(from: CharacterSet(charactersIn: "\n\r\u{2028}\u{2029}[]")) == nil,
+            !selected.allSatisfy(\.isWhitespace)
+        else { return false }
+        let line = text.lineParts(at: selection.location).content
+        let before = NSRange(location: line.location, length: selection.location - line.location)
+        let bracket = text.rangeOfCharacter(
+            from: CharacterSet(charactersIn: "[]"), options: .backwards, range: before)
+        return bracket.location == NSNotFound || text.substring(with: bracket) == "]"
+    }
+
     /// The same badge in another color (other classes of its attributes stay).
     public static func recolor(_ span: BadgeSpan, to color: BadgeColor, in text: NSString) -> TextEdit {
         let inner = String(text.substring(with: span.attributesRange).dropFirst().dropLast())
