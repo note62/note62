@@ -46,7 +46,6 @@ struct TabletRail: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .frame(width: width)
-        .sidebarPartBackground(.rail)
         .overlay(alignment: .trailing) { ThinDivider(.vertical, palette: palette).ignoresSafeArea() }
         .contentShape(Rectangle())
         .contextMenu { Toggle(RibbonLabels.title, isOn: $showsLabels) }

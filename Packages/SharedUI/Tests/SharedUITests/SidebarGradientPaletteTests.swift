@@ -84,4 +84,29 @@ private func theme(_ tokens: String) throws -> Theme {
         #expect(frame.underGradient(frame.chrome) == frame.chrome)
         #expect(frame.hasSidebarGradient && !palette(.note62).hasSidebarGradient)
     }
+
+    /// Every color of a part with a gradient is chosen against all of it: a color that reads where the text of the
+    /// theme reads worst may vanish at the other end.
+    @Test(arguments: [
+        ("#777777", "#FFFFFF", "#000000", "#FFFFFF"), ("#FFFFFF", "#777777", "#000000", "#FFFFFF"),
+        ("#101010", "#606060", "#FFFFFF", "#303030"), ("#D8F1F4", "#5080B0", "#101010", "#F0F0F0"),
+    ])
+    func everyColorOfAGradientPartReadsOnAllOfIt(start: String, end: String, text: String, muted: String) throws {
+        let custom = try theme(
+            "\"sidebar\": {\"bg\": \"\(start)\", \"bgEnd\": \"\(end)\", \"fg\": \"\(text)\", "
+                + "\"muted\": \"\(muted)\"}, \"rail\": {\"icon\": \"\(muted)\"}")
+        let tokens = try #require(custom.resolved(.light))
+        let frame = palette(custom)
+        for area: ThemePalette.Area in [.sidebar, .rail] {
+            let part = frame.scoped(to: area)
+            let grounds = tokens.backgrounds(of: try #require(area.windowArea))
+            for entry in ThemePalette.tileSet(for: area) {
+                let color = part.members[keyPath: entry.path]
+                for ground in grounds {
+                    let ratio = Contrast.ratio(foreground: color, background: ground, over: ground)
+                    #expect(ratio >= entry.minimum, "\(area) \(entry.path) on \(ground.hex): \(ratio)")
+                }
+            }
+        }
+    }
 }

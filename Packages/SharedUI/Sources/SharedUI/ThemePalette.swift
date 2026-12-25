@@ -178,7 +178,7 @@ public struct ThemePalette: Equatable, Sendable {
         danger = dark ? Color(red8: 0xF0, 0x6A, 0x5C) : Color(red8: 0xD9, 0x4A, 0x38)
         dangerText = dark ? Color(red8: 0xFF, 0x8A, 0x7A) : Color(red8: 0xB2, 0x38, 0x2A)
         let statusColors = Self.statusColors(
-            dark: dark, tokens: tokens, over: tokens[.background].withAlpha(1), fallback: tokens[.text])
+            dark: dark, tokens: tokens, over: [tokens[.background].withAlpha(1)], fallback: tokens[.text])
         success = statusColors.success.color
         warning = statusColors.warning.color
         statusRGBA = ["success": statusColors.success, "warning": statusColors.warning]

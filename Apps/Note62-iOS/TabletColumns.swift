@@ -45,6 +45,8 @@ struct TabletLayout: View {
         let onScreen = TabletColumnArrangement.isOnScreen(beside: beside, shown: columnShown, hidden: columnHidden)
         HStack(spacing: 0) {
             TabletRail(session: session, section: section, choose: chooseOnRail)
+                // From outside, so that the rail itself reads the colors of the part.
+                .sidebarPartBackground(.rail)
                 .zIndex(1)
                 .accessibilitySortPriority(3)
             ZStack(alignment: .leading) {

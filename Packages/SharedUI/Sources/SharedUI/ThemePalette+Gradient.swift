@@ -47,6 +47,12 @@ extension ThemePalette {
         return resolved.gradientAreas.contains(windowArea)
     }
 
+    /// The colors `area` is painted with when it fills its height with the gradient, else `nil`.
+    func gradientGrounds(of area: Area) -> [RGBA]? {
+        guard paintsGradient(in: area), let windowArea = area.windowArea else { return nil }
+        return resolved.backgrounds(of: windowArea)
+    }
+
     /// The color the foregrounds of `area` are chosen against: along a gradient the one where `foreground` reads
     /// worst.
     func hardestBackground(of area: Area, for foreground: RGBA, else background: RGBA) -> RGBA {
