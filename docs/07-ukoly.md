@@ -155,7 +155,7 @@ Pevné pohledy místo dotazovacího jazyka:
 | **Podle tagu** | výběr tagu v postranním panelu |
 | **Hotové** | dokončené za posledních 7/30 dnů podle `done:` |
 
-V postranním panelu na Macu jdou pohledy v pořadí Dnes, Podle oblasti, Podle priority, Po termínu, Rozpracované, Nadcházející, Bez termínu, Odložené, Hotové a každý má počet úkolů, které po otevření ukáže. Počty se počítají v indexu (`VaultIndex.taskCounts`): Podle oblasti = všechny otevřené a rozpracované úkoly (sjednocení otevřených pohledů), Podle priority = z nich jen úkoly s prioritou `!`, `!!` nebo `!!!`, Bez termínu = stav `[ ]` bez termínu, Odložené = stav `[~]`, Hotové = stav `[x]` s `done:` v posledních 7 dnech.
+V postranním panelu na Macu jdou pohledy v pořadí Dnes, Podle oblasti, Podle priority, Po termínu, Rozpracované, Nadcházející, Bez termínu, Odložené, Hotové a každý má počet úkolů, které po otevření ukáže; u pohledu Dnes je to ale jen počet úkolů s dnešním termínem, otevřený pohled ukáže i ty po termínu (`TaskViewModel.headerCount`). Počty se počítají v indexu (`VaultIndex.taskCounts`): Podle oblasti = všechny otevřené a rozpracované úkoly (sjednocení otevřených pohledů), Podle priority = z nich jen úkoly s prioritou `!`, `!!` nebo `!!!`, Bez termínu = stav `[ ]` bez termínu, Odložené = stav `[~]`, Hotové = stav `[x]` s `done:` v posledních 7 dnech.
 
 - Řazení: termín, potom priorita, potom poznámka. Filtry nad pohledem: složka, tag, priorita.
 - **Upřesnění (TasksKit):**

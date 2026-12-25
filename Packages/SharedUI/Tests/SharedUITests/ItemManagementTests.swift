@@ -28,62 +28,19 @@ import VaultKit
         return session
     }
 
-    // MARK: Pins
+    // MARK: Saved windows
 
-    @Test func aNoteIsPinnedAndUnpinned() async throws {
-        let folder = try vaultFolder()
-        let session = try await session(folder)
-        defer { session.stop() }
-        session.setPinned("B.md", true)
-        session.setPinned("Work/C.md", true)
-        #expect(session.isPinned("B.md"))
-        #expect(session.pinnedNotes == ["B.md", "Work/C.md"])
-        session.setPinned("B.md", false)
-        #expect(!session.isPinned("B.md"))
-        #expect(session.pinnedNotes == ["Work/C.md"])
-    }
-
-    @Test func foldersAndMissingNotesAreNotPinned() async throws {
-        let folder = try vaultFolder()
-        let session = try await session(folder)
-        defer { session.stop() }
-        session.setPinned("Work", true)
-        session.setPinned("Nope.md", true)
-        #expect(session.pinnedNotes.isEmpty)
-    }
-
-    @Test func pinsComeBackWhenTheVaultIsOpenedAgain() async throws {
+    @Test func aWorkspaceSavedWithPinsStillOpens() async throws {
+        let old = #"{"tabs":[],"expanded":["Work"],"pinned":["A.md","Gone.md"]}"#
+        let workspace = try JSONDecoder().decode(SavedWorkspace.self, from: Data(old.utf8))
+        #expect(workspace == SavedWorkspace(expanded: ["Work"]))
         let folder = try vaultFolder()
         let store = MemoryWorkspaceStore()
-        let first = try await session(folder, store: store)
-        first.setPinned("A.md", true)
-        first.stop()
-        let second = try await session(folder, store: store)
-        defer { second.stop() }
-        #expect(second.pinnedNotes == ["A.md"])
-    }
-
-    @Test func aWorkspaceSavedBeforeThePinsStillLoads() throws {
-        let old = #"{"tabs":[],"expanded":["Work"]}"#
-        let workspace = try JSONDecoder().decode(SavedWorkspace.self, from: Data(old.utf8))
-        #expect(workspace.expanded == ["Work"])
-        #expect(workspace.pinned.isEmpty)
-    }
-
-    @Test func aPinFollowsTheNoteWhenItIsRenamedOrMoved() async throws {
-        let folder = try vaultFolder()
-        let session = try await session(folder, indexed: true)
+        let vault = try Vault.open(at: folder.url)
+        store.save(workspace, vault: vault.id)
+        let session = try await session(folder, store: store)
         defer { session.stop() }
-        session.setPinned("B.md", true)
-        let rename = try #require(session.renameModel(for: "B.md"))
-        rename.name = "Bee"
-        await rename.submit()
-        await rename.confirm()
-        #expect(session.pinnedNotes == ["Bee.md"])
-        let move = try #require(session.moveModel(for: "Bee.md", into: "Work"))
-        await move.submit()
-        await move.confirm()
-        #expect(session.pinnedNotes == ["Work/Bee.md"])
+        #expect(session.expanded.contains("Work"))
     }
 
     // MARK: Paths that changed
@@ -109,7 +66,6 @@ import VaultKit
         let folder = try vaultFolder()
         let session = try await session(folder)
         defer { session.stop() }
-        session.setPinned("Work/C.md", true)
         let trashed = try await session.moveToTrash("Work/C.md")
         #expect(trashed.path == "Work/C.md")
         #expect(!trashed.isFolder)
@@ -118,7 +74,6 @@ import VaultKit
         #expect(folder.exists(trashed.trashPath))
         #expect(session.root.item(at: "Work/C.md") == nil)
         #expect(session.lastTrashed == trashed)
-        #expect(session.pinnedNotes.isEmpty)
         #expect(session.pathChange.removed == ["Work/C.md"])
 
         try await session.restoreLastTrashed()
@@ -126,26 +81,21 @@ import VaultKit
         #expect(!folder.exists(trashed.trashPath))
         #expect(session.root.item(at: "Work/C.md") != nil)
         #expect(session.lastTrashed == nil)
-        // It was pinned before, so it is pinned again.
-        #expect(session.pinnedNotes == ["Work/C.md"])
     }
 
     @Test func aFolderGoesToTheTrashWithItsNotes() async throws {
         let folder = try vaultFolder()
         let session = try await session(folder)
         defer { session.stop() }
-        session.setPinned("Work/Deep/D.md", true)
         session.setExpanded("Work", true)
         let trashed = try await session.moveToTrash("Work")
         #expect(trashed.isFolder)
         #expect(!folder.exists("Work"))
         #expect(folder.exists(trashed.trashPath + "/Deep/D.md"))
         #expect(session.root.item(at: "Work") == nil)
-        #expect(session.pinnedNotes.isEmpty)
         #expect(!session.expanded.contains("Work"))
         try await session.restoreLastTrashed()
         #expect(folder.exists("Work/Deep/D.md"))
-        #expect(session.pinnedNotes == ["Work/Deep/D.md"])
     }
 
     @Test func theUndoRefusesWhenSomethingTookThePlace() async throws {

@@ -71,6 +71,11 @@ public final class AppModel {
     /// Called with the IDs of vaults that stopped being usable from this app: removed from the list, or their folder
     /// is gone or no longer reachable. The host takes their entries out of the system search (Spotlight).
     @ObservationIgnored public var vaultsDidBecomeUnavailable: @MainActor ([UUID]) -> Void = { _ in }
+    /// Asks whether the typed text of these notes, which can be written nowhere, is discarded (``mayLeave()``). The
+    /// app shows the question; without one the vault stays.
+    @ObservationIgnored public var confirmDiscard: @MainActor ([String]) async -> Bool = { _ in false }
+    /// The question that is on screen: whoever wants to leave meanwhile gets its answer.
+    @ObservationIgnored var leaveDecision: Task<Bool, Never>?
 
     public init(
         store: any VaultStore,
@@ -161,6 +166,7 @@ public final class AppModel {
 
     /// Opens a vault from the list of remembered vaults.
     public func open(recent: RecentVault, start: VaultStart = .byHand) async {
+        guard await mayLeave() else { return }
         let name = recent.name
         let token = beginOpening()
         let resolved: (url: URL, isStale: Bool)
@@ -192,6 +198,7 @@ public final class AppModel {
     /// Opens a folder the user has just chosen (a folder from `NSOpenPanel` carries security-scoped access).
     /// - Parameter createWelcomeNote: for a new vault: writes the sample note when the folder has no notes.
     public func open(folder url: URL, createWelcomeNote: Bool = false, remember: Bool = true) async {
+        guard await mayLeave() else { return }
         let token = beginOpening()
         let scope = SecurityScope(url: url)
         let bookmark: Data?
@@ -409,8 +416,19 @@ public final class AppModel {
 
     // MARK: - Closing and forgetting
 
-    /// Closes the open vault and returns to the welcome screen. The vault stays in the list of vaults.
+    /// Closes the open vault and returns to the welcome screen. The vault stays in the list of vaults. With typed text
+    /// that would be lost, the person is asked first and the vault closes only when they discard it.
     public func closeVault() {
+        guard leaveDecision == nil else { return }
+        guard notesAtRiskOnQuit().isEmpty else {
+            let asked = session
+            Task { if await mayLeave(), session === asked { closeLeftVault() } }
+            return
+        }
+        closeLeftVault()
+    }
+
+    private func closeLeftVault() {
         let closed = session?.vault.id
         cancelPendingOpen()
         session?.stop()

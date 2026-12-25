@@ -21,6 +21,9 @@ final class EditorTextView: UITextView {
     var isPlainText: () -> Bool = { false }
     /// The tap on the checkbox of a task, and whether a point is on its finger target.
     var checkboxTap: UIGestureRecognizer?
+    var linkTap: UIGestureRecognizer?
+    /// Whether a tap at the point opens a link now.
+    var opensLink: (CGPoint, UIKeyModifierFlags) -> Bool = { _, _ in false }
     var isOnCheckbox: (CGPoint) -> Bool = { _ in false }
     /// The last touch is the Pencil's: it places the caret and writes, on a checkbox too.
     var isPencilTouch = false
@@ -82,7 +85,7 @@ final class EditorTextView: UITextView {
     }
 
     private static let suggestionKeys: [(input: String, key: SuggestionKey)] = [
-        (UIKeyCommand.inputUpArrow, .up), (UIKeyCommand.inputDownArrow, .down), ("\r", .accept), ("\t", .accept),
+        (UIKeyCommand.inputUpArrow, .up), (UIKeyCommand.inputDownArrow, .down), ("\r", .accept), ("\t", .acceptByTab),
         (UIKeyCommand.inputEscape, .dismiss),
     ]
 
@@ -136,9 +139,10 @@ final class EditorTextView: UITextView {
         if gestureRecognizer !== panGestureRecognizer, isOnSuggestions(point) { return false }
         // A tap on a checkbox is not a tap in the text: the caret stays. Scrolling and a long press work as always.
         let isOtherTap =
-            gestureRecognizer !== checkboxTap && gestureRecognizer !== panGestureRecognizer
+            gestureRecognizer !== checkboxTap && gestureRecognizer !== linkTap
+            && gestureRecognizer !== panGestureRecognizer
             && !(gestureRecognizer is UILongPressGestureRecognizer) && !isPencilTouch
-        if isOtherTap, isOnCheckbox(point) { return false }
+        if isOtherTap, isOnCheckbox(point) || opensLink(point, gestureRecognizer.modifierFlags) { return false }
         return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 
@@ -167,6 +171,8 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
     private var isProgrammatic = false
     private var changeCount = 0
     var typingMode = TypingMode.prose
+    /// The links of the text a tap was asked about last (`links()`).
+    var linkCache: (text: String, links: [EditorLink])?
     var isTypingModeScheduled = false
     /// Redraws the date chips every minute (a time that has come turns the chip overdue).
     private var chipClock: MinuteTicker?
@@ -176,6 +182,8 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
     var completion: LinkCompletionContext?
     var badgeSpan: BadgeSpan?
     var completionCheck: Task<Void, Never>?
+    /// The list being computed off the main thread.
+    var pendingSuggestions: PendingSuggestions?
     var suppressCompletion = false
     var announced: String?
     private var keyboardObservers: [ObserverBag] = []
@@ -237,6 +245,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         tap.delaysTouchesEnded = false
         textView.addGestureRecognizer(tap)
         installCheckboxTap()
+        installLinkTap()
         textView.isPlainText = { [weak self] in self?.core.configuration.isPlainText ?? false }
         keyboardObservers.append(
             HardwareKeyboard.observe { [weak self] in
@@ -394,7 +403,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         return textView.textRange(from: start, to: end)
     }
 
-    private func run(_ command: EditorCommand, selection: NSRange? = nil) -> Bool {
+    func run(_ command: EditorCommand, selection: NSRange? = nil) -> Bool {
         guard textView.markedTextRange == nil, textView.isEditable else { return false }
         guard let edit = core.edit(for: command, selection: selection ?? textView.selectedRange) else { return false }
         apply(edit)
@@ -409,7 +418,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         return core.edit(for: command, selection: textView.selectedRange) != nil
     }
 
-    private func handle(_ chord: KeyChord) -> Bool {
+    func handle(_ chord: KeyChord) -> Bool {
         guard let command = EditorKeyMap.command(for: chord) else { return false }
         return run(command)
     }
@@ -433,21 +442,6 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         }
         return nil
     }
-
-    // MARK: UIGestureRecognizerDelegate
-
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        // Asked when the touch begins, so before any recognizer of the text view would begin.
-        textView.isPencilTouch = touch.type == .pencil
-        if gestureRecognizer === textView.checkboxTap, textView.isPencilTouch { return false }
-        return !textView.isOnSuggestions(touch.location(in: textView))
-    }
-
-    /// The tap on a date goes along with the taps of the text view (the caret still moves there).
-    func gestureRecognizer(
-        _ gestureRecognizer: UIGestureRecognizer,
-        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
-    ) -> Bool { true }
 
     // MARK: UITextViewDelegate
 

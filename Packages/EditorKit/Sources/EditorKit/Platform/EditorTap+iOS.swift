@@ -12,7 +12,9 @@ extension EditorController {
         textView.checkboxTap = tap
         textView.isOnCheckbox = { [weak self] point in self?.checkbox(at: point) != nil }
         textView.addGestureRecognizer(tap)
-        textView.taskActions = { [weak self] in self?.taskAccessibilityActions() ?? [] }
+        textView.taskActions = { [weak self] in
+            (self?.taskAccessibilityActions() ?? []) + (self?.linkAccessibilityActions() ?? [])
+        }
     }
 
     @objc private func tappedCheckbox(_ gesture: UITapGestureRecognizer) {
@@ -72,6 +74,15 @@ extension EditorController {
         textView.setContentOffset(offset, animated: false)
     }
 
+    /// The link at the caret, for VoiceOver.
+    private func linkAccessibilityActions() -> [UIAccessibilityCustomAction] {
+        guard let link = selectedLink() else { return [] }
+        let name = String(localized: "link.open", bundle: .module)
+        return [
+            UIAccessibilityCustomAction(name: name) { [weak self] _ in self?.core.session.open(link) ?? false }
+        ]
+    }
+
     /// VoiceOver reads the note as one element: its action toggles the task on the line of the caret.
     private func taskAccessibilityActions() -> [UIAccessibilityCustomAction] {
         let text = textView.textStorage.string as NSString
@@ -86,5 +97,23 @@ extension EditorController {
             }
         ]
     }
+}
+
+extension EditorController {
+    // MARK: UIGestureRecognizerDelegate
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        // Asked when the touch begins, so before any recognizer of the text view would begin.
+        textView.isPencilTouch = touch.type == .pencil
+        let isOwnTap = gestureRecognizer === textView.checkboxTap || gestureRecognizer === textView.linkTap
+        if isOwnTap, textView.isPencilTouch { return false }
+        return !textView.isOnSuggestions(touch.location(in: textView))
+    }
+
+    /// The tap on a date goes along with the taps of the text view (the caret still moves there).
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool { true }
 }
 #endif

@@ -88,6 +88,7 @@ public final class QuickOpenModel {
         let recentRank = Dictionary(
             recents.enumerated().map { (VaultPath.normalized($1), $0) }, uniquingKeysWith: { first, _ in first })
         let words = FuzzyMatcher.words(query)
+        let characters = words.map(Array.init)
         var ranked: [Ranked] = []
         for candidate in candidates {
             let recent = recentRank[VaultPath.normalized(candidate.path)]
@@ -95,7 +96,7 @@ public final class QuickOpenModel {
                 ranked.append(Ranked(candidate: candidate, score: 0, alias: nil, recent: recent))
                 continue
             }
-            guard let match = Self.bestScore(words, for: candidate) else { continue }
+            guard let match = FoldedCandidate(candidate).bestScore(characters) else { continue }
             // A recently opened note wins ties and gets a small push.
             let boost = recent.map { 20.0 - Double(min($0, 19)) } ?? 0
             ranked.append(Ranked(candidate: candidate, score: match.score + boost, alias: match.alias, recent: recent))
@@ -108,10 +109,10 @@ public final class QuickOpenModel {
                 case (nil, _?): return false
                 case (nil, nil): break
                 }
-                return Self.titleOrder(lhs.candidate, rhs.candidate)
+                return QuickOpenCandidate.titleOrder(lhs.candidate, rhs.candidate)
             }
             if lhs.score != rhs.score { return lhs.score > rhs.score }
-            return Self.titleOrder(lhs.candidate, rhs.candidate)
+            return QuickOpenCandidate.titleOrder(lhs.candidate, rhs.candidate)
         }
         results = ranked.prefix(limit).map {
             QuickOpenResult(
@@ -131,29 +132,50 @@ public final class QuickOpenModel {
         var alias: String?
         var recent: Int?
     }
+}
 
-    private static func titleOrder(_ lhs: QuickOpenCandidate, _ rhs: QuickOpenCandidate) -> Bool {
+extension QuickOpenCandidate {
+    /// The order of notes that match equally well: by title, then by path.
+    static func titleOrder(_ lhs: QuickOpenCandidate, _ rhs: QuickOpenCandidate) -> Bool {
         let order = lhs.title.localizedStandardCompare(rhs.title)
         if order != .orderedSame { return order == .orderedAscending }
         return lhs.path < rhs.path
     }
+}
+
+/// A candidate with its names folded for matching.
+struct FoldedCandidate: Sendable {
+    let candidate: QuickOpenCandidate
+    private let title: [Character]
+    /// `nil` when it is the title.
+    private let fileName: [Character]?
+    private let aliases: [[Character]]
+    private let path: [Character]
+
+    init(_ candidate: QuickOpenCandidate) {
+        func folded(_ text: String) -> [Character] { Array(FuzzyMatcher.fold(text)) }
+        self.candidate = candidate
+        title = folded(candidate.title)
+        fileName = candidate.fileName == candidate.title ? nil : folded(candidate.fileName)
+        aliases = candidate.aliases.map(folded)
+        path = folded(LockedNoteName.stem(candidate.path))
+    }
 
     /// The best of title (and file name), aliases and path; the title weighs most.
-    static func bestScore(_ words: [String], for candidate: QuickOpenCandidate) -> (score: Double, alias: String?)? {
+    func bestScore(_ words: [[Character]]) -> (score: Double, alias: String?)? {
         var best: (score: Double, alias: String?)?
         func consider(_ value: Double?, alias: String? = nil) {
             guard let value else { return }
             if best == nil || value > best!.score { best = (value, alias) }
         }
-        consider(FuzzyMatcher.score(words: words, in: candidate.title).map { $0 + 100 })
-        if candidate.fileName != candidate.title {
-            consider(FuzzyMatcher.score(words: words, in: candidate.fileName).map { $0 + 90 })
+        consider(FuzzyMatcher.score(words: words, inFolded: title).map { $0 + 100 })
+        if let fileName {
+            consider(FuzzyMatcher.score(words: words, inFolded: fileName).map { $0 + 90 })
         }
-        for alias in candidate.aliases {
-            consider(FuzzyMatcher.score(words: words, in: alias).map { $0 + 80 }, alias: alias)
+        for (index, alias) in aliases.enumerated() {
+            consider(FuzzyMatcher.score(words: words, inFolded: alias).map { $0 + 80 }, alias: candidate.aliases[index])
         }
-        let withoutExtension = LockedNoteName.stem(candidate.path)
-        consider(FuzzyMatcher.score(words: words, in: withoutExtension))
+        consider(FuzzyMatcher.score(words: words, inFolded: path))
         return best
     }
 }
