@@ -24,6 +24,8 @@ struct WelcomeView: View {
                 VStack(spacing: 10) {
                     Button("Create New Vault…") { chooseFolder(create: true) }
                         .buttonStyle(.borderedProminent)
+                    Button("Connect a Vault from a Server…") { chooseFolder.connectServer() }
+                        .buttonStyle(.bordered)
                     Button("Open Folder…") { chooseFolder(create: false) }
                         .buttonStyle(.bordered)
                 }

@@ -1,6 +1,198 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Connect a Vault from a Server…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připojit vault ze serveru…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect a Vault from a Server…"
+          }
+        }
+      }
+    },
+    "Connect a Vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připojit vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect a Vault"
+          }
+        }
+      }
+    },
+    "Connect": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připojit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect"
+          }
+        }
+      }
+    },
+    "Download": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stáhnout"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download"
+          }
+        }
+      }
+    },
+    "Use the recovery key": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Použít klíč pro obnovení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the recovery key"
+          }
+        }
+      }
+    },
+    "The vault on the server is encrypted. Enter its password to read it; nothing on the server changes.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault na serveru je šifrovaný. Zadejte heslo, abyste ho mohli přečíst; na serveru se nic nezmění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault on the server is encrypted. Enter its password to read it; nothing on the server changes."
+          }
+        }
+      }
+    },
+    "This connection is expensive or limited, for example mobile data. Download the vault now?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toto připojení je placené nebo omezené, například mobilní data. Stáhnout vault teď?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This connection is expensive or limited, for example mobile data. Download the vault now?"
+          }
+        }
+      }
+    },
+    "There are no notes on this server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na tomto serveru nejsou žádné poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no notes on this server."
+          }
+        }
+      }
+    },
+    "Connecting to the server…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připojování k serveru…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting to the server…"
+          }
+        }
+      }
+    },
+    "The vault is not downloaded completely": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault není stažený celý"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault is not downloaded completely"
+          }
+        }
+      }
+    },
+    "Downloading: %lld of %lld files": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stahování: %1$lld z %2$lld souborů"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading: %1$lld of %2$lld files"
+          }
+        }
+      }
+    },
+    "A folder or a file with this name already exists. Choose another name.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka nebo soubor s tímto názvem už existuje. Zvolte jiný název."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A folder or a file with this name already exists. Choose another name."
+          }
+        }
+      }
+    },
     "%lld items moved to the trash": {
       "localizations": {
         "cs": {

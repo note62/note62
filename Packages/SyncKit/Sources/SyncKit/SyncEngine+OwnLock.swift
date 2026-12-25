@@ -69,6 +69,7 @@ extension SyncEngine {
             try await adapter.delete(from, ifVersion: remote.info.version)
         } catch {
             // Changed again meanwhile (or refused): the readable file stays on the server and is not downloaded.
+            report.lockRefused.append(.init(path: from, message: "\(error)"))
             holdLocalFile(from)
             return
         }

@@ -122,6 +122,8 @@ extension SyncService {
         var updated = new
         updated.isEncrypted = stored.isEncrypted
         updated.recoveryKeyPending = new.sameConnection(as: stored) && stored.recoveryKeyPending
+        // A first download that goes on stays one; another place starts without it.
+        updated.initialDownloadPending = new.sameConnection(as: stored) && stored.initialDownloadPending
         if updated.isEnabled, updated.recoveryKeyPending {
             throw SyncSetupError.encryption(.recoveryKeyNotConfirmed)
         }
@@ -168,6 +170,14 @@ extension SyncService {
             defer { resume() }
             try applyEnabled(on)
         }
+    }
+
+    func applyEnabled(_ on: Bool) throws {
+        var updated = account
+        updated.isEnabled = on
+        try accounts.save(updated, vault: vault.id)
+        account = updated
+        if !on { clearState() }
     }
 
     /// Forgets the secrets of this vault in the Keychain and turns the synchronization off.

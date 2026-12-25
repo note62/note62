@@ -89,6 +89,7 @@ struct VaultView: View {
                 panel: panel, session: session, agent: agent, host: host, mode: shownMode, isPhone: isPhone,
                 onSheetDismiss: openAgentNote)
         )
+        .safeAreaInset(edge: .top, spacing: 0) { FirstDownloadStrip(service: session.sync) }
         .environment(panel)
         // Here and not on the note column: the pickers, the camera and the scanner stay when that column is rebuilt.
         .attachmentInsertion(session: session)

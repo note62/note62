@@ -49,6 +49,9 @@ public struct SyncAccount: Codable, Equatable, Sendable {
     /// before the vault is created or the key renewed, and cleared by the confirmation). While it is set, the key is
     /// renewed and shown again before the synchronization is turned on, so a key nobody saw never stays the only one.
     public var recoveryKeyPending: Bool
+    /// The vault was connected from a server and its first download has not finished: the server is only read
+    /// (``SyncService/isInitialDownloadPending``).
+    public var initialDownloadPending = false
 
     public init(
         kind: SyncAdapterKind = .webDAV, isEnabled: Bool = false, webDAVURL: String = "", s3Endpoint: String = "",
@@ -72,6 +75,7 @@ public struct SyncAccount: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case kind, isEnabled, webDAVURL, s3Endpoint, s3Region, s3Bucket, s3Prefix, s3PathStyle
         case webDAVProfile, s3Profile, protection, testedAt, customHeaderNames, isEncrypted, recoveryKeyPending
+        case initialDownloadPending
     }
 
     // An account saved before the headers or the encryption existed lacks those fields: none, not an unreadable file.
@@ -92,6 +96,7 @@ public struct SyncAccount: Codable, Equatable, Sendable {
         customHeaderNames = try container.decodeIfPresent([String].self, forKey: .customHeaderNames) ?? []
         isEncrypted = try container.decodeIfPresent(Bool.self, forKey: .isEncrypted) ?? false
         recoveryKeyPending = try container.decodeIfPresent(Bool.self, forKey: .recoveryKeyPending) ?? false
+        initialDownloadPending = try container.decodeIfPresent(Bool.self, forKey: .initialDownloadPending) ?? false
     }
 
     /// True when the fields that decide where the files go are the same (the probe result is still valid).
@@ -113,6 +118,7 @@ public struct SyncAccount: Codable, Equatable, Sendable {
         "protection": "the result of the probe, as above",
         "testedAt": "the time of the probe",
         "recoveryKeyPending": "a decision about a key, not a part of the connection",
+        "initialDownloadPending": "how far the first download is, not a part of the connection",
     ]
 
     /// Everything that decides where the files go, as whom and in which mode is the same: the connection, the switch of

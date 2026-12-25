@@ -34,7 +34,7 @@ struct SyncEncryptionSection: View {
                 if model.encryptServer && !service.isEnabled { newPasswordFields }
                 if service.isEnabled {
                     ActionButton(title: "Encrypt the Existing Vault…") { convert(.encrypt) }
-                        .disabled(service.isConverting)
+                        .disabled(service.isConverting || service.isInitialDownloadPending)
                 }
             }
             if model.encryptionStep == .needsNewVault { newVaultPrompt }
@@ -73,7 +73,7 @@ struct SyncEncryptionSection: View {
                 .foregroundStyle(.secondary)
         }
         ActionButton(title: "Turn Off Encryption…") { convert(.decrypt) }
-            .disabled(service.isConverting)
+            .disabled(service.isConverting || service.isInitialDownloadPending)
         SyncKeySharingRow(model: model)
     }
 
