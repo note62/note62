@@ -88,7 +88,7 @@ extension SyncEngine {
             let base = Set(tracked)
             let gone = tracked.filter { !scanned.contains($0) && initialRemoteFolder($0) }.count
             // A renamed folder is a new one here: as for files, it is not counted as gone.
-            let created = scanned.filter { !base.contains($0) }.count
+            let created = scanned.filter { !base.contains($0) && !skippedPaths.contains($0) }.count
             let missing = max(0, gone - created)
             if missing >= 10 && missing * 2 >= tracked.count {
                 throw SyncError.suspiciousLocalDeletion(missing: missing, known: tracked.count)

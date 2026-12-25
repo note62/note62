@@ -24,7 +24,12 @@ extension SyncEngine {
     /// deleted there: the run leaves it alone. A file that is listed under the plain name as well is synchronized as
     /// usual.
     func hideUnaddressablePaths() {
-        let names = (state.listingIssues ?? []).filter { $0.kind == .nameNotNFC }.map { issue in
+        // A plain name that was seen beside the other one is synchronized, also when an incremental listing does not
+        // show it again.
+        let alone = (state.listingIssues ?? []).filter {
+            $0.kind == .nameNotNFC && $0.collidesWith == nil && $0.hasFolderTwin != true
+        }
+        let names = alone.map { issue in
             VaultPath.normalized(issue.name.hasSuffix("/") ? String(issue.name.dropLast()) : issue.name)
         }
         let hidden = Set(names).filter { remoteView.entries[$0] == nil && !remoteView.folders.contains($0) }

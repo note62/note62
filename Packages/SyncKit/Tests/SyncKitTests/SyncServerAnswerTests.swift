@@ -7,7 +7,8 @@ import Testing
 /// another Unicode form, a listed folder that answers "not found".
 @Suite struct SyncServerAnswerTests {
     private final class Fault: @unchecked Sendable {
-        enum Value { case none, emptyGet, shortGet, folderGone }
+        /// `twin`: a listing shows the item whose encoded href ends with `folder` in the decomposed form as well.
+        enum Value { case none, emptyGet, shortGet, folderGone, twin }
         private let lock = NSLock()
         private var value = Value.none
         private var folder = ""
@@ -33,6 +34,15 @@ import Testing
             case .folderGone:
                 if request.method == "PROPFIND", request.url.absoluteString.hasSuffix("/\(folder)/") {
                     response = WebDAVResponse(status: 404)
+                }
+            case .twin:
+                if request.method == "PROPFIND" {
+                    let lines = (String(bytes: response.body, encoding: .utf8) ?? "").split(separator: "\n")
+                    let doubled = lines.flatMap { line -> [String] in
+                        guard line.contains("\(folder)</D:href>") else { return [String(line)] }
+                        return [String(line), line.replacingOccurrences(of: "Caf%C3%A9", with: "Cafe%CC%81")]
+                    }
+                    response.body = Data(doubled.joined(separator: "\n").utf8)
                 }
             }
             return response
@@ -160,6 +170,63 @@ import Testing
         let report = try await mac.sync()
         #expect(report.deletedLocal == ["a.md"])
         #expect(await mac.local.paths() == ["b.md"])
+    }
+
+    /// An incremental listing does not show the plain name beside the decomposed one again.
+    @Test(arguments: [("Caf%C3%A9.md", "Caf\u{E9}.md"), ("Caf%C3%A9/", "Caf\u{E9}/a.md")])
+    func aPlainNameBesideTheDecomposedOneStillSynchronizes(href: String, path: String) async throws {
+        server.quirks.changesFeed = true
+        let mac = try await device()
+        await mac.local.put(path, "one\n")
+        try await mac.sync()
+
+        transport.fault.set(.twin, folder: href)
+        server.restartChangeLog()
+        try await mac.sync()
+        await mac.edit(path, "two\n")
+        #expect(try await mac.sync().uploaded == [path])
+    }
+
+    @Test func skippedFoldersDoNotCountAsRenamesOfDeletedOnes() async throws {
+        let mac = try await device()
+        for index in 1...10 {
+            await mac.local.put("Caf\u{E9}/\(index)/a.md", "text \(index)\n")
+            await mac.local.makeFolder("empty\(index)")
+        }
+        try await mac.sync()
+
+        let other = WebDAVAdapter(
+            baseURL: WebDAVAdapterTests.baseURL, credentials: StaticCredentialProvider(nil),
+            profile: WebDAVServerProfile(), transport: server)
+        for index in 1...10 {
+            server.removeSilently("Caf\u{E9}/\(index)/a.md")
+            try await other.delete("Caf\u{E9}/\(index)", ifVersion: nil)
+            await mac.local.removeFolder("empty\(index)")
+        }
+        try await other.delete("Caf\u{E9}", ifVersion: nil)
+        _ = try await server.send(
+            WebDAVRequest(
+                method: "MKCOL",
+                url: try #require(URL(string: WebDAVAdapterTests.baseURL.absoluteString + "Cafe%CC%81/")),
+                headers: [:], body: nil))
+
+        await #expect(throws: SyncError.self) { try await mac.sync() }
+    }
+
+    @Test func aBadDownloadDuringMoveDetectionFailsOnlyThatPath() async throws {
+        let mac = try await device()
+        await mac.local.put("a.md", "long text\n")
+        try await mac.sync()
+        var state = try #require(await mac.storage.loadState())
+        state.entries["a.md"]?.remoteRacy = true
+        await mac.storage.saveState(state)
+
+        await mac.local.remove("a.md")
+        await mac.local.put("moved.md", "long text\n")
+        transport.fault.set(.shortGet)
+        let report = try await mac.sync()
+        #expect(report.failed.map(\.path) == ["a.md"])
+        #expect(report.uploaded == ["moved.md"])
     }
 
     // MARK: Listed folders that answer "not found"

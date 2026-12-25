@@ -63,7 +63,7 @@ U Markdown souborů se navíc ukládá **obsah base verze** (`base/<hash>` vedle
 Odpověď, která jen vypadá jako změna, nic nezapíše a nic nesmaže (šifrovaný vault stejně):
 
 - **Stažení jiné velikosti:** má-li stažený obsah jinou velikost než ve výpisu a server tu velikost a verzi nepotvrdí dotazem na soubor (prázdné tělo od proxy, useknutý přenos), soubor se nezapíše, hlásí se jako neúspěšný a stáhne se v dalším běhu.
-- **Název v jiném tvaru Unicode (`nameNotNFC`):** už synchronizovaný soubor, nebo vše synchronizované pod složkou, stejného názvu se v běhu nebere jako přítomný ani smazaný (nový místní soubor se nahraje jako dřív). Do složky s takovým názvem se nevstupuje. Platí i pro S3.
+- **Název v jiném tvaru Unicode (`nameNotNFC`):** už synchronizovaný soubor, nebo vše synchronizované pod složkou, stejného názvu se v běhu nebere jako přítomný ani smazaný (nový místní soubor se nahraje jako dřív). Je-li na serveru vedle něj i název v obvyklém tvaru, synchronizuje se ten obvykle. Do složky s takovým názvem se nevstupuje. Platí i pro S3.
 - **Vypsaná složka, která odpoví „neexistuje“:** běh skončí chybou, místo aby její soubory smazal; další běh vypíše znovu.
 
 ### Prázdné složky (#982)

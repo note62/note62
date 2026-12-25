@@ -68,7 +68,7 @@ public actor WebDAVAdapter: SyncAdapter {
         issues = []
         guard capabilities.contains(.changeToken) else {
             let listing = try await fullListing()
-            markCollisions(among: listing.files)
+            markCollisions(among: listing.files, folders: listing.walk.folders)
             return RemoteListing(entries: listing.files, isComplete: true, folders: listing.walk.folders.sorted())
         }
         if let token, let incremental = try await listChanges(since: token) { return incremental }
@@ -77,14 +77,15 @@ public actor WebDAVAdapter: SyncAdapter {
         // reported again by the next one (it is never missed).
         let cursor = try await fetchChanges(since: nil)?.cursor
         let listing = try await fullListing()
-        markCollisions(among: listing.files)
+        markCollisions(among: listing.files, folders: listing.walk.folders)
         return RemoteListing(
             entries: listing.files, token: cursor, isComplete: true, folders: listing.walk.folders.sorted())
     }
 
     /// Says for every name that is not in NFC which listed file it collides with (see ``ListingIssue/collidesWith``).
-    private func markCollisions(among files: [RemoteFileInfo]) {
-        issues = ListingIssue.markingCollisions(issues, keptPaths: Set(files.map(\.path)))
+    private func markCollisions(among files: [RemoteFileInfo], folders: some Sequence<String>) {
+        issues = ListingIssue.markingCollisions(
+            issues, keptPaths: Set(files.map(\.path)), keptFolders: Set(folders))
     }
 
     /// The cursor of the server now (`note62d` with the `changes` feature), `nil` for any other server or when it
