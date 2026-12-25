@@ -110,6 +110,24 @@ struct ACPAccessTests {
         }
     }
 
+    @Test(.timeLimit(.minutes(1))) func theAgentOfAVaultThatIsNotServedIsAnOutage() async throws {
+        let env = try await Env.withAgent { configuration in
+            let second = VaultConfiguration(name: "second", path: configuration.vaultPath + "-second")
+            configuration.vaults.append(second)
+            configuration.allowInit = true
+            let metadata = second.path + "/.note62"
+            try? FileManager.default.createDirectory(atPath: metadata, withIntermediateDirectories: true)
+            try? Data("{".utf8).write(to: URL(fileURLWithPath: metadata + "/settings.json"))
+            for index in configuration.tokens.indices { configuration.tokens[index].vaults = ["default", "second"] }
+        }
+        try await env.live { port in
+            let code = try await connectRefused(port: port, path: "/v/second/.note62d/acp")
+            #expect(code == 1013)
+            let unknown = try await connectRefused(port: port, token: nil, path: "/v/second/.note62d/acp")
+            #expect(unknown == 4401)
+        }
+    }
+
     @Test(.timeLimit(.minutes(1))) func anAgentOfOneVaultIsNotOfferedForAnother() async throws {
         let env = try await Env.withAgent { configuration in
             configuration.acp.agents[0].vaults = ["default"]
