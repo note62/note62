@@ -264,7 +264,7 @@ Synchronizace je **jednosměrná z Note62** a zdrojem pravdy zůstává Markdown
 
 ## Habits (#1052)
 
-A habit is one note with the key `habit` in its frontmatter. The logic is in `TasksKit` (`HabitGoal`, `HabitRecord`, `HabitStatus`, `HabitStatistics`); there is no UI yet.
+A habit is one note with the key `habit` in its frontmatter. The logic is in `TasksKit` (`HabitGoal`, `HabitRecord`, `HabitStatus`, `HabitStatistics`); the list and its UI come in parts, see below.
 
 - **Goal:** `every day`, `every mon,wed,fri` (or `every weekday`), `every week`, `3x week`, `10x month`. Anything else is an unreadable goal: the habit is still a habit.
 - **Record:** the list under the heading `## !record`, the same in every language (any level, without case; it ends at the next heading of the same or a higher level). Every list item that starts with `YYYY-MM-DD` is a day, what follows is its note; a date twice counts once. Other lines, nested items, code blocks and comments are ignored and never rewritten. With more such headings all are read and the first is written to; a note without one gets it at its end.
@@ -274,3 +274,11 @@ A habit is one note with the key `habit` in its frontmatter. The logic is in `Ta
 - **Statistics, further rules:** counting starts with the period of the first recorded day, and that first period counts only when it was met. The running period adds to "in a row" when met, never breaks it and is not among the finished periods.
 - **State, further rules:** checked today with a goal that cannot be met any more is "done today". On a day that is not a chosen one the habit is not planned, has no progress and is open (done when checked). An unreadable goal is not offered in Today.
 - **Editing:** adding a day keeps the direction of the list (newest first when one day cannot tell); removing it removes the dated line only, lines nested under it stay. An edit after which other days would count than the old ones with or without that day is refused: the note stays as it is and the app says that the day could not be saved. `every month`, `every 2 weeks`, `after done` and end suffixes are unreadable goals.
+
+### Habits of the app
+
+- **Finding:** the index lists the notes with the key `habit` (`VaultIndex.habitPaths()`); their records are read off the main thread after every change of the index. The notes that the task overviews leave out (archive, trash, templates, `task_scope: local`, folders "Tasks only in notes") are no habits.
+- **Locked notes:** a locked file (`.n62lock`) is never a habit, also while the vault is unlocked, like the tasks of locked notes. The note is a habit again once its lock is removed.
+- **Order:** by name; a check never moves a habit. Today lists the habits planned for today, not checked today and not done: urgent, open, missed.
+- **Checking** writes the line of the day like a change of a task in a view: an open note in its editor (one edit that can be undone), any other note on disk only while it is still the text that was read. A day to come cannot be checked. A note that lost the key `habit` meanwhile is not written.
+- The states are judged again at midnight and after a change of the time zone or the clock.
