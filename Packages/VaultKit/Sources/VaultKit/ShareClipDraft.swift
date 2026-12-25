@@ -9,12 +9,26 @@ public struct ShareClipDraft: Equatable, Sendable {
     /// The tags field as typed: words separated by spaces or commas, a leading `#` is allowed.
     public var tagsText: String
     public var selection: String?
+    /// The shared text, when there is no address.
+    public var text: String?
+    public var comment: String
+    /// The chosen place; `nil`: by what is shared.
+    public var place: ShareClipPlace?
+    /// The vault of the list the place was chosen from.
+    public var vault: UUID?
 
-    public init(url: String, title: String = "", tagsText: String = "", selection: String? = nil) {
+    public init(
+        url: String = "", title: String = "", tagsText: String = "", selection: String? = nil, text: String? = nil,
+        comment: String = "", place: ShareClipPlace? = nil, vault: UUID? = nil
+    ) {
         self.url = url
         self.title = title
         self.tagsText = tagsText
         self.selection = selection
+        self.text = text
+        self.comment = comment
+        self.place = place
+        self.vault = vault
     }
 
     /// The tags of ``tagsText``: split at spaces and commas, not yet normalized (``WebClipNote`` does that).
@@ -22,11 +36,17 @@ public struct ShareClipDraft: Equatable, Sendable {
         tagsText.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map(String.init)
     }
 
-    /// The record for the mailbox. The title is trimmed, a selection that is blank becomes `nil`.
+    /// The record for the mailbox. The title and the comment are trimmed; a blank selection, text or comment
+    /// becomes `nil`.
     public func clip(captured: Date) -> ShareClip {
-        let trimmed = selection?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        func kept(_ value: String?) -> String? {
+            value?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? value : nil
+        }
         return ShareClip(
             url: url, title: title.trimmingCharacters(in: .whitespacesAndNewlines), tags: tags,
-            selection: trimmed.isEmpty ? nil : selection, captured: captured)
+            selection: kept(selection), text: kept(text),
+            comment: kept(comment.trimmingCharacters(in: .whitespacesAndNewlines)), place: place,
+            // The vault matters for a chosen folder only.
+            vault: place.map { if case .folder = $0 { vault } else { nil } } ?? nil, captured: captured)
     }
 }

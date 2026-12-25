@@ -2,7 +2,7 @@ import Foundation
 import OSLog
 import VaultKit
 
-/// Where a shared link is written as a note: a vault session does it (``VaultSession/captureWebClip(_:id:)``), tests
+/// Where a shared link or text is written as a note: a vault session does it (``VaultSession/captureWebClip(_:id:)``), tests
 /// use a fake.
 @MainActor
 public protocol WebClipWriter: AnyObject {
@@ -92,12 +92,21 @@ public final class ShareClipIntake {
             let clip: ShareClip
             do {
                 clip = try mailbox.read(entry)
+            } catch is DecodingError {
+                reject(entry, reason: "Not a valid record.", into: &result)
+                continue
             } catch {
-                reject(entry, reason: "Not a valid record: \(error)", into: &result)
+                // The file cannot be read now (the device is locked): it waits, nothing is wrong with it.
+                result.kept += 1
                 continue
             }
-            guard WebClipNote.address(of: clip) != nil else {
-                reject(entry, reason: "Not an http or https link.", into: &result)
+            // The files of a record are taken with it or not at all.
+            guard clip.files?.isEmpty != false else {
+                result.kept += 1
+                continue
+            }
+            guard clip.content != nil else {
+                reject(entry, reason: "Neither an http or https link nor a text.", into: &result)
                 continue
             }
             if !vaultAsked {
@@ -120,12 +129,12 @@ public final class ShareClipIntake {
                     try remove(entry)
                 } catch {
                     let reason = error.localizedDescription
-                    Self.log.error("Shared link \(entry.name, privacy: .public) was not deleted: \(reason)")
+                    Self.log.error("Shared item \(entry.name, privacy: .public) was not deleted: \(reason)")
                     result.kept += 1
                 }
             } catch {
                 let reason = error.localizedDescription
-                Self.log.error("Shared link \(entry.name, privacy: .public) was not written: \(reason)")
+                Self.log.error("Shared item \(entry.name, privacy: .public) was not written: \(reason)")
                 result.kept += 1
             }
         }
@@ -133,7 +142,7 @@ public final class ShareClipIntake {
     }
 
     private func reject(_ entry: ShareClipMailbox.Entry, reason: String, into result: inout Result) {
-        Self.log.error("Shared link \(entry.name, privacy: .public) was set aside: \(reason, privacy: .public)")
+        Self.log.error("Shared item \(entry.name, privacy: .public) was set aside: \(reason, privacy: .public)")
         do {
             try mailbox.reject(entry, reason: reason)
             result.rejected += 1
@@ -151,21 +160,52 @@ extension VaultSession {
         WebClipNote.folder(resources: vault.folder(for: .resources))
     }
 
-    /// Writes the note of a shared link into ``webClipFolder`` (made when it is missing) by the same path as every
-    /// other write of the app: the name is never taken from an existing note (a number is added), and a protected
-    /// folder gets an encrypted note or nothing, never plain text. The note is not opened.
+    /// The folder the note of `clip` goes to. A chosen folder is used only while it is a folder of this vault;
+    /// otherwise (another vault, renamed, deleted) the note goes where its content goes by default.
+    func shareFolder(for clip: ShareClip) -> String {
+        let fallback: ShareClipPlace = WebClipNote.address(of: clip) == nil ? .inbox : .webClips
+        switch clip.place ?? fallback {
+        case .inbox: return captureFolder
+        case .webClips: return webClipFolder
+        case .folder(let path):
+            if clip.vault == vault.id, allFolders.contains(path) { return path }
+            return fallback == .inbox ? captureFolder : webClipFolder
+        }
+    }
+
+    /// Writes the note of a shared link or text into ``shareFolder(for:)`` (made when it is missing) by the same path
+    /// as every other write of the app: the name is never taken from an existing note (a number is added), and a
+    /// protected folder gets an encrypted note or nothing, never plain text. The note is not opened.
     /// - Returns: the vault path of the note.
     @discardableResult
     public func captureWebClip(_ clip: ShareClip, id: String) async throws -> String {
-        guard let url = WebClipNote.address(of: clip) else { throw QuickCaptureError.empty }
+        guard let content = clip.content else { throw QuickCaptureError.empty }
         vault.refreshFolderRoles(replayingMoves: false)
         applyFolderRoles(to: loadedSettings)
-        let folder = webClipFolder
+        refreshLockedFolders()
+        let folder = shareFolder(for: clip)
         // An earlier run may have written the note and been interrupted before the record was marked or deleted.
         if let existing = await existingWebClip(id: id, in: folder, since: clip.captured) { return existing }
-        let name = WebClipNote.fileName(title: clip.title, url: url)
-        let text = WebClipNote.text(for: clip, url: url, id: id)
+        let name: String
+        let text: String
+        switch content {
+        case .link(let url):
+            name = WebClipNote.fileName(title: clip.title, url: url)
+            text = WebClipNote.text(for: clip, url: url, id: id)
+        case .text(let shared):
+            name = WebClipNote.fileName(title: clip.title, text: shared)
+            text = WebClipNote.note(for: clip, text: shared, id: id)
+        }
         return try await writeCapturedNote(title: name, text: text, folder: folder)
+    }
+
+    /// Leaves the folders the window of the Share extension offers in `container` (see ``SharePlaces``).
+    public func writeSharePlaces(to container: URL) {
+        let places = SharePlaces.list(
+            vault: vault.id, folders: allFolders, locked: markedFolders,
+            offered: [captureFolder, webClipFolder])
+        guard places != SharePlaces.load(from: container) else { return }
+        try? places.save(to: container)
     }
 
     /// The note in `folder` whose frontmatter has `share_id: id`. Only notes changed since the link was shared are
