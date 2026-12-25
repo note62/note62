@@ -56,7 +56,7 @@ private struct TasksContent: View {
             kindBar
             content
         }
-        .background(palette.background)
+        .background(palette.underGradient(palette.background))
         .navigationTitle("Tasks")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -189,7 +189,7 @@ private struct FailureBar: View {
         }
         .foregroundStyle(palette.text)
         .padding(.leading, 14)
-        .background(palette.chrome)
+        .background(palette.underGradient(palette.chrome))
         .overlay(alignment: .top) { Rectangle().fill(palette.border).frame(height: 1 / 3) }
     }
 }

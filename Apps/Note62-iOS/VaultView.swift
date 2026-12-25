@@ -499,6 +499,7 @@ struct NotesSplitView: View {
 
     private var tree: some View {
         PhoneNotesTreeScreen(session: session, folder: $folder, section: $section, column: $column)
+            .phoneFoldersBackground()
     }
 
     @ViewBuilder private var noteColumn: some View {

@@ -81,6 +81,8 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
     case toolbarBG = "toolbar.bg"
     case toolbarFG = "toolbar.fg"
     case sidebarBG = "sidebar.bg"
+    /// The color at the bottom of the gradient of the sidebar, the rail and the top bar over them (docs/14).
+    case sidebarBGEnd = "sidebar.bgEnd"
     case sidebarFG = "sidebar.fg"
     case sidebarMuted = "sidebar.muted"
     case treeFolder = "tree.folder"
@@ -145,6 +147,7 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
         .toolbarBG,
         .toolbarFG,
         .sidebarBG,
+        .sidebarBGEnd,
         .sidebarFG,
         .sidebarMuted,
         .treeFolder,
@@ -196,6 +199,8 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
         case .railBG, .sidebarBG, .tabBarBG, .statusBarBG: return .reference(.chrome)
         // The top bar over the rail and the sidebar: without a color of its own it is the sidebar, as it always was.
         case .toolbarBG: return .reference(.sidebarBG)
+        // Without an end color there is no gradient: both ends are the color of the sidebar.
+        case .sidebarBGEnd: return .reference(.sidebarBG)
         case .toolbarFG: return .reference(.sidebarMuted)
         case .railIcon: return .reference(.textMuted)
         case .railIconActive, .inspectorTabIconActive: return .reference(.treeSelectionFG)

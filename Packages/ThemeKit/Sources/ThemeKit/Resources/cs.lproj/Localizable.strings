@@ -18,3 +18,4 @@
 "package.error.idCollision" = "Téma s identifikátorem %@ už je nainstalované.";
 "package.error.reservedID" = "Identifikátor %@ patří vestavěnému tématu.";
 "package.error.fileSystem" = "Práce se soubory selhala:";
+"theme.name.ocean" = "Ocean";

@@ -63,7 +63,7 @@ struct NotesTree: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .background(palette.chrome)
+            .background(palette.underGradient(palette.chrome))
             // The marked row comes into view when a link, a search or an intent opened it; a visible one stays.
             .onChange(of: Marked(path: session.openNotePath, isShown: isShown), initial: true) {
                 guard isShown, let path = session.openNotePath, path != scrolledTo else { return }

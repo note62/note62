@@ -21,8 +21,11 @@ extension Theme {
     /// chip, a blue status bar.
     public static let studio: Theme = builtIn(BuiltInThemeSources.studio)
 
-    /// The built-in themes: Výchozí (Default), Papír, Vysoký kontrast, Moderní (Modern).
-    public static let builtIn: [Theme] = [note62, paper, highContrast, studio]
+    /// A calm neutral window with a sidebar that goes from turquoise at the top to blue at the bottom.
+    public static let ocean: Theme = builtIn(BuiltInThemeSources.ocean)
+
+    /// The built-in themes: Výchozí (Default), Papír, Vysoký kontrast, Moderní (Modern), Ocean.
+    public static let builtIn: [Theme] = [note62, paper, highContrast, studio, ocean]
 
     private static func builtIn(_ source: String) -> Theme {
         do {
@@ -363,6 +366,58 @@ enum BuiltInThemeSources {
               "inspector": { "bg": "chrome", "tabIcon": "#AFAFAF" },
               "statusBar": { "bg": { "mix": ["accent", "#000000", 0.45] }, "fg": "#FFFFFF" },
               "tab": { "active": { "indicator": "accent" } }
+            }
+          }
+        }
+        """#
+
+    static let ocean = #"""
+        {
+          "id": "ocean",
+          "name": "Ocean",
+          "version": "1.0.0",
+          "author": "Note62",
+          "appearances": ["light", "dark"],
+          "tokens": {
+            "light": {
+              "accent": "#0A6C98",
+              "background": "#FBFDFE",
+              "chrome": "#EEF6F9",
+              "text": "#1B2A33",
+              "textMuted": "#566973",
+              "heading": "text",
+              "border": "#D3E1E8",
+              "selection": { "alpha": ["accent", 0.2] },
+              "cursor": "accent",
+              "tag": { "fg": "#0B5F6B", "bg": "#DDF0F3" },
+              "date": { "fg": "#0B5F6B", "bg": "#DDF0F3" },
+              "code": { "bg": "#EAF3F6" },
+              "syntax": { "link": "accent" },
+              "sidebar": { "bg": "#D8F1F4", "bgEnd": "#CBDDF7", "fg": "#12303F", "muted": "#46606F" },
+              "rail": { "icon": "#46606F" },
+              "tree": { "icon": "#0B6E99", "selection": { "bg": "#AFDCEB", "fg": "#0A4460" } },
+              "tab": { "active": { "indicator": "accent" } },
+              "inspector": { "bg": "#F3F9FB" }
+            },
+            "dark": {
+              "accent": "#62C0E2",
+              "background": "#192529",
+              "chrome": "#152127",
+              "text": "#DCE7EB",
+              "textMuted": "#95A9B2",
+              "heading": "text",
+              "border": "#2B3B42",
+              "selection": { "alpha": ["accent", 0.35] },
+              "cursor": "accent",
+              "tag": { "fg": "#8ADCE0", "bg": "#1D4148" },
+              "date": { "fg": "#8ADCE0", "bg": "#1D4148" },
+              "code": { "bg": "#223238" },
+              "syntax": { "link": "accent" },
+              "sidebar": { "bg": "#1B4550", "bgEnd": "#182A4A", "fg": "#E3F1F5", "muted": "#A3BECA" },
+              "rail": { "icon": "#A3BECA" },
+              "tree": { "icon": "#6CC7E4", "selection": { "bg": "#2A6076", "fg": "#FFFFFF" } },
+              "tab": { "active": { "indicator": "accent" } },
+              "inspector": { "bg": "#16222A" }
             }
           }
         }

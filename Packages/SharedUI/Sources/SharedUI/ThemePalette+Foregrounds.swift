@@ -100,20 +100,21 @@ extension ThemePalette {
             return AreaSpec(
                 background: tokens[.toolbarBG], foreground: tokens[.toolbarFG], text: tokens[.sidebarFG],
                 muted: tokens[.toolbarFG],
-                own: [.toolbarBG, .toolbarFG, .sidebarBG, .sidebarFG, .sidebarMuted],
+                own: [.toolbarBG, .toolbarFG, .sidebarBG, .sidebarBGEnd, .sidebarFG, .sidebarMuted],
                 selectedText: tokens[.treeSelectionFG], selectedTile: tokens[.treeSelectionBG],
                 selectedMinimum: Contrast.aaNormalText)
         case .rail:
             return AreaSpec(
                 background: tokens[.railBG], foreground: tokens[.railIcon], text: tokens[.text],
                 muted: tokens[.railIcon],
-                own: [.railBG, .railIcon, .railIconActive, .railActiveBG], selectedText: tokens[.railIconActive],
+                own: [.railBG, .railIcon, .railIconActive, .railActiveBG, .sidebarBGEnd],
+                selectedText: tokens[.railIconActive],
                 selectedTile: tokens[.railActiveBG], selectedMinimum: Contrast.aaLargeText)
         case .sidebar:
             return AreaSpec(
                 background: tokens[.sidebarBG], foreground: tokens[.sidebarFG], text: tokens[.sidebarFG],
                 muted: tokens[.sidebarMuted],
-                own: [.sidebarBG, .sidebarFG, .sidebarMuted], selectedText: tokens[.treeSelectionFG],
+                own: [.sidebarBG, .sidebarBGEnd, .sidebarFG, .sidebarMuted], selectedText: tokens[.treeSelectionFG],
                 selectedTile: tokens[.treeSelectionBG], selectedMinimum: Contrast.aaNormalText)
         case .tabBar:
             return AreaSpec(
@@ -163,6 +164,7 @@ extension ThemePalette {
         guard var part = spec(for: area) else { return nil }
         guard part.own.contains(where: { defined.contains($0) }) else { return nil }
         part.parent = (frame ?? self).parentBackground(of: area)
+        part.background = hardestBackground(of: area, for: part.foreground, else: part.background)
         return derive(part)
     }
 

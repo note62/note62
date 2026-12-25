@@ -134,6 +134,9 @@ public struct ThemePalette: Equatable, Sendable {
     /// foregrounds read wherever the view ends up (a floating panel, an overlay, a popover).
     public var areaBackground: Color { base.color }
 
+    /// Whether the part of this palette is filled with the gradient of the sidebar (see ``fill(of:inside:)``).
+    public private(set) var paintsGradient = false
+
     indirect enum Origin: Equatable, Sendable {
         case itself
         case palette(ThemePalette)
@@ -268,6 +271,7 @@ public struct ThemePalette: Equatable, Sendable {
         case .page:
             break
         }
+        palette.paintsGradient = paintsGradient(in: area)
         palette.paintAreaBackground(of: area)
         // The selection of a part that the theme does not color: its own pair (`tree.selection.bg` and `.fg`).
         if let part = spec(for: area) {

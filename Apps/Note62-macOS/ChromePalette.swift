@@ -104,10 +104,12 @@ private struct ChromeArea: ViewModifier {
         let source = area == .toolbar ? palettes.frame : chrome
         let scoped = source.scoped(to: area)
         // A part the theme leaves alone keeps the colors of the system as before; one it colors gets its own.
+        // With a gradient in the sidebar the rail and the sidebar paint it, and the top bar shows it through.
+        let fill = scoped.fill(of: area, inside: chrome).style
         if source.isColored(area) {
-            content.environment(\.chrome, scoped).systemControlColors(of: scoped).background(scoped.areaBackground)
+            content.environment(\.chrome, scoped).systemControlColors(of: scoped).background(fill)
         } else {
-            content.environment(\.chrome, scoped).background(scoped.areaBackground)
+            content.environment(\.chrome, scoped).background(fill)
         }
     }
 }

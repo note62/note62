@@ -1,0 +1,87 @@
+import Foundation
+import SwiftUI
+import Testing
+import ThemeKit
+
+@testable import SharedUI
+
+private func palette(_ theme: Theme, _ appearance: Appearance = .light) -> ThemePalette {
+    ThemePalette(ActiveTheme(theme: theme, appearance: appearance, accent: nil, options: [:]))
+}
+
+private func theme(_ tokens: String) throws -> Theme {
+    let json =
+        "{\"id\": \"test\", \"name\": \"Test\", \"version\": \"1.0.0\", \"appearances\": [\"light\"], "
+        + "\"tokens\": {\"light\": {\(tokens)}}}"
+    return try Theme(json: Data(json.utf8))
+}
+
+@MainActor @Suite struct SidebarGradientPaletteTests {
+    @Test func withoutAGradientEveryPartIsPaintedAsBefore() {
+        let frame = palette(.note62)
+        for area: ThemePalette.Area in [.toolbar, .rail, .sidebar, .tabBar, .statusBar] {
+            let scoped = frame.scoped(to: area)
+            #expect(scoped.fill(of: area, inside: frame) == .solid(scoped.areaBackground))
+            #expect(!scoped.paintsGradient)
+        }
+    }
+
+    @Test func theRailAndTheSidebarPaintTheSameGradient() throws {
+        let frame = palette(.ocean)
+        let tokens = try #require(Theme.ocean.resolved(.light))
+        let expected = ThemePalette.AreaFill.gradient(
+            top: tokens[.sidebarBG].color, bottom: tokens[.sidebarBGEnd].color)
+        for area: ThemePalette.Area in [.rail, .sidebar] {
+            let scoped = frame.scoped(to: area)
+            #expect(scoped.fill(of: area, inside: frame) == expected)
+            #expect(scoped.paintsGradient)
+        }
+    }
+
+    @Test func theTopBarShowsTheGradientOfThePartItLiesIn() {
+        let frame = palette(.ocean)
+        let toolbar = frame.scoped(to: .toolbar)
+        #expect(toolbar.fill(of: .toolbar, inside: frame.scoped(to: .sidebar)) == .clear)
+    }
+
+    @Test func overAColoredRailTheTopBarStartsTheGradient() throws {
+        let frame = palette(try theme(##""sidebar": {"bgEnd": "#CBDDF7"}, "rail": {"bg": "#101010"}"##))
+        let rail = frame.scoped(to: .rail)
+        #expect(rail.fill(of: .rail, inside: frame) == .solid(rail.areaBackground))
+        let toolbar = frame.scoped(to: .toolbar)
+        #expect(toolbar.fill(of: .toolbar, inside: rail) == .solid(frame.scoped(to: .sidebar).areaBackground))
+    }
+
+    @Test func otherPartsAreNotTouchedByTheGradient() {
+        let frame = palette(.ocean)
+        for area: ThemePalette.Area in [.tabBar, .statusBar, .inspector, .noteBar] {
+            #expect(!frame.scoped(to: area).paintsGradient)
+        }
+    }
+
+    /// The colors of the sidebar are chosen against the end where they read worst, not only against the start.
+    @Test func theTextOfTheSidebarHoldsAlongTheWholeGradient() throws {
+        let frame = palette(
+            try theme(##""sidebar": {"bg": "#FFFFFF", "bgEnd": "#8090A0", "fg": "#666666", "muted": "#777777"}"##))
+        let sidebar = frame.scoped(to: .sidebar)
+        let bottom = try #require(RGBA(hex: "#8090A0"))
+        #expect(Contrast.ratio(sidebar.members.text, bottom) >= Contrast.aaNormalText)
+    }
+
+    @Test func thePreviewOfTheThemeShowsTheGradient() throws {
+        let ocean = ThemePreviewColors(theme: .ocean, appearance: .light)
+        #expect(ocean.sidebar == RGBA(hex: "#D8F1F4"))
+        #expect(ocean.sidebarBottom == RGBA(hex: "#CBDDF7"))
+        #expect(ocean.railBottom == RGBA(hex: "#CBDDF7"))
+        let plain = ThemePreviewColors(theme: .note62, appearance: .light)
+        #expect(plain.sidebarBottom == nil && plain.railBottom == nil)
+    }
+
+    @Test func aViewInsideAPartWithAGradientPaintsNothingOverIt() {
+        let frame = palette(.ocean)
+        let sidebar = frame.scoped(to: .sidebar)
+        #expect(sidebar.underGradient(sidebar.chrome) == .clear)
+        #expect(frame.underGradient(frame.chrome) == frame.chrome)
+        #expect(frame.hasSidebarGradient && !palette(.note62).hasSidebarGradient)
+    }
+}
