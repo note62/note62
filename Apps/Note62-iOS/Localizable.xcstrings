@@ -17,6 +17,22 @@
         }
       }
     },
+    "Insert Template": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vložit šablonu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Template"
+          }
+        }
+      }
+    },
     "New Template": {
       "localizations": {
         "cs": {

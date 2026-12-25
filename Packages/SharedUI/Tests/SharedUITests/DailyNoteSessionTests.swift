@@ -402,23 +402,70 @@ final class CaretBuffer: EditorBuffer {
 }
 
 @Suite @MainActor struct InsertableTemplateTests {
-    @Test func titleIsTheNameWithoutTheExtension() async throws {
+    /// The note after "Insert Template" over the `‸` of `marked` (two of them are a selection), with `‸` at the caret.
+    private func insert(_ template: String, into marked: String) async throws -> String {
         let folder = try TempFolder()
-        try folder.write("Templates/Head.md", "# {{title}}\n")
+        try folder.write("Templates/T.md", template)
         let session = try await makeSession(folder)
-        #expect(session.insertableTemplateText(at: "Templates/Head.md", noteTitle: "Sync") == "# Sync")
-        session.stop()
+        defer { session.stop() }
+        let parts = marked.components(separatedBy: "‸")
+        let start = (parts[0] as NSString).length
+        let length = parts.count > 2 ? (parts[1] as NSString).length : 0
+        let text = parts.joined()
+        let edit = try #require(
+            session.templateEdit(
+                at: "Templates/T.md", into: text, over: NSRange(location: start, length: length), noteTitle: "Sync"))
+        let result = (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement) as NSString
+        return result.replacingCharacters(in: NSRange(location: edit.selection.location, length: 0), with: "‸")
     }
 
-    @Test func frontmatterIsLeftOutWhateverClosesItAndWhateverTheLineEndings() async throws {
-        let folder = try TempFolder()
-        try folder.write("Templates/Dots.md", "---\ntags: [a]\n...\nBody\n")
-        try folder.write("Templates/Crlf.md", "---\r\ntags: [a]\r\n---\r\nBody\r\n")
-        try folder.write("Templates/Plain.md", "Body\n")
-        let session = try await makeSession(folder)
-        #expect(session.insertableTemplateText(at: "Templates/Dots.md", noteTitle: "N") == "Body")
-        #expect(session.insertableTemplateText(at: "Templates/Crlf.md", noteTitle: "N") == "Body")
-        #expect(session.insertableTemplateText(at: "Templates/Plain.md", noteTitle: "N") == "Body")
-        session.stop()
+    @Test func theTextGoesAtTheCaretAndTheCaretToTheMarkOfTheTemplate() async throws {
+        #expect(try await insert("# {{title}}\n", into: "a\n‸\nb") == "a\n# Sync‸\nb")
+        #expect(try await insert("\n- [ ] {{cursor}} 🚀\nend\n", into: "‸old‸ tail") == "- [ ] ‸ 🚀\nend tail")
+        #expect(try await insert("{{title}} {{cursor}}|", into: "čau 👋 ‸") == "čau 👋 Sync ‸|")
+    }
+
+    @Test func thePropertiesTheNoteLacksAreAddedAsTheyAreWritten() async throws {
+        let template =
+            "---\nid: t\nfolder: X\ntags: [meeting]\nstatus: open # for now\nabout: |\n  {{title}}\n---\n{{cursor}}B\n"
+        #expect(
+            try await insert(template, into: "---\ntags:\n  - mine\n---\n‸")
+                == "---\ntags:\n  - mine\n  - meeting\nstatus: open # for now\nabout: |\n  Sync\n---\n‸B")
+        #expect(
+            try await insert("---\nstatus: open\n---\nB", into: "text ‸")
+                == "---\nstatus: open\n---\ntext B‸")
+    }
+
+    @Test func theItemsOfAListGoBehindThoseOfTheNoteWithoutDuplicates() async throws {
+        let template = "---\ntags: [Work, meeting]\naliases:\n  - Sync\nproject: apollo\n---\nB"
+        #expect(
+            try await insert(template, into: "---\ntags:\n  - work\naliases: [Daily] # short\nproject: zeus\n---\n‸")
+                == "---\ntags:\n  - work\n  - meeting\naliases: [Daily, Sync] # short\nproject: zeus\n---\nB‸")
+        #expect(
+            try await insert("---\ntags: a, b\n---\n", into: "---\ntags: b c\n---\n‸")
+                == "---\ntags: [b, c, a]\n---\n‸")
+        #expect(
+            try await insert("---\ntags: [a]\n---\nB", into: "---\ntags:\nx: 1\n---\n‸")
+                == "---\ntags: [a]\nx: 1\n---\nB‸")
+        #expect(
+            try await insert("---\nlist: [2, 3]\n---\n", into: "---\nlist:\n- 1\n- 2\n---\n‸")
+                == "---\nlist:\n- 1\n- 2\n- \"3\"\n---\n‸")
+    }
+
+    @Test func aCaretInThePropertiesPutsTheTextBehindThem() async throws {
+        #expect(
+            try await insert("---\nb: 2\n---\nB", into: "---\na‸: 1\n---\nx") == "---\na: 1\nb: 2\n---\nB‸x")
+    }
+
+    @Test func propertiesThatCannotBeReadAreLeftAlone() async throws {
+        let template = "---\nstatus: open\n---\nB"
+        #expect(try await insert(template, into: "---\na: [\n---\n‸") == "---\na: [\n---\nB‸")
+        #expect(try await insert(template, into: "---\n{a: 1}\n---\n‸") == "---\n{a: 1}\n---\nB‸")
+        #expect(try await insert("---\n{b: 1}\n---\nB", into: "‸") == "B‸")
+    }
+
+    @Test func frontmatterIsNotTextWhateverClosesItAndWhateverTheLineEndings() async throws {
+        #expect(try await insert("---\ntags: [a]\n...\nBody\n", into: "‸") == "---\ntags: [a]\n---\nBody‸")
+        #expect(try await insert("---\r\ntags: [a]\r\n---\r\nBody\r\n", into: "‸") == "---\ntags: [a]\n---\nBody‸")
     }
 }

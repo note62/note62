@@ -109,8 +109,9 @@ public final class EditorSession {
     }
     /// The templates of the vault for the slash menu (`SlashMenu`); without it there is no such command.
     public var templateProvider: (() -> [SlashTemplate])?
-    /// The text of the template at `path` (the app fills in its variables) for the slash menu.
-    public var templateText: ((String) -> String?)?
+    /// The edit that inserts the template at `path` into the given text over the given range (the app fills in its
+    /// variables and merges its properties); `nil` when the template cannot be read.
+    public var templateEdit: ((String, String, NSRange) -> TextEdit?)?
     /// Called after a suggestion was put into the text (to create the note of a "create" suggestion).
     public var suggestionAccepted: ((LinkSuggestion) -> Void)?
 
