@@ -5,23 +5,11 @@ public struct SavedWorkspace: Codable, Equatable, Sendable {
     public var tabs: [NoteTab]
     public var activeTab: UUID?
     public var expanded: [String]
-    /// The pinned notes (kept on this device, like the tabs).
-    public var pinned: [String]
 
-    public init(tabs: [NoteTab] = [], activeTab: UUID? = nil, expanded: [String] = [], pinned: [String] = []) {
+    public init(tabs: [NoteTab] = [], activeTab: UUID? = nil, expanded: [String] = []) {
         self.tabs = tabs
         self.activeTab = activeTab
         self.expanded = expanded
-        self.pinned = pinned
-    }
-
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        tabs = try container.decode([NoteTab].self, forKey: .tabs)
-        activeTab = try container.decodeIfPresent(UUID.self, forKey: .activeTab)
-        expanded = try container.decode([String].self, forKey: .expanded)
-        // Workspaces saved before the pinned notes have none.
-        pinned = try container.decodeIfPresent([String].self, forKey: .pinned) ?? []
     }
 }
 
