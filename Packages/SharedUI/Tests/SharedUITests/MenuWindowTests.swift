@@ -54,6 +54,27 @@ import VaultKit
         #expect(MenuWindow.layout(for: .click, enabled: enabled).parts == enabled)
     }
 
+    @Test func aShortcutMovesTheCaretInAnOpenWindow() {
+        let all = Set(MenuWindow.Part.allCases)
+        let open = MenuWindow.layout(for: .click, enabled: all)
+        func step(_ trigger: MenuWindow.Trigger, _ caretInNote: Bool = false) -> MenuWindow.Step {
+            MenuWindow.step(for: trigger, open: open, caretIsInNote: caretInNote)
+        }
+        #expect(MenuWindow.step(for: .searchShortcut, open: nil, caretIsInNote: false) == .show)
+        #expect(step(.searchShortcut, true) == .moveCaret(.search))
+        #expect(step(.newTaskShortcut) == .moveCaret(.newTask))
+        #expect(step(.quickNoteShortcut) == .moveCaret(.note))
+        // Pressed with the caret already in the note, it closes the window as before; a click always does.
+        #expect(step(.quickNoteShortcut, true) == .close)
+        #expect(step(.click) == .close)
+    }
+
+    @Test(arguments: [MenuWindow.Trigger.quickNoteShortcut, .newTaskShortcut, .searchShortcut])
+    func aShortcutOfAPartThatIsNotThereShowsItsWindow(trigger: MenuWindow.Trigger) {
+        let open = MenuWindow.layout(for: .click, enabled: [.favorites])
+        #expect(MenuWindow.step(for: trigger, open: open, caretIsInNote: false) == .replace)
+    }
+
     @Test func theHeaderTellsTheStateOfTheSynchronization() {
         let failure = SyncFailure(kind: .network, detail: "offline")
         #expect(MenuWindowSyncState(.off) == nil)
@@ -319,5 +340,22 @@ import VaultKit
         #expect(model.keepsKeyboard(openedFor: .search))
         model.query = "seeds"
         #expect(model.keepsKeyboard(openedFor: .note))
+    }
+
+    /// The line of a new task outlives the window: closing it lets the note go, not what is typed.
+    @Test func aTypedTaskWaitsForItsVault() {
+        let desk = CaptureDeskModel()
+        let first = UUID()
+        let second = UUID()
+        desk.setTaskDraft("buy seeds @2030-01-01", for: first)
+        desk.close()
+        #expect(desk.taskDraft(for: first) == "buy seeds @2030-01-01")
+        #expect(desk.taskDraft(for: second).isEmpty)
+        // What was typed while the line was written stays; the line itself goes.
+        desk.setTaskDraft("buy seeds @2030-01-01 and soil", for: first)
+        desk.taskWasAdded("buy seeds @2030-01-01", for: first)
+        #expect(desk.taskDraft(for: first).trimmingCharacters(in: .whitespaces) == "and soil")
+        desk.setTaskDraft("", for: first)
+        #expect(desk.taskDraft(for: first).isEmpty)
     }
 }
