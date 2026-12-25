@@ -128,10 +128,8 @@ extension VaultSession {
         let change = { (text: String) throws -> String in
             // The note may not be a habit any more: nothing is added to it.
             guard HabitGoal.of(note: text) != nil else { throw ViewEditError.stale(path) }
-            guard checked else { return HabitRecord.unchecking(day, in: text) }
-            guard let updated = HabitRecord.checking(day, in: text) else {
-                throw ViewEditError.taskEditFailed("The record cannot take another line")
-            }
+            let updated = checked ? HabitRecord.checking(day, in: text) : HabitRecord.unchecking(day, in: text)
+            guard let updated else { throw ViewEditError.taskEditFailed("The day could not be saved") }
             return updated
         }
         if let open = editor(holding: path) {

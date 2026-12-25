@@ -118,6 +118,39 @@ private func days(_ texts: String...) -> Set<TaskDate> { Set(texts.map(day)) }
         #expect(HabitRecord(note: "## !record\n100 %%\n- 2026-12-19\n").days == days("2026-12-19"))
     }
 
+    @Test func takesTheWholeSetextHeading() {
+        #expect(HabitRecord(note: "Notes\n!record\n---\n- 2026-12-22\n").days.isEmpty)
+        #expect(HabitRecord(note: "- a\nfoo\n!record\n---\n- 2026-12-22\n").days.isEmpty)
+    }
+
+    @Test func addsBelowWhatIsNestedAfterABlankLine() {
+        let note = "## !record\n- 2026-12-22\n\n  bike, 40 min\n"
+        let list = "## !record\n- 2026-12-22\n- 2026-12-23\n\n  bike\n"
+        #expect(HabitRecord.checking(day("2026-12-20"), in: note) == note + "- 2026-12-20\n")
+        #expect(HabitRecord.checking(day("2026-12-24"), in: list) == list + "- 2026-12-24\n")
+    }
+
+    @Test func skipsDisplayMath() {
+        let note = "## !record\n\n$$\n- 2026-12-22\n$$\n"
+        #expect(HabitRecord(note: note).days.isEmpty)
+        #expect(HabitRecord.unchecking(day("2026-12-22"), in: note) == note)
+    }
+
+    @Test func readsLikeTheAppShowsTheNote() {
+        #expect(HabitRecord(note: "## !record\n-     2026-12-22\n-\t\t2026-12-23\n").days.isEmpty)
+        #expect(HabitRecord(note: "## !record\t##\n- 2026-12-22\n").days == days("2026-12-22"))
+    }
+
+    /// An edit that would change which other days count is refused.
+    @Test func refusesWhatWouldChangeOtherDays() {
+        let indented = "## !record\n  Other\n===\n- 2026-12-12\n"
+        #expect(HabitRecord.checking(day("2026-12-20"), in: indented) == nil)
+        // Without the item the text above the rule would be a heading that ends the record.
+        let heading = "## !record\ntext\n- 2026-12-22\n---\n- 2026-12-21\n"
+        #expect(HabitRecord(note: heading).days == days("2026-12-22", "2026-12-21"))
+        #expect(HabitRecord.unchecking(day("2026-12-22"), in: heading) == nil)
+    }
+
     @Test func addsToTheFirstRecordOnly() {
         let note = "## !record\n- 2026-12-10\n## !record\n- 2026-12-05\n- 2026-12-01\n"
         #expect(

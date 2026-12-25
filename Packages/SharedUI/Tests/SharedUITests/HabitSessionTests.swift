@@ -137,6 +137,19 @@ import VaultKit
         #expect(session.habitFailure == .unavailable)
     }
 
+    @Test func aCheckTheRecordCannotTakeIsRefused() async throws {
+        let folder = try TempFolder()
+        let open = "---\nhabit: every day\n---\n```\nnever closed\n"
+        try folder.write("Code.md", open)
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        #expect(await eventually { session.habits.count == 1 })
+
+        #expect(!session.setHabit(atPath: "Code.md", checked: true))
+        #expect(session.habitFailure == .refused("The day could not be saved"))
+        #expect(try text(session, "Code.md") == open)
+    }
+
     @Test func nothingIsAddedToANoteThatIsNoHabitAnyMore() async throws {
         let folder = try TempFolder()
         try folder.write("Gym.md", note("every day"))
