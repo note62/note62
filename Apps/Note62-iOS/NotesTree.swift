@@ -15,6 +15,15 @@ struct NotesTree: View {
     let showHistory: (String) -> Void
     @Environment(\.itemActions) private var actions
     @Environment(\.themePalette) private var palette
+    @Environment(\.isPlaceShown) private var isShown
+    /// The note the list was last scrolled to while it was on screen.
+    @State private var scrolledTo: String?
+
+    /// What decides the scrolling to the marked row.
+    private struct Marked: Equatable {
+        let path: String?
+        let isShown: Bool
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -45,8 +54,9 @@ struct NotesTree: View {
             .scrollContentBackground(.hidden)
             .background(palette.chrome)
             // The marked row comes into view when a link, a search or an intent opened it; a visible one stays.
-            .onChange(of: session.openNotePath, initial: true) {
-                guard let path = session.openNotePath else { return }
+            .onChange(of: Marked(path: session.openNotePath, isShown: isShown), initial: true) {
+                guard isShown, let path = session.openNotePath, path != scrolledTo else { return }
+                scrolledTo = path
                 // After the folders above it have been expanded.
                 Task { proxy.scrollTo(path) }
             }

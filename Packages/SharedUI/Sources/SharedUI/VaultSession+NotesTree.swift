@@ -34,6 +34,12 @@ extension VaultSession {
         return VaultPath.parent(of: path)
     }
 
+    /// When Notes comes on screen: the folder of the marked note is open, so that it is seen where New Note puts its
+    /// note, also when the note was opened from another place (Today, Home, Tasks).
+    public func expandFolderOfMarkedNote() {
+        expandFolders(through: treeNewNoteFolder)
+    }
+
     /// What the selection of the tree works on: the picked items that still exist, in the order of the rows on screen;
     /// the ones in folders that are collapsed follow.
     public func pickedInTree(_ picked: Set<String>) -> [String] {

@@ -50,6 +50,19 @@ import Testing
         #expect(session.treeNewNoteFolder == "")
     }
 
+    @Test func theFolderOfTheMarkedNoteOpensAgain() async throws {
+        let folder = try makeFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        session.open("A/B/two.md")
+        #expect(session.expanded.isEmpty)
+        session.expandFolderOfMarkedNote()
+        #expect(session.expanded == ["A", "A/B"])
+        session.toggle("A")
+        session.expandFolderOfMarkedNote()
+        #expect(session.expanded == ["A", "A/B"])
+    }
+
     @Test func pickedItemsAreInTheOrderOfTheRows() async throws {
         let folder = try makeFolder()
         let session = try await makeSession(folder)

@@ -105,6 +105,7 @@ struct PhoneTabs: View {
             restoreNote(for: new)
             // A note made in Notes while another place was on screen is waiting in its stack.
             if new == .notes, memory.path(for: .notes) != nil { column = .detail }
+            if new == .notes { session.expandFolderOfMarkedNote() }
         }
         // A note that was renamed, moved or deleted: the places follow it, or forget it.
         .onChange(of: session.pathChange.revision) { memory.apply(session.pathChange) }
