@@ -27,6 +27,11 @@ final class MenuWindowState {
     var listLimit: CGFloat { max(60, maxHeight - (contentHeight - listHeight)) }
 }
 
+extension EnvironmentValues {
+    /// The palette of the boxes of the window under the icon (`MenuWindowPalettes.box`).
+    @Entry var menuBox = ChromePalette.fallback
+}
+
 /// What the window under the icon asks the app to do.
 struct MenuWindowActions {
     var newNote: () -> Void
@@ -55,7 +60,8 @@ struct MenuWindowView: View {
     static let width: CGFloat = 500
 
     private var active: ActiveTheme { appearance.active(colorScheme, contrast) }
-    private var chrome: ChromePalette { ChromePalette(active) }
+    private var palettes: MenuWindowPalettes { MenuWindowPalettes(active) }
+    private var chrome: ChromePalette { palettes.window }
 
     /// The note and the tasks. The results of a search take this place while something is typed (issue #1303).
     @ViewBuilder private var noteAndTasks: some View {
@@ -94,7 +100,8 @@ struct MenuWindowView: View {
         }
         .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)
-        .background(chrome.background)
+        // The window looks like the left panel, with its gradient from the top to the bottom (#1331).
+        .background(palettes.fill.style)
         .background {
             // ⌘Q has no button in the window; the app is not active, so its menu does not get the keys.
             Button("") { NSApp.terminate(nil) }
@@ -102,6 +109,7 @@ struct MenuWindowView: View {
                 .opacity(0).accessibilityHidden(true)
         }
         .environment(\.chrome, chrome)
+        .environment(\.menuBox, palettes.box)
         .preferredColorScheme(appearance.preferredColorScheme)
         .tint(chrome.accent)
         .onExitCommand(perform: actions.close)
@@ -157,6 +165,7 @@ private struct MenuWindowNote: View {
     @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
     @AppStorage(CaptureDesk.targetKey) private var targetName = CaptureDesk.Target.capture.rawValue
     @Environment(\.chrome) private var chrome
+    @Environment(\.menuBox) private var box
 
     private static let editorHeight: CGFloat = 160
 
@@ -173,9 +182,10 @@ private struct MenuWindowNote: View {
         VStack(alignment: .leading, spacing: 8) {
             heading
             content
+                .environment(\.chrome, box)
                 .frame(height: Self.editorHeight)
                 .frame(maxWidth: .infinity)
-                .background(chrome.chrome)
+                .background(box.areaBackground)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
         }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 14)
@@ -223,7 +233,7 @@ private struct MenuWindowNote: View {
                 configuration: EditorConfiguration(
                     theme: active.theme, fontSize: CGFloat(TextSize.clamped(fontSize)) + 2, lineWidth: nil,
                     accent: active.accent, horizontalMargin: 12, verticalMargin: 10,
-                    background: ThemePalette.chromeRGBA(active))
+                    background: MenuWindowPalettes(active).boxRGBA)
             )
             // Same choice as in the main editor: saving is paused until the user settles the conflict.
             .alert(
@@ -245,7 +255,7 @@ private struct MenuWindowNote: View {
     }
 
     private func message(_ text: String) -> some View {
-        Text(text).chromeFont(13).foregroundStyle(chrome.muted).multilineTextAlignment(.center).padding(24)
+        Text(text).chromeFont(13).foregroundStyle(box.muted).multilineTextAlignment(.center).padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
