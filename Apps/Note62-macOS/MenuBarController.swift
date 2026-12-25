@@ -25,6 +25,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private var panel: DeskPanel?
     /// Closes the desk on a click outside of it (in another app, or in a window of this one).
     private var clickMonitors: [Any] = []
+    /// The press that closed the desk, until the click it belongs to is handled.
+    private var closingPress: CaptureDesk.Press?
     private let deskModel = CaptureDeskModel()
     /// The vault of the desk when no window has it open (the app runs without windows).
     private var standalone: AppModel?
@@ -119,9 +121,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     @objc private func clicked() {
         let event = NSApp.currentEvent
+        let press = closingPress
+        closingPress = nil
         if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
             showMenu()
-        } else {
+        } else if !CaptureDesk.closedByThisClick(press, count: Self.pressCount(), iconFrame: iconFrame()) {
             togglePopover(mode: .note)
         }
     }
@@ -179,12 +183,12 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private func watchClicksOutside() {
         let mouse: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         let outside: (NSEvent) -> Void = { [weak self] _ in
-            MainActor.assumeIsolated { self?.closeDesk() }
+            MainActor.assumeIsolated { self?.closeDeskOnPress() }
         }
         let inside: (NSEvent) -> NSEvent? = { [weak self] event in
             MainActor.assumeIsolated {
                 if let self, let window = event.window, window !== self.panel, window.styleMask.contains(.titled) {
-                    self.closeDesk()
+                    self.closeDeskOnPress()
                 }
             }
             return event
@@ -498,6 +502,24 @@ final class MenuBarController: NSObject, NSMenuDelegate {
                 try? await Task.sleep(for: .milliseconds(100))
             }
         }
+    }
+}
+
+// MARK: - The click that closed the desk
+
+extension MenuBarController {
+    private static func pressCount() -> UInt32 {
+        CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown)
+    }
+
+    private func iconFrame() -> CGRect? {
+        guard let button = item?.button, let window = button.window else { return nil }
+        return window.convertToScreen(button.convert(button.bounds, to: nil))
+    }
+
+    private func closeDeskOnPress() {
+        closingPress = CaptureDesk.Press(location: NSEvent.mouseLocation, count: Self.pressCount())
+        closeDesk()
     }
 }
 

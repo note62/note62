@@ -5,6 +5,25 @@ import VaultKit
 @testable import SharedUI
 
 @MainActor @Suite struct CaptureDeskTests {
+    private let icon = CGRect(x: 1000, y: 876, width: 24, height: 24)
+
+    @Test(arguments: [CGPoint(x: 1012, y: 888), CGPoint(x: 1000, y: 900)])
+    func thePressOnTheIconThatClosedTheDeskDoesNotOpenItAgain(at location: CGPoint) {
+        let press = CaptureDesk.Press(location: location, count: 7)
+
+        #expect(CaptureDesk.closedByThisClick(press, count: 7, iconFrame: icon))
+    }
+
+    @Test func aClickOnTheIconAfterAPressElsewhereOrALaterClickOpensTheDesk() {
+        let elsewhere = CaptureDesk.Press(location: CGPoint(x: 400, y: 300), count: 7)
+        let onIcon = CaptureDesk.Press(location: CGPoint(x: 1012, y: 888), count: 7)
+
+        #expect(!CaptureDesk.closedByThisClick(elsewhere, count: 8, iconFrame: icon))
+        // Pressed on the icon and released outside of it: the next click is another one.
+        #expect(!CaptureDesk.closedByThisClick(onIcon, count: 8, iconFrame: icon))
+        #expect(!CaptureDesk.closedByThisClick(nil, count: 8, iconFrame: icon))
+    }
+
     private func text(_ folder: TempFolder, _ path: String) throws -> String {
         try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8)
     }
