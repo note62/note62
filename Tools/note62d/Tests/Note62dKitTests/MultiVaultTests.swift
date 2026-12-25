@@ -79,6 +79,16 @@ struct MultiVaultRoutingTests {
         }
     }
 
+    @Test func theFoldersOfARefusedVaultAreKnownWhenItsSettingsAreOnlyAPlaceholder() async throws {
+        let env = try await TwoVaults()
+        let placeholder = env.sandbox.appendingPathComponent(".note62/.settings.json.icloud")
+        try Data().write(to: placeholder)
+        let refused = try NoteServer.openVaults(env.server.configuration).refused
+        #expect(refused.map(\.name) == ["sandbox"])
+        #expect(refused.first?.index != nil)
+        #expect(refused.first?.state != nil)
+    }
+
     @Test func aVaultWithDamagedSettingsIsNotServedAndTheOthersAre() async throws {
         let env = try await TwoVaults()
         let settings = env.sandbox.appendingPathComponent(".note62/settings.json")

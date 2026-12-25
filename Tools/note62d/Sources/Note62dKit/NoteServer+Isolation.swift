@@ -28,17 +28,17 @@ extension NoteServer {
             } catch let error as VaultError {
                 guard let reason = error.settingsRefusal else { throw error }
                 // Its index and history stay protected from the other vaults. Where they are by default follows from
-                // the vault ID, which is read without the settings.
-                let probe = try? Vault.open(at: root, ignore: IgnoreRules(patterns: []))
+                // the vault ID: `vault.json` is read on its own, as the vault cannot be opened (the settings may be
+                // only a placeholder).
+                let manifest = root.appendingPathComponent(".note62/vault.json")
+                let id = (try? Data(contentsOf: manifest))
+                    .flatMap { try? JSONDecoder().decode(VaultManifest.self, from: $0) }?.vaultID
+                let shared = configuration.vaults.count > 1
                 let index =
                     try entry.indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
-                    ?? probe.map {
-                        try Self.defaultIndexDirectory(
-                            vaultID: $0.id, name: entry.name, shared: configuration.vaults.count > 1)
-                    }
-                let shared = configuration.vaults.count > 1
+                    ?? id.map { try Self.defaultIndexDirectory(vaultID: $0, name: entry.name, shared: shared) }
                 let state =
-                    try probe.map { try Self.stateDirectory(for: entry, vault: $0, shared: shared) }
+                    index.map { Self.stateDirectory(for: entry, index: $0, shared: shared) }
                     ?? entry.stateDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
                 refused.append(RefusedVault(name: entry.name, root: root, index: index, state: state, reason: reason))
                 continue
@@ -94,7 +94,11 @@ extension NoteServer {
         let index =
             try entry.indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? defaultIndexDirectory(vaultID: vault.id, name: entry.name, shared: shared)
-        return VaultState.defaultDirectory(
+        return stateDirectory(for: entry, index: index, shared: shared)
+    }
+
+    private static func stateDirectory(for entry: VaultConfiguration, index: URL, shared: Bool) -> URL {
+        VaultState.defaultDirectory(
             configured: entry.stateDirectory, index: index, indexIsDefault: entry.indexDirectory == nil,
             name: entry.name, shared: shared)
     }
