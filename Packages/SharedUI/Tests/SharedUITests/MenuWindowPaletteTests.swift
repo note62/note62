@@ -70,12 +70,21 @@ import ThemeKit
             let checkBox = window.paintsGradient ? Contrast.aaLargeText : min(asOnThePage, Contrast.aaLargeText)
             for ground in Self.grounds(window) {
                 #expect(Self.ratio(window.members.text, ground) >= Contrast.aaNormalText, "\(theme.id) text")
-                #expect(Self.ratio(window.sectionHeadingRGBA, ground) >= Contrast.aaLargeText, "\(theme.id) heading")
+                let heading = Self.ratio(window.menuWindowHeadingRGBA, ground)
+                #expect(heading >= Contrast.aaNormalText, "\(theme.id) heading")
                 #expect(Self.ratio(window.members.muted, ground) >= Contrast.aaLargeText, "\(theme.id) muted")
                 // Over a gradient the check box holds; a flat sidebar keeps the faint marker the lists have everywhere.
                 #expect(Self.ratio(window.members.faint, ground) >= checkBox, "\(theme.id) check box")
                 #expect(Self.ratio(window.members.dangerText, ground) >= Contrast.aaNormalText, "\(theme.id) overdue")
             }
+        }
+    }
+
+    @Test func theHeadingsOfOceanAreNotTheColorOfTheRows() throws {
+        for (theme, active) in try Self.each(.light) + Self.each(.dark) where theme.id == "ocean" {
+            let window = MenuWindowPalettes(active).window
+            #expect(window.menuWindowHeadingRGBA != window.members.text)
+            #expect(window.menuWindowHeadingRGBA != window.members.muted)
         }
     }
 

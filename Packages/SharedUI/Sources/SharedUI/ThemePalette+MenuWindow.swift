@@ -43,6 +43,15 @@ public struct MenuWindowPalettes: Equatable, Sendable {
 }
 
 extension ThemePalette {
+    /// The heading of a part of the menu bar window: the accent, so that it stands out from the rows under it (#1356),
+    /// in a shade that reads as small text on the whole window.
+    public var menuWindowHeading: Color { menuWindowHeadingRGBA.color }
+    var menuWindowHeadingRGBA: RGBA {
+        Self.readableAccent(
+            members.accent, over: gradientGrounds(of: .sidebar) ?? [base], atLeast: Contrast.aaNormalText,
+            else: members.text)
+    }
+
     /// The line between two parts of the menu bar window (#1356). The parts have no other edge there, so it is stronger
     /// than the divider of the main window.
     public var menuWindowDivider: Color { menuWindowDividerRGBA.color }
