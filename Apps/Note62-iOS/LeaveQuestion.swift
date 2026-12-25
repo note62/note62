@@ -6,8 +6,7 @@ import UIKit
 @MainActor
 enum LeaveQuestion {
     static func discards(_ notes: [String], in scene: UIWindowScene?) async -> Bool {
-        guard var top = scene?.keyWindow?.rootViewController else { return false }
-        while let shown = top.presentedViewController, !shown.isBeingDismissed { top = shown }
+        guard let top = await presenter(in: scene) else { return false }
         return await withCheckedContinuation { continuation in
             let alert = UIAlertController(
                 title: LeaveText.title, message: LeaveText.message(notes), preferredStyle: .alert)
@@ -21,5 +20,17 @@ enum LeaveQuestion {
             // Not presented (the window is going away): the vault stays.
             if alert.presentingViewController == nil { continuation.resume(returning: false) }
         }
+    }
+
+    /// The controller the alert can be presented from. A sheet that is going away (the one that started the switch)
+    /// is waited for: UIKit presents nothing over it.
+    private static func presenter(in scene: UIWindowScene?) async -> UIViewController? {
+        for _ in 0..<100 {
+            guard var top = scene?.keyWindow?.rootViewController else { return nil }
+            while let shown = top.presentedViewController, !shown.isBeingDismissed { top = shown }
+            if top.presentedViewController == nil { return top }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return nil
     }
 }
