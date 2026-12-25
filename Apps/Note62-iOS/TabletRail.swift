@@ -15,6 +15,7 @@ extension RailItem {
         case .tags: .tag
         case .search: .search
         case .favorites: .favorite
+        case .recent: .history
         case .views: .views
         case .sync: .sync
         case .settings: .settings

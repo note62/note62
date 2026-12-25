@@ -7,6 +7,7 @@ import ThemeKit
 enum SidebarSection: String, CaseIterable, Identifiable {
     case files
     case favorites
+    case recent
     case tasks
     case views
     case tags
@@ -20,6 +21,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         switch self {
         case .files: .folder
         case .favorites: .favorite
+        case .recent: .history
         case .tasks: .tasks
         case .views: .views
         case .tags: .tag
@@ -30,6 +32,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         switch self {
         case .files: "Files"
         case .favorites: "Favorites"
+        case .recent: "Recent"
         case .tasks: "Tasks"
         case .views: "Views"
         case .tags: "Tags"
@@ -100,6 +103,7 @@ struct RibbonView: View {
             }
             sectionButton(.files, .files, help: "Files")
             sectionButton(.favorites, .favorites, help: "Favorites")
+            sectionButton(.recent, .recent, help: "Recent")
             RibbonButton(symbol: .search, item: .search, name: "Search", help: "Search in Vault… (⌘K)") {
                 overlay = .search
             }
