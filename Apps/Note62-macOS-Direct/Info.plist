@@ -3,9 +3,6 @@
 <!-- Merged into the generated Info.plist of Note62-macOS-Direct (GENERATE_INFOPLIST_FILE). Sparkle keys, docs/11. -->
 <plist version="1.0">
 <dict>
-	<!-- The Dock tile plug-in (#934, docs/09) in Contents/PlugIns: the chosen Dock icon after the app quit. -->
-	<key>NSDockTilePlugIn</key>
-	<string>Note62DockTile.docktileplugin</string>
 	<!-- The scheme note62:// opens notes from outside (docs/10). -->
 	<key>CFBundleURLTypes</key>
 	<array>

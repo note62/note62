@@ -166,6 +166,7 @@ private struct FavoriteRow: View {
             Button(action: open) {
                 Label("Open", icon: .note)
             }
+            PrintFileButton(session: session, path: path)
             if let moveUp {
                 Button(action: moveUp) {
                     Label("Move Up", icon: .chevronUp)
