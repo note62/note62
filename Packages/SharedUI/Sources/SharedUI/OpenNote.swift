@@ -25,6 +25,8 @@ public final class OpenNote {
     @ObservationIgnored let stableID: StableIDPreparation?
     /// Whether the editor shows the body only and every write keeps the frontmatter of the file (the quick note desk).
     @ObservationIgnored let hidesFrontmatter: Bool
+    /// The frontmatter the file had when it was last read or written, for a file that has to be made again.
+    @ObservationIgnored private let lastFrontmatter: LastFrontmatter
     /// The text as the editor has it now, for the preview.
     public private(set) var text: String
     public private(set) var status: SaveStatus = .saved
@@ -115,6 +117,8 @@ public final class OpenNote {
     ) {
         self.lockedCopy = lockedCopy
         saves = OwnWrites(lifetime: echoLifetime)
+        let lastFrontmatter = LastFrontmatter(hidesFrontmatter ? text : "")
+        self.lastFrontmatter = lastFrontmatter
         editorSaves = OwnWrites(lifetime: vault.ownWrites.lifetime)
         if let access {
             self.writer = access.writer
@@ -126,7 +130,8 @@ public final class OpenNote {
         } else {
             self.writer = { text, expected in  // only a plain note keeps versions, never a locked one
                 guard !hidesFrontmatter else {
-                    return try Self.writeKeepingFrontmatter(text, expected: expected, vault: vault, path: path)
+                    return try Self.writeKeepingFrontmatter(
+                        text, expected: expected, vault: vault, path: path, last: lastFrontmatter)
                 }
                 let written = try vault.writeNote(text, to: path, ifUnchangedFrom: expected)
                 versions?.record(path: path, text: written)
@@ -515,6 +520,8 @@ public final class OpenNote {
         let disk = shownText(file)
         let bytes = Array(normalizedText(disk).utf8)
         let mayBeOlder = activeWrites > 0 || readStartedAt < lastWriteFinished
+        // Also a change of the frontmatter alone, which is no change for the editor that hides it.
+        if hidesFrontmatter, !mayBeOlder { lastFrontmatter.take(file) }
         let isOwnSave = pendingSaves.contains(bytes) || saves.contains(disk, at: path)
         // A read that began before the newest write finished can show any earlier save of this editor, also one that a
         // merge already took out of the echo filter (`editorSaves` outlives it); a fresh read of it is a restore.
