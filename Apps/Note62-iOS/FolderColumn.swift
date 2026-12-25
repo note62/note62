@@ -2,8 +2,8 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
-/// First column: the folders of the vault and the vault menu. On the iPad also the search (which replaces the folders
-/// while a query is typed); the phone has it in its bar.
+/// First column: the folders of the vault. On the iPad also the vault menu and the search (which replaces the folders
+/// while a query is typed); the phone has those in its menu and its bar.
 struct FolderColumn: View {
     let session: VaultSession
     let model: AppModel
@@ -22,8 +22,7 @@ struct FolderColumn: View {
     @Environment(\.chooseFolder) private var chooseFolder
     @Environment(\.scenePhase) private var scenePhase
     @State private var trashBrowser: TrashModel?
-    /// The first screen of the phone: selecting more of its documents, a new folder and the history of a note.
-    @State private var selecting = false
+    /// The first screen of the phone: a new folder and the history of a note.
     @State private var askingFolderName = false
     @State private var historyPath: String?
     @Environment(\.openOwner) private var owner
@@ -59,7 +58,7 @@ struct FolderColumn: View {
         }
         .navigationTitle(isPhone ? String(localized: "Notes") : session.vault.name)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarTitleMenu { vaultMenu }
+        .toolbar { if !isPhone { ToolbarTitleMenu { vaultMenu } } }
         .sheet(item: $trashBrowser) { model in
             TrashSheet(model: model) { trashBrowser = nil }
         }
@@ -75,19 +74,14 @@ struct FolderColumn: View {
         Button("Settings", icon: .settings) { sheets.shown = .settings(start: nil) }
     }
 
-    /// The bar of the first screen of the phone (agent, sync and settings on the left, sort order and New Note on the
-    /// right) and what its documents and New Note ask for. The selection of documents replaces the whole screen, bar
-    /// included.
+    /// The bar of the first screen of the phone (menu, sort order, New Note) and what its documents and New Note ask
+    /// for. The selection of documents replaces the whole screen, bar included.
     private func phoneScreen(_ list: FolderList) -> some View {
         list
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { AgentToolbarButton() }
-                ToolbarItem(placement: .topBarLeading) { SyncToolbarButton(session: session) }
-                ToolbarItem(placement: .topBarLeading) { settingsButton }
-                ToolbarItem(placement: .topBarTrailing) { TreeSortMenu() }
-            }
+            .placeMenuButton()
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { TreeSortMenu() } }
             .quickCapture(session: session, newNote: newNotePlace, place: .notes)
-            .noteSelecting(session, folder: "", notes: documents, selecting: $selecting)
+            .noteSelecting(session, folder: "", notes: documents, showsMenu: false)
             .noteHistory($historyPath, in: session)
             .newFolderPrompt(in: "", of: session, asking: $askingFolderName)
     }
@@ -128,10 +122,6 @@ struct FolderColumn: View {
         Button("Connect a Vault from a Server…") { chooseFolder.connectServer() }
         Button("Open Folder…") { chooseFolder(create: false) }
         Divider()
-        if isPhone {
-            Button("Select", icon: .checkSquare) { selecting = true }
-                .disabled(documents.isEmpty)
-        }
         Button("Trash…") { trashBrowser = session.makeTrashModel() }
         protectionItems
         Button("Settings…") { sheets.shown = .settings(start: nil) }
@@ -207,16 +197,16 @@ private struct FolderList: View {
                     icon: .tasks)
             }
         }
-        // The phone has the tags in its bar.
+        // The phone has the tags in its bar, the favorites and the views in its menu.
         if !isPhone {
             Section {
                 SelectableRow(
                     selected: section == .tags, select: choose(section: .tags), title: Text("Tags"), icon: .tag)
             }
+            FavoritesSection(session: session) { column = .detail }
+            SavedViewsSection(session: session) { column = .detail }
+            outsideFoldersRow
         }
-        FavoritesSection(session: session) { showFromFirstScreen(VaultPath.parent(of: session.openNotePath ?? "")) }
-        SavedViewsSection(session: session) { showFromFirstScreen("") }
-        if !isPhone { outsideFoldersRow }
         let rows = session.root.folderRows(
             expanded: session.expanded, showsAttachmentFolders: session.showsAttachmentFolders)
         if !rows.isEmpty {
