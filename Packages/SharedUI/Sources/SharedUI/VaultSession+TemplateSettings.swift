@@ -37,6 +37,7 @@ extension VaultSession {
 
     private func saveTemplateSettings(folder: String, dailyTemplate: String?) throws {
         try VaultSettings.saveTemplates(folder: folder, dailyTemplate: dailyTemplate, to: vault)
+        settingsSaves += 1
         applyFolderRoles(to: VaultSettings.load(from: vault))
     }
 }

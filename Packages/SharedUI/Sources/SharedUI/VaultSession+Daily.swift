@@ -136,24 +136,28 @@ extension VaultSession {
     /// Follows `vault.json` (the roles, "Don't use") and `settings.json` when they change outside this window: another
     /// window or a synchronized device. The vault watcher never reports `.note62/`, so the file is read at an interval off the
     /// main thread (like the saved views); only a change reaches the main thread.
-    func startFolderRolesWatch(interval: Duration = .seconds(2)) {
+    func startFolderRolesWatch(
+        interval: Duration = .seconds(2),
+        read readSettings: @escaping @Sendable (Vault) async -> VaultSettings? = {
+            VaultSettings.loadIfAvailable(from: $0)
+        }
+    ) {
         folderRolesWatch.task?.cancel()
         let vault = vault
-        var seen = loadedSettings
         folderRolesWatch.task = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: interval)
                 guard !Task.isCancelled, let self else { return }
+                let saves = settingsSaves
                 let read = await Task.detached(priority: .utility) {
                     vault.refreshFolderRoles()
-                    return VaultSettings.loadIfAvailable(from: vault)
+                    return await readSettings(vault)
                 }.value
-                // `settings.json` changes outside this window too (the templates, #1093).
-                // A file that is not downloaded says nothing: what was read last stays.
-                let changed = read.flatMap { $0 != seen ? $0 : nil }
-                if let changed { seen = changed }
-                // Nothing is set when nothing changed, so observers are not woken every interval.
-                applyFolderRoles(to: changed ?? loadedSettings)
+                // `settings.json` changes outside this window too (the templates, #1093). A file that is not
+                // downloaded says nothing, and neither does a read that this window has saved over meanwhile: what
+                // is loaded stays. Nothing is set when nothing changed, so observers are not woken every interval.
+                let current = saves == settingsSaves ? read : nil
+                applyFolderRoles(to: current ?? loadedSettings)
                 refreshHomePage()
             }
         }

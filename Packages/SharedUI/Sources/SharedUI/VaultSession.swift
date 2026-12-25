@@ -102,6 +102,8 @@ public final class VaultSession {
     public internal(set) var settings = VaultSettings()
     /// The settings as `settings.json` has them, before the role Journal decides the daily folder.
     var loadedSettings = VaultSettings()
+    /// How many times this window has saved `settings.json`: a read of the watch that started before a save is stale.
+    @ObservationIgnored var settingsSaves = 0
     /// False when the role Journal is "Don't use": the daily notes are off (no ribbon icon, menu items, commands).
     public internal(set) var dailyNotesEnabled = true
     /// What the window shows when the vault is opened and when its last tab is closed (``VaultSession/homePage``).

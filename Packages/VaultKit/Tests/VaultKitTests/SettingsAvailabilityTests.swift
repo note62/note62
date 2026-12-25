@@ -19,4 +19,18 @@ private final class EvictedSettings: CloudFileSource, @unchecked Sendable {
         #expect(VaultSettings.loadIfAvailable(from: try Vault.open(at: root))?.templatesFolder == "Forms")
         #expect(VaultSettings.loadIfAvailable(from: try Vault.open(at: root, cloud: EvictedSettings())) == nil)
     }
+
+    @Test func aSettingsFileThatOnlyHasAPlaceholderIsNotWrittenOver() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("settings-\(UUID().uuidString)")
+        let metadata = root.appendingPathComponent(".note62")
+        try FileManager.default.createDirectory(at: metadata, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let vault = try Vault.open(at: root)
+        // Evicted while the vault is open: only a placeholder stands where the file was.
+        try Data().write(to: metadata.appendingPathComponent(CloudPlaceholder.name(for: "settings.json")))
+        #expect(throws: VaultError.self) {
+            try VaultSettings.saveTemplates(folder: "Forms", dailyTemplate: nil, to: vault)
+        }
+        #expect(!FileManager.default.fileExists(atPath: metadata.appendingPathComponent("settings.json").path))
+    }
 }

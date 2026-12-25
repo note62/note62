@@ -4,6 +4,26 @@ import VaultKit
 
 @testable import SharedUI
 
+/// Holds each read of the settings watch back until the test lets it through.
+private final class ReadGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var counts = (arrived: 0, permits: 0)
+
+    var arrived: Int { lock.withLock { counts.arrived } }
+    var permits: Int {
+        get { lock.withLock { counts.permits } }
+        set { lock.withLock { counts.permits = newValue } }
+    }
+
+    func pass() async {
+        let turn = lock.withLock {
+            counts.arrived += 1
+            return counts.arrived
+        }
+        while permits < turn, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+    }
+}
+
 @MainActor
 @Suite struct TemplateSettingsTests {
     private func vaultFolder() throws -> TempFolder {
@@ -76,6 +96,37 @@ import VaultKit
         #expect(await eventually { session.settings.templatesFolder == "Forms" })
         #expect(session.dailyTemplatePath == "Forms/Sheet.md")
         #expect(try await openTasks(session) == ["Templates/Daily.md", "Work.md"])
+    }
+
+    @Test func aRestoreByAnotherWindowAfterALocalSaveIsTakenOver() async throws {
+        let folder = try vaultFolder()
+        try folder.write(".note62/settings.json", "{}")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        session.startFolderRolesWatch(interval: .milliseconds(200))
+        // Both before the first read of the watch: the main actor is not given up in between.
+        try session.setTemplatesFolder("Forms")
+        try folder.write(".note62/settings.json", "{}")
+        #expect(await eventually { session.settings.templatesFolder == "Templates" })
+    }
+
+    @Test func aReadFromBeforeALocalSaveIsNotAppliedAfterIt() async throws {
+        let folder = try vaultFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let gate = ReadGate()
+        try folder.write(".note62/settings.json", #"{"templatesFolder": "Older"}"#)
+        session.startFolderRolesWatch(interval: .milliseconds(10)) { vault in
+            let read = VaultSettings.loadIfAvailable(from: vault)
+            await gate.pass()
+            return read
+        }
+        #expect(await eventually { gate.arrived == 1 })
+        try session.setTemplatesFolder("Forms")
+        gate.permits = 1
+        // The next read has started, so the first one has been dealt with; it waits, so it changes nothing.
+        #expect(await eventually { gate.arrived == 2 })
+        #expect(session.settings.templatesFolder == "Forms")
     }
 
     @Test func aSettingsFileThatIsNotReadableIsNotOverwritten() async throws {
