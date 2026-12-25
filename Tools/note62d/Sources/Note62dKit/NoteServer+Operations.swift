@@ -168,7 +168,10 @@ extension NoteServer {
         guard request.method == .get else { return Response(status: .methodNotAllowed, headers: [.allow: "GET"]) }
         guard monitoringAuthorized(request) else { return monitoringUnauthorized() }
         if let limited = admit(key: "metrics", perMinute: configuration.rateLimit.requestsPerMinute) { return limited }
-        var reports: [ServerMetrics.VaultReport] = []
+        var reports = refusedVaults.map {
+            ServerMetrics.VaultReport(
+                name: $0, ready: false, failed: true, notes: nil, tasks: nil, index: VaultMetrics().snapshot)
+        }
         for service in services {
             let phase = await service.state.phase
             var failed = false

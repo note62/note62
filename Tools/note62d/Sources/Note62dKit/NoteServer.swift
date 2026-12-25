@@ -29,6 +29,8 @@ public final class NoteServer: Sendable {
     let services: [VaultService]
     private let servicesByName: [String: VaultService]
     private let defaultService: VaultService?
+    /// The names of the configured vaults that are not served (their ignore rules are not known).
+    let refusedVaults: [String]
     let log: @Sendable (String) -> Void
     /// The tokens of the configuration and of the token store.
     let registry: TokenRegistry
@@ -100,7 +102,12 @@ public final class NoteServer: Sendable {
                         + "Open it in Note62 first or set allow_init = true in \(place).")
             }
         }
-        let opened = try Self.openVaults(configuration)
+        let (opened, refused) = try Self.openVaults(configuration)
+        for vault in refused { log("vault '\(vault.name)' is not served: \(vault.reason)") }
+        guard !opened.isEmpty else {
+            throw ConfigurationError(refused.map { "Vault '\($0.name)': \($0.reason)." }.joined(separator: " "))
+        }
+        refusedVaults = refused.map(\.name)
         let services = try opened.map {
             try VaultService(
                 configuration: $0.configuration, vault: $0.vault, indexDirectory: $0.index, stateDirectory: $0.state,
@@ -109,7 +116,7 @@ public final class NoteServer: Sendable {
         }
         self.services = services
         var host = try ACPHost(
-            configuration: configuration.acp, vaultRoots: services.map { $0.vault.rootURL },
+            configuration: configuration.acp, vaultRoots: services.map { $0.vault.rootURL } + refused.map(\.root),
             environment: hooks.environment, log: log)
         host.recheckInterval = hooks.acpRecheck
         host.resourcesObserver = hooks.acpObserveResources
@@ -342,7 +349,15 @@ public final class NoteServer: Sendable {
     private func refusal(_ request: Request, _ route: Route, basic: Bool) -> Response {
         let known = TokenAuthenticator(tokens: registry.all()).authenticate(
             authorization: request.headers[.authorization], allowBasic: basic)
-        if route.service == nil, known != nil { return Response(status: .notFound) }
+        if route.service == nil, known != nil {
+            // Not "not found": a client must not take a vault that is not served for one that is gone.
+            let last = route.base.split(separator: "/").last.map { String($0).removingPercentEncoding ?? "" }
+            let name = route.named ? last : configuration.defaultVault
+            if let name, refusedVaults.contains(name) {
+                return json(.serviceUnavailable, ["error": "the vault is not served, see the log of the server"])
+            }
+            return Response(status: .notFound)
+        }
         return basic ? DAVEndpoint.unauthorized() : unauthorized()
     }
 
@@ -354,6 +369,7 @@ public final class NoteServer: Sendable {
         }
         var phases: [(String, ServerState.Phase)] = []
         for service in services { phases.append((service.name, await service.state.phase)) }
+        for name in refusedVaults { phases.append((name, .failed("not served"))) }
         let status: String
         if phases.contains(where: { if case .failed = $0.1 { true } else { false } }) {
             status = "error"
