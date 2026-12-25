@@ -62,7 +62,7 @@ struct MenuWindowSearchArea<Content: View>: View {
             AppIconView(.search, size: 14).foregroundStyle(chrome.muted).accessibilityHidden(true)
             MenuSearchField(
                 text: Binding(get: { search.query }, set: { search.query = $0 }),
-                takesKeyboard: layout.focus == .search, focusRequest: state.searchFocusRequest,
+                takesKeyboard: layout.focus == .search, focus: layout.focus, focusRequest: state.searchFocusRequest,
                 noteIsShown: noteIsShown, keepsKeyboard: search.keepsKeyboard(openedFor: layout.focus),
                 color: NSColor(chrome.text),
                 move: { search.moveSelection(by: $0) },
@@ -194,6 +194,8 @@ private struct MenuSearchField: NSViewRepresentable {
     @Binding var text: String
     /// The window was opened for a search.
     let takesKeyboard: Bool
+    /// The part the caret was last asked into.
+    let focus: MenuWindow.Focus?
     /// A new value moves the caret into the field.
     let focusRequest: Int
     let noteIsShown: Bool
@@ -211,6 +213,7 @@ private struct MenuSearchField: NSViewRepresentable {
         field.takesKeyboard = takesKeyboard
         field.noteIsShown = noteIsShown
         field.focusRequest = focusRequest
+        field.focus = focus
         field.delegate = context.coordinator
         field.isBordered = false
         field.drawsBackground = false
@@ -228,6 +231,9 @@ private struct MenuSearchField: NSViewRepresentable {
         context.coordinator.parent = self
         if field.stringValue != text { field.stringValue = text }
         field.textColor = color
+        // The caret was asked elsewhere: the field must not take it back.
+        if focus != field.focus, focus != .search { field.leaveKeyboard() }
+        field.focus = focus
         if noteIsShown, !field.noteIsShown, keepsKeyboard { field.takeKeyboard() }
         field.noteIsShown = noteIsShown
         if focusRequest != field.focusRequest { field.takeKeyboard() }
@@ -264,6 +270,8 @@ private final class MenuSearchTextField: NSTextField {
     var takesKeyboard = false
     var noteIsShown = false
     var focusRequest = 0
+    var focus: MenuWindow.Focus?
+    private var keyboardTask: Task<Void, Never>?
     /// Off while the window chooses where the caret starts, so it is not here unless the window is for a search.
     private var isOpenForKeyboard = false
 
@@ -291,12 +299,18 @@ private final class MenuSearchTextField: NSTextField {
     /// the keyboard a few times of its own.
     func takeKeyboard() {
         isOpenForKeyboard = true
-        Task { @MainActor [weak self] in
+        keyboardTask?.cancel()
+        keyboardTask = Task { @MainActor [weak self] in
             for delay in [0, 50, 150, 300, 500] {
                 try? await Task.sleep(for: .milliseconds(delay))
-                guard let self, let window else { return }
+                guard !Task.isCancelled, let self, let window else { return }
                 if currentEditor() == nil { window.makeFirstResponder(self) }
             }
         }
+    }
+
+    /// Stops taking the keyboard.
+    func leaveKeyboard() {
+        keyboardTask?.cancel()
     }
 }

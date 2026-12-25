@@ -34,6 +34,8 @@ public final class CaptureDeskModel {
     /// What is typed in the field of a new task and not added, by vault. It outlives the window (docs/09); it is in
     /// memory only, so not the quit of the app.
     private var taskDrafts: [UUID: String] = [:]
+    /// The vaults a task of the field is being written to. Like the draft, it outlives the window.
+    @ObservationIgnored private var addingTasks: Set<UUID> = []
     @ObservationIgnored private var session: VaultSession?
     /// Notes whose last write failed when the desk closed, by vault and path: the same path in another vault is
     /// another note. They stay until they are written.
@@ -193,8 +195,13 @@ public final class CaptureDeskModel {
     public var writingSession: VaultSession? { session }
 
     /// Adds a task to the note `target` names: the path of the note, or why not (`.empty` is not an error to show).
+    /// While one is being written to the vault, another is `.empty`: nothing is written and the field stays, so a
+    /// window opened again with the same line cannot add it twice.
     public func addTask(_ text: String, to target: QuickTaskTarget) async -> Result<String, QuickCaptureError> {
         guard let session else { return .failure(.failed(message: "")) }
+        let vault = session.vault.id
+        guard addingTasks.insert(vault).inserted else { return .failure(.empty) }
+        defer { addingTasks.remove(vault) }
         do {
             return .success(try await session.captureTask(text, to: target))
         } catch let error as QuickCaptureError {

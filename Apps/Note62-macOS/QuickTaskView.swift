@@ -25,7 +25,6 @@ struct QuickTaskView: View {
     var onAdded: (String, String) -> Void = { _, _ in }
     @State private var failure: String?
     @State private var confirmation: String?
-    @State private var isSaving = false
     @State private var confirmationTimer: Task<Void, Never>?
     @State private var showsDue = false
     @State private var showsTags = false
@@ -271,15 +270,12 @@ struct QuickTaskView: View {
 
     private func add(_ key: QuickTaskKey) async {
         // A term in words becomes the token `@YYYY-MM-DD` here, on adding (docs/07).
-        guard !isSaving, let line = draft.resolvingNaturalDue(today: today, locale: locale).line else { return }
-        isSaving = true
+        guard let line = draft.resolvingNaturalDue(today: today, locale: locale).line else { return }
         failure = nil
         let sent = text
         let due = draft.resolvingNaturalDue(today: today, locale: locale).due
         let session = model.writingSession
         let result = await model.addTask(line, to: target)
-        // Only the write is guarded: the confirmation below runs on its own timer.
-        isSaving = false
         switch result {
         case .success(let path):
             // Typing continues while the note is written: only what was sent leaves the field.
