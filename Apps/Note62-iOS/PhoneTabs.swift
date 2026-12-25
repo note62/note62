@@ -295,10 +295,22 @@ struct PhoneNoteDestination: View {
     let host: PreviewHost
     @Binding var mode: ViewMode
     let isActive: Bool
+    /// Why the undo of a rename from the title menu could not be done.
+    @State private var failure: String?
 
     var body: some View {
         if isActive {
             NoteOrView(session: session, host: host, mode: $mode)
+                // Outside the Notes tab there is no `ItemManagement`: the way back from a rename is offered here.
+                .overlay(alignment: .bottom) { RefactorUndoBar(session: session) { failure = $0 } }
+                .alert(
+                    "The change could not be made",
+                    isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
+                ) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(failure ?? "")
+                }
         } else {
             PhoneNotePlaceholder()
         }

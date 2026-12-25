@@ -21,11 +21,6 @@ final class GlobalShortcut {
         didSet { if recording != oldValue { reconcile() } }
     }
 
-    /// The menu of the icon is open: the keys it shows are its own, so they do not run a second time.
-    @ObservationIgnored var menuIsOpen = false {
-        didSet { if menuIsOpen != oldValue { reconcile() } }
-    }
-
     @ObservationIgnored private var wanted: [Action: CaptureDesk.Shortcut] = [:]
     @ObservationIgnored private var registered: [Action: (ref: EventHotKeyRef, shortcut: CaptureDesk.Shortcut)] = [:]
     @ObservationIgnored private var handler: EventHandlerRef?
@@ -58,9 +53,7 @@ final class GlobalShortcut {
     }
 
     private func reconcile() {
-        var active = recording == nil ? wanted : [:]
-        // The quick note window is not in the menu.
-        if menuIsOpen { active = active.filter { $0.key == .quickNote } }
+        let active = recording == nil ? wanted : [:]
         // All the changed ones go first, so that a shortcut can move from one action to another.
         for (action, entry) in registered where active[action] != entry.shortcut {
             UnregisterEventHotKey(entry.ref)

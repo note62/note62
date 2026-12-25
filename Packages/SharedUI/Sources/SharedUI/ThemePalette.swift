@@ -347,6 +347,14 @@ public struct ThemePalette: Equatable, Sendable {
     /// The foregrounds as numbers, with the tiles of the states, and the palettes of the states computed from them.
     var members: Members
 
+    /// ``chrome`` of `active` as numbers, for what draws outside SwiftUI (the editor in a box).
+    public static func chromeRGBA(_ active: ActiveTheme) -> RGBA {
+        let tokens =
+            active.theme.resolved(active.appearance, accent: active.accent)
+            ?? Theme.note62.resolved(.light, accent: active.accent) ?? fallbackTokens
+        return chromeColor(tokens, options: active.options)
+    }
+
     /// The color of the bars and the sidebar: the token, with the accent mixed in when the option is on.
     private static func chromeColor(_ tokens: ResolvedTokens, options: [String: OptionValue]) -> RGBA {
         guard case .bool(true)? = options["tintedChrome"], case .number(let amount)? = options["chromeAmount"] else {

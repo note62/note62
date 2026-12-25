@@ -20,6 +20,53 @@ import VaultKit
         #expect(!folder.exists("Inbox"))
     }
 
+    @Test func aLoadWithoutFocusShowsTheNoteAndLeavesTheKeyboard() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        var taken = 0
+        model.onNoteShown = { taken += 1 }
+        model.takesFocus = false
+        await model.load(from: session)
+        #expect(readyNote(model) != nil)
+        #expect(taken == 0)
+        model.focusNote()
+        #expect(taken == 1)
+    }
+
+    @Test func aCaretAskedElsewhereWhileTheNoteLoadsStaysThere() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        var taken = 0
+        model.onNoteShown = { taken += 1 }
+        let load = Task { await model.load(from: session) }
+        // The load has started and waits for the vault.
+        while case .loading = model.state {
+            model.takesFocus = false
+            await Task.yield()
+        }
+        await load.value
+        #expect(readyNote(model) != nil)
+        #expect(taken == 0)
+    }
+
+    @Test func anAttachedVaultTakesATaskWithoutShowingANote() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        model.attach(session)
+        #expect(readyNote(model) == nil)
+        #expect(model.hasVault)
+        _ = try await model.addTask("Pay rent", to: .inbox).get()
+        #expect(folder.exists("Inbox/Tasks.md"))
+        // The note of the window is not made for it.
+        #expect(!folder.exists(defaultDeskNote))
+    }
+
     @Test func aLoadThatFinishesAfterANewerOneIsDropped() async throws {
         let folder = try TempFolder()
         try folder.write(defaultDeskNote, "old\n")

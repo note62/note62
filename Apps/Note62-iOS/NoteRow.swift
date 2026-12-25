@@ -101,6 +101,7 @@ struct NoteRow: View {
             }
         }
         favoriteButton(note.id)
+        PrintFileButton(session: session, path: note.id)
         if let dialogs, session.canSaveAsTemplate(note.id) {
             Button {
                 dialogs.newItem = session.saveAsTemplateModel(for: note.id)

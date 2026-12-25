@@ -1,41 +1,71 @@
+#if canImport(AppKit)
+import CoreGraphics
+import SwiftUI
 import Testing
 import ThemeKit
 
 @testable import SharedUI
 
-/// The colors of the "N overdue" badge of the status bar (#955) read on every bar.
-@Suite("Odznak „po termínu“ ve stavovém řádku")
+/// The "N overdue" badge of the status bar is a light red pill with a dark red text on every bar (#1304).
+@MainActor
+@Suite("The overdue badge of the status bar")
 struct OverdueBadgeTests {
-    private static let bars = ["#FFFFFF", "#F6F7F9", "#2F5DA8", "#20437C", "#000000", "#777777", "#D6E4F7", "#3E3E3E"]
+    private static let scale: CGFloat = 4
 
-    private func check(_ bar: RGBA, _ label: String) {
-        let colors = OverdueBadgeColors.resolve(bar: bar)
-        if let fill = colors.fill {
-            #expect(Contrast.ratio(colors.text, fill) >= Contrast.aaNormalText, "\(label)")
-        } else {
-            #expect(Contrast.ratio(colors.text, bar) >= Contrast.aaLargeText, "\(label)")
+    /// The pixel of the rendered badge at a point. The content is a bar of 20 x 4 in the text color, so the badge
+    /// is 30 x 12 and its middle shows the text color.
+    private func pixel(of image: CGImage, atX x: CGFloat, y: CGFloat) throws -> RGBA {
+        // Drawn into an sRGB context: the colors are then the ones written in the theme.
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            let context = CGContext(
+                data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+                bytesPerRow: image.width * 4, space: space,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            context?.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return context != nil
         }
-        // The text is red, never the white that the palette of the bar falls back to.
-        #expect(colors.text.red > colors.text.blue, "\(label)")
+        #expect(drawn)
+        let start = (Int(y * Self.scale) * image.width + Int(x * Self.scale)) * 4
+        return RGBA(
+            red: Double(bytes[start]) / 255, green: Double(bytes[start + 1]) / 255,
+            blue: Double(bytes[start + 2]) / 255,
+            alpha: Double(bytes[start + 3]) / 255)
     }
 
-    @Test("Na každém pruhu čte text buď na pruhu (3 : 1), nebo na výplni (4,5 : 1), a je červený")
-    func theTextReadsOnEveryBar() throws {
-        for hex in Self.bars { check(try #require(RGBA(hex: hex)), hex) }
+    private func expect(_ pixel: RGBA, is hex: String, _ label: String) throws {
+        let color = try #require(RGBA(hex: hex))
+        let distance = max(abs(pixel.red - color.red), abs(pixel.green - color.green), abs(pixel.blue - color.blue))
+        #expect(distance < 0.03 && pixel.alpha > 0.97, "\(label): \(pixel)")
     }
 
-    @Test("Stavový řádek Moderního tématu ve světlém i tmavém vzhledu", arguments: Appearance.allCases)
-    func theModernStatusBarIsReadable(appearance: Appearance) throws {
-        let colors = try #require(Theme.studio.resolved(appearance))
-        check(colors[.statusBarBG], "\(appearance)")
+    @Test("Light red fill up to the edge and dark red text in every theme and mode", arguments: Appearance.allCases)
+    func theBadgeLooksTheSameEverywhere(appearance: Appearance) throws {
+        for theme in [Theme.note62, Theme.studio] {
+            let palette = ThemePalette(ActiveTheme(theme: theme, appearance: appearance, accent: nil, options: [:]))
+            let renderer = ImageRenderer(
+                content: OverdueBadge {
+                    // The badge adds no height of its own.
+                    Rectangle().frame(width: 20, height: 4).frame(height: 12)
+                }
+                .background(palette.chrome)
+                .environment(\.colorScheme, appearance == .dark ? .dark : .light))
+            renderer.scale = Self.scale
+            let image = try #require(renderer.cgImage)
+            #expect(image.width == 120 && image.height == 48)
+            // The edge: an outline would be drawn here.
+            try expect(try pixel(of: image, atX: 0.5, y: 6), is: "#FFB4A8", "edge")
+            try expect(try pixel(of: image, atX: 3, y: 6), is: "#FFB4A8", "fill")
+            try expect(try pixel(of: image, atX: 15, y: 6), is: "#8A1F14", "text")
+        }
     }
 
-    @Test("Na světlém pruhu je jen rámeček, na pruhu, kde červená nečte, i světle červená výplň")
-    func theFillOnlyWhereTheRedDoesNotRead() throws {
-        let light = OverdueBadgeColors.resolve(bar: try #require(RGBA(hex: "#FFFFFF")))
-        #expect(light.fill == nil)
-        #expect(light.outline.alpha > 0)
-        let gray = OverdueBadgeColors.resolve(bar: try #require(RGBA(hex: "#777777")))
-        #expect(gray.fill != nil)
+    @Test("The text reads on the fill (4.5 : 1)")
+    func theTextReadsOnTheFill() throws {
+        let fill = try #require(RGBA(hex: "#FFB4A8"))
+        let text = try #require(RGBA(hex: "#8A1F14"))
+        #expect(Contrast.ratio(text, fill) >= Contrast.aaNormalText)
     }
 }
+#endif

@@ -1,18 +1,21 @@
 import AppKit
+import EditorKit
 import SharedUI
 import SwiftUI
 import VaultKit
 
-/// The icon of the app in the menu bar (docs/09, "Ikona v menubaru"): a left click opens the capture desk, a right
-/// click the menu. The rules are in `CaptureDesk`; this wires them to the status item, the panel and the windows.
+/// The icon of the app in the menu bar (docs/09, "Ikona v menubaru"): a click, left or right, opens the window under
+/// it. The rules are in `CaptureDesk` and `MenuWindow`; this wires them to the status item, the panel and the windows.
 @MainActor
-final class MenuBarController: NSObject, NSMenuDelegate {
+final class MenuBarController: NSObject {
     static let shared = MenuBarController()
 
     /// The setting of the removed "Vault" submenu: deleted at the start, nothing reads it any more.
     private static let removedVaultKey = "menuBarVaultID"
 
     private var item: NSStatusItem?
+    /// The window AppKit keeps for the status item; its appearance is the one of the menu bar (#1283).
+    var statusWindow: NSWindow? { item?.button?.window }
     /// The badge with the number of tasks over the icon (#930); the rules and the drawing are `MenuBarTaskBadge`.
     private var badge: MenuBarTaskBadge?
     private var appearance: AppearanceModel?
@@ -25,7 +28,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private var panel: DeskPanel?
     /// Closes the desk on a click outside of it (in another app, or in a window of this one).
     private var clickMonitors: [Any] = []
+    /// The press that closed the desk, until the click it belongs to is handled.
+    private var closingPress: CaptureDesk.Press?
     private let deskModel = CaptureDeskModel()
+    /// What the window shows, apart from the note (`deskModel`).
+    private let windowState = MenuWindowState()
     /// The vault of the desk when no window has it open (the app runs without windows).
     private var standalone: AppModel?
     private var observer: NSObjectProtocol?
@@ -118,44 +125,101 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     }
 
     @objc private func clicked() {
-        let event = NSApp.currentEvent
-        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
-            showMenu()
-        } else {
-            togglePopover(mode: .note)
+        let press = closingPress
+        closingPress = nil
+        if !CaptureDesk.closedByThisClick(press, count: Self.pressCount(), iconFrame: iconFrame()) {
+            toggle(.click)
         }
     }
 
-    // MARK: Desk
+    // MARK: Window
 
-    private func togglePopover(mode: CaptureDeskModel.Mode) {
-        if panel != nil {
-            closeDesk()
-            return
-        }
+    private func toggle(_ trigger: MenuWindow.Trigger) {
+        if panel != nil { closeDesk() } else { show(trigger) }
+    }
+
+    private func show(_ trigger: MenuWindow.Trigger) {
         guard let button = item?.button, let appearance else { return }
-        deskModel.mode = mode
         deskModel.onNoteShown = { [weak self] in self?.takeKeyboard() }
+        // The previous target goes at once: the vault may take a moment to open, and Return must not write to the old one.
+        deskModel.close()
+        let layout = MenuWindow.layout(for: trigger, enabled: MenuWindow.enabledParts())
+        deskModel.takesFocus = layout.focus == .note
+        windowState.layout = layout
+        windowState.search = nil
+        windowState.session = deskSessionNow()
+        windowState.taskFocusRequest = layout.focus == .newTask ? 0 : nil
+        windowState.maxHeight = (button.window?.screen?.visibleFrame.height).map { $0 - 8 } ?? 800
         let host = NSHostingController(rootView: AnyView(EmptyView()))
+        // The panel is placed and sized here, not by the content.
+        host.sizingOptions = []
         let panel = DeskPanel(contentViewController: host)
-        // Closes the panel that made this view, not the one that is open by the time an action finishes.
-        host.rootView = AnyView(
-            CaptureDeskView(
-                model: deskModel, openInApp: { [weak self] in self?.openCaptureInApp() },
-                close: { [weak self, weak panel] in
-                    if let self, let panel, panel === self.panel { self.closeDesk() }
-                },
-                openTaskNote: { [weak self] path, session in self?.openInDeskVault(path, in: session) }
-            ).environment(appearance))
-        panel.place(under: button, size: CaptureDesk.size(for: mode))
+        host.rootView = AnyView(windowView(in: panel).environment(appearance))
+        panel.place(under: button, size: CGSize(width: CaptureDesk.windowWidth, height: 400))
         self.panel = panel
         panel.orderFrontRegardless()
         // Only this window is key; the app is not activated, so no other window of the app comes forward.
         takeKeyboard()
         watchClicksOutside()
-        // The previous target goes at once: the vault may take a moment to open, and Return must not write to the old one.
-        deskModel.close()
-        Task { await deskModel.load(from: await deskSession(), target: CaptureDesk.storedTarget()) }
+        Task {
+            let session = await deskSession()
+            // Closed or replaced while the vault opened.
+            guard panel === self.panel else { return }
+            windowState.session = session
+            await loadDesk(from: session)
+        }
+    }
+
+    /// The note of the window, or only its vault when the note is not shown (a new task still needs it).
+    private func loadDesk(from session: VaultSession?) async {
+        guard windowState.layout.parts.contains(.note) else { return deskModel.attach(session) }
+        await deskModel.load(from: session, target: CaptureDesk.storedTarget())
+    }
+
+    /// Closes the panel that made a view, not the one that is open by the time an action finishes.
+    private func closer(of panel: DeskPanel) -> () -> Void {
+        { [weak self, weak panel] in
+            if let self, let panel, panel === self.panel { self.closeDesk() }
+        }
+    }
+
+    private func windowView(in panel: DeskPanel) -> some View {
+        let actions = MenuWindowActions(
+            newNote: { [weak self] in
+                self?.closeDesk()
+                self?.newNote()
+            },
+            openApp: { [weak self] in
+                self?.closeDesk()
+                self?.showApp()
+            },
+            openSettings: { [weak self] in
+                self?.closeDesk()
+                self?.showSettings()
+            },
+            openFile: { [weak self] path in
+                guard let self, let session = windowState.session else { return }
+                closeDesk()
+                openInDeskVault(path, in: session)
+            },
+            openNoteInApp: { [weak self] in self?.openCaptureInApp() },
+            openTaskNote: { [weak self] path, session in self?.openInDeskVault(path, in: session) },
+            openTask: { [weak self] row, session in
+                self?.closeDesk()
+                self?.inWindow(of: session) { $0.open(row.notePath, line: .disk(DiskLine(row.line))) }
+            },
+            showTodayTasks: { [weak self] session in
+                self?.closeDesk()
+                self?.inWindow(of: session) { $0.showTaskView(.today) }
+            },
+            close: closer(of: panel))
+        return MenuWindowView(state: windowState, desk: deskModel, actions: actions)
+            // The panel is as high as the content.
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { [weak panel, windowState] height in
+                windowState.contentHeight = height
+                panel?.fit(height: height)
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
     }
 
     /// Makes the window of the open desk the key window, so the editor in it (the first responder) can be typed into.
@@ -179,12 +243,12 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private func watchClicksOutside() {
         let mouse: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         let outside: (NSEvent) -> Void = { [weak self] _ in
-            MainActor.assumeIsolated { self?.closeDesk() }
+            MainActor.assumeIsolated { self?.closeDeskOnPress() }
         }
         let inside: (NSEvent) -> NSEvent? = { [weak self] event in
             MainActor.assumeIsolated {
                 if let self, let window = event.window, window !== self.panel, window.styleMask.contains(.titled) {
-                    self.closeDesk()
+                    self.closeDeskOnPress()
                 }
             }
             return event
@@ -196,19 +260,18 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     private func pressed(_ action: CaptureDesk.GlobalAction) {
         switch action {
-        // Opens the desk, or closes it when it is already open.
-        case .quickNote: togglePopover(mode: .note)
-        case .newTask:
-            // A desk open for the note gives way to the task.
-            if panel != nil, deskModel.mode != .task { closeDesk() }
-            togglePopover(mode: .task)
-        // The desk would stay over the note that opens.
+        // An open window only moves the caret into the field; the quick note closes it when the caret is there.
+        case .quickNote: perform(.quickNoteShortcut, caretIsInNote: caretIsInNote)
+        case .newTask: openWindow(focus: .newTask)
+        // The window would stay over the note that opens.
         case .newNote:
             closeDesk()
-            perform(.newNote)
+            newNote()
         case .today:
             closeDesk()
-            perform(.openToday)
+            openToday()
+        case .search:
+            openWindow(focus: .search)
         }
     }
 
@@ -218,8 +281,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     /// The user did not quit after all: an open desk, which the flush closed, shows its note again.
     func quitWasCancelled() {
         guard panel != nil else { return }
-        let target = CaptureDesk.storedTarget()
-        Task { await deskModel.load(from: await deskSession(), target: target) }
+        deskModel.takesFocus = false
+        Task { await loadDesk(from: await deskSession()) }
     }
 
     private func openCaptureInApp() {
@@ -245,6 +308,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     /// Shows `path` of the desk's vault in a window: the one that has the vault open, else the link opener opens the
     /// vault (as a `note62://` link does).
     private func openInDeskVault(_ path: String, in session: VaultSession, asNewNote: Bool = false) {
+        inWindow(of: session) { await $0.openAfterRefresh(path, asNewNote: asNewNote) }
+    }
+
+    /// Runs `body` with the session of a window of the vault of `session`, opening the vault when no window has it.
+    private func inWindow(of session: VaultSession, _ body: @escaping @MainActor (VaultSession) async -> Void) {
         showApp()
         let id = session.vault.id
         let models = NoteLinkOpener.shared.openModels
@@ -259,7 +327,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             chosen \(chosenText, privacy: .public)
             """)
         if let index, let window = sessions[index] {
-            Task { await window.openAfterRefresh(path, asNewNote: asNewNote) }
+            Task { await body(window) }
             return
         }
         // No window has the vault: a window opens it by its ID (a link names it, and names are not unique).
@@ -272,9 +340,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             for _ in 0..<50 {
                 if let model = NoteLinkOpener.shared.activeModel ?? NoteLinkOpener.shared.openModels.first {
                     await model.open(recent: recent)
-                    if model.session?.vault.id == id {
-                        await model.session?.openAfterRefresh(path, asNewNote: asNewNote)
-                    }
+                    if let window = model.session, window.vault.id == id { await body(window) }
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(100))
@@ -344,131 +410,37 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             agentTokens: .live)
     }
 
-    // MARK: Menu
+    // MARK: Actions
 
-    private func showMenu() {
-        closeDesk()
-        guard let item else { return }
-        let session = deskSessionNow()
-        // Without a window the remembered vaults are read from the store: the menu is there for the last vault.
-        let model = NoteLinkOpener.shared.activeModel ?? standalone ?? makeStandalone()
-        if standalone == nil, NoteLinkOpener.shared.activeModel == nil { standalone = model }
-        model.refreshRecents()
-        let notes = (session?.recentPaths ?? []).map {
-            CaptureDesk.RecentNote(path: $0, title: (VaultPath.name(of: $0) as NSString).deletingPathExtension)
-        }
-        let entries = CaptureDesk.menu(recents: notes, hasVault: session != nil || !model.recents.isEmpty)
-        let menu = NSMenu()
-        build(entries, into: menu, dailyNotes: session?.dailyNotesEnabled ?? true)
-        menu.delegate = self
-        item.menu = menu
-        item.button?.performClick(nil)
-        item.menu = nil
-    }
-
-    func menuWillOpen(_ menu: NSMenu) { GlobalShortcut.shared.menuIsOpen = true }
-
-    func menuDidClose(_ menu: NSMenu) { GlobalShortcut.shared.menuIsOpen = false }
-
-    private func build(_ entries: [CaptureDesk.MenuEntry], into menu: NSMenu, dailyNotes: Bool) {
-        for entry in entries {
-            switch entry {
-            case .separator:
-                menu.addItem(.separator())
-            case .action(let action, let title, let isEnabled):
-                let item = ClosureMenuItem(title: Self.text(title)) { [weak self] in self?.perform(action) }
-                item.isEnabled = isEnabled
-                if let shortcut = CaptureDesk.menuShortcut(
-                    for: action, dailyNotesEnabled: dailyNotes, layoutSign: GlobalShortcut.sign
-                ) {
-                    Self.show(shortcut, beside: item)
-                }
-                menu.addItem(item)
-            case .submenu(let title, let entries):
-                let item = NSMenuItem(title: Self.text(title), action: nil, keyEquivalent: "")
-                let submenu = NSMenu()
-                build(entries, into: submenu, dailyNotes: dailyNotes)
-                item.submenu = submenu
-                item.isEnabled = !entries.isEmpty
-                menu.addItem(item)
-            }
+    private func newNote() {
+        // The note asked for must not stay behind the Settings window.
+        SettingsWindowSizing.closeUnlessSheetOpen()
+        Task {
+            guard let session = await deskSession(),
+                let path = await session.createNote(
+                    named: String(localized: "Untitled"), in: session.captureFolder, opening: false)
+            else { return }
+            openInDeskVault(path, in: session, asNewNote: true)
         }
     }
 
-    private static func show(_ shortcut: CaptureDesk.Shortcut, beside item: NSMenuItem) {
-        guard let key = shortcut.keyEquivalent else { return }
-        item.keyEquivalent = key
-        item.keyEquivalentModifierMask = flags(of: shortcut)
-        // The recorded sign is already the one of the layout.
-        item.allowsAutomaticKeyEquivalentLocalization = false
-    }
-
-    private static func flags(of shortcut: CaptureDesk.Shortcut) -> NSEvent.ModifierFlags {
-        var flags: NSEvent.ModifierFlags = []
-        if shortcut.modifiers & CaptureDesk.Shortcut.command != 0 { flags.insert(.command) }
-        if shortcut.modifiers & CaptureDesk.Shortcut.option != 0 { flags.insert(.option) }
-        if shortcut.modifiers & CaptureDesk.Shortcut.control != 0 { flags.insert(.control) }
-        if shortcut.modifiers & CaptureDesk.Shortcut.shift != 0 { flags.insert(.shift) }
-        return flags
-    }
-
-    private static func text(_ title: CaptureDesk.MenuTitle) -> String {
-        switch title {
-        case .newNote: String(localized: "New Note")
-        case .addTask: String(localized: "Add Task…")
-        case .openToday: String(localized: "Open Today's Note")
-        case .recentNotes: String(localized: "Recent Notes")
-        case .search: String(localized: "Search…")
-        case .openApp: String(localized: "Open Note62")
-        case .settings: String(localized: "Settings…")
-        case .quit: String(localized: "Quit Note62")
-        case .literal(let text): text
+    private func openToday() {
+        SettingsWindowSizing.closeUnlessSheetOpen()
+        Task {
+            guard let session = await deskSession(), let path = await session.openDailyNote(reveal: false)
+            else { return }
+            openInDeskVault(path, in: session)
         }
     }
 
-    private func perform(_ action: CaptureDesk.MenuAction) {
-        // The note or the search asked for must not stay behind the Settings window.
-        switch action {
-        case .newNote, .openToday, .openRecent, .search: SettingsWindowSizing.closeUnlessSheetOpen()
-        case .addTask, .openApp, .openSettings, .quit: break
-        }
-        switch action {
-        case .newNote:
-            Task {
-                guard let session = await deskSession(),
-                    let path = await session.createNote(
-                        named: String(localized: "Untitled"), in: session.captureFolder, opening: false)
-                else { return }
-                openInDeskVault(path, in: session, asNewNote: true)
-            }
-        case .addTask:
-            togglePopover(mode: .task)
-        case .openToday:
-            Task {
-                guard let session = await deskSession(), let path = await session.openDailyNote(reveal: false)
-                else { return }
-                openInDeskVault(path, in: session)
-            }
-        case .openRecent(let path):
-            Task {
-                guard let session = await deskSession() else { return }
-                openInDeskVault(path, in: session)
-            }
-        case .search:
-            withWindowSession { _ in NotificationCenter.default.post(name: .menuBarSearch, object: nil) }
-        case .openApp:
-            showApp()
-        case .openSettings:
-            showApp(window: false)
-            // The supported way is the `openSettings` action of SwiftUI, handed over by a window of the app; the
-            // responder action of the system is only the fallback.
-            if let openSettings {
-                openSettings()
-            } else {
-                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-            }
-        case .quit:
-            NSApp.terminate(nil)
+    private func showSettings() {
+        showApp(window: false)
+        // The supported way is the `openSettings` action of SwiftUI, handed over by a window of the app; the
+        // responder action of the system is only the fallback.
+        if let openSettings {
+            openSettings()
+        } else {
+            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
         }
     }
 
@@ -485,19 +457,80 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             NSWorkspace.shared.open(Bundle.main.bundleURL)
         }
     }
+}
 
-    /// Runs `body` with the session of a window, waiting a few seconds for the window to come up when there is none.
-    private func withWindowSession(_ body: @escaping @MainActor (VaultSession) -> Void) {
-        showApp()
-        Task {
-            for _ in 0..<50 {
-                if let session = NoteLinkOpener.shared.activeModel?.session {
-                    body(session)
-                    return
-                }
-                try? await Task.sleep(for: .milliseconds(100))
+// MARK: - The window of the icon
+
+extension MenuBarController {
+    /// Opens the window under the icon with the caret where asked; an open window only moves the caret.
+    func openWindow(focus: MenuWindow.Focus) {
+        let trigger: MenuWindow.Trigger =
+            switch focus {
+            case .note: .quickNoteShortcut
+            case .search: .searchShortcut
+            case .newTask: .newTaskShortcut
             }
+        perform(trigger, caretIsInNote: false)
+    }
+
+    private func perform(_ trigger: MenuWindow.Trigger, caretIsInNote: Bool) {
+        let open = panel == nil ? nil : windowState.layout
+        switch MenuWindow.step(for: trigger, open: open, caretIsInNote: caretIsInNote) {
+        case .show: show(trigger)
+        case .close: closeDesk()
+        case .replace:
+            closeDesk()
+            show(trigger)
+        case .moveCaret(let focus): moveCaret(to: focus)
         }
+    }
+
+    /// Whether the caret is in the note, or on its way there, or the note part has no editor to take it.
+    private var caretIsInNote: Bool {
+        switch deskModel.state {
+        case .noVault, .locked, .failed: return true
+        case .loading: return windowState.layout.focus == .note && deskModel.takesFocus
+        case .ready:
+            // The fields of the window edit with a field editor; only the note is a text view of its own.
+            guard let text = panel?.firstResponder as? NSTextView else { return false }
+            return !text.isFieldEditor
+        }
+    }
+
+    private func moveCaret(to focus: MenuWindow.Focus) {
+        takeKeyboard()
+        deskModel.takesFocus = focus == .note
+        windowState.layout.focus = focus
+        switch focus {
+        case .search: windowState.searchFocusRequest += 1
+        case .note:
+            // The results stand over the note and the tasks: they give way first.
+            windowState.search?.query = ""
+            deskModel.focusNote()
+        case .newTask:
+            windowState.search?.query = ""
+            windowState.taskFocusRequest = (windowState.taskFocusRequest ?? 0) + 1
+        }
+    }
+}
+
+// MARK: - The click that closed the desk
+
+extension MenuBarController {
+    /// The presses of both buttons that act on the icon, as the system counts them.
+    private static func pressCount() -> UInt32 {
+        CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown)
+            &+ CGEventSource.counterForEventType(.combinedSessionState, eventType: .rightMouseDown)
+    }
+
+    private func iconFrame() -> CGRect? {
+        guard let button = item?.button, let window = button.window else { return nil }
+        return window.convertToScreen(button.convert(button.bounds, to: nil))
+    }
+
+    private func closeDeskOnPress() {
+        closingPress = CaptureDesk.Press(location: NSEvent.mouseLocation, count: Self.pressCount())
+        closeDesk()
     }
 }
 
@@ -526,6 +559,15 @@ private final class DeskPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
+    /// Makes the panel `height` high (at most the screen), its top edge staying under the icon.
+    func fit(height: CGFloat) {
+        let limit = (screen?.visibleFrame.height).map { $0 - 8 } ?? height
+        let wanted = min(height, limit)
+        guard wanted > 0, abs(wanted - frame.height) > 0.5 else { return }
+        let top = frame.maxY
+        setFrame(NSRect(x: frame.minX, y: top - wanted, width: frame.width, height: wanted), display: true)
+    }
+
     /// Puts the panel under the icon, inside the visible part of its screen.
     func place(under button: NSStatusBarButton, size: CGSize) {
         setContentSize(size)
@@ -535,24 +577,4 @@ private final class DeskPanel: NSPanel {
         let x = min(max(icon.midX - size.width / 2, visible.minX + 8), visible.maxX - size.width - 8)
         setFrameOrigin(NSPoint(x: x, y: icon.minY - size.height - 4))
     }
-}
-
-extension Notification.Name {
-    /// The menu of the icon asks the window in front to open the search of the vault.
-    static let menuBarSearch = Notification.Name("Note62.menuBarSearch")
-}
-
-/// A menu item that runs a closure.
-private final class ClosureMenuItem: NSMenuItem {
-    private let handler: () -> Void
-
-    init(title: String, handler: @escaping () -> Void) {
-        self.handler = handler
-        super.init(title: title, action: #selector(run), keyEquivalent: "")
-        target = self
-    }
-
-    required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-    @objc private func run() { handler() }
 }

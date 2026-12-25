@@ -87,6 +87,7 @@ struct ShortcutRecorder: View {
         case .newTask: String(localized: "New Task")
         case .newNote: String(localized: "New Note")
         case .today: String(localized: "Today’s Note")
+        case .search: String(localized: "Search")
         }
     }
 

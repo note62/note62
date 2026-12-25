@@ -181,6 +181,8 @@ public final class VaultSession {
     private let backend: VaultWatchBackend
     let autosaveDelay: Duration
     let indexLocation: IndexLocation
+    /// Which folders the excluded paths meant (`reconcileExcludedFolders`).
+    @ObservationIgnored let excludedMemory: ExcludedFolderMemory?
     let recentsStore: (any NoteRecentsStore)?
     /// The folder of the version history (``HistoryMoves``); `nil`: moved notes keep their versions where they are.
     let versionHistoryDirectory: URL?
@@ -244,6 +246,8 @@ public final class VaultSession {
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
     /// A picture that was tapped in the preview; the app opens it when it is a drawing (``drawingToEdit(at:)``).
     @ObservationIgnored public var drawingOpener: (@MainActor (String, Int?) -> Void)?
+    /// Opens the canvas for New Drawing of the menu of New Note.
+    @ObservationIgnored public var newDrawingOpener: (@MainActor (NewDrawingPlace) -> Void)?
     /// The drawings on a canvas, by their draft: each keeps itself when the vault is closed (``OpenDrawing``).
     @ObservationIgnored var openDrawings: [UUID: @MainActor () -> Void] = [:]
     /// Forms that hold typed text of the open note outside its editor (``NotePropertiesModel/follow(_:)``).
@@ -297,6 +301,7 @@ public final class VaultSession {
         self.backend = watcherBackend
         self.autosaveDelay = autosaveDelay
         self.indexLocation = indexLocation
+        excludedMemory = Self.excludedFolderMemory(for: vault, index: indexLocation)
         self.recentsStore = recentsStore
         self.versionHistoryDirectory = versionHistoryDirectory
         self.trashSweepStore = trashSweepStore
@@ -336,6 +341,8 @@ public final class VaultSession {
             self.watcher = nil
             return
         }
+        observers.folderSaves = observeExcludedFolderSaves()
+        await reconcileExcludedFolders(nil)
         await reloadAfterRecovery()
         guard !stopped else { return }  // closed during the scan: nothing may be attached now
         if scanFailure == nil {
@@ -454,16 +461,6 @@ public final class VaultSession {
         persistWorkspace()
     }
 
-    /// Collapses every folder of the tree.
-    public func collapseAll() {
-        guard !expanded.isEmpty else { return }
-        expanded = []
-        rebuildRows()
-        persistWorkspace()
-    }
-
-    public func toggle(_ path: String) { setExpanded(path, !expanded.contains(path)) }
-
     // MARK: - Selection and the open note
 
     /// Selects an item in the sidebar. A note is opened, an attachment with a preview is shown instead of the
@@ -556,6 +553,7 @@ public final class VaultSession {
             rootDidDisappear()
             return
         }
+        await reconcileExcludedFolders(batch)
         indexEvents?.yield(batch)
         broadcast(batch)
         if batch.contains(where: Self.mayTouchDiagram) { diagramRevision += 1 }
