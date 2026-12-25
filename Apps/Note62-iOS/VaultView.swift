@@ -75,7 +75,7 @@ struct VaultView: View {
                 PhoneTabs(
                     session: session, model: model, host: host, mode: $mode, search: search, folder: $folder,
                     section: $section, column: $column, visibility: $visibility, tab: $phoneTab,
-                    handoff: $handoff)
+                    handoff: $handoff, wantsSearchFocus: $wantsSearchFocus)
             } else {
                 TabletLayout(
                     session: session, model: model, host: host, mode: $mode, search: search, folder: $folder,
@@ -415,8 +415,8 @@ extension VaultView {
             } else {
                 section = .search
                 columnShown = true
-                wantsSearchFocus = true
             }
+            wantsSearchFocus = true
         case .closeWindow:
             NoteWindows.close(window)
         case .editorPreview:

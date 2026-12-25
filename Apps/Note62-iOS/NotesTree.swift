@@ -49,6 +49,15 @@ struct NotesTree: View {
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                 }
+                // The space below the tree is the vault itself, as on the Mac: what is dropped there goes to its root.
+                if !session.rows.isEmpty {
+                    Color.clear
+                        .frame(height: 44)
+                        .modifier(FolderDragDrop(vault: session.vault.id, path: ""))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .accessibilityHidden(true)
+                }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
