@@ -9,7 +9,7 @@ import UserNotifications
 public final class UserNotificationsCenter: NSObject, TaskNotificationCenter {
     static let categoryIdentifier = "note62.task"
     static let identifierPrefix = "note62.task."
-    /// The start of the identifiers of the scheduled badges of the app icon (iOS).
+    /// The start of the identifiers of the scheduled badges of the app icon.
     public nonisolated static let badgeIdentifierPrefix = "note62.badge."
 
     public var onResponse: (@MainActor (TaskNotificationResponse) async -> Void)?
@@ -144,7 +144,7 @@ extension UserNotificationsCenter: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        // A scheduled number of the app icon (iOS) has nothing to show.
+        // A scheduled number of the app icon has nothing to show.
         let isBadge = notification.request.identifier.hasPrefix(Self.badgeIdentifierPrefix)
         completionHandler(isBadge ? [.badge] : [.banner, .list, .sound])
     }
