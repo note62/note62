@@ -30,6 +30,8 @@ struct PhoneTabs: View {
     @Binding var visibility: NavigationSplitViewVisibility
     @Binding var tab: AppPlace
     @Binding var handoff: String?
+    /// Set by ⌘K: the Search place shows its field with the cursor in it.
+    @Binding var wantsSearchFocus: Bool
     @State private var memory = NoteTabMemory<AppPlace>()
     @State private var visited: Set<AppPlace> = [.notes]
     /// Counts the taps on the active place, which goes back to its first screen.
@@ -41,7 +43,7 @@ struct PhoneTabs: View {
     @State private var afterSheet: (() -> Void)?
     @State private var trashBrowser: TrashModel?
     @State private var lockFlow: LockFlow?
-    @Environment(ListSelectionHold.self) private var selection
+    @Environment(NotesDialogsModel.self) private var dialogs
     @Environment(SidePanelModel.self) private var panel
     @Environment(WindowSheets.self) private var sheets
 
@@ -74,7 +76,7 @@ struct PhoneTabs: View {
                     }
                 }
                 // The selection of notes has a bar of its own at the bottom.
-                if !keyboardShown && !selection.isSelecting {
+                if !keyboardShown && !dialogs.isSelecting {
                     PlaceBar(places: places, active: tab, choose: choose)
                 }
             }
@@ -85,6 +87,15 @@ struct PhoneTabs: View {
             }
         }
         .environment(\.placeMenu, menuButton)
+        .onAppear {
+            visited.insert(tab)
+            guard tab == .notes, column == .detail else { return }
+            if let view = session.shownViewTarget {
+                memory.record(view: view, for: .notes)
+            } else {
+                memory.record(session.openNotePath, for: .notes)
+            }
+        }
         .modifier(KeyboardPresence(isShown: $keyboardShown))
         .sheet(item: $menuSheet, onDismiss: runAfterSheet, content: menuContent)
         .sheet(item: $trashBrowser) { model in
@@ -147,9 +158,8 @@ struct PhoneTabs: View {
         switch place {
         case .notes:
             NotesSplitView(
-                session: session, model: model, host: host, mode: $mode, search: search, isPhone: true,
-                showsNote: tab == .notes, folder: $folder, section: $section, column: $column,
-                visibility: $visibility, openTag: showTag)
+                session: session, host: host, mode: $mode, showsNote: tab == .notes, folder: $folder,
+                section: $section, column: $column, visibility: $visibility)
         case .tasks:
             PhoneTasksTab(
                 session: session, host: host, mode: $mode, isActive: tab == .tasks, memory: $memory,
@@ -157,7 +167,7 @@ struct PhoneTabs: View {
         case .search:
             PhoneSearchTab(
                 session: session, search: search, host: host, mode: $mode, isActive: tab == .search,
-                memory: $memory, newNote: newNotePlace, returned: returned)
+                memory: $memory, newNote: newNotePlace, returned: returned, wantsFocus: $wantsSearchFocus)
         case .tags:
             NavigationStack {
                 TagsColumn(session: session, openTag: showTag).placeMenuButton()
@@ -384,8 +394,10 @@ struct PhoneSearchTab: View {
     @Binding var memory: NoteTabMemory<AppPlace>
     let newNote: NewNotePlace
     let returned: Int
+    @Binding var wantsFocus: Bool
     @State private var path: [PhoneNoteRoute] = []
     @State private var missing = false
+    @FocusState private var focused: Bool
     @Environment(\.openOwner) private var owner
     @Environment(\.themePalette) private var palette
 
@@ -429,6 +441,7 @@ struct PhoneSearchTab: View {
                 text: $search.query, placement: .navigationBarDrawer(displayMode: .always),
                 prompt: Text("Search Vault")
             )
+            .searchFocused($focused)
             .placeMenuButton()
             .quickCapture(session: session, newNote: newNote, place: .search)
             .navigationDestination(for: PhoneNoteRoute.self) { _ in
@@ -439,6 +452,17 @@ struct PhoneSearchTab: View {
         .onChange(of: path.isEmpty) { if path.isEmpty { memory.record(nil, for: .search) } }
         .onChange(of: isActive) {
             if isActive, memory.path(for: .search) != nil, path.isEmpty { path = [PhoneNoteRoute()] }
+        }
+        // ⌘K: back from a result to the field.
+        .onChange(of: wantsFocus && isActive, initial: true) {
+            guard wantsFocus, isActive else { return }
+            memory.record(nil, for: .search)
+            path = []
+            // After the field is on screen again.
+            Task {
+                focused = true
+                wantsFocus = false
+            }
         }
         // The note of the place is gone: back to the results.
         .onChange(of: memory.path(for: .search)) { if memory.path(for: .search) == nil { path = [] } }
