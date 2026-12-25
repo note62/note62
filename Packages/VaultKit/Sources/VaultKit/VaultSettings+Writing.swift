@@ -1,6 +1,20 @@
 import Foundation
 
 extension VaultSettings {
+    /// The templates folder as `settings.json` has it now; `nil` when the file cannot be read without waiting for a
+    /// cloud provider (it is not downloaded).
+    public static func templatesFolder(in vault: Vault) -> String? {
+        let components = [Vault.metadataFolderName, "settings.json"]
+        do {
+            let data = try vault.readFileData(components: components, path: components.joined(separator: "/"))
+            return data.count <= 1_000_000 ? VaultSettings(json: data).templatesFolder : defaultTemplatesFolder
+        } catch VaultError.notDownloaded {
+            return nil
+        } catch {
+            return defaultTemplatesFolder
+        }
+    }
+
     /// Writes the templates folder and the daily template into `settings.json` (docs/03, #1093). The other keys of
     /// the file stay; a value that is the default is taken out. A file that is not a JSON object is not overwritten.
     public static func saveTemplates(folder: String, dailyTemplate: String?, to vault: Vault) throws {

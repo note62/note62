@@ -46,6 +46,13 @@ extension VaultIndex {
         return (conditions, arguments)
     }
 
+    /// Whether a path lies in the folder of the templates, for the views that read the tasks note by note (the
+    /// saved boards and calendars of ViewsKit). The folder is read once, when the filter is made.
+    public func templateFilter() -> @Sendable (String) -> Bool {
+        guard let folder = Self.usableFolder(templatesFolder).map(VaultPath.folded) else { return { _ in false } }
+        return { VaultPath.isDescendant(VaultPath.folded($0), of: folder) }
+    }
+
     /// A folder as a path of the vault; `nil` for none or for the root (which would leave out everything).
     private static func usableFolder(_ path: String?) -> String? {
         guard let path else { return nil }

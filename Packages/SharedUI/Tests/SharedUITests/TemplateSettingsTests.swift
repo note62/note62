@@ -8,9 +8,9 @@ import VaultKit
 @Suite struct TemplateSettingsTests {
     private func vaultFolder() throws -> TempFolder {
         let folder = try TempFolder()
-        try folder.write("Templates/Daily.md", "- [ ] from the template\\n")
-        try folder.write("Forms/Sheet.md", "- [ ] from a form\\n")
-        try folder.write("Work.md", "- [ ] real\\n")
+        try folder.write("Templates/Daily.md", "- [ ] from the template\n")
+        try folder.write("Forms/Sheet.md", "- [ ] from a form\n")
+        try folder.write("Work.md", "- [ ] real\n")
         return folder
     }
 
