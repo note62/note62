@@ -12,6 +12,8 @@ import ThemeKit
 struct MenuWindowSearchArea<Content: View>: View {
     let session: VaultSession?
     let layout: MenuWindow.Layout
+    /// The note of the window: it takes the keyboard when it appears.
+    let desk: CaptureDeskModel
     /// Opens the note at this path in the main window.
     let open: (String) -> Void
     let close: () -> Void
@@ -44,6 +46,12 @@ struct MenuWindowSearchArea<Content: View>: View {
         }
         .onChange(of: session?.indexRevision) { model?.refresh() }
         .onChange(of: session?.indexState) { model?.refresh() }
+        // Meanings of notes and the text of attachments arrive without a change of the index.
+        .onChange(of: session?.searchRevision) { model?.refresh() }
+    }
+
+    private var noteIsShown: Bool {
+        if case .ready = desk.state { true } else { false }
     }
 
     private func field(_ search: MenuWindowSearchModel) -> some View {
@@ -51,7 +59,9 @@ struct MenuWindowSearchArea<Content: View>: View {
             AppIconView(.search, size: 14).foregroundStyle(chrome.muted).accessibilityHidden(true)
             MenuSearchField(
                 text: Binding(get: { search.query }, set: { search.query = $0 }),
-                takesKeyboard: layout.focus == .search, color: NSColor(chrome.text),
+                takesKeyboard: layout.focus == .search,
+                noteIsShown: noteIsShown, keepsKeyboard: search.keepsKeyboard(openedFor: layout.focus),
+                color: NSColor(chrome.text),
                 move: { search.moveSelection(by: $0) },
                 submit: { if let hit = search.selected { open(hit.path) } },
                 cancel: { if !search.clear() { close() } })
@@ -181,6 +191,9 @@ private struct MenuSearchField: NSViewRepresentable {
     @Binding var text: String
     /// The window was opened for a search.
     let takesKeyboard: Bool
+    let noteIsShown: Bool
+    /// The field takes the keyboard back once the note is shown.
+    let keepsKeyboard: Bool
     let color: NSColor
     let move: (Int) -> Void
     let submit: () -> Void
@@ -191,6 +204,7 @@ private struct MenuSearchField: NSViewRepresentable {
     func makeNSView(context: Context) -> MenuSearchTextField {
         let field = MenuSearchTextField()
         field.takesKeyboard = takesKeyboard
+        field.noteIsShown = noteIsShown
         field.delegate = context.coordinator
         field.isBordered = false
         field.drawsBackground = false
@@ -208,6 +222,8 @@ private struct MenuSearchField: NSViewRepresentable {
         context.coordinator.parent = self
         if field.stringValue != text { field.stringValue = text }
         field.textColor = color
+        if noteIsShown, !field.noteIsShown, keepsKeyboard { field.takeKeyboard() }
+        field.noteIsShown = noteIsShown
     }
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
@@ -238,6 +254,7 @@ private struct MenuSearchField: NSViewRepresentable {
 
 private final class MenuSearchTextField: NSTextField {
     var takesKeyboard = false
+    var noteIsShown = false
     /// Off while the window chooses where the caret starts, so it is not here unless the window is for a search.
     private var isOpenForKeyboard = false
 
@@ -251,15 +268,26 @@ private final class MenuSearchTextField: NSTextField {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard window != nil else { return }
-        if takesKeyboard { isOpenForKeyboard = true }
+        if takesKeyboard {
+            takeKeyboard()
+        } else {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(500))
+                self?.isOpenForKeyboard = true
+            }
+        }
+    }
+
+    /// Takes the keyboard, and again for a moment: the window may not be key yet, and a note that appears asks for
+    /// the keyboard a few times of its own.
+    func takeKeyboard() {
+        isOpenForKeyboard = true
         Task { @MainActor [weak self] in
-            // The window takes the keyboard after its content is in it.
-            for delay in [0, 50, 150, 300] {
+            for delay in [0, 50, 150, 300, 500] {
                 try? await Task.sleep(for: .milliseconds(delay))
                 guard let self, let window else { return }
-                if takesKeyboard, currentEditor() == nil { window.makeFirstResponder(self) }
+                if currentEditor() == nil { window.makeFirstResponder(self) }
             }
-            self?.isOpenForKeyboard = true
         }
     }
 }

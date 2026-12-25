@@ -282,4 +282,42 @@ import VaultKit
         await model.settle()
         #expect(model.tasks.map(\.task.text) == ["sow seeds"])
     }
+
+    /// A checked task is only held back while the index still reports its old line.
+    @Test func aCheckedTaskThatIsOpenedAgainComesBack() async throws {
+        let folder = try TempFolder()
+        try folder.write("Tasks.md", "- [ ] buy seeds\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = MenuWindowSearchModel(session: session, debounce: .zero)
+        model.query = "seeds"
+        await model.settle()
+        model.toggle(try #require(model.tasks.first))
+        // The index catches up: it no longer reports the open line.
+        #expect(
+            await eventuallyQuery {
+                model.refresh()
+                await model.settle()
+                return !model.holdsBack
+            })
+        try folder.write("Tasks.md", "- [ ] buy seeds\n")
+        #expect(
+            await eventuallyQuery {
+                model.refresh()
+                await model.settle()
+                return model.tasks.map(\.task.text) == ["buy seeds"]
+            })
+    }
+
+    /// The note takes the keyboard when it appears; the search takes it back when the person is searching.
+    @Test func theSearchKeepsTheKeyboardFromANoteThatAppears() async throws {
+        let folder = try TempFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = MenuWindowSearchModel(session: session, debounce: .zero)
+        #expect(!model.keepsKeyboard(openedFor: .note))
+        #expect(model.keepsKeyboard(openedFor: .search))
+        model.query = "seeds"
+        #expect(model.keepsKeyboard(openedFor: .note))
+    }
 }

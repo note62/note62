@@ -44,7 +44,8 @@ struct MenuWindowView: View {
             MenuWindowHeader(session: state.session, actions: actions)
             // The results of a search stand in place of what is in here.
             MenuWindowSearchArea(
-                session: state.session, layout: state.layout, open: actions.openFile, close: actions.close
+                session: state.session, layout: state.layout, desk: desk, open: actions.openFile,
+                close: actions.close
             ) {
                 if state.layout.parts.contains(.note) {
                     ThinDivider(palette: chrome)

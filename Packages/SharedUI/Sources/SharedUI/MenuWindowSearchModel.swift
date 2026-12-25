@@ -90,6 +90,15 @@ public final class MenuWindowSearchModel {
         isSearching && notes.phase == .noResults && tasksQuery == query && tasks.isEmpty
     }
 
+    /// Whether a task checked here is still held back from the results (tests).
+    var holdsBack: Bool { !checked.isEmpty }
+
+    /// Whether the field takes the keyboard back from a note that has just appeared (which takes it for itself):
+    /// the window was opened for a search, or something is typed already.
+    public func keepsKeyboard(openedFor focus: MenuWindow.Focus?) -> Bool {
+        focus == .search || !query.isEmpty
+    }
+
     /// Esc: empties the search. Returns `false` when there was nothing to empty (Esc is for the window then).
     public func clear() -> Bool {
         guard !query.isEmpty else { return false }
@@ -141,6 +150,8 @@ public final class MenuWindowSearchModel {
         task = Task { [weak self] in
             let found = (try? await Self.candidates(index, context: context)) ?? []
             guard !Task.isCancelled, let self else { return }
+            // The index caught up with a click, or the line was changed by somebody else: nothing is held back then.
+            checked = checked.filter { id, source in found.contains { $0.id == id && $0.task.source == source } }
             tasks = found.lazy
                 .filter { !self.session.isLockedPath($0.notePath) && Self.matches(parsed, $0) }
                 .filter { self.checked[$0.id] != $0.task.source }
