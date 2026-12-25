@@ -9,6 +9,13 @@ public enum ViewTarget: Codable, Hashable, Sendable {
     case saved(String)
     /// A view that is not saved yet; it does not outlive the session.
     case draft(UUID)
+    /// The detail of the habit whose note is at the path (#1052).
+    case habit(String)
+
+    /// The note of the habit this is the detail of, else nil.
+    var habitPath: String? {
+        if case .habit(let path) = self { path } else { nil }
+    }
 }
 
 /// A place in a note: the note and the 0-based line the caret was on (0 = the top). The place of a tab that
@@ -124,16 +131,23 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
     /// A note was renamed (locked or unlocked): its entries point to the new path.
     public mutating func replacePath(_ old: String, with new: String) {
         let key = VaultPath.normalized(old)
-        for position in entries.indices
-        where entries[position].view == nil && VaultPath.normalized(entries[position].path) == key {
-            entries[position].path = new
+        for position in entries.indices {
+            if let habit = entries[position].view?.habitPath {
+                if VaultPath.normalized(habit) == key { entries[position].view = .habit(new) }
+            } else if entries[position].view == nil, VaultPath.normalized(entries[position].path) == key {
+                entries[position].path = new
+            }
         }
     }
 
     /// Notes or folders were moved: every entry gets the path `transform` gives for it.
     mutating func remapPaths(_ transform: (String) -> String) {
-        for position in entries.indices where entries[position].view == nil {
-            entries[position].path = transform(entries[position].path)
+        for position in entries.indices {
+            if let habit = entries[position].view?.habitPath {
+                entries[position].view = .habit(transform(habit))
+            } else if entries[position].view == nil {
+                entries[position].path = transform(entries[position].path)
+            }
         }
     }
 
@@ -185,15 +199,18 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
         return nil
     }
 
-    /// A view is always there (a saved view that is gone shows nothing); a note has to exist.
+    /// A view is always there (a saved view that is gone shows nothing); a note and the note of a habit have to
+    /// exist.
     private func has(_ entry: NoteLocation, _ exists: (String) -> Bool) -> Bool {
-        entry.view != nil || exists(entry.path)
+        if let habit = entry.view?.habitPath { return exists(habit) }
+        return entry.view != nil || exists(entry.path)
     }
 
     /// Whether a restored entry stays: a view that was not saved is gone with its session.
     private static func keeps(_ entry: NoteLocation, _ exists: (String) -> Bool) -> Bool {
         switch entry.view {
         case .draft: false
+        case .habit(let path): exists(path)
         case .some: true
         case nil: exists(entry.path)
         }
