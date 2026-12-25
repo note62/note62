@@ -12,11 +12,18 @@ extension EditorController {
         let groups = EditorTextMenu.groups(
             for: core.session, configuration: core.configuration,
             isEditable: textView.isEditable && textView.markedTextRange == nil)
-        // `nil` is the menu of the system.
-        guard !groups.isEmpty else { return nil }
-        let added = groups.map { group in
+        var added = groups.map { group in
             UIMenu(options: .displayInline, children: group.map(Self.action))
         }
+        // Also in a read-only note and while writing, where a tap on a link places the caret.
+        if let link = selectedLink() {
+            let open = UIAction(title: String(localized: "link.open", bundle: .module)) { [weak self] _ in
+                self?.core.session.open(link)
+            }
+            added.insert(UIMenu(options: .displayInline, children: [open]), at: 0)
+        }
+        // `nil` is the menu of the system.
+        guard !added.isEmpty else { return nil }
         return UIMenu(children: suggestedActions + added)
     }
 
