@@ -43,7 +43,7 @@ struct PhoneTabs: View {
     @State private var afterSheet: (() -> Void)?
     @State private var trashBrowser: TrashModel?
     @State private var lockFlow: LockFlow?
-    @Environment(ListSelectionHold.self) private var selection
+    @Environment(NotesDialogsModel.self) private var dialogs
     @Environment(SidePanelModel.self) private var panel
     @Environment(WindowSheets.self) private var sheets
 
@@ -76,7 +76,7 @@ struct PhoneTabs: View {
                     }
                 }
                 // The selection of notes has a bar of its own at the bottom.
-                if !keyboardShown && !selection.isSelecting {
+                if !keyboardShown && !dialogs.isSelecting {
                     PlaceBar(places: places, active: tab, choose: choose)
                 }
             }
