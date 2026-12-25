@@ -25540,6 +25540,22 @@
           }
         }
       }
+    },
+    "A protected folder takes no drawings.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do chráněné složky kresbu uložit nejde."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A protected folder takes no drawings."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
