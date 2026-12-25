@@ -127,6 +127,17 @@ public enum TabletColumnArrangement {
         guard let target = item.column else { return false }
         return !shown || target != section
     }
+
+    /// Whether the column is on screen: beside the note until the user hides it, over the note while it is shown.
+    public static func isOnScreen(beside: Bool, shown: Bool, hidden: Bool) -> Bool {
+        beside ? !hidden : shown
+    }
+
+    /// Whether the column stays hidden after a tap on an item of the rail: choosing a place brings a column beside
+    /// the note back. A column over the note leaves the choice of the wide window alone.
+    public static func staysHidden(afterChoosing item: RailItem, hidden: Bool, beside: Bool) -> Bool {
+        hidden && !(beside && item.column != nil)
+    }
 }
 
 /// A window of the iPad that gets narrow takes the layout of the iPhone, and back; the open note stays.

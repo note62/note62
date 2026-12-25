@@ -14,6 +14,9 @@ struct SelectableRow: View {
     var disclosure: (isExpanded: Bool, toggle: () -> Void)?
     /// The marks of a folder of the tree, after its name.
     var marks: FolderMarks?
+    /// The settings "Bold Folders" and "Dimmed Folders" (the tree only).
+    var bold = false
+    var dimmed = false
     @Environment(\.themePalette) private var palette
 
     var body: some View {
@@ -22,10 +25,10 @@ struct SelectableRow: View {
             chevron
             HStack(spacing: 8) {
                 AppIconView(icon)
-                    .foregroundStyle(selected ? palette.accentText : palette.muted)
+                    .foregroundStyle(selected ? palette.accentText : palette.dimColor(dimmed) ?? palette.muted)
                     .iconColumn()
                 title
-                    .fontWeight(selected ? .semibold : .regular)
+                    .fontWeight(selected || bold ? .semibold : .regular)
                     .lineLimitForTextSize()
                 marks
                 Spacer(minLength: 4)
@@ -41,7 +44,8 @@ struct SelectableRow: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAddTraits(selected ? .isSelected : [])
         }
-        .foregroundStyle(selected ? palette.accentText : palette.text)
+        .foregroundStyle(selected ? palette.accentText : palette.dimColor(dimmed) ?? palette.text)
+        .opacity(palette.dimOpacity(dimmed))
         .listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
         .listRowSeparator(.hidden)
         .listRowBackground(RowBackground(selected: selected))
@@ -63,6 +67,14 @@ struct SelectableRow: View {
             Color.clear.frame(height: 1).iconColumn(28, icon: 14.5)
         }
     }
+}
+
+extension ThemePalette {
+    /// The color of a dimmed row of the tree when the theme sets one (`tree.dimFolder`).
+    func dimColor(_ dimmed: Bool) -> Color? { dimmed ? parts.treeDimFolder : nil }
+
+    /// Without a color of its own, a dimmed row fades.
+    func dimOpacity(_ dimmed: Bool) -> Double { dimmed && parts.treeDimFolder == nil ? 0.55 : 1 }
 }
 
 /// The background of a row of a list: the soft accent color when selected.

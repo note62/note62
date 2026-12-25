@@ -16,6 +16,7 @@ struct NoteRow: View {
     @Environment(\.themePalette) private var palette
     @Environment(\.listsBesideNote) private var besideNote
     @Environment(\.selectNote) private var selectNote
+    @Environment(AppearanceModel.self) private var appearance
 
     var body: some View {
         row(note)
@@ -23,13 +24,15 @@ struct NoteRow: View {
 
     private func row(_ note: TreeItem) -> some View {
         let selected = session.openNotePath == note.id
+        // Only the tree dims; a flat list shows notes of any folder alike.
+        let dimmed = depth != nil && TreeFolderStyle(settings: appearance.settings).isDimmed(note.id)
         return Button {
             open()
         } label: {
             HStack(spacing: 8) {
                 if let depth { TreeIndent(depth: depth) }
                 AppIconView(note.treeIcon)
-                    .foregroundStyle(selected ? palette.accentText : palette.muted)
+                    .foregroundStyle(selected ? palette.accentText : palette.dimColor(dimmed) ?? palette.muted)
                     .iconColumn()
                 Text(verbatim: note.displayName)
                     .fontWeight(selected ? .semibold : .regular)
@@ -40,7 +43,8 @@ struct NoteRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(selected ? palette.accentText : palette.text)
+        .foregroundStyle(selected ? palette.accentText : palette.dimColor(dimmed) ?? palette.text)
+        .opacity(palette.dimOpacity(dimmed))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
         .listRowSeparator(.hidden)
