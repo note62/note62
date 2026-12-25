@@ -1,69 +1,151 @@
+import EditorKit
 import SharedUI
 import SwiftUI
 import ThemeKit
 import VaultKit
 
-// The columns of the iPad beside the rail (docs/09, "iPad"): the column of the place chosen there and the note. Until
-// the column of Notes is a tree, it is the list of folders with the list of notes pushed over it.
+// The wide window of the iPad (docs/09, "iPad"): the rail, the column of the place chosen there and the note. In
+// landscape the column is beside the note; in portrait it slides over it and hides once something is chosen.
 
 extension EnvironmentValues {
     /// The bar of the note has the path of its folder on the left (beside the rail).
     @Entry var noteBarShowsPath = false
 }
 
-extension NotesSplitView {
-    var railSplit: some View {
-        NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
-            placeColumn.navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 400)
-        } detail: {
-            noteColumn.environment(\.noteBarShowsPath, true)
+struct TabletLayout: View {
+    let session: VaultSession
+    let model: AppModel
+    let host: PreviewHost
+    @Binding var mode: ViewMode
+    let search: VaultSearchModel
+    @Binding var folder: String
+    @Binding var section: ContentSection
+    @Binding var column: NavigationSplitViewColumn
+    /// A column that lies over the note is on screen.
+    @Binding var columnShown: Bool
+    @Binding var wantsSearchFocus: Bool
+    let choose: (RailItem) -> Void
+    let openTag: (String) -> Void
+    /// The window without what the keyboard takes: it must not turn portrait into landscape.
+    @State private var windowSize = CGSize.zero
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.themePalette) private var palette
+
+    private var isBeside: Bool {
+        TabletColumnArrangement.isBeside(width: windowSize.width, height: windowSize.height)
+    }
+
+    var body: some View {
+        let beside = isBeside
+        let width = TabletColumnArrangement.columnWidth
+        HStack(spacing: 0) {
+            TabletRail(session: session, section: section, choose: choose)
+                .zIndex(1)
+                .accessibilitySortPriority(3)
+            ZStack(alignment: .leading) {
+                NavigationStack {
+                    NoteOrView(session: session, host: host, mode: $mode)
+                        .environment(\.noteBarShowsPath, true)
+                }
+                .padding(.leading, beside ? width : 0)
+                .accessibilityHidden(!beside && columnShown)
+                .accessibilitySortPriority(1)
+                if !beside && columnShown {
+                    Color.black.opacity(0.4)
+                        .ignoresSafeArea()
+                        .onTapGesture { columnShown = false }
+                        .accessibilityLabel(Text("Close"))
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction(.default) { columnShown = false }
+                        .transition(.opacity)
+                }
+                if beside || columnShown {
+                    placeColumn
+                        .frame(width: width)
+                        .background(palette.chrome.ignoresSafeArea())
+                        .overlay(alignment: .trailing) {
+                            ThinDivider(.vertical, palette: palette).ignoresSafeArea()
+                        }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityAction(.escape) { columnShown = false }
+                        .accessibilitySortPriority(2)
+                        .transition(reduceMotion ? .opacity : .move(edge: .leading))
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: columnShown)
         }
+        .background {
+            Color.clear
+                .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { windowSize = $0 })
+                .ignoresSafeArea()
+        }
+        .environment(\.listsBesideNote, beside)
+        // Rename, move, delete and pin of the notes and folders of the tree.
+        .itemManagement(session)
+    }
+
+    /// A choice in the column: the note is shown, and a column over it goes.
+    private var chosen: Binding<NavigationSplitViewColumn> {
+        Binding(
+            get: { column },
+            set: {
+                column = $0
+                if $0 == .detail { columnShown = false }
+            })
     }
 
     @ViewBuilder private var placeColumn: some View {
         switch section {
         case .notes:
             VStack(spacing: 0) {
-                notesStack
+                NavigationStack {
+                    PhoneNotesTreeScreen(session: session, folder: $folder, section: $section, column: chosen)
+                }
                 TabletNotesFooter(session: session, model: model)
             }
-        case .tasks, .tags:
-            NavigationStack { contentColumn }
+        case .tasks:
+            NavigationStack { tasks }
+        case .tags:
+            NavigationStack {
+                TagsColumn(session: session, openTag: openTag)
+                    .quickCapture(session: session, newNote: newNotePlace)
+            }
         case .search:
             NavigationStack {
-                TabletSearchColumn(
-                    session: session, search: search, column: $column, wantsFocus: wantsSearchFocus)
+                TabletSearchColumn(session: session, search: search, column: chosen, wantsFocus: $wantsSearchFocus)
             }
         case .favorites:
-            NavigationStack { TabletFavoritesColumn(session: session, column: $column) }
+            NavigationStack { TabletFavoritesColumn(session: session, column: chosen) }
         case .views:
-            NavigationStack { TabletViewsColumn(session: session, column: $column) }
+            NavigationStack { TabletViewsColumn(session: session, column: chosen) }
         }
     }
 
-    private var notesStack: some View {
-        // A tap on a folder asks for its list, also the folder whose list was left last.
-        let shownColumn = Binding(
-            get: { column },
-            set: {
-                column = $0
-                if $0 == .content { showsList.wrappedValue = true }
-            })
-        let path = Binding(
-            get: { showsList.wrappedValue ? [TabletNotesList()] : [] },
-            set: { showsList.wrappedValue = !$0.isEmpty })
-        return NavigationStack(path: path) {
-            FolderColumn(
-                session: session, model: model, search: search, isCompact: false,
-                isBesideRail: true, folder: $folder, section: $section, column: shownColumn
-            )
-            .navigationDestination(for: TabletNotesList.self) { _ in contentColumn }
+    private var tasks: some View {
+        TasksView(
+            session: session,
+            open: { row in
+                session.openFromList(row.notePath, besideList: isBeside) {
+                    session.open(row.notePath, line: .disk(DiskLine(row.line)))
+                }
+                chosen.wrappedValue = .detail
+            },
+            show: { kind in
+                session.openFixedView(kind)
+                chosen.wrappedValue = .detail
+            }
+        )
+        .quickCapture(session: session, newNote: newNotePlace)
+    }
+
+    private var newNotePlace: NewNotePlace {
+        NewNotePlace(folder: folder) { make in
+            let created = await make()
+            if created != nil { chosen.wrappedValue = .detail }
+            return created != nil
         }
     }
 }
-
-/// The list of notes pushed over the folders.
-private struct TabletNotesList: Hashable {}
 
 /// Trash and the vaults, at the foot of the column of Notes.
 struct TabletNotesFooter: View {

@@ -91,8 +91,7 @@ public enum RailItem: String, CaseIterable, Sendable {
     }
 }
 
-/// What the column beside the rail of the iPad shows. In a narrow window it is the middle column, which the favorites,
-/// the views and the search of the first column leave to the list of notes.
+/// What the column beside the rail of the iPad shows.
 public enum ContentSection: String, Hashable, Sendable {
     case notes
     case tasks
@@ -109,6 +108,44 @@ public enum TabletRailMetrics {
     public static let minItemHeight: CGFloat = 44
 
     public static func width(showsLabels: Bool) -> CGFloat { showsLabels ? labeledWidth : iconWidth }
+}
+
+/// Where the column beside the rail goes: beside the note in a window that is wide (landscape), over the note otherwise
+/// (portrait), where a tap on its place slides it in.
+public enum TabletColumnArrangement {
+    public static let columnWidth: CGFloat = 300
+    /// Below this the note would be too narrow beside the rail and the column.
+    public static let besideMinWidth: CGFloat = 860
+
+    public static func isBeside(width: CGFloat, height: CGFloat) -> Bool {
+        width > height && width >= besideMinWidth
+    }
+
+    /// What a tap on an item of the rail does with a column over the note: a place shows it, the place on screen hides
+    /// it again (as a tap beside it), and an item that opens a note or a sheet closes it.
+    public static func isShown(afterChoosing item: RailItem, shown: Bool, section: ContentSection) -> Bool {
+        guard let target = item.column else { return false }
+        return !shown || target != section
+    }
+}
+
+/// A window of the iPad that gets narrow takes the layout of the iPhone, and back; the open note stays.
+public enum TabletResize {
+    /// The place of the narrow window: the open note is shown in Notes, otherwise the place of the column stays.
+    public static func place(for section: ContentSection, showsNote: Bool) -> AppPlace {
+        if showsNote { return .notes }
+        return switch section {
+        case .tasks: .tasks
+        case .tags: .tags
+        case .search: .search
+        case .notes, .favorites, .views: .notes
+        }
+    }
+
+    /// What the column of the wide window shows; `nil` leaves it (Home and Today have no column).
+    public static func section(for place: AppPlace) -> ContentSection? {
+        RailItem(place).column
+    }
 }
 
 /// The path of the folder of a note as its bar shows it: `Projects / Garden`, nothing for a note outside folders.
