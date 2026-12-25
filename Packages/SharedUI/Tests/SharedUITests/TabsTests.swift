@@ -236,19 +236,18 @@ private func waitFor(_ session: VaultSession, _ path: String) async -> Bool {
         #expect(await waitFor(session, "A.md"))
     }
 
-    @Test func backAndForwardWorkInAViewTab() async throws {
+    @Test func aNoteOpenedFromAViewTabLeavesTheView() async throws {
         let folder = try notesFolder()
         let session = try await tabSession(folder)
         defer { session.stop() }
         session.showTaskView(.today)
+        let view = session.activeTabID
         session.select("A.md")
         #expect(session.activeTab?.path == "A.md")
-        session.goBack()
-        #expect(session.activeTab?.view == .tasks(.today))
+        #expect(session.activeTab?.isTemporary == true)
+        #expect(session.tabs.map(\.view) == [.tasks(.today), nil])
+        session.activateTab(try #require(view))
         #expect(session.taskView != nil)
-        session.goForward()
-        #expect(session.activeTab?.path == "A.md")
-        #expect(session.taskView == nil)
     }
 
     @Test func movingANoteOntoAnotherTabMergesTheTabs() async throws {
