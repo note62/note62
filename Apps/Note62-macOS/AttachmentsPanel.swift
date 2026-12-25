@@ -134,6 +134,7 @@ private struct AttachmentRow: View {
                 Button("Open") { session.open(item) }
                 if let path = item.path {
                     Button("Show in Finder") { AttachmentOpener.showInFinder(path, in: session) }
+                    PrintFileButton(session: session, path: path)
                 }
             }
             Button(goToTitle) { reveal(item.line) }
