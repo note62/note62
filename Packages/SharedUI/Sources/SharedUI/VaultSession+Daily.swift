@@ -159,6 +159,7 @@ extension VaultSession {
     func applyFolderRoles(to loaded: VaultSettings) {
         loadedSettings = loaded
         let resolved = vault.resolvingFolderRoles(loaded)
+        let templatesMoved = resolved.templatesFolder != settings.templatesFolder
         if resolved != settings { settings = resolved }
         let enabled = !vault.folderRoles.isUnused(.journal)
         if enabled != dailyNotesEnabled { dailyNotesEnabled = enabled }
@@ -170,6 +171,9 @@ extension VaultSession {
         if archive != enrichmentJob.archiveFolder || local != enrichmentJob.localTaskFolders {
             enrichmentJob.archiveFolder = archive
             enrichmentJob.localTaskFolders = local
+            indexRevision += 1
+        } else if templatesMoved {
+            // The tasks of the templates are left out too.
             indexRevision += 1
         }
     }

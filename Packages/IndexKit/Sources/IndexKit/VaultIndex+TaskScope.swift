@@ -16,6 +16,8 @@ extension VaultIndex {
     ///   is stored with the note, so a change of the property shows after the note is indexed again.
     /// - The folders with the role "Tasks only in notes", with the folders below them: the same as the property in
     ///   every note there. Unlike the archive there is no exception for a view that names the folder.
+    /// - The folder of the templates, with the folders below it: a checkbox in a template is text for the notes made
+    ///   from it. Like the role "Tasks only in notes" there is no exception for a view that names the folder.
     ///
     /// Tasks of one note (``tasks(inNote:)``) and one task by its identity (``task(id:)``) are not an overview and
     /// are not filtered.
@@ -40,6 +42,7 @@ extension VaultIndex {
             if wanted.map({ !VaultPath.isDescendant($0, of: archive) }) ?? true { leaveOut(archive) }
         }
         for local in localTaskFolders.compactMap(Self.usableFolder) { leaveOut(local) }
+        if let templates = Self.usableFolder(templatesFolder) { leaveOut(templates) }
         return (conditions, arguments)
     }
 

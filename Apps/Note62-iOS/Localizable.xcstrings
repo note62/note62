@@ -17,6 +17,22 @@
         }
       }
     },
+    "Daily note template": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Šablona denní poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily note template"
+          }
+        }
+      }
+    },
     "Insert Template": {
       "localizations": {
         "cs": {
@@ -65,6 +81,22 @@
         }
       }
     },
+    "None": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádná"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        }
+      }
+    },
     "Save as Template": {
       "localizations": {
         "cs": {
@@ -93,6 +125,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Save as Template…"
+          }
+        }
+      }
+    },
+    "Templates folder": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka šablon"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Templates folder"
+          }
+        }
+      }
+    },
+    "Templates": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Šablony"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Templates"
           }
         }
       }
