@@ -26,9 +26,11 @@ public struct HabitRecord: Sendable, Hashable {
         entries = RecordScan(splitLines(note)).items.map(\.entry)
     }
 
-    /// The note with `date` checked: unchanged when it is already there, nil when a line cannot be added so that
-    /// it would be read (a block that is never closed swallows the end of the note). A note without the heading
-    /// gets it at its end.
+    /// The note with `date` checked; unchanged when it is already there.
+    ///
+    /// Nil is a refusal: no edit was found after which exactly the days of before and `date` count (a block that is
+    /// never closed swallows the new line, or the line would change what the text below it is). The caller keeps
+    /// the note as it is and tells the user that the day could not be saved.
     public static func checking(
         _ date: TaskDate, comment: String = "", in note: String
     ) -> String? {
@@ -69,13 +71,19 @@ public struct HabitRecord: Sendable, Hashable {
         if position == lines.count, !finalNewline { added[added.count - 1].ending = "" }
         lines.insert(contentsOf: added, at: position)
         let result = joined(lines)
-        return HabitRecord(note: result).days.contains(date) ? result : nil
+        let expected = Set(scan.items.map(\.entry.date)).union([date])
+        return HabitRecord(note: result).days == expected ? result : nil
     }
 
     /// The note without the lines of `date`; unchanged when there is none. Lines nested under them stay.
-    public static func unchecking(_ date: TaskDate, in note: String) -> String {
+    ///
+    /// Nil is a refusal: without these lines other days would count than the ones of before without `date`. The
+    /// caller keeps the note as it is and tells the user that the day could not be saved.
+    public static func unchecking(_ date: TaskDate, in note: String) -> String? {
         var lines = splitLines(note)
-        let found = RecordScan(lines).items.filter { $0.entry.date == date }
+        let scan = RecordScan(lines)
+        let found = scan.items.filter { $0.entry.date == date }
+        if found.isEmpty { return note }
         for item in found.reversed() {
             let removed = lines.remove(at: item.entry.lineNumber)
             // A note without a final newline stays without one.
@@ -83,7 +91,9 @@ public struct HabitRecord: Sendable, Hashable {
                 lines[lines.count - 1].ending = ""
             }
         }
-        return found.isEmpty ? note : joined(lines)
+        let result = joined(lines)
+        let expected = Set(scan.items.map(\.entry.date)).subtracting([date])
+        return HabitRecord(note: result).days == expected ? result : nil
     }
 
     private static func joined(_ lines: [SourceLine]) -> String {

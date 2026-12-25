@@ -141,6 +141,16 @@ private func days(_ texts: String...) -> Set<TaskDate> { Set(texts.map(day)) }
         #expect(HabitRecord(note: "## !record\t##\n- 2026-12-22\n").days == days("2026-12-22"))
     }
 
+    /// An edit that would change which other days count is refused.
+    @Test func refusesWhatWouldChangeOtherDays() {
+        let indented = "## !record\n  Other\n===\n- 2026-12-12\n"
+        #expect(HabitRecord.checking(day("2026-12-20"), in: indented) == nil)
+        // Without the item the text above the rule would be a heading that ends the record.
+        let heading = "## !record\ntext\n- 2026-12-22\n---\n- 2026-12-21\n"
+        #expect(HabitRecord(note: heading).days == days("2026-12-22", "2026-12-21"))
+        #expect(HabitRecord.unchecking(day("2026-12-22"), in: heading) == nil)
+    }
+
     @Test func addsToTheFirstRecordOnly() {
         let note = "## !record\n- 2026-12-10\n## !record\n- 2026-12-05\n- 2026-12-01\n"
         #expect(
