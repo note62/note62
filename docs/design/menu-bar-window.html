@@ -8,7 +8,7 @@ button, input, textarea { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 :focus-visible { outline: 2px solid var(--ring, #2563eb); outline-offset: -1px; }
 svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
-.desk { background: linear-gradient(160deg, #8fb0bf, #6f8ea6 60%, #8f8bb0); border-radius: var(--radius, 10px); padding: 0 16px 22px; min-height: 860px; }
+.desk { background: linear-gradient(160deg, #8fb0bf, #6f8ea6 60%, #8f8bb0); border-radius: var(--radius, 10px); padding: 0 16px 22px; min-height: 830px; }
 .bar { height: 32px; display: flex; justify-content: flex-end; align-items: center; gap: 14px; color: #fff; }
 .bar button { background: #fff; color: #5f8294; font-weight: 800; font-size: 11px; border-radius: 5px; padding: 2px 4px; line-height: 14px; }
 .pop { width: 500px; max-width: 100%; box-sizing: border-box; margin-left: auto; background: var(--popover, #fff); color: var(--popover-foreground, #171717); border-radius: 14px; box-shadow: 0 0 0 .5px rgba(0,0,0,.18), 0 14px 40px rgba(0,0,0,.3); overflow: hidden; }
@@ -35,6 +35,7 @@ textarea { display: block; width: 100%; box-sizing: border-box; border: 0; outli
 .done .o { background: #2f9e5b; border-color: #2f9e5b; } .done .o svg { width: 12px; height: 12px; stroke-width: 3; color: #fff; }
 .done .t { text-decoration: line-through; color: var(--muted-foreground, #6b6f76); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; } .two > div { min-width: 0; }
+.h { display: flex; align-items: center; gap: 6px; } .h svg { width: 14px; height: 14px; }
 .late { color: #c43d2f; }
 .qt { margin: 4px 8px 8px; padding: 10px; border-radius: 9px; background: var(--muted, #f1f2f4); }
 .qt input { width: 100%; box-sizing: border-box; border: 1px solid var(--input, #cfd3d9); border-radius: 6px; padding: 5px 8px; background: var(--background, #fff); }
@@ -80,7 +81,7 @@ const notes = { fav: ['Dílna', 'Nákupní seznam', 'Nápady', 'Knihy k přečte
 const words = n => n === 1 ? 'slovo' : n > 1 && n < 5 ? 'slova' : 'slov', lines = n => n === 1 ? 'řádek' : n > 1 && n < 5 ? 'řádky' : 'řádků';
 const stat = () => { const w = text.split(/\s+/).filter(Boolean).length, l = text.split('\n').length; return `${l} ${lines(l)} · ${w} ${words(w)} · uloženo právě teď`; };
 const item = (i, t, k, a, open) => `<button class="row" data-a="${a}" ${open === undefined ? '' : `aria-expanded="${open}"`}>${ic(i)}<span class="t">${t}</span>${k === '>' ? ic('right', open ? 'turn' : '') : `<span class="m k">${k}</span>`}</button>`;
-const five = (i, h, k) => `<div><div class="cap"><span>${h}</span></div>${notes[k].slice(0, 5).map(n => `<button class="row">${ic(i)}<span class="t">${n}</span></button>`).join('')}</div>`;
+const five = (i, h, k) => `<div><div class="cap"><span class="h">${ic(i)}${h}</span></div>${notes[k].slice(0, 5).map(n => `<button class="row"><span class="t">${n}</span></button>`).join('')}</div>`;
 function main() {
   if (q) {
     const hit = [...new Set([...notes.fav, ...notes.rec])].filter(n => n.toLowerCase().includes(q.toLowerCase())), th = tasks.filter(t => t.t.toLowerCase().includes(q.toLowerCase()));
@@ -95,11 +96,10 @@ function main() {
 const row = t => `<button class="row ${t.done ? 'done' : ''} ${tasks.indexOf(t) === last ? 'new' : ''}" data-t="${tasks.indexOf(t)}" role="checkbox" aria-checked="${t.done}"><span class="o">${t.done ? ic('check') : ''}</span><span class="t">${esc(t.t)}</span><span class="k ${t.late && !t.done ? 'late' : 'm'}">${t.done ? '' : t.d}</span></button>`;
 const sum = () => 'Synchronizováno';
 function render(focus) {
-  $('pop').innerHTML = `<div class="head"><div><b>Note62</b><span class="m">${sum()}</span></div><button class="ib" id="sync" aria-label="Synchronizovat" title="Synchronizovat">${ic('sync')}</button><button class="ib" aria-label="Nová poznámka" title="Nová poznámka ⌘N">${ic('note')}</button><button class="ib" aria-label="Nastavení" title="Nastavení… ⌘,">${ic('gear')}</button></div>
+  $('pop').innerHTML = `<div class="head"><div><b>Note62</b><span class="m">${sum()}</span></div><button class="ib" id="sync" aria-label="Synchronizovat" title="Synchronizovat">${ic('sync')}</button><button class="ib" aria-label="Nová poznámka" title="Nová poznámka ⌘N">${ic('note')}</button><button class="ib" aria-label="Otevřít Note62" title="Otevřít Note62">${ic('app')}</button><button class="ib" aria-label="Nastavení" title="Nastavení… ⌘,">${ic('gear')}</button></div>
   <div class="search">${ic('search')}<input id="s" type="text" aria-label="Hledat" placeholder="Hledat poznámky a úkoly…" value="${esc(q)}"></div>
   <div id="b">${main()}</div>
-  <div class="sec two">${five('star', 'Oblíbené', 'fav')}${five('history', 'Poslední poznámky', 'rec')}</div>
-  <div class="sec">${item('app', 'Otevřít Note62', '', 'x')}</div>`;
+  <div class="sec two">${five('star', 'Oblíbené', 'fav')}${five('history', 'Poslední', 'rec')}</div>`;
   $('s').oninput = e => { q = e.target.value; $('b').innerHTML = main(); bind(); };
   $('sync').onclick = e => { const b = e.currentTarget; b.classList.remove('spin'); void b.offsetWidth; b.classList.add('spin'); };
   bind(); if (focus && $(focus)) $(focus).focus({ preventScroll: true });
