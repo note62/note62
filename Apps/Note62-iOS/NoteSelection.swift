@@ -174,8 +174,10 @@ private struct NoteSelecting: ViewModifier {
                     .foregroundStyle(palette.faint)
                     .iconColumn(28, icon: 14.5)
                     .opacity(row.isExpandable ? 1 : 0)
-                AppIconView(row.item.treeIcon).foregroundStyle(palette.muted).iconColumn()
-                Text(verbatim: row.item.treeTitle).lineLimitForTextSize()
+                HStack(spacing: 8) {
+                    AppIconView(row.item.treeIcon).foregroundStyle(palette.muted).iconColumn()
+                    Text(verbatim: row.item.treeTitle).lineLimitForTextSize()
+                }
                 Spacer(minLength: 0)
             }
             .frame(minHeight: 44)

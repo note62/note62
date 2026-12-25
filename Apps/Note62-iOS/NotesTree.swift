@@ -81,12 +81,14 @@ struct NotesTree: View {
     }
 
     private func value(of row: TreeRow, count: Int) -> Text {
-        var parts: [Text] = []
-        if row.isExpandable { parts.append(row.isExpanded ? Text("Expanded") : Text("Collapsed")) }
-        if count > 0 { parts.append(Text(count, format: .number)) }
-        if session.isInLockedFolder(row.id) { parts.append(Text("Locked folder")) }
-        if session.hasLocalTasks(row.id) { parts.append(Text("Tasks only in notes")) }
-        return parts.reduce(Text(verbatim: "")) { Text("\($0) \($1)") }
+        var parts: [String] = []
+        if row.isExpandable {
+            parts.append(row.isExpanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
+        }
+        if count > 0 { parts.append(count.formatted()) }
+        if session.isInLockedFolder(row.id) { parts.append(String(localized: "Locked folder")) }
+        if session.hasLocalTasks(row.id) { parts.append(String(localized: "Tasks only in notes")) }
+        return Text(verbatim: parts.joined(separator: ", "))
     }
 }
 
