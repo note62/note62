@@ -414,7 +414,8 @@ public actor WebDAVAdapter: SyncAdapter {
                 observed: response.headers["date"].flatMap(WebDAVSession.parseHTTPDate))
         }
         let info = RemoteFileInfo(
-            path: path, version: version ?? "", size: Int64(response.body.count), isRacy: statRacy ?? racy)
+            path: path, version: version ?? "", size: Int64(response.body.count), isRacy: statRacy ?? racy,
+            modified: WebDAVSession.lastModified(response.headers))
         return RemoteFile(info: info, data: response.body)
     }
 

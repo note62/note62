@@ -177,7 +177,10 @@ extension SyncEngine {
             }
             expected = hash
         }
-        guard try await local.write(file.data, to: localName(path), expectedHash: expected) else { return .retry }
+        let edited = try await downloadTime(path, server: file.info.modified)
+        guard try await local.write(file.data, to: localName(path), expectedHash: expected, modified: edited) else {
+            return .retry
+        }
         let hash = ContentHash.sha256Hex(file.data)
         // The metadata recorded with the hash must belong to the downloaded bytes: sample it, read the file back
         // and sample it again. A save between the write and the sampling (or during the read) shows as different
@@ -200,6 +203,16 @@ extension SyncEngine {
         // need no such hurry (the next run finds the same content on both sides), so a first download saves no more.
         if expected != nil { try await storage.saveState(state) }
         return .done
+    }
+
+    /// The time a downloaded file takes: the time of the server, the nearest known to the time of the edit. `nil`
+    /// leaves the time of the download. The index and the scan of this engine tell a changed file by its size and time,
+    /// so the time of the server is taken only when it is clearly later than the one the file or its base has, and not
+    /// fresh or in the future: a new version can then never carry the time of the one before.
+    private func downloadTime(_ path: String, server: Double?) async throws -> Double? {
+        guard let server, clock() - server > 60 else { return nil }
+        let present = try await local.stat(localName(path))?.modified ?? 0
+        return server > max(present, state.entries[path]?.modified ?? 0) + 1 ? server : nil
     }
 
     // MARK: Same content on both sides
