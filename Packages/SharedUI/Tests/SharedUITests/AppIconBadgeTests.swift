@@ -179,4 +179,53 @@ private func day(_ number: Int, _ count: Int) -> TaskBadgeDay {
         #expect(setup.center.badges == [3, 0])
         #expect(setup.center.scheduled.isEmpty)
     }
+
+    // MARK: The Dock of the Mac
+
+    @Test func theDockPlansTheComingDaysUnderItsOwnSwitch() async throws {
+        let setup = try await Setup(tasks)
+        defer { setup.session.stop() }
+        let dock = AppIconBadge.scheduleForDock(
+            center: setup.center, defaults: setup.scratch.defaults, now: { morning }, timeZone: { prague })
+        // The switch of iPhone and iPad says nothing about the Dock.
+        setup.scratch.defaults.set(false, forKey: TaskBadgeSettings.appIconKey)
+        await dock.update(session: setup.session)
+        #expect(setup.center.scheduled == [day(12, 4), day(18, 5)])
+        setup.scratch.defaults.set(false, forKey: TaskBadgeSettings.dockKey)
+        await dock.update(session: setup.session)
+        #expect(setup.center.scheduled.isEmpty)
+    }
+
+    @Test func theDockPlanNeverAsksForThePermission() async throws {
+        let setup = try await Setup(tasks)
+        defer { setup.session.stop() }
+        let dock = AppIconBadge.scheduleForDock(
+            center: setup.center, defaults: setup.scratch.defaults, now: { morning }, timeZone: { prague })
+        setup.center.status = .notRequested
+        await dock.update(session: setup.session)
+        #expect(setup.center.asked == 0)
+        #expect(setup.center.scheduled.isEmpty)
+    }
+
+    @Test func theDockPlanFollowsTheVaultAndGoesWithIt() async throws {
+        let setup = try await Setup(tasks)
+        let other = try await Setup("- [ ] one @2026-12-13\n")
+        defer {
+            setup.session.stop()
+            other.session.stop()
+        }
+        let dock = AppIconBadge.scheduleForDock(
+            center: setup.center, defaults: setup.scratch.defaults, now: { morning }, timeZone: { prague })
+        await dock.update(session: setup.session)
+        await dock.update(session: other.session)
+        #expect(setup.center.scheduled == [day(13, 1)])
+        await dock.update(session: nil)
+        #expect(setup.center.scheduled.isEmpty)
+    }
+
+    @Test func theScheduledNumbersAndTheRemindersHaveIdentifiersOfTheirOwn() {
+        let badge = UserNotificationsCenter.badgeIdentifierPrefix
+        let reminder = UserNotificationsCenter.identifierPrefix
+        #expect(!badge.hasPrefix(reminder) && !reminder.hasPrefix(badge))
+    }
 }
