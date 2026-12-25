@@ -38,11 +38,11 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 }
 
 /// The narrow strip of icons at the far left (docs/09): the sections of the sidebar, the search and the daily
-/// note, and at the bottom the lock, the switch of the light and dark appearance and the settings. Its top is empty, at the height of the top bar, where the traffic lights
-/// are. All icons are Lucide icons (`AppIcon`) of one weight.
+/// note, and at the bottom the lock, the switch of the light and dark appearance and the settings. Its top is empty,
+/// at the height of the top bar, where the traffic lights are. All icons are Lucide icons (`AppIcon`) of one weight,
+/// with a short name under each one unless the user turned the labels off (`RibbonLabels`). Items that do not fit
+/// the height of the window scroll.
 struct RibbonView: View {
-    static let width: CGFloat = 40
-
     let session: VaultSession
     /// The section the panel shows now, docked or in the layer; `nil` while only the ribbon is visible.
     let shownSection: SidebarSection?
@@ -55,6 +55,9 @@ struct RibbonView: View {
     @Environment(\.openSettings) private var openSettings
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(RibbonLabels.storageKey) private var showsLabels = RibbonLabels.shownByDefault
+
+    private var metrics: RibbonMetrics { RibbonMetrics(showsLabels: showsLabels) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -63,44 +66,18 @@ struct RibbonView: View {
             WindowDragArea().frame(height: WindowChrome.barHeight)
                 .overlay(alignment: .bottom) { ThinDivider(palette: chrome) }
                 .chromeArea(.toolbar)
-            VStack(spacing: 2) {
-                // Only for a home page that is a note which exists (the daily note has its own button below).
-                if session.homeButtonPath != nil {
-                    RibbonButton(
-                        symbol: .home, label: "Home note", help: "Home note", isLit: session.isHomeNoteShown
-                    ) {
-                        session.openHomeNoteAndReveal()
-                    }
+            GeometryReader { space in
+                ScrollView(.vertical, showsIndicators: false) {
+                    // At least as high as the room, so that the last items sit at the bottom.
+                    items.frame(minHeight: space.size.height, alignment: .top)
                 }
-                sectionButton(.files, help: "Files")
-                sectionButton(.favorites, help: "Favorites")
-                RibbonButton(symbol: .search, label: "Search", help: "Search in Vault… (⌘K)") {
-                    overlay = .search
-                }
-                sectionButton(.tasks, help: "Tasks")
-                sectionButton(.views, help: "Views")
-                if session.dailyNoteCommands.contains(.today) {
-                    RibbonButton(
-                        symbol: .dailyNote, label: "Daily Note", help: "Open today’s daily note (⌘D)",
-                        isLit: session.isTodaysNoteShown
-                    ) {
-                        // A hidden sidebar stays hidden: its layer would close at once, because a note opens.
-                        Task { await DailyNoteCommand.today.performAndReveal(in: session) }
-                    }
-                }
-                sectionButton(.tags, help: "Tags")
-                Spacer(minLength: 0)
-                lockButton
-                appearanceButton
-                RibbonButton(symbol: .settings, label: "Settings", help: "Settings… (⌘,)") {
-                    openSettings()
-                }
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .padding(.top, 6)
-            .padding(.bottom, 8)
         }
-        .frame(width: Self.width)
+        .frame(width: metrics.width)
         .frame(maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .contextMenu { Toggle(RibbonLabels.title, isOn: $showsLabels) }
         // The line to the sidebar starts under the traffic lights, which hang over it. It is a divider of the window
         // (the one of the line under the top bar and of the line to the note), not a line of the rail: the rail
         // would darken it to keep it visible on its own color.
@@ -111,6 +88,45 @@ struct RibbonView: View {
         .accessibilityLabel(Text("Ribbon"))
     }
 
+    private var items: some View {
+        VStack(spacing: 2) {
+            // Only for a home page that is a note which exists (the daily note has its own button below).
+            if session.homeButtonPath != nil {
+                RibbonButton(
+                    symbol: .home, item: .home, name: "Home note", help: "Home note", isLit: session.isHomeNoteShown
+                ) {
+                    session.openHomeNoteAndReveal()
+                }
+            }
+            sectionButton(.files, .files, help: "Files")
+            sectionButton(.favorites, .favorites, help: "Favorites")
+            RibbonButton(symbol: .search, item: .search, name: "Search", help: "Search in Vault… (⌘K)") {
+                overlay = .search
+            }
+            sectionButton(.tasks, .tasks, help: "Tasks")
+            sectionButton(.views, .views, help: "Views")
+            if session.dailyNoteCommands.contains(.today) {
+                RibbonButton(
+                    symbol: .dailyNote, item: .dailyNote, name: "Daily Note",
+                    help: "Open today’s daily note (⌘D)", isLit: session.isTodaysNoteShown
+                ) {
+                    // A hidden sidebar stays hidden: its layer would close at once, because a note opens.
+                    Task { await DailyNoteCommand.today.performAndReveal(in: session) }
+                }
+            }
+            sectionButton(.tags, .tags, help: "Tags")
+            Spacer(minLength: 0)
+            lockButton
+            appearanceButton
+            RibbonButton(symbol: .settings, item: .settings, name: "Settings", help: "Settings… (⌘,)") {
+                openSettings()
+            }
+        }
+        .padding(.top, 6)
+        .padding(.bottom, 8)
+        .frame(width: metrics.width)
+    }
+
     /// The lock of the locked notes, only in a vault that has the keys: open = the notes are unlocked (click locks
     /// them all, ⌘L), closed = locked (click opens the dialog that unlocks them).
     @ViewBuilder private var lockButton: some View {
@@ -118,11 +134,11 @@ struct RibbonView: View {
         case .notConfigured:
             EmptyView()
         case .unlocked:
-            RibbonButton(symbol: .unlock, label: "Lock All", help: "Lock All (⌘L)") {
+            RibbonButton(symbol: .unlock, item: .lockAll, name: "Lock All", help: "Lock All (⌘L)") {
                 session.lockNotes()
             }
         case .locked:
-            RibbonButton(symbol: .lock, label: "Unlock All", help: "Unlock All…") {
+            RibbonButton(symbol: .lock, item: .unlockAll, name: "Unlock All", help: "Unlock All…") {
                 lockFlow = .unlockAll
             }
         }
@@ -132,49 +148,82 @@ struct RibbonView: View {
     private var appearanceButton: some View {
         let dark = colorScheme == .dark
         let label: LocalizedStringKey = dark ? "Switch to the light appearance" : "Switch to the dark appearance"
-        return RibbonButton(symbol: dark ? .sun : .moon, label: label, help: label) {
+        return RibbonButton(
+            symbol: dark ? .sun : .moon, item: dark ? .lightAppearance : .darkAppearance, name: label, help: label
+        ) {
             appearance.setMode(dark ? .light : .dark)
         }
     }
 
-    private func sectionButton(_ item: SidebarSection, help: LocalizedStringKey) -> some View {
+    private func sectionButton(
+        _ section: SidebarSection, _ item: RibbonItem, help: LocalizedStringKey
+    ) -> some View {
         RibbonButton(
-            symbol: item.symbol, label: item.title, help: help, isSelected: shownSection == item
+            symbol: section.symbol, item: item, name: section.title, help: help, isSelected: shownSection == section
         ) {
-            tapSection(item)
+            tapSection(section)
         }
     }
 }
 
-/// An icon of the ribbon: muted, with a hover tile; the selected one has the soft accent tile. A lit one (its note
-/// is on screen) has the accent color only: the tile stays the sign of the section shown in the panel.
+/// An item of the ribbon: the icon, with its short name under it unless the labels are off. Muted, with a hover tile;
+/// the selected one has the soft accent tile. A lit one (its note is on screen) has the accent color only: the tile
+/// stays the sign of the section shown in the panel.
 private struct RibbonButton: View {
     let symbol: AppIcon
-    let label: LocalizedStringKey
+    /// The short name under the icon.
+    let item: RibbonItem
+    /// The full name, which VoiceOver reads instead of the icon and the label.
+    let name: LocalizedStringKey
     let help: LocalizedStringKey
     var isSelected = false
     var isLit = false
     let action: () -> Void
     @Environment(\.chrome) private var chrome
+    @AppStorage(RibbonLabels.storageKey) private var showsLabels = RibbonLabels.shownByDefault
     @State private var hovering = false
+
+    private var metrics: RibbonMetrics { RibbonMetrics(showsLabels: showsLabels) }
+
+    private var color: Color {
+        isSelected || isLit ? chrome.accentText : (hovering ? chrome.text : chrome.muted)
+    }
 
     var body: some View {
         Button(action: action) {
-            AppIconView(symbol, size: 16.5)
-                .foregroundStyle(isSelected || isLit ? chrome.accentText : (hovering ? chrome.text : chrome.muted))
-                .frame(width: 30, height: 30)
+            content
+                .foregroundStyle(color)
                 .background(
                     RoundedRectangle(cornerRadius: 7)
                         .fill(isSelected ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
                 )
-                .frame(width: RibbonView.width, height: 32)
+                .frame(width: metrics.width)
+                .padding(.vertical, 1)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(help)
-        .accessibilityLabel(Text(label))
+        .accessibilityLabel(Text(name))
         .accessibilityAddTraits(isSelected || isLit ? .isSelected : [])
+    }
+
+    @ViewBuilder private var content: some View {
+        if showsLabels {
+            VStack(spacing: 2) {
+                AppIconView(symbol, size: 16.5)
+                Text(verbatim: item.label)
+                    .font(chrome.font(RibbonMetrics.labelSize, isSelected ? .semibold : .regular))
+                    .lineLimit(1)
+                    // A font of a theme may be wider than the system one.
+                    .minimumScaleFactor(0.8)
+            }
+            .padding(.horizontal, RibbonMetrics.labelInset - 2)
+            .frame(width: metrics.width - 4, height: 40)
+        } else {
+            AppIconView(symbol, size: 16.5)
+                .frame(width: 30, height: 30)
+        }
     }
 }
 

@@ -8,6 +8,7 @@ import ThemeKit
 /// list of all tabs and the button of the right panel. Empty space of the bar drags the window.
 struct TabBarView: View {
     let session: VaultSession
+    @AppStorage(RibbonLabels.storageKey) private var ribbonShowsLabels = RibbonLabels.shownByDefault
     /// The sidebar is docked: the traffic lights hang over it, not over the tabs.
     let sidebarVisible: Bool
     @Binding var agentPanelVisible: Bool
@@ -32,6 +33,8 @@ struct TabBarView: View {
             }
         }
     }
+
+    private var ribbon: RibbonMetrics { RibbonMetrics(showsLabels: ribbonShowsLabels) }
 
     /// Brings the active tab into view (after the layout of the new tabs, hence the extra turn).
     private func reveal(in proxy: ScrollViewProxy) {
@@ -78,7 +81,7 @@ struct TabBarView: View {
             }
         }
         // The traffic lights hang over the bar while the sidebar is hidden.
-        .padding(.leading, sidebarVisible || isFullScreen ? 8 : 44)
+        .padding(.leading, sidebarVisible || isFullScreen ? 8 : ribbon.tabBarLeading)
         .padding(.trailing, 8)
         .frame(height: WindowChrome.barHeight)
         .background { WindowDragArea() }

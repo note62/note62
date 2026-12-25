@@ -86,6 +86,7 @@ private struct SidebarHeader: View {
     @AppStorage("sidebarSort") private var sortRaw = TreeSortOrder.nameAscending.rawValue
     @AppStorage("tagsSort") private var tagSortRaw = TagSortOrder.frequency.rawValue
     @AppStorage("favoritesSort") private var favoritesSortRaw = FavoriteOrder.custom.rawValue
+    @AppStorage(RibbonLabels.storageKey) private var ribbonShowsLabels = RibbonLabels.shownByDefault
 
     private var sort: TreeSortOrder { TreeSortOrder(rawValue: sortRaw) ?? .nameAscending }
 
@@ -93,11 +94,11 @@ private struct SidebarHeader: View {
         HStack(spacing: 2) {
             // The icons of the section start after the traffic lights, the button of the panel is at the right end.
             HStack(spacing: 2) { sectionIcons }
-                .padding(.leading, 30)
+                .padding(.leading, RibbonMetrics(showsLabels: ribbonShowsLabels).sidebarHeaderLeading)
             Spacer(minLength: 0)
             panelButton
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, RibbonMetrics.headerPadding)
         .frame(height: WindowChrome.barHeight)
         .background { WindowDragArea() }
         .overlay(alignment: .bottom) { ThinDivider(palette: chrome) }

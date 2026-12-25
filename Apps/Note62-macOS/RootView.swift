@@ -19,6 +19,7 @@ struct RootView: View {
     @AppStorage("agentPanelVisible") private var agentPanelVisible = true
     /// The tab the panel was left on; a vault with an agent set up opens it on the agent (`MainWindowView.makeAgent`).
     @AppStorage("inspectorTab") private var inspectorTab = InspectorTab.outline
+    @AppStorage(RibbonLabels.storageKey) private var ribbonShowsLabels = RibbonLabels.shownByDefault
     @State private var overlay: WindowOverlay?
     @AppStorage(ViewMode.storageKey) private var viewMode = ViewMode.editor
     @AppStorage(SearchSettings.enrichmentKey) private var searchByMeaning = true
@@ -48,7 +49,7 @@ struct RootView: View {
                     viewMode: $viewMode, overlay: $overlay)
             }
         }
-        .frame(minWidth: 760, minHeight: 440)
+        .frame(minWidth: RibbonMetrics(showsLabels: ribbonShowsLabels).windowMinWidth, minHeight: 440)
     }
 
     private func scene(_ content: some View) -> some View {
