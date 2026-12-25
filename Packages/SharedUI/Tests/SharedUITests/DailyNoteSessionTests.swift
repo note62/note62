@@ -449,7 +449,24 @@ final class CaretBuffer: EditorBuffer {
                 == "---\ntags: [a]\nx: 1\n---\nB‸")
         #expect(
             try await insert("---\nlist: [2, 3]\n---\n", into: "---\nlist:\n- 1\n- 2\n---\n‸")
-                == "---\nlist:\n- 1\n- 2\n- \"3\"\n---\n‸")
+                == "---\nlist:\n- 1\n- 2\n- 3\n---\n‸")
+    }
+
+    @Test func theTextGoesUnderAClosingFenceThatEndsTheNote() async throws {
+        #expect(try await insert("Body", into: "---\nstatus: open\n---‸") == "---\nstatus: open\n---\nBody‸")
+        #expect(
+            try await insert("---\nb: 2\n---\nBody", into: "---\na: 1\n---‸")
+                == "---\na: 1\nb: 2\n---\nBody‸")
+    }
+
+    @Test func aListThatWouldChangeItsTypesIsLeftAlone() async throws {
+        #expect(
+            try await insert("---\nvalues: [3]\n---\n", into: "---\nvalues: [\n  1,\n  2\n]\n---\n‸")
+                == "---\nvalues: [\n  1,\n  2\n]\n---\n‸")
+    }
+
+    @Test func theFolderOfTheTemplateIsNeverCopiedHoweverItsKeyIsWritten() async throws {
+        #expect(try await insert("---\n\"folder\": Projects\n---\nB", into: "‸") == "B‸")
     }
 
     @Test func aCaretInThePropertiesPutsTheTextBehindThem() async throws {

@@ -41,10 +41,12 @@ enum TemplateInsertion {
         // The text of the note between its properties and the selection; `written` replaces the rest of them.
         let kept = changed ? noteEnd : from
         let between = (note as NSString).substring(with: NSRange(location: kept, length: from - kept))
+        // A closing `---` that ends the note gets its line end, so the text does not run into it.
+        let open = from == noteEnd && noteEnd > 0 && !content.isEmpty && !oldFront.hasSuffix("\n")
+        let before = written + between + (open ? "\n" : "")
         return TextEdit(
-            range: NSRange(location: location, length: from + length - location),
-            replacement: written + between + content,
-            selection: NSRange(location: location + (written + between).utf16.count + caret, length: 0))
+            range: NSRange(location: location, length: from + length - location), replacement: before + content,
+            selection: NSRange(location: location + before.utf16.count + caret, length: 0))
     }
 
     /// The UTF-16 offset behind the frontmatter; 0 without one.
@@ -66,7 +68,7 @@ enum TemplateInsertion {
         var lines: [String] = []
         var keys: [String] = []
         for (index, entry) in source.entries.enumerated()
-        where entry.key != Frontmatter.noteIDKey && !present.contains(entry.key) {
+        where isCopied(entry.key) && !present.contains(entry.key) {
             let next = index + 1 < source.entries.count ? source.entries[index + 1].line : close
             var block = Array(source.lines[entry.line..<next])
             while block.count > 1, block.last?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true {
@@ -95,6 +97,8 @@ enum TemplateInsertion {
         return result
     }
 
+    private static func isCopied(_ key: String) -> Bool { key != Frontmatter.noteIDKey && key != "folder" }
+
     // MARK: Lists
 
     /// The keys that are lists however they are written (`tags: a, b` is a list of two).
@@ -104,7 +108,7 @@ enum TemplateInsertion {
     /// A list that cannot be written without changing something else stays as it is.
     private static func mergingLists(of template: String, into note: String) -> String {
         var result = note
-        for theirs in FrontmatterEditing.Layout(template).entries where theirs.key != Frontmatter.noteIDKey {
+        for theirs in FrontmatterEditing.Layout(template).entries where isCopied(theirs.key) {
             let target = FrontmatterEditing.Layout(result)
             guard !target.isInvalid, target.isSafeToEdit,
                 let ours = target.entries.last(where: { $0.key == theirs.key }),
@@ -113,12 +117,13 @@ enum TemplateInsertion {
             else { continue }
             var seen = Set(mine.map { identity($0, of: theirs.key) })
             let new = added.filter { seen.insert(identity($0, of: theirs.key)).inserted }
+            let wanted = describe(.list(mine + new))
             guard !new.isEmpty, let edited = appending(new, to: theirs.key, mine: mine, in: result),
                 let frontmatter = MarkdownDocument(edited).frontmatter, frontmatter.error == nil,
                 frontmatter.entries.map(\.key) == target.entries.map(\.key),
                 frontmatter.entries.allSatisfy({ entry in
                     entry.key == theirs.key
-                        ? items(of: entry) == mine + new
+                        ? items(of: entry).map { describe(.list($0)) } == wanted
                         : describe(entry.value) == describe(target.entries.last { $0.key == entry.key }?.value)
                 })
             else { continue }
@@ -132,18 +137,18 @@ enum TemplateInsertion {
     }
 
     /// The items as text; `nil` when one of them is a list or a mapping itself.
-    private static func items(of entry: FrontmatterEntry) -> [String]? {
+    private static func items(of entry: FrontmatterEntry) -> [FrontmatterValue]? {
         if case .string(let text) = entry.value, entry.key == "tags" || entry.key == "cssclasses" {
-            return text.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map(String.init)
+            return text.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map { .string(String($0)) }
         }
         if case .map = entry.value { return nil }
         let elements = entry.value.elements
-        let texts = elements.compactMap(\.scalarText)
-        return texts.count == elements.count ? texts : nil
+        return elements.allSatisfy { $0.scalarText != nil } ? elements : nil
     }
 
     /// What makes two items the same one: a tag is one tag with or without `#` and in any letter case.
-    private static func identity(_ item: String, of key: String) -> String {
+    private static func identity(_ value: FrontmatterValue, of key: String) -> String {
+        let item = value.scalarText ?? ""
         guard key == "tags" else { return item.precomposedStringWithCanonicalMapping }
         return (item.hasPrefix("#") ? String(item.dropFirst()) : item).precomposedStringWithCanonicalMapping
             .lowercased()
@@ -151,12 +156,18 @@ enum TemplateInsertion {
 
     /// The note with `new` behind the items `mine` of `key`, in the way the list is written: further `- ` lines of a
     /// block list, further items of a `[…]` on one line; anything else is written anew as `[…]`.
-    private static func appending(_ new: [String], to key: String, mine: [String], in note: String) -> String? {
+    private static func appending(
+        _ new: [FrontmatterValue], to key: String, mine: [FrontmatterValue], in note: String
+    ) -> String? {
         let layout = FrontmatterEditing.Layout(note)
         guard case .found(let range, _) = layout.locate(key) else { return nil }
         var lines = layout.lines
         func written(inFlow: Bool) -> [String] {
-            new.map { FrontmatterEditing.scalar($0, forceString: true, inFlow: inFlow) }
+            new.map { value in
+                // A number, a boolean or a date is written as it is, so it stays one.
+                guard case .string(let text) = value else { return value.scalarText ?? "" }
+                return FrontmatterEditing.scalar(text, forceString: true, inFlow: inFlow)
+            }
         }
         let last = lines[range.upperBound - 1]
         let content = last.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -174,7 +185,10 @@ enum TemplateInsertion {
                 contentsOf: ", " + written(inFlow: true).joined(separator: ", "), at: close)
             return lines.joined()
         }
-        return FrontmatterEditing.setting(.list(mine + new), for: key, in: note)
+        // Written anew, every item would be a string: only lists of strings are.
+        let strings = (mine + new).compactMap { if case .string(let text) = $0 { text } else { nil } }
+        guard strings.count == mine.count + new.count else { return nil }
+        return FrontmatterEditing.setting(.list(strings), for: key, in: note)
     }
 
     /// A value as text for the comparison (`.nan` equals itself here, unlike with `==`).
