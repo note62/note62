@@ -24,7 +24,7 @@ import VaultKit
 
     /// The paths of `paths` whose badges are offered with these settings.
     private func allowed(_ paths: [String], vault: Vault, preferences: UserDefaults?) -> [String] {
-        paths.filter(BadgeSources.allowed(vault: vault, preferences: preferences))
+        paths.filter(BadgeSources.access(vault: vault, preferences: preferences).canUseNow)
     }
 
     @Test func mostUsedFirstThenTheNewestAndEveryColorOnItsOwn() {
@@ -33,20 +33,35 @@ import VaultKit
                 use("old", path: "a.md", age: 100), use("fresh", path: "b.md"),
                 use("often", path: "a.md", uses: 2, age: 100), use("often", path: "b.md"),
                 use("often", "red", path: "a.md", age: 50), use("bad", "pink", path: "a.md"),
-            ], allowed: { _ in true })
+            ], counted: { _ in true })
         #expect(
-            ranked == [
+            ranked.map(\.badge) == [
                 EditorBadge(text: "often", color: .gray), EditorBadge(text: "fresh", color: .gray),
                 EditorBadge(text: "often", color: .red), EditorBadge(text: "old", color: .gray),
             ])
     }
 
+    @Test func onlyTheNotesOfTheOfferedRowsAreLookedAt() {
+        let candidates = BadgeSources.ranked(
+            (0..<100).map { use("badge \($0)", path: "\($0).md", age: Double($0)) }, counted: { _ in true })
+        var asked: [String] = []
+        let offered = BadgeSources.offered(candidates, limit: 3) { path in
+            asked.append(path)
+            return path != "0.md"
+        }
+        #expect(offered.map(\.text) == ["badge 1", "badge 2", "badge 3"])
+        #expect(asked == ["0.md", "1.md", "2.md", "3.md"])
+    }
+
     @Test func aLockedOrMissingNoteOffersNothing() throws {
-        let (folder, vault) = try vault(["a.md", "twin.md"])
+        let (folder, vault) = try vault(["a.md", "twin.md", "payload.md", "marked.md"])
         try folder.write("twin.md.n62lock", "N62LOCK 1\n")
         try folder.write("locked.md.n62lock", "N62LOCK 1\n")
-        #expect(
-            allowed(["a.md", "twin.md", "locked.md", "gone.md"], vault: vault, preferences: nil) == ["a.md"])
+        // Overwritten in place with the locked format, before the index caught up.
+        try folder.write("payload.md", "N62LOCK 1\n")
+        try folder.write("marked.md", "\u{FEFF}N62LOCK 1\n")
+        let paths = ["a.md", "twin.md", "payload.md", "marked.md", "locked.md", "gone.md"]
+        #expect(allowed(paths, vault: vault, preferences: nil) == ["a.md"])
         _ = folder
     }
 
@@ -80,5 +95,8 @@ import VaultKit
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
         #expect(session.editorBadges() == [EditorBadge(text: "new", color: .green)])
+        // A note locked in place is left out at once, the kept ranking does not serve it.
+        try folder.write("a.md", "N62LOCK 1\n")
+        #expect(session.editorBadges().isEmpty)
     }
 }

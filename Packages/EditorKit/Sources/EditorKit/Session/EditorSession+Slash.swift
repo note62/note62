@@ -45,7 +45,7 @@ extension EditorSession {
     }
 
     /// How many badges of the vault the slash menu offers.
-    static let usedBadgeLimit = 10
+    public static let usedBadgeLimit = 10
 
     /// The rows of the slash menu: the commands and, behind a typed query that finds "Badge", the badges the vault
     /// uses already (the new empty badge stays in front of them).
