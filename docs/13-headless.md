@@ -88,7 +88,7 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 | `get_daily_note` | write | denní poznámka dnešního nebo zadaného dne (`date`), s `create: true` ji vytvoří ze šablony denních poznámek |
 | `complete_task` | write | zkratka za `update_task` se stavem `done` |
 
-`list_habits`, `get_habit`, `log_habit` and `unlog_habit` are offered by the server of the app only ([08](08-agent.md)), not by `note62d`.
+`list_habits`, `get_habit` (both `read`), `log_habit` and `unlog_habit` (both `write`) are the tools for habits ([07](07-ukoly.md), described in [08](08-agent.md)); they follow the rules of the other tools above, and "today" is the day of the configured time zone of the server (`timezone`, default UTC), as for the daily note and tasks. `note62-mcp` does not offer them.
 
 - MCP resources `note62://note/<cesta>` pro poznámky (aby je klient mohl připojit jako kontext) zatím nejsou: `MCPServer` neobsluhuje `resources/*`.
 - Bez GUI není schvalování zápisů jako v aplikaci. Ochrana: oprávnění tokenu, vyloučené složky, **každý zápis se uloží do historie verzí** a do auditního logu (kdo – token, kdy, co), takže jde vrátit. Volitelně režim „jen návrhy“ (viz níže).

@@ -7,8 +7,8 @@ import VaultKit
 // `## !record` (docs/07). The goal, the record and the states are those of `TasksKit`, the habits are found through the
 // index, and a day is written the way the task tools write (``NoteWriter``).
 //
-// They are offered by the server of the app only, so they are not part of ``readOnlyNoteTools(_:)`` and
-// ``noteWriteTools(_:actor:)``, which other hosts use.
+// They are offered by the server of the app and by `note62d`, not by the stdio server, so they are not part of
+// ``readOnlyNoteTools(_:)`` and ``noteWriteTools(_:actor:)``, which every host uses.
 
 private let unreadableGoalHint =
     "The goal cannot be read. It is one of: every day, every mon,wed,fri, every week, 3x week, 10x month."
