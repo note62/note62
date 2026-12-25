@@ -12,6 +12,7 @@ extension EditorSession {
         if isCSVFile { return directive }
         return directive
             ?? LinkCompletion.context(in: text, caret: caret) ?? CalloutCompletion.context(in: text, caret: caret)
+            ?? BadgeCompletion.context(in: text, caret: caret)
             ?? TokenCompletion.context(in: text, caret: caret)
             ?? slashContext(in: text, caret: caret).map {
                 LinkCompletionContext(stage: .slash, isEmbed: false, query: $0.query, range: $0.range, trailing: .open)
@@ -41,6 +42,22 @@ extension EditorSession {
         buffer.applyCommand(edit)
         if item.followUp == .badge { buffer.showBadgeMenu(at: edit.selection.location) }
         if item.followUp == .attachment { requestAttachmentPicker() }
+    }
+
+    /// A command of the slash menu and the color of a badge typed by hand are no insertion into a link. `true` when
+    /// `suggestion` was one of them.
+    func acceptedByEditor(
+        _ suggestion: LinkSuggestion, in context: LinkCompletionContext, buffer: EditorBuffer
+    ) -> Bool {
+        if suggestion.kind == .command {
+            acceptCommand(suggestion.insertText, in: context, buffer: buffer)
+        } else if context.stage == .badge {
+            guard let color = BadgeColor(rawValue: suggestion.insertText) else { return true }
+            buffer.applyCommand(BadgeCommands.complete(color: color, over: context.range))
+        } else {
+            return false
+        }
+        return true
     }
 
     /// The command "Attachment…" (slash menu, menu, palette): asks the app to pick the files.
@@ -120,6 +137,14 @@ extension EditorSession {
         let edit = BadgeCommands.insert(color: .gray, in: text, selection: selection)
         buffer.applyCommand(edit)
         buffer.showBadgeMenu(at: edit.selection.location)
+    }
+
+    /// "Make Badge": the selected text becomes a badge of `color` (one step of undo).
+    public func makeBadge(color: BadgeColor) {
+        guard let buffer, let selection = buffer.currentSelection() else { return }
+        let text = buffer.text as NSString
+        guard BadgeCommands.canWrap(in: text, selection: selection) else { return }
+        buffer.applyCommand(BadgeCommands.insert(color: color, in: text, selection: selection))
     }
 
     /// The badge gets another color (one step of undo).

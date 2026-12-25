@@ -20,6 +20,8 @@ public struct LinkCompletionContext: Equatable, Sendable {
         case calloutClass
         /// An item of a directive line of a table (`TableDirectiveCompletion`).
         case tableDirective
+        /// Behind `[text]{`: the color of a badge (`BadgeCompletion`).
+        case badge
     }
 
     /// What follows the part that is replaced.

@@ -232,7 +232,7 @@ extension VaultSession {
             return headingSuggestions(of: name, query: context.query, from: note)
         case .block(let name):
             return blockSuggestions(of: name, query: context.query, from: note)
-        case .recurrence, .tag, .slash, .calloutClass, .tableDirective:
+        case .recurrence, .tag, .slash, .calloutClass, .tableDirective, .badge:
             // suggested by the editor itself (`every …`, tags from `tagProvider`, the slash menu, callout classes)
             return []
         }

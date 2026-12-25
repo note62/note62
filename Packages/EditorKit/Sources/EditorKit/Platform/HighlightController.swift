@@ -390,6 +390,21 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         return syntax.tokens(in: (location - 1)..<location).contains { $0.kind == .comment || $0.kind == .inlineCode }
     }
 
+    /// Whether `range` touches syntax that is no plain text for a badge: code, a comment, math, a link, a callout
+    /// marker or a checkbox.
+    func excludesBadge(in range: NSRange) -> Bool {
+        finishRecompute()
+        guard range.location >= 0, range.length > 0, NSMaxRange(range) <= storage.length else { return false }
+        return syntax.tokens(in: range.location..<NSMaxRange(range)).contains { token in
+            switch token.kind {
+            case .inlineCode, .comment, .math, .link, .image, .linkReference, .imageReference, .linkTarget,
+                .footnoteReference, .wikilink, .embed, .calloutMarker, .taskCheckbox, .inlineHTML, .badgeAttributes:
+                true
+            default: false
+            }
+        }
+    }
+
     /// What the line at `location` is, for the keys.
     func lineKind(at location: Int) -> LineKind {
         if isPlainText { return .plain }
