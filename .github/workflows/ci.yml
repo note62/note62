@@ -92,6 +92,12 @@ jobs:
           grep -q '^run_macos=' plan.txt
           cat plan.txt >> "$GITHUB_OUTPUT"
 
+      # Here because this job always runs: a change of an app catalog alone runs no package job (issue #1241).
+      - name: Check that the app catalogs have the texts of the packages
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-check-package-strings.py
+          python3 -B scripts/check-package-strings.py
+
   macos:
     name: macOS (build, test, lint)
     needs: changes
