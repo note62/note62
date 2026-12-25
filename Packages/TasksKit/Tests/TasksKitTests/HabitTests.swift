@@ -136,6 +136,11 @@ private func days(_ texts: String...) -> Set<TaskDate> { Set(texts.map(day)) }
         #expect(HabitRecord.unchecking(day("2026-12-22"), in: note) == note)
     }
 
+    @Test func readsLikeTheAppShowsTheNote() {
+        #expect(HabitRecord(note: "## !record\n-     2026-12-22\n-\t\t2026-12-23\n").days.isEmpty)
+        #expect(HabitRecord(note: "## !record\t##\n- 2026-12-22\n").days == days("2026-12-22"))
+    }
+
     @Test func addsToTheFirstRecordOnly() {
         let note = "## !record\n- 2026-12-10\n## !record\n- 2026-12-05\n- 2026-12-01\n"
         #expect(

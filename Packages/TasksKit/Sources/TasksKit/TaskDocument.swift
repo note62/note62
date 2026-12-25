@@ -300,7 +300,7 @@ struct DocumentScan {
                 let content = blankRest || spaces == 0 || spaces > 4 ? bulletEnd + 1 : bulletEnd + spaces
                 stack.append(Container(isQuote: false, content: content - cursor.column))
                 itemBullet = next.index
-                outlineItem(number, textStart: gap.index)
+                outlineItem(number, textStart: gap.index, isCode: spaces > 4)
                 lists += 1
                 opened = true
                 cursor = move(s, Cursor(index: end, column: bulletEnd), toColumn: content)

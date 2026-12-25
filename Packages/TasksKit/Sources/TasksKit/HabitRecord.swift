@@ -193,7 +193,7 @@ struct ScannedHeading {
         let hashes = text.prefix { $0 == "#" }.count
         var title = text.dropFirst(hashes).trimmingCharacters(in: .whitespaces)
         let trimmed = title.reversed().drop { $0 == "#" }
-        if trimmed.isEmpty || trimmed.first == " " {
+        if trimmed.first?.isWhitespace != false {
             title = String(trimmed.reversed()).trimmingCharacters(in: .whitespaces)
         }
         self.init(line: line, level: hashes, title: title)
@@ -205,9 +205,10 @@ extension DocumentScan {
         if !continues { paragraphStart = nil }
     }
 
-    /// Records the list item that was just opened, when it is in no other list or quote.
-    mutating func outlineItem(_ number: Int, textStart: Int) {
-        guard stack.count == 1 else { return }
+    /// Records the list item that was just opened, when it is in no other list or quote. One that starts with
+    /// indented code (five or more columns behind the bullet) has no text of its own.
+    mutating func outlineItem(_ number: Int, textStart: Int, isCode: Bool) {
+        guard stack.count == 1, !isCode else { return }
         stack[0].item = items.count
         items.append(ScannedItem(line: number, textStart: textStart, end: number + 1))
     }
