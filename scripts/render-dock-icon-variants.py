@@ -13,6 +13,14 @@ DockIconStyle.imageName in SharedUI.
 
     python3 -I scripts/render-dock-icon-variants.py                 (the variants)
     python3 -I scripts/render-dock-icon-variants.py --shrink-icon   (DockIconLight, DockIconDark to 512 px)
+    python3 -I scripts/render-dock-icon-variants.py --ios           (the icons of the iPhone and iPad app)
+
+The icons of iOS (#1314) are the same colors and motifs in Apps/Note62-iOS/Assets.xcassets: square and opaque 1024 px
+images without the tile and the margin of the Mac, because iOS masks the icon itself, rendered with rsvg-convert alone.
+Each style has an app icon set (AppIcon...) and a small image for its card in Settings (IconPreview...). The color
+"followMode" has a light, a dark and a tinted image; the other colors look the same in every appearance. The light
+image of the default icon (AppIcon.appiconset/icon-1024.png) is kept as it is. The names must match
+DockIconStyle.appIconSetName and iconPreviewName in SharedUI.
 """
 import json
 import os
@@ -142,9 +150,9 @@ def filtered(line, prev, kind, bpp):
     return bytes(out)
 
 
-def optimize_png(path):
+def optimize_png(path, opaque=False):
     """Rewrites an 8-bit PNG losslessly smaller: the same pixels and color chunks, no metadata, each row with the
-    filter that suits it best, the best of a few zlib strategies."""
+    filter that suits it best, the best of a few zlib strategies. `opaque` drops an alpha channel that is all 255."""
     data = open(path, "rb").read()
     chunks, pos = [], 8
     while pos < len(data):
@@ -157,6 +165,10 @@ def optimize_png(path):
         return
     bpp = 4 if color_type == 6 else 3
     rows = unfilter(zlib.decompress(b"".join(body for kind, body in chunks if kind == b"IDAT")), width, bpp)
+    dropped = opaque and bpp == 4 and all(line[3::4].count(255) == width for line in rows)
+    if dropped:
+        rows = [bytes(v for i, v in enumerate(line) if i % 4 != 3) for line in rows]
+        bpp = 3
     candidates, prev = {kind: bytearray() for kind in range(6)}, bytes(width * bpp)
     for line in rows:
         options = [filtered(line, prev, kind, bpp) for kind in range(5)]
@@ -174,10 +186,13 @@ def optimize_png(path):
             if best_idat is None or len(packed) < len(best_idat):
                 best_idat = packed
     keep = [(kind, body) for kind, body in chunks if kind in (b"IHDR", b"PLTE", b"sRGB", b"iCCP", b"gAMA", b"cHRM")]
+    if dropped:
+        # The color type of the header: RGB without alpha.
+        keep = [(kind, body[:9] + bytes([2]) + body[10:] if kind == b"IHDR" else body) for kind, body in keep]
     out = bytearray(data[:8])
     for kind, body in keep + [(b"IDAT", best_idat), (b"IEND", b"")]:
         out += struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
-    if len(out) < len(data):
+    if len(out) < len(data) or dropped:
         open(path, "wb").write(out)
 
 
@@ -219,10 +234,81 @@ def shrink(png):
     optimize_png(png)
 
 
+IOS_CATALOG = os.path.join(ROOT, "Apps/Note62-iOS/Assets.xcassets")
+PREVIEW = 180
+# The looks of "followMode" on iOS: the tiles of AppIcon.icon in light and dark, and the gray image the system tints.
+IOS_FOLLOW = {
+    "light": ("#FFFFFF", None, "#1F6FEB", "#04122E"),
+    "dark": ("#161618", None, "#1F6FEB", "#04122E"),
+    "tinted": ("#000000", None, "#D0D0D0", "#000000"),
+}
+
+
+def ios_svg(motif, tile, gradient, fill, shadow):
+    """The motif on a full square of the tile color."""
+    svg = motif_svg(motif, fill, shadow)
+    start = svg.index(">") + 1
+    paint, defs = tile, ""
+    if gradient:
+        paint = "url(#tile)"
+        defs = ('<defs><linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">'
+                f'<stop offset="0" stop-color="{tile}"/><stop offset="1" stop-color="{gradient}"/>'
+                '</linearGradient></defs>')
+    return f'{svg[:start]}{defs}<rect width="1024" height="1024" fill="{paint}"/>{svg[start:]}'
+
+
+def ios_image(work, svg, png, size):
+    source = os.path.join(work, "icon.svg")
+    open(source, "w").write(svg)
+    subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size), "-o", png, source], check=True)
+    optimize_png(png, opaque=True)
+
+
+def write_set(folder, images):
+    with open(os.path.join(folder, "Contents.json"), "w") as out:
+        json.dump({"images": images, "info": {"author": "xcode", "version": 1}}, out, indent=2)
+        out.write("\n")
+
+
+def appearance_entry(appearance):
+    return {} if appearance == "light" else {"appearances": [{"appearance": "luminosity", "value": appearance}]}
+
+
+def render_ios(work, color, motif):
+    name = ("" if color == "followMode" else color[0].upper() + color[1:]) + MOTIFS[motif][0]
+    looks = IOS_FOLLOW if color == "followMode" else {"light": COLORS[color]}
+    icon_set = os.path.join(IOS_CATALOG, f"AppIcon{name}.appiconset")
+    preview_set = os.path.join(IOS_CATALOG, f"IconPreview{name}.imageset")
+    os.makedirs(icon_set, exist_ok=True)
+    os.makedirs(preview_set, exist_ok=True)
+    icons, previews = [], []
+    for appearance, look in looks.items():
+        tail = "" if appearance == "light" else "-" + appearance
+        svg = ios_svg(motif, *look)
+        icon = f"icon-1024{tail}.png"
+        if not (color == "followMode" and motif == "circle" and appearance == "light"):
+            ios_image(work, svg, os.path.join(icon_set, icon), 1024)
+        icons.append({**appearance_entry(appearance), "filename": icon, "idiom": "universal", "platform": "ios",
+                      "size": "1024x1024"})
+        if appearance != "tinted":
+            preview = f"preview{tail}.png"
+            ios_image(work, svg, os.path.join(preview_set, preview), PREVIEW)
+            previews.append({**appearance_entry(appearance), "filename": preview, "idiom": "universal"})
+    write_set(icon_set, icons)
+    write_set(preview_set, previews)
+    print("AppIcon" + name)
+
+
 def main():
     if sys.argv[1:2] == ["--shrink-icon"]:
         for name in ("DockIconLight", "DockIconDark"):
             shrink(os.path.join(CATALOG, name + ".imageset", file_name(name)))
+        return
+    if sys.argv[1:2] == ["--ios"]:
+        with tempfile.TemporaryDirectory() as work:
+            for color in COLORS:
+                for motif in MOTIFS:
+                    render_ios(work, color, motif)
         return
     with tempfile.TemporaryDirectory() as work:
         for color in COLORS:

@@ -31,6 +31,7 @@ struct AppearanceSettingsPage: View {
             ThemeSection(isSeparate: isSeparate) { separateThemes = false }
             separateSection
             noteSection
+            AppIconSection()
             sidebarFoldersSection
             ThemeOptionsSection(theme: active.theme)
             Section {
