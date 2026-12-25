@@ -125,7 +125,7 @@ private struct MenuWindowResults: View {
     }
 
     private func heading(_ title: LocalizedStringKey) -> some View {
-        Text(title).textCase(.uppercase).chromeFont(11.5, .semibold).foregroundStyle(chrome.muted)
+        Text(title).textCase(.uppercase).chromeFont(11.5, .semibold).foregroundStyle(chrome.sectionHeading)
             .accessibilityAddTraits(.isHeader)
             .padding(.top, 4)
     }
