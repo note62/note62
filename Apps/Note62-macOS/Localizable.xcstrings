@@ -3028,6 +3028,22 @@
         }
       }
     },
+    "Show Favorites": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit oblíbené"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Favorites"
+          }
+        }
+      }
+    },
     "Show Links": {
       "localizations": {
         "cs": {
@@ -3056,6 +3072,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show Note Details"
+          }
+        }
+      }
+    },
+    "Show Recent Notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit naposledy upravené"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Recent Notes"
           }
         }
       }

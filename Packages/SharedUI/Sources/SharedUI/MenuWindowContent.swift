@@ -1,5 +1,6 @@
 import Foundation
 import IconKit
+import IndexKit
 
 /// The window under the icon in the menu bar (issue #1303): which parts it shows and where the caret goes. Pure, so
 /// it is tested without windows; `Note62-macOS` draws the window.
@@ -13,6 +14,21 @@ public enum MenuWindow {
 
         /// The key of its setting in `UserDefaults`.
         public var storageKey: String { "menuWindow.show." + rawValue }
+    }
+
+    /// A list of notes of the window, which the button beside its heading opens in the sidebar of the app. The raw
+    /// value is the one of the section of the sidebar.
+    public enum ListSection: String, CaseIterable, Sendable {
+        case favorites, recent
+    }
+
+    /// What the list of the favorites is read for: it is read again when any of this changes.
+    public struct FavoritesKey: Equatable, Sendable {
+        var paths: [String]
+        /// The order chosen in the sidebar.
+        var sort: String
+        /// The times of the files, for the order by the last change.
+        var revision: Int
     }
 
     /// What opened the window, or what is pressed while it is open.
@@ -132,7 +148,7 @@ public struct MenuWindowFile: Identifiable, Equatable, Sendable {
 
 extension VaultSession {
     /// How many favorites and how many recent notes the window lists.
-    public static let menuWindowListLimit = 5
+    public static let menuWindowListLimit = 4
     /// The order of the favorites chosen in the sidebar (`UserDefaults`).
     public static let favoritesSortKey = "favoritesSort"
 
@@ -147,8 +163,15 @@ extension VaultSession {
         return menuWindowFiles(sortedFavorites(by: order, modified: modified))
     }
 
-    /// The notes opened last, the newest first; one that is gone is left out.
-    public var menuWindowRecents: [MenuWindowFile] { menuWindowFiles(recentPaths) }
+    /// `sort` is the stored order of the favorites (``favoritesSortKey``).
+    public func menuWindowFavoritesKey(sort: String) -> MenuWindow.FavoritesKey {
+        MenuWindow.FavoritesKey(paths: favoritePaths, sort: sort, revision: indexRevision)
+    }
+
+    /// The notes edited last, the newest first, by the rules of "Recent" of the sidebar (``shownRecentNotes(_:)``).
+    public func menuWindowRecents(_ rows: [RecentlyEditedNote]) -> [MenuWindowFile] {
+        menuWindowFiles(shownRecentNotes(rows).map(\.path))
+    }
 
     private func menuWindowFiles(_ paths: [String]) -> [MenuWindowFile] {
         let items = paths.lazy.compactMap { path -> MenuWindowFile? in
