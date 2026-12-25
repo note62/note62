@@ -20,4 +20,9 @@ extension VaultSession {
             .filter { $0.textWouldBeLostOnQuit() }
             .map { VaultPath.name(of: $0.path) }
     }
+
+    /// The app stays open after ``notesAtRiskOnQuit()``: the copies it wrote go, the text is still in the editors.
+    public func quitWasCancelled() {
+        for note in ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap({ $0 }) { note.removeQuitCopy() }
+    }
 }

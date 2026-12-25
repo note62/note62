@@ -25,6 +25,8 @@ public final class OpenNote {
     @ObservationIgnored let stableID: StableIDPreparation?
     /// Whether the editor shows the body only and every write keeps the frontmatter of the file (the quick note desk).
     @ObservationIgnored let hidesFrontmatter: Bool
+    /// The frontmatter the file had when it was last read or written, for a file that has to be made again.
+    @ObservationIgnored private let lastFrontmatter: LastFrontmatter
     /// The text as the editor has it now, for the preview.
     public private(set) var text: String
     public private(set) var status: SaveStatus = .saved
@@ -61,10 +63,10 @@ public final class OpenNote {
     @ObservationIgnored private var writer: GuardedWriter
     @ObservationIgnored private var diskReader: DiskReader
     /// How a copy of the text is stored when the note is closed with a conflict; `nil` for a note that cannot get one.
-    @ObservationIgnored private var copyWriter: CopyWriter?
+    @ObservationIgnored private(set) var copyWriter: CopyWriter?
     /// Gives the writer of an encrypted copy for a plain note whose file was replaced by a locked one (the key is
     /// asked for when it is needed); `nil` or a `nil` result when there is no key to encrypt with.
-    @ObservationIgnored private let lockedCopy: (@MainActor () -> CopyWriter?)?
+    @ObservationIgnored let lockedCopy: (@MainActor () -> CopyWriter?)?
     /// What the file is expected to have for the next write of the queue: the text the newest write stored. A write
     /// that follows another one that has not finished starts from this, not from the baseline of the editor.
     @ObservationIgnored private let expectation = DiskExpectation()
@@ -94,6 +96,8 @@ public final class OpenNote {
     /// (what is there cannot be read, or it is the same version that was already offered). Saving is paused until
     /// the file is reported again; `close()` keeps the text in a copy.
     public private(set) var writeBlocked = false
+    /// The local copy the question before quitting wrote (``textWouldBeLostOnQuit()``).
+    @ObservationIgnored var quitCopy: LocalCopy?
     /// Told after each write that stored text, at once: the watcher of the vault reports it only later.
     @ObservationIgnored var didStore: (@MainActor () -> Void)?
     /// The request that is held back while `writeBlocked`.
@@ -115,6 +119,8 @@ public final class OpenNote {
     ) {
         self.lockedCopy = lockedCopy
         saves = OwnWrites(lifetime: echoLifetime)
+        let lastFrontmatter = LastFrontmatter(hidesFrontmatter ? text : "")
+        self.lastFrontmatter = lastFrontmatter
         editorSaves = OwnWrites(lifetime: vault.ownWrites.lifetime)
         if let access {
             self.writer = access.writer
@@ -126,7 +132,8 @@ public final class OpenNote {
         } else {
             self.writer = { text, expected in  // only a plain note keeps versions, never a locked one
                 guard !hidesFrontmatter else {
-                    return try Self.writeKeepingFrontmatter(text, expected: expected, vault: vault, path: path)
+                    return try Self.writeKeepingFrontmatter(
+                        text, expected: expected, vault: vault, path: path, last: lastFrontmatter)
                 }
                 let written = try vault.writeNote(text, to: path, ifUnchangedFrom: expected)
                 versions?.record(path: path, text: written)
@@ -337,49 +344,6 @@ public final class OpenNote {
         }
     }
 
-    /// Writes the text of the editor to `Name (local copy).md` (a number is added when it exists); a diagram file keeps
-    /// its extension (`flow (local copy).puml`), so the copy is a diagram too. A locked note
-    /// (or a diagram file that was encrypted) gets `Name (local copy).md.n62lock`, encrypted, never a readable copy.
-    /// A plain note whose file was locked elsewhere meanwhile (a `.n62lock` twin exists) or that is being locked
-    /// right now gets an encrypted copy too; without a key to encrypt with nothing is written and the text stays
-    /// in the editor.
-    private func saveLocalCopy() -> Bool {
-        var suffix = Self.lockedSuffix(of: path)
-        var writer = copyWriter
-        if suffix.isEmpty, hasLockedTwin {
-            guard let encrypting = lockedCopy?() else { return false }
-            (writer, suffix) = (encrypting, Vault.lockedSuffix)
-        }
-        guard let writer else { return false }
-        let original = String(path.dropLast(Self.lockedSuffix(of: path).count))
-        let stem = (original as NSString).deletingPathExtension
-        let fileExtension = !isPlainText ? "md" : (original as NSString).pathExtension
-        let text = normalizedText(editor.text)
-        for number in 1..<100 {
-            let copy = stem + (number == 1 ? " (local copy)" : " (local copy \(number))") + "." + fileExtension + suffix
-            do {
-                try writer(text, copy)
-                return true
-            } catch VaultError.alreadyExists {
-                continue
-            } catch {
-                return false
-            }
-        }
-        return false
-    }
-
-    /// The plain note has a locked file beside it now (another device or session locked it), or is being locked:
-    /// its text must never be written as a readable file again.
-    private var hasLockedTwin: Bool {
-        // A diagram file has one too when its note was protected and the file was encrypted as its attachment.
-        // A note being locked now gets its twin in a moment: its text must not be left in a readable copy either.
-        if vault.lockGate.isLocking(path) { return true }
-        guard let twin = try? vault.url(for: path + Vault.lockedSuffix) else { return false }
-        var info = stat()
-        return lstat(twin.path, &info) == 0
-    }
-
     /// The text as the vault stores it for this file: a data file (#832) keeps the lines at its end.
     func normalizedText(_ text: String) -> String { NoteText.normalized(text, at: path) }
 
@@ -464,15 +428,15 @@ public final class OpenNote {
         return false
     }
 
-    /// Writes the unsaved changes; `true` when text is left that `close(finally:)` could not keep (a plain note locked
-    /// elsewhere in a vault without a key may get no readable copy). The app asks before it quits then.
+    /// Writes the unsaved changes, to a copy beside the note when the note cannot take them; `true` when the text
+    /// could be written to neither (a full disk, a folder that is not writable, a plain note locked elsewhere in a
+    /// vault without a key). The app asks before it quits then. A quit that is cancelled removes the copy
+    /// (``removeQuitCopy()``).
     public func textWouldBeLostOnQuit() -> Bool {
         guard !closed else { return false }
         flushNow()
         guard editor.isDirty else { return false }
-        // A plain note locked elsewhere keeps its text only in an encrypted copy, which needs the key of the vault.
-        let lockedHere = Self.lockedSuffix(of: path).isEmpty && hasLockedTwin
-        return !(lockedHere ? lockedCopy?() != nil : copyWriter != nil)
+        return !keepLocalCopy()
     }
 
     /// The note is closed: unsaved changes are written (with an unsettled conflict they go to a local copy), the
@@ -486,14 +450,15 @@ public final class OpenNote {
     public func close(finally: Bool = false) -> Bool {
         guard !closed else { return true }
         flushNow()
+        if !editor.isDirty { removeQuitCopy() }
         if editor.isDirty, editor.conflict != nil || writeBlocked {
             // The text of the editor and the file disagree and nobody settled it: the file stays as it is and what
             // was typed goes to a copy beside it.
-            guard saveLocalCopy() else { return false }
+            guard keepLocalCopy() else { return false }
         } else if editor.isDirty {
             // Not written (a failed write, a merge that was not written yet): the note stays open and keeps trying,
             // unless this is the end.
-            guard finally, saveLocalCopy() else { return false }
+            guard finally, keepLocalCopy() else { return false }
         }
         closed = true
         editor.onEvent = nil
@@ -515,6 +480,8 @@ public final class OpenNote {
         let disk = shownText(file)
         let bytes = Array(normalizedText(disk).utf8)
         let mayBeOlder = activeWrites > 0 || readStartedAt < lastWriteFinished
+        // Also a change of the frontmatter alone, which is no change for the editor that hides it.
+        if hidesFrontmatter, !mayBeOlder { lastFrontmatter.take(file) }
         let isOwnSave = pendingSaves.contains(bytes) || saves.contains(disk, at: path)
         // A read that began before the newest write finished can show any earlier save of this editor, also one that a
         // merge already took out of the echo filter (`editorSaves` outlives it); a fresh read of it is a restore.

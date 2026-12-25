@@ -28,6 +28,7 @@
 "badge.purple" = "Purple";
 "callout.noIcon" = "No icon";
 "badge.remove" = "Remove badge";
+"badge.make" = "Make Badge";
 "accessory.tag" = "Insert tag";
 "accessory.date" = "Insert date";
 "accessory.wikiLink" = "Insert note link";

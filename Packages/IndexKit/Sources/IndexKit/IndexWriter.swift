@@ -81,7 +81,7 @@ enum IndexWriter {
             uid = existing["uid"]
             state.affectedKeys.insert(existing["name_key"])
             try removeAliases(rowID: rowID, db: db, state: &state)
-            for table in ["headings", "links", "tags"] {
+            for table in ["headings", "links", "tags", "badges"] {
                 try db.run("DELETE FROM \(table) WHERE \(table == "links" ? "from_note" : "note_id") = ?", [rowID])
             }
             try db.run("DELETE FROM notes_fts WHERE rowid = ?", [rowID])
@@ -114,10 +114,9 @@ enum IndexWriter {
         try db.run("INSERT INTO notes_fts(rowid, title, body) VALUES (?,?,?)", [rowID, note.title, note.body])
         try replaceChunks(note.chunks, noteID: rowID, db: db)
 
-        for (ordinal, alias) in note.aliases.enumerated() {
+        for alias in note.aliases {
             let key = VaultPath.folded(alias)
             try db.run("INSERT INTO aliases(note_id, alias, key) VALUES (?,?,?)", [rowID, alias, key])
-            _ = ordinal
             state.affectedKeys.insert(key)
             state.affectedKeys.insert(Keys.name(of: alias))
         }
@@ -130,6 +129,7 @@ enum IndexWriter {
             try db.run(
                 "INSERT INTO tags(note_id, tag, name, line) VALUES (?,?,?,?)", [rowID, tag.key, tag.name, tag.line])
         }
+        try insertBadges(note.badges, noteID: rowID, db: db)
         for (ordinal, link) in note.links.enumerated() {
             let keys = LinkTarget.keys(link, fromPath: note.path)
             try db.run(

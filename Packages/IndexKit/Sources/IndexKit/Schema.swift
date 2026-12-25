@@ -32,8 +32,23 @@ enum Schema {
         migrator.registerMigration("v6") { db in
             try db.execute(sql: v6)
         }
+        migrator.registerMigration("v7") { db in
+            try db.execute(sql: v7)
+        }
         return migrator
     }
+
+    /// The badges of the notes (docs/03). The notes of an existing index are read again once (the same mark as for
+    /// the chunks of `v2`), which keeps their identities.
+    private static let v7 = """
+        CREATE TABLE badges(
+          note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+          text TEXT NOT NULL,
+          color TEXT NOT NULL
+        );
+        CREATE INDEX badges_note ON badges(note_id);
+        INSERT OR REPLACE INTO meta(key, value) SELECT 'chunksPending', '1' WHERE EXISTS (SELECT 1 FROM notes);
+        """
 
     /// The shared stable ID of a note as the key was first named (`note62-id`). Its rows came from a content version
     /// that is rebuilt now, so nothing is read again here.

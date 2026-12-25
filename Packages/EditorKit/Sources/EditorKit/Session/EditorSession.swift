@@ -94,6 +94,8 @@ public final class EditorSession {
     /// has no tags.
     public var tagProvider: (() -> [EditorTag])?
     private var tagCache: (tags: [EditorTag], index: TagIndex)?
+    /// The badges the vault uses already, the best first; the slash menu offers them.
+    public var badgeProvider: (() -> [EditorBadge])?
 
     /// The prepared tags; rebuilt only when the provider returns other tags than the last time.
     private func tagIndex() -> TagIndex {
@@ -297,6 +299,7 @@ public final class EditorSession {
             guard let buffer else { return nil }
             found = CalloutCompletion.suggestions(
                 query: context.query, written: CalloutCompletion.written(in: buffer.text as NSString, caret: caret))
+        case .badge: found = BadgeCompletion.suggestions(query: context.query)
         case .tableDirective:
             found =
                 buffer.map {
@@ -307,10 +310,7 @@ public final class EditorSession {
             found = provider(context)
         case .slash:
             guard let buffer, let slash = slashContext(in: buffer.text as NSString, caret: caret) else { return nil }
-            found = slashItems(slash).map {
-                LinkSuggestion(
-                    kind: .command, title: $0.title(), insertText: $0.id, symbol: $0.symbol, group: $0.group)
-            }
+            found = slashSuggestions(slash)
         }
         if context.stage == .recurrence || context.stage == .tag || context.stage == .calloutClass {
             found.removeAll { $0.insertText == context.query }
@@ -321,10 +321,7 @@ public final class EditorSession {
     /// Puts a suggestion into the text like a typed edit (undoable); the caret goes behind the link.
     public func accept(_ suggestion: LinkSuggestion, in context: LinkCompletionContext) {
         guard let buffer else { return }
-        if suggestion.kind == .command {
-            acceptCommand(suggestion.insertText, in: context, buffer: buffer)
-            return
-        }
+        if acceptedByEditor(suggestion, in: context, buffer: buffer) { return }
         buffer.applyCommand(LinkCompletion.edit(accepting: suggestion, in: context))
         suggestionAccepted?(suggestion)
     }

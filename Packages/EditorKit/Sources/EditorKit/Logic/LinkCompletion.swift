@@ -20,6 +20,8 @@ public struct LinkCompletionContext: Equatable, Sendable {
         case calloutClass
         /// An item of a directive line of a table (`TableDirectiveCompletion`).
         case tableDirective
+        /// Behind `[text]{`: the color of a badge (`BadgeCompletion`).
+        case badge
     }
 
     /// What follows the part that is replaced.
@@ -65,6 +67,8 @@ public struct LinkSuggestion: Equatable, Sendable, Identifiable {
         case command
         /// A color of a badge; `insertText` is the name of the color.
         case badgeColor
+        /// A badge the vault uses already, offered by the slash menu; `insertText` is its text.
+        case usedBadge(BadgeColor)
         /// Removes a badge (keeps its text).
         case badgeRemove
         /// A color or an icon in the braces of a callout; `insertText` is its name.

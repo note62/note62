@@ -42,8 +42,7 @@ private struct TemplateNoteSheet: View {
                         .onSubmit(create)
                 } footer: {
                     VStack(alignment: .leading, spacing: 4) {
-                        if let message = model.message { Label(message, icon: .alert) }
-                        if let failure = model.failure { Label(failure.message, icon: .alert) }
+                        ForEach(model.messages, id: \.self) { Label($0, icon: .alert) }
                     }
                     .foregroundStyle(palette.danger)
                 }

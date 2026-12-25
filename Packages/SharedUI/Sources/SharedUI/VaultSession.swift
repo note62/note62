@@ -231,6 +231,8 @@ public final class VaultSession {
     @ObservationIgnored var linkAliases: [String: [String]] = [:]
     /// The tags of the index with their counts, for the suggestions after `#`.
     @ObservationIgnored var editorTags: [EditorTag] = []
+    @ObservationIgnored var badgeUses: [BadgeUse] = [] { didSet { badgeRanking = nil } }
+    @ObservationIgnored var badgeRanking: BadgeRanking?
     /// The title of the "create note" suggestion; the app sets a localized one.
     @ObservationIgnored public var createNoteSuggestionTitle: @MainActor (String) -> String = { "Create “\($0)”" }
     /// The words the ```` ```tasks ```` and ```` ```view ```` blocks of the preview show; the app sets localized ones.
