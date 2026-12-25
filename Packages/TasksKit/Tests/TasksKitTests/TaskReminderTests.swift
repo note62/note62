@@ -306,10 +306,10 @@ private func plan(
             text
                 == "- [ ] water @2027-01-04 09:00 every week\n"
                 + "- [x] water @2026-12-21 09:00 every week done:2026-12-28\n")
-        // Checking it off in the editor again takes the inserted occurrence away.
+        // The line above is not what completing by hand inserts, and nothing says it was not moved there: it stays.
         let reopened = TaskItem.reopenRecurring(
             in: text, line: 1, to: .open, today: try #require(TaskDate("2026-12-28")))
-        #expect(reopened == weekly + "\n")
+        #expect(reopened == nil)
     }
 
     @Test func aTaskThatIsNotBehindOrHasNoRememberedDateGoesOnAsByHand() {

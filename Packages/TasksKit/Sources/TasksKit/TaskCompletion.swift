@@ -130,21 +130,16 @@ extension TaskItem {
         guard state == .open || state == .inProgress, line > 0 else { return nil }
         let tasks = parseAll(in: text)
         guard let task = tasks.first(where: { $0.lineNumber == line }), task.state == .done,
-            let above = tasks.first(where: { $0.lineNumber == line - 1 }), above.state == .open
+            let above = tasks.first(where: { $0.lineNumber == line - 1 }), above.state == .open,
+            let next = task.next(completedOn: task.completedOn ?? today)
         else { return nil }
-        // Completed by hand, or with the reminder of the day it was done, which skips that day as well.
-        let done = task.completedOn ?? today
-        let inserted = [nil, done].contains { reminded in
-            guard let next = task.next(completedOn: done, reminded: reminded) else { return false }
-            var expected = task
-            expected.setState(.open)
-            expected.removeOpenComment()
-            expected.setDue(next.due)
-            expected.setRecurrence(next.recurrence)
-            expected.removeBlockID()
-            return matchesOccurrence(above, expected)
-        }
-        guard inserted,
+        var expected = task
+        expected.setState(.open)
+        expected.removeOpenComment()
+        expected.setDue(next.due)
+        expected.setRecurrence(next.recurrence)
+        expected.removeBlockID()
+        guard matchesOccurrence(above, expected),
             let reopened = edit(in: text, line: line, { $0.setState(state, completedOn: nil) })
         else { return nil }
         let lines = splitLines(reopened)
