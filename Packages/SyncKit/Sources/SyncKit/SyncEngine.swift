@@ -181,6 +181,8 @@ public actor SyncEngine {
         remoteRacy = [:]
         operationsSinceSave = 0
         try await scanLocal()
+        // An upload that was tried belongs to a file that is here: a later file of the same path starts without it.
+        state.sending = state.sending.filter { localInfos[$0.key] != nil }
         // A state from before folders were synchronized knows none of them: an incremental listing would not show the
         // folders that are on the server already, so everything is listed once.
         if syncsFolders && state.folders == nil { state.remoteToken = nil }

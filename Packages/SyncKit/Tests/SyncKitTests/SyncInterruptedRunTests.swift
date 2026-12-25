@@ -128,6 +128,29 @@ import Testing
         #expect(state.sending["note.md"] == ContentHash.sha256Hex(Data("two\n".utf8)))
     }
 
+    /// The attempt to send belongs to the file that was there: once it is deleted, the same text coming from another
+    /// device is a new file, never a reason to delete it or to write over it.
+    @Test(arguments: [(false, false), (false, true), (true, false), (true, true)])
+    func anOldAttemptToSendSaysNothingAboutALaterFile(known: Bool, recreated: Bool) async throws {
+        let mac = TestDevice("Mac", server: server, clock: clock)
+        await mac.edit("z.md", "z\n")
+        if known { await mac.edit("note.md", "Meet\n") }
+        try await mac.sync()
+        await mac.edit("note.md", "Meet at ten\n")
+        mac.hooks.setFault { operation, _ in operation == "write" ? .networkBefore : nil }
+        await #expect(throws: (any Error).self) { try await mac.sync() }
+        mac.hooks.setFault(nil)
+        await mac.local.remove("note.md")
+        try await mac.sync()
+
+        if recreated { await mac.edit("note.md", "Something else\n") }
+        await server.put("note.md", "Meet at ten\n")
+        let report = try await mac.sync()
+        #expect(report.deletedRemote == [])
+        #expect(report.conflicts.count == (recreated ? 1 : 0))
+        if !recreated { #expect(await mac.local.text("note.md") == "Meet at ten\n") }
+    }
+
     @Test func anotherDevicesTextAfterALostAnswerIsStillAConflict() async throws {
         let mac = TestDevice("Mac", server: server, clock: clock)
         await mac.edit("note.md", "Meet\n")
