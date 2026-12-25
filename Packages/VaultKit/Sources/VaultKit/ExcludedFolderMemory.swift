@@ -134,11 +134,13 @@ public final class ExcludedFolderMemory: @unchecked Sendable {
         }
     }
 
-    /// Remembers the identity of listed folders that are not remembered yet. Cheap: the names are read by
+    /// Forgets the folders that left the lists and remembers the identity of listed ones that are not remembered yet. Cheap: the names are read by
     /// ``reconcile(listed:changed:foldersChanged:)``.
     public func remember(_ listed: [String]) {
         lock.withLock {
             let before = entries
+            let wanted = Set(listed.map(Self.key))
+            entries.removeAll { !wanted.contains(Self.key($0.path)) }
             for folder in listed.flatMap(spellings) {
                 guard let mark = mark(folder), !entries.contains(where: { $0.mark == mark || $0.path == folder })
                 else { continue }

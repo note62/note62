@@ -119,6 +119,25 @@ import VaultKit
         #expect(list(session) == [".Archive/Private"])
     }
 
+    @Test func aFolderExcludedAgainIsRememberedAnew() async throws {
+        let fixture = try fixture()
+        let session = try await excluding(fixture)
+        defer { session.stop() }
+        let store = UserDefaultsAgentSettingsStore(defaults: defaults)
+        var settings = AgentSettings.forNewVault
+        settings.excludedFolders = []
+        store.saveOverride(settings, for: session.vault.id)
+        SpotlightSettingsStore.update({ $0.include(folder: "Private") }, in: defaults)
+        try move("Private", "Public2", in: fixture)
+        try fixture.folder.write("Private/New.md", "# New\n")
+        settings.excludedFolders = ["Private"]
+        store.saveOverride(settings, for: session.vault.id)
+
+        try move("Private", "Secret", in: fixture)
+
+        #expect(!canUse("Secret/New.md", session))
+    }
+
     @Test func aFolderExcludedWhileTheAppRunsIsKnownAtOnce() async throws {
         let fixture = try fixture()
         let session = try await open(fixture)
