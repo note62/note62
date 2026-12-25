@@ -90,3 +90,6 @@
 "docx.imagesOmitted" = "(Some pictures are not in this document: they could not be exported.)";
 "docx.diagram" = "Diagram (%@)";
 "docx.tooLarge" = "The note is too large to export to Word.";
+"print.pdfPages.one" = "%d page";
+"print.pdfPages.few" = "%d pages";
+"print.pdfPages.other" = "%d pages";

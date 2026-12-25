@@ -90,7 +90,7 @@ final class NoteExportModel {
                 case .print:
                     guard let exporter = host.makeExporter(session: session, note: path, text: text, theme: printing)
                     else { throw PreviewExportError.noContent }
-                    try await exporter.load(text: text, notePath: path)
+                    try await exporter.loadForPrinting(text: text, notePath: path)
                     try present(printing: exporter, title: NoteExportFormat.noteTitle(path))
                 }
             } catch {
