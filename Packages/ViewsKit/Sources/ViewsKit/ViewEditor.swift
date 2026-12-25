@@ -36,6 +36,17 @@ public struct ViewEditor: Sendable {
         return true
     }
 
+    /// Changes the text of one note by `change`, written the same way as an edit of a view. Returns the text the
+    /// note has then.
+    /// - Throws: what `change` throws, ``ViewEditError``, or a `VaultError`.
+    @discardableResult
+    public func rewrite(_ path: String, _ change: (String) throws -> String) throws -> String {
+        let original = try vault.readNote(at: path)
+        let updated = try change(original)
+        if updated != original { try write(updated, at: path, ifUnchangedFrom: original) }
+        return updated
+    }
+
     /// A note that is being locked (docs/16) is refused by the vault at the write; the edit reports it as its own error.
     private func write(_ text: String, at path: String, ifUnchangedFrom original: String) throws {
         do {
