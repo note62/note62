@@ -12,6 +12,8 @@ struct SelectableRow: View {
     var depth = 0
     /// Folders with subfolders: whether they are open and how to toggle them.
     var disclosure: (isExpanded: Bool, toggle: () -> Void)?
+    /// The marks of a folder of the tree, after its name.
+    var marks: FolderMarks?
     @Environment(\.themePalette) private var palette
 
     var body: some View {
@@ -25,6 +27,7 @@ struct SelectableRow: View {
                 title
                     .fontWeight(selected ? .semibold : .regular)
                     .lineLimitForTextSize()
+                marks
                 Spacer(minLength: 4)
                 if let count, count > 0 {
                     Text(count, format: .number)
