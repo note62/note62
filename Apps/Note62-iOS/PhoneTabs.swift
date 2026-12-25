@@ -340,6 +340,7 @@ struct PhoneTasksTab: View {
                     views[kind] = views[kind] ?? session.detachedViewModel(kind)
                     path = [.view(kind)]
                 },
+                openHabit: { path = [.habit($0.path)] },
                 viewButtons: .topBarTrailing
             )
             .placeMenuButton()
@@ -354,6 +355,12 @@ struct PhoneTasksTab: View {
                     }
                 case .note:
                     PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
+                case .habit(let habit):
+                    HabitDetailView(session: session, path: habit) { notePath in
+                        openNote(notePath, line: nil, under: [.habit(habit)])
+                    }
+                    .id(habit)
+                    .navigationBarTitleDisplayMode(.inline)
                 }
             }
         }
@@ -387,6 +394,8 @@ struct PhoneTasksTab: View {
 enum PhoneTasksRoute: Hashable {
     case view(NewViewKind)
     case note
+    /// The detail of the habit of a note.
+    case habit(String)
 }
 
 /// Whether the note at `path` is the open one (a path that is not a note in the vault is refused by the session).
