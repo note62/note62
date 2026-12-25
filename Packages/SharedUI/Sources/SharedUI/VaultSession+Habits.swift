@@ -67,8 +67,10 @@ extension VaultSession {
             return
         }
         let previous = Dictionary(store.habits.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        // The day may have changed during the read: the states are judged by the day they are shown on.
+        let shownOn = habitToday ?? today
         // A note that cannot be read now keeps what it showed.
-        let habits = found.compactMap { $0.readable ? $0.habit : previous[$0.path]?.on(today) }
+        let habits = found.compactMap { ($0.readable ? $0.habit : previous[$0.path])?.on(shownOn) }
             .sorted(by: Habit.precedes)
         if habits != store.habits { store.habits = habits }
     }

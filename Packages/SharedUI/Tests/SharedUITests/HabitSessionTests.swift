@@ -120,6 +120,21 @@ import VaultKit
         #expect(!threads.sawMain)
     }
 
+    @Test func aDayThatChangesDuringAReadIsTheOneJudged() async throws {
+        let folder = try TempFolder()
+        try folder.write("Read.md", note("every day"))
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        #expect(await eventually { session.habits.count == 1 })
+        let clock = DayClock()
+        session.now = { clock.now }
+        session.enrichmentJob.habits.willParse = { clock.passMidnight() }
+
+        try folder.write("Read.md", note("every day", [try day(0)]))
+        #expect(await eventually { session.habits.first?.days.isEmpty == false })
+        #expect(session.habits.first?.status.state == .urgent)
+    }
+
     @Test func leftOutNotesAreNoHabits() async throws {
         let folder = try TempFolder()
         try folder.write("Kept.md", note("every day"))
@@ -177,4 +192,14 @@ private final class ParseThreads: @unchecked Sendable {
         let main = Thread.isMainThread
         lock.withLock { threads.append(main) }
     }
+}
+
+/// Today, until ``passMidnight()``; tomorrow from then on.
+private final class DayClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var passed = false
+
+    var now: Date { lock.withLock { Date().addingTimeInterval(passed ? 24 * 60 * 60 : 0) } }
+
+    func passMidnight() { lock.withLock { passed = true } }
 }
