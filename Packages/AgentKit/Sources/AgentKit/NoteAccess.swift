@@ -35,9 +35,11 @@ public struct AgentNoteAccess: Sendable {
         // Case-insensitive volumes open `secret/` and `Secret/` as one folder, so the comparison folds the case
         // (and the Unicode form) on every platform. Stricter than needed on a case-sensitive volume, never looser.
         let parts = Self.folded(path)
-        return foldedExcluded.contains { excluded in
+        let onList = foldedExcluded.contains { excluded in
             excluded.count <= parts.count && zip(excluded, parts).allSatisfy { $0 == $1 }
         }
+        // Also a folder of the list that was renamed or moved outside the app.
+        return onList || ExcludedFolderMemory.covers(path, root: vault.rootURL, listed: excludedFolders)
     }
 
     private static func folded(_ path: String) -> [String] {

@@ -302,6 +302,7 @@ extension VaultSession {
             moves: receipt.moves.map { ($0.from, $0.to) }, edited: receipt.editedPaths,
             lockedEdited: receipt.lockedEditedPaths, indexer: indexer, rewrites: receipt, shown: shown)
         endExclusionMove(&exclusions, moved: true)
+        excludedMemory?.moved(receipt.moves.map { ($0.from, $0.to) })
         let outcome = RefactorOutcome(
             request: preview.request, receipt: receipt, changedNoteCount: preview.changedNoteCount,
             rewrittenLinkCount: preview.rewrittenLinkCount, destination: preview.destination, exclusions: exclusions)
@@ -359,6 +360,7 @@ extension VaultSession {
             moves: undone.moves.map { ($0.from, $0.to) }, edited: undone.editedPaths,
             lockedEdited: undone.lockedEditedPaths, indexer: indexer, rewrites: undone, shown: shown)
         endExclusionMove(&exclusions, moved: true)
+        excludedMemory?.moved(undone.moves.map { ($0.from, $0.to) })
     }
 
     /// The refactor is over: its old paths no longer shield the tabs of vanished notes.
