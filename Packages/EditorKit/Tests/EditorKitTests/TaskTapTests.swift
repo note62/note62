@@ -68,9 +68,8 @@ import Testing
         let edited = result.edit.applying(to: text)
         guard let keeping = result.keeping else { return (edited, result.edit.selection) }
         let start = result.edit.map(keeping.location)
-        return (
-            edited,
-            NSRange(location: start, length: result.edit.map(keeping.location + keeping.length) - start))
+        let end = result.edit.map(keeping.location + keeping.length)
+        return (edited, NSRange(location: start, length: end - start))
     }
 
     @Test func theCaretElsewhereStaysAtItsPlace() throws {

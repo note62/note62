@@ -46,7 +46,8 @@ extension EditorController {
         guard let box = taskBox(at: base, in: text) else { return nil }
         let x = { (offset: Int) in lineBounds.minX + line.locationForCharacter(at: offset - base).x }
         let (open, close) = (x(box), x(box + 3))
-        let glyphs = CGRect(x: min(open, close), y: lineBounds.minY, width: abs(close - open), height: lineBounds.height)
+        let width = abs(close - open)
+        let glyphs = CGRect(x: min(open, close), y: lineBounds.minY, width: width, height: lineBounds.height)
         let target = TaskTap.target(checkbox: glyphs, textStartX: x(TaskTap.textStart(in: text, box: box)))
         return target.contains(local) ? box : nil
     }

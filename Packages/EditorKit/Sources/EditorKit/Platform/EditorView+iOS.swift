@@ -133,11 +133,10 @@ final class EditorTextView: UITextView {
         let point = gestureRecognizer.location(in: self)
         if gestureRecognizer !== panGestureRecognizer, isOnSuggestions(point) { return false }
         // A tap on a checkbox is not a tap in the text: the caret stays. Scrolling and a long press work as always.
-        if gestureRecognizer !== checkboxTap, gestureRecognizer !== panGestureRecognizer,
-            !(gestureRecognizer is UILongPressGestureRecognizer), isOnCheckbox(point)
-        {
-            return false
-        }
+        let isOtherTap =
+            gestureRecognizer !== checkboxTap && gestureRecognizer !== panGestureRecognizer
+            && !(gestureRecognizer is UILongPressGestureRecognizer)
+        if isOtherTap, isOnCheckbox(point) { return false }
         return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 
