@@ -241,6 +241,8 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Note62
         INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 Jiří Václavovič"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # The other app icon sets of the catalog are alternate icons, chosen in Settings (#1314).
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
         TARGETED_DEVICE_FAMILY: "1,2"
         # Version and build number: `make archive-ios` passes the values of the git tag and the commit count, the same
         # source as the Mac release (docs/11). These placeholders only keep the keys in development builds.
