@@ -61,15 +61,29 @@ import Testing
         }
     }
 
+    /// An edit must not cost like building the index again. Both are measured in the same run, so a slow or busy
+    /// machine stretches both, and the fastest of a few rounds counts, so one pause does not. Forty edits may take as
+    /// long as four builds (an edit at most a tenth of a build); with a build in every edit they take forty.
     @Test func aLargeFileIsIndexedAndEditedQuickly() {
         let text = String(repeating: "a line of the note\n", count: 500_000) as NSString
         var index = LineIndex(text)
         #expect(index.count == 500_001)
         let clock = ContinuousClock()
-        let elapsed = clock.measure {
-            for step in 0..<200 { index.replace(NSRange(location: 1_000_000 + step, length: 0), with: "\n") }
+        var builds: [Duration] = []
+        var edits: [Duration] = []
+        for round in 0..<3 {
+            var built = LineIndex()
+            builds.append(clock.measure { built = LineIndex(text) })
+            #expect(built.count == 500_001)
+            edits.append(
+                clock.measure {
+                    for step in round * 40..<(round + 1) * 40 {
+                        index.replace(NSRange(location: 1_000_000 + step, length: 0), with: "\n")
+                    }
+                })
         }
-        #expect(elapsed < .seconds(1))
-        #expect(index.count == 500_201)
+        print("LineIndex, 500 000 lines: build \(builds), 40 edits \(edits)")
+        #expect(edits.min()! < builds.min()! * 4)
+        #expect(index.count == 500_121)
     }
 }
