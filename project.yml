@@ -84,11 +84,6 @@ targets:
       - package: IconKit
         product: IconKitUI
       - package: SharedUI
-      - target: Note62-DockTile
-        embed: true
-        codeSign: true
-        copy:
-          destination: plugins
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.note62.app
@@ -150,27 +145,6 @@ targets:
         ENABLE_APP_SANDBOX: YES
         ENABLE_HARDENED_RUNTIME: YES
         SKIP_INSTALL: YES
-  # The Dock tile plug-in (#934, docs/09): keeps the chosen Dock icon after the app quit. Embedded in both macOS apps
-  # (Contents/PlugIns), named by the key NSDockTilePlugIn of their Info.plist. It compiles the two files of SharedUI it
-  # needs on their own (standard library only), so the Dock does not load SharedUI.
-  Note62-DockTile:
-    type: bundle
-    platform: macOS
-    deploymentTarget: "26.0"
-    sources:
-      - Apps/Note62-DockTile
-      - Packages/SharedUI/Sources/SharedUI/DockIconStyle.swift
-      - Packages/SharedUI/Sources/SharedUI/DockTileChoice.swift
-    settings:
-      base:
-        INFOPLIST_FILE: Apps/Note62-DockTile/Info.plist
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 Jiří Václavovič"
-        PRODUCT_BUNDLE_IDENTIFIER: com.note62.app.docktile
-        PRODUCT_NAME: Note62DockTile
-        WRAPPER_EXTENSION: docktileplugin
-        ENABLE_HARDENED_RUNTIME: YES
-        SKIP_INSTALL: YES
   Note62-macOS-Direct:
     type: application
     platform: macOS
@@ -212,11 +186,6 @@ targets:
       - package: Sparkle
       - target: Note62-ShareExtension
         embed: true
-      - target: Note62-DockTile
-        embed: true
-        codeSign: true
-        copy:
-          destination: plugins
     settings:
       base:
         INFOPLIST_FILE: Apps/Note62-macOS-Direct/Info.plist
