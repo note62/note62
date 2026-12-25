@@ -424,13 +424,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
 
     func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if datePopup != nil, handleDateCommand(commandSelector) { return true }
-        // Return and Tab accept what belongs to the typed text, not the list of an older one.
-        if commandSelector == #selector(NSResponder.insertNewline(_:))
-            || commandSelector == #selector(NSResponder.insertTab(_:))
-        {
-            finishPendingSuggestions()
-        }
-        if popup != nil, handleCompletionCommand(commandSelector) { return true }
+        if handleCompletionCommand(commandSelector) { return true }
         switch commandSelector {
         case #selector(NSResponder.insertNewline(_:)): return run(.newline)
         case #selector(NSResponder.insertTab(_:)): return run(.indent)

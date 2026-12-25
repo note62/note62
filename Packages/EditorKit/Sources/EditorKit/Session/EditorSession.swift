@@ -85,8 +85,7 @@ public final class EditorSession {
     public var linkStateProvider: ((EditorLink) -> EditorLinkState)?
     /// The suggestions for the `[[` the caret is in; empty hides the list. Without it there is no list.
     public var suggestionProvider: ((LinkCompletionContext) -> [LinkSuggestion])?
-    /// For what takes long in a large vault (`[[` by name): called on the main thread, it returns the job that
-    /// makes the list, which the editor runs off it. `nil` leaves the context to ``suggestionProvider``.
+    /// A job for a list that takes long (`[[` by name), run off the main thread; `nil`: ``suggestionProvider``.
     public var deferredSuggestionProvider: ((LinkCompletionContext) -> (@Sendable () -> [LinkSuggestion])?)?
     /// The text is a CSV file: the directive lines of a table are its `#` lines at the top (docs/22).
     public var isCSVFile = false
@@ -309,12 +308,8 @@ public final class EditorSession {
                     TableDirectiveCompletion.suggestions(in: $0.text as NSString, context: context, isCSV: isCSVFile)
                 } ?? []
         case .note, .heading, .block:
-            if let job = deferredSuggestionProvider?(context) {
-                found = job()
-            } else {
-                guard let provider = suggestionProvider else { return nil }
-                found = provider(context)
-            }
+            guard let provider = suggestionProvider else { return nil }
+            found = provider(context)
         case .slash:
             guard let buffer, let slash = slashContext(in: buffer.text as NSString, caret: caret) else { return nil }
             found = slashSuggestions(slash)

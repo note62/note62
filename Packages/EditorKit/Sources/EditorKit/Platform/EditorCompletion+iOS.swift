@@ -74,6 +74,13 @@ extension EditorController {
         }
     }
 
+    private func isStillAwaited(at caret: Int) -> Bool {
+        guard let pending = pendingSuggestions, let now = core.session.completionContext(at: caret) else {
+            return false
+        }
+        return pending.context.continues(in: now)
+    }
+
     /// Computes the awaited list at once: a key that accepts a suggestion cannot wait for it.
     func finishPendingSuggestions() {
         guard let pending = pendingSuggestions else { return }
@@ -90,11 +97,7 @@ extension EditorController {
             return
         }
         // The first list of a link may still be computed: the caret moving inside it does not stop that.
-        if completion == nil, let pending = pendingSuggestions, selection.length == 0,
-            let now = core.session.completionContext(at: selection.location), pending.context.continues(in: now)
-        {
-            return
-        }
+        if completion == nil, selection.length == 0, isStillAwaited(at: selection.location) { return }
         guard let context = completion, selection.length == 0,
             let now = core.session.completionContext(at: selection.location), context.continues(in: now)
         else {

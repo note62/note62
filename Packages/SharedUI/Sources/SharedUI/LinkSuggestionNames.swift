@@ -42,6 +42,12 @@ final class LinkSuggestionNames: Sendable {
         let plainPath: String
     }
 
+    private struct Match {
+        let order: Int
+        let score: Double
+        let alias: String?
+    }
+
     private struct Prepared: Sendable {
         /// By title, the order of notes that match equally well.
         let candidates: [FoldedCandidate]
@@ -89,10 +95,10 @@ final class LinkSuggestionNames: Sendable {
             if words.isEmpty {
                 hits = candidates.prefix(limit).map { ($0, nil) }
             } else {
-                var matches: [(order: Int, score: Double, alias: String?)] = []
+                var matches: [Match] = []
                 for (order, candidate) in candidates.enumerated() {
                     guard let match = candidate.bestScore(words) else { continue }
-                    matches.append((order, match.score, match.alias))
+                    matches.append(Match(order: order, score: match.score, alias: match.alias))
                 }
                 matches.sort { $0.score != $1.score ? $0.score > $1.score : $0.order < $1.order }
                 hits = matches.prefix(limit).map { (candidates[$0.order], $0.alias) }

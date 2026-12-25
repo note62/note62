@@ -77,6 +77,13 @@ extension EditorController {
         }
     }
 
+    private func isStillAwaited(at caret: Int) -> Bool {
+        guard let pending = pendingSuggestions, let now = core.session.completionContext(at: caret) else {
+            return false
+        }
+        return pending.context.continues(in: now)
+    }
+
     /// Computes the awaited list at once: a key that accepts a suggestion cannot wait for it.
     func finishPendingSuggestions() {
         guard let pending = pendingSuggestions else { return }
@@ -104,11 +111,7 @@ extension EditorController {
             return
         }
         // The first list of a link may still be computed: the caret moving inside it does not stop that.
-        if popup == nil, let pending = pendingSuggestions, selection.length == 0,
-            let now = core.session.completionContext(at: selection.location), pending.context.continues(in: now)
-        {
-            return
-        }
+        if popup == nil, selection.length == 0, isStillAwaited(at: selection.location) { return }
         guard let context = completion, selection.length == 0,
             let now = core.session.completionContext(at: selection.location), context.continues(in: now)
         else {
@@ -259,6 +262,9 @@ extension EditorController {
 
     /// Arrow keys, Return, Tab and Escape while the list is shown. `true` when the key was used.
     func handleCompletionCommand(_ selector: Selector) -> Bool {
+        // Return and Tab accept what belongs to the typed text, not the list of an older one.
+        let accepting = [#selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:))]
+        if accepting.contains(selector) { finishPendingSuggestions() }
         guard let view = popup else { return false }
         switch selector {
         case #selector(NSResponder.moveUp(_:)):
