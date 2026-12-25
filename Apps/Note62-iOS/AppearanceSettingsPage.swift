@@ -12,6 +12,7 @@ struct AppearanceSettingsPage: View {
     @AppStorage(EditorPreferences.textSizeKey) private var textSize = TextSize.default
     /// The choice of a theme for each mode; open at first when the stored themes differ.
     @State private var separateThemes: Bool?
+    @AppStorage(RibbonLabels.storageKey) private var showsRailLabels = RibbonLabels.shownByDefault
 
     private var active: ActiveTheme { appearance.active(colorScheme, contrast) }
     private var isSeparate: Bool { separateThemes ?? appearance.usesSeparateThemes }
@@ -21,6 +22,12 @@ struct AppearanceSettingsPage: View {
     var body: some View {
         Form {
             modeSection
+            // Only the iPad has the rail.
+            if UIDevice.current.userInterfaceIdiom != .phone {
+                Section {
+                    Toggle(RibbonLabels.title, isOn: $showsRailLabels)
+                }
+            }
             ThemeSection(isSeparate: isSeparate) { separateThemes = false }
             separateSection
             noteSection

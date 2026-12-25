@@ -1,0 +1,336 @@
+import EditorKit
+import SharedUI
+import SwiftUI
+import ThemeKit
+import VaultKit
+
+// The wide window of the iPad (docs/09, "iPad"): the rail, the column of the place chosen there and the note. In
+// landscape the column is beside the note; in portrait it slides over it and hides once something is chosen.
+
+extension EnvironmentValues {
+    /// The bar of the note has the path of its folder on the left (beside the rail).
+    @Entry var noteBarShowsPath = false
+}
+
+struct TabletLayout: View {
+    let session: VaultSession
+    let model: AppModel
+    let host: PreviewHost
+    @Binding var mode: ViewMode
+    let search: VaultSearchModel
+    @Binding var folder: String
+    @Binding var section: ContentSection
+    @Binding var column: NavigationSplitViewColumn
+    /// A column that lies over the note is on screen.
+    @Binding var columnShown: Bool
+    @Binding var wantsSearchFocus: Bool
+    let choose: (RailItem) -> Void
+    let openTag: (String) -> Void
+    /// The window without what the keyboard takes: it must not turn portrait into landscape.
+    @State private var windowSize = CGSize.zero
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.themePalette) private var palette
+
+    private var isBeside: Bool {
+        TabletColumnArrangement.isBeside(width: windowSize.width, height: windowSize.height)
+    }
+
+    var body: some View {
+        let beside = isBeside
+        let width = TabletColumnArrangement.columnWidth
+        HStack(spacing: 0) {
+            TabletRail(session: session, section: section, choose: choose)
+                .zIndex(1)
+                .accessibilitySortPriority(3)
+            ZStack(alignment: .leading) {
+                NavigationStack {
+                    NoteOrView(session: session, host: host, mode: $mode)
+                        .environment(\.noteBarShowsPath, true)
+                }
+                .padding(.leading, beside ? width : 0)
+                .accessibilityHidden(!beside && columnShown)
+                .accessibilitySortPriority(1)
+                if !beside && columnShown {
+                    Color.black.opacity(0.4)
+                        .ignoresSafeArea()
+                        .onTapGesture { columnShown = false }
+                        .accessibilityLabel(Text("Close"))
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction(.default) { columnShown = false }
+                        .transition(.opacity)
+                }
+                if beside || columnShown {
+                    placeColumn
+                        .frame(width: width)
+                        .background(palette.chrome.ignoresSafeArea())
+                        .overlay(alignment: .trailing) {
+                            ThinDivider(.vertical, palette: palette).ignoresSafeArea()
+                        }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityAction(.escape) { columnShown = false }
+                        .accessibilitySortPriority(2)
+                        .transition(reduceMotion ? .opacity : .move(edge: .leading))
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: columnShown)
+        }
+        .background {
+            Color.clear
+                .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { windowSize = $0 })
+                .ignoresSafeArea()
+        }
+        .environment(\.listsBesideNote, beside)
+        // Rename, move, delete and pin of the notes and folders of the tree.
+        .itemManagement(session)
+    }
+
+    /// A choice in the column: the note is shown, and a column over it goes.
+    private var chosen: Binding<NavigationSplitViewColumn> {
+        Binding(
+            get: { column },
+            set: {
+                column = $0
+                if $0 == .detail { columnShown = false }
+            })
+    }
+
+    @ViewBuilder private var placeColumn: some View {
+        switch section {
+        case .notes:
+            VStack(spacing: 0) {
+                NavigationStack {
+                    PhoneNotesTreeScreen(session: session, folder: $folder, section: $section, column: chosen)
+                }
+                TabletNotesFooter(session: session, model: model)
+            }
+        case .tasks:
+            NavigationStack { tasks }
+        case .tags:
+            NavigationStack {
+                TagsColumn(session: session, openTag: openTag)
+                    .quickCapture(session: session, newNote: newNotePlace)
+            }
+        case .search:
+            NavigationStack {
+                TabletSearchColumn(session: session, search: search, column: chosen, wantsFocus: $wantsSearchFocus)
+            }
+        case .favorites:
+            NavigationStack { TabletFavoritesColumn(session: session, column: chosen) }
+        case .views:
+            NavigationStack { TabletViewsColumn(session: session, column: chosen) }
+        }
+    }
+
+    private var tasks: some View {
+        TasksView(
+            session: session,
+            open: { row in
+                session.openFromList(row.notePath, besideList: isBeside) {
+                    session.open(row.notePath, line: .disk(DiskLine(row.line)))
+                }
+                chosen.wrappedValue = .detail
+            },
+            show: { kind in
+                session.openFixedView(kind)
+                chosen.wrappedValue = .detail
+            }
+        )
+        .quickCapture(session: session, newNote: newNotePlace)
+    }
+
+    private var newNotePlace: NewNotePlace {
+        NewNotePlace(folder: folder) { make in
+            let created = await make()
+            if created != nil { chosen.wrappedValue = .detail }
+            return created != nil
+        }
+    }
+}
+
+/// Trash and the vaults, at the foot of the column of Notes.
+struct TabletNotesFooter: View {
+    let session: VaultSession
+    let model: AppModel
+    @State private var trashBrowser: TrashModel?
+    @State private var managingVaults = false
+    /// What the sheet of the vaults asked for, done once it is gone.
+    @State private var afterSheet: (() -> Void)?
+    @Environment(\.themePalette) private var palette
+    @Environment(\.itemActions) private var actions
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ThinDivider(palette: palette)
+            Button {
+                trashBrowser = session.makeTrashModel()
+            } label: {
+                row(Text("Trash"), icon: .trash)
+            }
+            .buttonStyle(.plain)
+            Menu {
+                vaultMenu
+            } label: {
+                row(Text(verbatim: session.vault.name), icon: .vault, trailing: .chevronsUpDown)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Vault"))
+            .accessibilityValue(Text(verbatim: session.vault.name))
+        }
+        .foregroundStyle(palette.text)
+        .background(palette.chrome)
+        .sheet(item: $trashBrowser) { model in
+            TrashSheet(model: model) { trashBrowser = nil }
+        }
+        .sheet(isPresented: $managingVaults, onDismiss: runAfterSheet) {
+            ManageVaultsSheet(session: session, model: model) { afterSheet = $0 }
+        }
+    }
+
+    private func row(_ title: Text, icon: AppIcon, trailing: AppIcon? = nil) -> some View {
+        HStack(spacing: 10) {
+            AppIconView(icon).foregroundStyle(palette.accentText).iconColumn().accessibilityHidden(true)
+            title.lineLimitForTextSize()
+            Spacer(minLength: 4)
+            if let trailing { AppIconView(trailing).foregroundStyle(palette.muted).accessibilityHidden(true) }
+        }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private var vaultMenu: some View {
+        ForEach(model.listedRecents) { recent in
+            vaultButton(recent.name, isOpen: recent.id == session.vault.id) { await model.open(recent: recent) }
+        }
+        ForEach(model.unlistedVaults, id: \.self) { folder in
+            vaultButton(folder.lastPathComponent, isOpen: false) { await model.open(folder: folder) }
+        }
+        Divider()
+        Button("Manage Vaults…") {
+            model.refreshRecents()
+            managingVaults = true
+        }
+        // Only in a vault with protected notes.
+        switch session.locks.state {
+        case .notConfigured: EmptyView()
+        case .unlocked: Button("Lock Notes") { session.lockNotes() }
+        case .locked: Button("Unlock Notes…") { actions.lock(.unlockAll) }
+        }
+    }
+
+    private func vaultButton(_ name: String, isOpen: Bool, open: @escaping () async -> Void) -> some View {
+        Button {
+            if !isOpen { Task { await open() } }
+        } label: {
+            if isOpen {
+                Label(name, icon: .check)
+            } else {
+                Text(verbatim: name)
+            }
+        }
+    }
+
+    private func runAfterSheet() {
+        let action = afterSheet
+        afterSheet = nil
+        action?()
+    }
+}
+
+/// Search beside the rail: the results of the index with their snippets.
+private struct TabletSearchColumn: View {
+    let session: VaultSession
+    let search: VaultSearchModel
+    @Binding var column: NavigationSplitViewColumn
+    /// Set by ⌘K: the cursor goes to the field.
+    @Binding var wantsFocus: Bool
+    @FocusState private var focused: Bool
+    @Environment(\.listsBesideNote) private var besideNote
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        @Bindable var search = search
+        List {
+            SearchResultsList(
+                search: search,
+                open: { result in
+                    // A file is shown over the window: no column changes.
+                    let isFile = session.opensInViewer(result.path)
+                    session.openFromList(result.path, besideList: besideNote) { session.reveal(result.path) }
+                    if !isFile { column = .detail }
+                })
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(palette.chrome)
+        .overlay {
+            if search.phase == .idle {
+                ContentUnavailableView(
+                    "Search the vault", icon: .search,
+                    description: Text("Words, `tag:` and `path:` are searched in the index."))
+            }
+        }
+        .navigationTitle("Search")
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(
+            text: $search.query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search Vault")
+        )
+        .searchFocused($focused)
+        .onChange(of: wantsFocus, initial: true) {
+            if wantsFocus {
+                focused = true
+                wantsFocus = false
+            }
+        }
+    }
+}
+
+private struct TabletFavoritesColumn: View {
+    let session: VaultSession
+    @Binding var column: NavigationSplitViewColumn
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        List {
+            FavoritesSection(session: session) { column = .detail }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(palette.chrome)
+        .overlay {
+            if case .hidden = session.favoritesSectionContent {
+                ContentUnavailableView(
+                    "No favorites", icon: .favorite,
+                    description: Text("Touch and hold a note to add it to the favorites."))
+            }
+        }
+        .navigationTitle("Favorites")
+        .navigationBarTitleDisplayMode(.inline)
+        // A synchronization or a program may have written the favorites since they were last read.
+        .task { await session.refreshFavorites() }
+        .onChange(of: scenePhase) {
+            if scenePhase == .active { Task { await session.refreshFavorites() } }
+        }
+    }
+}
+
+private struct TabletViewsColumn: View {
+    let session: VaultSession
+    @Binding var column: NavigationSplitViewColumn
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        List {
+            SavedViewsSection(session: session) { column = .detail }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(palette.chrome)
+        .overlay {
+            if session.savedViews.isEmpty { ContentUnavailableView("No views", icon: .views) }
+        }
+        .navigationTitle("Views")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

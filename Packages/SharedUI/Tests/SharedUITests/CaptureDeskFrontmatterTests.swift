@@ -104,6 +104,49 @@ import VaultKit
         #expect(try text(folder, defaultDeskNote) == changed + "first\nsecond\n")
     }
 
+    /// Deleted elsewhere while the desk is open: the file is made again with its frontmatter (#1252).
+    @Test func aDeletedNoteIsMadeAgainWithItsFrontmatter() async throws {
+        let folder = try TempFolder()
+        try folder.write(defaultDeskNote, Self.front + "first\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let note = try await session.openCaptureDeskNote()
+        try folder.remove(defaultDeskNote)
+        #expect(note.editor.applyTextChange(to: "first\nsecond\n"))
+        note.flushNow()
+        #expect(try text(folder, defaultDeskNote) == Self.front + "first\nsecond\n")
+    }
+
+    @Test func aDeletedNoteWithoutFrontmatterIsMadeAgainWithoutOne() async throws {
+        let folder = try TempFolder()
+        try folder.write(defaultDeskNote, "first\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let note = try await session.openCaptureDeskNote()
+        try folder.remove(defaultDeskNote)
+        #expect(note.editor.applyTextChange(to: "first\nsecond\n"))
+        note.flushNow()
+        #expect(try text(folder, defaultDeskNote) == "first\nsecond\n")
+    }
+
+    @Test func aDeletedNoteGetsTheFrontmatterThatWasReportedLast() async throws {
+        let folder = try TempFolder()
+        try folder.write(defaultDeskNote, Self.front + "first\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        await model.load(from: session)
+        let note = try #require(readyNote(model))
+        let changed = "---\nid: \(Self.id)\nstatus: done\n---\n"
+        try folder.write(defaultDeskNote, changed + "first\n")
+        await session.handle([.changed(defaultDeskNote)])
+        try await Task.sleep(for: .milliseconds(200))
+        try folder.remove(defaultDeskNote)
+        #expect(note.editor.applyTextChange(to: "first\nsecond\n"))
+        note.flushNow()
+        #expect(try text(folder, defaultDeskNote) == changed + "first\nsecond\n")
+    }
+
     @Test func aChangeOfTheBodyIsShownWithoutTheFrontmatter() async throws {
         let folder = try TempFolder()
         try folder.write(defaultDeskNote, Self.front + "first\n")

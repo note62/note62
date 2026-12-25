@@ -5,7 +5,8 @@ import AppKit
 /// while the app is not running. The plug-in reads the choice the app stored in its own preferences domain
 /// (`DockTileChoice`) through CFPreferences with the bundle identifier of the app, which also reaches the container
 /// of the sandboxed build, and shows the image set of the choice from the asset catalog of the app. The default
-/// style leaves the tile empty, so the Dock shows the icon of the bundle. The bundle itself is never changed.
+/// style leaves the tile empty, so the Dock shows the icon of the bundle. The plug-in never changes the bundle
+/// (the app does, `BundleIconKeeper`).
 ///
 /// The Dock calls it on the main thread, like any AppKit object.
 @MainActor

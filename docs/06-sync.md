@@ -58,6 +58,14 @@ U Markdown souborů se navíc ukládá **obsah base verze** (`base/<hash>` vedle
    **Chyby jednoho požadavku:** odmítnutí 400, 403, 409, 423 a podobně (`SyncAdapterError.rejected`) postihne jen danou cestu (`failed`), běh pokračuje; síť, 5xx, 429 a přihlášení běh ukončí.
 9. **Nespolehlivé ETagy („racy“ vzdálená verze):** ETag z velikosti a času po sekundách (Apache na některých souborových systémech, Nextcloud) může zůstat stejný, když někdo v téže sekundě přepíše soubor jiným obsahem stejné velikosti. Záznam stavu proto nese `remoteRacy`, adaptér označuje čerstvé soubory (`isRacy`, viz [ADR 0003](adr/0003-webdav.md)), a dokud příznak platí, engine před rozhodnutím ověří obsah vzdáleného souboru hashem a na takový soubor nezapisuje, ani ho nemaže (cesta se odloží na další běh). Rozhodovací tabulka bere známý vzdálený hash před verzí: stejná verze, ale jiný hash = vzdálená změna.
 
+### Vadné odpovědi serveru
+
+Odpověď, která jen vypadá jako změna, nic nezapíše a nic nesmaže (šifrovaný vault stejně):
+
+- **Stažení jiné velikosti:** má-li stažený obsah jinou velikost než ve výpisu a server tu velikost a verzi nepotvrdí dotazem na soubor (prázdné tělo od proxy, useknutý přenos), soubor se nezapíše, hlásí se jako neúspěšný a stáhne se v dalším běhu.
+- **Název v jiném tvaru Unicode (`nameNotNFC`):** už synchronizovaný soubor, nebo vše synchronizované pod složkou, stejného názvu se v běhu nebere jako přítomný ani smazaný (nový místní soubor se nahraje jako dřív). Je-li na serveru vedle něj i název v obvyklém tvaru, synchronizuje se ten obvykle. Do složky s takovým názvem se nevstupuje. Platí i pro S3.
+- **Vypsaná složka, která odpoví „neexistuje“:** běh skončí chybou, místo aby její soubory smazal; další běh vypíše znovu.
+
 ### Prázdné složky (#982)
 
 Složka ve vaultu je součást struktury, i když v ní nic není (uživatel si ji připraví předem). Engine proto vedle souborů synchronizuje i složky, pokud adaptér má schopnost `folders` (WebDAV včetně `note62d`, S3 a šifrovaná vrstva nad kterýmkoli z nich) a lokální úložiště složky hlásí (`SyncLocalStore.scanWithFolders`, `VaultLocalStore` z téhož skenu vaultu). Jinak se nic nemění a složky vznikají jen jako rodiče souborů.
