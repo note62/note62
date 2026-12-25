@@ -2,14 +2,17 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
-/// First column of the tablet: the vault menu, the search (which replaces the folders while a query is typed), the
-/// shortcuts to the tasks and the daily note and the folders of the vault. The phone has the tree instead.
+/// First column of the tablet: the folders of the vault. In a narrow window also the vault menu and the search (which
+/// replaces the folders while a query is typed); the wide window has those in its rail and at the foot of the column.
+/// The phone has the tree instead.
 struct FolderColumn: View {
     let session: VaultSession
     let model: AppModel
     let search: VaultSearchModel
     /// Whether the window is narrow: the columns are a stack and the note column may be out of reach.
     let isCompact: Bool
+    /// The column of Notes beside the rail of the iPad: what the rail has is not repeated here.
+    var isBesideRail = false
     @Binding var folder: String
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
@@ -18,39 +21,72 @@ struct FolderColumn: View {
     @FocusState private var searchFocused: Bool
     @Environment(\.chooseFolder) private var chooseFolder
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openOwner) private var owner
     @State private var trashBrowser: TrashModel?
+    @State private var askingFolderName = false
     @Environment(WindowSheets.self) private var sheets
     @Environment(\.itemActions) private var actions
 
     var body: some View {
         @Bindable var search = search
-        FolderList(session: session, search: search, folder: $folder, section: $section, column: $column)
-            .searchable(text: $search.query, prompt: Text("Search Vault")).searchFocused($searchFocused)
-            .toolbar {
-                // The note column of a narrow window is reached only through a note: the agent is offered here too.
-                // The wide window of the tablet always shows that column, which has the button.
-                if isCompact && session.openNote == nil {
-                    ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
-                }
-                ToolbarItem(placement: .topBarTrailing) { SyncToolbarButton(session: session) }
-                ToolbarItem(placement: .topBarTrailing) { settingsButton }
+        let list = FolderList(
+            session: session, search: search, isBesideRail: isBesideRail, folder: $folder, section: $section,
+            column: $column)
+        Group {
+            if isBesideRail {
+                besideRail(list)
+            } else {
+                list.searchable(text: $search.query, prompt: Text("Search Vault")).searchFocused($searchFocused)
+                    .toolbar {
+                        // The note column of a narrow window is reached only through a note: the agent is offered
+                        // here too. The wide window of the tablet always shows that column, which has the button.
+                        if isCompact && session.openNote == nil {
+                            ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
+                        }
+                        ToolbarItem(placement: .topBarTrailing) { SyncToolbarButton(session: session) }
+                        ToolbarItem(placement: .topBarTrailing) { settingsButton }
+                    }
             }
-            .onChange(of: searchRequest) { searchFocused = true }
-            // A synchronization or a program may have written the favorites since they were last read.
-            .task { await session.refreshFavorites() }
-            .onChange(of: scenePhase) {
-                if scenePhase == .active { Task { await session.refreshFavorites() } }
-            }
-            .navigationTitle(session.vault.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarTitleMenu { vaultMenu } }
-            .sheet(item: $trashBrowser) { model in
-                TrashSheet(model: model) { trashBrowser = nil }
-            }
+        }
+        .onChange(of: searchRequest) { searchFocused = true }
+        // A synchronization or a program may have written the favorites since they were last read.
+        .task { await session.refreshFavorites() }
+        .onChange(of: scenePhase) {
+            if scenePhase == .active { Task { await session.refreshFavorites() } }
+        }
+        .navigationTitle(isBesideRail ? String(localized: "Notes") : session.vault.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { if !isBesideRail { ToolbarTitleMenu { vaultMenu } } }
+        .sheet(item: $trashBrowser) { model in
+            TrashSheet(model: model) { trashBrowser = nil }
+        }
     }
 
     private var settingsButton: some View {
         Button("Settings", icon: .settings) { sheets.shown = .settings(start: nil) }
+    }
+
+    /// The header of the column of Notes: the sort order and New Note (the rest in its long press).
+    private func besideRail(_ list: FolderList) -> some View {
+        list
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { TreeSortMenu() } }
+            .quickCapture(session: session, newNote: newNotePlace, button: .newNote)
+            .newFolderPrompt(in: folder, of: session, asking: $askingFolderName)
+    }
+
+    private var newNotePlace: NewNotePlace {
+        NewNotePlace(
+            folder: folder,
+            show: { make in
+                let created = await OpenOwner.run(owner) { await make() }
+                if created != nil {
+                    section = .notes
+                    folder = created.map(VaultPath.parent(of:)) ?? ""
+                    column = .detail
+                }
+                return created != nil
+            },
+            newFolder: { askingFolderName = true })
     }
 
     /// Switch between the vaults, create one, open a folder elsewhere.
@@ -96,6 +132,7 @@ struct FolderColumn: View {
 private struct FolderList: View {
     let session: VaultSession
     let search: VaultSearchModel
+    let isBesideRail: Bool
     @Binding var folder: String
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
@@ -107,7 +144,7 @@ private struct FolderList: View {
 
     var body: some View {
         List {
-            if search.phase != .idle {
+            if !isBesideRail && search.phase != .idle {
                 SearchResultsList(
                     search: search,
                     open: { result in
@@ -135,17 +172,21 @@ private struct FolderList: View {
     }
 
     @ViewBuilder private var folders: some View {
-        Section {
-            SelectableRow(selected: false, select: openToday, title: Text("Today"), icon: .calendar)
-                .accessibilityHint(Text("Opens today's note"))
-            SelectableRow(
-                selected: section == .tasks, select: choose(section: .tasks), title: Text("Tasks"), icon: .tasks)
+        if !isBesideRail {
+            Section {
+                SelectableRow(selected: false, select: openToday, title: Text("Today"), icon: .calendar)
+                    .accessibilityHint(Text("Opens today's note"))
+                SelectableRow(
+                    selected: section == .tasks, select: choose(section: .tasks), title: Text("Tasks"), icon: .tasks)
+            }
+            // The rail has the tags, the favorites and the views.
+            Section {
+                SelectableRow(
+                    selected: section == .tags, select: choose(section: .tags), title: Text("Tags"), icon: .tag)
+            }
+            FavoritesSection(session: session) { column = .detail }
+            SavedViewsSection(session: session) { column = .detail }
         }
-        Section {
-            SelectableRow(selected: section == .tags, select: choose(section: .tags), title: Text("Tags"), icon: .tag)
-        }
-        FavoritesSection(session: session) { column = .detail }
-        SavedViewsSection(session: session) { column = .detail }
         outsideFoldersRow
         let rows = session.root.folderRows(
             expanded: session.expanded, showsAttachmentFolders: session.showsAttachmentFolders)

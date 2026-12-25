@@ -4,13 +4,6 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
-/// What the middle column of the tablet shows: the notes of a folder or the tasks.
-enum ContentSection: Hashable {
-    case notes
-    case tasks
-    case tags
-}
-
 extension EnvironmentValues {
     /// The note column is on screen next to the lists (a wide window): a tap on the note it shows opens nothing.
     @Entry var listsBesideNote = false
@@ -40,6 +33,9 @@ struct VaultView: View {
     @State private var templateNote: NewItemModel?
     @State private var dailyFailed = false
     @State private var searchRequest = 0
+    /// Beside the rail: the list of notes is pushed over the folders, and ⌘K asks for the search field.
+    @State private var showsList = false
+    @State private var wantsSearchFocus = false
     @State private var windowCount = NoteWindows.count
     @State private var metrics = NoteColumnMetrics()
     @State private var listSelection = ListSelectionHold()
@@ -80,10 +76,7 @@ struct VaultView: View {
                     section: $section, column: $column, visibility: $visibility, tab: $phoneTab,
                     handoff: $handoff)
             } else {
-                NotesSplitView(
-                    session: session, model: model, host: host, mode: $mode, search: search, isPhone: false,
-                    showsNote: true, folder: $folder, section: $section, column: $column, visibility: $visibility,
-                    searchRequest: searchRequest, openTag: showTag)
+                tablet
             }
         }
         .onChange(of: sortRaw, initial: true) {
@@ -208,6 +201,51 @@ enum TabletOverlay: String, Identifiable {
 }
 
 extension VaultView {
+    /// The rail and the columns beside it; a narrow window keeps the columns without the rail.
+    private var tablet: some View {
+        let hasRail = sizeClass == .regular
+        return HStack(spacing: 0) {
+            if hasRail { TabletRail(session: session, section: section, choose: choose) }
+            NotesSplitView(
+                session: session, model: model, host: host, mode: $mode, search: search, isPhone: false,
+                showsNote: true, folder: $folder, section: $section, column: $column, visibility: $visibility,
+                searchRequest: searchRequest, hasRail: hasRail, showsList: $showsList,
+                wantsSearchFocus: $wantsSearchFocus, openTag: showTag)
+        }
+    }
+
+    /// A tap on an item of the rail.
+    private func choose(_ item: RailItem) {
+        switch item {
+        case .home:
+            guard let path = session.homeButtonPath else { return }
+            session.openFromList(path, besideList: true) { session.openHomeNote() }
+            column = .detail
+        case .today: openToday()
+        case .sync: sheets.shown = .sync
+        case .settings: sheets.shown = .settings(start: nil)
+        default:
+            guard let target = item.column else { return }
+            // A tap on the place on screen goes back to its first screen.
+            if target == .notes && section == .notes { showsList = false }
+            section = target
+            column = target == .notes && !showsList ? .sidebar : .content
+            visibility = .all
+        }
+    }
+
+    private func openToday() {
+        Task {
+            let opening = session.beginListOpening(besideList: true)
+            guard let path = await session.openDailyNote() else {
+                dailyFailed = true
+                return
+            }
+            session.endListOpening(opening, of: path)
+            column = .detail
+        }
+    }
+
     /// Shows the attachment in Quick Look (what to open is decided by `VaultSession.attachmentOpening`).
     private func openAttachment(_ path: String) {
         let opening = session.attachmentOpening(for: path)
@@ -356,6 +394,10 @@ extension VaultView {
             visibility = .all
             column = .sidebar
             searchRequest += 1
+            if !isPhone && sizeClass == .regular {
+                section = .search
+                wantsSearchFocus = true
+            }
         case .closeWindow:
             NoteWindows.close(window)
         case .editorPreview:
@@ -395,6 +437,10 @@ struct NotesSplitView: View {
     @Binding var visibility: NavigationSplitViewVisibility
     /// Counts the requests (⌘K) to put the cursor in the search field of the first column.
     var searchRequest = 0
+    /// The rail of the iPad is beside the columns (`railSplit`).
+    var hasRail = false
+    var showsList: Binding<Bool> = .constant(false)
+    var wantsSearchFocus: Binding<Bool> = .constant(false)
     /// Of the window: inside a column of the split view the size class is that of the column.
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// Shows the notes with a tag.
@@ -404,7 +450,7 @@ struct NotesSplitView: View {
     var body: some View {
         Group {
             if !isPhone {
-                splitView
+                if hasRail { railSplit } else { splitView }
             } else if sizeClass == .compact {
                 phoneStack
             } else {
@@ -456,7 +502,7 @@ struct NotesSplitView: View {
             searchRequest: searchRequest)
     }
 
-    @ViewBuilder private var noteColumn: some View {
+    @ViewBuilder var noteColumn: some View {
         if showsNote {
             NoteOrView(session: session, host: host, mode: $mode)
         } else {
@@ -464,9 +510,9 @@ struct NotesSplitView: View {
         }
     }
 
-    @ViewBuilder private var contentColumn: some View {
+    @ViewBuilder var contentColumn: some View {
         switch section {
-        case .notes:
+        case .notes, .search, .favorites, .views:
             NoteListColumn(session: session, folder: folder, column: $column)
                 .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
         case .tags:
