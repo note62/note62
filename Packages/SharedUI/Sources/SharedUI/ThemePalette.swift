@@ -134,6 +134,9 @@ public struct ThemePalette: Equatable, Sendable {
     /// foregrounds read wherever the view ends up (a floating panel, an overlay, a popover).
     public var areaBackground: Color { base.color }
 
+    /// Whether the part of this palette is filled with the gradient of the sidebar (see ``fill(of:inside:)``).
+    public private(set) var paintsGradient = false
+
     indirect enum Origin: Equatable, Sendable {
         case itself
         case palette(ThemePalette)
@@ -175,7 +178,7 @@ public struct ThemePalette: Equatable, Sendable {
         danger = dark ? Color(red8: 0xF0, 0x6A, 0x5C) : Color(red8: 0xD9, 0x4A, 0x38)
         dangerText = dark ? Color(red8: 0xFF, 0x8A, 0x7A) : Color(red8: 0xB2, 0x38, 0x2A)
         let statusColors = Self.statusColors(
-            dark: dark, tokens: tokens, over: tokens[.background].withAlpha(1), fallback: tokens[.text])
+            dark: dark, tokens: tokens, over: [tokens[.background].withAlpha(1)], fallback: tokens[.text])
         success = statusColors.success.color
         warning = statusColors.warning.color
         statusRGBA = ["success": statusColors.success, "warning": statusColors.warning]
@@ -268,6 +271,7 @@ public struct ThemePalette: Equatable, Sendable {
         case .page:
             break
         }
+        palette.paintsGradient = paintsGradient(in: area)
         palette.paintAreaBackground(of: area)
         // The selection of a part that the theme does not color: its own pair (`tree.selection.bg` and `.fg`).
         if let part = spec(for: area) {
@@ -278,6 +282,7 @@ public struct ThemePalette: Equatable, Sendable {
             palette.apply(foregrounds)
             palette.applyParts(adjustedParts(for: area, foregrounds))
         }
+        palette.adaptTaskColors(to: area)
         var resolved = palette.resolvingTiles(
             for: area, selectionMinimum: spec(for: area)?.selectedMinimum ?? Contrast.aaNormalText)
         // After the tiles: the icon has to hold on the hover tile that is really painted.

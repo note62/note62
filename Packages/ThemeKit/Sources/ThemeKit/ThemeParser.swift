@@ -44,7 +44,8 @@ enum ThemeParser {
                 expressions: set.colors, pathPrefix: "tokens." + appearance.rawValue, appearance: appearance)
             if let colors = resolver.resolveAll() {
                 resolved[appearance] = ResolvedTokens(
-                    appearance: appearance, colors: colors, highlightBold: set.highlightBold ?? false)
+                    appearance: appearance, colors: colors, highlightBold: set.highlightBold ?? false,
+                    gradientAreas: resolver.gradientAreas)
             } else {
                 for issue in resolver.issues.issues { issues.add(issue.path, issue.message) }
             }

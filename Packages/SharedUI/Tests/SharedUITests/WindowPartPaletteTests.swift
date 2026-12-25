@@ -315,7 +315,7 @@ import ThemeKit
         // The tokens the views read directly: `adjustedParts`, checked below.
         "parts",
         // The inner state of the palette.
-        "areas", "resolved", "defined", "isDark", "origin", "baseColor", "statusRGBA", "members",
+        "areas", "resolved", "defined", "isDark", "origin", "baseColor", "statusRGBA", "members", "paintsGradient",
         // The divider (`ThinDivider`, #944): the theme's token as it is, the same in every part, not adjusted.
         "divider",
     ]
@@ -594,7 +594,8 @@ import ThemeKit
             #expect(!text.contains(".background(chrome.chrome"), "\(file) paints the chrome of its part")
             #expect(!text.contains("inspectorBackground"), "\(file) paints the panel on the right")
         }
-        #expect(try appSource("ChromePalette.swift").contains(".background(scoped.areaBackground)"))
+        let modifier = try appSource("ChromePalette.swift")
+        #expect(modifier.contains("scoped.fill(of: area, inside: chrome)") && modifier.contains(".background(fill)"))
         // The tab and the bar of the note are parts of the palettes of the window: they paint `areaBackground`.
         #expect(try appSource("TabBarView.swift").contains("fill(chrome.areaBackground)"))
         #expect(try appSource("NoteBarView.swift").contains(".background(chrome.areaBackground)"))
@@ -665,8 +666,10 @@ import ThemeKit
                 let expected =
                     pair.background == windowArea.backgroundToken
                     ? painted : tokens[pair.background].composited(over: painted)
+                // Along a gradient the report measures several colors; the one the palette starts with is among them.
                 #expect(
-                    tokens.effectiveBackground(of: pair) == expected, "\(theme.id) \(appearance) \(pair.foreground)")
+                    tokens.effectiveBackgrounds(of: pair).contains(expected),
+                    "\(theme.id) \(appearance) \(pair.foreground)")
             }
         }
     }

@@ -27,6 +27,16 @@ struct TokenResolver {
         self.fallbackChrome = fallbackChrome
     }
 
+    /// The parts that share the gradient of the sidebar: none without `sidebar.bgEnd`, and a part the theme
+    /// colors itself keeps its color.
+    var gradientAreas: Set<WindowArea> {
+        guard expressions[.sidebarBGEnd] != nil else { return [] }
+        var areas: Set<WindowArea> = [.sidebar]
+        if expressions[.railBG] == nil { areas.insert(.rail) }
+        if expressions[.toolbarBG] == nil { areas.insert(.toolbar) }
+        return areas
+    }
+
     /// Resolves every token in the order of `ColorToken.allCases`. Returns `nil` when any token fails; the
     /// reasons are in `issues`.
     mutating func resolveAll() -> [ColorToken: RGBA]? {
@@ -46,7 +56,9 @@ struct TokenResolver {
         }
         var isFallback = false
         var found = expressions[token]
-        if found == nil, let fallback = token.fallback(for: appearance) {
+        // With a gradient the rail is part of it, unless the theme colors the rail itself.
+        let gradientRail = token == .railBG && expressions[.sidebarBGEnd] != nil
+        if found == nil, let fallback = gradientRail ? .reference(.sidebarBG) : token.fallback(for: appearance) {
             found = fallback
             isFallback = true
         }

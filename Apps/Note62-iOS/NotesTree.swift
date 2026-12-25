@@ -63,7 +63,7 @@ struct NotesTree: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .background(palette.chrome)
+            .background(palette.underGradient(palette.chrome))
             // The marked row comes into view when a link, a search or an intent opened it; a visible one stays.
             .onChange(of: Marked(path: session.openNotePath, isShown: isShown), initial: true) {
                 guard isShown, let path = session.openNotePath, path != scrolledTo else { return }
@@ -95,7 +95,7 @@ struct NotesTree: View {
         .accessibilityValue(value(of: row, count: count))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default, toggle)
-        .contextMenu {
+        .rowContextMenu(title: row.item.treeTitle, icon: row.item.treeIcon) {
             Button("New Note", icon: .newNote) { newNote(row.id) }
             Button("New Folder…", icon: .newFolder) { newFolder(row.id) }
             TemplateMenu(templates: session.templates) {

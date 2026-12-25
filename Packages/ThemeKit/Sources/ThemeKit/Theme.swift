@@ -75,7 +75,9 @@ public struct Theme: Sendable, Equatable {
         var resolver = TokenResolver(
             expressions: set.colors, pathPrefix: "", appearance: appearance, fallbackChrome: fallbackChrome)
         guard let colors = resolver.resolveAll() else { return base }
-        return ResolvedTokens(appearance: appearance, colors: colors, highlightBold: base.highlightBold)
+        return ResolvedTokens(
+            appearance: appearance, colors: colors, highlightBold: base.highlightBold,
+            gradientAreas: resolver.gradientAreas)
     }
 
     /// The accent to draw text with (headings, links, wikilinks) on the page of `appearance`: the one place that

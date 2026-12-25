@@ -31,6 +31,11 @@ public struct WindowPreview: View {
     private struct Window: View {
         let colors: ThemePreviewColors
 
+        /// A column of the small window: flat, or the gradient of the theme.
+        private func fill(_ top: RGBA, _ bottom: RGBA?) -> LinearGradient {
+            LinearGradient(colors: [top.color, (bottom ?? top).color], startPoint: .top, endPoint: .bottom)
+        }
+
         var body: some View {
             GeometryReader { proxy in
                 let width = proxy.size.width
@@ -45,7 +50,7 @@ public struct WindowPreview: View {
                     .padding(.top, 6)
                     .frame(width: max(width * 0.08, 8))
                     .frame(maxHeight: .infinity)
-                    .background(colors.rail.color)
+                    .background(fill(colors.rail, colors.railBottom))
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(0..<4, id: \.self) { index in
                             Capsule().fill(colors.muted.color.opacity(0.5))
@@ -56,7 +61,7 @@ public struct WindowPreview: View {
                     .padding(6)
                     .frame(width: width * 0.24, alignment: .leading)
                     .frame(maxHeight: .infinity)
-                    .background(colors.sidebar.color)
+                    .background(fill(colors.sidebar, colors.sidebarBottom))
                     VStack(alignment: .leading, spacing: 4) {
                         Capsule().fill(colors.text.color).frame(width: width * 0.3, height: 3)
                         Capsule().fill(colors.accent.color).frame(width: width * 0.18, height: 2)
