@@ -7,8 +7,9 @@ import ThemeKit
 /// style chosen in the settings (`DockIconStyle`: a color and a motif), and for the color that follows the mode,
 /// light or dark according to the mode chosen in the settings, and with "System" according to the system. The images
 /// are in the asset catalog (`DockIconLight`, `DockIconDark`: the icon of `AppIcon.icon` rendered in both
-/// appearances; the other variants rendered by `scripts/render-dock-icon-variants.py`). A change counts at once. The
-/// icon of the bundle stays as it is; after quitting, the Dock tile plug-in (#934) keeps showing the chosen icon.
+/// appearances; the other variants rendered by `scripts/render-dock-icon-variants.py`). A change counts at once.
+/// Stage Manager and Finder show the icon of the bundle, so a chosen style is also put on the app itself
+/// (`BundleIconKeeper`, #1238). After quitting, the Dock tile plug-in (#934) follows the mode and the system.
 @MainActor
 final class DockIconController {
     static let shared = DockIconController()
@@ -16,6 +17,7 @@ final class DockIconController {
     private var model: AppearanceModel?
     private var applied: String?
     private var systemObservation: NSKeyValueObservation?
+    private let bundleIcon = BundleIconKeeper(bundlePath: Bundle.main.bundlePath) { NSImage(named: $0) }
 
     /// Starts following `model`; a repeated call with the same model does nothing.
     func start(model: AppearanceModel) {
@@ -46,7 +48,12 @@ final class DockIconController {
         guard let model else { return }
         let system: Appearance =
             NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
-        publishForDockTile(DockTileChoice(style: model.settings.dockIcon, appearanceMode: model.settings.mode))
+        let choice = DockTileChoice(style: model.settings.dockIcon, appearanceMode: model.settings.mode)
+        publishForDockTile(choice)
+        // Not in a development build: an icon on the built product makes the next code signing fail.
+        #if !DEBUG
+        bundleIcon.apply(choice.imageName(systemIsDark: system == .dark))
+        #endif
         let variant = DockIconVariant.variant(mode: model.settings.mode, system: system)
         let name = model.settings.dockIcon.imageName(for: variant)
         guard name != applied, let image = NSImage(named: name) ?? NSImage(named: variant.imageName) else { return }
