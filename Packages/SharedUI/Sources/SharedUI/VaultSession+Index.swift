@@ -570,6 +570,7 @@ final class EnrichmentJob {
     @ObservationIgnored var settle: Task<Void, Never>?
     /// What the status bar shows of the index work (progress of the runs, files it could not read).
     let indexActivity = IndexActivity()
+    let habits = HabitStore()
     /// Further state of reads from the index that `VaultSession.swift` has no room for: the last read of the aliases
     /// and tags after a change of the index (`indexDidChange()`), and the number of the last task-count refresh.
     @ObservationIgnored var linkAliases: Task<Void, Never>?
