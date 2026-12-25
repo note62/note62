@@ -185,7 +185,7 @@ struct MainWindowView: View {
         .focusedSceneValue(\.newItem, $newItem)
         .environment(\.newItemBinding, $newItem)
         .trashBrowser(of: session)
-        .itemManagement(session, model: trashing, refactor: $refactor, lockFlow: $lockFlow)
+        .itemManagement(session, model: trashing, refactor: $refactor, lockFlow: $lockFlow, newItem: $newItem)
         .lockLifecycle(session: session)
         // Again over everything: the panels laid over the window (search, palette), the undo bar and the sheets
         // are outside the first one and would fall back to the light colors (docs/09).
@@ -503,7 +503,7 @@ extension MainWindowView {
             PaletteCommand(id: "closeVault", title: String(localized: "Close Vault")) {
                 model.closeVault()
             },
-        ] + PaletteCommand.dailyNotes(session) + [PaletteCommand.gitIgnore(session)]
+        ] + PaletteCommand.dailyNotes(session) + templateCommands + [PaletteCommand.gitIgnore(session)]
     }
 }
 

@@ -410,6 +410,16 @@ private struct FilesSidebar: View {
                 Task { await session.createFolder(named: name, in: row.id) }
             }
             Menu("New Diagram") { NewDiagramButtons(session: session, newItem: newItem) { row.id } }
+            if !session.templates.isEmpty {
+                Menu("New Note from Template") {
+                    ForEach(session.templates) { template in
+                        Button(template.name) {
+                            newItem?.wrappedValue = session.newItemModel(
+                                fromTemplate: template.path, inPickedFolder: row.id)
+                        }
+                    }
+                }
+            }
             Divider()
         }
         let list = NoteActionList(session: session, items: itemActions, lockFlow: $lockFlow)

@@ -16,6 +16,7 @@ struct NotesTree: View {
     @Environment(\.itemActions) private var actions
     @Environment(\.themePalette) private var palette
     @Environment(\.isPlaceShown) private var isShown
+    @Environment(NotesDialogsModel.self) private var dialogs
     @Environment(AppearanceModel.self) private var appearance
     /// The note the list was last scrolled to while it was on screen.
     @State private var scrolledTo: String?
@@ -97,6 +98,9 @@ struct NotesTree: View {
         .contextMenu {
             Button("New Note", icon: .newNote) { newNote(row.id) }
             Button("New Folder…", icon: .newFolder) { newFolder(row.id) }
+            TemplateMenu(templates: session.templates) {
+                dialogs.newItem = session.newItemModel(fromTemplate: $0.path, inPickedFolder: row.id)
+            }
             Divider()
             FolderMenuItems(session: session, path: row.id, actions: actions)
         }
