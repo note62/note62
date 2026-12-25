@@ -12,9 +12,9 @@ public struct TextDiff: Sendable, Equatable {
         self.replacement = replacement
     }
 
-    /// `nil` when the texts are equal.
+    /// `nil` when the texts are the same code units. `String ==` would also take NFC and NFD for equal (docs/03).
     public static func between(_ old: String, _ new: String) -> TextDiff? {
-        if old == new { return nil }
+        if old.utf16.elementsEqual(new.utf16) { return nil }
         let oldUnits = Array(old.utf16)
         let newUnits = Array(new.utf16)
         let limit = min(oldUnits.count, newUnits.count)
