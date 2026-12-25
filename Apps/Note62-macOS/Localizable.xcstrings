@@ -1,6 +1,54 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Stay": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zůstat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stay"
+          }
+        }
+      }
+    },
+    "Discard Text": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zahodit text"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard Text"
+          }
+        }
+      }
+    },
+    "The text of these notes could not be saved, not even as a copy beside the note: %@. If you continue, the text is discarded. Stay and copy the text first, or remove what blocks saving (a full disk, a disconnected drive, missing permission, a locked vault).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text těchto poznámek se nepodařilo uložit, ani jako kopii vedle poznámky: %@. Když budete pokračovat, text propadne. Zůstaňte a text nejdřív zkopírujte, nebo odstraňte, co brání uložení (plný disk, odpojený disk, chybějící oprávnění, zamčený vault)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of these notes could not be saved, not even as a copy beside the note: %@. If you continue, the text is discarded. Stay and copy the text first, or remove what blocks saving (a full disk, a disconnected drive, missing permission, a locked vault)."
+          }
+        }
+      }
+    },
     "Menu Bar": {
       "localizations": {
         "cs": {
@@ -32101,13 +32149,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dock ji ukazuje, dokud Note62 běží, a když je Note62 připnutá v Docku, i po jejím ukončení."
+            "value": "Ukazuje ji Dock, Stage Manager i Finder."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Dock shows it while Note62 is running and, when Note62 is kept in the Dock, also after it quits."
+            "value": "The Dock, Stage Manager and Finder show it."
           }
         }
       }
@@ -33568,6 +33616,22 @@
         }
       }
     },
+    "ribbon.label.notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes"
+          }
+        }
+      }
+    },
     "ribbon.label.tags": {
       "localizations": {
         "cs": {
@@ -33660,6 +33724,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Settings"
+          }
+        }
+      }
+    },
+    "ribbon.label.sync": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync"
           }
         }
       }

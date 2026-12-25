@@ -17,9 +17,13 @@ extension SyncEngine {
             if base.remoteRacy {
                 // The version may hide a rewrite (same size, same time tick): only a moved file whose content is
                 // verified, and old enough to be settled, is moved on the server.
-                guard let checked = try await verifyRacyRemote(path, remote: initialRemote(path)), !checked.stillRacy,
-                    case .present(_, let remoteHash?) = checked.remote, remoteHash == base.hash
-                else { continue }
+                do {
+                    guard let checked = try await verifyRacyRemote(path, remote: initialRemote(path)),
+                        !checked.stillRacy, case .present(_, let remoteHash?) = checked.remote, remoteHash == base.hash
+                    else { continue }
+                } catch let error as SyncAdapterError where !error.abortsRun {
+                    continue  // the path goes through the normal decision, which reports it
+                }
             }
             removed[base.hash, default: []].append(path)
         }
