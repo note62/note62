@@ -117,34 +117,30 @@ private struct DragTracking: ViewModifier {
     }
 }
 
-/// Drags a note of a list to a folder (the iPad; on the phone the folders and the notes are never on screen together).
+/// Drags a note of a list or of the tree to a folder.
 struct NoteDrag: ViewModifier {
     let vault: UUID
     let path: String
     var selection: [String] = []
 
     func body(content: Content) -> some View {
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            content.draggable(DraggedItem(vault: vault, path: path, selection: selection))
-                .modifier(DragTracking())
-        } else {
-            content
-        }
+        content.draggable(DraggedItem(vault: vault, path: path, selection: selection))
+            .modifier(DragTracking())
     }
 }
 
-/// A folder of the first column takes what is dragged onto it (`""` is the vault) and can be dragged itself.
+/// A folder takes what is dragged onto it (`""` is the vault) and can be dragged itself. A file of the tree takes it for
+/// its folder, which is not dragged by it.
 struct FolderDragDrop: ViewModifier {
     let vault: UUID
     let path: String
+    var isDraggable = true
     @Environment(\.itemActions) private var actions
     @Environment(\.themePalette) private var palette
     @State private var isTargeted = false
 
     func body(content: Content) -> some View {
-        if UIDevice.current.userInterfaceIdiom != .pad {
-            content
-        } else if path.isEmpty {
+        if path.isEmpty || !isDraggable {
             target(content)
         } else {
             target(content.draggable(DraggedItem(vault: vault, path: path)).modifier(DragTracking()))
