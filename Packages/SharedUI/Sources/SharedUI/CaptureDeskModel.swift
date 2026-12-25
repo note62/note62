@@ -28,6 +28,9 @@ public final class CaptureDeskModel {
     }
     /// Called when a note was loaded and the cursor placed: the window takes the keyboard for the editor then.
     @ObservationIgnored public var onNoteShown: (@MainActor () -> Void)?
+    /// Whether the note that is loading takes the caret once it is shown. It is read when the load ends, so a caret
+    /// asked elsewhere meanwhile stays there.
+    @ObservationIgnored public var takesFocus = true
     @ObservationIgnored private var session: VaultSession?
     /// Notes whose last write failed when the desk closed, by vault and path: the same path in another vault is
     /// another note. They stay until they are written.
@@ -52,11 +55,7 @@ public final class CaptureDeskModel {
     }
 
     /// Opens the note of `session`. A repeated call replaces the editor (after the vault was changed).
-    ///
-    /// Without `takesFocus` the caret is not placed, so the editor does not take the keyboard.
-    public func load(
-        from session: VaultSession?, target: CaptureDesk.Target = .capture, takesFocus: Bool = true
-    ) async {
+    public func load(from session: VaultSession?, target: CaptureDesk.Target = .capture) async {
         close()
         let mine = generation
         guard let session else {

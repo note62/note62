@@ -142,6 +142,7 @@ final class MenuBarController: NSObject {
             }
         guard panel != nil else { return show(trigger) }
         takeKeyboard()
+        deskModel.takesFocus = focus == .note
         switch focus {
         case .note: deskModel.focusNote()
         case .newTask:
@@ -165,6 +166,7 @@ final class MenuBarController: NSObject {
         // The previous target goes at once: the vault may take a moment to open, and Return must not write to the old one.
         deskModel.close()
         let layout = MenuWindow.layout(for: trigger, enabled: MenuWindow.enabledParts())
+        deskModel.takesFocus = layout.focus == .note
         windowState.layout = layout
         windowState.session = deskSessionNow()
         windowState.taskFocusRequest = layout.focus == .newTask ? 0 : nil
@@ -185,14 +187,14 @@ final class MenuBarController: NSObject {
             // Closed or replaced while the vault opened.
             guard panel === self.panel else { return }
             windowState.session = session
-            await loadDesk(from: session, takesFocus: layout.focus == .note)
+            await loadDesk(from: session)
         }
     }
 
     /// The note of the window, or only its vault when the note is not shown (a new task still needs it).
-    private func loadDesk(from session: VaultSession?, takesFocus: Bool) async {
+    private func loadDesk(from session: VaultSession?) async {
         guard windowState.layout.parts.contains(.note) else { return deskModel.attach(session) }
-        await deskModel.load(from: session, target: CaptureDesk.storedTarget(), takesFocus: takesFocus)
+        await deskModel.load(from: session, target: CaptureDesk.storedTarget())
     }
 
     /// Closes the panel that made a view, not the one that is open by the time an action finishes.
@@ -299,7 +301,8 @@ final class MenuBarController: NSObject {
     /// The user did not quit after all: an open desk, which the flush closed, shows its note again.
     func quitWasCancelled() {
         guard panel != nil else { return }
-        Task { await loadDesk(from: await deskSession(), takesFocus: false) }
+        deskModel.takesFocus = false
+        Task { await loadDesk(from: await deskSession()) }
     }
 
     private func openCaptureInApp() {

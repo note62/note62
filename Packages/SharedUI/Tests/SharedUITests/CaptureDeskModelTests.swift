@@ -27,11 +27,30 @@ import VaultKit
         let model = CaptureDeskModel()
         var taken = 0
         model.onNoteShown = { taken += 1 }
-        await model.load(from: session, takesFocus: false)
+        model.takesFocus = false
+        await model.load(from: session)
         #expect(readyNote(model) != nil)
         #expect(taken == 0)
         model.focusNote()
         #expect(taken == 1)
+    }
+
+    @Test func aCaretAskedElsewhereWhileTheNoteLoadsStaysThere() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        var taken = 0
+        model.onNoteShown = { taken += 1 }
+        let load = Task { await model.load(from: session) }
+        // The load has started and waits for the vault.
+        while case .loading = model.state {
+            model.takesFocus = false
+            await Task.yield()
+        }
+        await load.value
+        #expect(readyNote(model) != nil)
+        #expect(taken == 0)
     }
 
     @Test func anAttachedVaultTakesATaskWithoutShowingANote() async throws {

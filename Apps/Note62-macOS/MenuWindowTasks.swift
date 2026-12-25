@@ -35,6 +35,7 @@ struct MenuWindowTasks: View {
                 onAdded: { added = AddedTask(path: $0, line: $1) }
             )
             .background(chrome.chrome, in: RoundedRectangle(cornerRadius: 8))
+            if let failure = tasks.failure { failureLine(failure) }
             if showsList { list }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
@@ -57,6 +58,14 @@ struct MenuWindowTasks: View {
             }
         }
         .foregroundStyle(chrome.muted)
+    }
+
+    private func failureLine(_ failure: TaskEditFailure) -> some View {
+        HStack(spacing: 8) {
+            Text(verbatim: TaskEditFailureText.message(failure)).chromeFont(12).foregroundStyle(chrome.dangerText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            AppIconButton(.close, label: "Dismiss", size: .small) { tasks.dismissFailure() }
+        }
     }
 
     @ViewBuilder private var list: some View {

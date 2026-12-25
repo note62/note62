@@ -73,6 +73,8 @@ struct QuickTaskView: View {
         }
         .padding(14)
         .onAppear { if focusRequest != nil { focused = true } }
+        // A click into the field while the note loads: the note must not take the caret back.
+        .onChange(of: focused) { _, isFocused in if isFocused { model.takesFocus = false } }
         .onChange(of: focusRequest) { _, request in if request != nil { focused = true } }
         // Esc clears what is typed first, then closes the window.
         .onExitCommand { if text.isEmpty { close() } else { text = "" } }

@@ -63,12 +63,22 @@ struct MenuWindowView: View {
             ThinDivider(palette: chrome)
             MenuWindowTasks(session: session, desk: desk, state: state, actions: actions)
                 .id(session.vault.id)
+        } else if state.layout.parts.contains(.tasks), !state.layout.parts.contains(.note), hasNoVault {
+            // The note part says it otherwise.
+            ThinDivider(palette: chrome)
+            Text("Open a vault in Note62 first.").chromeFont(13).foregroundStyle(chrome.muted)
+                .frame(maxWidth: .infinity).padding(24)
         }
+    }
+
+    private var hasNoVault: Bool {
+        if case .noVault = desk.state { true } else { false }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            if !(state.layout.isAlone && state.layout.parts == [.tasks]) {
+            // The field alone has no header; without a vault it is the way to the app.
+            if !(state.layout.isAlone && state.layout.parts == [.tasks]) || hasNoVault {
                 MenuWindowHeader(session: state.session, actions: actions)
             }
             noteAndTasks
