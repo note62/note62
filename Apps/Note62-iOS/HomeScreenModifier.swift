@@ -33,7 +33,7 @@ struct HomeScreenModifier: ViewModifier {
         var isOpening: Bool
         var isReady: Bool
         var kept: Int
-        var isAsking: Bool
+        var captures: QuickCaptureHost.ScanReadiness
         var phase: ScenePhase
     }
 
@@ -42,7 +42,7 @@ struct HomeScreenModifier: ViewModifier {
             waiting: inbox.waiting(for: windowID), session: model.session.map(ObjectIdentifier.init),
             isLoading: model.session?.isLoading ?? false, isOpening: model.isOpening, isReady: isReady,
             kept: kept.count,
-            isAsking: captures.station?.text.pendingScan != nil, phase: scenePhase)
+            captures: captures.scanReadiness, phase: scenePhase)
     }
 
     func body(content: Content) -> some View {
@@ -103,7 +103,9 @@ struct HomeScreenModifier: ViewModifier {
         guard !kept.isEmpty else { return }
         let station = model.session.map { captures.station(for: $0) }
         // Work in progress keeps the station of its own vault, and an open question its own pages.
-        let canAsk = station.map { $0.session === model.session && $0.text.pendingScan == nil } ?? false
+        let isFree = station.map { $0.session === model.session && $0.text.pendingScan == nil } ?? false
+        // The scanner of the app asks its own question when it closes.
+        let canAsk = isFree && !captures.isScanning
         switch kept.next(vaultID: model.session?.vault.id, canAsk: canAsk) {
         case .ask(let scan): station?.text.ask(scan, fromOutside: true)
         case .leftForLater: failure = String(localized: "The scan will be saved when its vault opens.")

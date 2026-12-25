@@ -50,18 +50,17 @@ public struct KeptScans: Sendable {
 
     public mutating func add(_ scan: KeptScan) { scans.append(scan) }
 
-    /// What happens to the oldest scan with the vault `vaultID` open; `canAsk`: no other question is open.
+    /// What happens next with the vault `vaultID` open; `canAsk`: no other question is open. The pages of this
+    /// vault come first, so pages that are stuck for another one do not stand in their way.
     @MainActor
     public mutating func next(vaultID: UUID?, canAsk: Bool) -> Step {
-        guard let scan = scans.first else { return .wait }
-        if scan.vaultID == vaultID {
-            guard canAsk else { return .wait }
-            scans.removeFirst()
-            return .ask(scan)
+        if let index = scans.firstIndex(where: { $0.vaultID == vaultID }) {
+            return canAsk ? .ask(scans.remove(at: index)) : .wait
         }
-        guard scan.isKept else { return .stuck }
-        scan.release()
-        scans.removeFirst()
-        return .leftForLater
+        if let index = scans.firstIndex(where: \.isKept) {
+            scans.remove(at: index).release()
+            return .leftForLater
+        }
+        return scans.isEmpty ? .wait : .stuck
     }
 }

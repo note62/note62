@@ -143,6 +143,59 @@ import VaultKit
         #expect(waiting.draft == "draft-text")
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func cancellingAnotherCaptureLeavesADraftThatWaitsForItsKey() async throws {
+        let session = try await open()
+        defer { session.stop() }
+        let key = try VaultKey.generate()
+        await type("draft-text", .inbox, in: model(session, seal: .key(key)))
+
+        let other = model(session, seal: .unavailable)
+        await other.beginTextFromOutside(.task)
+        #expect(other.textKind == .task)
+        await other.persistDraft()
+        other.cancelText()
+        // The same from the button of the app, which does not look for a draft.
+        other.beginText(.inbox)
+        other.cancelText()
+
+        let back = model(session, seal: .key(key))
+        #expect(await back.restoreDraft())
+        #expect(back.draft == "draft-text")
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aNewTextDoesNotOverwriteADraftThatWaits() async throws {
+        let session = try await open()
+        defer { session.stop() }
+        let key = try VaultKey.generate()
+        await type("first", .inbox, in: model(session, seal: .key(key)))
+        // The key has arrived, but the waiting draft was not restored before the person started another one.
+        await type("second", .task, in: model(session, seal: .key(key)))
+
+        let back = model(session, seal: .key(key))
+        #expect(await !back.restoreDraft())
+        #expect(back.draft == "first")
+        back.cancelText()
+        #expect(await back.restoreDraft())
+        #expect(back.draft == "second")
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func theDraftOfAnOpenSheetIsNotTakenByAnotherWindow() async throws {
+        let session = try await open()
+        defer { session.stop() }
+        let first = model(session)
+        await type("draft-text", .inbox, in: first)
+
+        let second = model(session)
+        await second.beginTextFromOutside(.task)
+        #expect(second.textKind == .task && second.draft.isEmpty)
+        second.cancelText()
+        #expect(stored(session) != nil)
+        #expect(first.draft == "draft-text")
+    }
+
     @Test(.timeLimit(.minutes(1)), arguments: [true, false])
     func aReadableDraftDoesNotStayOnceTheVaultIsEncrypted(hasKey: Bool) async throws {
         let session = try await open()

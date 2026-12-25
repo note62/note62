@@ -38,10 +38,20 @@ extension QuickCaptureModel {
 
     /// Asks where a scan goes that was kept before the vault was ready.
     public func ask(_ scan: KeptScan, fromOutside: Bool) {
+        // Not over the only copy on screen: these pages are on the disk and are stored later.
+        if holdsOnlyCopy, scan.isKept { return scan.release() }
         ask(id: scan.id, pdf: scan.pdf, isKept: scan.isKept, hold: scan.hold, fromOutside: fromOutside)
     }
 
+    /// The pages of the open question are in memory only.
+    private var holdsOnlyCopy: Bool { pendingScan.map { !$0.isKept } ?? false }
+
     private func ask(id: UUID, pdf: Data, isKept: Bool, hold: ScanHold?, fromOutside: Bool) {
+        // The only copy on screen stays there; pages that are on the disk are stored later.
+        if holdsOnlyCopy, isKept {
+            scans?.files.release(id)
+            return
+        }
         // A question that is still open keeps its pages: they are stored later.
         keepScanForLater()
         pendingScan = PendingScan(
