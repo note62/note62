@@ -1,10 +1,10 @@
 import Foundation
 @_spi(Testing) import LockKit
-import SyncKit
 import Testing
 import VaultKit
 
 @testable import SharedUI
+@testable import SyncKit
 
 /// One phone: the folder of its vaults, its stores and keys, and a connection to the server in memory.
 @MainActor
@@ -95,7 +95,7 @@ private func serverWithNotes() async -> InMemoryRemoteServer {
 }
 
 /// Another device locked `Secret.md`; a third one uploaded a readable version of it afterwards.
-private func serverWithLateUpload(tooLarge: Bool = false) async throws -> (
+private func serverWithLateUpload(tooLarge: Bool = false, lateUpload: Bool = true) async throws -> (
     server: InMemoryRemoteServer, lock: @Sendable (Vault) -> SyncLockSupport
 ) {
     let server = await serverWithNotes()
@@ -125,7 +125,7 @@ private func serverWithLateUpload(tooLarge: Bool = false) async throws -> (
     _ = await server.put(record.relativePath, try encoder.encode(record))
     _ = await server.put(
         "Secret.md.n62lock", try LockedFile.encrypt(Data("secret".utf8), to: created.unlocked.publicKey))
-    _ = await server.put("Secret.md", Data("late upload".utf8))
+    if lateUpload { _ = await server.put("Secret.md", Data("late upload".utf8)) }
     let publicKey = created.unlocked.publicKey
     let kid = created.file.kid
     return (
@@ -401,6 +401,74 @@ private func done(_ model: ConnectServerVaultModel) async -> URL? {
         #expect(await keys.accounts.isEmpty)
         #expect(phone.folders.isEmpty)
         #expect(phone.supportFiles.isEmpty)
+    }
+
+    @Test func aLockKeyThatCouldNotBeDownloadedKeepsTheDownloadGoing() async throws {
+        let (server, lock) = try await serverWithLateUpload(lateUpload: false)
+        let hooks = AdapterHooks()
+        let phone = try Phone(server: server, hooks: hooks, lockSupport: lock)
+        let model = await phone.model()
+        await model.connect()
+        let folder = try #require(await done(model))
+        hooks.setFault { operation, path in
+            operation == "read" && path.hasPrefix(".note62/lock-keys/") ? .refused : nil
+        }
+        let service = try phone.opened(folder)
+
+        await service.syncNow()
+        await service.syncNow()
+        // Among them may be a refused upload of this device, which does not count.
+        #expect(service.lockMetadataFailures.contains { $0.hasPrefix(".note62/lock-keys/") })
+        #expect(service.isInitialDownloadPending)
+
+        hooks.setFault(nil)
+        await service.syncNow()
+        #expect(!service.isInitialDownloadPending)
+        service.stop()
+    }
+
+    /// Every field of a report either keeps the download pending or is left out with a reason: a field added to
+    /// `SyncReport` fails here until it is placed.
+    @Test func everyFieldOfTheReportKeepsTheDownloadGoingOrIsLeftOutForAReason() async throws {
+        let failure = SyncReport.Failure(path: "A.md", message: "boom")
+        let blocking: [String: (inout SyncReport) -> Void] = [
+            "failed": { $0.failed = [failure] },
+            "deferred": { $0.deferred = ["A.md"] },
+            "notDownloaded": { $0.notDownloaded = ["A.md"] },
+            "lockDeferred": { $0.lockDeferred = ["A.md"] },
+            "lockJournalFailures": { $0.lockJournalFailures = [failure] },
+        ]
+        // What arrived or was done, what waiting cannot bring, and what only describes the run.
+        let done = "something that was done, nothing is missing"
+        let never = "waiting does not bring it, the person has to act; shown as after any synchronization"
+        let about = "describes the run, not a file"
+        let leftOut: [String: String] = [
+            "uploaded": done, "downloaded": done, "deletedRemote": done, "deletedLocal": done,
+            "removedStarterFiles": done, "trashedForServer": done, "moved": done, "foldersCreatedRemote": done,
+            "foldersCreatedLocal": done, "foldersDeletedRemote": done, "foldersDeletedLocal": done,
+            "merged": done, "conflicts": done, "lockErased": done,
+            "skipped": never, "collisions": never, "listingIssues": never,
+            "lockRefused": "only excuses the held files whose deletion this download refused",
+            "listingWasComplete": about, "stateWasReset": about, "sharedVaultIDFailure": about,
+        ]
+        let fields = Set(Mirror(reflecting: SyncReport()).children.compactMap(\.label))
+        #expect(fields == Set(blocking.keys).union(leftOut.keys))
+        #expect(Set(blocking.keys).isDisjoint(with: leftOut.keys))
+
+        let phone = try Phone(server: await serverWithNotes())
+        let model = await phone.model()
+        let service = try #require(model.settings?.service)
+        try await service.beginInitialDownload()
+        for (field, change) in blocking {
+            var report = SyncReport()
+            change(&report)
+            #expect(!service.finishInitialDownload(after: report), "\(field)")
+        }
+        var report = SyncReport()
+        report.skipped = ["Large.md"]
+        report.collisions = [["A.md", "a.md"]]
+        #expect(service.finishInitialDownload(after: report))
+        await model.discard()
     }
 
     @Test func emptyServerOffersNoDownloadAndLeavesNothing() async throws {

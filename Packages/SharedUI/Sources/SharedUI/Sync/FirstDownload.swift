@@ -101,14 +101,17 @@ extension SyncService {
         try await exclusive { try setInitialDownloadPending(true) }
     }
 
-    /// A run that went through: the download is complete when nothing failed to arrive (changes of the server that
-    /// were refused are not failures of the download).
+    /// A run that went through: the download is complete when nothing failed to arrive, notes and lock metadata alike
+    /// (changes of the server that were refused are not failures of the download). Files over the size limit, names
+    /// that differ only in case and names the listing left out do not count: waiting does not bring them.
     func finishInitialDownload(after report: SyncReport) -> Bool {
         // A file held for a repair on the server that this download refused waits for the whole adapter. It stays
         // in the report, so it is shown as held like after any synchronization.
         let refused = Set(report.lockRefused.filter(DownloadOnlyAdapter.refused).map(\.path))
         guard account.initialDownloadPending,
-            report.failed.allSatisfy(DownloadOnlyAdapter.refused), report.deferred.isEmpty,
+            report.failed.allSatisfy(DownloadOnlyAdapter.refused),
+            report.lockJournalFailures.allSatisfy(DownloadOnlyAdapter.refused), report.deferred.isEmpty,
+            report.notDownloaded.isEmpty,
             report.lockDeferred.allSatisfy(refused.contains),
             (try? setInitialDownloadPending(false)) != nil
         else { return false }

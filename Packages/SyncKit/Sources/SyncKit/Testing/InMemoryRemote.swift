@@ -216,6 +216,8 @@ public enum InjectedFault: Sendable, Equatable {
     case networkBefore
     /// The server applied the operation, but the answer was lost: the client sees a network error.
     case networkAfter
+    /// The server answered and refused this one path (HTTP 423 and the like).
+    case refused
 }
 
 /// Test hooks of one device's connection to the server.
@@ -299,6 +301,7 @@ public struct InMemorySyncAdapter: SyncAdapter {
         await hooks.runInterleave(operation, path)
         let fault = hooks.faultFor(operation, path)
         if fault == .networkBefore { throw SyncAdapterError.network("injected: \(operation) \(path)") }
+        if fault == .refused { throw SyncAdapterError.rejected("injected: \(operation) \(path)") }
         let result = try await body()
         if fault == .networkAfter { throw SyncAdapterError.network("injected after: \(operation) \(path)") }
         return result
