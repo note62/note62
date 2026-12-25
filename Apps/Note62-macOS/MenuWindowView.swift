@@ -42,9 +42,14 @@ struct MenuWindowView: View {
     var body: some View {
         VStack(spacing: 0) {
             MenuWindowHeader(session: state.session, actions: actions)
-            if state.layout.parts.contains(.note) {
-                ThinDivider(palette: chrome)
-                MenuWindowNote(desk: desk, session: state.session, active: active, actions: actions)
+            // The results of a search stand in place of what is in here.
+            MenuWindowSearchArea(
+                session: state.session, layout: state.layout, open: actions.openFile, close: actions.close
+            ) {
+                if state.layout.parts.contains(.note) {
+                    ThinDivider(palette: chrome)
+                    MenuWindowNote(desk: desk, session: state.session, active: active, actions: actions)
+                }
             }
             if let session = state.session {
                 MenuWindowFiles(session: session, parts: state.layout.parts, open: actions.openFile)

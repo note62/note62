@@ -231,4 +231,55 @@ import VaultKit
         #expect(await search("  ") == [])
         #expect(!model.isSearching)
     }
+
+    @Test func theSelectionGoesThroughTheNotesAndThenTheTasks() async throws {
+        let folder = try TempFolder()
+        try folder.write("Garden.md", "seeds and soil\n")
+        try folder.write("Home/Tasks.md", "- [ ] buy seeds\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = MenuWindowSearchModel(session: session, debounce: .zero)
+        #expect(model.selected == nil && !model.foundNothing)
+        model.query = "seeds"
+        await model.settle()
+        // Both notes have the word; the task comes after them.
+        #expect(model.hits.count == 3)
+        #expect(Set(model.hits.prefix(2).map(\.path)) == ["Garden.md", "Home/Tasks.md"])
+        #expect(model.hits.last == model.tasks.first.map(MenuWindowHit.task))
+        #expect(model.selected == model.hits.first)
+        model.moveSelection(by: -1)
+        #expect(model.selected == model.hits.first)
+        model.moveSelection(by: 100)
+        #expect(model.selected == model.hits.last)
+        model.query = "seed"
+        #expect(model.selected == model.hits.first)
+
+        model.query = "nowhere"
+        await model.settle()
+        #expect(model.foundNothing)
+
+        // Esc clears the search first; the second one is for the window.
+        #expect(model.clear())
+        #expect(!model.isSearching && !model.foundNothing)
+        #expect(!model.clear())
+    }
+
+    @Test func aBoxOfAFoundTaskChecksIt() async throws {
+        let folder = try TempFolder()
+        try folder.write("Tasks.md", "- [ ] buy seeds\n- [ ] sow seeds\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = MenuWindowSearchModel(session: session, debounce: .zero)
+        model.query = "seeds"
+        await model.settle()
+        model.toggle(try #require(model.tasks.first { $0.task.text == "buy seeds" }))
+        #expect(model.tasks.map(\.task.text) == ["sow seeds"])
+        #expect(model.failure == nil)
+        let written = try String(contentsOf: folder.url.appendingPathComponent("Tasks.md"), encoding: .utf8)
+        #expect(written.contains("- [x] buy seeds"))
+        // The index may still say the task is open.
+        model.refresh()
+        await model.settle()
+        #expect(model.tasks.map(\.task.text) == ["sow seeds"])
+    }
 }

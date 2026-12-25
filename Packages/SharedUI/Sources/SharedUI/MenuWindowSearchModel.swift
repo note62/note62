@@ -5,6 +5,27 @@ import Observation
 import TasksKit
 import VaultKit
 
+/// One result of the search of the window under the icon: the notes come first, then the tasks.
+public enum MenuWindowHit: Identifiable, Hashable, Sendable {
+    case note(SearchResult)
+    case task(TaskViewRow)
+
+    public var id: String {
+        switch self {
+        case .note(let note): "note:" + note.path
+        case .task(let row): "task:" + row.id
+        }
+    }
+
+    /// The note that the hit opens.
+    public var path: String {
+        switch self {
+        case .note(let note): note.path
+        case .task(let row): row.notePath
+        }
+    }
+}
+
 /// The search of the window under the icon in the menu bar (issue #1303): the search of the vault for the notes, and
 /// the open and in-progress tasks of any date whose text has all the words.
 @MainActor
@@ -17,6 +38,7 @@ public final class MenuWindowSearchModel {
     public var query = "" {
         didSet {
             guard query != oldValue else { return }
+            selectedID = nil
             notes.query = query
             refreshTasks()
         }
@@ -25,6 +47,16 @@ public final class MenuWindowSearchModel {
     /// Something is typed: the results replace the note and the tasks.
     public var isSearching: Bool { !SearchQuery(query).isEmpty }
 
+    /// Why the last click on a box was not written.
+    public var failure: TaskEditFailure? { editor.failure }
+
+    private var selectedID: String?
+    /// The query that ``tasks`` answer.
+    private var tasksQuery = ""
+    /// Writes the changes like every view of tasks does.
+    private let editor: TaskViewModel
+    /// The lines of the tasks checked here, which the index may still report as open.
+    @ObservationIgnored private var checked: [String: String] = [:]
     @ObservationIgnored private unowned let session: VaultSession
     @ObservationIgnored private let limit: Int
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -33,6 +65,48 @@ public final class MenuWindowSearchModel {
         self.session = session
         self.limit = limit
         notes = VaultSearchModel(session: session, debounce: debounce, limit: limit)
+        editor = TaskViewModel(session: session, kind: .today)
+    }
+
+    // MARK: Results
+
+    /// Everything found, in the order it is shown.
+    public var hits: [MenuWindowHit] { notes.results.map(MenuWindowHit.note) + tasks.map(MenuWindowHit.task) }
+
+    /// What Return opens: the first result until the arrows choose another one.
+    public var selected: MenuWindowHit? {
+        let hits = hits
+        return hits.first { $0.id == selectedID } ?? hits.first
+    }
+
+    public func moveSelection(by offset: Int) {
+        let hits = hits
+        guard let selected, let index = hits.firstIndex(of: selected) else { return }
+        selectedID = hits[min(max(index + offset, 0), hits.count - 1)].id
+    }
+
+    /// Both searches have answered what is typed, and neither found anything.
+    public var foundNothing: Bool {
+        isSearching && notes.phase == .noResults && tasksQuery == query && tasks.isEmpty
+    }
+
+    /// Esc: empties the search. Returns `false` when there was nothing to empty (Esc is for the window then).
+    public func clear() -> Bool {
+        guard !query.isEmpty else { return false }
+        query = ""
+        return true
+    }
+
+    /// A click on the box of a found task: it becomes done, and leaves the results (they list open tasks).
+    public func toggle(_ row: TaskViewRow) {
+        guard let today = TaskDate(Date(), in: .current) else { return }
+        guard editor.apply(.setState(.done, today: today), to: row) else {
+            // The note changed under the list: search it again.
+            refreshTasks()
+            return
+        }
+        checked[row.id] = row.task.source
+        tasks.removeAll { $0.id == row.id }
     }
 
     /// Searches again (the index changed).
@@ -59,16 +133,20 @@ public final class MenuWindowSearchModel {
             let context = TaskViewContext(now: Date(), timeZone: .current)
         else {
             tasks = []
+            tasksQuery = ""
             return
         }
         let limit = limit
+        let asked = query
         task = Task { [weak self] in
             let found = (try? await Self.candidates(index, context: context)) ?? []
             guard !Task.isCancelled, let self else { return }
             tasks = found.lazy
                 .filter { !self.session.isLockedPath($0.notePath) && Self.matches(parsed, $0) }
+                .filter { self.checked[$0.id] != $0.task.source }
                 .prefix(limit)
                 .map { TaskViewRow($0, context: context) }
+            tasksQuery = asked
         }
     }
 
