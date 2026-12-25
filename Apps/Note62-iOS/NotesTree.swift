@@ -16,6 +16,7 @@ struct NotesTree: View {
     @Environment(\.itemActions) private var actions
     @Environment(\.themePalette) private var palette
     @Environment(\.isPlaceShown) private var isShown
+    @Environment(AppearanceModel.self) private var appearance
     /// The note the list was last scrolled to while it was on screen.
     @State private var scrolledTo: String?
 
@@ -76,13 +77,16 @@ struct NotesTree: View {
         }
     }
 
+    private var folderStyle: TreeFolderStyle { TreeFolderStyle(settings: appearance.settings) }
+
     private func folderRow(_ row: TreeRow) -> some View {
         let toggle = { session.toggle(row.id) }
         let count = row.item.documentCount
         return SelectableRow(
             selected: false, select: toggle, title: Text(verbatim: row.item.treeTitle), icon: row.item.treeIcon,
             count: count, depth: row.depth, disclosure: row.isExpandable ? (row.isExpanded, toggle) : nil,
-            marks: FolderMarks(session: session, path: row.id)
+            marks: FolderMarks(session: session, path: row.id),
+            bold: folderStyle.isBold(isFolder: true), dimmed: folderStyle.isDimmed(row.id)
         )
         // One element for VoiceOver: the name, the number and whether it is open.
         .accessibilityElement(children: .ignore)
@@ -201,6 +205,9 @@ struct PhoneNotesTreeScreen: View {
     @Binding var folder: String
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
+    /// The menu of New Note also offers the root of the vault: the phone layout, where the tree has no other way
+    /// to it.
+    var offersRoot = true
     @Environment(NotesDialogsModel.self) private var dialogs
     @Environment(\.openOwner) private var owner
     @Environment(\.scenePhase) private var scenePhase
@@ -224,7 +231,7 @@ struct PhoneNotesTreeScreen: View {
     }
 
     private func newNotePlace(in target: String) -> NewNotePlace {
-        NewNotePlace(
+        var place = NewNotePlace(
             folder: target,
             show: { make in
                 let created = await OpenOwner.run(owner) { await make() }
@@ -235,6 +242,10 @@ struct PhoneNotesTreeScreen: View {
                 return created != nil
             },
             newFolder: { askFolderName(in: target) })
+        if offersRoot {
+            place.inRoot = NewNotePlace.InRoot(note: { makeNote(in: "") }, folder: { askFolderName(in: "") })
+        }
+        return place
     }
 
     private func makeNote(in target: String) {

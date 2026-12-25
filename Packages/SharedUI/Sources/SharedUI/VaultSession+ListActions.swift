@@ -85,20 +85,6 @@ extension VaultSession {
         return outcome
     }
 
-    /// The items of a selection that can be pinned: only notes can.
-    public func pinnable(_ paths: [String]) -> [String] {
-        paths.filter { root.item(at: $0)?.kind == .note }
-    }
-
-    /// Whether the pin action of a selection pins (`true`) or unpins (its notes are all pinned already).
-    public func pinsSelection(_ paths: [String]) -> Bool {
-        !pinnable(paths).allSatisfy(isPinned)
-    }
-
-    public func setPinned(_ paths: [String], _ pinned: Bool) {
-        for path in pinnable(paths) { setPinned(path, pinned) }
-    }
-
     // MARK: - Undo
 
     /// Whether ⌘Z (and the undo of the system) outside the text has something to take back. A rename or a move waits

@@ -50,6 +50,25 @@ import Testing
         #expect(!TabletColumnArrangement.isBeside(width: 795, height: 700))
     }
 
+    @Test func aColumnBesideTheNoteCanBeHidden() {
+        #expect(TabletColumnArrangement.isOnScreen(beside: true, shown: false, hidden: false))
+        #expect(!TabletColumnArrangement.isOnScreen(beside: true, shown: true, hidden: true))
+        // In portrait only what slid the column in counts.
+        #expect(TabletColumnArrangement.isOnScreen(beside: false, shown: true, hidden: true))
+        #expect(!TabletColumnArrangement.isOnScreen(beside: false, shown: false, hidden: false))
+    }
+
+    @Test func choosingAPlaceBringsAHiddenColumnBack() {
+        let stays = { (item: RailItem, beside: Bool) in
+            TabletColumnArrangement.staysHidden(afterChoosing: item, hidden: true, beside: beside)
+        }
+        #expect(!stays(.notes, true))
+        #expect(!stays(.tasks, true))
+        #expect(stays(.home, true))
+        #expect(stays(.settings, true))
+        #expect(stays(.notes, false))
+    }
+
     @Test func aTapOnAPlaceSlidesItsColumnInAndAgainOut() {
         let shown = { (item: RailItem, shown: Bool, section: ContentSection) in
             TabletColumnArrangement.isShown(afterChoosing: item, shown: shown, section: section)

@@ -15,6 +15,8 @@ struct RootView: View {
     @State private var isConnectingServer = false
     /// The connection of a server asked for a new vault: its sheet opens when the first one is closed.
     @State private var createsVaultNext = false
+    /// The window scene, for the question before unsaved text is discarded.
+    @State private var window = WindowHandle()
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -49,6 +51,7 @@ struct RootView: View {
             ConnectServerVaultSheet(appModel: model) { createsVaultNext = true }
         }
         .environment(captures)
+        .background(WindowSceneReader(handle: window))
         .task(id: model.session.map(ObjectIdentifier.init)) {
             if let session = model.session { captures.station(for: session) } else { captures.release() }
         }
@@ -116,6 +119,7 @@ struct RootView: View {
         // The notes in Spotlight follow the index of the vault (a change, a lock, a note that is gone).
         .onChange(of: model.session?.indexRevision, initial: true) { SpotlightService.sync(model.session) }
         .task {
+            model.confirmDiscard = { [window] in await LeaveQuestion.discards($0, in: window.scene) }
             NoteIntentHost.register(model)
             model.vaultsDidBecomeUnavailable = { SpotlightService.remove($0) }
             SpotlightService.reconcile(model)

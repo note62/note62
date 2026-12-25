@@ -23,6 +23,10 @@ struct TabletLayout: View {
     @Binding var column: NavigationSplitViewColumn
     /// A column that lies over the note is on screen.
     @Binding var columnShown: Bool
+    /// The column beside the note is hidden (kept with the window).
+    @Binding var columnHidden: Bool
+    /// Told to the window, whose menu of the hardware keyboard can hide a column only when it is beside the note.
+    @Binding var columnIsBeside: Bool
     @Binding var wantsSearchFocus: Bool
     let choose: (RailItem) -> Void
     let openTag: (String) -> Void
@@ -38,16 +42,22 @@ struct TabletLayout: View {
     var body: some View {
         let beside = isBeside
         let width = TabletColumnArrangement.columnWidth
+        let onScreen = TabletColumnArrangement.isOnScreen(beside: beside, shown: columnShown, hidden: columnHidden)
         HStack(spacing: 0) {
-            TabletRail(session: session, section: section, choose: choose)
+            TabletRail(session: session, section: section, choose: chooseOnRail)
                 .zIndex(1)
                 .accessibilitySortPriority(3)
             ZStack(alignment: .leading) {
                 NavigationStack {
                     NoteOrView(session: session, host: host, mode: $mode)
                         .environment(\.noteBarShowsPath, true)
+                        .toolbar {
+                            if beside {
+                                ToolbarItem(placement: .topBarLeading) { columnButton }
+                            }
+                        }
                 }
-                .padding(.leading, beside ? width : 0)
+                .padding(.leading, beside && onScreen ? width : 0)
                 .accessibilityHidden(!beside && columnShown)
                 .accessibilitySortPriority(1)
                 if !beside && columnShown {
@@ -59,7 +69,7 @@ struct TabletLayout: View {
                         .accessibilityAction(.default) { columnShown = false }
                         .transition(.opacity)
                 }
-                if beside || columnShown {
+                if onScreen {
                     placeColumn
                         .frame(width: width)
                         .background(palette.chrome.ignoresSafeArea())
@@ -73,15 +83,30 @@ struct TabletLayout: View {
                 }
             }
             .animation(.easeOut(duration: 0.2), value: columnShown)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: columnHidden)
         }
         .background {
             Color.clear
                 .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { windowSize = $0 })
                 .ignoresSafeArea()
         }
-        .environment(\.listsBesideNote, beside)
+        .environment(\.listsBesideNote, beside && onScreen)
+        .onChange(of: beside, initial: true) { columnIsBeside = beside }
+        // ⌘K and a tag ask for the search field, which is in the column.
+        .onChange(of: wantsSearchFocus) { if wantsSearchFocus && beside { columnHidden = false } }
         // Rename, move, delete and pin of the notes and folders of the tree.
         .itemManagement(session)
+    }
+
+    private var columnButton: some View {
+        Button(columnHidden ? "Show Sidebar" : "Hide Sidebar", icon: columnHidden ? .leftPanelOpen : .leftPanelClose) {
+            columnHidden.toggle()
+        }
+    }
+
+    private func chooseOnRail(_ item: RailItem) {
+        columnHidden = TabletColumnArrangement.staysHidden(afterChoosing: item, hidden: columnHidden, beside: isBeside)
+        choose(item)
     }
 
     /// A choice in the column: the note is shown, and a column over it goes.
@@ -99,7 +124,8 @@ struct TabletLayout: View {
         case .notes:
             VStack(spacing: 0) {
                 NavigationStack {
-                    PhoneNotesTreeScreen(session: session, folder: $folder, section: $section, column: chosen)
+                    PhoneNotesTreeScreen(
+                        session: session, folder: $folder, section: $section, column: chosen, offersRoot: false)
                 }
                 TabletNotesFooter(session: session, model: model)
             }

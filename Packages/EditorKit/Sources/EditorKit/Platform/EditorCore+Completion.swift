@@ -9,6 +9,8 @@ enum TypingCompletion: Equatable {
     /// A `@` that starts a date: the date picker (Mac) or "Pick Date" in the bar (iOS), never a list.
     case date(DatePickContext)
     case list(LinkCompletionContext, [LinkSuggestion])
+    /// A list that is computed off the main thread and shown when it is ready.
+    case deferred(PendingSuggestions)
 }
 
 extension EditorCore {
@@ -27,6 +29,7 @@ extension EditorCore {
         if mayBeDate, let context = session.dateContext(at: selection.location, typingOnly: true) {
             return .date(context)
         }
+        if let pending = deferredSuggestions(at: selection.location) { return .deferred(pending) }
         guard let found = session.suggestions(at: selection.location) else { return .none }
         // A `/` in a comment or in inline code is only a slash: Return and Tab keep their usual meaning there.
         if found.context.stage == .slash, highlight.isInCommentOrInlineCode(before: selection.location) {
@@ -36,6 +39,17 @@ extension EditorCore {
         let bracket = NSRange(location: found.context.range.location - 2, length: 1)
         if found.context.stage == .badge, highlight.excludesBadge(in: bracket) { return .none }
         return .list(found.context, found.suggestions)
+    }
+
+    private func deferredSuggestions(at caret: Int) -> PendingSuggestions? {
+        guard let context = session.completionContext(at: caret), context.stage == .note else { return nil }
+        return session.deferredSuggestionProvider?(context).map { PendingSuggestions(context: context, job: $0) }
+    }
+
+    /// Whether the answer for `pending` is still about what is at the caret; an outdated one is not shown.
+    func isCurrent(_ pending: PendingSuggestions, at selection: NSRange, isEditable: Bool, isComposing: Bool) -> Bool {
+        selection.length == 0 && isEditable && !isComposing
+            && session.completionContext(at: selection.location) == pending.context
     }
 }
 #endif
