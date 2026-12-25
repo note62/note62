@@ -91,10 +91,9 @@ extension VaultSession {
         do {
             let text = try writeHabit(atPath: path, checked: checked, on: day)
             store.generation += 1
-            if let habit = Habit(path: path, text: text, today: today),
-                let index = store.habits.firstIndex(where: { $0.path == path })
-            {
-                store.habits[index] = habit
+            let changed = Habit(path: path, text: text, today: today)
+            if let changed, let index = store.habits.firstIndex(where: { $0.path == path }) {
+                store.habits[index] = changed
             }
             return true
         } catch ViewEditError.noteBeingLocked {
