@@ -28,13 +28,22 @@ public enum HabitGoal: Sendable, Hashable {
         var found: HabitGoal?
         for number in 1..<(length - 1) {
             let line = String(String.UnicodeScalarView(lines[number].content))
-            guard line.hasPrefix("habit:") else { continue }
-            let rest = line.dropFirst("habit:".count)
-            // YAML needs a space after the colon of a key.
-            guard rest.isEmpty || rest.first?.isWhitespace == true else { continue }
+            guard let rest = valueOfKey(line) else { continue }
             found = HabitGoal(yamlScalar(rest))
         }
         return found
+    }
+
+    /// What follows `habit:` on a line of the top level, the key with or without quotes.
+    private static func valueOfKey(_ line: String) -> Substring? {
+        for key in ["habit", "\"habit\"", "'habit'"] where line.hasPrefix(key) {
+            let after = line.dropFirst(key.count).drop(while: \.isWhitespace)
+            guard after.first == ":" else { return nil }
+            let value = after.dropFirst()
+            // YAML needs a space after the colon of a key.
+            return value.isEmpty || value.first?.isWhitespace == true ? value : nil
+        }
+        return nil
     }
 
     /// The text of a one-line value: without quotes, or without a comment behind it.

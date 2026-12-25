@@ -26,6 +26,10 @@ private func days(_ texts: String...) -> Set<TaskDate> { Set(texts.map(day)) }
     }
 
     @Test func takesTheKeyOfTheFrontmatter() {
+        for key in ["\"habit\"", "'habit'", "habit "] {
+            #expect(HabitGoal.of(note: "---\n\(key): every day\n---\n") == .daily)
+        }
+        #expect(HabitGoal.of(note: "---\n\"habits\": every day\n---\n") == nil)
         #expect(HabitGoal.of(note: "---\nhabit: 3x week\n---\ntext") == .perWeek(3))
         #expect(HabitGoal.of(note: "\u{FEFF}---\r\nhabit: \"every day\" # soon\r\n---\r\n") == .daily)
         #expect(HabitGoal.of(note: "---\nhabit: every day # daily\n---\n") == .daily)
@@ -99,6 +103,19 @@ private func days(_ texts: String...) -> Set<TaskDate> { Set(texts.map(day)) }
 
     @Test func doesNotWriteWhereItWouldNotBeRead() {
         #expect(HabitRecord.checking(day("2026-12-20"), in: "```\nopen") == nil)
+    }
+
+    @Test func skipsNestedItemsBeforeTheFirstDay() {
+        let note = "## !record\n- background\n  - 2026-12-22 nested\n"
+        #expect(HabitRecord(note: note).days.isEmpty)
+        #expect(HabitRecord.unchecking(day("2026-12-22"), in: note) == note)
+    }
+
+    @Test func skipsCommentsThatStartInsideALine() {
+        let note = "## !record\nText %% hidden\n- 2026-12-22\n%%\n- 2026-12-21 `%%` kept\n- 2026-12-20\n"
+        #expect(HabitRecord(note: note).days == days("2026-12-21", "2026-12-20"))
+        // A `%%` that is never closed is plain text, as for tasks.
+        #expect(HabitRecord(note: "## !record\n100 %%\n- 2026-12-19\n").days == days("2026-12-19"))
     }
 
     @Test func addsToTheFirstRecordOnly() {

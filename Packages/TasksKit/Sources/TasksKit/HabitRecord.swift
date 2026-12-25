@@ -130,12 +130,17 @@ private struct RecordScan {
     private var level: Int?
     private var records = 0
     private var fence: (char: Unicode.Scalar, length: Int)?
-    private var commentEnd: String?
+    private var inHTMLComment = false
+    private var inComment = false
+    /// The `%%` left in the note: an opener needs one more to be closed by.
+    private var markersLeft = 0
     private var content: Int?
     private var paragraph: String?
 
     init(_ lines: [SourceLine]) {
-        for number in lines.indices.dropFirst(frontmatterLength(of: lines)) {
+        let body = lines.indices.dropFirst(frontmatterLength(of: lines))
+        markersLeft = body.reduce(0) { $0 + commentMarkers(lines[$1].content).count }
+        for number in body {
             read(lines[number].content, number)
         }
     }
@@ -143,13 +148,20 @@ private struct RecordScan {
     private mutating func read(_ s: Scalars, _ number: Int) {
         let first = skipSpaces(s, Cursor())
         let rest = String(String.UnicodeScalarView(s[first.index...]))
-        if skipsBlock(s, first, rest) { return }
+        if skipsBlock(s, first, rest) {
+            markersLeft -= commentMarkers(s).count
+            return
+        }
+        // A line that starts inside a `%%` comment is not read; one that opens it is, up to there.
+        let startsInComment = inComment
+        defer { toggleComments(s) }
+        if startsInComment { return }
         let text = paragraph
         paragraph = nil
         guard !rest.isEmpty else { return }
         // Nested under the last item: its continuation, whatever it looks like.
-        if let content, first.column >= content, !items.isEmpty {
-            if items[items.count - 1].end == number { items[items.count - 1].end = number + 1 }
+        if let content, first.column >= content {
+            if items.last?.end == number { items[items.count - 1].end = number + 1 }
             return
         }
         if first.column < 4 {
@@ -160,7 +172,17 @@ private struct RecordScan {
             }
         }
         content = nil
-        paragraph = rest.trimmingCharacters(in: .whitespaces)
+        paragraph = rest.hasPrefix("%%") ? nil : rest.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// `%%` anywhere outside code spans, as for tasks; one that is never closed is plain text.
+    private mutating func toggleComments(_ s: Scalars) {
+        // The markers of the line that opens a code block or an HTML comment are its text.
+        let opensOther = fence != nil || inHTMLComment
+        for _ in commentMarkers(s) {
+            markersLeft -= 1
+            if !opensOther, inComment || markersLeft > 0 { inComment.toggle() }
+        }
     }
 
     /// A line inside a code block or a comment.
@@ -169,8 +191,8 @@ private struct RecordScan {
             if closes(open, s, first) { fence = nil }
             return true
         }
-        guard let end = commentEnd else { return false }
-        if rest.contains(end) { commentEnd = nil }
+        guard inHTMLComment else { return false }
+        if rest.contains("-->") { inHTMLComment = false }
         return true
     }
 
@@ -184,9 +206,7 @@ private struct RecordScan {
         if let open = opensFence(s, from: first.index) {
             fence = open
         } else if rest.hasPrefix("<!--") {
-            if !rest.dropFirst(4).contains("-->") { commentEnd = "-->" }
-        } else if rest.hasPrefix("%%") {
-            if rest.components(separatedBy: "%%").count % 2 == 0 { commentEnd = "%%" }
+            inHTMLComment = !rest.dropFirst(4).contains("-->")
         } else {
             return false
         }
