@@ -5,8 +5,8 @@ import VaultKit
 // The rail at the left edge of the iPad (docs/09, "iPad", #1229): its items, which of them is lit, its measures and
 // the path of the folder in the bar of the note.
 
-/// An item of the rail. The places of the top follow the bar of the iPhone (``AppPlace``), with the favorites and the
-/// saved views; Sync and Settings are at the bottom.
+/// An item of the rail. The places of the top follow the bar of the iPhone (``AppPlace``), with the favorites, the
+/// notes edited last and the saved views; Sync and Settings are at the bottom.
 public enum RailItem: String, CaseIterable, Sendable {
     case home
     case today
@@ -15,6 +15,7 @@ public enum RailItem: String, CaseIterable, Sendable {
     case tags
     case search
     case favorites
+    case recent
     case views
     case sync
     case settings
@@ -23,7 +24,7 @@ public enum RailItem: String, CaseIterable, Sendable {
     /// notes on.
     public static func places(hasHomePage: Bool, dailyNotes: Bool) -> [RailItem] {
         let shared = AppPlace.shown(hasHomePage: hasHomePage, dailyNotes: dailyNotes).map(RailItem.init)
-        return shared + [.favorites, .views]
+        return shared + [.favorites, .recent, .views]
     }
 
     /// The items of the bottom: Sync only for a vault that can be synchronized.
@@ -51,6 +52,7 @@ public enum RailItem: String, CaseIterable, Sendable {
         case .tags: .tags
         case .search: .search
         case .favorites: .favorites
+        case .recent: .recent
         case .views: .views
         case .home, .today, .sync, .settings: nil
         }
@@ -76,6 +78,7 @@ public enum RailItem: String, CaseIterable, Sendable {
         case .tags: RibbonItem.tags.label
         case .search: RibbonItem.search.label
         case .favorites: RibbonItem.favorites.label
+        case .recent: RibbonItem.recent.label
         case .views: RibbonItem.views.label
         case .sync: String(localized: "ribbon.label.sync", defaultValue: "Sync")
         case .settings: RibbonItem.settings.label
@@ -98,6 +101,7 @@ public enum ContentSection: String, Hashable, Sendable {
     case tags
     case search
     case favorites
+    case recent
     case views
 }
 
@@ -149,7 +153,7 @@ public enum TabletResize {
         case .tasks: .tasks
         case .tags: .tags
         case .search: .search
-        case .notes, .favorites, .views: .notes
+        case .notes, .favorites, .recent, .views: .notes
         }
     }
 
