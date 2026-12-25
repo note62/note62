@@ -32,6 +32,7 @@ extension SyncEngine {
             let fresh = attempt > 0
             let (localState, localInfo) = try await self.localState(path, fresh: fresh)
             var remote = fresh ? try await freshRemote(path) : initialRemote(path)
+            try await settleSentContent(path, local: localState, remote: remote)
             var stillRacy = false
             if let verified = try await verifyRacyRemote(path, remote: remote) {
                 remote = verified.remote
@@ -61,6 +62,7 @@ extension SyncEngine {
                 return
             case .forget:
                 state.entries[path] = nil
+                state.sending[path] = nil
                 try await countOperation()
                 return
             case .upload:
@@ -125,13 +127,14 @@ extension SyncEngine {
             // The server cannot refuse a stale write, so look first (the window until the write remains).
             guard try await remoteMatches(path, expected: remote) else { return .retry }
         }
+        let hash = ContentHash.sha256Hex(data)
+        try await noteSending(path, data: data, hash: hash)
         let written: RemoteFileInfo
         do {
             written = try await adapter.write(path, data: data, condition: condition)
         } catch SyncAdapterError.preconditionFailed {
             return .retry
         }
-        let hash = ContentHash.sha256Hex(data)
         // A version that did not change although the content did cannot tell the next change apart either.
         var collided = false
         if case .matches(let previous) = condition { collided = RemoteVersion.same(written.version, previous) }
@@ -192,6 +195,10 @@ extension SyncEngine {
         localInfos[path] = after
         localHashes[path] = verified ? hash : nil
         report.downloaded.append(path)
+        // A file that was replaced is recorded at once: an app that ends before the next save would take the old
+        // record for an edit of this device, and another edit of the same line meanwhile for a conflict. New files
+        // need no such hurry (the next run finds the same content on both sides), so a first download saves no more.
+        if expected != nil { try await storage.saveState(state) }
         return .done
     }
 
@@ -331,6 +338,7 @@ extension SyncEngine {
         // The content of a base is what the next three-way merge starts from: without it, a run interrupted before
         // the merged file is uploaded could not merge again.
         if Self.isMergeable(path) { try await storage.saveBaseContent(file.data, hash: hash) }
+        state.sending[path] = nil
         state.entries[path] = SyncBaseEntry(
             hash: hash, size: Int64(file.data.count), modified: -1, remoteVersion: file.info.version,
             recordedAt: clock(), remoteRacy: file.info.isRacy)
