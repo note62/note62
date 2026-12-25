@@ -9,6 +9,8 @@ import UserNotifications
 public final class UserNotificationsCenter: NSObject, TaskNotificationCenter {
     static let categoryIdentifier = "note62.task"
     static let identifierPrefix = "note62.task."
+    /// The start of the identifiers of the scheduled badges of the app icon (iOS).
+    public nonisolated static let badgeIdentifierPrefix = "note62.badge."
 
     public var onResponse: (@MainActor (TaskNotificationResponse) async -> Void)?
     private let center: UNUserNotificationCenter
@@ -30,7 +32,13 @@ public final class UserNotificationsCenter: NSObject, TaskNotificationCenter {
     }
 
     public func requestAuthorization() async -> Bool {
-        (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+        #if os(iOS)
+        // The badge comes with them, so the badge of the app icon does not have to ask again (docs/07).
+        let options: UNAuthorizationOptions = [.alert, .sound, .badge]
+        #else
+        let options: UNAuthorizationOptions = [.alert, .sound]
+        #endif
+        return (try? await center.requestAuthorization(options: options)) ?? false
     }
 
     public func configureActions(_ strings: TaskNotificationStrings) {
@@ -136,7 +144,9 @@ extension UserNotificationsCenter: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        completionHandler([.banner, .list, .sound])
+        // A scheduled number of the app icon (iOS) has nothing to show.
+        let isBadge = notification.request.identifier.hasPrefix(Self.badgeIdentifierPrefix)
+        completionHandler(isBadge ? [.badge] : [.banner, .list, .sound])
     }
 
     nonisolated public func userNotificationCenter(
