@@ -261,3 +261,16 @@ Synchronizace je **jednosměrná z Note62** a zdrojem pravdy zůstává Markdown
 - Export běží jen na jednom zařízení, které si uživatel zvolí (jinak by Mac i iPhone vytvářely duplicitní připomínky, protože se Připomínky synchronizují přes iCloud samy).
 
 **Po termínu a čas.** Jedna funkce `TaskViewContext.isOverdue` rozhoduje v pohledech, počtech v postranním panelu, blocích `tasks` v náhledu (chip má `data-date` a `data-time`, stránka dostává od Swiftu den i minutu) i v chipu `@datum` v editoru. Sezení se probudí v nejbližší minutě, kdy nějaký dnešní úkol s časem přejde po termínu (a o půlnoci), a pohledy a počty vyhodnotí znovu; editor překresluje chipy každou minutu. Odložení při opakované hodině při změně na zimní čas (02:30 dvakrát) posune termín za ni, aby upozornění nezaniklo.
+
+## Habits (#1052)
+
+A habit is one note with the key `habit` in its frontmatter. The logic is in `TasksKit` (`HabitGoal`, `HabitRecord`, `HabitStatus`, `HabitStatistics`); there is no UI yet.
+
+- **Goal:** `every day`, `every mon,wed,fri` (or `every weekday`), `every week`, `3x week`, `10x month`. Anything else is an unreadable goal: the habit is still a habit.
+- **Record:** the list under the heading `## !record`, the same in every language (any level, without case; it ends at the next heading of the same or a higher level). Every list item that starts with `YYYY-MM-DD` is a day, what follows is its note; a date twice counts once. Other lines, nested items, code blocks and comments are ignored and never rewritten. With more such headings all are read and the first is written to; a note without one gets it at its end.
+- **Days:** a week starts on Monday, a month is the calendar month. A day is a date without a time zone; "today" is the date of the device.
+- **Statistics** count the whole history by the present goal.
+
+- **Statistics, further rules:** counting starts with the period of the first recorded day, and that first period counts only when it was met. The running period adds to "in a row" when met, never breaks it and is not among the finished periods.
+- **State, further rules:** checked today with a goal that cannot be met any more is "done today". On a day that is not a chosen one the habit is not planned, has no progress and is open (done when checked). An unreadable goal is not offered in Today.
+- **Editing:** adding a day keeps the direction of the list (newest first when one day cannot tell); removing it removes the dated line only, lines nested under it stay. An edit after which other days would count than the old ones with or without that day is refused: the note stays as it is and the app says that the day could not be saved. `every month`, `every 2 weeks`, `after done` and end suffixes are unreadable goals.
