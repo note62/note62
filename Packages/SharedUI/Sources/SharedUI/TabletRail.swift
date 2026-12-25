@@ -1,0 +1,157 @@
+import CoreGraphics
+import Foundation
+import VaultKit
+
+// The rail at the left edge of the iPad (docs/09, "iPad", #1229): its items, which of them is lit, its measures and
+// the path of the folder in the bar of the note.
+
+/// An item of the rail. The places of the top follow the bar of the iPhone (``AppPlace``), with the favorites and the
+/// saved views; Sync and Settings are at the bottom.
+public enum RailItem: String, CaseIterable, Sendable {
+    case home
+    case today
+    case notes
+    case tasks
+    case tags
+    case search
+    case favorites
+    case views
+    case sync
+    case settings
+
+    /// The items of the top, in their order: Home only with a home page that can be opened, Today only with daily
+    /// notes on.
+    public static func places(hasHomePage: Bool, dailyNotes: Bool) -> [RailItem] {
+        let shared = AppPlace.shown(hasHomePage: hasHomePage, dailyNotes: dailyNotes).map(RailItem.init)
+        return shared + [.favorites, .views]
+    }
+
+    /// The items of the bottom: Sync only for a vault that can be synchronized.
+    public static func bottom(hasSync: Bool) -> [RailItem] {
+        hasSync ? [.sync, .settings] : [.settings]
+    }
+
+    public init(_ place: AppPlace) {
+        switch place {
+        case .home: self = .home
+        case .today: self = .today
+        case .notes: self = .notes
+        case .tasks: self = .tasks
+        case .tags: self = .tags
+        case .search: self = .search
+        }
+    }
+
+    /// What the item shows in the column beside the rail. `nil` for the items that open a note or a sheet and leave
+    /// the column as it is.
+    public var column: ContentSection? {
+        switch self {
+        case .notes: .notes
+        case .tasks: .tasks
+        case .tags: .tags
+        case .search: .search
+        case .favorites: .favorites
+        case .views: .views
+        case .home, .today, .sync, .settings: nil
+        }
+    }
+
+    /// The accent color: the place of the column, and Home or Today while its note is on screen (as on the Mac,
+    /// #1208).
+    public func isLit(column shown: ContentSection, isHomeNoteShown: Bool, isTodaysNoteShown: Bool) -> Bool {
+        switch self {
+        case .home: isHomeNoteShown
+        case .today: isTodaysNoteShown
+        default: column == shown
+        }
+    }
+
+    /// The short name under the icon; those the Mac has are its names (``RibbonItem``).
+    public var label: String {
+        switch self {
+        case .home: RibbonItem.home.label
+        case .today: RibbonItem.dailyNote.label
+        case .notes: String(localized: "ribbon.label.notes", defaultValue: "Notes")
+        case .tasks: RibbonItem.tasks.label
+        case .tags: RibbonItem.tags.label
+        case .search: RibbonItem.search.label
+        case .favorites: RibbonItem.favorites.label
+        case .views: RibbonItem.views.label
+        case .sync: String(localized: "ribbon.label.sync", defaultValue: "Sync")
+        case .settings: RibbonItem.settings.label
+        }
+    }
+
+    /// The key of ``label`` in the string catalog of an app.
+    public var labelKey: String {
+        switch self {
+        case .today: RibbonItem.dailyNote.labelKey
+        default: "ribbon.label.\(rawValue)"
+        }
+    }
+}
+
+/// What the column beside the rail of the iPad shows.
+public enum ContentSection: String, Hashable, Sendable {
+    case notes
+    case tasks
+    case tags
+    case search
+    case favorites
+    case views
+}
+
+/// The measures of the rail: a touch target of at least 44 pt in both looks.
+public enum TabletRailMetrics {
+    public static let labeledWidth: CGFloat = 68
+    public static let iconWidth: CGFloat = 52
+    public static let minItemHeight: CGFloat = 44
+
+    public static func width(showsLabels: Bool) -> CGFloat { showsLabels ? labeledWidth : iconWidth }
+}
+
+/// Where the column beside the rail goes: beside the note in a window that is wide (landscape), over the note otherwise
+/// (portrait), where a tap on its place slides it in.
+public enum TabletColumnArrangement {
+    public static let columnWidth: CGFloat = 300
+    /// Below this the note would be too narrow beside the rail and the column.
+    public static let besideMinWidth: CGFloat = 860
+
+    public static func isBeside(width: CGFloat, height: CGFloat) -> Bool {
+        width > height && width >= besideMinWidth
+    }
+
+    /// What a tap on an item of the rail does with a column over the note: a place shows it, the place on screen hides
+    /// it again (as a tap beside it), and an item that opens a note or a sheet closes it.
+    public static func isShown(afterChoosing item: RailItem, shown: Bool, section: ContentSection) -> Bool {
+        guard let target = item.column else { return false }
+        return !shown || target != section
+    }
+}
+
+/// A window of the iPad that gets narrow takes the layout of the iPhone, and back; the open note stays.
+public enum TabletResize {
+    /// The place of the narrow window: the open note is shown in Notes, otherwise the place of the column stays.
+    public static func place(for section: ContentSection, showsNote: Bool) -> AppPlace {
+        if showsNote { return .notes }
+        return switch section {
+        case .tasks: .tasks
+        case .tags: .tags
+        case .search: .search
+        case .notes, .favorites, .views: .notes
+        }
+    }
+
+    /// What the column of the wide window shows; `nil` leaves it (Home and Today have no column).
+    public static func section(for place: AppPlace) -> ContentSection? {
+        RailItem(place).column
+    }
+}
+
+/// The path of the folder of a note as its bar shows it: `Projects / Garden`, nothing for a note outside folders.
+public enum NoteFolderPath {
+    public static func text(ofNoteAt path: String?) -> String {
+        guard let path else { return "" }
+        return VaultPath.parent(of: path).split(separator: "/").joined(separator: " / ")
+    }
+}

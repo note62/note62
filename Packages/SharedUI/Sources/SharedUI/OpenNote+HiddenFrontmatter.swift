@@ -39,19 +39,23 @@ extension OpenNote {
 
     /// Writes the body `text` under the frontmatter the file has now. `expected` is the body the editor last saw: a
     /// file whose body is something else is a change of somebody else and throws ``VaultError/conflict(_:)``.
-    /// A note the write creates gets a random stable ID (docs/02, "New notes"); one that is there gets nothing new.
+    /// A file that is gone is made again with the frontmatter it had last (`last`, #1252); a note that had none and
+    /// no text yet gets a random stable ID (docs/02, "New notes"). One that is there gets nothing new.
     /// - Returns: the body as it was stored (normalized), what the editor compares the file with later.
     nonisolated static func writeKeepingFrontmatter(
-        _ text: String, expected: String, vault: Vault, path: String
+        _ text: String, expected: String, vault: Vault, path: String, last: LastFrontmatter
     ) throws -> String {
         let disk: String
         do {
             disk = try vault.readNote(at: path)
         } catch VaultError.notFound {
-            let front = expected.isEmpty && takesStableID(path) ? StableNoteID.newNote("") : ""
+            let known = last.front
+            let front = known.isEmpty && expected.isEmpty && takesStableID(path) ? StableNoteID.newNote("") : known
             try vault.writeNote(joined(front, text), to: path, ifUnchangedFrom: expected)
+            last.front = front
             return NoteText.normalized(text, at: path)
         }
+        last.take(disk)
         let lines = NoteText.withLineFeeds(disk)
         let front = splitFrontmatter(lines).front
         guard sameContent(lines, joined(front, expected), at: path) else { throw VaultError.conflict(path) }
@@ -64,4 +68,20 @@ extension OpenNote {
     func shownText(_ disk: String) -> String {
         hidesFrontmatter ? Self.body(of: disk) : NoteText.withLineFeeds(disk)
     }
+}
+
+/// The frontmatter a file had last, shared by the editor (main thread) and its writes (their queue).
+final class LastFrontmatter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = ""
+
+    /// `text` is the content of the file; empty when the file is not there or the editor shows the frontmatter.
+    init(_ text: String) { take(text) }
+
+    var front: String {
+        get { lock.withLock { value } }
+        set { lock.withLock { value = newValue } }
+    }
+
+    func take(_ file: String) { front = OpenNote.splitFrontmatter(NoteText.withLineFeeds(file)).front }
 }

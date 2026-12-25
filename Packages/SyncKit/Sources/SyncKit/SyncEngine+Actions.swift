@@ -102,7 +102,7 @@ extension SyncEngine {
             RemoteVersion.same(version, base.remoteVersion)
         else { return nil }
         let file: RemoteFile
-        do { file = try await adapter.read(path) } catch SyncAdapterError.notFound { return nil }
+        do { file = try await readWhole(path) } catch SyncAdapterError.notFound { return nil }
         let hash = ContentHash.sha256Hex(file.data)
         remoteRacy[path] = file.info.isRacy
         let settled = !file.info.isRacy && clock() - base.recordedAt >= options.racyWindow
@@ -160,7 +160,7 @@ extension SyncEngine {
 
     private func download(_ path: String, localState: LocalState) async throws -> StepResult {
         let file: RemoteFile
-        do { file = try await adapter.read(path) } catch SyncAdapterError.notFound { return .retry }
+        do { file = try await readWhole(path) } catch SyncAdapterError.notFound { return .retry }
         guard file.info.size <= options.sizeLimit(for: path) else { return .retry }
         if SnippetPaths.isSnippet(path), !SnippetPaths.isAcceptable(file.data) { return skipUnacceptable(path) }
         let expected: String?
@@ -272,7 +272,7 @@ extension SyncEngine {
     ) async throws -> StepResult {
         guard case .present(let localHash) = localState, case .present = remote, let info else { return .retry }
         let file: RemoteFile
-        do { file = try await adapter.read(path) } catch SyncAdapterError.notFound { return .retry }
+        do { file = try await readWhole(path) } catch SyncAdapterError.notFound { return .retry }
         guard file.info.size <= options.sizeLimit(for: path) else { return .retry }
         if SnippetPaths.isSnippet(path), !SnippetPaths.isAcceptable(file.data) { return skipUnacceptable(path) }
         let remoteHash = ContentHash.sha256Hex(file.data)

@@ -59,6 +59,8 @@ public actor SyncEngine {
     var handled: Set<String> = []
     /// `isRacy` of the remote files seen in this run (listing, `stat`, `read`), by path.
     var remoteRacy: [String: Bool] = [:]
+    /// Files a later `stat` of this run showed, by path: newer than the listing (``readWhole(_:)``).
+    var listedFiles: [String: RemoteFileInfo] = [:]
     var isRunning = false
     /// A readable file whose version can collide with another write (`isRacy`) that a lock started here has to delete:
     /// the content hash and when it was first seen. It is deleted only once the same content stayed for the racy window.
@@ -179,6 +181,7 @@ public actor SyncEngine {
         localHashes = [:]
         handled = []
         remoteRacy = [:]
+        listedFiles = [:]
         operationsSinceSave = 0
         try await scanLocal()
         // An upload that was tried belongs to a file that is here: a later file of the same path starts without it.
@@ -189,6 +192,7 @@ public actor SyncEngine {
         let listing = try await listRemote()
         discardCarriedStateUnlessRemoteMatches(listing)
         excludeIgnoredPaths()
+        hideUnaddressablePaths()
         await removeUntouchedStarterFiles()
         try await applyFirstSyncMode()
         // After the choice: a run that only asks it downloads nothing.
@@ -286,9 +290,13 @@ public actor SyncEngine {
         // An incremental listing only adds issues. When it touches one that is known (the item was repaired, renamed
         // or deleted), only a complete listing can tell whether it is gone: ask for it, once. A listing asked for
         // without a token is as complete as the adapter can give (an encrypted store says incomplete while a name
-        // cannot be opened), so asking again would only repeat it.
+        // cannot be opened), so asking again would only repeat it. A name in another form that is new needs it too:
+        // only the whole listing says whether the plain name is beside it (and so is synchronized as before).
         let known = state.listingIssues ?? []
-        if token != nil, !listing.isComplete, ListingIssue.touched(known, by: listing, seen: problems) {
+        let isNewForm = problems.contains { new in
+            new.kind == .nameNotNFC && !known.contains { $0.kind == new.kind && $0.name == new.name }
+        }
+        if token != nil, !listing.isComplete, isNewForm || ListingIssue.touched(known, by: listing, seen: problems) {
             listing = try await adapter.list(since: nil)
             problems = await adapter.listingProblems()
         }
@@ -447,6 +455,7 @@ public actor SyncEngine {
         // Grown beyond the limit meanwhile: neither present nor absent, the path is left alone.
         if info.size > options.sizeLimit(for: path) { throw SyncAdapterError.tooLarge(path) }
         remoteRacy[path] = info.isRacy
+        listedFiles[path] = info
         return .present(version: info.version, hash: info.contentHash)
     }
 

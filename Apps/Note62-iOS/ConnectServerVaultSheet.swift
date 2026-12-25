@@ -7,16 +7,18 @@ import ThemeKit
 /// logic is in `ConnectServerVaultModel`; the fields of the server are the ones of Synchronization › Server.
 struct ConnectServerVaultSheet: View {
     let appModel: AppModel
+    /// "Create New Vault…" of an empty server: asked for, and opened once this sheet is gone.
+    let createVault: () -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.themePalette) private var palette
-    @Environment(\.chooseFolder) private var chooseFolder
     @State private var model: ConnectServerVaultModel?
     /// The step that runs; closing the dialog cancels it.
     @State private var work: Task<Void, Never>?
 
-    init(appModel: AppModel) {
+    init(appModel: AppModel, createVault: @escaping () -> Void) {
         self.appModel = appModel
+        self.createVault = createVault
         _model = State(initialValue: appModel.makeConnectServerVaultModel())
     }
 
@@ -156,8 +158,8 @@ struct ConnectServerVaultSheet: View {
         Section {
             Text("There are no notes on this server.")
             ActionButton(title: "Create New Vault…", kind: .primary) {
+                createVault()
                 dismiss()
-                chooseFolder(create: true)
             }
         }
     }
