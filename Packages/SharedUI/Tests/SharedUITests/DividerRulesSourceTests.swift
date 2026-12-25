@@ -34,6 +34,7 @@ struct DividerRulesSourceTests {
         "Apps/Note62-macOS/FavoritesSection.swift": 1,
         "Apps/Note62-macOS/NoteActions.swift": 1,
         "Apps/Note62-macOS/QuickTaskView.swift": 2,
+        "Apps/Note62-macOS/RecentSection.swift": 1,
         "Apps/Note62-macOS/SidebarSections.swift": 3,
         "Apps/Note62-macOS/SidebarView.swift": 3,
         "Apps/Note62-macOS/TabBarView.swift": 1,

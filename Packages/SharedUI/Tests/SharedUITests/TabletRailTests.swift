@@ -9,10 +9,10 @@ import Testing
     @Test func homeAndTodayAreThereOnlyWithTheirNotes() {
         #expect(
             RailItem.places(hasHomePage: true, dailyNotes: true)
-                == [.home, .today, .notes, .tasks, .tags, .search, .favorites, .views])
+                == [.home, .today, .notes, .tasks, .tags, .search, .favorites, .recent, .views])
         #expect(
             RailItem.places(hasHomePage: false, dailyNotes: false)
-                == [.notes, .tasks, .tags, .search, .favorites, .views])
+                == [.notes, .tasks, .tags, .search, .favorites, .recent, .views])
     }
 
     @Test func syncIsThereOnlyForAVaultThatSynchronizes() {
@@ -34,7 +34,7 @@ import Testing
 
     @Test func onlyThePlacesWithAListHaveAColumn() {
         let withColumn = RailItem.allCases.filter { $0.column != nil }
-        #expect(withColumn == [.notes, .tasks, .tags, .search, .favorites, .views])
+        #expect(withColumn == [.notes, .tasks, .tags, .search, .favorites, .recent, .views])
     }
 
     @Test func theRailKeepsItsTouchTargets() {
