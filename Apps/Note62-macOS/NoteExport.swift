@@ -96,7 +96,7 @@ enum NoteExport {
             let exporter = host.makeExporter(session: session, note: note.path, text: note.text, theme: theme)
         else { return }
         do {
-            try await exporter.load(text: note.text, notePath: note.path)
+            try await exporter.loadForPrinting(text: note.text, notePath: note.path)
         } catch {
             fail(error)
             return
