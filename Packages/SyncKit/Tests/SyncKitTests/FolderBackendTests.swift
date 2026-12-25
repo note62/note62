@@ -115,6 +115,7 @@ import Testing
         let phone = s3Device("Phone", endpoint)
         await mac.local.makeFolder("Projects/Empty")
         await mac.edit("Inbox/a.md", "a\n")
+        await mac.edit("keep.md", "k\n")
         try await mac.sync()
         try await phone.sync()
         #expect(await phone.local.folders == ["Inbox", "Projects", "Projects/Empty"])
@@ -125,7 +126,7 @@ import Testing
         try await phone.sync()
         try await mac.sync()
         #expect(await mac.local.folders == ["Inbox", "Projects", "Projects/Empty"])
-        #expect(await mac.local.files.isEmpty)
+        #expect(await mac.local.paths() == ["keep.md"])
 
         // The folders themselves go.
         await phone.local.removeFolder("Projects")

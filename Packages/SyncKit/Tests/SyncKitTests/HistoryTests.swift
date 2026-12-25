@@ -340,6 +340,7 @@ import VaultKit
             storage: InMemoryStateStorage(), history: history, options: SyncOptions(deviceName: "Mac"),
             clock: { clock.now })
         await server.put("Notes/a.md", "from the server\n")
+        await server.put("stays.md", "stays\n")
         try await engine.sync()
         clock.advance(by: 10)
         await server.remove("Notes/a.md")
