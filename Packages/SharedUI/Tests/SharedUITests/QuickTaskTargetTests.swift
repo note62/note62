@@ -64,4 +64,23 @@ import VaultKit
         #expect(await model.addTask("  ", to: .inbox) == .failure(.empty))
         model.close()
     }
+
+    @Test func aTaskBeingWrittenIsNotAddedTwice() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        await model.load(from: session, target: .capture)
+        // The window was closed and opened again while the line was written, and Return was pressed again.
+        async let first = model.addTask("Pay rent", to: .inbox)
+        async let second = model.addTask("Pay rent", to: .inbox)
+        let results = await [first, second]
+        #expect(results.filter { $0 == .success("Inbox/Tasks.md") }.count == 1)
+        #expect(results.contains(.failure(.empty)))
+        let text = try String(contentsOf: folder.url.appendingPathComponent("Inbox/Tasks.md"), encoding: .utf8)
+        #expect(text.components(separatedBy: "Pay rent").count == 2)
+        // Once it is written, the same line can be added again.
+        #expect(await model.addTask("Pay rent", to: .inbox) == .success("Inbox/Tasks.md"))
+        model.close()
+    }
 }

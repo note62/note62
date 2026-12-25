@@ -31,6 +31,11 @@ public final class CaptureDeskModel {
     /// Whether the note that is loading takes the caret once it is shown. It is read when the load ends, so a caret
     /// asked elsewhere meanwhile stays there.
     @ObservationIgnored public var takesFocus = true
+    /// What is typed in the field of a new task and not added, by vault. It outlives the window (docs/09); it is in
+    /// memory only, so not the quit of the app.
+    private var taskDrafts: [UUID: String] = [:]
+    /// The vaults a task of the field is being written to. Like the draft, it outlives the window.
+    @ObservationIgnored private var addingTasks: Set<UUID> = []
     @ObservationIgnored private var session: VaultSession?
     /// Notes whose last write failed when the desk closed, by vault and path: the same path in another vault is
     /// another note. They stay until they are written.
@@ -174,13 +179,29 @@ public final class CaptureDeskModel {
         }
     }
 
+    public func taskDraft(for vault: UUID) -> String { taskDrafts[vault] ?? "" }
+
+    public func setTaskDraft(_ text: String, for vault: UUID) {
+        taskDrafts[vault] = text.isEmpty ? nil : text
+    }
+
+    /// The task `sent` was written: it leaves the field, what was typed meanwhile stays.
+    public func taskWasAdded(_ sent: String, for vault: UUID) {
+        setTaskDraft(QuickCapture.draft(after: sent, current: taskDraft(for: vault)).text, for: vault)
+    }
+
     /// The session a task added now is written to; read before the write, so the note it went to is opened in that
     /// vault even when the user switches windows meanwhile.
     public var writingSession: VaultSession? { session }
 
     /// Adds a task to the note `target` names: the path of the note, or why not (`.empty` is not an error to show).
+    /// While one is being written to the vault, another is `.empty`: nothing is written and the field stays, so a
+    /// window opened again with the same line cannot add it twice.
     public func addTask(_ text: String, to target: QuickTaskTarget) async -> Result<String, QuickCaptureError> {
         guard let session else { return .failure(.failed(message: "")) }
+        let vault = session.vault.id
+        guard addingTasks.insert(vault).inserted else { return .failure(.empty) }
+        defer { addingTasks.remove(vault) }
         do {
             return .success(try await session.captureTask(text, to: target))
         } catch let error as QuickCaptureError {

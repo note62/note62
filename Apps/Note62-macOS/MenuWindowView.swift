@@ -14,6 +14,10 @@ final class MenuWindowState {
     var session: VaultSession?
     /// Changes when the caret is asked into the field of a new task; `nil` when the window was opened elsewhere.
     var taskFocusRequest: Int?
+    /// The search of this window, once its vault is open.
+    var search: MenuWindowSearchModel?
+    /// Changes when the caret is asked into the field of the search of an open window.
+    var searchFocusRequest = 0
     /// The height the screen leaves for the window, and how much of the list of tasks is shown.
     var maxHeight: CGFloat = 800
     var listHeight: CGFloat = 0
@@ -77,14 +81,10 @@ struct MenuWindowView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // The field alone has no header; without a vault it is the way to the app.
-            if !(state.layout.isAlone && state.layout.parts == [.tasks]) || hasNoVault {
-                MenuWindowHeader(session: state.session, actions: actions)
-            }
+            MenuWindowHeader(session: state.session, actions: actions)
             // The results of a search stand in place of what is in here.
             MenuWindowSearchArea(
-                session: state.session, layout: state.layout, desk: desk, open: actions.openFile,
-                close: actions.close
+                state: state, desk: desk, open: actions.openFile, close: actions.close
             ) {
                 noteAndTasks
             }
