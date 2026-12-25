@@ -25621,6 +25621,38 @@
         }
       }
     },
+    "The scan will be saved when its vault opens.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sken se uloží, až se otevře jeho vault."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The scan will be saved when its vault opens."
+          }
+        }
+      }
+    },
+    "The scanned pages could not be saved. Open their vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naskenované stránky se nepodařilo uložit. Otevřete jejich vault."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The scanned pages could not be saved. Open their vault."
+          }
+        }
+      }
+    },
     "A protected folder takes no drawings.": {
       "localizations": {
         "cs": {
