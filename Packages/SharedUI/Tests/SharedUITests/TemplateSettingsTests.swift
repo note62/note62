@@ -149,11 +149,14 @@ private let volumeIgnoresCase = FileManager.default.fileExists(
         #expect(!isTemplate("Work.md"))
     }
 
+    /// A vault with a damaged settings file does not open (#1321), so the file is damaged while the vault is open.
     @Test func aSettingsFileThatIsNotReadableIsNotOverwritten() async throws {
         let folder = try vaultFolder()
-        try folder.write(".note62/settings.json", "{ broken")
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
+        try folder.write(".note62/settings.json", "{ broken")
         #expect(throws: (any Error).self) { try session.setTemplatesFolder("Forms") }
+        let kept = try String(contentsOf: folder.url.appending(path: ".note62/settings.json"), encoding: .utf8)
+        #expect(kept == "{ broken")
     }
 }
