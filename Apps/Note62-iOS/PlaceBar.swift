@@ -1,0 +1,96 @@
+import SharedUI
+import SwiftUI
+import ThemeKit
+import UIKit
+
+// The bottom bar of the iPhone (docs/09, "iPhone"): a flat bar of the app in the colors of the theme, not the tab bar
+// of the system. The places are `AppPlace`.
+
+extension AppPlace {
+    var title: LocalizedStringKey {
+        switch self {
+        case .home: "Home"
+        case .today: "Today"
+        case .notes: "Notes"
+        case .tasks: "Tasks"
+        case .tags: "Tags"
+        case .search: "Search"
+        }
+    }
+
+    var icon: AppIcon {
+        switch self {
+        case .home: .home
+        case .today: .calendar
+        case .notes: .note
+        case .tasks: .tasks
+        case .tags: .tag
+        case .search: .search
+        }
+    }
+}
+
+struct PlaceBar: View {
+    let places: [AppPlace]
+    let active: AppPlace
+    /// Also called for the active place, which then goes back to its first screen.
+    let choose: (AppPlace) -> Void
+    @Environment(\.themePalette) private var palette
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(places, id: \.self) { place in
+                button(place)
+            }
+        }
+        .padding(.horizontal, 4)
+        .background(palette.chrome.ignoresSafeArea())
+        .overlay(alignment: .top) { ThinDivider(palette: palette) }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isTabBar)
+    }
+
+    private func button(_ place: AppPlace) -> some View {
+        Button {
+            choose(place)
+        } label: {
+            VStack(spacing: 2) {
+                AppIconView(place.icon)
+                // At the largest sizes six labels do not fit: the large content viewer names the places.
+                if !textSize.isAccessibilitySize {
+                    Text(place.title)
+                        .font(.caption2)
+                        .fontWeight(place == active ? .semibold : .regular)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 49)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(place == active ? palette.accentText : palette.muted)
+        .accessibilityLabel(Text(place.title))
+        .accessibilityAddTraits(place == active ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer {
+            AppIconView(place.icon)
+            Text(place.title)
+        }
+    }
+}
+
+/// Whether the keyboard of the screen is up.
+struct KeyboardPresence: ViewModifier {
+    @Binding var isShown: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                isShown = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                isShown = false
+            }
+    }
+}
