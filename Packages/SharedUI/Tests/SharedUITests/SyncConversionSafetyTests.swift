@@ -394,6 +394,7 @@ import VaultKit
             "webDAVProfile": { $0.webDAVProfile = WebDAVServerProfile() },
             "s3Profile": { $0.s3Profile = S3ServerProfile() }, "protection": { $0.protection = .full },
             "testedAt": { $0.testedAt = Date() }, "recoveryKeyPending": { $0.recoveryKeyPending.toggle() },
+            "initialDownloadPending": { $0.initialDownloadPending.toggle() },
         ]
         #expect(Set(changes.keys) == placed)
         for (field, change) in changes {

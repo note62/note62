@@ -137,6 +137,49 @@ private func serverWithLateUpload(tooLarge: Bool = false) async throws -> (
     )
 }
 
+/// A shared key store that can stop in the middle of a lookup and knows which keys this device keeps.
+private actor SuspendingKeyStore: SharedVaultKeyStore {
+    private let base: SharingKeyStore
+    private var gated = false
+    private var held: CheckedContinuation<Void, Never>?
+    private(set) var accounts: Set<String> = []
+
+    init(base: SharingKeyStore) { self.base = base }
+
+    var isHolding: Bool { held != nil }
+
+    func hold() { gated = true }
+
+    func release() {
+        gated = false
+        held?.resume()
+        held = nil
+    }
+
+    func loadKey(account: String) async throws -> VaultKey? { try await base.loadKey(account: account) }
+
+    func saveKey(_ key: VaultKey, account: String) async throws {
+        accounts.insert(account)
+        try await base.saveKey(key, account: account)
+    }
+
+    func removeKey(account: String) async throws {
+        accounts.remove(account)
+        try await base.removeKey(account: account)
+    }
+
+    func loadSharedKey(vaultID: String) async throws -> VaultKey? {
+        if gated { await withCheckedContinuation { held = $0 } }
+        return try await base.loadSharedKey(vaultID: vaultID)
+    }
+
+    func saveSharedKey(_ key: VaultKey, vaultID: String) async throws {
+        try await base.saveSharedKey(key, vaultID: vaultID)
+    }
+
+    func removeSharedKey(vaultID: String) async throws { try await base.removeSharedKey(vaultID: vaultID) }
+}
+
 private func text(_ folder: URL, _ path: String) -> String? {
     try? String(contentsOf: folder.appendingPathComponent(path), encoding: .utf8)
 }
@@ -333,6 +376,31 @@ private func done(_ model: ConnectServerVaultModel) async -> URL? {
         #expect(service.deferredFiles.sorted() == ["Large.md", "Secret.md"])
         #expect(service.isInitialDownloadPending)
         service.stop()
+    }
+
+    /// The lookup of the shared key runs beside the task that Cancel cancels: the removal has to wait for it.
+    @Test func cancelWhileTheSharedKeyIsBeingAdoptedLeavesNoKeyAndNoAccount() async throws {
+        let iCloud = FakeICloudKeychain()
+        let encrypted = try await encryptedServer(keys: SharingKeyStore(iCloud: iCloud))
+        let keys = SuspendingKeyStore(base: SharingKeyStore(iCloud: iCloud))
+        let phone = try Phone(server: encrypted.server, keys: keys)
+        let model = await phone.model()
+        await model.connect()
+        #expect(model.step == .password)
+        try await encrypted.mac.service.setKeyShared(true)
+        await keys.hold()
+
+        let lookup = Task { await model.lookForSharedKey() }
+        while await !keys.isHolding { await Task.yield() }
+        let cancel = Task { await model.discard() }
+        try await Task.sleep(for: .milliseconds(200))
+        await keys.release()
+        await lookup.value
+        await cancel.value
+
+        #expect(await keys.accounts.isEmpty)
+        #expect(phone.folders.isEmpty)
+        #expect(phone.supportFiles.isEmpty)
     }
 
     @Test func emptyServerOffersNoDownloadAndLeavesNothing() async throws {
