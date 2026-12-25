@@ -14,8 +14,12 @@ final class ListSelectionHold {
 }
 
 extension EnvironmentValues {
-    /// Starts the selection with the note picked (the long press of a note on the phone).
-    @Entry var selectNote: ((String) -> Void)?
+    @Entry var selectNote: SelectNote?
+}
+
+/// Starts the selection with the note picked (the long press of a note on the phone).
+struct SelectNote {
+    let run: (String) -> Void
 }
 
 private struct NoteSelecting: ViewModifier {
@@ -101,9 +105,9 @@ private struct NoteSelecting: ViewModifier {
         }
     }
 
-    private var startSelecting: ((String) -> Void)? {
+    private var startSelecting: SelectNote? {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return nil }
-        return { path in
+        return SelectNote { path in
             picked = [path]
             selecting = true
         }

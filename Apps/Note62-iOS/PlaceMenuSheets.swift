@@ -93,16 +93,7 @@ struct FavoritesSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                FavoritesSection(
-                    session: session,
-                    openFile: {
-                        openFile($0)
-                        dismiss()
-                    }
-                ) {
-                    showNote()
-                    dismiss()
-                }
+                FavoritesSection(session: session, openFile: openAndDismiss, showNote: showAndDismiss)
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
@@ -121,6 +112,16 @@ struct FavoritesSheet: View {
             }
         }
         .task { await session.refreshFavorites() }
+    }
+
+    private func openAndDismiss(_ path: String) {
+        openFile(path)
+        dismiss()
+    }
+
+    private func showAndDismiss() {
+        showNote()
+        dismiss()
     }
 }
 

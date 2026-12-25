@@ -120,7 +120,7 @@ struct NoteRow: View {
         favoriteButton(note.id)
         if let selectNote {
             Button {
-                selectNote(note.id)
+                selectNote.run(note.id)
             } label: {
                 Label("Select", icon: .checkSquare)
             }
