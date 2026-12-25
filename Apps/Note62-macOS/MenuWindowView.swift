@@ -268,7 +268,7 @@ private struct MenuWindowNote: View {
     }
 }
 
-/// "Favorites" and, below it, "Recent"; a list without notes is left out.
+/// "Favorites" and, below a line, "Recent"; a list without notes is left out.
 private struct MenuWindowFiles: View {
     let session: VaultSession
     let state: MenuWindowState
@@ -298,11 +298,11 @@ private struct MenuWindowFiles: View {
                 ThinDivider(palette: chrome)
                 // Scrolls when the window does not fit on the screen.
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(spacing: 0) {
                         if !favorites.isEmpty { list(.favorites, "Favorites", favorites) }
+                        if !favorites.isEmpty, !recents.isEmpty { ThinDivider(palette: chrome) }
                         if !recents.isEmpty { list(.recent, "Recent", recents) }
                     }
-                    .padding(.leading, 16).padding(.trailing, 10).padding(.vertical, 8)
                     .onGeometryChange(for: CGFloat.self, of: \.size.height) { naturalHeight = $0 }
                 }
                 .frame(height: min(naturalHeight, state.filesLimit))
@@ -360,5 +360,6 @@ private struct MenuWindowFiles: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .padding(.leading, 16).padding(.trailing, 10).padding(.vertical, 8)
     }
 }
