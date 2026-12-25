@@ -399,7 +399,8 @@ extension VaultSession {
         if externalFile != nil { return .note }
         if openAttachmentPath != nil { return .attachment }
         switch activeTab?.view {
-        case .tasks?: return .taskView
+        // The list of habits is in the section of the tasks.
+        case .tasks?, .habit?: return .taskView
         case .saved?, .draft?: return .view(showsTasks: openView?.definition.isTaskView ?? false)
         case nil: return activeTab?.path == nil ? .none : .note
         }

@@ -19,6 +19,17 @@ extension VaultSession {
 
     public func dismissHabitFailure() { enrichmentJob.habits.failure = nil }
 
+    /// False until the habits were read for the first time: until then a habit that is not listed may still come.
+    var habitsAreRead: Bool { enrichmentJob.habits.isRead }
+
+    /// Shows the detail of the habit in the middle column, in a tab like a view of tasks.
+    public func showHabit(atPath path: String) { openInTab(.habit(path)) }
+
+    /// The habit whose detail the middle column shows.
+    public var shownHabitPath: String? {
+        openAttachmentPath == nil ? activeTab?.view?.habitPath : nil
+    }
+
     /// The day a habit is checked for and judged on.
     var habitToday: TaskDate? { TaskDate(now(), in: .current) }
 
@@ -73,6 +84,7 @@ extension VaultSession {
         let habits = found.compactMap { ($0.readable ? $0.habit : previous[$0.path])?.on(shownOn) }
             .sorted(by: Habit.precedes)
         if habits != store.habits { store.habits = habits }
+        if !store.isRead { store.isRead = true }
     }
 
     /// Today may be another day: the states are judged again, nothing is read.

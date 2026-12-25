@@ -50,7 +50,8 @@ struct NoteDetailView: View {
     }
 
     private var showsNoteBar: Bool {
-        session.taskView == nil && session.openView == nil && !session.tabs.isEmpty && session.externalFile == nil
+        session.taskView == nil && session.openView == nil && session.shownHabitPath == nil && !session.tabs.isEmpty
+            && session.externalFile == nil
     }
 
     /// The editor settings of a note: the text (docs/09): the size is the setting (13 pt by default); the lines and
@@ -103,6 +104,12 @@ struct NoteDetailView: View {
                 .id(view.id)
                 // Table, Kanban and calendar are on the page too: in the colors of the note surface (#897).
                 .environment(\.chrome, palettes.palette(for: .viewPanel))
+                .environment(\.colorScheme, surfaceScheme)
+        } else if let habit = session.shownHabitPath {
+            HabitDetailView(session: session, path: habit) { session.open($0) }
+                .id(habit)
+                // On the page like the views; the detail is shared with iOS and takes the palette of SharedUI.
+                .environment(\.themePalette, palettes.palette(for: .viewPanel))
                 .environment(\.colorScheme, surfaceScheme)
         } else if let attachment = session.openAttachmentPath {
             AttachmentView(session: session, path: attachment)

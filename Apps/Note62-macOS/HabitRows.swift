@@ -15,7 +15,7 @@ struct HabitsSidebarSection: View {
                 ForEach(session.habits) { habit in
                     HabitRow(session: session, habit: habit, detail: HabitText.progress(habit))
                         .padding(.horizontal, 8)
-                        .modifier(HoverBackground())
+                        .modifier(HoverBackground(selected: session.shownHabitPath == habit.path))
                 }
                 if let failure = session.habitFailure {
                     HabitFailureRow(session: session, failure: failure).padding(.horizontal, 8)
@@ -64,7 +64,7 @@ private struct HabitsHeading: View {
     }
 }
 
-/// The check box of today, the name, which opens the note, and the detail at the right end.
+/// The check box of today, the name, which opens the detail, and the detail at the right end.
 private struct HabitRow: View {
     let session: VaultSession
     let habit: Habit
@@ -87,7 +87,7 @@ private struct HabitRow: View {
             .accessibilityLabel(checked ? Text("Uncheck Today") : Text("Check Today"))
             .accessibilityValue(Text(verbatim: HabitText.state(mark)))
             Button {
-                session.open(habit.path)
+                session.showHabit(atPath: habit.path)
             } label: {
                 HStack(spacing: 8) {
                     Text(verbatim: habit.name)
@@ -105,6 +105,7 @@ private struct HabitRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityAddTraits(session.shownHabitPath == habit.path ? .isSelected : [])
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: habit.name))
@@ -112,14 +113,18 @@ private struct HabitRow: View {
 }
 
 private struct HoverBackground: ViewModifier {
+    /// The habit whose detail is shown.
+    var selected = false
     @Environment(\.chrome) private var chrome
     @State private var hovering = false
 
     func body(content: Content) -> some View {
         content
-            .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? chrome.hover : .clear))
+            .background(RoundedRectangle(cornerRadius: 6).fill(fill))
             .onHover { hovering = $0 }
     }
+
+    private var fill: Color { selected ? chrome.accentSoft : hovering ? chrome.hover : .clear }
 }
 
 private struct HabitFailureRow: View {

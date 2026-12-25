@@ -97,9 +97,11 @@ extension VaultSession {
             return
         }
         recordCaret()
-        if let index = activeTabIndex, tabs[index].history.entries.isEmpty {
-            // The empty tab takes the view.
-        } else {
+        // An empty tab takes the view, and the tab of a habit takes the next habit.
+        let takesIt = activeTab.map { tab in
+            tab.history.entries.isEmpty || target.habitPath != nil && tab.view?.habitPath != nil
+        }
+        if takesIt != true {
             insertTab()
         }
         guard let index = activeTabIndex else { return }
@@ -135,6 +137,10 @@ extension VaultSession {
                 return
             }
             present(savedViewModel(name: name, text: saved.definition, definition: definition))
+        case .habit:
+            // The window shows the detail by ``shownHabitPath``; it reads the habit itself.
+            taskView = nil
+            openView = nil
         case .draft(let id):
             taskView = nil
             guard let model = draftViews[id] else {
