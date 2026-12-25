@@ -37,7 +37,7 @@ struct VaultView: View {
     @State private var wantsSearchFocus = false
     @State private var windowCount = NoteWindows.count
     @State private var metrics = NoteColumnMetrics()
-    @State private var listSelection = ListSelectionHold()
+    @State private var dialogs = NotesDialogsModel()
     @State private var noteRequests = NoteColumnRequests()
     @State private var agent: AgentSheetHost
     @State private var panel = SidePanelModel()
@@ -86,13 +86,15 @@ struct VaultView: View {
         // The list of notes follows the note that was opened from a link or from the search; the tree of the phone
         // expands its folder.
         .onChange(of: session.openNotePath) {
-            guard !listSelection.isSelecting else { return }
+            guard !dialogs.isSelecting else { return }
             if let path = session.openNotePath, !usesPhoneLayout || phoneTab == .notes {
                 folder = VaultPath.parent(of: path)
                 session.expandFolders(through: folder)
             }
         }
         .onChange(of: folder, initial: true) { session.expandFolders(through: folder) }
+        // Another place of the rail ends the selection of notes; a rotation or a resize keeps it.
+        .onChange(of: section) { if section != .notes { dialogs.finishSelecting() } }
         // A window of the tablet that gets narrow or wide again keeps what it shows.
         .onChange(of: usesPhoneLayout) { _, narrow in resize(narrow: narrow) }
         // The folder of the list follows a rename or a move, and gives way to its parent when it is deleted.
@@ -100,7 +102,10 @@ struct VaultView: View {
     }
 
     var body: some View {
-        Group { layout }
+        // A stack, not a group: what hangs on it stays when a rotation or a resize swaps the layout inside.
+        ZStack { layout }
+            // Innermost, so that the dialogs get what the window puts in the environment below.
+            .notesDialogs(dialogs, of: session)
             .onChange(of: sortRaw, initial: true) {
                 session.sortOrder = TreeSortOrder(rawValue: sortRaw) ?? .nameAscending
             }
@@ -117,7 +122,7 @@ struct VaultView: View {
             .modifier(DefaultViewModeApplier(session: session, viewMode: $mode, appliesToOpenNote: true))
             .onChange(of: strictLineBreaks, initial: true) { host.strictLineBreaks = strictLineBreaks }
             .environment(metrics)
-            .environment(listSelection)
+            .environment(dialogs)
             .environment(noteRequests)
             .environment(agent)
             .environment(
