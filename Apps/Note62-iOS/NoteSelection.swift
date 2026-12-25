@@ -90,11 +90,6 @@ private struct NoteSelecting: ViewModifier {
             AppIconView(note.treeIcon).foregroundStyle(palette.muted).iconColumn()
             Text(verbatim: note.displayName).lineLimitForTextSize()
             Spacer(minLength: 0)
-            if session.isPinned(note.id) {
-                AppIconView(.pinFilled, size: 14.5)
-                    .foregroundStyle(palette.muted)
-                    .accessibilityLabel(Text("Pinned"))
-            }
         }
         .foregroundStyle(palette.text)
         .frame(minHeight: 44)
@@ -132,13 +127,6 @@ private struct NoteSelecting: ViewModifier {
     }
 
     @ViewBuilder private var buttons: some View {
-        let pins = session.pinsSelection(paths)
-        Button(pins ? "Pin" : "Unpin", icon: pins ? .pin : .unpin) {
-            session.setPinned(paths, pins)
-            dialogs.finishSelecting()
-        }
-        .disabled(session.pinnable(paths).isEmpty)
-        Spacer()
         Button("Move…", icon: .folder, action: move).disabled(dialogs.picked.isEmpty)
         Spacer()
         Button("Move to Archive", icon: .archive, action: askArchive).disabled(dialogs.picked.isEmpty)

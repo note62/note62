@@ -23,7 +23,6 @@ struct NoteRow: View {
 
     private func row(_ note: TreeItem) -> some View {
         let selected = session.openNotePath == note.id
-        let pinned = session.isPinned(note.id)
         return Button {
             open()
         } label: {
@@ -36,11 +35,6 @@ struct NoteRow: View {
                     .fontWeight(selected ? .semibold : .regular)
                     .lineLimitForTextSize()
                 Spacer(minLength: 0)
-                if pinned {
-                    AppIconView(.pinFilled, size: 14.5)
-                        .foregroundStyle(palette.muted)
-                        .accessibilityLabel(Text("Pinned"))
-                }
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
@@ -52,11 +46,8 @@ struct NoteRow: View {
         .listRowSeparator(.hidden)
         .listRowBackground(RowBackground(selected: selected))
         .swipeActions(edge: .trailing, allowsFullSwipe: false) { trailingSwipe(note) }
-        .swipeActions(edge: .leading) {
-            // Only notes can be pinned.
-            if note.kind == .note { pinButton(note, pinned: pinned) }
-        }
-        .contextMenu { noteMenu(note, pinned: pinned) }
+        .swipeActions(edge: .leading) { favoriteButton(note.id).tint(palette.accent) }
+        .contextMenu { noteMenu(note) }
         .modifier(NoteDrag(vault: session.vault.id, path: note.id))
     }
 
@@ -69,15 +60,6 @@ struct NoteRow: View {
         }
         session.openFromList(note.id, besideList: besideNote) { session.select(note.id) }
         showNote()
-    }
-
-    private func pinButton(_ note: TreeItem, pinned: Bool) -> some View {
-        Button {
-            actions.togglePin(note.id)
-        } label: {
-            Label(pinned ? "Unpin" : "Pin", icon: pinned ? .unpin : .pin)
-        }
-        .tint(palette.accent)
     }
 
     /// Swipe to the left: the trash, move, archive.
@@ -105,19 +87,12 @@ struct NoteRow: View {
     }
 
     /// The actions of a note (long press).
-    @ViewBuilder private func noteMenu(_ note: TreeItem, pinned: Bool) -> some View {
+    @ViewBuilder private func noteMenu(_ note: TreeItem) -> some View {
         if NoteWindows.isAvailable, note.opensInEditor {
             Button {
                 NoteWindows.open(SceneRestoration(vaultID: session.vault.id, notePath: note.id))
             } label: {
                 Label("Open in New Window", icon: .openWindow)
-            }
-        }
-        if note.kind == .note {
-            Button {
-                actions.togglePin(note.id)
-            } label: {
-                Label(pinned ? "Unpin" : "Pin", icon: pinned ? .unpin : .pin)
             }
         }
         favoriteButton(note.id)

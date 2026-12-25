@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import VaultKit
 
-// Pinned notes, the trash of the vault with its undo, and the paths that changed (docs/09, "iPhone"). Renaming and
+// The trash of the vault with its undo, and the paths that changed (docs/09, "iPhone"). Renaming and
 // moving are in `VaultSession+Refactor.swift`.
 
 /// Paths that changed: notes and folders that moved (a rename is a move) or went away. The views that remember a
@@ -54,8 +54,6 @@ public struct TrashedItem: Sendable, Equatable {
     public let isFolder: Bool
     /// The name as the tree showed it.
     public let name: String
-    /// The pinned notes among the item (the item itself, or the notes of a folder): the undo pins them again.
-    let pinned: [String]
     /// The folder roles (journal, inbox, ...) of the folders among the item, by the name of the role: the trash
     /// takes them away, the undo gives them back.
     let roles: [String: String]
@@ -66,7 +64,7 @@ public struct TrashedItem: Sendable, Equatable {
     public var itemCount: Int { 1 + others.count }
 }
 
-/// Why a note or a folder could not be pinned, trashed or taken back from the trash.
+/// Why a note or a folder could not be trashed or taken back from the trash.
 public enum ItemError: Error, Equatable, Sendable {
     case notFound(String)
     /// The item is, or holds, a locked note (or a locked folder) and the session is locked: unlock it first.
@@ -92,7 +90,6 @@ public enum ItemError: Error, Equatable, Sendable {
 @MainActor
 @Observable
 final class ItemTracking {
-    var pinned: [String] = []
     /// Plans, applies and undos that hold the key of the locked notes right now: the locking of the notes waits for
     /// them, so that nothing decrypts or writes locked notes after the lock.
     @ObservationIgnored var lockedRefactorsRunning = 0
@@ -111,27 +108,6 @@ final class ItemTracking {
 }
 
 extension VaultSession {
-    // MARK: - Pinned notes
-
-    /// The pinned notes that exist, in the order they were pinned.
-    public var pinnedNotes: [String] {
-        items.pinned.filter { root.item(at: $0)?.kind == .note }
-    }
-
-    public func isPinned(_ path: String) -> Bool {
-        let key = VaultPath.normalized(path)
-        return items.pinned.contains { VaultPath.normalized($0) == key }
-    }
-
-    /// Pins or unpins a note. The pins belong to this device, like the tabs.
-    public func setPinned(_ path: String, _ pinned: Bool) {
-        guard root.item(at: path)?.kind == .note else { return }
-        let key = VaultPath.normalized(path)
-        items.pinned.removeAll { VaultPath.normalized($0) == key }
-        if pinned { items.pinned.append(path) }
-        persistWorkspace()
-    }
-
     // MARK: - Paths that changed
 
     /// The paths of the moves were followed by the tabs, the selection and the pins.
@@ -237,7 +213,7 @@ extension VaultSession {
         }
         var trashed = TrashedItem(
             path: path, trashPath: trashPath, isFolder: item.isFolder, name: item.displayName,
-            pinned: items.pinned.filter { VaultPath.isDescendant($0, of: path) }, roles: rolesBelow)
+            roles: rolesBelow)
         // The protected attachments follow the notes; one that cannot be moved stays where it is.
         for attachment in attachments {
             guard let moved = try? await OffMain.job({ try vault.moveToTrash(attachment, at: moment) }).value else {
@@ -246,7 +222,7 @@ extension VaultSession {
             trashed.others.append(
                 TrashedItem(
                     path: attachment, trashPath: moved, isFolder: false, name: VaultPath.name(of: attachment),
-                    pinned: [], roles: [:]))
+                    roles: [:]))
             forget(attachment)
         }
         if item.isFolder {
@@ -342,7 +318,6 @@ extension VaultSession {
             }
         }
         if let firstFailure, restored.isEmpty { throw firstFailure }
-        for item in restored { items.pinned.append(contentsOf: item.pinned.filter { !isPinned($0) }) }
         // Another item may have been trashed meanwhile: its undo stays. What did not come back stays on offer (the
         // items in their old order), until it has.
         if items.lastTrashed == trashed {
@@ -469,7 +444,6 @@ extension VaultSession {
     private func forget(_ path: String) {
         let below = { (other: String) in VaultPath.isDescendant(other, of: path) }
         let showing = tabs.filter { tab in tab.path.map(below) ?? false }.map(\.id)
-        items.pinned.removeAll(where: below)
         forgetFavorites(under: path)
         expanded = expanded.filter { !below($0) }
         recentPaths.removeAll(where: below)

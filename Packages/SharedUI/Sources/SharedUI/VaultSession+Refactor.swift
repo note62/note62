@@ -414,7 +414,6 @@ extension VaultSession {
         changeSelection { $0.remap(map) }
         selection = selection.map(map)
         openAttachmentPath = openAttachmentPath.map(map)
-        items.pinned = items.pinned.map(map)
         remapFavorites(moves)
         remapHomePage(moves)
         recordPathChange(moves: moves)
