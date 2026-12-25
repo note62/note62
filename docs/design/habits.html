@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<style>
+body { margin: 16px; font-family: var(--font-sans, -apple-system, sans-serif); font-size: 14px; line-height: 1.4; color: var(--foreground, #171717); background: var(--background, #fff); --ok: #2f9e5b; --hot: #e0a100; --bad: #d64545; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+button:focus-visible { outline: 2px solid var(--ring, #2563eb); outline-offset: 1px; }
+.win { display: grid; grid-template-columns: 250px 1fr; border: 1px solid var(--border, #e2e4e8); border-radius: var(--radius, 10px); overflow: hidden; background: var(--card, #fff); color: var(--card-foreground, #171717); }
+.side { padding: 16px 10px; background: var(--muted, #f4f5f7); border-right: 1px solid var(--border, #e2e4e8); }
+.main { padding: 18px 20px; min-width: 0; }
+.cap { font-size: 12px; font-weight: 600; color: var(--muted-foreground, #666); padding: 0 8px; margin: 14px 0 4px; }
+.cap:first-child { margin-top: 0; }
+.r { display: flex; align-items: center; gap: 9px; padding: 5px 8px; border-radius: 6px; }
+.r.sel { background: var(--accent, #e3e6ea); color: var(--accent-foreground, #171717); }
+.r .n { flex: 1; min-width: 0; }
+.r small, .q { color: var(--muted-foreground, #666); font-size: 12px; }
+.view { width: 100%; box-sizing: border-box; }
+.b { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--muted-foreground, #888); box-sizing: border-box; flex: none; font-size: 12px; font-weight: 700; line-height: 15px; text-align: center; }
+.b.round { border-radius: 50%; }
+.b.done { background: var(--ok); border-color: var(--ok); color: #fff; }
+.b.today { border-color: var(--ok); color: var(--ok); }
+.b.hot { background: var(--hot); border-color: var(--hot); color: #2b1f00; }
+.b.bad { background: var(--bad); border-color: var(--bad); color: #fff; }
+h2 { font-size: 18px; margin: 0 0 2px; }
+.cols { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 14px; }
+.cal { display: grid; grid-template-columns: repeat(7, 32px); gap: 4px; }
+.cal span { text-align: center; font-size: 11px; color: var(--muted-foreground, #666); }
+.cal button { height: 30px; border-radius: 6px; text-align: center; font-size: 13px; background: var(--muted, #eef0f2); }
+.cal button.d { background: var(--ok); color: #fff; }
+.cal button.m { background: none; box-shadow: inset 0 0 0 1.5px var(--bad); }
+.cal button.t { outline: 2px solid var(--foreground, #171717); outline-offset: 1px; }
+.cal button:disabled { opacity: .4; cursor: default; }
+.g { display: grid; grid-template-rows: repeat(7, 12px); grid-auto-flow: column; grid-auto-columns: 12px; gap: 3px; margin: 6px 0 14px; }
+.g i { border-radius: 3px; background: var(--muted, #e7e9ec); }
+.g i.d { background: var(--ok); }
+.g i.m { background: none; box-shadow: inset 0 0 0 1.5px var(--bad); }
+.nums { display: flex; flex-wrap: wrap; gap: 20px; }
+.nums b { display: block; font-size: 19px; }
+.leg { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; font-size: 13px; }
+.leg span { display: inline-flex; align-items: center; gap: 7px; }
+@media (max-width: 560px) { .win { grid-template-columns: 1fr; } .side { border-right: 0; border-bottom: 1px solid var(--border, #e2e4e8); } }
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="side" id="side"></div>
+  <div class="main" id="main"></div>
+</div>
+<div class="leg">
+  <span><span class="b done">✓</span>splněno</span>
+  <span><span class="b today">✓</span>dnes hotovo, cíl ještě ne</span>
+  <span><span class="b"></span>ještě je čas</span>
+  <span><span class="b hot">!</span>hoří, dnes už se nedá vynechat</span>
+  <span><span class="b bad">×</span>tentokrát už to nevyjde</span>
+</div>
+<script>
+// Day 0 = Monday 5 October 2026, day 81 = Friday 25 December 2026 (today).
+const T = 81, DEC = 57, NOV = 27;
+const mk = f => { const s = new Set(); for (let i = 0; i < T; i++) if (f(i, i % 7)) s.add(i); return s; };
+const H = [
+  { n: 'Angličtina', per: 'week', goal: 5, txt: '5× týdně', s: mk((i, w) => i < 77 ? w < 5 && i !== 58 : i === 78) },
+  { n: 'Běh', per: 'month', goal: 10, txt: '10× měsíčně', s: mk(i => i % 3 === 0) },
+  { n: 'Cvičení', per: 'week', goal: 3, txt: '3× týdně', s: mk((i, w) => i < 77 ? [0, 2, 4].includes(w) && i !== 30 : i === 78) },
+  { n: 'Čtení', per: 'day', goal: 1, txt: 'každý den', s: mk(i => ![12, 30, 31, 55, 70, 79].includes(i)) },
+  { n: 'Protažení', per: 'week', goal: 4, txt: '4× týdně', s: mk((i, w) => i < 77 ? [0, 1, 3, 5].includes(w) && i !== 22 : i === 77) },
+  { n: 'Vitamíny', per: 'day', goal: 1, txt: 'každý den', s: mk(i => ![20, 61].includes(i)).add(T) },
+  { n: 'Zalít kytky', per: 'week', goal: 1, txt: 'každý týden', s: mk((i, w) => w === 2) }
+];
+let open = 2;
+const range = (h, i) => h.per === 'day' ? [i, i] : h.per === 'week' ? [i - i % 7, i - i % 7 + 6] : i >= DEC ? [DEC, 87] : i >= NOV ? [NOV, 56] : [0, 26];
+const count = (h, r) => { let c = 0; for (let i = r[0]; i <= r[1]; i++) if (h.s.has(i)) c++; return c; };
+function state(h) {
+  const r = range(h, T), c = count(h, r), need = h.goal - c, left = r[1] - T + (h.s.has(T) ? 0 : 1);
+  const k = need <= 0 ? 'done' : need > left ? 'bad' : need === left ? 'hot' : h.s.has(T) ? 'today' : '';
+  return { k, c, left };
+}
+const mark = { done: '✓', today: '✓', hot: '!', bad: '×', '': '' };
+const box = (i, k) => `<button class="b ${k}" data-tick="${i}" aria-label="Dnes splněno: ${H[i].n}">${mark[k]}</button>`;
+const prog = (h, x) => h.per === 'day' ? (x.k === 'done' ? 'dnes hotovo' : 'dnes') : `${x.c} z ${h.goal}`;
+const cell = (h, i) => h.s.has(i) ? 'd' : i < T && range(h, i)[1] < T && count(h, range(h, i)) < h.goal ? 'm' : '';
+function stats(h) {
+  let ok = 0, all = 0, run = 0, alive = true, i = T;
+  const cur = range(h, T); if (count(h, cur) >= h.goal) run++;
+  i = cur[0] - 1;
+  while (i >= (h.per === 'month' ? NOV : 0)) {
+    const r = range(h, i), y = count(h, r) >= h.goal; all++;
+    if (y) { ok++; if (alive) run++; } else alive = false;
+    i = r[0] - 1;
+  }
+  return { ok, all, run };
+}
+function render() {
+  const st = H.map(state);
+  const todo = H.map((h, i) => i).filter(i => st[i].k !== 'done' && !H[i].s.has(T))
+    .sort((a, b) => ['hot', '', 'bad'].indexOf(st[a].k) - ['hot', '', 'bad'].indexOf(st[b].k));
+  const v = (t, c, id) => `<button class="r view ${open === id ? 'sel' : ''}" ${id === -1 ? 'data-open="-1"' : 'disabled style="cursor:default"'}><span class="n">${t}</span><small>${c}</small></button>`;
+  document.getElementById('side').innerHTML = '<div class="cap">Úkoly</div>' + v('Dnes', 2 + todo.length, -1) + v('Podle oblasti', 14, -9) + v('Po termínu', 1, -9) + v('Nadcházející', 6, -9)
+    + '<div class="cap">Návyky</div>' + H.map((h, i) => `<div class="r ${open === i ? 'sel' : ''}">${box(i, st[i].k)}<button class="n" data-open="${i}">${h.n}</button><small>${prog(h, st[i])}</small></div>`).join('');
+  const m = document.getElementById('main');
+  if (open === -1) {
+    m.innerHTML = '<h2>Dnes</h2><div class="cap" style="padding:0">Úkoly</div>'
+      + ['Zavolat do servisu', 'Odeslat fakturu'].map(t => `<div class="r" style="padding-left:0"><span class="b round"></span><span class="n">${t}</span></div>`).join('')
+      + '<div class="cap" style="padding:0">Návyky</div>'
+      + (todo.map(i => `<div class="r" style="padding-left:0">${box(i, st[i].k)}<button class="n" data-open="${i}">${H[i].n}</button><small>${H[i].txt}${H[i].per === 'day' ? '' : ', ' + prog(H[i], st[i])}</small></div>`).join('') || '<div class="q">Na dnešek hotovo.</div>');
+  } else {
+    const h = H[open], x = st[open], s = stats(h), unit = { day: 'dnů', week: 'týdnů', month: 'měsíců' }[h.per];
+    const say = { done: 'Splněno.', today: 'Dnes hotovo.', hot: 'Dnes už se nedá vynechat.', bad: 'Tentokrát už to nevyjde.', '': 'Ještě je čas.' }[x.k];
+    let c = ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'].map(d => `<span>${d}</span>`).join('') + '<span></span>';
+    for (let i = DEC; i <= 87; i++) c += `<button class="${cell(h, i)} ${i === T ? 't' : ''}" data-day="${i}" ${i > T ? 'disabled' : ''} aria-label="${i - DEC + 1}. prosince${h.s.has(i) ? ', splněno' : ''}">${i - DEC + 1}</button>`;
+    let g = ''; for (let i = 0; i <= T; i++) g += `<i class="${cell(h, i)}"></i>`;
+    m.innerHTML = `<h2>${h.n}</h2><div class="q">${h.txt}${h.per === 'day' ? '' : `, teď ${x.c} z ${h.goal}`}. ${say}</div>
+      <div class="cols"><div><div class="cap" style="padding:0">Prosinec 2026</div><div class="cal">${c}</div><div class="q" style="margin-top:8px">Kliknutím na den ho doplníš nebo zrušíš.</div></div>
+      <div><div class="cap" style="padding:0">Posledních 12 týdnů</div><div class="g">${g}</div>
+      <div class="nums"><div><b>${s.run}</b><small class="q">${unit} po sobě</small></div><div><b>${s.ok} z ${s.all}</b><small class="q">${unit} splněno</small></div><div><b>${h.s.size}×</b><small class="q">celkem</small></div></div></div></div>`;
+  }
+}
+document.body.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const flip = (h, i) => h.s.has(i) ? h.s.delete(i) : h.s.add(i);
+  if (b.dataset.tick) flip(H[b.dataset.tick], T);
+  else if (b.dataset.day) flip(H[open], +b.dataset.day);
+  else if (b.dataset.open) open = +b.dataset.open;
+  else return;
+  render();
+});
+render();
+</script>
+</body>
+</html>
