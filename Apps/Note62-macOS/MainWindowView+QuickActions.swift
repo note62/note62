@@ -66,6 +66,19 @@ extension MainWindowView {
         ]
             + session.templates.map { template in
                 PaletteCommand(
+                    id: "insertTemplate:" + template.path,
+                    title: String(localized: "Insert Template: \(template.name)"),
+                    isEnabled: AttachmentPicker.isAvailable(in: session, viewMode: viewMode)
+                ) {
+                    // the palette closes first: the editor has to be the one with the caret
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(200))
+                        session.openNote?.editor.insertTemplate(template.path)
+                    }
+                }
+            }
+            + session.templates.map { template in
+                PaletteCommand(
                     id: "template:" + template.path,
                     title: String(localized: "New Note from Template: \(template.name)")
                 ) {

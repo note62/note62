@@ -255,11 +255,9 @@ public enum SlashMenu {
     // MARK: Edit
 
     /// The edit that puts `item` in place of the `/` and what was typed behind it. The caret goes where the text
-    /// is to be written. `templateText` is the text of a template item (`template:…`).
-    public static func edit(
-        accepting item: SlashItem, in context: SlashContext, templateText: String? = nil
-    ) -> TextEdit {
-        let (text, caret) = insertion(for: item.id, templateText: templateText)
+    /// is to be written. A template item (`template:…`) is not written here, see `EditorSession.insertTemplate`.
+    public static func edit(accepting item: SlashItem, in context: SlashContext) -> TextEdit {
+        let (text, caret) = insertion(for: item.id)
         let location = context.range.location
         return TextEdit(
             range: context.range, replacement: text, selection: NSRange(location: location + caret, length: 0))
@@ -285,11 +283,8 @@ public enum SlashMenu {
     ]
 
     /// The text of a command and the caret in it (UTF-16 offset).
-    static func insertion(for id: String, templateText: String?) -> (text: String, caret: Int) {
-        if let written = writing[id] {
-            return (written.before + written.after, (written.before as NSString).length)
-        }
-        let text = id.hasPrefix("template:") ? (templateText ?? "") : ""
-        return (text, (text as NSString).length)
+    static func insertion(for id: String) -> (text: String, caret: Int) {
+        guard let written = writing[id] else { return ("", 0) }
+        return (written.before + written.after, (written.before as NSString).length)
     }
 }

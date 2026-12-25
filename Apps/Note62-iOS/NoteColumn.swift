@@ -192,6 +192,15 @@ struct NoteColumn: View {
                     Label("Links and Outline…", icon: .outline)
                 }
             }
+            if let editor = templateTarget, !session.templates.isEmpty {
+                Menu {
+                    ForEach(session.templates) { template in
+                        Button(template.name) { editor.insertTemplate(template.path) }
+                    }
+                } label: {
+                    Label("Insert Template", icon: .noteAdd)
+                }
+            }
             if let path = favoriteOffer { favoriteButton(path) }
             if let path = session.openNotePath, session.canSaveAsTemplate(path) {
                 Button {
@@ -229,6 +238,12 @@ struct NoteColumn: View {
         } label: {
             Label("Note Actions", icon: .more).labelStyle(.iconOnly)
         }
+    }
+
+    /// The editor "Insert Template" writes into: an unprotected Markdown note that is shown for editing.
+    private var templateTarget: EditorSession? {
+        guard effectiveMode != .preview, session.canInsertAttachment else { return nil }
+        return session.openNote?.editor
     }
 
     private func runExport(_ action: NoteExportAction) {
