@@ -16,11 +16,16 @@ public struct ReminderActionContext: Sendable {
     public var timeZone: TimeZone
     /// Snooze in seconds (docs/07: 1 h).
     public var snooze: TimeInterval
+    /// The date the reminder was about; `nil` when the notification does not say (an older version delivered it).
+    public var occurrence: TaskDate?
 
-    public init(now: Date, timeZone: TimeZone = .current, snooze: TimeInterval = 3600) {
+    public init(
+        now: Date, timeZone: TimeZone = .current, snooze: TimeInterval = 3600, occurrence: TaskDate? = nil
+    ) {
         self.now = now
         self.timeZone = timeZone
         self.snooze = snooze
+        self.occurrence = occurrence
     }
 }
 
@@ -48,8 +53,10 @@ extension TaskReminderAction {
         switch self {
         case .done:
             // A series that goes on gets its next occurrence; the last one (`until`, `1x`) is completed plainly.
-            if target.nextDue(completedOn: today) != nil {
-                return TaskItem.completeRecurring(in: text, line: target.lineNumber, today: today)?.text
+            let reminded = context.occurrence
+            if target.next(completedOn: today, reminded: reminded) != nil {
+                return TaskItem.completeRecurring(
+                    in: text, line: target.lineNumber, today: today, reminded: reminded)?.text
             }
             return TaskItem.edit(in: text, line: target.lineNumber) { $0.setState(.done, completedOn: today) }
         case .snooze:

@@ -3,7 +3,7 @@ import SwiftUI
 import VaultKit
 
 /// The tree of the vault as on the Mac (docs/09): folders expand in place with their notes below them. It is the first
-/// screen of Notes on the iPhone; what is done with a note or a new one is up to the screen around it.
+/// screen of Notes on the iPhone and its column on the iPad; what is done with a note or a new one is up to the screen around it.
 struct NotesTree: View {
     let session: VaultSession
     /// New Note in a folder, from its menu.
@@ -16,6 +16,7 @@ struct NotesTree: View {
     @Environment(\.itemActions) private var actions
     @Environment(\.themePalette) private var palette
     @Environment(\.isPlaceShown) private var isShown
+    @Environment(AppearanceModel.self) private var appearance
     /// The note the list was last scrolled to while it was on screen.
     @State private var scrolledTo: String?
 
@@ -49,6 +50,15 @@ struct NotesTree: View {
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                 }
+                // The space below the tree is the vault itself, as on the Mac: what is dropped there goes to its root.
+                if !session.rows.isEmpty {
+                    Color.clear
+                        .frame(height: 44)
+                        .modifier(FolderDragDrop(vault: session.vault.id, path: ""))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .accessibilityHidden(true)
+                }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
@@ -67,13 +77,16 @@ struct NotesTree: View {
         }
     }
 
+    private var folderStyle: TreeFolderStyle { TreeFolderStyle(settings: appearance.settings) }
+
     private func folderRow(_ row: TreeRow) -> some View {
         let toggle = { session.toggle(row.id) }
         let count = row.item.documentCount
         return SelectableRow(
             selected: false, select: toggle, title: Text(verbatim: row.item.treeTitle), icon: row.item.treeIcon,
             count: count, depth: row.depth, disclosure: row.isExpandable ? (row.isExpanded, toggle) : nil,
-            marks: FolderMarks(session: session, path: row.id)
+            marks: FolderMarks(session: session, path: row.id),
+            bold: folderStyle.isBold(isFolder: true), dimmed: folderStyle.isDimmed(row.id)
         )
         // One element for VoiceOver: the name, the number and whether it is open.
         .accessibilityElement(children: .ignore)
@@ -184,33 +197,32 @@ struct VaultStatusLabel: View {
     }
 }
 
-/// The first screen of Notes on the iPhone: the tree with its bar (menu, sort order, New Note) and what the rows ask
+/// The first screen of Notes on the iPhone and the column of Notes on the iPad: the tree with its bar (menu on the
+/// phone, sort order, New Note) and what the rows ask
 /// for. The selection of notes replaces the whole screen, bar included.
 struct PhoneNotesTreeScreen: View {
     let session: VaultSession
     @Binding var folder: String
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
-    @State private var historyPath: String?
-    @State private var askingFolderName = false
-    /// The folder a new one is made in, chosen when it is asked for.
-    @State private var newFolderParent = ""
+    /// The menu of New Note also offers the root of the vault: the phone layout, where the tree has no other way
+    /// to it.
+    var offersRoot = true
+    @Environment(NotesDialogsModel.self) private var dialogs
     @Environment(\.openOwner) private var owner
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NotesTree(
             session: session, newNote: makeNote, newFolder: askFolderName, showNote: showNote,
-            showHistory: { historyPath = $0 }
+            showHistory: { dialogs.historyPath = $0 }
         )
         .navigationTitle("Notes")
         .navigationBarTitleDisplayMode(.inline)
         .placeMenuButton()
         .toolbar { ToolbarItem(placement: .topBarTrailing) { TreeSortMenu() } }
         .quickCapture(session: session, newNote: newNotePlace(in: session.treeNewNoteFolder), place: .notes)
-        .noteSelecting(session, folder: "", notes: [], showsMenu: false, tree: true)
-        .noteHistory($historyPath, in: session)
-        .newFolderPrompt(in: newFolderParent, of: session, asking: $askingFolderName)
+        .noteSelecting(session)
         // A synchronization or a program may have written the favorites since they were last read.
         .task { await session.refreshFavorites() }
         .onChange(of: scenePhase) {
@@ -219,7 +231,7 @@ struct PhoneNotesTreeScreen: View {
     }
 
     private func newNotePlace(in target: String) -> NewNotePlace {
-        NewNotePlace(
+        var place = NewNotePlace(
             folder: target,
             show: { make in
                 let created = await OpenOwner.run(owner) { await make() }
@@ -230,6 +242,10 @@ struct PhoneNotesTreeScreen: View {
                 return created != nil
             },
             newFolder: { askFolderName(in: target) })
+        if offersRoot {
+            place.inRoot = NewNotePlace.InRoot(note: { makeNote(in: "") }, folder: { askFolderName(in: "") })
+        }
+        return place
     }
 
     private func makeNote(in target: String) {
@@ -238,8 +254,7 @@ struct PhoneNotesTreeScreen: View {
     }
 
     private func askFolderName(in parent: String) {
-        newFolderParent = parent
-        askingFolderName = true
+        dialogs.askNewFolder(in: parent)
     }
 
     private func showNote() {

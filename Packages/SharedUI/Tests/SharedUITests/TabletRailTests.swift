@@ -1,0 +1,117 @@
+import AppKit
+import Foundation
+import Testing
+
+@testable import SharedUI
+
+/// The rail of the iPad (#1229). No window is opened.
+@Suite struct TabletRailTests {
+    @Test func homeAndTodayAreThereOnlyWithTheirNotes() {
+        #expect(
+            RailItem.places(hasHomePage: true, dailyNotes: true)
+                == [.home, .today, .notes, .tasks, .tags, .search, .favorites, .views])
+        #expect(
+            RailItem.places(hasHomePage: false, dailyNotes: false)
+                == [.notes, .tasks, .tags, .search, .favorites, .views])
+    }
+
+    @Test func syncIsThereOnlyForAVaultThatSynchronizes() {
+        #expect(RailItem.bottom(hasSync: true) == [.sync, .settings])
+        #expect(RailItem.bottom(hasSync: false) == [.settings])
+    }
+
+    @Test func thePlaceOfTheColumnAndTheShownNotesAreLit() {
+        let lit = { (item: RailItem, column: ContentSection, home: Bool, today: Bool) in
+            item.isLit(column: column, isHomeNoteShown: home, isTodaysNoteShown: today)
+        }
+        #expect(lit(.notes, .notes, false, false))
+        #expect(!lit(.tasks, .notes, false, false))
+        #expect(lit(.home, .notes, true, false))
+        #expect(!lit(.home, .notes, false, true))
+        #expect(lit(.today, .tasks, false, true))
+        #expect(!lit(.settings, .notes, true, true))
+    }
+
+    @Test func onlyThePlacesWithAListHaveAColumn() {
+        let withColumn = RailItem.allCases.filter { $0.column != nil }
+        #expect(withColumn == [.notes, .tasks, .tags, .search, .favorites, .views])
+    }
+
+    @Test func theRailKeepsItsTouchTargets() {
+        #expect(TabletRailMetrics.width(showsLabels: false) >= TabletRailMetrics.minItemHeight)
+        #expect(TabletRailMetrics.width(showsLabels: true) > TabletRailMetrics.width(showsLabels: false))
+        #expect(TabletRailMetrics.minItemHeight >= 44)
+    }
+
+    @Test func theColumnIsBesideTheNoteInAWideLandscapeWindowOnly() {
+        #expect(TabletColumnArrangement.isBeside(width: 1194, height: 834))
+        #expect(!TabletColumnArrangement.isBeside(width: 834, height: 1194))
+        #expect(!TabletColumnArrangement.isBeside(width: 1032, height: 1376))
+        #expect(!TabletColumnArrangement.isBeside(width: 795, height: 700))
+    }
+
+    @Test func aColumnBesideTheNoteCanBeHidden() {
+        #expect(TabletColumnArrangement.isOnScreen(beside: true, shown: false, hidden: false))
+        #expect(!TabletColumnArrangement.isOnScreen(beside: true, shown: true, hidden: true))
+        // In portrait only what slid the column in counts.
+        #expect(TabletColumnArrangement.isOnScreen(beside: false, shown: true, hidden: true))
+        #expect(!TabletColumnArrangement.isOnScreen(beside: false, shown: false, hidden: false))
+    }
+
+    @Test func choosingAPlaceBringsAHiddenColumnBack() {
+        let stays = { (item: RailItem, beside: Bool) in
+            TabletColumnArrangement.staysHidden(afterChoosing: item, hidden: true, beside: beside)
+        }
+        #expect(!stays(.notes, true))
+        #expect(!stays(.tasks, true))
+        #expect(stays(.home, true))
+        #expect(stays(.settings, true))
+        #expect(stays(.notes, false))
+    }
+
+    @Test func aTapOnAPlaceSlidesItsColumnInAndAgainOut() {
+        let shown = { (item: RailItem, shown: Bool, section: ContentSection) in
+            TabletColumnArrangement.isShown(afterChoosing: item, shown: shown, section: section)
+        }
+        #expect(shown(.notes, false, .notes))
+        #expect(!shown(.notes, true, .notes))
+        #expect(shown(.tasks, true, .notes))
+        #expect(!shown(.home, true, .notes))
+        #expect(!shown(.settings, true, .notes))
+    }
+
+    @Test func aResizedWindowKeepsTheNoteOrThePlace() {
+        #expect(TabletResize.place(for: .tasks, showsNote: true) == .notes)
+        #expect(TabletResize.place(for: .tasks, showsNote: false) == .tasks)
+        #expect(TabletResize.place(for: .favorites, showsNote: false) == .notes)
+        #expect(TabletResize.section(for: .search) == .search)
+        #expect(TabletResize.section(for: .today) == nil)
+    }
+
+    @Test func theBarOfTheNoteShowsTheFolderOfTheNote() {
+        #expect(NoteFolderPath.text(ofNoteAt: "Projects/Garden/Spring plan.md") == "Projects / Garden")
+        #expect(NoteFolderPath.text(ofNoteAt: "Start here.md") == "")
+        #expect(NoteFolderPath.text(ofNoteAt: nil) == "")
+    }
+
+    /// Every label is in the catalog of the iOS app in both languages, and fits on one line.
+    @Test(arguments: RailItem.allCases) func labelsFitInBothLanguages(item: RailItem) throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("Apps/Note62-iOS/Localizable.xcstrings"))
+        let catalog = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let strings = try #require(catalog["strings"] as? [String: Any])
+        let entry = try #require(strings[item.labelKey] as? [String: Any])
+        let localizations = try #require(entry["localizations"] as? [String: Any])
+
+        for language in ["en", "cs"] {
+            let localization = try #require(localizations[language] as? [String: Any])
+            let unit = try #require(localization["stringUnit"] as? [String: Any])
+            let text = try #require(unit["value"] as? String)
+            let font = NSFont.systemFont(ofSize: 11, weight: .semibold)
+            let width = (text as NSString).size(withAttributes: [.font: font]).width
+            #expect(width <= TabletRailMetrics.labeledWidth - 4, "\(language): \(text)")
+        }
+    }
+}

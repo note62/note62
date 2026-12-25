@@ -242,14 +242,13 @@ private struct FilesSidebar: View {
 
     var body: some View {
         // The settings that style the tree (docs/14): bold and dimmed folders, the same for every theme.
-        let boldFolders = appearance.settings.boldFolders
-        let dimmed = Set(appearance.settings.dimFolders)
+        let folderStyle = TreeFolderStyle(settings: appearance.settings)
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 1) {
                         ForEach(session.rows) { row in
-                            treeRow(row, boldFolders: boldFolders, dimmed: dimmed)
+                            treeRow(row, folderStyle: folderStyle)
                         }
                     }
                     .padding(.horizontal, 6)
@@ -265,6 +264,7 @@ private struct FilesSidebar: View {
                 .onAppear { if takesFocus { focused = true } }
                 .focusedValue(\.treeItemActions, focused ? selectionActions : nil)
                 .onKeyPress(characters: ["z"], phases: .down) { press in
+                    guard !isRenaming else { return .ignored }
                     // ⌘Z in the tree takes back the last move to the trash, rename or move.
                     guard press.modifiers == .command, let undo = session.latestUndo else { return .ignored }
                     switch undo {
@@ -277,22 +277,26 @@ private struct FilesSidebar: View {
                     return .handled
                 }
                 .onKeyPress(.rightArrow) {
+                    guard !isRenaming else { return .ignored }
                     session.expandSelection()
                     return .handled
                 }
                 .onKeyPress(.leftArrow) {
+                    guard !isRenaming else { return .ignored }
                     session.collapseSelection()
                     return .handled
                 }
                 .onKeyPress(keys: [.upArrow]) { press in
-                    moveSelection(by: -1, extending: press.modifiers.contains(.shift))
+                    guard !isRenaming else { return .ignored }
+                    return moveSelection(by: -1, extending: press.modifiers.contains(.shift))
                 }
                 .onKeyPress(keys: [.downArrow]) { press in
-                    moveSelection(by: 1, extending: press.modifiers.contains(.shift))
+                    guard !isRenaming else { return .ignored }
+                    return moveSelection(by: 1, extending: press.modifiers.contains(.shift))
                 }
                 // Esc cancels a selection of several items (or the one that is made).
                 .onKeyPress(.escape) {
-                    guard !session.selectedPaths.isEmpty else { return .ignored }
+                    guard !isRenaming, !session.selectedPaths.isEmpty else { return .ignored }
                     session.clearSelection()
                     return .handled
                 }
@@ -320,24 +324,29 @@ private struct FilesSidebar: View {
         }
     }
 
-    /// A row is dimmed when its path, or the path of a folder above it, is in the list of the option.
-    private static func isDimmed(_ path: String, in dimmed: Set<String>) -> Bool {
-        dimmed.contains { $0 == path || path.hasPrefix($0 + "/") }
-    }
-
     /// The Git mark of a row: the state of a file, or the strongest state below a folder (nil outside a repository).
     private func gitMark(for row: TreeRow) -> GitFileState? {
         guard let snapshot = git?.snapshot else { return nil }
         return row.item.isFolder ? snapshot.mark(forFolder: row.id) : snapshot.mark(forFile: row.id)
     }
 
-    private func treeRow(_ row: TreeRow, boldFolders: Bool, dimmed: Set<String>) -> some View {
+    private func treeRow(_ row: TreeRow, folderStyle: TreeFolderStyle) -> some View {
         SidebarRow(
-            row: row, isSelected: session.isSelected(row.id), boldFolder: boldFolders && row.item.isFolder,
-            dimmed: Self.isDimmed(row.id, in: dimmed), isLockedFolder: session.isInLockedFolder(row.id),
+            row: row, isSelected: session.isSelected(row.id),
+            boldFolder: folderStyle.isBold(isFolder: row.item.isFolder), dimmed: folderStyle.isDimmed(row.id),
+            nameField: nameField(for: row),
+            isLockedFolder: session.isInLockedFolder(row.id),
             hasLocalTasks: row.item.isFolder && session.hasLocalTasks(row.id), gitMark: gitMark(for: row)
         ) {
             let modifiers = NSEvent.modifierFlags
+            // The second click of a double-click renames; the first one has selected (and opened) the item already.
+            let renames = InlineRenameModel.startsRename(
+                clickCount: NSApp.currentEvent.clickCountOfMouseUp,
+                extendsSelection: modifiers.extendsSelection)
+            if renames {
+                itemActions.beginRename(row.id, .tree)
+                return
+            }
             if modifiers.contains(.command) {
                 // ⌘-click adds the item to the selection or takes it out; ⇧-click selects the range.
                 session.toggleSelection(row.id)
@@ -362,6 +371,15 @@ private struct FilesSidebar: View {
         }
     }
 
+    /// The field that takes the place of the name while the row is being renamed.
+    private func nameField(for row: TreeRow) -> InlineNameField? {
+        guard let model = itemActions.inline.model(for: row.id, at: .tree, in: session) else { return nil }
+        return InlineNameField(model: model, actions: itemActions) { focused = true }
+    }
+
+    /// While a name is typed, the keys of the tree belong to the field.
+    private var isRenaming: Bool { itemActions.inline.editing != nil }
+
     @ViewBuilder private func contextMenu(for row: TreeRow) -> some View {
         // On an item of a selection of several the menu works on all of them, on any other item only on it.
         if session.isSelected(row.id), session.hasMultipleSelection {
@@ -383,6 +401,7 @@ private struct FilesSidebar: View {
             if row.item.opensInEditor { Button("Open in New Tab") { session.open(row.id, inNewTab: true) } }
             Button("Open in Default App") { AttachmentOpener.openInSystem(row.id, in: session) }
             Button("Show in Finder") { AttachmentOpener.showInFinder(row.id, in: session) }
+            PrintFileButton(session: session, path: row.id)
             Divider()
         case .folder:
             Button("New Note…") { newItem?.wrappedValue = session.newItemModel(.note, in: row.id) }
@@ -467,6 +486,8 @@ struct SidebarRow: View {
     let isSelected: Bool
     var boldFolder = false
     var dimmed = false
+    /// Shown instead of the name while it is being renamed.
+    var nameField: InlineNameField?
     /// A folder whose new notes are locked (docs/16).
     var isLockedFolder = false
     /// A folder with the role "Tasks only in notes" (docs/07).
@@ -507,9 +528,13 @@ struct SidebarRow: View {
             AppIconView(row.item.treeIcon, size: 13)
                 .foregroundStyle(isSelected ? chrome.accentText : (dimColor ?? chrome.parts.treeIcon))
                 .frame(width: 15)
-            Text(row.item.treeTitle)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            if let nameField {
+                nameField
+            } else {
+                Text(row.item.treeTitle)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
             if row.item.isFolder && isLockedFolder {
                 AppIconView(.lock, size: 10)
                     .foregroundStyle(chrome.faint)
@@ -541,7 +566,7 @@ struct SidebarRow: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: choose)
         .onHover { hovering = $0 }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: nameField == nil ? .combine : .contain)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, choose)
     }

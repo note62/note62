@@ -20,7 +20,7 @@ struct NoteColumn: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var export = NoteExportModel()
     @State private var linkFailure: String?
-    @State private var historyPath: String?
+    @Environment(NotesDialogsModel.self) private var dialogs
     /// Asked from the menu of the editor. The column asks by itself: it is also shown outside the lists
     /// (the tabs of the phone), where `itemActions` does nothing.
     @State private var completedTasks: ItemManagement.CompletedTasks?
@@ -28,6 +28,7 @@ struct NoteColumn: View {
     @Environment(SidePanelModel.self) private var panel: SidePanelModel?
     @Environment(NoteColumnRequests.self) private var requests: NoteColumnRequests?
     @Environment(\.placeName) private var placeName
+    @Environment(\.noteBarShowsPath) private var showsPath
 
     /// Side by side needs room (docs/09): the regular width of a window and a column wide enough for two halves.
     private var modes: [ViewMode] {
@@ -66,6 +67,16 @@ struct NoteColumn: View {
             .navigationBarTitleDisplayMode(.inline)
             .dailyNoteTitleMenu(session, mode: $mode)
             .toolbar {
+                if showsPath && !folderPath.isEmpty {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Text(verbatim: folderPath)
+                            .font(.subheadline)
+                            .foregroundStyle(palette.muted)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
                 if !barItems.agentIsInMenu {
                     ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
                 }
@@ -88,7 +99,6 @@ struct NoteColumn: View {
             .onChange(of: session.openNote == nil, initial: true) { if session.openNote == nil { host.clear() } }
             // Going back to the list: nothing typed is lost.
             .onDisappear { session.openNote?.saveNow() }
-            .noteHistory($historyPath, in: session)
             .modifier(CompletedTasksDialog(request: $completedTasks, delete: deleteCompletedTasks))
             .alert(
                 "The change could not be made",
@@ -199,7 +209,7 @@ struct NoteColumn: View {
             }
             if let path = historyOffer {
                 Button {
-                    historyPath = path
+                    dialogs.historyPath = path
                 } label: {
                     Label("Version History…", icon: .history)
                 }
@@ -270,6 +280,8 @@ struct NoteColumn: View {
         session.openNote?.editor.dismissFindPanel()
         if effectiveMode != .editor { host.controller.dismissFind() }
     }
+
+    private var folderPath: String { NoteFolderPath.text(ofNoteAt: session.openNotePath) }
 
     private var title: String {
         guard let path = session.openNotePath else { return "" }

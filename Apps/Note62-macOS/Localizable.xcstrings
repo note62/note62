@@ -1,6 +1,54 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Stay": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zůstat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stay"
+          }
+        }
+      }
+    },
+    "Discard Text": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zahodit text"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard Text"
+          }
+        }
+      }
+    },
+    "The text of these notes could not be saved, not even as a copy beside the note: %@. If you continue, the text is discarded. Stay and copy the text first, or remove what blocks saving (a full disk, a disconnected drive, missing permission, a locked vault).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text těchto poznámek se nepodařilo uložit, ani jako kopii vedle poznámky: %@. Když budete pokračovat, text propadne. Zůstaňte a text nejdřív zkopírujte, nebo odstraňte, co brání uložení (plný disk, odpojený disk, chybějící oprávnění, zamčený vault)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of these notes could not be saved, not even as a copy beside the note: %@. If you continue, the text is discarded. Stay and copy the text first, or remove what blocks saving (a full disk, a disconnected drive, missing permission, a locked vault)."
+          }
+        }
+      }
+    },
     "Menu Bar": {
       "localizations": {
         "cs": {
@@ -32101,13 +32149,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dock ji ukazuje, dokud Note62 běží, a když je Note62 připnutá v Docku, i po jejím ukončení."
+            "value": "Ukazuje ji Dock, Stage Manager i Finder."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Dock shows it while Note62 is running and, when Note62 is kept in the Dock, also after it quits."
+            "value": "The Dock, Stage Manager and Finder show it."
           }
         }
       }
@@ -33568,6 +33616,22 @@
         }
       }
     },
+    "ribbon.label.notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes"
+          }
+        }
+      }
+    },
     "ribbon.label.tags": {
       "localizations": {
         "cs": {
@@ -33660,6 +33724,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Settings"
+          }
+        }
+      }
+    },
+    "ribbon.label.sync": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync"
           }
         }
       }
@@ -33980,6 +34060,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "A folder or a file with this name already exists. Choose another name."
+          }
+        }
+      }
+    },
+    "Print a protected file?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytisknout chráněný soubor?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Print a protected file?"
+          }
+        }
+      }
+    },
+    "The printed copy is not protected.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytištěná kopie není chráněná."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The printed copy is not protected."
+          }
+        }
+      }
+    },
+    "Print": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tisknout"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Print"
+          }
+        }
+      }
+    },
+    "The file could not be printed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor nejde vytisknout"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file could not be printed"
+          }
+        }
+      }
+    },
+    "This file cannot be printed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento soubor nejde vytisknout."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file cannot be printed."
+          }
+        }
+      }
+    },
+    "Unlock the notes to print this file.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro tisk tohoto souboru odemkněte poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock the notes to print this file."
+          }
+        }
+      }
+    },
+    "A PDF with a password cannot be printed from Note62. Open it in another app.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF s heslem z Note62 vytisknout nejde. Otevřete ho v jiné aplikaci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A PDF with a password cannot be printed from Note62. Open it in another app."
           }
         }
       }

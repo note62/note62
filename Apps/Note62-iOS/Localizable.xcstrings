@@ -1,6 +1,86 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Bold Folders": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tučné složky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bold Folders"
+          }
+        }
+      }
+    },
+    "Unsaved text would be lost": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuložený text by se ztratil"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsaved text would be lost"
+          }
+        }
+      }
+    },
+    "Stay": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zůstat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stay"
+          }
+        }
+      }
+    },
+    "Discard Text": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zahodit text"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard Text"
+          }
+        }
+      }
+    },
+    "The text of these notes could not be saved, not even as a copy beside the note: %@. If you continue, the text is discarded. Stay and copy the text first, or remove what blocks saving (a full disk, a disconnected drive, missing permission, a locked vault).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text těchto poznámek se nepodařilo uložit, ani jako kopii vedle poznámky: %@. Když budete pokračovat, text propadne. Zůstaňte a text nejdřív zkopírujte, nebo odstraňte, co brání uložení (plný disk, odpojený disk, chybějící oprávnění, zamčený vault)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of these notes could not be saved, not even as a copy beside the note: %@. If you continue, the text is discarded. Stay and copy the text first, or remove what blocks saving (a full disk, a disconnected drive, missing permission, a locked vault)."
+          }
+        }
+      }
+    },
     "Collapsed": {
       "localizations": {
         "cs": {
@@ -65,6 +145,38 @@
         }
       }
     },
+    "Dimmed Folders": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ztlumené složky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dimmed Folders"
+          }
+        }
+      }
+    },
+    "Dimmed folders hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeslabí tyto složky a vše v nich v postranním panelu. Cesty od kořene vaultu, oddělené čárkami."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fades these folders and everything in them in the sidebar. Paths relative to the vault, separated by commas."
+          }
+        }
+      }
+    },
     "Download": {
       "localizations": {
         "cs": {
@@ -97,6 +209,22 @@
         }
       }
     },
+    "Hide Sidebar": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skrýt postranní panel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide Sidebar"
+          }
+        }
+      }
+    },
     "Locked folder": {
       "localizations": {
         "cs": {
@@ -109,6 +237,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Locked folder"
+          }
+        }
+      }
+    },
+    "Sidebar Folders": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složky v postranním panelu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidebar Folders"
+          }
+        }
+      }
+    },
+    "Show Sidebar": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit postranní panel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Sidebar"
+          }
+        }
+      }
+    },
+    "New Note in Vault Root": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nová poznámka v kořeni vaultu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Note in Vault Root"
+          }
+        }
+      }
+    },
+    "New Folder in Vault Root…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nová složka v kořeni vaultu…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Folder in Vault Root…"
           }
         }
       }
@@ -321,22 +513,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Attachment…"
-          }
-        }
-      }
-    },
-    "List Actions": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Akce se seznamem"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "List Actions"
           }
         }
       }
@@ -4595,22 +4771,6 @@
         }
       }
     },
-    "Folders": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Složky"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Folders"
-          }
-        }
-      }
-    },
     "For a reverse proxy that asks for its own header. The values are kept in the Keychain of this device, never in a file or in a log.": {
       "localizations": {
         "cs": {
@@ -5671,22 +5831,6 @@
         }
       }
     },
-    "Notes Outside Folders": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Poznámky mimo složky"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notes Outside Folders"
-          }
-        }
-      }
-    },
     "New name": {
       "localizations": {
         "cs": {
@@ -5923,22 +6067,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "No note selected"
-          }
-        }
-      }
-    },
-    "No notes": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Žádné poznámky"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No notes"
           }
         }
       }
@@ -6647,22 +6775,6 @@
         }
       }
     },
-    "Opens today's note": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otevře dnešní poznámku"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opens today's note"
-          }
-        }
-      }
-    },
     "Other files on the server": {
       "localizations": {
         "cs": {
@@ -6787,38 +6899,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pick a note in the list."
-          }
-        }
-      }
-    },
-    "Pin": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Připnout"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pin"
-          }
-        }
-      }
-    },
-    "Pinned": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Připnuto"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pinned"
           }
         }
       }
@@ -10071,22 +10151,6 @@
         }
       }
     },
-    "There are no notes in this folder yet.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "V této složce zatím nejsou žádné poznámky."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "There are no notes in this folder yet."
-          }
-        }
-      }
-    },
     "There are no notes in this vault yet. Tap New Note to make the first one.": {
       "localizations": {
         "cs": {
@@ -10695,22 +10759,6 @@
         }
       }
     },
-    "Trash…": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Koš…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trash…"
-          }
-        }
-      }
-    },
     "Try Again": {
       "localizations": {
         "cs": {
@@ -10979,22 +11027,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unlock your locked notes"
-          }
-        }
-      }
-    },
-    "Unpin": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odepnout"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unpin"
           }
         }
       }
@@ -25205,6 +25237,22 @@
         }
       }
     },
+    "ribbon.label.sync": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync"
+          }
+        }
+      }
+    },
     "ribbon.label.dailyNote": {
       "localizations": {
         "cs": {
@@ -25217,6 +25265,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Today"
+          }
+        }
+      }
+    },
+    "ribbon.label.notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes"
           }
         }
       }
@@ -25329,6 +25393,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show labels in the sidebar ribbon"
+          }
+        }
+      }
+    },
+    "Print a protected file?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytisknout chráněný soubor?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Print a protected file?"
+          }
+        }
+      }
+    },
+    "The printed copy is not protected.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytištěná kopie není chráněná."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The printed copy is not protected."
+          }
+        }
+      }
+    },
+    "Print": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tisknout"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Print"
+          }
+        }
+      }
+    },
+    "The file could not be printed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor nejde vytisknout"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file could not be printed"
+          }
+        }
+      }
+    },
+    "This file cannot be printed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento soubor nejde vytisknout."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file cannot be printed."
+          }
+        }
+      }
+    },
+    "Unlock the notes to print this file.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro tisk tohoto souboru odemkněte poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock the notes to print this file."
+          }
+        }
+      }
+    },
+    "A PDF with a password cannot be printed from Note62. Open it in another app.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF s heslem z Note62 vytisknout nejde. Otevřete ho v jiné aplikaci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A PDF with a password cannot be printed from Note62. Open it in another app."
           }
         }
       }

@@ -16,6 +16,7 @@ struct NoteRow: View {
     @Environment(\.themePalette) private var palette
     @Environment(\.listsBesideNote) private var besideNote
     @Environment(\.selectNote) private var selectNote
+    @Environment(AppearanceModel.self) private var appearance
 
     var body: some View {
         row(note)
@@ -23,40 +24,34 @@ struct NoteRow: View {
 
     private func row(_ note: TreeItem) -> some View {
         let selected = session.openNotePath == note.id
-        let pinned = session.isPinned(note.id)
+        // Only the tree dims; a flat list shows notes of any folder alike.
+        let dimmed = depth != nil && TreeFolderStyle(settings: appearance.settings).isDimmed(note.id)
         return Button {
             open()
         } label: {
             HStack(spacing: 8) {
                 if let depth { TreeIndent(depth: depth) }
                 AppIconView(note.treeIcon)
-                    .foregroundStyle(selected ? palette.accentText : palette.muted)
+                    .foregroundStyle(selected ? palette.accentText : palette.dimColor(dimmed) ?? palette.muted)
                     .iconColumn()
                 Text(verbatim: note.displayName)
                     .fontWeight(selected ? .semibold : .regular)
                     .lineLimitForTextSize()
                 Spacer(minLength: 0)
-                if pinned {
-                    AppIconView(.pinFilled, size: 14.5)
-                        .foregroundStyle(palette.muted)
-                        .accessibilityLabel(Text("Pinned"))
-                }
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(selected ? palette.accentText : palette.text)
+        .foregroundStyle(selected ? palette.accentText : palette.dimColor(dimmed) ?? palette.text)
+        .opacity(palette.dimOpacity(dimmed))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
         .listRowSeparator(.hidden)
         .listRowBackground(RowBackground(selected: selected))
         .swipeActions(edge: .trailing, allowsFullSwipe: false) { trailingSwipe(note) }
-        .swipeActions(edge: .leading) {
-            // Only notes can be pinned.
-            if note.kind == .note { pinButton(note, pinned: pinned) }
-        }
-        .contextMenu { noteMenu(note, pinned: pinned) }
+        .swipeActions(edge: .leading) { favoriteButton(note.id).tint(palette.accent) }
+        .contextMenu { noteMenu(note) }
         .modifier(NoteDrag(vault: session.vault.id, path: note.id))
     }
 
@@ -69,15 +64,6 @@ struct NoteRow: View {
         }
         session.openFromList(note.id, besideList: besideNote) { session.select(note.id) }
         showNote()
-    }
-
-    private func pinButton(_ note: TreeItem, pinned: Bool) -> some View {
-        Button {
-            actions.togglePin(note.id)
-        } label: {
-            Label(pinned ? "Unpin" : "Pin", icon: pinned ? .unpin : .pin)
-        }
-        .tint(palette.accent)
     }
 
     /// Swipe to the left: the trash, move, archive.
@@ -105,7 +91,7 @@ struct NoteRow: View {
     }
 
     /// The actions of a note (long press).
-    @ViewBuilder private func noteMenu(_ note: TreeItem, pinned: Bool) -> some View {
+    @ViewBuilder private func noteMenu(_ note: TreeItem) -> some View {
         if NoteWindows.isAvailable, note.opensInEditor {
             Button {
                 NoteWindows.open(SceneRestoration(vaultID: session.vault.id, notePath: note.id))
@@ -113,14 +99,8 @@ struct NoteRow: View {
                 Label("Open in New Window", icon: .openWindow)
             }
         }
-        if note.kind == .note {
-            Button {
-                actions.togglePin(note.id)
-            } label: {
-                Label(pinned ? "Unpin" : "Pin", icon: pinned ? .unpin : .pin)
-            }
-        }
         favoriteButton(note.id)
+        PrintFileButton(session: session, path: note.id)
         if let selectNote {
             Button {
                 selectNote.run(note.id)

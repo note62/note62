@@ -2,16 +2,8 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
-// More notes of a list or of the tree at once (docs/09): "Select" in the menu of the list (on the phone in the long
-// press of a note of the tree) turns on the standard edit mode, with pin, move, archive and the trash. The work is the one of the Mac (`VaultSession+BulkItems`).
-
-/// Whether a list of the window is in the selection: the list then stays on its folder, also when the open note moves
-/// (the notes that could not be moved stay in sight).
-@MainActor
-@Observable
-final class ListSelectionHold {
-    var isSelecting = false
-}
+// More notes of the tree at once (docs/09): "Select" in the long press of a note turns on the standard edit mode, with
+// pin, move, archive and the trash. The work is the one of the Mac (`VaultSession+BulkItems`).
 
 extension EnvironmentValues {
     @Entry var selectNote: SelectNote?
@@ -24,20 +16,10 @@ struct SelectNote {
 
 private struct NoteSelecting: ViewModifier {
     let session: VaultSession
-    let folder: String
-    let notes: [TreeItem]
-    /// Whether the list has its own menu with "Select" (the tree of the phone does not).
-    var showsMenu = true
-    /// The notes are picked in the tree (`notes` is then empty): folders expand, files of any of them can be picked.
-    var tree = false
-
-    @State private var selecting = false
-    @State private var picked: Set<String> = []
     @State private var confirming: Confirmation?
-    @State private var moving: BulkMoveModel?
-    @State private var failure: String?
+    @Environment(NotesDialogsModel.self) private var dialogs
     @Environment(\.itemActions) private var actions
-    @Environment(ListSelectionHold.self) private var hold
+    @Environment(AppearanceModel.self) private var appearance
     @Environment(\.themePalette) private var palette
 
     private enum Confirmation: Identifiable {
@@ -52,36 +34,16 @@ private struct NoteSelecting: ViewModifier {
         }
     }
 
-    /// The picked notes in the order of the list.
-    private var paths: [String] {
-        tree ? session.pickedInTree(picked) : notes.map(\.id).filter(picked.contains)
-    }
+    /// The picked notes in the order of the tree.
+    private var paths: [String] { session.pickedInTree(dialogs.picked) }
 
     func body(content: Content) -> some View {
         Group {
-            if selecting {
+            if dialogs.isSelecting {
                 list
-            } else if !showsMenu {
-                content.environment(\.selectNote, startSelecting)
             } else {
-                content.environment(\.selectNote, startSelecting).toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            Button("Select", icon: .checkSquare) { selecting = true }
-                                .disabled(notes.isEmpty)
-                        } label: {
-                            Label("List Actions", icon: .more)
-                        }
-                    }
-                }
+                content.environment(\.selectNote, startSelecting)
             }
-        }
-        .onChange(of: folder) { finish() }
-        .onChange(of: selecting, initial: true) { hold.isSelecting = selecting }
-        .onAppear { hold.isSelecting = selecting }
-        .onDisappear { hold.isSelecting = false }
-        .onChange(of: notes.map(\.id)) { _, ids in
-            if !tree { picked.formIntersection(ids) }
         }
         .confirmationDialog(
             question, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
@@ -95,42 +57,21 @@ private struct NoteSelecting: ViewModifier {
             }
             Button("Cancel", role: .cancel) {}
         }
-        .sheet(item: $moving) { model in
-            BulkMoveSheet(session: session, model: model) { outcome in
-                moving = nil
-                if let outcome { done(outcome, failures: BulkText.notMoved) }
-            }
-        }
-        .alert(
-            "The change could not be made",
-            isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(failure ?? "")
-        }
     }
 
-    private var startSelecting: SelectNote? {
-        guard UIDevice.current.userInterfaceIdiom == .phone else { return nil }
-        return SelectNote { path in
-            picked = [path]
-            selecting = true
-        }
+    private var startSelecting: SelectNote {
+        SelectNote { dialogs.startSelecting(with: $0) }
     }
 
     private var list: some View {
-        List(selection: $picked) {
-            if tree {
-                ForEach(session.rows) { row in
-                    if row.item.isFolder {
-                        folderRow(row)
-                    } else {
-                        pickRow(row.item, depth: row.depth)
-                    }
+        @Bindable var dialogs = dialogs
+        return List(selection: $dialogs.picked) {
+            ForEach(session.rows) { row in
+                if row.item.isFolder {
+                    folderRow(row)
+                } else {
+                    pickRow(row.item, depth: row.depth)
                 }
-            } else {
-                ForEach(notes) { pickRow($0) }
             }
         }
         .environment(\.editMode, .constant(.active))
@@ -138,28 +79,29 @@ private struct NoteSelecting: ViewModifier {
         .scrollContentBackground(.hidden)
         .background(palette.background)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { Button("Done") { finish() } }
+            ToolbarItem(placement: .topBarTrailing) { Button("Done") { dialogs.finishSelecting() } }
             ToolbarItemGroup(placement: .bottomBar) { buttons }
         }
         .toolbar(.hidden, for: .tabBar)
     }
 
-    private func pickRow(_ note: TreeItem, depth: Int? = nil) -> some View {
+    private var folderStyle: TreeFolderStyle { TreeFolderStyle(settings: appearance.settings) }
+
+    private func pickRow(_ note: TreeItem, depth: Int) -> some View {
         HStack(spacing: 8) {
-            if let depth { TreeIndent(depth: depth) }
-            AppIconView(note.treeIcon).foregroundStyle(palette.muted).iconColumn()
+            TreeIndent(depth: depth)
+            AppIconView(note.treeIcon)
+                .foregroundStyle(palette.dimColor(folderStyle.isDimmed(note.id)) ?? palette.muted)
+                .iconColumn()
             Text(verbatim: note.displayName).lineLimitForTextSize()
             Spacer(minLength: 0)
-            if session.isPinned(note.id) {
-                AppIconView(.pinFilled, size: 14.5)
-                    .foregroundStyle(palette.muted)
-                    .accessibilityLabel(Text("Pinned"))
-            }
         }
-        .foregroundStyle(palette.text)
+        .foregroundStyle(palette.dimColor(folderStyle.isDimmed(note.id)) ?? palette.text)
+        .opacity(palette.dimOpacity(folderStyle.isDimmed(note.id)))
         .frame(minHeight: 44)
         .listRowBackground(palette.background)
-        .modifier(NoteDrag(vault: session.vault.id, path: note.id, selection: picked.contains(note.id) ? paths : []))
+        .modifier(
+            NoteDrag(vault: session.vault.id, path: note.id, selection: dialogs.picked.contains(note.id) ? paths : []))
     }
 
     /// A folder of the tree only opens and closes; it is not picked itself.
@@ -175,8 +117,12 @@ private struct NoteSelecting: ViewModifier {
                     .iconColumn(28, icon: 14.5)
                     .opacity(row.isExpandable ? 1 : 0)
                 HStack(spacing: 8) {
-                    AppIconView(row.item.treeIcon).foregroundStyle(palette.muted).iconColumn()
-                    Text(verbatim: row.item.treeTitle).lineLimitForTextSize()
+                    AppIconView(row.item.treeIcon)
+                        .foregroundStyle(palette.dimColor(folderStyle.isDimmed(row.id)) ?? palette.muted)
+                        .iconColumn()
+                    Text(verbatim: row.item.treeTitle)
+                        .fontWeight(folderStyle.isBold(isFolder: true) ? .semibold : .regular)
+                        .lineLimitForTextSize()
                 }
                 Spacer(minLength: 0)
             }
@@ -184,27 +130,21 @@ private struct NoteSelecting: ViewModifier {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(palette.text)
+        .foregroundStyle(palette.dimColor(folderStyle.isDimmed(row.id)) ?? palette.text)
+        .opacity(palette.dimOpacity(folderStyle.isDimmed(row.id)))
         .accessibilityValue(row.isExpanded ? Text("Expanded") : Text("Collapsed"))
         .selectionDisabled()
         .listRowBackground(palette.background)
     }
 
     @ViewBuilder private var buttons: some View {
-        let pins = session.pinsSelection(paths)
-        Button(pins ? "Pin" : "Unpin", icon: pins ? .pin : .unpin) {
-            session.setPinned(paths, pins)
-            finish()
-        }
-        .disabled(session.pinnable(paths).isEmpty)
+        Button("Move…", icon: .folder, action: move).disabled(dialogs.picked.isEmpty)
         Spacer()
-        Button("Move…", icon: .folder, action: move).disabled(picked.isEmpty)
-        Spacer()
-        Button("Move to Archive", icon: .archive, action: askArchive).disabled(picked.isEmpty)
+        Button("Move to Archive", icon: .archive, action: askArchive).disabled(dialogs.picked.isEmpty)
         Spacer()
         Button("Move to Trash", icon: .trash, action: askTrash)
             .keyboardShortcut(.delete, modifiers: .command)
-            .disabled(picked.isEmpty)
+            .disabled(dialogs.picked.isEmpty)
     }
 
     private var question: Text {
@@ -221,16 +161,16 @@ private struct NoteSelecting: ViewModifier {
         // One note goes through the dialog of a single move, which shows what changes.
         if paths.count == 1, let path = paths.first {
             actions.move(path)
-            finish()
+            dialogs.finishSelecting()
         } else {
-            moving = session.bulkMoveModel(for: paths)
+            dialogs.moving = session.bulkMoveModel(for: paths)
         }
     }
 
     private func askTrash() {
         let plan = session.bulkTrashPlan(for: paths)
         if plan.targets.isEmpty {
-            failure = BulkText.notTrashed(plan.refused)
+            dialogs.failure = BulkText.notTrashed(plan.refused)
         } else {
             confirming = .trash(plan)
         }
@@ -245,25 +185,42 @@ private struct NoteSelecting: ViewModifier {
     }
 
     private func trash(_ paths: [String]) {
-        Task { done(await session.moveItemsToTrash(paths), failures: BulkText.notTrashed) }
+        Task { dialogs.done(await session.moveItemsToTrash(paths), failures: BulkText.notTrashed) }
     }
 
     private func archive(_ paths: [String]) {
         Task {
-            if let outcome = await session.archiveItems(paths) { done(outcome, failures: BulkText.notMoved) }
+            if let outcome = await session.archiveItems(paths) {
+                dialogs.done(outcome, failures: BulkText.notMoved)
+            }
         }
     }
+}
 
-    /// What could not be handled stays picked and is named; otherwise the selection is over.
-    private func done(_ outcome: BulkOutcome, failures message: ([BulkFailure]) -> String) {
-        guard !outcome.failures.isEmpty else { return finish() }
-        picked = Set(outcome.failures.map(\.path))
-        failure = message(outcome.failures)
-    }
+/// The dialogs over the notes that the window shows above its layouts (`NotesDialogsModel`): a rotation or a resize
+/// swaps the layout and must not close them.
+private struct NotesDialogs: ViewModifier {
+    let session: VaultSession
+    @Bindable var dialogs: NotesDialogsModel
 
-    private func finish() {
-        selecting = false
-        picked = []
+    func body(content: Content) -> some View {
+        content
+            .noteHistory($dialogs.historyPath, in: session)
+            .newFolderPrompt(in: dialogs.newFolderParent, of: session, asking: $dialogs.isAskingFolderName)
+            .sheet(item: $dialogs.moving) { model in
+                BulkMoveSheet(session: session, model: model) { outcome in
+                    dialogs.moving = nil
+                    if let outcome { dialogs.done(outcome, failures: BulkText.notMoved) }
+                }
+            }
+            .alert(
+                "The change could not be made",
+                isPresented: Binding(get: { dialogs.failure != nil }, set: { if !$0 { dialogs.failure = nil } })
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(dialogs.failure ?? "")
+            }
     }
 }
 
@@ -333,10 +290,13 @@ private struct BulkMoveSheet: View {
 }
 
 extension View {
-    /// Adds the selection of more notes to a list of notes.
-    func noteSelecting(
-        _ session: VaultSession, folder: String, notes: [TreeItem], showsMenu: Bool = true, tree: Bool = false
-    ) -> some View {
-        modifier(NoteSelecting(session: session, folder: folder, notes: notes, showsMenu: showsMenu, tree: tree))
+    /// Adds the selection of more notes to the tree.
+    func noteSelecting(_ session: VaultSession) -> some View {
+        modifier(NoteSelecting(session: session))
+    }
+
+    /// Shows the version history, the question for a folder name and the dialogs of the selection.
+    func notesDialogs(_ dialogs: NotesDialogsModel, of session: VaultSession) -> some View {
+        modifier(NotesDialogs(session: session, dialogs: dialogs))
     }
 }
