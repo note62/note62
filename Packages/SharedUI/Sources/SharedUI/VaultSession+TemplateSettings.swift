@@ -6,7 +6,8 @@ import VaultKit
 extension VaultSession {
     /// The folders that can hold the templates: every folder of the vault, the default and the one set now.
     public var templateFolderChoices: [String] {
-        var found: Set<String> = [VaultSettings.defaultTemplatesFolder, settings.templatesFolder]
+        let usual = TemplatesFolder(VaultSettings.defaultTemplatesFolder, in: vault).path
+        var found: Set<String> = [usual, settings.templatesFolder]
         func collect(_ items: [TreeItem]) {
             // A hidden folder cannot hold the templates: the settings refuse such a path.
             for item in items where item.isFolder && !item.name.hasPrefix(".") {

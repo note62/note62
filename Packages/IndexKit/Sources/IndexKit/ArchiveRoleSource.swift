@@ -38,13 +38,14 @@ final class ArchiveRoleSource: @unchecked Sendable {
 
     /// The folder of the templates (`settings.json`, docs/03), read each time so that a change shows at once; while
     /// the file is not downloaded the folder seen last stays.
-    func templatesFolder() -> String? {
+    func templatesFolder() -> TemplatesFolder? {
         guard let vault = lock.withLock({ vault }) else { return nil }
         let read = VaultSettings.loadIfAvailable(from: vault)?.templatesFolder
-        return lock.withLock {
+        let setting = lock.withLock {
             if let read { lastKnownTemplates = read }
             return lastKnownTemplates
         }
+        return setting.map { TemplatesFolder($0, in: vault) }
     }
 
     /// The folder with the role Archive, or `nil` when there is none.

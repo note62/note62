@@ -5,7 +5,7 @@ import VaultKit
 import os
 
 /// The rules of the capture desk, the small window under the icon in the menu bar (docs/09, "Ikona v menubaru"): where
-/// it writes, what its status line counts and which entries its menu has. Pure, so they are tested without windows;
+/// it writes and when it closes. Pure, so they are tested without windows;
 /// `Note62-macOS` only draws them.
 public enum CaptureDesk {
     /// Diagnostics of "Open in Note62" (no note content, no paths): `log stream --predicate 'category == "capture-open"'`.
@@ -19,21 +19,33 @@ public enum CaptureDesk {
     ) -> String {
         localization.hasPrefix("cs") ? "Zápisník.md" : "Scratchpad.md"
     }
+    /// A press of the mouse outside of the desk that closed it.
+    public struct Press: Equatable, Sendable {
+        /// Where, in screen coordinates.
+        public var location: CGPoint
+        /// How many presses of the left and right buttons the system had counted, this one included.
+        public var count: UInt32
+
+        public init(location: CGPoint, count: UInt32) {
+            (self.location, self.count) = (location, count)
+        }
+    }
+
+    /// Whether the click now being handled on the icon is the one whose press closed the desk: the icon acts on the
+    /// release, when the desk is gone already, and would open it again. `count`: the presses counted by now.
+    public static func closedByThisClick(_ press: Press?, count: UInt32, iconFrame: CGRect?) -> Bool {
+        guard let press, let iconFrame, press.count == count else { return false }
+        // The top edge of the screen belongs to the icon, which `CGRect.contains` would leave out.
+        return press.location.x >= iconFrame.minX && press.location.x < iconFrame.maxX
+            && press.location.y >= iconFrame.minY && press.location.y <= iconFrame.maxY
+    }
+
     /// The key of the setting "Show icon in the menu bar" in `UserDefaults`.
     public static let iconEnabledKey = "menuBarIconEnabled"
     /// The icon is on until the user turns it off.
     public static let iconEnabledByDefault = true
-    /// How many notes the submenu "Recent Notes" lists.
-    public static let recentLimit = 5
-
-    /// The size of the window: the note is an editor, the quick task is one field and a row of chips, as high as
-    /// they are.
-    public static func size(for mode: CaptureDeskModel.Mode) -> CGSize {
-        switch mode {
-        case .note: CGSize(width: 500, height: 400)
-        case .task: CGSize(width: 500, height: 121)
-        }
-    }
+    /// The width of the window.
+    public static let windowWidth: CGFloat = 500
 
     /// The key of the setting "Capture target" in `UserDefaults`.
     public static let targetKey = "menuBarTarget"
@@ -54,28 +66,11 @@ public enum CaptureDesk {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// What the status line of the desk counts.
-    public struct Stats: Equatable, Sendable {
-        public var lines: Int
-        public var words: Int
-        public var characters: Int
-    }
-
     /// The place of the cursor at the very end of `text`: the 0-based line and the column (in UTF-16 units) on it.
     /// After a final line break it is the empty line below, so typing continues there.
     public static func endOfText(_ text: String) -> (line: Int, column: Int) {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         return (max(lines.count - 1, 0), lines.last?.utf16.count ?? 0)
-    }
-
-    /// Lines (a text without a line break is one line, an empty text none; a final line break starts no new line),
-    /// words (parts separated by white space) and characters of `text`.
-    public static func stats(of text: String) -> Stats {
-        guard !text.isEmpty else { return Stats(lines: 0, words: 0, characters: 0) }
-        var lines = text.split(separator: "\n", omittingEmptySubsequences: false).count
-        if text.hasSuffix("\n") { lines -= 1 }
-        let words = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
-        return Stats(lines: lines, words: words, characters: text.count)
     }
 
     /// With the icon on, the app keeps running when its last window closes (the icon stays); with it off, it quits as
@@ -211,64 +206,6 @@ public enum CaptureDesk {
             self.init(keyCode: key, modifiers: modifiers, label: parts.count == 3 ? String(parts[2]) : nil)
             guard isValid else { return nil }
         }
-    }
-
-    // MARK: Menu
-
-    /// What a click on an entry of the menu does (the app maps it onto the windows).
-    public enum MenuAction: Hashable, Sendable {
-        case newNote
-        case addTask
-        case openToday
-        case openRecent(path: String)
-        case search
-        case openApp
-        case openSettings
-        case quit
-    }
-
-    /// One entry of the menu of the icon (right click).
-    public indirect enum MenuEntry: Equatable, Sendable {
-        case action(MenuAction, title: MenuTitle, isEnabled: Bool)
-        case submenu(title: MenuTitle, entries: [MenuEntry])
-        case separator
-    }
-
-    /// The fixed texts of the menu; the app turns them into localized strings. Notes and vaults carry their name.
-    public enum MenuTitle: Hashable, Sendable {
-        case newNote, addTask, openToday, recentNotes, search, openApp, settings, quit
-        case literal(String)
-    }
-
-    /// A recently opened note: `title` is shown, `path` identifies it.
-    public struct RecentNote: Equatable, Sendable {
-        public var path: String
-        public var title: String
-        public init(path: String, title: String) {
-            self.path = path
-            self.title = title
-        }
-    }
-
-    /// The menu of the right click. "Recent Notes" lists at most ``recentLimit`` notes and is empty (disabled)
-    /// without any; the notes and tasks need an open vault.
-    public static func menu(recents: [RecentNote], hasVault: Bool = true) -> [MenuEntry] {
-        var entries: [MenuEntry] = [
-            .action(.newNote, title: .newNote, isEnabled: hasVault),
-            .action(.addTask, title: .addTask, isEnabled: hasVault),
-            .action(.openToday, title: .openToday, isEnabled: hasVault),
-        ]
-        let recent = recents.prefix(recentLimit).map {
-            MenuEntry.action(.openRecent(path: $0.path), title: .literal($0.title), isEnabled: true)
-        }
-        entries.append(.submenu(title: .recentNotes, entries: recent))
-        entries.append(.action(.search, title: .search, isEnabled: hasVault))
-        entries.append(.separator)
-        entries.append(.action(.openApp, title: .openApp, isEnabled: true))
-        entries.append(.action(.openSettings, title: .settings, isEnabled: true))
-        entries.append(.separator)
-        entries.append(.action(.quit, title: .quit, isEnabled: true))
-        return entries
     }
 }
 

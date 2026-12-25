@@ -58,6 +58,7 @@ struct VaultView: View {
     @Environment(\.chooseFolder) private var chooseFolder
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(QuickCaptureHost.self) private var captures
     /// The device, for what a narrow window does not change (the menu of the hardware keyboard).
     private let isPhone = UIDevice.current.userInterfaceIdiom == .phone
 
@@ -161,6 +162,7 @@ struct VaultView: View {
                     }
                 }
             }
+            .onChange(of: HomeScreenInbox.shared.ready(for: windowID), initial: true) { carryOutHomeAction() }
             .onReceive(NotificationCenter.default.publisher(for: UIScene.didActivateNotification)) { _ in
                 windowCount = NoteWindows.count
             }
@@ -208,6 +210,8 @@ struct VaultView: View {
             .onChange(of: session.searchRevision) { search.refresh() }
             // Last, so that the alerts above also find the sheets of the window in the environment.
             .windowSheets(sheets, session: session)
+            // Outermost, so that the long-press menus of the sheets find it too.
+            .modifier(FilePrintSupport(session: session, host: host))
     }
 }
 
@@ -411,6 +415,44 @@ extension VaultView {
         }
     }
 
+    private var windowID: String { window.scene?.session.persistentIdentifier ?? "" }
+
+    /// An item of the menu of the app icon, once the vault is ready (docs/09). The scan is not one of them.
+    private func carryOutHomeAction() {
+        guard let action = HomeScreenInbox.shared.ready(for: windowID) else { return }
+        HomeScreenInbox.shared.finish(for: windowID)
+        switch action {
+        case .newTask:
+            let text = captures.station(for: session).text
+            Task { await text.beginTextFromOutside(.task) }
+        case .newNote:
+            // A note that cannot be made is said, as with New Note in the app.
+            let text = captures.station(for: session).text
+            Task {
+                await text.newNote {
+                    let name = String(localized: "Untitled")
+                    guard await session.createNote(named: name, in: folder) != nil else { return false }
+                    showInNotes()
+                    return true
+                }
+            }
+        case .today:
+            Task {
+                if await session.openDailyNote() != nil { showInNotes() } else { dailyFailed = true }
+            }
+        case .scanDocument: break
+        }
+    }
+
+    /// Brings the note that was just opened on screen, also on the phone, whose note may be under another tab.
+    private func showInNotes() {
+        if usesPhoneLayout && phoneTab != .notes {
+            handoff = session.openNotePath
+            phoneTab = .notes
+        }
+        showNote()
+    }
+
     /// What a shortcut does; the same things the Mac menu does, on the session of this window.
     private func perform(_ shortcut: TabletShortcut) {
         let shown = shownMode
@@ -497,6 +539,7 @@ struct NotesSplitView: View {
 
     private var tree: some View {
         PhoneNotesTreeScreen(session: session, folder: $folder, section: $section, column: $column)
+            .phoneFoldersBackground()
     }
 
     @ViewBuilder private var noteColumn: some View {

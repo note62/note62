@@ -131,6 +131,9 @@ private struct FavoriteRow: View {
     private var item: TreeItem? { session.root.item(at: path) }
     private var folder: String { VaultPath.parent(of: path) }
 
+    /// Swipe actions are drawn beside the row, not on the gradient behind it.
+    private var page: ThemePalette { palette.scoped(to: .page) }
+
     var body: some View {
         Button(action: open) {
             HStack(spacing: 8) {
@@ -161,11 +164,12 @@ private struct FavoriteRow: View {
         .listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
         .listRowSeparator(.hidden)
         .listRowBackground(RowBackground(selected: isSelected))
-        .swipeActions(edge: .trailing) { removeButton.tint(palette.accent) }
-        .contextMenu {
+        .swipeActions(edge: .trailing) { removeButton.tint(page.accent) }
+        .rowContextMenu(title: item?.displayName ?? VaultPath.name(of: path), icon: .note) {
             Button(action: open) {
                 Label("Open", icon: .note)
             }
+            PrintFileButton(session: session, path: path)
             if let moveUp {
                 Button(action: moveUp) {
                     Label("Move Up", icon: .chevronUp)

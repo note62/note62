@@ -174,6 +174,7 @@ struct MainWindowView: View {
         #endif
         .focusedSceneValue(\.noteActions, NoteExport.actions(session: session, host: host, themes: themes))
         .environment(\.windowNoteActions, NoteExport.actions(session: session, host: host, themes: themes))
+        .modifier(FilePrintSupport(session: session, host: host, themes: themes))
         .focusedSceneValue(\.lockFlow, $lockFlow)
         .lockDialogs(session: session, flow: $lockFlow)
         .environment(\.lockFlowBinding, $lockFlow)
@@ -461,9 +462,7 @@ extension MainWindowView {
             },
             NoteExport.wordCommand(note), AgentInstructionsAction.paletteCommand(session, appearance: appearance),
             JSONFormatAction.paletteCommand(session),
-            PaletteCommand(id: "print", title: String(localized: "Print…"), shortcut: "⌘P", isEnabled: note != nil) {
-                note?.printNote()
-            },
+            FilePrinting.paletteCommand(FilePrinting.command(session: session, host: host, themes: themes)),
             PaletteCommand(id: "modeEditor", title: String(localized: "Show Editor"), isEnabled: hasNote) {
                 viewMode = .editor
             },

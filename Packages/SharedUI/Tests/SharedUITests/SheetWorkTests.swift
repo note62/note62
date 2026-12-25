@@ -21,7 +21,7 @@ private final class Buffer: EditorBuffer {
     }
 }
 
-@MainActor private final class SilentRecorder: VoiceRecording {
+@MainActor final class SilentRecorder: VoiceRecording {
     var currentTime: TimeInterval = 0
     var onInterruption: (@MainActor () -> Void)?
 
@@ -31,7 +31,7 @@ private final class Buffer: EditorBuffer {
     func cancel() {}
 }
 
-private struct SilentTranscriber: VoiceTranscribing {
+struct SilentTranscriber: VoiceTranscribing {
     func requestAuthorization() async -> Bool { false }
     func availability(for locale: Locale) -> TranscriptionAvailability { .unavailable }
     func transcribe(_ file: URL, locale: Locale) async throws -> String { "" }

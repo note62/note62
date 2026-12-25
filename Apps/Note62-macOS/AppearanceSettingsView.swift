@@ -341,30 +341,6 @@ extension AppearanceSettingsView {
     }
 }
 
-extension DockIconColor {
-    var title: LocalizedStringKey {
-        switch self {
-        case .followMode: "Follow Mode"
-        case .rose: "Rose"
-        case .amber: "Amber"
-        case .graphite: "Graphite Icon"
-        case .midnight: "Midnight"
-        case .emerald: "Emerald"
-        case .violet: "Violet"
-        }
-    }
-}
-
-extension IconMotif {
-    var title: LocalizedStringKey {
-        switch self {
-        case .circle: "Circle"
-        case .heart: "Heart"
-        case .digits: "Digits 62"
-        }
-    }
-}
-
 extension MenuBarIconStyle {
     var title: LocalizedStringKey {
         switch self {

@@ -134,6 +134,9 @@ public struct ThemePalette: Equatable, Sendable {
     /// foregrounds read wherever the view ends up (a floating panel, an overlay, a popover).
     public var areaBackground: Color { base.color }
 
+    /// Whether the part of this palette is filled with the gradient of the sidebar (see ``fill(of:inside:)``).
+    public private(set) var paintsGradient = false
+
     indirect enum Origin: Equatable, Sendable {
         case itself
         case palette(ThemePalette)
@@ -175,7 +178,7 @@ public struct ThemePalette: Equatable, Sendable {
         danger = dark ? Color(red8: 0xF0, 0x6A, 0x5C) : Color(red8: 0xD9, 0x4A, 0x38)
         dangerText = dark ? Color(red8: 0xFF, 0x8A, 0x7A) : Color(red8: 0xB2, 0x38, 0x2A)
         let statusColors = Self.statusColors(
-            dark: dark, tokens: tokens, over: tokens[.background].withAlpha(1), fallback: tokens[.text])
+            dark: dark, tokens: tokens, over: [tokens[.background].withAlpha(1)], fallback: tokens[.text])
         success = statusColors.success.color
         warning = statusColors.warning.color
         statusRGBA = ["success": statusColors.success, "warning": statusColors.warning]
@@ -268,6 +271,7 @@ public struct ThemePalette: Equatable, Sendable {
         case .page:
             break
         }
+        palette.paintsGradient = paintsGradient(in: area)
         palette.paintAreaBackground(of: area)
         // The selection of a part that the theme does not color: its own pair (`tree.selection.bg` and `.fg`).
         if let part = spec(for: area) {
@@ -278,6 +282,7 @@ public struct ThemePalette: Equatable, Sendable {
             palette.apply(foregrounds)
             palette.applyParts(adjustedParts(for: area, foregrounds))
         }
+        palette.adaptTaskColors(to: area)
         var resolved = palette.resolvingTiles(
             for: area, selectionMinimum: spec(for: area)?.selectedMinimum ?? Contrast.aaNormalText)
         // After the tiles: the icon has to hold on the hover tile that is really painted.
@@ -346,6 +351,14 @@ public struct ThemePalette: Equatable, Sendable {
     var statusRGBA: [String: RGBA]
     /// The foregrounds as numbers, with the tiles of the states, and the palettes of the states computed from them.
     var members: Members
+
+    /// ``chrome`` of `active` as numbers, for what draws outside SwiftUI (the editor in a box).
+    public static func chromeRGBA(_ active: ActiveTheme) -> RGBA {
+        let tokens =
+            active.theme.resolved(active.appearance, accent: active.accent)
+            ?? Theme.note62.resolved(.light, accent: active.accent) ?? fallbackTokens
+        return chromeColor(tokens, options: active.options)
+    }
 
     /// The color of the bars and the sidebar: the token, with the accent mixed in when the option is on.
     private static func chromeColor(_ tokens: ResolvedTokens, options: [String: OptionValue]) -> RGBA {

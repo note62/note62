@@ -6,9 +6,6 @@
      Keep the other keys in sync with Note62-macOS-Info.plist (scripts/check-document-types.sh checks the types). -->
 <plist version="1.0">
 <dict>
-	<!-- The Dock tile plug-in (#934, docs/09) in Contents/PlugIns: the chosen Dock icon after the app quit. -->
-	<key>NSDockTilePlugIn</key>
-	<string>Note62DockTile.docktileplugin</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

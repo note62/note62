@@ -18,3 +18,4 @@
 "package.error.idCollision" = "A theme with the id %@ is already installed.";
 "package.error.reservedID" = "The id %@ belongs to a built-in theme.";
 "package.error.fileSystem" = "A file operation failed:";
+"theme.name.ocean" = "Ocean";

@@ -348,6 +348,7 @@ extension View {
     func attachmentAlerts(session: VaultSession) -> some View {
         modifier(AttachmentAlertsModifier(session: session))
             .modifier(DrawingRecoveryModifier(session: session))
+            .modifier(ScanRecoveryModifier(session: session))
     }
 
     /// Lets the editor of the open note take images and files.

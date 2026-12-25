@@ -42,15 +42,16 @@ extension VaultIndex {
             if wanted.map({ !VaultPath.isDescendant($0, of: archive) }) ?? true { leaveOut(archive) }
         }
         for local in localTaskFolders.compactMap(Self.usableFolder) { leaveOut(local) }
-        if let templates = Self.usableFolder(templatesFolder) { leaveOut(templates) }
+        if let templates = Self.usableFolder(templatesFolder?.path) { leaveOut(templates) }
         return (conditions, arguments)
     }
 
     /// Whether a path lies in the folder of the templates, for the views that read the tasks note by note (the
     /// saved boards and calendars of ViewsKit). The folder is read once, when the filter is made.
     public func templateFilter() -> @Sendable (String) -> Bool {
-        guard let folder = Self.usableFolder(templatesFolder).map(VaultPath.folded) else { return { _ in false } }
-        return { VaultPath.isDescendant(VaultPath.folded($0), of: folder) }
+        // The root is no folder of templates here: it would leave out everything.
+        guard let folder = templatesFolder, Self.usableFolder(folder.path) != nil else { return { _ in false } }
+        return { folder.contains($0) }
     }
 
     /// A folder as a path of the vault; `nil` for none or for the root (which would leave out everything).

@@ -58,6 +58,19 @@ extension DrawingOrigin: Equatable {
     public nonisolated static func == (lhs: DrawingOrigin, rhs: DrawingOrigin) -> Bool { lhs === rhs }
 }
 
+/// Where New Drawing of the menu of New Note puts its note, and how the window shows it (docs/05).
+public struct NewDrawingPlace {
+    /// The folder where New Note would make a note (`""` is the top of the vault).
+    public let folder: String
+    /// Runs the job that writes the note and shows what it made; says whether it made one.
+    public let show: @MainActor (_ make: @MainActor () async -> String?) async -> Bool
+
+    public init(folder: String, show: @escaping @MainActor (_ make: @MainActor () async -> String?) async -> Bool) {
+        self.folder = folder
+        self.show = show
+    }
+}
+
 /// What "Done" on the canvas of an existing drawing came to.
 public enum DrawingSave: Equatable, Sendable {
     case overwritten
@@ -100,6 +113,41 @@ extension VaultSession {
     /// `false` when nothing was stored.
     public func insertDrawing(_ png: Data, into note: String, name: String) async -> Bool {
         await insertCapture(.drawing(png, base: name), into: note, title: name)
+    }
+
+    /// Whether a new drawing can go into `folder`; says why when it cannot (a protected folder takes none).
+    public func offersNewDrawing(in folder: String) -> Bool {
+        refreshLockedFolders()
+        guard isInLockedFolder(folder) else { return true }
+        reportProtectedDrawingFolder()
+        return false
+    }
+
+    /// Makes a new note with the drawing `png` in `folder`, where New Note would make one, and opens it. `nil` for
+    /// an empty drawing (`png` is `nil`), which makes nothing, and when nothing could be stored;
+    /// ``attachmentFailure`` then says why.
+    public func createDrawingNote(_ png: Data?, in folder: String, title: String) async -> String? {
+        guard let png, !isStopped, offersNewDrawing(in: folder) else { return nil }
+        do {
+            let note = try await captureSources([.drawing(png, base: title)], title: title, folder: folder)
+            openCreated(note.path)
+            return note.path
+        } catch QuickCaptureError.locked {
+            reportProtectedDrawingFolder()
+        } catch {
+            let message =
+                switch error as? QuickCaptureError {
+                case .failed(let message) where !message.isEmpty: message
+                default: String(localized: "The capture could not be written to the vault.")
+                }
+            attachmentFailure = AttachmentFailure(name: nil, message: message)
+        }
+        return nil
+    }
+
+    private func reportProtectedDrawingFolder() {
+        attachmentFailure = AttachmentFailure(
+            name: nil, message: String(localized: "A protected folder takes no drawings."))
     }
 
     /// Writes a new version of `drawing` over its file, atomically and only while the file is the one that was

@@ -126,7 +126,7 @@ private func renderTemplate(_ name: String, for path: String, _ writer: NoteWrit
     if file.contains("/") || file.contains("\\") || file.hasPrefix(".") {
         throw ToolError("'template' is the name of a template, without a folder.")
     }
-    file = VaultPath.join(settings.templatesFolder, file)
+    file = VaultPath.join(TemplatesFolder(settings.templatesFolder, in: writer.vault).path, file)
     do {
         try writer.policy.existing(file)
     } catch {

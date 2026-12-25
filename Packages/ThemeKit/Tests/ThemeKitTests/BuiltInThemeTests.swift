@@ -3,8 +3,8 @@ import Testing
 
 @testable import ThemeKit
 
-@Test func builtInThemesAreTheFourExpected() {
-    #expect(Theme.builtIn.map(\.id) == ["note62", "paper", "high-contrast", "studio"])
+@Test func builtInThemesAreTheFiveExpected() {
+    #expect(Theme.builtIn.map(\.id) == ["note62", "paper", "high-contrast", "studio", "ocean"])
     for theme in Theme.builtIn {
         #expect(theme.appearances == [.light, .dark])
         #expect(theme.version == "1.0.0")

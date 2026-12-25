@@ -80,6 +80,9 @@ public struct EditorConfiguration {
     /// The appearance of the text surface when it differs from the one of the window (docs/09, "Plocha poznámky");
     /// `nil` follows the window.
     public var appearance: Appearance?
+    /// The color under the text when it is not the background of the theme (an editor inside a box); `nil` is the
+    /// theme's.
+    public var background: RGBA?
 
     public init(
         theme: Theme = .note62, fontSize: CGFloat? = nil, lineWidth: Int? = 72, accent: RGBA? = nil,
@@ -88,8 +91,9 @@ public struct EditorConfiguration {
         contextMenu: (@MainActor () -> EditorContextMenu?)? = nil, showsLineNumbers: Bool = false,
         isPlainText: Bool = false, diagramLanguage: DiagramLanguage? = nil, isCSV: Bool = false,
         codeLanguage: CodeFileLanguage? = nil,
-        appearance: Appearance? = nil
+        appearance: Appearance? = nil, background: RGBA? = nil
     ) {
+        self.background = background
         self.isCSV = isCSV && isPlainText
         self.appearance = appearance
         self.contextMenu = contextMenu
@@ -145,7 +149,7 @@ final class EditorCore {
         EditorStyle(
             theme: configuration.theme, appearance: appearance,
             fontSize: configuration.fontSize ?? EditorStyle.defaultFontSize, accent: configuration.accent,
-            lineHeight: configuration.lineHeight)
+            lineHeight: configuration.lineHeight, background: configuration.background)
     }
 
     var style: EditorStyle { chrome.style }
@@ -158,6 +162,7 @@ final class EditorCore {
             newConfiguration.theme != configuration.theme || newConfiguration.fontSize != configuration.fontSize
             || newConfiguration.accent != configuration.accent || newAppearance != appearance
             || newConfiguration.lineHeight != configuration.lineHeight
+            || newConfiguration.background != configuration.background
         let widthChanged =
             newConfiguration.lineWidth != configuration.lineWidth
             || newConfiguration.horizontalMargin != configuration.horizontalMargin

@@ -32,6 +32,8 @@ struct ExclusionMove: Sendable, Equatable {
     var blockEdit: BlockEdit?
     /// Whether the list of Spotlight is touched at all.
     var spotlight = false
+    /// Where the folder went is a guess: the old paths stay on the list of the vault too.
+    var keepsOld = false
 
     struct BlockEdit: Sendable, Equatable {
         /// The file as the move left it.
@@ -149,7 +151,7 @@ extension VaultSession {
         saveExcludedFolders(of: move, moving: false) { folders in
             ExclusionMove.settled(
                 folders, move: settling, moved: moved, isFolder: isFolder,
-                stillCovers: { ExclusionMove.hasFolder(matching: $0, under: vault.rootURL) })
+                stillCovers: { settling.keepsOld || ExclusionMove.hasFolder(matching: $0, under: vault.rootURL) })
         }
         let folders = storedAgentSettings(UserDefaultsAgentSettingsStore(defaults: preferences)).excludedFolders
         move.blockEdit = writeExcludedFoldersBlock(folders)
@@ -181,7 +183,7 @@ extension VaultSession {
     }
 
     /// The settings that apply to the vault, as `AgentSettingsModel.settings(for:)` gives them.
-    private func storedAgentSettings(_ store: UserDefaultsAgentSettingsStore) -> AgentSettings {
+    func storedAgentSettings(_ store: UserDefaultsAgentSettingsStore) -> AgentSettings {
         store.loadOverride(for: vault.id) ?? (store.legacyVaultsMigrated() ? .forNewVault : store.load())
     }
 

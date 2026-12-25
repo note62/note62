@@ -29,7 +29,8 @@ func aThemeWithoutWindowTokensKeepsTheLookOfTheWindowBeforeThem(id: String, appe
         .railBG: colors[.chrome], .railIcon: colors[.textMuted], .railIconActive: colors[.dateFG],
         .railActiveBG: colors[.dateBG],
         .toolbarBG: colors[.chrome], .toolbarFG: colors[.textMuted],
-        .sidebarBG: colors[.chrome], .sidebarFG: colors[.text], .sidebarMuted: colors[.textMuted],
+        .sidebarBG: colors[.chrome], .sidebarBGEnd: colors[.chrome], .sidebarFG: colors[.text],
+        .sidebarMuted: colors[.textMuted],
         .treeFolder: colors[.text], .treeFile: colors[.text], .treeDimFolder: colors[.text].withAlpha(0.55),
         .treeIcon: colors[.textMuted], .treeSelectionBG: colors[.dateBG], .treeSelectionFG: colors[.dateFG],
         .hoverBG: colors[.text].withAlpha(0.06),
@@ -312,8 +313,8 @@ func theModernThemeHasAccentTreeIconsTabLineAndStatusBar(appearance: Appearance)
         // A darker shade of the same blue, so the bar does not glare at night.
         #expect(Contrast.ratio(colors[.statusBarBG], .black) < Contrast.ratio(colors[.accent], .black))
     }
-    // The other built-in themes keep the transparent default.
-    for theme in Theme.builtIn where theme.id != "studio" {
+    // The other built-in themes keep the transparent default; Ocean draws the stripe as well.
+    for theme in Theme.builtIn where theme.id != "studio" && theme.id != "ocean" {
         #expect(try #require(theme.resolved(appearance))[.tabActiveIndicator].alpha == 0, "\(theme.id)")
     }
 }

@@ -45,6 +45,8 @@ struct TabletLayout: View {
         let onScreen = TabletColumnArrangement.isOnScreen(beside: beside, shown: columnShown, hidden: columnHidden)
         HStack(spacing: 0) {
             TabletRail(session: session, section: section, choose: chooseOnRail)
+                // From outside, so that the rail itself reads the colors of the part.
+                .sidebarPartBackground(.rail)
                 .zIndex(1)
                 .accessibilitySortPriority(3)
             ZStack(alignment: .leading) {
@@ -72,7 +74,7 @@ struct TabletLayout: View {
                 if onScreen {
                     placeColumn
                         .frame(width: width)
-                        .background(palette.chrome.ignoresSafeArea())
+                        .sidebarPartBackground(.sidebar)
                         .overlay(alignment: .trailing) {
                             ThinDivider(.vertical, palette: palette).ignoresSafeArea()
                         }
@@ -125,25 +127,29 @@ struct TabletLayout: View {
             VStack(spacing: 0) {
                 NavigationStack {
                     PhoneNotesTreeScreen(
-                        session: session, folder: $folder, section: $section, column: chosen, offersRoot: false)
+                        session: session, folder: $folder, section: $section, column: chosen, offersRoot: false
+                    )
+                    .clearPageOverGradient()
                 }
                 TabletNotesFooter(session: session, model: model)
             }
         case .tasks:
-            NavigationStack { tasks }
+            NavigationStack { tasks.clearPageOverGradient() }
         case .tags:
             NavigationStack {
                 TagsColumn(session: session, openTag: openTag)
                     .quickCapture(session: session, newNote: newNotePlace)
+                    .clearPageOverGradient()
             }
         case .search:
             NavigationStack {
                 TabletSearchColumn(session: session, search: search, column: chosen, wantsFocus: $wantsSearchFocus)
+                    .clearPageOverGradient()
             }
         case .favorites:
-            NavigationStack { TabletFavoritesColumn(session: session, column: chosen) }
+            NavigationStack { TabletFavoritesColumn(session: session, column: chosen).clearPageOverGradient() }
         case .views:
-            NavigationStack { TabletViewsColumn(session: session, column: chosen) }
+            NavigationStack { TabletViewsColumn(session: session, column: chosen).clearPageOverGradient() }
         }
     }
 
@@ -203,12 +209,14 @@ struct TabletNotesFooter: View {
             .accessibilityValue(Text(verbatim: session.vault.name))
         }
         .foregroundStyle(palette.text)
-        .background(palette.chrome)
+        .background(palette.underGradient(palette.chrome))
         .sheet(item: $trashBrowser) { model in
             TrashSheet(model: model) { trashBrowser = nil }
+                .onPagePalette()
         }
         .sheet(isPresented: $managingVaults, onDismiss: runAfterSheet) {
             ManageVaultsSheet(session: session, model: model) { afterSheet = $0 }
+                .onPagePalette()
         }
     }
 
@@ -288,7 +296,7 @@ private struct TabletSearchColumn: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(palette.chrome)
+        .background(palette.underGradient(palette.chrome))
         .overlay {
             if search.phase == .idle {
                 ContentUnavailableView(
@@ -323,7 +331,7 @@ private struct TabletFavoritesColumn: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(palette.chrome)
+        .background(palette.underGradient(palette.chrome))
         .overlay {
             if case .hidden = session.favoritesSectionContent {
                 ContentUnavailableView(
@@ -352,7 +360,7 @@ private struct TabletViewsColumn: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(palette.chrome)
+        .background(palette.underGradient(palette.chrome))
         .overlay {
             if session.savedViews.isEmpty { ContentUnavailableView("No views", icon: .views) }
         }

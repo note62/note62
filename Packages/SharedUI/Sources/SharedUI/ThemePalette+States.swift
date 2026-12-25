@@ -81,7 +81,8 @@ extension ThemePalette {
 
     func resolvingTiles(for area: Area?, selectionMinimum: Double = Contrast.aaNormalText) -> ThemePalette {
         var palette = self
-        let bar = base
+        // A flat part has one color, a part with a gradient several: everything has to hold on each.
+        let bar = area.flatMap { gradientGrounds(of: $0) } ?? [base]
         let ink = Self.resolveForeground(on: bar, candidates: [members.text])
         // What a tile must keep of a foreground: the contrast it needs, but a tile may not take away more than 30 % of
         // what the foreground has on the part (a quiet mark that has little keeps a little). What does not hold on the
@@ -91,7 +92,7 @@ extension ThemePalette {
         )] {
             entries.compactMap { entry in
                 let color = members[keyPath: entry.path]
-                let ratio = Contrast.ratio(color.composited(over: bar), bar)
+                let ratio = Self.worstRatio(color, on: bar)
                 return ratio >= entry.minimum ? (color, min(entry.minimum, ratio * Self.tileKeeps)) : nil
             }
         }
@@ -113,7 +114,7 @@ extension ThemePalette {
             palette.accentSoft = selected.tile.color
             palette.accentText = selected.foreground.color
             // Drawn only on the selection tile: decided last, against the tile that is really painted.
-            let onTile = selected.tile.composited(over: bar)
+            let onTile = bar.map { selected.tile.composited(over: $0) }
             let icon = Self.resolveForeground(
                 on: onTile, candidates: [members.inspectorTabIconActive, selected.foreground],
                 minimum: Contrast.aaLargeText)
@@ -126,7 +127,7 @@ extension ThemePalette {
     /// The members of the palette of a theme (the page, before any part is derived from it).
     static func members(of tokens: ResolvedTokens, dark: Bool) -> Members {
         let status = statusColors(
-            dark: dark, tokens: tokens, over: tokens[.background].withAlpha(1), fallback: tokens[.text])
+            dark: dark, tokens: tokens, over: [tokens[.background].withAlpha(1)], fallback: tokens[.text])
         return Members(
             text: tokens[.text], muted: tokens[.textMuted], faint: tokens[.syntaxMarker], accent: tokens[.accent],
             danger: dangerRGBA(dark: dark, text: false), dangerText: dangerRGBA(dark: dark, text: true),
