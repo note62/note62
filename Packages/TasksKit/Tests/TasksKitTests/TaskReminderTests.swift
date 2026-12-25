@@ -290,6 +290,52 @@ private func plan(
         #expect(TaskReminderAction.snooze.apply(to: "", line: 0, expectedSource: source, context: context) == nil)
     }
 
+    /// Done on a reminder, `today` at 09:01; `reminded`: the date the reminder was about.
+    private func done(_ line: String, today: String, reminded: String?) -> String? {
+        TaskReminderAction.done.apply(
+            to: line + "\n", line: 0, expectedSource: line,
+            context: ReminderActionContext(
+                now: moment(today + " 09:01"), timeZone: prague, occurrence: reminded.flatMap(TaskDate.init)))
+    }
+
+    private let weekly = "- [ ] water @2026-12-21 09:00 every week"
+
+    @Test func theRemindedOccurrenceOfATaskThatIsBehindCountsAsDone() throws {
+        let text = try #require(done(weekly, today: "2026-12-28", reminded: "2026-12-28"))
+        #expect(
+            text
+                == "- [ ] water @2027-01-04 09:00 every week\n"
+                + "- [x] water @2026-12-21 09:00 every week done:2026-12-28\n")
+        // The line above is not what completing by hand inserts, and nothing says it was not moved there: it stays.
+        let reopened = TaskItem.reopenRecurring(
+            in: text, line: 1, to: .open, today: try #require(TaskDate("2026-12-28")))
+        #expect(reopened == nil)
+    }
+
+    @Test func aTaskThatIsNotBehindOrHasNoRememberedDateGoesOnAsByHand() {
+        let next = "- [ ] water @2026-12-28 09:00 every week\n"
+        #expect(done(weekly, today: "2026-12-21", reminded: "2026-12-21")?.hasPrefix(next) == true)
+        // Delivered by an older version.
+        #expect(done(weekly, today: "2026-12-28", reminded: nil)?.hasPrefix(next) == true)
+    }
+
+    @Test func aReminderOfAnOlderOccurrenceLeavesTheOneOfTodayOpen() {
+        let text = done(weekly, today: "2027-01-04", reminded: "2026-12-28")
+        #expect(text?.hasPrefix("- [ ] water @2027-01-04 09:00 every week\n") == true)
+    }
+
+    @Test func theLastOccurrenceEndsTheSeriesAndAChangedTaskStays() {
+        let last = "- [ ] water @2026-12-21 09:00 every week until 2026-12-28"
+        #expect(
+            done(last, today: "2026-12-28", reminded: "2026-12-28")
+                == "- [x] water @2026-12-21 09:00 every week until 2026-12-28 done:2026-12-28\n")
+        #expect(
+            TaskReminderAction.done.apply(
+                to: "- [ ] water @2026-12-29 every week\n", line: 0, expectedSource: weekly,
+                context: ReminderActionContext(
+                    now: moment("2026-12-28 09:01"), timeZone: prague, occurrence: TaskDate("2026-12-28"))) == nil)
+    }
+
     @Test func aTaskInACodeBlockIsNotTouched() {
         let note = "```\n- [ ] call @2026-12-11 14:30\n```\n"
         #expect(
