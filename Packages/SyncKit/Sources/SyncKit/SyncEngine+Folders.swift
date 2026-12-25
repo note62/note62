@@ -77,7 +77,7 @@ extension SyncEngine {
     func guardAgainstMassFolderDeletion() throws {
         guard syncsFolders, let known = state.folders, let scanned = localFolders else { return }
         let kept = Set(state.keptRemoteFolders).subtracting(scanned)
-        let tracked = known.filter { folderInScope($0) && !kept.contains($0) }
+        let tracked = known.filter { folderInScope($0) && !kept.contains($0) && !skippedPaths.contains($0) }
         if !options.allowMassRemoteDeletion {
             let missing = tracked.filter { !initialRemoteFolder($0) }.count
             if missing >= 10 && missing * 2 >= tracked.count {
@@ -88,7 +88,7 @@ extension SyncEngine {
             let base = Set(tracked)
             let gone = tracked.filter { !scanned.contains($0) && initialRemoteFolder($0) }.count
             // A renamed folder is a new one here: as for files, it is not counted as gone.
-            let created = scanned.filter { !base.contains($0) }.count
+            let created = scanned.filter { !base.contains($0) && !skippedPaths.contains($0) }.count
             let missing = max(0, gone - created)
             if missing >= 10 && missing * 2 >= tracked.count {
                 throw SyncError.suspiciousLocalDeletion(missing: missing, known: tracked.count)
