@@ -50,6 +50,30 @@ extension MainWindowView {
         }
     }
 
+    /// New Template, Save as Template and a new note from every template (docs/03).
+    var templateCommands: [PaletteCommand] {
+        let path = session.openNotePath
+        return [
+            PaletteCommand(id: "newTemplate", title: String(localized: "New Template…")) {
+                newItem = session.newTemplateModel()
+            },
+            PaletteCommand(
+                id: "saveAsTemplate", title: String(localized: "Save as Template…"),
+                isEnabled: path.map(session.canSaveAsTemplate) == true
+            ) {
+                if let path { newItem = session.saveAsTemplateModel(for: path) }
+            },
+        ]
+            + session.templates.map { template in
+                PaletteCommand(
+                    id: "template:" + template.path,
+                    title: String(localized: "New Note from Template: \(template.name)")
+                ) {
+                    newItem = session.newItemModel(.template(template.path))
+                }
+            }
+    }
+
     /// Insert Badge: inserts a badge at the caret of the editor and asks for its color (docs/03).
     var insertBadgeCommand: PaletteCommand {
         PaletteCommand(

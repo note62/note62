@@ -68,7 +68,12 @@ private struct TemplateNoteSheet: View {
     }
 
     private var title: LocalizedStringKey {
-        if case .diagram = model.kind { "New Diagram" } else { "New Note" }
+        switch model.kind {
+        case .diagram: "New Diagram"
+        case .newTemplate: "New Template"
+        case .saveAsTemplate: "Save as Template"
+        case .note, .template: "New Note"
+        }
     }
 
     private func create() {

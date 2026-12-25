@@ -16,6 +16,7 @@ struct NoteRow: View {
     @Environment(\.themePalette) private var palette
     @Environment(\.listsBesideNote) private var besideNote
     @Environment(\.selectNote) private var selectNote
+    @Environment(NotesDialogsModel.self) private var dialogs: NotesDialogsModel?
     @Environment(AppearanceModel.self) private var appearance
 
     var body: some View {
@@ -101,6 +102,13 @@ struct NoteRow: View {
         }
         favoriteButton(note.id)
         PrintFileButton(session: session, path: note.id)
+        if let dialogs, session.canSaveAsTemplate(note.id) {
+            Button {
+                dialogs.newItem = session.saveAsTemplateModel(for: note.id)
+            } label: {
+                Label("Save as Template…", icon: .noteAdd)
+            }
+        }
         if let selectNote {
             Button {
                 selectNote.run(note.id)
