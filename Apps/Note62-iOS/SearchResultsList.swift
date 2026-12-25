@@ -45,8 +45,7 @@ struct SearchResultsList: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .listRowSeparatorTint(palette.border)
-                .listRowBackground(Color.clear)
+                .rowLine(leading: 16)
             }
         }
     }
