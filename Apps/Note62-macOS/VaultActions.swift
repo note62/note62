@@ -96,6 +96,16 @@ struct Note62Commands: Commands {
                 if templates.isEmpty { Text("No templates in the Templates folder") }
             }
             .disabled(model?.session == nil)
+            Button("New Template…") {
+                if let session = model?.session { newItem?.wrappedValue = session.newTemplateModel() }
+            }
+            .disabled(model?.session == nil)
+            Button("Save as Template…") {
+                if let session = model?.session, let path = session.openNotePath {
+                    newItem?.wrappedValue = session.saveAsTemplateModel(for: path)
+                }
+            }
+            .disabled(model?.session.map { s in s.openNotePath.map(s.canSaveAsTemplate) != true } ?? true)
             Menu("New Diagram") {
                 if let session = model?.session {
                     NewDiagramButtons(session: session, newItem: newItem) { session.newNoteFolder }

@@ -195,6 +195,13 @@ struct NoteColumn: View {
                 }
             }
             if let path = favoriteOffer { favoriteButton(path) }
+            if let path = session.openNotePath, session.canSaveAsTemplate(path) {
+                Button {
+                    dialogs.newItem = session.saveAsTemplateModel(for: path)
+                } label: {
+                    Label("Save as Template…", icon: .noteAdd)
+                }
+            }
             if propertiesOffered {
                 Button {
                     panel?.show(.properties)

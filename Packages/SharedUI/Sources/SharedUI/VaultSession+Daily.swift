@@ -37,6 +37,27 @@ extension VaultSession {
         }
     }
 
+    /// Whether the note at `path` can be saved as a template: a Markdown note that is not protected. The text of a
+    /// protected note (or of a note in a protected folder) is never written beside it unprotected.
+    public func canSaveAsTemplate(_ path: String) -> Bool {
+        guard let item = root.item(at: path), item.kind == .note, !item.isLocked,
+            !isInLockedFolder(VaultPath.parent(of: path))
+        else { return false }
+        return !VaultPath.isDescendant(path, of: settings.templatesFolder)
+    }
+
+    /// Writes the note at `path`, as it is now, into the templates folder under `name` and opens the template.
+    /// Returns its path, or `nil` when the note cannot be read or the template cannot be written.
+    public func saveAsTemplate(_ path: String, named name: String) async -> String? {
+        refreshLockedFolders()
+        guard canSaveAsTemplate(path) else { return nil }
+        // What was typed and is not on disk yet belongs to the template too.
+        if let openNote, openNote.path == path { openNote.saveNow() }
+        let vault = vault
+        guard let text = await OffMain.job({ try? vault.readNote(at: path) }).value else { return nil }
+        return await createNote(named: name, in: settings.templatesFolder, text: text)
+    }
+
     /// The template a setting names: a vault path, or the name of a template (letter case is ignored).
     func resolveTemplate(_ reference: String) -> TemplateItem? {
         let all = templates
@@ -47,7 +68,8 @@ extension VaultSession {
     }
 
     /// Creates a note called `name` from the template at `template` and opens it, with the caret where the
-    /// template puts `{{cursor}}`. The note goes to the `folder:` of the template, else to `folder`; a number
+    /// template puts `{{cursor}}`. The note goes to the `folder:` of the template, else to `folder`; with
+    /// `folderPicked` (the user chose `folder` in its menu) it goes to `folder` whatever the template says. A number
     /// is added to the name when it is taken. Returns its path, or `nil` when the template cannot be read or the
     /// note cannot be written.
     @discardableResult
@@ -57,7 +79,7 @@ extension VaultSession {
 
     /// ``createNote(fromTemplate:named:in:)`` that also says why no note was made.
     public func makeNote(
-        fromTemplate template: String, named name: String, in folder: String = ""
+        fromTemplate template: String, named name: String, in folder: String = "", folderPicked: Bool = false
     ) async -> Result<String, TemplateNoteFailure> {
         guard !isHeldByMove(folder) else { return .failure(.notWritten) }
         let vault = vault
@@ -72,7 +94,7 @@ extension VaultSession {
                 return .failure(.unreadableTemplate(template))
             }
             let rendered = NoteTemplate.render(source, title: name, date: moment, now: moment, settings: settings)
-            let target = rendered.folder ?? folder
+            let target = folderPicked ? folder : rendered.folder ?? folder
             var key: LockPublicKey?
             if LockedFolderStorage.isLocked(folder: target, among: marked) {
                 guard let publicKey, publicKey.suite.isSupportedHere else { return .failure(.keysUnavailable) }
