@@ -30,6 +30,7 @@ public enum TabletShortcut: String, CaseIterable, Identifiable, Sendable {
     case outline
     case links
     case properties
+    case toggleSidebar
 
     public var id: String { rawValue }
 
@@ -46,7 +47,7 @@ public enum TabletShortcut: String, CaseIterable, Identifiable, Sendable {
         case .newNote, .newWindow, .openNoteInNewWindow, .quickOpen, .search, .closeWindow, .openVault, .favorite,
             .archive, .lockAll, .print, .attachment:
             .file
-        case .editorPreview, .sideBySide, .agent, .outline, .links, .properties: .view
+        case .editorPreview, .sideBySide, .agent, .outline, .links, .properties, .toggleSidebar: .view
         case .settings: .app
         case .back, .forward, .today, .previousDay, .nextDay: .go
         }
@@ -80,6 +81,7 @@ public enum TabletShortcut: String, CaseIterable, Identifiable, Sendable {
         case .outline: KeyChord("o", [.command, .option])
         case .links: KeyChord("b", [.command, .option])
         case .properties: KeyChord("i", [.command, .option])
+        case .toggleSidebar: KeyChord("s", [.command, .control])
         }
     }
 
@@ -113,12 +115,14 @@ public struct TabletShortcutContext: Equatable, Sendable {
     public var canAttach: Bool
     public var hasLinks: Bool
     public var hasProperties: Bool
+    /// Whether the column of the window is beside the note, so that it can be hidden.
+    public var canHideColumn: Bool
 
     public init(
         hasNote: Bool = false, canGoBack: Bool = false, canGoForward: Bool = false, hasDailyNotes: Bool = false,
         windowCount: Int = 1, canSplit: Bool = false, canFavorite: Bool = false, canArchive: Bool = false,
         canLock: Bool = false, canPrint: Bool = false, canAttach: Bool = false, hasLinks: Bool = false,
-        hasProperties: Bool = false
+        hasProperties: Bool = false, canHideColumn: Bool = false
     ) {
         self.hasNote = hasNote
         self.canGoBack = canGoBack
@@ -133,6 +137,7 @@ public struct TabletShortcutContext: Equatable, Sendable {
         self.canAttach = canAttach
         self.hasLinks = hasLinks
         self.hasProperties = hasProperties
+        self.canHideColumn = canHideColumn
     }
 
     public func isEnabled(_ shortcut: TabletShortcut) -> Bool {
@@ -142,6 +147,7 @@ public struct TabletShortcutContext: Equatable, Sendable {
         case .attachment: canAttach
         case .outline, .links: hasLinks
         case .properties: hasProperties
+        case .toggleSidebar: canHideColumn
         case .favorite: canFavorite
         case .archive: canArchive
         case .lockAll: canLock

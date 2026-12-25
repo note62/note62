@@ -31,6 +31,7 @@ struct AppearanceSettingsPage: View {
             ThemeSection(isSeparate: isSeparate) { separateThemes = false }
             separateSection
             noteSection
+            sidebarFoldersSection
             ThemeOptionsSection(theme: active.theme)
             Section {
                 ActionButton(title: "Reset Appearance") {
@@ -93,6 +94,25 @@ struct AppearanceSettingsPage: View {
             ForEach(appearance.themes(for: kind), id: \.id) { theme in
                 Text(verbatim: theme.localizedName()).tag(theme.id)
             }
+        }
+    }
+
+    /// How the folders look in the tree: the same for every theme.
+    private var sidebarFoldersSection: some View {
+        Section {
+            Toggle(
+                "Bold Folders",
+                isOn: Binding(get: { appearance.settings.boldFolders }, set: { appearance.setBoldFolders($0) }))
+            VStack(alignment: .leading) {
+                Text("Dimmed Folders")
+                FolderListField(label: String(localized: "Dimmed Folders"), stored: appearance.settings.dimFolders) {
+                    appearance.setDimFolders($0)
+                }
+            }
+        } header: {
+            Text("Sidebar Folders")
+        } footer: {
+            Text("Dimmed folders hint")
         }
     }
 
