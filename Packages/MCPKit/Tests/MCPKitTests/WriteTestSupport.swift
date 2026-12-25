@@ -126,8 +126,9 @@ final class WriteEnv: @unchecked Sendable {
         configure(&configuration)
         server = MCPServer(
             info: MCPServerInfo(name: "test", version: "0"),
-            tools: readOnlyNoteTools(notes)
-                + noteWriteTools(configuration, actor: WriteActor(name: "agent-one", proposalsOnly: proposals)))
+            tools: readOnlyNoteTools(notes) + habitTools(notes)
+                + noteWriteTools(configuration, actor: WriteActor(name: "agent-one", proposalsOnly: proposals))
+                + habitWriteTools(configuration, actor: WriteActor(name: "agent-one", proposalsOnly: proposals)))
     }
 
     func call(_ tool: String, _ arguments: [String: JSONValue] = [:]) async -> ToolResult {
