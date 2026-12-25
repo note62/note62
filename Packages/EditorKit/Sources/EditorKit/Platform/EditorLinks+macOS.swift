@@ -265,6 +265,11 @@ extension EditorController {
         // Return and Tab accept what belongs to the typed text, not the list of an older one.
         let accepting = [#selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:))]
         if accepting.contains(selector) { finishPendingSuggestions() }
+        // Escape also dismisses a list that is still being computed and not on screen yet.
+        if popup == nil, pendingSuggestions != nil, selector == #selector(NSResponder.cancelOperation(_:)) {
+            hideCompletion()
+            return true
+        }
         guard let view = popup else { return false }
         switch selector {
         case #selector(NSResponder.moveUp(_:)):

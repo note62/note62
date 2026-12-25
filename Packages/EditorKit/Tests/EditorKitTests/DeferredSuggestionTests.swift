@@ -71,6 +71,22 @@ private func row(_ name: String) -> LinkSuggestion {
         #expect(controller.popup?.model.suggestions == [row("gar")])
     }
 
+    @Test func escapeDismissesAListThatIsStillComputed() async throws {
+        let (controller, _) = makeController { context in
+            let query = context.query
+            return {
+                Thread.sleep(forTimeInterval: 0.2)
+                return [row(query)]
+            }
+        }
+        type("a", into: controller)
+        try await wait { controller.pendingSuggestions != nil }
+        let used = controller.textView(controller.textView, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
+        #expect(used)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(controller.popup == nil)
+    }
+
     @Test func returnAcceptsTheListOfTheTypedText() async throws {
         let (controller, session) = makeController { context in
             let query = context.query

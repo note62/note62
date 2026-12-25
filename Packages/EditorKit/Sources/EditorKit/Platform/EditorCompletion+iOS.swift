@@ -7,7 +7,7 @@ import UIKit
 
 /// The keys of the hardware keyboard the list at the caret takes.
 enum SuggestionKey {
-    case up, down, accept, dismiss
+    case up, down, accept, acceptByTab, dismiss
 }
 
 extension EditorController {
@@ -45,6 +45,10 @@ extension EditorController {
             // The list of this link stays until the new one is ready; a list of something else goes at once.
             if badgeSpan != nil || completion?.continues(in: pending.context) == false { hideCompletion() }
             pendingSuggestions = pending
+            // With a hardware keyboard the list takes its keys already while it is computed.
+            if textView.inputAccessoryView == nil {
+                textView.suggestionKeyHandler = { [weak self] key in self?.handle(key) }
+            }
             completionCheck = Task { @MainActor [weak self] in
                 let found = await pending.answer()
                 guard !Task.isCancelled else { return }
@@ -66,7 +70,10 @@ extension EditorController {
             core.isCurrent(
                 pending, at: textView.selectedRange, isEditable: textView.isEditable,
                 isComposing: textView.markedTextRange != nil)
-        else { return }
+        else {
+            if !isShowingSuggestions { textView.suggestionKeyHandler = nil }
+            return
+        }
         if suggestions.isEmpty {
             hideCompletion()
         } else {
@@ -116,8 +123,8 @@ extension EditorController {
         badgeSpan = nil
         announced = nil
         suggestionPanel.model.clear()
-        guard suggestionPanel.superview != nil else { return }
         textView.suggestionKeyHandler = nil
+        guard suggestionPanel.superview != nil else { return }
         accessoryBar.hideSuggestions()
         suggestionPanel.removeFromSuperview()
     }
@@ -174,16 +181,29 @@ extension EditorController {
     }
 
     func handle(_ key: SuggestionKey) {
+        // A key pressed before the list is there computes it at once.
+        if key != .dismiss { finishPendingSuggestions() }
+        // Nothing to offer after all: Return and Tab do what they do without a list.
+        if !isShowingSuggestions, key == .accept || key == .acceptByTab {
+            typeWithoutSuggestions(isTab: key == .acceptByTab)
+            return
+        }
         let model = suggestionPanel.model
         switch key {
         case .up, .down:
             model.move(by: key == .up ? -1 : 1)
             guard model.suggestions.indices.contains(model.selected) else { return }
             announce(model.suggestions[model.selected].title)
-        case .accept:
-            finishPendingSuggestions()
-            acceptSuggestion(at: model.selected)
+        case .accept, .acceptByTab: acceptSuggestion(at: model.selected)
         case .dismiss: hideCompletion()
+        }
+    }
+
+    private func typeWithoutSuggestions(isTab: Bool) {
+        if isTab {
+            if !handle(KeyChord("tab")) { textView.insertText("\t") }
+        } else if !run(.newline, selection: textView.selectedRange) {
+            textView.insertText("\n")
         }
     }
 
