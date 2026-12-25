@@ -88,7 +88,8 @@ extension TaskNotificationService {
                 }
             }
             let context = ReminderActionContext(
-                now: now(), timeZone: timeZone(), snooze: TimeInterval(preferences.snoozeMinutes * 60))
+                now: now(), timeZone: timeZone(), snooze: TimeInterval(preferences.snoozeMinutes * 60),
+                occurrence: response.occurrence)
             let vault = session.vault
             let (path, line) = (path, line)
             let outcome = await Task.detached(priority: .userInitiated) { () -> Result<Bool, any Error> in
