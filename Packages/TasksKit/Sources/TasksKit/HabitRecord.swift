@@ -111,7 +111,8 @@ extension SourceLine {
     fileprivate var isBlank: Bool { content.allSatisfy(isSpace) }
 }
 
-/// The items of the record and where its heading is.
+/// The items of the record and where its heading is. The blocks of the note (nesting, code, math, comments,
+/// headings) are read by the scanner of tasks, so both agree on what a line is.
 private struct RecordScan {
     struct Item {
         var entry: HabitEntry
@@ -126,114 +127,36 @@ private struct RecordScan {
     /// The line of the first heading of the record (its underline for a setext one).
     var headingLine: Int?
 
-    /// The level of the record's heading the scan is under.
-    private var level: Int?
-    private var records = 0
-    private var fence: (char: Unicode.Scalar, length: Int)?
-    private var inHTMLComment = false
-    private var inComment = false
-    /// The `%%` left in the note: an opener needs one more to be closed by.
-    private var markersLeft = 0
-    private var content: Int?
-    private var paragraph: String?
-
     init(_ lines: [SourceLine]) {
-        let body = lines.indices.dropFirst(frontmatterLength(of: lines))
-        markersLeft = body.reduce(0) { $0 + commentMarkers(lines[$1].content).count }
-        for number in body {
-            read(lines[number].content, number)
+        let scan = TaskItem.scanDocument(lines)
+        let records = records(scan.headings, end: lines.count)
+        headingLine = records.first?.lowerBound
+        for item in scan.items {
+            let s = lines[item.line].content
+            guard let record = records.firstIndex(where: { $0.contains(item.line) }),
+                let date = date(s, at: item.textStart)
+            else { continue }
+            let note = String(String.UnicodeScalarView(s[(item.textStart + 10)...]))
+            let entry = HabitEntry(date: date, note: note.trimmingCharacters(in: .whitespaces), lineNumber: item.line)
+            let prefix = String(String.UnicodeScalarView(s[..<item.textStart]))
+            items.append(Item(entry: entry, prefix: prefix, end: item.end, isInFirstRecord: record == 0))
         }
     }
 
-    private mutating func read(_ s: Scalars, _ number: Int) {
-        let first = skipSpaces(s, Cursor())
-        let rest = String(String.UnicodeScalarView(s[first.index...]))
-        if skipsBlock(s, first, rest) {
-            markersLeft -= commentMarkers(s).count
-            return
-        }
-        // A line that starts inside a `%%` comment is not read; one that opens it is, up to there.
-        let startsInComment = inComment
-        defer { toggleComments(s) }
-        if startsInComment { return }
-        let text = paragraph
-        paragraph = nil
-        guard !rest.isEmpty else { return }
-        // Nested under the last item: its continuation, whatever it looks like.
-        if let content, first.column >= content {
-            if items.last?.end == number { items[items.count - 1].end = number + 1 }
-            return
-        }
-        if first.column < 4 {
-            if opensBlock(s, first, rest) || readsHeading(s, first, rest, above: text, at: number) { return }
-            if let end = scanBulletEnd(s, from: first.index), end < s.count, isSpace(s[end]) {
-                readItem(s, number, from: skipSpaces(s, Cursor(index: end, column: first.column + end - first.index)))
-                return
+    /// The lines of every record, from its heading on: the only place that knows which heading it is.
+    private func records(_ headings: [ScannedHeading], end: Int) -> [Range<Int>] {
+        var result: [Range<Int>] = []
+        var open: (line: Int, level: Int)?
+        for heading in headings {
+            let isRecord = heading.title.lowercased() == HabitRecord.heading
+            if let current = open, isRecord || heading.level <= current.level {
+                result.append(current.line..<heading.line)
+                open = nil
             }
+            if isRecord { open = (heading.line, heading.level) }
         }
-        content = nil
-        paragraph = rest.hasPrefix("%%") ? nil : rest.trimmingCharacters(in: .whitespaces)
-    }
-
-    /// `%%` anywhere outside code spans, as for tasks; one that is never closed is plain text.
-    private mutating func toggleComments(_ s: Scalars) {
-        // The markers of the line that opens a code block or an HTML comment are its text.
-        let opensOther = fence != nil || inHTMLComment
-        for _ in commentMarkers(s) {
-            markersLeft -= 1
-            if !opensOther, inComment || markersLeft > 0 { inComment.toggle() }
-        }
-    }
-
-    /// A line inside a code block or a comment.
-    private mutating func skipsBlock(_ s: Scalars, _ first: Cursor, _ rest: String) -> Bool {
-        if let open = fence {
-            if closes(open, s, first) { fence = nil }
-            return true
-        }
-        guard inHTMLComment else { return false }
-        if rest.contains("-->") { inHTMLComment = false }
-        return true
-    }
-
-    private func closes(_ open: (char: Unicode.Scalar, length: Int), _ s: Scalars, _ first: Cursor) -> Bool {
-        guard first.column < 4, let run = opensFence(s, from: first.index) else { return false }
-        return run.char == open.char && run.length >= open.length
-            && s[(first.index + run.length)...].allSatisfy(isSpace)
-    }
-
-    private mutating func opensBlock(_ s: Scalars, _ first: Cursor, _ rest: String) -> Bool {
-        if let open = opensFence(s, from: first.index) {
-            fence = open
-        } else if rest.hasPrefix("<!--") {
-            inHTMLComment = !rest.dropFirst(4).contains("-->")
-        } else {
-            return false
-        }
-        return true
-    }
-
-    private mutating func readsHeading(
-        _ s: Scalars, _ first: Cursor, _ rest: String, above text: String?, at number: Int
-    ) -> Bool {
-        if isHeading(s, at: first.index) {
-            let hashes = rest.prefix { $0 == "#" }.count
-            enter(hashes, title(rest.dropFirst(hashes)), at: number)
-        } else if let text, isSetextUnderline(s, at: first.index) {
-            enter(s[first.index] == "=" ? 1 : 2, text, at: number)
-        } else {
-            return false
-        }
-        return true
-    }
-
-    private mutating func readItem(_ s: Scalars, _ number: Int, from start: Cursor) {
-        content = start.column
-        guard level != nil, let date = date(s, at: start.index) else { return }
-        let note = String(String.UnicodeScalarView(s[(start.index + 10)...]))
-        let entry = HabitEntry(date: date, note: note.trimmingCharacters(in: .whitespaces), lineNumber: number)
-        let prefix = String(String.UnicodeScalarView(s[..<start.index]))
-        items.append(Item(entry: entry, prefix: prefix, end: number + 1, isInFirstRecord: records == 1))
+        if let open { result.append(open.line..<end) }
+        return result
     }
 
     /// The date at `index`, ending at a space, punctuation or the end of the line.
@@ -242,26 +165,59 @@ private struct RecordScan {
         let next = index + 10
         return next == s.count || isSpace(s[next]) || ",;:.()".unicodeScalars.contains(s[next]) ? date : nil
     }
+}
 
-    /// A heading text without the closing `#`.
-    private func title(_ text: Substring) -> String {
-        var title = text.trimmingCharacters(in: .whitespaces)
+/// A list item outside every other list and quote.
+struct ScannedItem {
+    var line: Int
+    /// The scalar where its text starts, behind the bullet and the spaces.
+    var textStart: Int
+    /// The line after the last non-blank line that belongs to it.
+    var end: Int
+}
+
+struct ScannedHeading {
+    var line: Int
+    var level: Int
+    var title: String
+
+    init(line: Int, level: Int, title: String) {
+        self.line = line
+        self.level = level
+        self.title = title
+    }
+
+    /// An ATX heading that starts at `start`, without the closing `#`.
+    init(atx s: Scalars, at start: Int, line: Int) {
+        let text = String(String.UnicodeScalarView(s[start...]))
+        let hashes = text.prefix { $0 == "#" }.count
+        var title = text.dropFirst(hashes).trimmingCharacters(in: .whitespaces)
         let trimmed = title.reversed().drop { $0 == "#" }
         if trimmed.isEmpty || trimmed.first == " " {
             title = String(trimmed.reversed()).trimmingCharacters(in: .whitespaces)
         }
-        return title
+        self.init(line: line, level: hashes, title: title)
+    }
+}
+
+extension DocumentScan {
+    mutating func forgetParagraph(unless continues: Bool) {
+        if !continues { paragraphStart = nil }
     }
 
-    /// Where the record starts and ends: the only place that knows which heading it is.
-    private mutating func enter(_ depth: Int, _ title: String, at number: Int) {
-        content = nil
-        if title.lowercased() == HabitRecord.heading {
-            records += 1
-            level = depth
-            if headingLine == nil { headingLine = number }
-        } else if let current = level, depth <= current {
-            level = nil
-        }
+    /// Records the list item that was just opened, when it is in no other list or quote.
+    mutating func outlineItem(_ number: Int, textStart: Int) {
+        guard stack.count == 1 else { return }
+        stack[0].item = items.count
+        items.append(ScannedItem(line: number, textStart: textStart, end: number + 1))
+    }
+
+    /// Records the heading that the underline on line `number` makes of the whole paragraph above it.
+    mutating func outlineSetextHeading(_ number: Int, level: Int) {
+        guard stack.isEmpty, let start = paragraphStart else { return }
+        let title = lines[start..<number]
+            .map { String(String.UnicodeScalarView($0.content)).trimmingCharacters(in: .whitespaces) }
+            .joined(separator: " ")
+        headings.append(ScannedHeading(line: number, level: level, title: title))
     }
 }
