@@ -108,7 +108,9 @@ enum TemplateInsertion {
     /// A list that cannot be written without changing something else stays as it is.
     private static func mergingLists(of template: String, into note: String) -> String {
         var result = note
-        for theirs in FrontmatterEditing.Layout(template).entries where isCopied(theirs.key) {
+        let source = FrontmatterEditing.Layout(template)
+        guard !source.isInvalid, source.isSafeToEdit else { return note }
+        for theirs in source.entries where isCopied(theirs.key) {
             let target = FrontmatterEditing.Layout(result)
             guard !target.isInvalid, target.isSafeToEdit,
                 let ours = target.entries.last(where: { $0.key == theirs.key }),
@@ -146,8 +148,10 @@ enum TemplateInsertion {
         return elements.allSatisfy { $0.scalarText != nil } ? elements : nil
     }
 
-    /// What makes two items the same one: a tag is one tag with or without `#` and in any letter case.
+    /// What makes two items the same one: a tag is one tag with or without `#` and in any letter case; aliases and
+    /// classes are their text; in any other list `1` and `"1"` are two items.
     private static func identity(_ value: FrontmatterValue, of key: String) -> String {
+        guard listKeys.contains(key) else { return describe(value).precomposedStringWithCanonicalMapping }
         let item = value.scalarText ?? ""
         guard key == "tags" else { return item.precomposedStringWithCanonicalMapping }
         return (item.hasPrefix("#") ? String(item.dropFirst()) : item).precomposedStringWithCanonicalMapping

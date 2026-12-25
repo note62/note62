@@ -469,6 +469,15 @@ final class CaretBuffer: EditorBuffer {
         #expect(try await insert("---\n\"folder\": Projects\n---\nB", into: "‸") == "B‸")
     }
 
+    @Test func itemsOfAnotherTypeAreOtherItemsAndAFlowMappingTemplateMergesNothing() async throws {
+        #expect(
+            try await insert("---\nvalues: [\"1\", 1]\n---\n", into: "---\nvalues: [1]\n---\n‸")
+                == "---\nvalues: [1, \"1\"]\n---\n‸")
+        #expect(
+            try await insert("---\n{tags: [new]}\n---\nB", into: "---\ntags: [old]\n---\n‸")
+                == "---\ntags: [old]\n---\nB‸")
+    }
+
     @Test func aCaretInThePropertiesPutsTheTextBehindThem() async throws {
         #expect(
             try await insert("---\nb: 2\n---\nB", into: "---\na‸: 1\n---\nx") == "---\na: 1\nb: 2\n---\nB‸x")
