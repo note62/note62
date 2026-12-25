@@ -70,11 +70,15 @@ public final class AppIconBadge {
         await enqueue { await self.apply(session) }
     }
 
-    /// A change made without a window (a button of a notification, the background synchronization): counted only when
-    /// it is in the vault the badge follows.
+    /// A change behind the back of the user (a button of a notification, the background synchronization, a window
+    /// that leaves the screen): counted only when it is in the vault the badge follows, which stays the followed one.
+    /// After the vault was closed no vault is followed.
     public func updateInBackground(session: VaultSession) async {
-        if let followed = defaults.string(forKey: Self.vaultKey), followed != session.vault.id.uuidString { return }
-        await enqueue { await self.apply(session) }
+        await enqueue {
+            // Asked when the turn comes: a window may have taken the badge over meanwhile.
+            guard self.defaults.string(forKey: Self.vaultKey) == session.vault.id.uuidString else { return }
+            await self.apply(session)
+        }
     }
 
     private func enqueue(_ work: @escaping @MainActor () async -> Void) async {
@@ -88,7 +92,8 @@ public final class AppIconBadge {
     }
 
     private func apply(_ session: VaultSession?) async {
-        guard let session else {
+        // Without a vault or switched off it goes away, also when the tasks cannot be read.
+        guard let session, TaskBadgeSettings.isAppIconEnabled(defaults) else {
             await center.setBadge(0)
             await center.replaceScheduled([])
             return
@@ -105,28 +110,25 @@ public final class AppIconBadge {
         let count = counts.today + counts.overdue
         let dates = groups.flatMap(\.tasks).compactMap(\.task.due?.date)
         let days = TaskBadgeForecast.days(count: count, upcoming: dates, today: context.today, limit: Self.dayLimit)
-        let enabled = TaskBadgeSettings.isAppIconEnabled(defaults)
         var status = await center.authorization()
         // A number of a coming day is something to show too: without the permission it could not be scheduled.
         let asks = DockBadgePolicy.actions(
             count: max(count, days.first?.count ?? 0), authorization: status,
-            alreadyAsked: defaults.bool(forKey: Self.askedKey), enabled: enabled)
+            alreadyAsked: defaults.bool(forKey: Self.askedKey))
         if asks == [.requestAuthorization], mayAskPermission() {
             defaults.set(true, forKey: Self.askedKey)
             await center.requestAuthorization()
             status = await center.authorization()
         }
         authorization = status
-        let actions = DockBadgePolicy.actions(
-            count: count, authorization: status, alreadyAsked: true, enabled: enabled)
-        for action in actions {
+        for action in DockBadgePolicy.actions(count: count, authorization: status, alreadyAsked: true) {
             switch action {
             case .requestAuthorization: break
             case .set(let number): await center.setBadge(number)
             case .clear: await center.setBadge(0)
             }
         }
-        guard enabled, status == .allowed else {
+        guard status == .allowed else {
             await center.replaceScheduled([])
             return
         }

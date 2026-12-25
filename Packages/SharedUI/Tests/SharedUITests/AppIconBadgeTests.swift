@@ -158,4 +158,25 @@ private func day(_ number: Int, _ count: Int) -> TaskBadgeDay {
         await setup.badge.updateInBackground(session: setup.session)
         #expect(setup.center.badges == [3, 3])
     }
+
+    @Test func aClosedVaultStaysWithoutABadge() async throws {
+        let setup = try await Setup(tasks)
+        defer { setup.session.stop() }
+        await setup.badge.update(session: setup.session)
+        await setup.badge.update(session: nil)
+        await setup.badge.updateInBackground(session: setup.session)
+        #expect(setup.center.badges == [3, 0])
+        #expect(setup.center.scheduled.isEmpty)
+    }
+
+    @Test func theSwitchClearsAlsoWhenTheIndexCannotBeRead() async throws {
+        let setup = try await Setup(tasks)
+        defer { setup.session.stop() }
+        await setup.badge.update(session: setup.session)
+        setup.session.indexState = .failed("the index cannot be opened")
+        setup.scratch.defaults.set(false, forKey: TaskBadgeSettings.appIconKey)
+        await setup.badge.update(session: setup.session)
+        #expect(setup.center.badges == [3, 0])
+        #expect(setup.center.scheduled.isEmpty)
+    }
 }
