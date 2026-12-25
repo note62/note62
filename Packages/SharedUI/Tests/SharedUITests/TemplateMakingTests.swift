@@ -51,6 +51,20 @@ import VaultKit
         #expect(folder.exists("Work/Meeting.md"))
     }
 
+    @Test func whatIsTypedInTheOpenNoteIsInTheTemplateAlsoWhileASaveIsUnderWay() async throws {
+        let folder = try vaultFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        session.open("Work/Meeting.md")
+        #expect(await eventually { session.openNote?.path == "Work/Meeting.md" })
+        let note = try #require(session.openNote)
+        note.editor.applyTextChange(to: note.editor.text + "first\n")
+        note.saveNow()
+        note.editor.applyTextChange(to: note.editor.text + "second\n")
+        #expect(await session.saveAsTemplate("Work/Meeting.md", named: "Copy") == "Templates/Copy.md")
+        #expect(try session.vault.readNote(at: "Templates/Copy.md").contains("first\nsecond\n"))
+    }
+
     @Test func aTakenNameIsRefused() async throws {
         let folder = try vaultFolder()
         try folder.write("Templates/Meeting.md", "kept\n")

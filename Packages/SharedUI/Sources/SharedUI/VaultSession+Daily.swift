@@ -51,10 +51,14 @@ extension VaultSession {
     public func saveAsTemplate(_ path: String, named name: String) async -> String? {
         refreshLockedFolders()
         guard canSaveAsTemplate(path) else { return nil }
-        // What was typed and is not on disk yet belongs to the template too.
-        if let openNote, openNote.path == path { openNote.saveNow() }
+        // What was typed in the open note and is not on disk yet belongs to the template too: the text of the editor
+        // is copied, as a save may still be under way.
+        var shown: String?
+        if let openNote, openNote.path == path, !openNote.hidesFrontmatter { shown = openNote.editor.text }
         let vault = vault
-        guard let text = await OffMain.job({ try? vault.readNote(at: path) }).value else { return nil }
+        var read = shown
+        if read == nil { read = await OffMain.job({ try? vault.readNote(at: path) }).value }
+        guard let text = read else { return nil }
         return await createNote(named: name, in: settings.templatesFolder, text: text)
     }
 
