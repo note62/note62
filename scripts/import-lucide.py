@@ -13,7 +13,7 @@ the icons that callouts may use (`CalloutVocabulary.icons`) for the preview bund
 The SVGs are plain files in the `Icons` folder (an SVG in a compiled asset catalog did not render on macOS 15). They get
 two changes so that the system renders them as templates: `currentColor` becomes black (the image is
 tinted by the foreground style) and the `class` attribute and the license comment are dropped. A case whose name ends
-in `-filled` is the icon of the same name without the suffix with its shapes filled (a star, a pin).
+in `-filled` is the icon of the same name without the suffix with its shapes filled (a star).
 """
 
 import argparse

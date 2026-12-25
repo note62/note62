@@ -72,7 +72,7 @@ final class MemoryTrashSweepStore: TrashSweepStore {
         // Trashed a month before the clock of the session.
         let trashPath = try session.vault.moveToTrash("B.md", at: Date())
         let trashed = TrashedItem(
-            path: "B.md", trashPath: trashPath, isFolder: false, name: "B", pinned: [], roles: [:])
+            path: "B.md", trashPath: trashPath, isFolder: false, name: "B", roles: [:])
         // The file is old enough, but eleven hours after the last emptying it is too soon to look.
         session.now = { base.addingTimeInterval(11 * 3600) }
         let tooSoon = await session.sweepTrashIfDue()

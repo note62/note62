@@ -6775,38 +6775,6 @@
         }
       }
     },
-    "Pin": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Připnout"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pin"
-          }
-        }
-      }
-    },
-    "Pinned": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Připnuto"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pinned"
-          }
-        }
-      }
-    },
     "Preview": {
       "localizations": {
         "cs": {
@@ -10931,22 +10899,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unlock your locked notes"
-          }
-        }
-      }
-    },
-    "Unpin": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odepnout"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unpin"
           }
         }
       }
