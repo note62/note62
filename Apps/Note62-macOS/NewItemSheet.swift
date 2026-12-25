@@ -37,7 +37,7 @@ struct NewItemSheet: View {
                     .modifier(QueryFieldStyle(width: nil))
                     .focused($nameFocused)
                     .onSubmit(create)
-                if let message = model.message {
+                ForEach(model.messages, id: \.self) { message in
                     Label(message, icon: .alert).chromeFont(12)
                         .foregroundStyle(chrome.dangerText)
                 }
