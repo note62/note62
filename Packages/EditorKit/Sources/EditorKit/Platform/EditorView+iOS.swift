@@ -85,7 +85,7 @@ final class EditorTextView: UITextView {
     }
 
     private static let suggestionKeys: [(input: String, key: SuggestionKey)] = [
-        (UIKeyCommand.inputUpArrow, .up), (UIKeyCommand.inputDownArrow, .down), ("\r", .accept), ("\t", .accept),
+        (UIKeyCommand.inputUpArrow, .up), (UIKeyCommand.inputDownArrow, .down), ("\r", .accept), ("\t", .acceptByTab),
         (UIKeyCommand.inputEscape, .dismiss),
     ]
 
@@ -182,6 +182,8 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
     var completion: LinkCompletionContext?
     var badgeSpan: BadgeSpan?
     var completionCheck: Task<Void, Never>?
+    /// The list being computed off the main thread.
+    var pendingSuggestions: PendingSuggestions?
     var suppressCompletion = false
     var announced: String?
     private var keyboardObservers: [ObserverBag] = []
@@ -401,7 +403,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         return textView.textRange(from: start, to: end)
     }
 
-    private func run(_ command: EditorCommand, selection: NSRange? = nil) -> Bool {
+    func run(_ command: EditorCommand, selection: NSRange? = nil) -> Bool {
         guard textView.markedTextRange == nil, textView.isEditable else { return false }
         guard let edit = core.edit(for: command, selection: selection ?? textView.selectedRange) else { return false }
         apply(edit)
@@ -416,7 +418,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         return core.edit(for: command, selection: textView.selectedRange) != nil
     }
 
-    private func handle(_ chord: KeyChord) -> Bool {
+    func handle(_ chord: KeyChord) -> Bool {
         guard let command = EditorKeyMap.command(for: chord) else { return false }
         return run(command)
     }

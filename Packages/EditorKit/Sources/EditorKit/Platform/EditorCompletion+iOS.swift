@@ -7,13 +7,14 @@ import UIKit
 
 /// The keys of the hardware keyboard the list at the caret takes.
 enum SuggestionKey {
-    case up, down, accept, dismiss
+    case up, down, accept, acceptByTab, dismiss
 }
 
 extension EditorController {
     /// Looks at the caret after the edit has settled (the selection is where the typing left it).
     func scheduleCompletionCheck() {
         completionCheck?.cancel()
+        pendingSuggestions = nil
         if suppressCompletion {
             suppressCompletion = false
             return
@@ -35,14 +36,63 @@ extension EditorController {
             at: textView.selectedRange, isEditable: textView.isEditable,
             isComposing: textView.markedTextRange != nil)
         // A date is offered by the "Pick Date" button of the bar (`refreshBar`), never by a list.
-        guard case .list(let context, let suggestions) = now else {
+        switch now {
+        case .none, .date:
             hideCompletion()
-            return
+        case .list(let context, let suggestions):
+            showList(suggestions, context: context)
+        case .deferred(let pending):
+            // The list of this link stays until the new one is ready; a list of something else goes at once.
+            if badgeSpan != nil || completion?.continues(in: pending.context) == false { hideCompletion() }
+            pendingSuggestions = pending
+            // With a hardware keyboard the list takes its keys already while it is computed.
+            if textView.inputAccessoryView == nil {
+                textView.suggestionKeyHandler = { [weak self] key in self?.handle(key) }
+            }
+            completionCheck = Task { @MainActor [weak self] in
+                let found = await pending.answer()
+                guard !Task.isCancelled else { return }
+                self?.deliver(found, for: pending)
+            }
         }
+    }
+
+    private func showList(_ suggestions: [LinkSuggestion], context: LinkCompletionContext) {
         let wasMenu = badgeSpan != nil
         badgeSpan = nil
         completion = context
         show(suggestions, keepingSelection: !wasMenu)
+    }
+
+    private func deliver(_ suggestions: [LinkSuggestion], for pending: PendingSuggestions) {
+        pendingSuggestions = nil
+        guard textView.isFirstResponder,
+            core.isCurrent(
+                pending, at: textView.selectedRange, isEditable: textView.isEditable,
+                isComposing: textView.markedTextRange != nil)
+        else {
+            if !isShowingSuggestions { textView.suggestionKeyHandler = nil }
+            return
+        }
+        if suggestions.isEmpty {
+            hideCompletion()
+        } else {
+            showList(suggestions, context: pending.context)
+        }
+    }
+
+    private func isStillAwaited(at caret: Int) -> Bool {
+        guard let pending = pendingSuggestions, let now = core.session.completionContext(at: caret) else {
+            return false
+        }
+        return pending.context.continues(in: now)
+    }
+
+    /// Computes the awaited list at once: a key that accepts a suggestion cannot wait for it.
+    func finishPendingSuggestions() {
+        guard let pending = pendingSuggestions else { return }
+        completionCheck?.cancel()
+        deliver(pending.job(), for: pending)
     }
 
     /// The caret moved: the list stays only while it is in the same completion (or badge).
@@ -53,6 +103,8 @@ extension EditorController {
             if let now, now.range.location == span.range.location { badgeSpan = now } else { hideCompletion() }
             return
         }
+        // The first list of a link may still be computed: the caret moving inside it does not stop that.
+        if completion == nil, selection.length == 0, isStillAwaited(at: selection.location) { return }
         guard let context = completion, selection.length == 0,
             let now = core.session.completionContext(at: selection.location), context.continues(in: now)
         else {
@@ -66,12 +118,13 @@ extension EditorController {
 
     func hideCompletion() {
         completionCheck?.cancel()
+        pendingSuggestions = nil
         completion = nil
         badgeSpan = nil
         announced = nil
         suggestionPanel.model.clear()
-        guard suggestionPanel.superview != nil else { return }
         textView.suggestionKeyHandler = nil
+        guard suggestionPanel.superview != nil else { return }
         accessoryBar.hideSuggestions()
         suggestionPanel.removeFromSuperview()
     }
@@ -128,14 +181,29 @@ extension EditorController {
     }
 
     func handle(_ key: SuggestionKey) {
+        // A key pressed before the list is there computes it at once.
+        if key != .dismiss { finishPendingSuggestions() }
+        // Nothing to offer after all: Return and Tab do what they do without a list.
+        if !isShowingSuggestions, key == .accept || key == .acceptByTab {
+            typeWithoutSuggestions(isTab: key == .acceptByTab)
+            return
+        }
         let model = suggestionPanel.model
         switch key {
         case .up, .down:
             model.move(by: key == .up ? -1 : 1)
             guard model.suggestions.indices.contains(model.selected) else { return }
             announce(model.suggestions[model.selected].title)
-        case .accept: acceptSuggestion(at: model.selected)
+        case .accept, .acceptByTab: acceptSuggestion(at: model.selected)
         case .dismiss: hideCompletion()
+        }
+    }
+
+    private func typeWithoutSuggestions(isTab: Bool) {
+        if isTab {
+            if !handle(KeyChord("tab")) { textView.insertText("\t") }
+        } else if !run(.newline, selection: textView.selectedRange) {
+            textView.insertText("\n")
         }
     }
 

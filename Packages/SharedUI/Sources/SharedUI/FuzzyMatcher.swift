@@ -18,10 +18,15 @@ public enum FuzzyMatcher {
     /// Score of `words` (already folded) against `text`; `nil` when a word does not match. Higher is better.
     public static func score(words: [String], in text: String) -> Double? {
         guard !words.isEmpty else { return 0 }
-        let folded = Array(fold(text))
+        return score(words: words.map(Array.init), inFolded: Array(fold(text)))
+    }
+
+    /// ``score(words:in:)`` for a text folded before, so that a list that is matched again and again folds it once.
+    static func score(words: [[Character]], inFolded folded: [Character]) -> Double? {
+        guard !words.isEmpty else { return 0 }
         var total = 0.0
         for word in words {
-            guard let value = score(word: Array(word), in: folded) else { return nil }
+            guard let value = score(word: word, in: folded) else { return nil }
             total += value
         }
         // A shorter text that matches is a better match than a long one.
