@@ -55,6 +55,7 @@ struct Note62Commands: Commands {
     @FocusedValue(\.overlay) private var overlay
     @FocusedValue(\.inspectorTab) private var inspectorTab
     @FocusedValue(\.noteActions) private var noteActions
+    @FocusedValue(\.printCommand) private var printCommand
     @FocusedValue(\.lockFlow) private var lockFlow
     @FocusedValue(\.newItem) private var newItem
     @FocusedValue(\.treeItemActions) private var treeActions
@@ -231,9 +232,9 @@ struct Note62Commands: Commands {
             .disabled(editorFind == nil)
         }
         CommandGroup(replacing: .printItem) {
-            Button("Print…") { noteActions?.printNote() }
+            Button("Print…") { printCommand?.run() }
                 .keyboardShortcut("p")
-                .disabled(noteActions == nil)
+                .disabled(printCommand == nil)
         }
         CommandGroup(after: .toolbar) {
             Button("Editor / Preview") { viewMode?.wrappedValue = viewMode?.wrappedValue.toggled ?? .editor }

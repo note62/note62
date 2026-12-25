@@ -15,12 +15,14 @@ import Testing
     }
 
     private func expectQuestion(_ device: TestDevice, keeping count: Int) async {
-        let error = await #expect(throws: SyncError.self) { try await device.sync() }
-        guard case .suspiciousRemoteDeletion(let missing, let known) = error else {
-            Issue.record("another error: \(String(describing: error))")
-            return
+        do {
+            try await device.sync()
+            Issue.record("the run did not ask")
+        } catch SyncError.suspiciousRemoteDeletion(let missing, let known) {
+            #expect(missing == known)
+        } catch {
+            Issue.record("another error: \(error)")
         }
-        #expect(missing == known)
         #expect(await device.local.paths().count == count)
     }
 

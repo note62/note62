@@ -66,8 +66,6 @@ struct NoteColumn: View {
             .navigationTitle(placeName ?? title)
             .navigationBarTitleDisplayMode(.inline)
             .dailyNoteTitleMenu(session, mode: $mode)
-            // Beside the rail the folder is on the left; the title stays only where it holds the menu of a daily note.
-            .toolbar(removing: showsPath && session.openDailyNoteDate == nil ? .title : nil)
             .toolbar {
                 if showsPath && !folderPath.isEmpty {
                     ToolbarItem(placement: .topBarLeading) {
