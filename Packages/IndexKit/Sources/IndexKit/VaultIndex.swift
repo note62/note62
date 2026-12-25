@@ -49,7 +49,7 @@ public final class VaultIndex: Sendable {
     /// The folders with the role "Tasks only in notes", read the same way (docs/07, "Lokální úkoly").
     var localTaskFolders: [String] { archiveRoles.localTaskFolders() }
     /// The folder of the templates: what is written in a template is no task yet (docs/03).
-    var templatesFolder: String? { archiveRoles.templatesFolder() }
+    var templatesFolder: TemplatesFolder? { archiveRoles.templatesFolder() }
     let archiveRoles: ArchiveRoleSource
 
     init(

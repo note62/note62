@@ -16,6 +16,18 @@ private final class SettingsCloud: CloudFileSource, @unchecked Sendable {
 }
 
 @Suite struct TemplatesFolderReadTests {
+    /// On a case-sensitive volume `templates/` beside `Templates/` is an ordinary folder.
+    @Test func theFilterDoesNotFoldTheLetterCase() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("templates-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let vault = try Vault.open(at: root)
+        let index = try VaultIndex.open(vault: vault, directory: root.appendingPathComponent("index"))
+        let isTemplate = index.templateFilter()
+        #expect(isTemplate("Templates/a.md"))
+        #expect(!isTemplate("templates/a.md"))
+    }
+
     @Test func anEvictedSettingsFileIsNotReadAndTheFolderSeenLastStays() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("templates-\(UUID().uuidString)")
         let metadata = root.appendingPathComponent(".note62")
@@ -26,6 +38,6 @@ private final class SettingsCloud: CloudFileSource, @unchecked Sendable {
         let source = ArchiveRoleSource(try Vault.open(at: root, cloud: cloud))
         cloud.evict()
         try Data(#"{"templatesFolder": "Other"}"#.utf8).write(to: metadata.appendingPathComponent("settings.json"))
-        #expect(source.templatesFolder() == "Forms")
+        #expect(source.templatesFolder()?.path == "Forms")
     }
 }

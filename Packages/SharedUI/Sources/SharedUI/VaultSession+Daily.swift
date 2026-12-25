@@ -43,7 +43,7 @@ extension VaultSession {
         guard let item = root.item(at: path), item.kind == .note, !item.isLocked,
             !isInLockedFolder(VaultPath.parent(of: path))
         else { return false }
-        return !VaultPath.isDescendant(path, of: settings.templatesFolder)
+        return !TemplatesFolder(settings.templatesFolder, in: vault).contains(path)
     }
 
     /// Writes the note at `path`, as it is now, into the templates folder under `name` and opens the template.
@@ -170,7 +170,8 @@ extension VaultSession {
 
     func applyFolderRoles(to loaded: VaultSettings) {
         loadedSettings = loaded
-        let resolved = vault.resolvingFolderRoles(loaded)
+        var resolved = vault.resolvingFolderRoles(loaded)
+        resolved.templatesFolder = TemplatesFolder(resolved.templatesFolder, in: vault).path
         let templatesMoved = resolved.templatesFolder != settings.templatesFolder
         if resolved != settings { settings = resolved }
         let enabled = !vault.folderRoles.isUnused(.journal)

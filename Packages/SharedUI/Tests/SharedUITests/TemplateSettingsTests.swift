@@ -24,6 +24,9 @@ private final class ReadGate: @unchecked Sendable {
     }
 }
 
+private let volumeIgnoresCase = FileManager.default.fileExists(
+    atPath: FileManager.default.temporaryDirectory.path.uppercased())
+
 @MainActor
 @Suite struct TemplateSettingsTests {
     private func vaultFolder() throws -> TempFolder {
@@ -127,6 +130,23 @@ private final class ReadGate: @unchecked Sendable {
         // The next read has started, so the first one has been dealt with; it waits, so it changes nothing.
         #expect(await eventually { gate.arrived == 2 })
         #expect(session.settings.templatesFolder == "Forms")
+    }
+
+    /// The usual Mac volume ignores letter case, so `templates` in the settings is the folder `Templates`.
+    @Test(.enabled(if: volumeIgnoresCase))
+    func aSettingInAnotherLetterCaseNamesTheSameFolderEverywhere() async throws {
+        let folder = try vaultFolder()
+        try folder.write(".note62/settings.json", #"{"templatesFolder": "templates"}"#)
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        #expect(session.settings.templatesFolder == "Templates")
+        #expect(session.templates.map(\.path) == ["Templates/Daily.md"])
+        #expect(session.templateFolderChoices == ["Forms", "Templates"])
+        #expect(!session.canSaveAsTemplate("Templates/Daily.md"))
+        #expect(try await openTasks(session) == ["Forms/Sheet.md", "Work.md"])
+        let isTemplate = try #require(session.index).templateFilter()
+        #expect(isTemplate("Templates/Daily.md"))
+        #expect(!isTemplate("Work.md"))
     }
 
     @Test func aSettingsFileThatIsNotReadableIsNotOverwritten() async throws {
