@@ -63,6 +63,8 @@ Mimo `Apps/` a `Packages/` leží `Tools/`: samostatné Swift balíčky s přík
 | `views/` | uložené pohledy ([18](18-pohledy.md)) | zatím ne (jako celá `.note62/`) |
 | `encryption-required` | značka povinného šifrovaného přenosu (`note62d`, [ADR 0008](adr/0008-sifrovany-prenos-note62d.md)) | ne |
 
+**Ignore rules that are not known (#1321).** Only a missing `settings.json`, or one without the `ignore` key, means "no ignored paths". When the file is there and cannot be read (not downloaded, no permission, a link or something else in its place, an I/O error) or is damaged (not a JSON object, `ignore` not a list of texts, larger than 1 MB), the vault does not open, so nothing that may be ignored is indexed, shown to an agent or synchronized. The app names the file and offers **Try Again**; a file that is not downloaded is asked for. `n62`, `note62-mcp` and `note62d` refuse with the reason ([13](13-headless.md)). The file is never written over or repaired by this. The rules are read when the vault opens: a later failed read does not change the rules of an open vault.
+
 Stav oken (karty, rozbalené složky) není ve vaultu, ale v UserDefaults (`workspace.<vaultID>`). Šablony jsou ve viditelné složce `Templates` vaultu (klíč `templatesFolder`). Soubory `workspace-<zařízení>.json`, `snippets/` a `templates/` kód nevytváří. Podrobný soupis je v [příručce](prirucka/03-data.md#složka-note62).
 
 ### Role složek
