@@ -87,9 +87,17 @@ public struct AdapterPreparation: Sendable {
     private let account: SyncAccount
     private let keyAccount: String
     private let keys: any VaultKeyStore
+    /// What the engine gets for a vault whose first download has not finished (``DownloadOnlyAdapter``).
+    private let download: Download?
 
-    init(account: SyncAccount, vault: UUID, keys: any VaultKeyStore) {
+    struct Download: Sendable {
+        let exists: @Sendable (RemoteFileInfo) -> Bool
+        let report: @Sendable (DownloadProgress) -> Void
+    }
+
+    init(account: SyncAccount, vault: UUID, keys: any VaultKeyStore, download: Download? = nil) {
         self.account = account
+        self.download = download
         keyAccount = Self.keyAccount(vault)
         self.keys = keys
     }
@@ -100,6 +108,12 @@ public struct AdapterPreparation: Sendable {
     /// The adapter for the engine. An encrypted account opens the vault with the key of this device: no key is
     /// ``SyncEncryptionProblem/passwordRequired``, a key of another vault `keyDoesNotMatch`; nothing is written.
     public func prepare(_ raw: any SyncAdapter) async throws -> any SyncAdapter {
+        let adapter = try await opened(raw)
+        guard let download else { return adapter }
+        return DownloadOnlyAdapter(adapter, exists: download.exists, report: download.report)
+    }
+
+    private func opened(_ raw: any SyncAdapter) async throws -> any SyncAdapter {
         guard account.isEncrypted else { return PlaintextGuardAdapter(raw) }
         let key: VaultKey?
         do { key = try await keys.loadKey(account: keyAccount) } catch {

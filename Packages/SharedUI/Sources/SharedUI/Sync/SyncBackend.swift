@@ -498,6 +498,8 @@ public struct MemorySyncBackend: SyncBackend {
     /// Whether the engine shares the ID of the vault through the server (#1008), as the live backend does; off by
     /// default, so that the listings of the other tests hold only their notes.
     public var sharesVaultID = false
+    /// Lock support of the engine, as the live backend has it; off by default.
+    public var lockSupport: (@Sendable (Vault) -> SyncLockSupport)?
     /// What the probe was given as headers, the last time (a test looks at it).
     let probedHeaders = RecordedHeaders()
 
@@ -584,8 +586,9 @@ public struct MemorySyncBackend: SyncBackend {
         options.allowMassLocalDeletion = allowMassDeletion
         if sharesVaultID { options.vaultID = vault.id }
         return SyncEngine(
-            local: VaultLocalStore(vault: vault),
+            local: VaultLocalStore(vault: vault, syncsLockJournal: lockSupport != nil),
             adapter: adapter,
-            storage: states.storage(for: "\(account.kind.rawValue)\n\(principal)"), history: history, options: options)
+            storage: states.storage(for: "\(account.kind.rawValue)\n\(principal)"), history: history, options: options,
+            lock: lockSupport?(vault))
     }
 }

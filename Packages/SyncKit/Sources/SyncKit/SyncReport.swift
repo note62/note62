@@ -61,6 +61,9 @@ public struct SyncReport: Sendable, Equatable {
     /// Files of the lock transition that could not be finished yet (the keys are missing); they are neither
     /// uploaded nor deleted until a later run.
     public var lockDeferred: [String] = []
+    /// Those of ``lockDeferred`` whose readable file is still on the server because the adapter did not delete it
+    /// (with the error of the deletion).
+    public var lockRefused: [Failure] = []
     /// Lock journal files that could not be transferred. They never fail the run: notes sync without them.
     public var lockJournalFailures: [Failure] = []
     /// What the remote listings left out, as the state knows it after this run (see ``ListingIssue``): a complete
