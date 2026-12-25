@@ -209,7 +209,15 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         case .today:
             closeDesk()
             perform(.openToday)
+        case .search:
+            openWindow(focus: .search)
         }
+    }
+
+    /// Opens the window under the icon with the caret where asked; an open window stays. The window of #1303, with
+    /// its search, is not there yet: the desk opens.
+    func openWindow(focus: MenuWindow.Focus) {
+        if panel == nil { togglePopover(mode: focus == .newTask ? .task : .note) }
     }
 
     /// Writes the desk before the app quits; the names of the notes whose text could be kept nowhere.
