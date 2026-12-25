@@ -68,6 +68,20 @@ import VaultKit
         let model = session.newItemModel(.template("T/Meeting.md"), in: "")
         #expect(await model.create() == nil)
         #expect(model.failure == .notWritten)
+        #expect(model.messages == [TemplateNoteFailure.notWritten.message])
+    }
+
+    /// The dialog says why nothing was made, not only what is wrong with the name (#1239).
+    @Test func aLockedTemplateIsSaidInTheDialog() async throws {
+        let folder = try TempFolder()
+        // A locked template is an encrypted file: it is not text.
+        try folder.writeBytes("T/Secret.md.n62lock", [0x00, 0xFF, 0xFE, 0x80])
+        let session = try await session(folder)
+        defer { session.stop() }
+        let model = session.newItemModel(.template("T/Secret.md.n62lock"), in: "")
+        #expect(model.messages.isEmpty)
+        #expect(await model.create() == nil)
+        #expect(model.messages == [TemplateNoteFailure.unreadableTemplate("T/Secret.md.n62lock").message])
     }
 
     @Test func aLockedFolderWithoutKeysSaysSoAndWritesNothing() async throws {
