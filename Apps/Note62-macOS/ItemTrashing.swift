@@ -12,6 +12,11 @@ struct ItemActions {
     var trash: (String) -> Void = { _ in }
     var undoTrash: () -> Void = {}
     var rename: (String) -> Void = { _ in }
+    /// The rename in place (a double-click on a name): its state, how it starts and how the dialog takes over.
+    var inline = InlineRenameModel()
+    var beginRename: (String, InlineRenameModel.Place) -> Void = { _, _ in }
+    var showRename: (RefactorModel) -> Void = { _ in }
+    var saveAsTemplate: (String) -> Void = { _ in }
     var move: (String) -> Void = { _ in }
     var archive: (String) -> Void = { _ in }
     /// The same for a selection of several items (docs/09, "Soubory").
@@ -42,6 +47,7 @@ final class ItemTrashing {
     }
 
     var folder: Folder?
+    let inlineRename = InlineRenameModel()
     /// The completed and cancelled tasks of a note wait for the confirmation of their deletion (#1097).
     struct CompletedTasks: Identifiable {
         let path: String
@@ -147,6 +153,7 @@ struct ItemManagement: ViewModifier {
     let model: ItemTrashing
     @Binding var refactor: RefactorModel?
     let lockFlow: Binding<LockFlow?>
+    @Binding var newItem: NewItemModel?
     @Environment(\.openSettings) private var openSettings
 
     var actions: ItemActions {
@@ -161,6 +168,14 @@ struct ItemManagement: ViewModifier {
                     refactor = renaming
                 }
             },
+            inline: model.inlineRename,
+            beginRename: { path, place in
+                if model.inlineRename.begin(path, at: place, in: session) == .needsUnlock {
+                    model.fail(RefactorText.message(.lockedNote), unlock: true)
+                }
+            },
+            showRename: { refactor = $0 },
+            saveAsTemplate: { newItem = session.saveAsTemplateModel(for: $0) },
             move: { path in
                 if session.needsUnlock(toChange: path) {
                     model.fail(RefactorText.message(.lockedNote), unlock: true)
@@ -285,9 +300,10 @@ private struct CompletedTasksDialog: ViewModifier {
 extension View {
     func itemManagement(
         _ session: VaultSession, model: ItemTrashing, refactor: Binding<RefactorModel?>,
-        lockFlow: Binding<LockFlow?>
+        lockFlow: Binding<LockFlow?>, newItem: Binding<NewItemModel?>
     ) -> some View {
-        modifier(ItemManagement(session: session, model: model, refactor: refactor, lockFlow: lockFlow))
+        modifier(
+            ItemManagement(session: session, model: model, refactor: refactor, lockFlow: lockFlow, newItem: newItem))
     }
 }
 
