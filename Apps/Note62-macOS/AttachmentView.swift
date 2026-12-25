@@ -14,9 +14,7 @@ enum AttachmentOpener {
     static func open(_ path: String, in session: VaultSession) {
         guard let item = session.root.item(at: path), item.isAttachment else { return }
         session.select(path)
-        // A diagram source opens in the editor like a note.
-        if item.isDiagram || item.isCSV || item.isDataFile { return }
-        if !item.attachmentKind.hasPreview { openInSystem(path, in: session) }
+        if item.opensInAnotherApp { openInSystem(path, in: session) }
     }
 
     static func openInSystem(_ path: String, in session: VaultSession) {
