@@ -26324,6 +26324,432 @@
           }
         }
       }
+    },
+    "This habit is not here any more": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento návyk už tu není"
+          }
+        }
+      }
+    },
+    "Its note was moved, deleted or locked, or it has no key “habit” now.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeho poznámka byla přesunuta, smazána nebo zamčena, případně už nemá klíč „habit“."
+          }
+        }
+      }
+    },
+    "Select a day to add or remove it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Výběrem dne ho doplníte nebo zrušíte."
+          }
+        }
+      }
+    },
+    "Last 12 Weeks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posledních 12 týdnů"
+          }
+        }
+      }
+    },
+    "The goal cannot be read, so there are no statistics. Write for example “every day”, “3x week” or “10x month”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cíl nejde přečíst, proto chybí statistiky. Napište například „every day“, „3x week“ nebo „10x month“."
+          }
+        }
+      }
+    },
+    "The day could not be saved.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den se nepodařilo uložit."
+          }
+        }
+      }
+    },
+    "Every day": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Každý den"
+          }
+        }
+      }
+    },
+    "%lld× a week": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld× týdně"
+          }
+        }
+      }
+    },
+    "%lld× a month": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld× měsíčně"
+          }
+        }
+      }
+    },
+    "Done.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Splněno."
+          }
+        }
+      }
+    },
+    "Done for today.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dnes hotovo."
+          }
+        }
+      }
+    },
+    "There is still time.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ještě je čas."
+          }
+        }
+      }
+    },
+    "Not planned for today.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na dnešek se neplánuje."
+          }
+        }
+      }
+    },
+    "Today can no longer be skipped.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dnes už se nedá vynechat."
+          }
+        }
+      }
+    },
+    "It will not work out this time.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tentokrát už to nevyjde."
+          }
+        }
+      }
+    },
+    "The goal cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cíl nejde přečíst."
+          }
+        }
+      }
+    },
+    "now %lld of %lld": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "teď %1$lld z %2$lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "now %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "days met": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dní splněno"
+          }
+        }
+      }
+    },
+    "weeks met": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "týdnů splněno"
+          }
+        }
+      }
+    },
+    "months met": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "měsíců splněno"
+          }
+        }
+      }
+    },
+    "in a row": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "po sobě"
+          }
+        }
+      }
+    },
+    "%lld of %lld": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld z %2$lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "in total": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "celkem"
+          }
+        }
+      }
+    },
+    "today": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dnes"
+          }
+        }
+      }
+    },
+    "done": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "splněno"
+          }
+        }
+      }
+    },
+    "missed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nesplněno"
+          }
+        }
+      }
+    },
+    "not done": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nezaškrtnuto"
+          }
+        }
+      }
+    },
+    "still to come": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "teprve bude"
+          }
+        }
+      }
+    },
+    "Week from %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Týden od %@"
+          }
+        }
+      }
+    },
+    "days done: %lld": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "splněné dny: %lld"
+          }
+        }
+      }
+    },
+    "days missed: %lld": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nesplněné dny: %lld"
+          }
+        }
+      }
+    },
+    "%lld weeks": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld týden"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld týdny"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld týdnů"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld týdne"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld week"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weeks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld months": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld měsíc"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld měsíce"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld měsíců"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld měsíce"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld month"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld months"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "version": "1.0"

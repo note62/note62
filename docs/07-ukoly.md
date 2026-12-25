@@ -282,6 +282,16 @@ A habit is one note with the key `habit` in its frontmatter. The logic is in `Ta
 - **Order:** by name; a check never moves a habit. Today lists the habits planned for today, not checked today and not done: urgent, open, missed.
 - **Checking** writes the line of the day like a change of a task in a view: an open note in its editor (one edit that can be undone), any other note on disk only while it is still the text that was read. A day to come cannot be checked. A note that lost the key `habit` meanwhile is not written.
 - The states are judged again at midnight and after a change of the time zone or the clock.
-- **List (Mac):** the section Habits under the task views, hidden while there is no habit. A row has a square check box (a task has a round one), the name and the progress ("1 of 3"; "today" or "done today" for a daily habit and for chosen days; a hint for a goal that cannot be read). The box checks or unchecks today, a click on the name opens the note (the detail comes later). Every state has a mark: green check (done), green outline with a check (done today), empty (still time), yellow `!` (urgent), red `×` (missed).
-- **Today (Mac):** below the tasks, the habits still to do, with the goal and the progress. The folder, tag and priority filters are about tasks and leave this list alone (open point, #1052).
-- The iPhone and the iPad do not show habits yet.
+- **List:** the Mac has the section Habits under the task views; the iPhone and the iPad have the chip Habits after the chips of the task views, which shows the list of all habits. Both are hidden while there is no habit. A row has a square check box (a task has a round one), the name and the progress ("1 of 3"; "today" or "done today" for a daily habit and for chosen days; a hint for a goal that cannot be read). The box checks or unchecks today. A click or tap on the name opens the detail of the habit on the iPhone and the iPad; on the Mac it opens the note until the detail is wired there. Every state has a mark: green check (done), green outline with a check (done today), empty (still time), yellow `!` (urgent), red `×` (missed).
+- **Today:** below the tasks, the habits still to do, with the goal and the progress. The folder, tag and priority filters of the view are about tasks and leave this list alone, on all devices.
+
+### Detail of a habit
+
+One view for the Mac, the iPad and the iPhone (`HabitDetailView` in `SharedUI`, design `docs/design/habits.html` on the branch `design/1052-habits`). It gets the path of the habit and a way to open the note; the rows of the list open it.
+
+- **Content:** the name, the goal as words (a week or a month goal with “now 1 of 3”) and the state, a button that opens the note, the calendar of one month, the last 12 weeks and the statistics: in a row, met of the finished periods, in total, in the unit of the goal.
+- **Calendar:** Monday first. A click on today or a past day adds or removes it; a day to come cannot be chosen. One can go back without a limit and forward up to the month of today, which follows midnight.
+- **Unreadable goal:** a hint instead of the statistics; the calendar works.
+- **A refused check** is reported under the header until it is dismissed.
+- A note that stops being a habit while open (moved, deleted, locked, the key removed) leaves a text saying so.
+- The numbers are computed off the main thread from `HabitStatistics` and `HabitOverviewDay`.
