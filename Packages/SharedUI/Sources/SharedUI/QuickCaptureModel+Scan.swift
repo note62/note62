@@ -30,11 +30,20 @@ extension QuickCaptureModel {
         guard let pdf = await OffMain.job({ ScanPDF.make(from: pages) }).value else {
             return report(String(localized: "The scan could not be turned into a PDF."))
         }
-        // A question that is still open keeps its pages: they are stored later.
-        keepScanForLater()
         let id = UUID()
         let hold = scans.map { ScanHold(id, in: $0.files) }
         let isKept = scans?.files.keep(pdf, id: id) ?? false
+        ask(id: id, pdf: pdf, isKept: isKept, hold: hold, fromOutside: fromOutside)
+    }
+
+    /// Asks where a scan goes that was kept before the vault was ready.
+    public func ask(_ scan: KeptScan, fromOutside: Bool) {
+        ask(id: scan.id, pdf: scan.pdf, isKept: scan.isKept, hold: scan.hold, fromOutside: fromOutside)
+    }
+
+    private func ask(id: UUID, pdf: Data, isKept: Bool, hold: ScanHold?, fromOutside: Bool) {
+        // A question that is still open keeps its pages: they are stored later.
+        keepScanForLater()
         pendingScan = PendingScan(
             id: id, pdf: pdf,
             question: ScanQuestion(

@@ -58,6 +58,7 @@ struct VaultView: View {
     @Environment(\.chooseFolder) private var chooseFolder
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(QuickCaptureHost.self) private var captures
     /// The device, for what a narrow window does not change (the menu of the hardware keyboard).
     private let isPhone = UIDevice.current.userInterfaceIdiom == .phone
 
@@ -161,6 +162,7 @@ struct VaultView: View {
                     }
                 }
             }
+            .onChange(of: HomeScreenInbox.shared.ready(for: windowID), initial: true) { carryOutHomeAction() }
             .onReceive(NotificationCenter.default.publisher(for: UIScene.didActivateNotification)) { _ in
                 windowCount = NoteWindows.count
             }
@@ -409,6 +411,36 @@ extension VaultView {
         case .refused(let message): archiveFailure = message
         case .nothing: break
         }
+    }
+
+    private var windowID: String { window.scene?.session.persistentIdentifier ?? "" }
+
+    /// An item of the menu of the app icon, once the vault is ready (docs/09). The scan is not one of them.
+    private func carryOutHomeAction() {
+        guard let action = HomeScreenInbox.shared.ready(for: windowID) else { return }
+        HomeScreenInbox.shared.finish(for: windowID)
+        switch action {
+        case .newTask: captures.station(for: session).text.beginText(.task)
+        case .newNote:
+            Task {
+                let name = String(localized: "Untitled")
+                if await session.createNote(named: name, in: folder) != nil { showInNotes() }
+            }
+        case .today:
+            Task {
+                if await session.openDailyNote() != nil { showInNotes() } else { dailyFailed = true }
+            }
+        case .scanDocument: break
+        }
+    }
+
+    /// Brings the note that was just opened on screen, also on the phone, whose note may be under another tab.
+    private func showInNotes() {
+        if usesPhoneLayout && phoneTab != .notes {
+            handoff = session.openNotePath
+            phoneTab = .notes
+        }
+        showNote()
     }
 
     /// What a shortcut does; the same things the Mac menu does, on the session of this window.
