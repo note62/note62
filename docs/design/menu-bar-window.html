@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<style>
+body { margin: 0; font-family: var(--font-sans, -apple-system, sans-serif); font-size: 13px; line-height: 1.4; color: var(--foreground, #171717); background: var(--background, #fff); }
+button, input, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+:focus-visible { outline: 2px solid var(--ring, #2563eb); outline-offset: -1px; }
+svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+.desk { background: linear-gradient(160deg, #8fb0bf, #6f8ea6 60%, #8f8bb0); border-radius: var(--radius, 10px); padding: 0 16px 22px; min-height: 860px; }
+.bar { height: 32px; display: flex; justify-content: flex-end; align-items: center; gap: 14px; color: #fff; }
+.bar button { background: #fff; color: #5f8294; font-weight: 800; font-size: 11px; border-radius: 5px; padding: 2px 4px; line-height: 14px; }
+.pop { width: 390px; max-width: 100%; box-sizing: border-box; margin-left: auto; background: var(--popover, #fff); color: var(--popover-foreground, #171717); border-radius: 14px; box-shadow: 0 0 0 .5px rgba(0,0,0,.18), 0 14px 40px rgba(0,0,0,.3); overflow: hidden; }
+.pop[hidden] { display: none; }
+.m { color: var(--muted-foreground, #6b6f76); }
+.head { display: flex; align-items: center; gap: 10px; padding: 13px 16px 10px; }
+.head div { flex: 1; } .head b { display: block; font-size: 16px; line-height: 1.25; } .head .m { font-size: 12px; }
+.ib { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: var(--muted-foreground, #6b6f76); }
+.ib:hover, .row:hover { background: var(--accent, #eef0f2); color: var(--accent-foreground, #171717); }
+.spin svg { animation: s .7s linear; } @keyframes s { to { transform: rotate(360deg); } }
+.search { display: flex; align-items: center; gap: 8px; margin: 0 12px 12px; padding: 0 10px; height: 32px; border-radius: 8px; background: var(--muted, #f1f2f4); }
+.search input { flex: 1; min-width: 0; border: 0; background: none; outline: 0; } .search:focus-within { outline: 2px solid var(--ring, #2563eb); outline-offset: -1px; }
+.sec { border-top: 1px solid var(--border, #e6e8eb); padding: 9px 8px; }
+.cap { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; min-height: 26px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted-foreground, #6b6f76); }
+.cap .m { font-weight: 500; letter-spacing: 0; text-transform: none; font-size: 12px; } .cap span:last-child { display: flex; align-items: center; }
+textarea { display: block; width: 100%; box-sizing: border-box; border: 0; outline: 0; resize: none; background: none; height: 150px; padding: 5px 8px; font-size: 14px; line-height: 1.55; }
+.stat { padding: 2px 8px 0; font-size: 11.5px; }
+.row { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; min-height: 30px; padding: 4px 8px; border-radius: 7px; }
+.row svg { color: var(--muted-foreground, #6b6f76); }
+.row .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .row .k { font-size: 12px; }
+.row input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; }
+.sub .row { padding-left: 34px; min-height: 27px; }
+.o { width: 16px; height: 16px; border: 1.5px solid var(--muted-foreground, #8a8f97); border-radius: 4px; box-sizing: border-box; flex: none; display: grid; place-items: center; }
+.done .o { background: #2f9e5b; border-color: #2f9e5b; } .done .o svg { width: 12px; height: 12px; stroke-width: 3; color: #fff; }
+.done .t { text-decoration: line-through; color: var(--muted-foreground, #6b6f76); }
+.late { color: #c43d2f; } .turn { transform: rotate(90deg); }
+.tip { color: #fff; font-size: 12px; text-align: right; padding-top: 14px; }
+@media (prefers-reduced-motion: reduce) { .spin svg { animation: none; } }
+</style>
+</head>
+<body>
+<div class="desk">
+  <div class="bar"><button id="icon" aria-label="Note62" aria-expanded="true">62</button><span>100 %</span><span>pá 25. 12. 12:43</span></div>
+  <div class="pop" id="pop"></div>
+  <div class="tip" id="tip" hidden>Zavřeno. Klikni znovu na 62.</div>
+</div>
+<script>
+const I = {
+  search: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
+  sync: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  note: '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>',
+  task: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 12h8"/><path d="M12 8v8"/>',
+  star: '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z"/>',
+  history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  app: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M14 4v4"/><path d="M18 4v4"/><path d="M2 8h20"/>',
+  gear: '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
+  power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  share: '<path d="M12 2v13"/><path d="m16 6-4-4-4 4"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>'
+};
+const ic = (n, c = '') => `<svg viewBox="0 0 24 24" class="${c}" aria-hidden="true">${I[n]}</svg>`;
+const $ = i => document.getElementById(i), esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+let text = 'Petr chce nabídku do středy.\nDo dílny objednat filtr, starý už netěsní.\n\nNápad na článek: proč zase píšu ručně.';
+let q = '', fly = '', adding = false, at = '12:43';
+const tasks = [['Zaplatit pojistku', 'včera', 1, 0], ['Poslat Petrovi nabídku', '14:00', 0, 0], ['Objednat filtr', 'dnes', 0, 0], ['Zalít kytky', 'dnes', 0, 0], ['Zavolat do servisu', 'dnes', 0, 1], ['Zálohovat fotky', 'dnes', 0, 1]].map(([t, d, late, done]) => ({ t, d, late, done: !!done }));
+const notes = { fav: ['Dílna', 'Nákupní seznam', 'Nápady'], rec: ['Schůzka 23. prosince', 'Odvzdušnění topení', 'Cesty 2026'] };
+const words = n => n === 1 ? 'slovo' : n > 1 && n < 5 ? 'slova' : 'slov', lines = n => n === 1 ? 'řádek' : n > 1 && n < 5 ? 'řádky' : 'řádků';
+const stat = () => { const w = text.split(/\s+/).filter(Boolean).length, l = text.split('\n').length; return `${l} ${lines(l)} · ${w} ${words(w)} · uloženo právě teď`; };
+const item = (i, t, k, a, open) => `<button class="row" data-a="${a}" ${open === undefined ? '' : `aria-expanded="${open}"`}>${ic(i)}<span class="t">${t}</span>${k === '>' ? ic('right', open ? 'turn' : '') : `<span class="m k">${k}</span>`}</button>`;
+const sub = k => fly === k ? `<div class="sub">${notes[k].map(n => `<button class="row"><span class="t">${n}</span></button>`).join('')}</div>` : '';
+function main() {
+  if (q) {
+    const hit = [...new Set([...notes.fav, ...notes.rec])].filter(n => n.toLowerCase().includes(q.toLowerCase())), th = tasks.filter(t => t.t.toLowerCase().includes(q.toLowerCase()));
+    return `<div class="sec" style="min-height:240px">${hit.length ? `<div class="cap"><span>Poznámky</span></div>${hit.map(n => `<button class="row"><span class="t">${esc(n)}</span></button>`).join('')}` : ''}${th.length ? `<div class="cap"><span>Úkoly</span></div>${th.map(t => row(t)).join('')}` : ''}${hit.length + th.length ? '' : '<div class="row m">Nic nenalezeno.</div>'}</div>`;
+  }
+  const list = [...tasks.filter(t => !t.done).sort((a, b) => b.late - a.late), ...tasks.filter(t => t.done)], show = list.slice(0, 10);
+  return `<div class="sec"><div class="cap"><span>Dnešní poznámka</span><span><button class="ib" aria-label="Sdílet" title="Sdílet">${ic('share')}</button><button class="ib" aria-label="Otevřít v okně" title="Otevřít v okně">${ic('app')}</button></span></div>
+    <textarea id="ed" aria-label="Dnešní poznámka" spellcheck="false">${esc(text)}</textarea><div class="stat m" id="st">${stat()}</div></div>
+  <div class="sec"><div class="cap"><span>Dnes</span><span class="m">${tasks.filter(t => t.done).length} z ${tasks.length} hotovo</span></div>
+    ${adding ? '<div class="row"><span class="o"></span><input id="new" aria-label="Nový úkol" placeholder="Nový úkol, potom Enter"></div>' : ''}${show.map(row).join('')}${list.length > 10 ? `<button class="row m"><span class="t">Dalších ${list.length - 10} v aplikaci</span>${ic('right')}</button>` : ''}</div>`;
+}
+const row = t => `<button class="row ${t.done ? 'done' : ''}" data-t="${tasks.indexOf(t)}" role="checkbox" aria-checked="${t.done}"><span class="o">${t.done ? ic('check') : ''}</span><span class="t">${esc(t.t)}</span><span class="k ${t.late && !t.done ? 'late' : 'm'}">${t.done ? '' : t.d}</span></button>`;
+const sum = () => { const o = tasks.filter(t => !t.done), l = o.filter(t => t.late).length; return `${o.length ? `${o.length} ${o.length === 1 ? 'úkol' : o.length < 5 ? 'úkoly' : 'úkolů'} na dnes` : 'Na dnešek hotovo'}${l ? ` · ${l} po termínu` : ''} · synchronizováno ${at}`; };
+function render(focus) {
+  $('pop').innerHTML = `<div class="head"><div><b>Note62</b><span class="m">${sum()}</span></div><button class="ib" id="sync" aria-label="Synchronizovat" title="Synchronizovat">${ic('sync')}</button></div>
+  <div class="search">${ic('search')}<input id="s" type="text" aria-label="Hledat" placeholder="Hledat poznámky a úkoly…" value="${esc(q)}"></div>
+  <div id="b">${main()}</div>
+  <div class="sec">${item('note', 'Nová poznámka', '⌘N', 'x')}${item('task', 'Nový úkol', '⌥⌘T', 'add')}</div>
+  <div class="sec">${item('star', 'Oblíbené', '>', 'fav', fly === 'fav')}${sub('fav')}${item('history', 'Poslední poznámky', '>', 'rec', fly === 'rec')}${sub('rec')}</div>
+  <div class="sec">${item('app', 'Otevřít Note62', '', 'x')}${item('gear', 'Nastavení…', '⌘,', 'x')}</div>
+  <div class="sec">${item('power', 'Ukončit Note62', '⌘Q', 'x')}</div>`;
+  $('s').oninput = e => { q = e.target.value; $('b').innerHTML = main(); bind(); };
+  $('sync').onclick = e => { const b = e.currentTarget; b.classList.remove('spin'); void b.offsetWidth; b.classList.add('spin'); };
+  bind(); if (focus && $(focus)) $(focus).focus({ preventScroll: true });
+}
+function bind() {
+  if ($('ed')) $('ed').oninput = e => { text = e.target.value; $('st').textContent = stat(); };
+  if ($('new')) $('new').onkeydown = e => {
+    if (e.key === 'Escape') { adding = false; render(); }
+    if (e.key === 'Enter' && e.target.value.trim()) { tasks.push({ t: e.target.value.trim(), d: 'dnes', late: 0, done: false }); render('new'); }
+  };
+}
+$('icon').onclick = () => { const p = $('pop'); p.hidden = !p.hidden; $('tip').hidden = !p.hidden; $('icon').setAttribute('aria-expanded', String(!p.hidden)); };
+$('pop').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.t) { tasks[d.t].done = !tasks[d.t].done; render(); }
+  else if (d.a === 'fav' || d.a === 'rec') { fly = fly === d.a ? '' : d.a; render(); }
+  else if (d.a === 'add') { $('tip').hidden = false; $('tip').textContent = 'Otevře se dnešní malé okno Nový úkol.'; }
+});
+render();
+</script>
+</body>
+</html>
