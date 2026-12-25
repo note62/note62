@@ -407,14 +407,13 @@ public actor WebDAVAdapter: SyncAdapter {
             // The version stays untrusted (racy), so the next run reads the content before relying on it.
             statRacy = true
         }
-        var racy = false
-        if let version {
-            racy = isRacy(
-                version: version, lastModified: response.headers["last-modified"],
+        let racy = version.map {
+            isRacy(
+                version: $0, lastModified: response.headers["last-modified"],
                 observed: response.headers["date"].flatMap(WebDAVSession.parseHTTPDate))
         }
         let info = RemoteFileInfo(
-            path: path, version: version ?? "", size: Int64(response.body.count), isRacy: statRacy ?? racy,
+            path: path, version: version ?? "", size: Int64(response.body.count), isRacy: statRacy ?? racy ?? false,
             modified: WebDAVSession.lastModified(response.headers))
         return RemoteFile(info: info, data: response.body)
     }
