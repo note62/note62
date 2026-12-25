@@ -401,6 +401,7 @@ private struct FilesSidebar: View {
             if row.item.opensInEditor { Button("Open in New Tab") { session.open(row.id, inNewTab: true) } }
             Button("Open in Default App") { AttachmentOpener.openInSystem(row.id, in: session) }
             Button("Show in Finder") { AttachmentOpener.showInFinder(row.id, in: session) }
+            PrintFileButton(session: session, path: row.id)
             Divider()
         case .folder:
             Button("New Note…") { newItem?.wrappedValue = session.newItemModel(.note, in: row.id) }
