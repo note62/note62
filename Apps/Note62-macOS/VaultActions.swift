@@ -334,6 +334,13 @@ struct Note62Commands: Commands {
             Button("Attachment…") { model?.session?.openNote?.editor.requestAttachmentPicker() }
                 .keyboardShortcut("u", modifiers: [.command, .shift])
                 .disabled(!AttachmentPicker.isAvailable(in: model?.session, viewMode: viewMode?.wrappedValue))
+            Menu("Template") {
+                ForEach(model?.session?.templates ?? []) { template in
+                    Button(template.name) { model?.session?.openNote?.editor.insertTemplate(template.path) }
+                }
+                if model?.session?.templates.isEmpty != false { Text("No templates in the Templates folder") }
+            }
+            .disabled(!AttachmentPicker.isAvailable(in: model?.session, viewMode: viewMode?.wrappedValue))
         }
         CommandMenu("Go") {
             // Without daily notes (the role Journal is "Don't use") the commands and their shortcuts are gone.
