@@ -204,6 +204,21 @@ import Testing
         #expect(try await mac.sync().uploaded == [path])
     }
 
+    /// The marker of the folder is in the other form, the file below it is listed under its plain name.
+    @Test func aListedFileBelowAMarkerInTheDecomposedFormStillSynchronizes() async throws {
+        let bucket = FakeS3Server(configuration: FakeS3Server.configuration())
+        let endpoint = try await S3Endpoint.fake(bucket)
+        let mac = TestDevice("Mac", clock: clock, adapter: endpoint.adapter(), hooks: AdapterHooks())
+        await mac.local.put("Caf\u{E9}/note.md", "one\n")
+        try await mac.sync()
+
+        bucket.remove("vault/Caf\u{E9}/")
+        bucket.put("vault/Cafe\u{301}/", Data())
+        try await mac.sync()
+        await mac.edit("Caf\u{E9}/note.md", "two\n")
+        #expect(try await mac.sync().uploaded == ["Caf\u{E9}/note.md"])
+    }
+
     @Test func skippedFoldersDoNotCountAsRenamesOfDeletedOnes() async throws {
         let mac = try await device()
         for index in 1...10 {

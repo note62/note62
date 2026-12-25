@@ -42,10 +42,14 @@ extension SyncEngine {
             }
             return false
         }
+        func isListed(_ path: String) -> Bool {
+            remoteView.entries[path] != nil || remoteView.folders.contains(path)
+        }
         // Only what was synchronized can be taken for deleted. A file that is new here is uploaded as before.
         var known = Set(state.entries.keys)
         known.formUnion(state.folders ?? [])
-        for path in known where isHidden(path) {
+        // What the listing names itself is addressable, whatever stands above it (an S3 marker is only a marker).
+        for path in known where isHidden(path) && !isListed(path) {
             skippedPaths.insert(path)
             // The deletion has to be seen again: the change token stays.
             if remoteView.deleted.contains(path) { remoteScopeNarrowed = true }
