@@ -4,7 +4,7 @@ import Observation
 import TasksKit
 import VaultKit
 
-/// The system behind ``AppIconBadge``. The app implements it with the notification center; the tests use a fake.
+/// The system behind ``AppIconBadge``: ``SystemBadgeCenter`` in the apps, a fake in the tests.
 @MainActor
 public protocol AppBadgeCenter: AnyObject {
     func authorization() async -> BadgeAuthorization
@@ -17,9 +17,10 @@ public protocol AppBadgeCenter: AnyObject {
     func replaceScheduled(_ days: [TaskBadgeDay]) async
 }
 
-/// The number of unfinished tasks on the icon of the app (iPhone and iPad, docs/07): the number of the Dock badge of
-/// the Mac (tasks due today or earlier in the open vault), under the rules of ``DockBadgePolicy``. While the app does
-/// not run, the numbers of the coming days are scheduled in advance, so midnight does not leave it wrong.
+/// The number of unfinished tasks on the icon of the app (docs/07): tasks due today or earlier in the open vault,
+/// under the rules of ``DockBadgePolicy``. While the app does not run, the numbers of the coming days are scheduled in
+/// advance, so midnight does not leave it wrong. On iPhone and iPad it is the whole badge; on the Mac
+/// (``scheduleForDock(center:defaults:now:timeZone:)``) it plans the coming days of the Dock badge.
 @MainActor
 @Observable
 public final class AppIconBadge {
@@ -39,6 +40,8 @@ public final class AppIconBadge {
 
     @ObservationIgnored private let center: any AppBadgeCenter
     @ObservationIgnored private let defaults: UserDefaults
+    /// The switch of this badge in Settings › Tasks.
+    @ObservationIgnored private let isEnabled: @MainActor (UserDefaults) -> Bool
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private let timeZone: @MainActor () -> TimeZone
     /// The update that runs or waits last; each one follows the one before it, so an older one never ends last.
@@ -46,13 +49,29 @@ public final class AppIconBadge {
 
     public init(
         center: any AppBadgeCenter, defaults: UserDefaults = .standard,
+        isEnabled: @escaping @MainActor (UserDefaults) -> Bool = { TaskBadgeSettings.isAppIconEnabled($0) },
         now: @escaping @MainActor () -> Date = { Date() },
         timeZone: @escaping @MainActor () -> TimeZone = { .autoupdatingCurrent }
     ) {
         self.center = center
         self.defaults = defaults
+        self.isEnabled = isEnabled
         self.now = now
         self.timeZone = timeZone
+    }
+
+    /// The plan of the coming days of the Dock badge of the Mac: the switch "Badge on the Dock icon", and no dialog of
+    /// the permission, which the Dock badge asks for itself (under its own rules, with the badge of the menu bar).
+    public static func scheduleForDock(
+        center: any AppBadgeCenter, defaults: UserDefaults = .standard,
+        now: @escaping @MainActor () -> Date = { Date() },
+        timeZone: @escaping @MainActor () -> TimeZone = { .autoupdatingCurrent }
+    ) -> AppIconBadge {
+        let badge = AppIconBadge(
+            center: center, defaults: defaults, isEnabled: { TaskBadgeSettings.isDockEnabled($0) }, now: now,
+            timeZone: timeZone)
+        badge.mayAskPermission = { false }
+        return badge
     }
 
     public func refreshAuthorization() async {
@@ -93,7 +112,7 @@ public final class AppIconBadge {
 
     private func apply(_ session: VaultSession?) async {
         // Without a vault or switched off it goes away, also when the tasks cannot be read.
-        guard let session, TaskBadgeSettings.isAppIconEnabled(defaults) else {
+        guard let session, isEnabled(defaults) else {
             await center.setBadge(0)
             await center.replaceScheduled([])
             return

@@ -55,6 +55,7 @@ struct Note62Commands: Commands {
     @FocusedValue(\.overlay) private var overlay
     @FocusedValue(\.inspectorTab) private var inspectorTab
     @FocusedValue(\.noteActions) private var noteActions
+    @FocusedValue(\.printCommand) private var printCommand
     @FocusedValue(\.lockFlow) private var lockFlow
     @FocusedValue(\.newItem) private var newItem
     @FocusedValue(\.treeItemActions) private var treeActions
@@ -96,6 +97,16 @@ struct Note62Commands: Commands {
                 if templates.isEmpty { Text("No templates in the Templates folder") }
             }
             .disabled(model?.session == nil)
+            Button("New Template…") {
+                if let session = model?.session { newItem?.wrappedValue = session.newTemplateModel() }
+            }
+            .disabled(model?.session == nil)
+            Button("Save as Template…") {
+                if let session = model?.session, let path = session.openNotePath {
+                    newItem?.wrappedValue = session.saveAsTemplateModel(for: path)
+                }
+            }
+            .disabled(model?.session.map { s in s.openNotePath.map(s.canSaveAsTemplate) != true } ?? true)
             Menu("New Diagram") {
                 if let session = model?.session {
                     NewDiagramButtons(session: session, newItem: newItem) { session.newNoteFolder }
@@ -221,9 +232,9 @@ struct Note62Commands: Commands {
             .disabled(editorFind == nil)
         }
         CommandGroup(replacing: .printItem) {
-            Button("Print…") { noteActions?.printNote() }
+            Button("Print…") { printCommand?.run() }
                 .keyboardShortcut("p")
-                .disabled(noteActions == nil)
+                .disabled(printCommand == nil)
         }
         CommandGroup(after: .toolbar) {
             Button("Editor / Preview") { viewMode?.wrappedValue = viewMode?.wrappedValue.toggled ?? .editor }
@@ -323,6 +334,13 @@ struct Note62Commands: Commands {
             Button("Attachment…") { model?.session?.openNote?.editor.requestAttachmentPicker() }
                 .keyboardShortcut("u", modifiers: [.command, .shift])
                 .disabled(!AttachmentPicker.isAvailable(in: model?.session, viewMode: viewMode?.wrappedValue))
+            Menu("Template") {
+                ForEach(model?.session?.templates ?? []) { template in
+                    Button(template.name) { model?.session?.openNote?.editor.insertTemplate(template.path) }
+                }
+                if model?.session?.templates.isEmpty != false { Text("No templates in the Templates folder") }
+            }
+            .disabled(!AttachmentPicker.isAvailable(in: model?.session, viewMode: viewMode?.wrappedValue))
         }
         CommandMenu("Go") {
             // Without daily notes (the role Journal is "Don't use") the commands and their shortcuts are gone.

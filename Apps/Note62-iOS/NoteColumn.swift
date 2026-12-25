@@ -66,8 +66,6 @@ struct NoteColumn: View {
             .navigationTitle(placeName ?? title)
             .navigationBarTitleDisplayMode(.inline)
             .dailyNoteTitleMenu(session, mode: $mode)
-            // Beside the rail the folder is on the left; the title stays only where it holds the menu of a daily note.
-            .toolbar(removing: showsPath && session.openDailyNoteDate == nil ? .title : nil)
             .toolbar {
                 if showsPath && !folderPath.isEmpty {
                     ToolbarItem(placement: .topBarLeading) {
@@ -194,7 +192,23 @@ struct NoteColumn: View {
                     Label("Links and Outline…", icon: .outline)
                 }
             }
+            if let editor = templateTarget, !session.templates.isEmpty {
+                Menu {
+                    ForEach(session.templates) { template in
+                        Button(template.name) { editor.insertTemplate(template.path) }
+                    }
+                } label: {
+                    Label("Insert Template", icon: .noteAdd)
+                }
+            }
             if let path = favoriteOffer { favoriteButton(path) }
+            if let path = session.openNotePath, session.canSaveAsTemplate(path) {
+                Button {
+                    dialogs.newItem = session.saveAsTemplateModel(for: path)
+                } label: {
+                    Label("Save as Template…", icon: .noteAdd)
+                }
+            }
             if propertiesOffered {
                 Button {
                     panel?.show(.properties)
@@ -224,6 +238,12 @@ struct NoteColumn: View {
         } label: {
             Label("Note Actions", icon: .more).labelStyle(.iconOnly)
         }
+    }
+
+    /// The editor "Insert Template" writes into: an unprotected Markdown note that is shown for editing.
+    private var templateTarget: EditorSession? {
+        guard effectiveMode != .preview, session.canInsertAttachment else { return nil }
+        return session.openNote?.editor
     }
 
     private func runExport(_ action: NoteExportAction) {

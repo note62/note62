@@ -36,7 +36,7 @@ final class ViewAnchor {
     }
 }
 
-private struct ViewAnchorReader: UIViewRepresentable {
+struct ViewAnchorReader: UIViewRepresentable {
     let anchor: ViewAnchor
 
     func makeUIView(context: Context) -> UIView {
@@ -90,7 +90,7 @@ final class NoteExportModel {
                 case .print:
                     guard let exporter = host.makeExporter(session: session, note: path, text: text, theme: printing)
                     else { throw PreviewExportError.noContent }
-                    try await exporter.load(text: text, notePath: path)
+                    try await exporter.loadForPrinting(text: text, notePath: path)
                     try present(printing: exporter, title: NoteExportFormat.noteTitle(path))
                 }
             } catch {
