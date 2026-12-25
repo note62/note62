@@ -433,6 +433,11 @@ public final class AppModel {
         session?.notesAtRiskOnQuit() ?? []
     }
 
+    /// The quit that asked for ``notesAtRiskOnQuit()`` was cancelled.
+    public func quitWasCancelled() {
+        session?.quitWasCancelled()
+    }
+
     /// Invalidates an open that is still waiting for the vault: its continuation sees an outdated request and
     /// creates no session.
     private func cancelPendingOpen() {

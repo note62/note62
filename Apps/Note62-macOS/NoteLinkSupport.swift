@@ -33,12 +33,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CaptureDesk.quitsAfterLastWindowClosed(iconEnabled: CaptureDesk.isIconEnabled())
     }
 
-    /// Typed text that could not be kept anywhere (a note locked on another device while the vault has no key: no
-    /// readable file may be written) is lost when the app quits: the user is asked first (docs/16).
+    /// Typed text that could not be written anywhere, neither to the note nor to a copy beside it (a full disk, a
+    /// folder that is not writable, a note locked on another device while the vault has no key: no readable file may
+    /// be written), is lost when the app quits: the user is asked first (docs/09, docs/16).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let reply = terminationReply()
         // The desk was written and closed for the quit: an open one is opened again when the user stays.
-        if reply == .terminateCancel { MenuBarController.shared.quitWasCancelled() }
+        if reply == .terminateCancel {
+            NoteLinkOpener.shared.openModels.forEach { $0.quitWasCancelled() }
+            MenuBarController.shared.quitWasCancelled()
+        }
         return reply
     }
 
@@ -51,8 +55,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let list = ListFormatter.localizedString(byJoining: names)
             alert.informativeText = String(
                 localized: """
-                    These notes were locked on another device and cannot be saved without the key of the vault: \(list). \
-                    Keep Note62 open, copy the text or unlock the vault first.
+                    The text of these notes could not be saved, not even as a copy beside the note: \(list). \
+                    If you quit now, the text is discarded. Keep Note62 open and copy the text first, or remove what \
+                    blocks saving (a full disk, a disconnected drive, missing permission, a locked vault).
                     """)
             alert.addButton(withTitle: String(localized: "Don't Quit"))
             alert.addButton(withTitle: String(localized: "Quit and Discard"))
