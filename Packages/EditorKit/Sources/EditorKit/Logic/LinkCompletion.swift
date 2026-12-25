@@ -67,6 +67,8 @@ public struct LinkSuggestion: Equatable, Sendable, Identifiable {
         case command
         /// A color of a badge; `insertText` is the name of the color.
         case badgeColor
+        /// A badge the vault uses already, offered by the slash menu; `insertText` is its text.
+        case usedBadge(BadgeColor)
         /// Removes a badge (keeps its text).
         case badgeRemove
         /// A color or an icon in the braces of a callout; `insertText` is its name.

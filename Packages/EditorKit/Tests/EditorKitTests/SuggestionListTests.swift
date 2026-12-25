@@ -99,6 +99,28 @@ import UIKit
         }
     }
 
+    @Test func theSlashMenuOffersTheBadgesOfTheVaultBehindTheNewOne() throws {
+        let editor = editor("/badge")
+        let session = editor.core.session
+        session.badgeProvider = { [EditorBadge(text: "done", color: .green), EditorBadge(text: "done", color: .red)] }
+        let rows = try #require(session.suggestions(at: 6)).suggestions
+        #expect(rows.first?.insertText == "badge")
+        #expect(rows.dropFirst().map(\.kind) == [.usedBadge(.green), .usedBadge(.red)])
+        #expect(rows.last?.chipColor == .red)
+        #expect(Set(rows.map(\.id)).count == rows.count)
+        // A bare `/` is the menu of commands only.
+        let bare = self.editor("/")
+        bare.core.session.badgeProvider = { [EditorBadge(text: "done", color: .green)] }
+        let all = try #require(bare.core.session.suggestions(at: 1)).suggestions
+        #expect(all.allSatisfy { $0.kind == .command })
+    }
+
+    @Test func aBadgeOfTheVaultIsWrittenWhole() {
+        let edit = BadgeCommands.badge(text: "done", color: .green, over: NSRange(location: 2, length: 4))
+        #expect(edit.replacement == "[done]{.badge .green}")
+        #expect(edit.selection == NSRange(location: 2 + 21, length: 0))
+    }
+
     @Test func aSelectionInsideAnAddressTakesNoBadge() {
         for text in ["https://example.com", "<https://example.com>"] {
             let core = editor(text).core

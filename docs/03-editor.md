@@ -182,6 +182,8 @@ Příkaz **Vložit štítek** (lomítkové menu a paleta příkazů) vloží `[t
 
 **Writing a badge by hand** (Mac, iPhone, iPad): after `[text]{` the editor offers the seven colors as chips and Return writes `.badge .colour}` (one step of undo). Typing filters: while the braces can still become `.badge` all colors stay (`{`, `{.b`, `{.badge `), otherwise the colors whose English or Czech name starts with what was typed (`{.gr`, `{.badge .gre`, `{zel`, without diacritics). Nothing is offered in code, a comment or the frontmatter, behind a link, a wiki link, an image, a footnote, a task checkbox or a callout marker, with empty brackets, when a whole badge is written already, or when the braces hold anything besides a color. `BadgeCompletion` reads only the line of the caret; `EditorCore.typingCompletion` decides.
 
+**Badges used before** (Mac, iPhone, iPad): when something typed behind `/` finds the command Badge (`/badge`, `/stit`), the list offers below the commands up to ten badges the vault uses already (text and color, the same text in two colors is two entries), the most used first, then those of the newest note; Return writes the whole badge (one step of undo). The new empty badge stays in front of them; a bare `/` shows none. The list comes from the index (table `badges`), not from reading notes. Badges of locked notes, ignored folders and folders excluded in the settings (agents, Spotlight) never appear (`BadgeSources.allowed`).
+
 **Make Badge** (Mac): the context menu over a selection has a submenu of the seven colors that wraps the selection. It is there only for a selection of one line that is not inside brackets, code, a comment, math or a link (`BadgeCommands.canWrap`).
 
 ## Našeptávání

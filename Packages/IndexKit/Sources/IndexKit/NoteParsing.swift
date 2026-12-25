@@ -133,6 +133,7 @@ struct ParsedNote: Sendable {
     var headings: [IndexedHeading]
     var links: [ParsedLink]
     var tags: [ParsedTag]
+    var badges: [ParsedBadge]
     var tasks: [ParsedTask]
     /// The parts of the note that are embedded for the semantic search.
     var chunks: [NoteChunk]
@@ -172,7 +173,8 @@ enum NoteParser {
             // The ID is hidden from the user: the search neither finds it nor shows it in a snippet.
             body: NoteIdentity.blankingHiddenLines(text, frontmatter: document.frontmatter)
                 .precomposedStringWithCanonicalMapping,
-            headings: headings, links: links(of: document), tags: tags, tasks: tasks(in: text),
+            headings: headings, links: links(of: document), tags: tags, badges: ParsedBadge.all(in: text),
+            tasks: tasks(in: text),
             chunks: NoteChunker.chunks(
                 text: text.precomposedStringWithCanonicalMapping, title: title, headings: headings,
                 skipThroughLine: document.frontmatter?.location.lines.upperBound))
