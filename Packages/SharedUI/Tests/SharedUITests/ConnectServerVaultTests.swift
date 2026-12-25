@@ -12,6 +12,7 @@ private struct Phone {
     let documents: TempFolder
     let support: TempFolder
     let stores = InMemorySyncStores()
+    let credentials: HookedCredentials
     let keys: any VaultKeyStore
     let backend: MemorySyncBackend
     let services: SyncServices
@@ -23,9 +24,10 @@ private struct Phone {
         documents = try TempFolder()
         support = try TempFolder()
         self.keys = keys
+        credentials = HookedCredentials(base: stores)
         backend = MemorySyncBackend(server: server, hooks: hooks, deviceName: "Phone")
         services = SyncServices(
-            accounts: FileSyncAccountStore(applicationSupport: support.url), credentials: stores, backend: backend,
+            accounts: FileSyncAccountStore(applicationSupport: support.url), credentials: credentials, backend: backend,
             keys: keys, encryption: fastEncryption, schedule: fastSchedule, firstSync: .ask)
     }
 
@@ -53,6 +55,31 @@ private struct Phone {
         let service = SyncService(vault: try Vault.open(at: folder), services: services)
         service.start()
         return service
+    }
+}
+
+/// The stores of a phone with a hook on reading the secret, for what happens while it is being read.
+private final class HookedCredentials: SyncCredentialStore, @unchecked Sendable {
+    let base: InMemorySyncStores
+    var onSecret: (@Sendable () -> Void)?
+
+    init(base: InMemorySyncStores) { self.base = base }
+
+    func secret(for vault: UUID) async throws -> SyncSecret? {
+        onSecret?()
+        return try await base.secret(for: vault)
+    }
+
+    func setSecret(_ secret: SyncSecret, for vault: UUID) async throws {
+        try await base.setSecret(secret, for: vault)
+    }
+
+    func removeSecret(for vault: UUID) async throws { try await base.removeSecret(for: vault) }
+
+    func headerValues(for vault: UUID) async throws -> [String: String] { try await base.headerValues(for: vault) }
+
+    func setHeaderValues(_ values: [String: String], for vault: UUID) async throws {
+        try await base.setHeaderValues(values, for: vault)
     }
 }
 
@@ -102,6 +129,7 @@ private func done(_ model: ConnectServerVaultModel) async -> URL? {
         let folder = try #require(await done(model))
         #expect(folder.lastPathComponent == "Test Vault")
         #expect(phone.folders == ["Test Vault"])
+        #expect(try Vault.open(at: folder).name == "Test Vault")
         // No welcome note, no PARA folders, and the account waits for the download.
         #expect(text(folder, "One.md") == nil)
         let service = try phone.opened(folder)
@@ -162,6 +190,49 @@ private func done(_ model: ConnectServerVaultModel) async -> URL? {
 
         await model.confirmDownload()
         #expect(await done(model) != nil)
+    }
+
+    @Test func cancelWhileTurningOnLeavesNothing() async throws {
+        let phone = try Phone(server: await serverWithNotes())
+        let model = await phone.model(expensive: true)
+        let vault = try #require(model.settings?.service.vault.id)
+        await model.connect()
+        phone.credentials.onSecret = { withUnsafeCurrentTask { $0?.cancel() } }
+
+        await Task { await model.confirmDownload() }.value
+        phone.credentials.onSecret = nil
+        #expect(await done(model) == nil)
+        await model.discard()
+
+        #expect(phone.folders.isEmpty)
+        #expect(try await phone.stores.secret(for: vault) == nil)
+    }
+
+    @Test func twoSetupsAtOnceKeepTheirFolders() async throws {
+        let phone = try Phone(server: await serverWithNotes())
+
+        async let first = phone.model()
+        async let second = phone.model()
+        let models = await [first, second]
+
+        #expect(phone.folders.count == 2)
+        for model in models { await model.discard() }
+        #expect(phone.folders.isEmpty)
+    }
+
+    @Test func heldBackLockFilesKeepTheDownloadGoing() async throws {
+        let phone = try Phone(server: await serverWithNotes())
+        let model = await phone.model()
+        let service = try #require(model.settings?.service)
+        try await service.beginInitialDownload()
+
+        var report = SyncReport()
+        report.lockDeferred = ["Note.md"]
+        #expect(!service.finishInitialDownload(after: report))
+        #expect(service.isInitialDownloadPending)
+        report.lockDeferred = []
+        #expect(service.finishInitialDownload(after: report))
+        await model.discard()
     }
 
     @Test func emptyServerOffersNoDownloadAndLeavesNothing() async throws {

@@ -105,7 +105,7 @@ extension SyncService {
     /// were refused are not failures of the download).
     func finishInitialDownload(after report: SyncReport) -> Bool {
         guard account.initialDownloadPending,
-            report.failed.allSatisfy(DownloadOnlyAdapter.refused), report.deferred.isEmpty,
+            report.failed.allSatisfy(DownloadOnlyAdapter.refused), report.deferred.isEmpty, report.lockDeferred.isEmpty,
             (try? setInitialDownloadPending(false)) != nil
         else { return false }
         initialDownloadProgress = nil

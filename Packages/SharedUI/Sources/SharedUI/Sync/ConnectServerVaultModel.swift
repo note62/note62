@@ -81,15 +81,17 @@ public final class ConnectServerVaultModel {
         guard settings == nil else { return }
         await removeLeftovers()
         let folder = documents.appending(path: Self.stagingPrefix + UUID().uuidString, directoryHint: .isDirectory)
+        // Before the first suspension: another window that prepares meanwhile must not remove it as a leftover.
+        Self.active.insert(folder.lastPathComponent)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
             let model = SyncSettingsModel(service: try await service(of: folder))
             await model.load()
-            Self.active.insert(folder.lastPathComponent)
             staging = folder
             settings = model
         } catch {
             try? FileManager.default.removeItem(at: folder)
+            Self.active.remove(folder.lastPathComponent)
             failure = (error as NSError).localizedDescription
         }
     }
@@ -199,7 +201,10 @@ public final class ConnectServerVaultModel {
         }
         try await service.beginInitialDownload()
         try await service.setEnabled(true)
+        // Cancelled while turning on: ``discard()`` removes everything.
+        guard !Task.isCancelled else { return }
         do {
+            try Vault.rename(manifestIn: folder, to: trimmedName)
             try FileManager.default.moveItem(at: folder, to: target)
         } catch {
             try await service.setEnabled(false)
