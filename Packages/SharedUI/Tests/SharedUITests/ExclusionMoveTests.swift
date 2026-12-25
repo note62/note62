@@ -86,7 +86,67 @@ import VaultKit
         try await session.undoLastRefactor()
         #expect(settings.settings(for: session.vault.id).excludedFolders == ["Work/Private"])
         expectLeftOut("Work/Private/Note.md", settings, in: session)
-        #expect(SpotlightSettingsStore.load(defaults).excludedFolders == ["Work/Private"])
+        // Another vault may count on the new path by now: the list of Spotlight only grows.
+        #expect(SpotlightSettingsStore.load(defaults).excludedFolders == ["Archive/Work/Private", "Work/Private"])
+    }
+
+    @Test func anUndoInOneVaultKeepsTheNewPathTheOtherVaultMovedToo() async throws {
+        let first = try vaultFolder()
+        let second = try vaultFolder()
+        let session = try await session(first)
+        let other = try await self.session(second)
+        defer {
+            session.stop()
+            other.stop()
+        }
+        let settings = model()
+        exclude(settings, in: session)
+        exclude(settings, in: other)
+
+        try await refactor(session, .rename(path: "Work/Private", name: "Hidden"))
+        try await refactor(other, .rename(path: "Work/Private", name: "Hidden"))
+        try await session.undoLastRefactor()
+
+        expectLeftOut("Work/Hidden/Note.md", settings, in: other)
+        expectLeftOut("Work/Private/Note.md", settings, in: session)
+    }
+
+    @Test func aMoveCanBeUndoneWhenItAddedTheMissingBlock() async throws {
+        let folder = try vaultFolder()
+        let original = "See [note](Work/Private/Note.md).\n"
+        try folder.write("AGENTS.md", original)
+        let session = try await session(folder)
+        defer { session.stop() }
+        let settings = model()
+        exclude(settings, in: session)
+
+        try await refactor(session, .rename(path: "Work/Private", name: "Hidden"))
+        #expect(try session.vault.readNote(at: "AGENTS.md").contains("- `Work/Hidden`"))
+
+        try await session.undoLastRefactor()
+        let undone = try session.vault.readNote(at: "AGENTS.md")
+        #expect(undone.hasPrefix(original))
+        #expect(undone.contains("- `Work/Private`"))
+    }
+
+    @Test func theOldPathStaysWhileAnotherFolderIsLeftOutByIt() {
+        let move = ExclusionMove(agent: [.init(old: "private", new: "Hidden")], agentBefore: ["private"])
+        func settled(stillCovers: Bool) -> [String] {
+            ExclusionMove.settled(
+                ["private", "Hidden"], move: move, moved: true, isFolder: { _ in true },
+                stillCovers: { _ in stillCovers })
+        }
+
+        #expect(settled(stillCovers: true) == ["private", "Hidden"])
+        #expect(settled(stillCovers: false) == ["Hidden"])
+    }
+
+    @Test func aFolderIsFoundWhateverItsCase() throws {
+        let folder = try vaultFolder()
+
+        #expect(ExclusionMove.hasFolder(matching: "work/PRIVATE", under: folder.url))
+        #expect(!ExclusionMove.hasFolder(matching: "Work/Hidden", under: folder.url))
+        #expect(!ExclusionMove.hasFolder(matching: "Public.md", under: folder.url))
     }
 
     /// The new path is excluded while the folder is still at the old one.

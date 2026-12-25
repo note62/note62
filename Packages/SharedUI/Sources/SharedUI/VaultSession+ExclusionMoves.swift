@@ -5,7 +5,8 @@ import VaultKit
 // The folders excluded from the agent and from Spotlight are stored as paths (docs/08, "Soukromí"), so a rename or a
 // move in the app has to take them along, or the notes under the new path become readable. Before the files move the
 // new paths are excluded as well; after it the old ones are dropped from the list of the vault. The list of Spotlight
-// is one for every vault: nothing is taken out of it (another vault may have a folder of the old name).
+// is one for every vault: nothing is ever taken out of it, not even by an undo or a failed move (another vault may
+// count on the same path).
 
 extension Notification.Name {
     /// The excluded folders of a vault (`object` is its `UUID`) are about to be rewritten: whoever keeps a copy of the
@@ -25,12 +26,19 @@ struct ExclusionMove: Sendable, Equatable {
 
     /// The excluded folders of the vault that move.
     var agent: [Entry] = []
-    /// The list of the vault before the move (the block of `AGENTS.md` names these).
+    /// The list of the vault before the move.
     var agentBefore: [String] = []
-    /// The paths this move added to the list of Spotlight.
-    var spotlightAdded: [String] = []
+    /// What the update of the block did to `AGENTS.md`, for the undo.
+    var blockEdit: BlockEdit?
     /// Whether the list of Spotlight is touched at all.
     var spotlight = false
+
+    struct BlockEdit: Sendable, Equatable {
+        /// The file as the move left it.
+        var rewritten: String
+        /// The same with the block of the new paths.
+        var synced: String
+    }
 
     var isEmpty: Bool { agent.isEmpty && !spotlight }
 
@@ -51,6 +59,54 @@ struct ExclusionMove: Sendable, Equatable {
         }
     }
 
+    /// The list after the move. `moved`: it was done. When it was not, what is on the disk decides, and in doubt both
+    /// paths stay. `stillCovers`: a folder that did not move is still left out by the old path (on a volume that tells
+    /// case apart, `private` excludes `Private` too, and only one of them may have moved).
+    static func settled(
+        _ folders: [String], move: ExclusionMove, moved: Bool, isFolder: (String) -> Bool,
+        stillCovers: (String) -> Bool
+    ) -> [String] {
+        var result = folders
+        for entry in move.agent {
+            let stayed = !moved && isFolder(entry.old) && !isFolder(entry.new)
+            if moved || (isFolder(entry.new) && !isFolder(entry.old)) {
+                let renamedOnlyCase = folded(entry.old) == folded(entry.new)
+                if renamedOnlyCase || !stillCovers(entry.old) {
+                    result = result.map { $0 == entry.old ? entry.new : $0 }
+                }
+            } else if stayed, !move.agentBefore.contains(entry.new) {
+                result.removeAll { $0 == entry.new }
+            }
+        }
+        return unique(result)
+    }
+
+    /// Whether a folder under `root` has this path, compared without regard to case or Unicode form. A directory that
+    /// cannot be listed counts as having it.
+    static func hasFolder(matching path: String, under root: URL) -> Bool {
+        var found = [root]
+        for part in VaultPath.components(path) {
+            var next: [URL] = []
+            for directory in found {
+                guard
+                    let items = try? FileManager.default.contentsOfDirectory(
+                        at: directory, includingPropertiesForKeys: [.isDirectoryKey])
+                else { return true }
+                next += items.filter {
+                    VaultPath.folded($0.lastPathComponent) == VaultPath.folded(part)
+                        && (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+                }
+            }
+            if next.isEmpty { return false }
+            found = next
+        }
+        return true
+    }
+
+    private static func folded(_ path: String) -> [String] {
+        VaultPath.components(path).map(VaultPath.folded)
+    }
+
     static func unique(_ folders: [String]) -> [String] {
         var seen = Set<String>()
         return folders.filter { seen.insert($0).inserted }
@@ -69,10 +125,10 @@ extension VaultSession {
         var spotlight = SpotlightSettingsStore.load(preferences)
         let shared = ExclusionMove.entries(of: spotlight.excludedFolders, by: moves)
         move.spotlight = !shared.isEmpty
-        move.spotlightAdded = ExclusionMove.unique(shared.map(\.new)).filter { !spotlight.excludedFolders.contains($0) }
+        let added = ExclusionMove.unique(shared.map(\.new)).filter { !spotlight.excludedFolders.contains($0) }
         guard !move.isEmpty else { return move }
-        if !move.spotlightAdded.isEmpty {
-            spotlight.excludedFolders += move.spotlightAdded
+        if !added.isEmpty {
+            spotlight.excludedFolders += added
             spotlight.excludedFolders.sort { $0.localizedStandardCompare($1) == .orderedAscending }
             SpotlightSettingsStore.save(spotlight, to: preferences)
         }
@@ -85,53 +141,36 @@ extension VaultSession {
         return move
     }
 
-    /// The move is over. `moved`: it was done. When it was not, what is on the disk decides, and in doubt both paths
-    /// stay excluded.
-    func endExclusionMove(_ move: ExclusionMove, moved: Bool) {
-        guard !move.isEmpty, let preferences else { return }
+    /// The move is over (`moved`: it was done): the list of the vault and the block of `AGENTS.md` are settled. Called
+    /// after the index has the rewritten notes, which it knows by their content.
+    func endExclusionMove(_ move: inout ExclusionMove, moved: Bool) {
+        guard !move.agent.isEmpty, let preferences else { return }
+        let settling = move
         saveExcludedFolders(of: move, moving: false) { folders in
-            var result = folders
-            for entry in move.agent {
-                let stayed = !moved && isFolder(entry.old) && !isFolder(entry.new)
-                let went = moved || (isFolder(entry.new) && !isFolder(entry.old))
-                if went {
-                    result = result.map { $0 == entry.old ? entry.new : $0 }
-                } else if stayed, !move.agentBefore.contains(entry.new) {
-                    result.removeAll { $0 == entry.new }
-                }
-            }
-            return ExclusionMove.unique(result)
+            ExclusionMove.settled(
+                folders, move: settling, moved: moved, isFolder: isFolder,
+                stillCovers: { ExclusionMove.hasFolder(matching: $0, under: vault.rootURL) })
         }
-        if !moved, !move.spotlightAdded.isEmpty {
-            removeFromSpotlight(move.spotlightAdded.filter { !isFolder($0) }, preferences: preferences)
-        }
-        if !move.agent.isEmpty {
-            let folders = storedAgentSettings(UserDefaultsAgentSettingsStore(defaults: preferences)).excludedFolders
-            writeExcludedFoldersBlock(folders)
-        }
+        let folders = storedAgentSettings(UserDefaultsAgentSettingsStore(defaults: preferences)).excludedFolders
+        move.blockEdit = writeExcludedFoldersBlock(folders)
     }
 
-    /// Before the undo of a move rewrites `AGENTS.md`: the block is put back to what the move left, or the undo would
-    /// take the file for edited.
+    /// Before the undo of a move rewrites `AGENTS.md`: the file is put back to what the move left, or the undo would
+    /// take it for edited. A file changed since stays as it is.
     func prepareExclusionUndo(_ move: ExclusionMove, edited: [String]) {
-        guard !move.agent.isEmpty, edited.contains(ExcludedFoldersBlock.fileName) else { return }
-        writeExcludedFoldersBlock(move.agentBefore)
+        let file = ExcludedFoldersBlock.fileName
+        guard let edit = move.blockEdit, edited.contains(file) else { return }
+        _ = try? vault.writeNote(edit.rewritten, to: file, ifUnchangedFrom: edit.synced)
     }
 
-    /// The move was taken back: what it added to the list of Spotlight goes away again.
-    func forgetExclusions(addedBy move: ExclusionMove) {
-        guard let preferences, !move.spotlightAdded.isEmpty else { return }
-        removeFromSpotlight(move.spotlightAdded.filter { !isFolder($0) }, preferences: preferences)
-    }
-
-    private func writeExcludedFoldersBlock(_ folders: [String]) {
+    private func writeExcludedFoldersBlock(_ folders: [String]) -> ExclusionMove.BlockEdit? {
+        let file = ExcludedFoldersBlock.fileName
         let listed = AgentNoteAccess(vault: vault, excludedFolders: folders).excludedFolders
+        let rewritten = try? vault.readNote(at: file)
         // A file that cannot be written now is written by the agent panel at the next change.
         try? ExcludedFoldersBlock.sync(vault: vault, folders: listed)
-    }
-
-    private func removeFromSpotlight(_ folders: [String], preferences: UserDefaults) {
-        SpotlightSettingsStore.update({ $0.excludedFolders.removeAll { folders.contains($0) } }, in: preferences)
+        guard let rewritten, let synced = try? vault.readNote(at: file), synced != rewritten else { return nil }
+        return ExclusionMove.BlockEdit(rewritten: rewritten, synced: synced)
     }
 
     private func isFolder(_ path: String) -> Bool {
