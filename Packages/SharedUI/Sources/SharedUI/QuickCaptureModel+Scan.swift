@@ -6,6 +6,11 @@ public struct PendingScan: Identifiable, Equatable, Sendable {
     public let id: UUID
     let pdf: Data
     public let question: ScanQuestion
+    /// The pages are on the disk, so the question can be left for later; else memory has the only copy.
+    public let isKept: Bool
+    let hold: ScanHold?
+
+    public static func == (left: PendingScan, right: PendingScan) -> Bool { left.id == right.id }
 }
 
 /// Where the last scan went, for the confirmation with the way to the note.
@@ -28,13 +33,14 @@ extension QuickCaptureModel {
         // A question that is still open keeps its pages: they are stored later.
         keepScanForLater()
         let id = UUID()
-        scans?.files.hold(id)
-        scans?.files.keep(pdf, id: id)
+        let hold = scans.map { ScanHold(id, in: $0.files) }
+        let isKept = scans?.files.keep(pdf, id: id) ?? false
         pendingScan = PendingScan(
             id: id, pdf: pdf,
             question: ScanQuestion(
                 fromOutside: fromOutside, dailyNotesEnabled: session.dailyNotesEnabled,
-                dailyNoteIsProtected: session.dailyNotesEnabled && session.isDailyNoteProtected))
+                dailyNoteIsProtected: session.dailyNotesEnabled && session.isDailyNoteProtected),
+            isKept: isKept, hold: hold)
     }
 
     /// Stores the pending scan. It stays pending, with ``scanFailure``, when it cannot be written.
@@ -63,9 +69,9 @@ extension QuickCaptureModel {
         scanFailure = nil
     }
 
-    /// Closes the question and leaves the pages for the recovery.
+    /// Closes the question and leaves the pages for the recovery. Nothing happens to pages that are not on the disk.
     public func keepScanForLater() {
-        guard let scan = pendingScan else { return }
+        guard let scan = pendingScan, scan.isKept else { return }
         scans?.files.release(scan.id)
         pendingScan = nil
         scanFailure = nil

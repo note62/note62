@@ -38,14 +38,20 @@ public struct DrawingDrafts: Sendable {
     }
 
     /// Keeps `png` as the draft `id`; `nil` (nothing drawn or nothing changed any more) removes an earlier one.
-    public func keep(_ png: Data?, id: UUID) {
-        guard let png else { return discard(id: id) }
+    /// Returns whether the drafts now say what was asked: `false` when the draft could not be written.
+    @discardableResult
+    public func keep(_ png: Data?, id: UUID) -> Bool {
+        guard let png else {
+            discard(id: id)
+            return true
+        }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         #if os(iOS)
-        try? png.write(to: file(id), options: [.atomic, .completeFileProtection])
+        let options: Data.WritingOptions = [.atomic, .completeFileProtection]
         #else
-        try? png.write(to: file(id), options: .atomic)
+        let options: Data.WritingOptions = .atomic
         #endif
+        return (try? png.write(to: file(id), options: options)) != nil
     }
 
     public func discard(id: UUID) {

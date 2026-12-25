@@ -26,7 +26,7 @@ private struct ScanDestinationSheet: View {
                     }
                     if let failure = model.scanFailure {
                         note(verbatim: QuickCaptureText.message(for: failure))
-                        ActionButton(title: "Save Later") { model.keepScanForLater() }
+                        if scan.isKept { ActionButton(title: "Save Later") { model.keepScanForLater() } }
                     }
                 }
                 .frame(maxWidth: .infinity)

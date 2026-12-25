@@ -87,6 +87,43 @@ import VaultKit
         #expect(await drafts.recover(into: session, name: "Scan").isEmpty)
     }
 
+    @Test func pagesThatCouldNotBeKeptAreNotGivenUpByLeavingThemForLater() async throws {
+        let folder = try TempFolder()
+        let support = try TempFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        // A file where the storage folder would be: nothing can be written there.
+        try support.write("blocked", "")
+        let model = QuickCaptureModel(
+            session: session, titles: titles,
+            scans: ScanDrafts(
+                applicationSupport: support.url.appendingPathComponent("blocked"), vaultID: session.vault.id))
+        await model.takeScan([page])
+        #expect(model.pendingScan?.isKept == false)
+        model.keepScanForLater()
+        #expect(model.pendingScan != nil)
+        await model.storeScan(to: .inbox)
+        #expect(model.pendingScan == nil && model.storedScan != nil)
+    }
+
+    /// A window that is closed takes its models with it: the pages must not stay out of reach of the recovery.
+    @Test func theModelThatGoesAwayGivesItsPagesBack() async throws {
+        let folder = try TempFolder()
+        let support = try TempFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let drafts = ScanDrafts(applicationSupport: support.url, vaultID: session.vault.id)
+        var closing: QuickCaptureModel? = model(session, support: support)
+        await closing?.takeScan([page])
+        closing = nil
+        var recovered: [String] = []
+        for _ in 0..<50 where recovered.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+            recovered = await drafts.recover(into: session, name: "Scan")
+        }
+        #expect(recovered.count == 1)
+    }
+
     /// The system ends the app while the question is open: what was kept is all that is left.
     @Test func pagesOfAnEndedRunAreRecoveredAndDiscardedPagesAreNot() async throws {
         let folder = try TempFolder()

@@ -20,3 +20,22 @@ public struct ScanDrafts: Sendable {
         }
     }
 }
+
+/// Keeps a scan that is on screen away from the recovery. It gives the scan back when whoever holds it goes away
+/// without an answer, as a closed window does.
+final class ScanHold: Sendable {
+    private let files: DrawingDrafts
+    private let id: UUID
+
+    @MainActor
+    init(_ id: UUID, in files: DrawingDrafts) {
+        self.files = files
+        self.id = id
+        files.hold(id)
+    }
+
+    deinit {
+        let (files, id) = (files, id)
+        Task { @MainActor in files.release(id) }
+    }
+}
