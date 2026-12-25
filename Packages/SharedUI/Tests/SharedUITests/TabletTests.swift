@@ -50,13 +50,14 @@ import Testing
         #expect(TabletShortcut.outline.chord == KeyChord("o", [.command, .option]))
         #expect(TabletShortcut.links.chord == KeyChord("b", [.command, .option]))
         #expect(TabletShortcut.properties.chord == KeyChord("i", [.command, .option]))
+        #expect(TabletShortcut.toggleSidebar.chord == KeyChord("s", [.command, .control]))
     }
 
     @Test func everyShortcutHasAnActionInSomeState() {
         let full = TabletShortcutContext(
             hasNote: true, canGoBack: true, canGoForward: true, hasDailyNotes: true, windowCount: 2, canSplit: true,
             canFavorite: true, canArchive: true, canLock: true, canPrint: true, canAttach: true, hasLinks: true,
-            hasProperties: true)
+            hasProperties: true, canHideColumn: true)
         for shortcut in TabletShortcut.allCases { #expect(full.isEnabled(shortcut), "\(shortcut)") }
     }
 
@@ -66,6 +67,8 @@ import Testing
         #expect(context.isEnabled(.quickOpen))
         #expect(!context.isEnabled(.editorPreview))
         #expect(!context.isEnabled(.openNoteInNewWindow))
+        // Only a column beside the note can be hidden.
+        #expect(!context.isEnabled(.toggleSidebar))
         #expect(!context.isEnabled(.back))
         #expect(!context.isEnabled(.today))
         #expect(!context.isEnabled(.favorite) && !context.isEnabled(.archive) && !context.isEnabled(.lockAll))

@@ -493,6 +493,25 @@ func type(_ session: EditorSession, _ buffer: StringBuffer, _ added: String) {
         #expect(session.baseline == "base disk")
     }
 
+    /// NFC and NFD are different texts (docs/03): a change of only the form is taken over too.
+    @Test func aChangeOfOnlyTheFormOfCharactersReachesTheBuffer() {
+        let (session, buffer, recorder, _) = makeSession("caf\u{E9}")
+        session.externalChange("cafe\u{301}")
+        #expect(Array(buffer.text.unicodeScalars) == Array("cafe\u{301}".unicodeScalars))
+        session.userDidEdit()
+        session.flush()
+        #expect(recorder.saves.allSatisfy { Array($0.text.unicodeScalars) == Array("cafe\u{301}".unicodeScalars) })
+    }
+
+    @Test func takingTheDiskTextTakesItsFormOfCharactersToo() {
+        let (session, buffer, _, _) = makeSession("caf")
+        type(session, buffer, "\u{E9}")
+        session.externalChange("cafe\u{301}")
+        #expect(session.conflict != nil)
+        session.resolveConflict(.useDisk)
+        #expect(Array(buffer.text.unicodeScalars) == Array("cafe\u{301}".unicodeScalars))
+    }
+
     @Test func aSecondChangeWhileTheFirstWriteIsInFlightIsAConflictOnlyWhenDifferent() {
         let (session, buffer, recorder, _) = makeSession("base")
         type(session, buffer, "!")

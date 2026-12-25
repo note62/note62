@@ -49,14 +49,20 @@ public struct TaskNotificationResponse: Sendable, Hashable {
     public var line: Int
     /// The line of the task as it was when the notification was planned.
     public var source: String
+    /// The date the reminder was about; `nil` for a notification of an older version.
+    public var occurrence: TaskDate?
 
-    public init(kind: Kind, vaultID: UUID, taskID: String, notePath: String, line: Int, source: String) {
+    public init(
+        kind: Kind, vaultID: UUID, taskID: String, notePath: String, line: Int, source: String,
+        occurrence: TaskDate? = nil
+    ) {
         self.kind = kind
         self.vaultID = vaultID
         self.taskID = taskID
         self.notePath = notePath
         self.line = line
         self.source = source
+        self.occurrence = occurrence
     }
 }
 

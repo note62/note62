@@ -10,6 +10,7 @@ extension EditorController {
     /// Looks at the caret after the edit has settled (the selection is where the typing left it).
     func scheduleCompletionCheck() {
         completionCheck?.cancel()
+        pendingSuggestions = nil
         if suppressCompletion {
             suppressCompletion = false
             return
@@ -35,15 +36,59 @@ extension EditorController {
             showDate(context, at: selection.location)
         case .list(let context, let suggestions):
             hideDate()
-            // The list of a callout or a badge is gone: Return and Tab belong to these suggestions now.
-            let wasMenu = badgeSpan != nil || calloutSpan != nil
-            badgeSpan = nil
-            calloutSpan = nil
-            completion = context
-            show(suggestions, at: selection.location)
-            // The menu had the current color selected; the suggestions start at the first row.
-            if wasMenu { popup?.model.selected = 0 }
+            showList(suggestions, context: context, at: selection.location)
+        case .deferred(let pending):
+            hideDate()
+            // The list of this link stays until the new one is ready; a list of something else goes at once.
+            if badgeSpan != nil || calloutSpan != nil || completion?.continues(in: pending.context) == false {
+                hideCompletion()
+            }
+            pendingSuggestions = pending
+            completionCheck = Task { @MainActor [weak self] in
+                let found = await pending.answer()
+                guard !Task.isCancelled else { return }
+                self?.deliver(found, for: pending)
+            }
         }
+    }
+
+    private func showList(_ suggestions: [LinkSuggestion], context: LinkCompletionContext, at caret: Int) {
+        // The list of a callout or a badge is gone: Return and Tab belong to these suggestions now.
+        let wasMenu = badgeSpan != nil || calloutSpan != nil
+        badgeSpan = nil
+        calloutSpan = nil
+        completion = context
+        show(suggestions, at: caret)
+        // The menu had the current color selected; the suggestions start at the first row.
+        if wasMenu { popup?.model.selected = 0 }
+    }
+
+    private func deliver(_ suggestions: [LinkSuggestion], for pending: PendingSuggestions) {
+        pendingSuggestions = nil
+        let selection = textView.selectedRange()
+        guard
+            core.isCurrent(
+                pending, at: selection, isEditable: textView.isEditable, isComposing: textView.hasMarkedText())
+        else { return }
+        if suggestions.isEmpty {
+            hideCompletion()
+        } else {
+            showList(suggestions, context: pending.context, at: selection.location)
+        }
+    }
+
+    private func isStillAwaited(at caret: Int) -> Bool {
+        guard let pending = pendingSuggestions, let now = core.session.completionContext(at: caret) else {
+            return false
+        }
+        return pending.context.continues(in: now)
+    }
+
+    /// Computes the awaited list at once: a key that accepts a suggestion cannot wait for it.
+    func finishPendingSuggestions() {
+        guard let pending = pendingSuggestions else { return }
+        completionCheck?.cancel()
+        deliver(pending.job(), for: pending)
     }
 
     /// The caret moved: the list stays only while it is in the same `[[`.
@@ -65,6 +110,8 @@ extension EditorController {
             if let now, now.range.location == span.range.location { badgeSpan = now } else { hideCompletion() }
             return
         }
+        // The first list of a link may still be computed: the caret moving inside it does not stop that.
+        if popup == nil, selection.length == 0, isStillAwaited(at: selection.location) { return }
         guard let context = completion, selection.length == 0,
             let now = core.session.completionContext(at: selection.location), context.continues(in: now)
         else {
@@ -103,6 +150,7 @@ extension EditorController {
 
     func hideCompletion() {
         completionCheck?.cancel()
+        pendingSuggestions = nil
         popup?.removeFromSuperview()
         popup = nil
         completion = nil
@@ -214,6 +262,14 @@ extension EditorController {
 
     /// Arrow keys, Return, Tab and Escape while the list is shown. `true` when the key was used.
     func handleCompletionCommand(_ selector: Selector) -> Bool {
+        // Return and Tab accept what belongs to the typed text, not the list of an older one.
+        let accepting = [#selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:))]
+        if accepting.contains(selector) { finishPendingSuggestions() }
+        // Escape also dismisses a list that is still being computed and not on screen yet.
+        if popup == nil, pendingSuggestions != nil, selector == #selector(NSResponder.cancelOperation(_:)) {
+            hideCompletion()
+            return true
+        }
         guard let view = popup else { return false }
         switch selector {
         case #selector(NSResponder.moveUp(_:)):

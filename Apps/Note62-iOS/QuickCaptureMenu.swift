@@ -12,6 +12,13 @@ struct NewNotePlace {
     let show: @MainActor (_ make: @MainActor () async -> String?) async -> Bool
     /// The last item of the menu, "New Folder…", where the list has no button of its own for it.
     var newFolder: (@MainActor () -> Void)?
+    /// A note and a folder in the root of the vault, where the menu offers them (the narrow window).
+    var inRoot: InRoot?
+
+    struct InRoot {
+        let note: @MainActor () -> Void
+        let folder: @MainActor () -> Void
+    }
 }
 
 /// Which button of the quick capture a bar has.
@@ -94,6 +101,11 @@ private struct QuickCaptureMenuModifier: ViewModifier {
             Divider()
             Button("New Folder…", icon: .newFolder) { newFolder() }
         }
+        if let inRoot = newNote.inRoot {
+            Divider()
+            Button("New Note in Vault Root", icon: .newNote) { inRoot.note() }
+            Button("New Folder in Vault Root…", icon: .newFolder) { inRoot.folder() }
+        }
     }
 
     /// The items of the long press without submenus, which VoiceOver actions cannot have.
@@ -113,6 +125,10 @@ private struct QuickCaptureMenuModifier: ViewModifier {
         Button("Voice Note") { host.station(for: session).voice.open() }
         if DocumentScanner.isAvailable { Button("Scan Document", action: scan) }
         if let newFolder = newNote.newFolder { Button("New Folder…") { newFolder() } }
+        if let inRoot = newNote.inRoot {
+            Button("New Note in Vault Root") { inRoot.note() }
+            Button("New Folder in Vault Root…") { inRoot.folder() }
+        }
     }
 
     private func startNote() {
@@ -189,7 +205,8 @@ extension QuickCaptureHost {
                 pendingDirectory: directory.appendingPathComponent("VoiceNotes", isDirectory: true),
                 title: String(localized: "Voice note"),
                 locale: VoiceNote.locale(preferredLanguages: Locale.preferredLanguages))
-            return (QuickCaptureModel(session: session, titles: titles), voice)
+            let drafts = CaptureDraftStore(applicationSupport: support, vaultID: session.vault.id)
+            return (QuickCaptureModel(session: session, titles: titles, drafts: drafts), voice)
         }
     }
 }
@@ -221,6 +238,15 @@ private struct QuickCapturePresentation: ViewModifier {
                 if phase != .active { Task { await voice.interrupt() } }
             }
             .task { await VoiceRecovery.recoverOnce(for: station.session, with: voice) }
+            // The text the system ended the app with comes back in its sheet (docs/09).
+            // Again after a run of the synchronization and a return to the app: the key of an encrypted vault may
+            // have arrived.
+            .task(id: DraftRecovery.Attempt(run: station.session.sync?.lastCompletedRun, phase: scenePhase)) {
+                await DraftRecovery.restoreOnce(for: station.session.vault.id, with: station.text)
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { Task { await station.text.persistDraft() } }
+            }
             .photosPicker(isPresented: $host.isChoosingPhoto, selection: $photo, matching: .images)
             .onChange(of: photo) { _, item in
                 guard let item else { return }
@@ -300,6 +326,22 @@ private struct QuickCapturePresentation: ViewModifier {
     static func recoverOnce(for session: VaultSession, with model: VoiceNoteModel) async {
         guard done.insert(ObjectIdentifier(session)).inserted else { return }
         await model.recoverLeftovers()
+    }
+}
+
+/// Restores the stored draft of a vault once in a run of the app (two windows of one vault must not both show it).
+@MainActor enum DraftRecovery {
+    /// What a new attempt follows.
+    struct Attempt: Equatable {
+        let run: Int?
+        let phase: ScenePhase
+    }
+
+    private static var done = Set<UUID>()
+
+    static func restoreOnce(for vault: UUID, with model: QuickCaptureModel) async {
+        guard done.insert(vault).inserted else { return }
+        if await !model.restoreDraft() { done.remove(vault) }
     }
 }
 

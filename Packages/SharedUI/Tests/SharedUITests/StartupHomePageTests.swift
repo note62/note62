@@ -11,7 +11,7 @@ private let today: Date = {
 }()
 
 /// A vault with `A.md`, `Sub/B.md` and `Home.md` whose stored workspace has a tab of `A.md`, the folder `Sub`
-/// expanded and `A.md` pinned. No window is opened.
+/// expanded. No window is opened.
 @MainActor
 private struct Fixture {
     let folder: TempFolder
@@ -31,7 +31,7 @@ private struct Fixture {
         history.visit("A.md")
         let tab = NoteTab(history: history)
         store.save(
-            SavedWorkspace(tabs: [tab], activeTab: tab.id, expanded: ["Sub"], pinned: ["A.md"]), vault: vault.id)
+            SavedWorkspace(tabs: [tab], activeTab: tab.id, expanded: ["Sub"]), vault: vault.id)
     }
 
     var stored: String? { preferences.defaults.string(forKey: StartupBehavior.storageKey) }
@@ -75,7 +75,6 @@ private struct Fixture {
         #expect(session.tabs.map(\.path) == ["Home.md"])
         #expect(session.activeTab?.path == "Home.md")
         #expect(session.expanded.contains("Sub"))
-        #expect(session.pinnedNotes == ["A.md"])
         // The stored tabs are what is open now.
         #expect(fixture.store.saved[fixture.vaultID]?.tabs.map(\.path) == ["Home.md"])
     }
