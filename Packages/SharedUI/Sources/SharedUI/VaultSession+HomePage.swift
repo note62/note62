@@ -91,13 +91,13 @@ extension VaultSession {
     }
 
     /// When the vault was opened: the home page becomes the active tab (an open tab with it is only activated), and
-    /// the restored tabs stay. Only where a window fills itself (the Mac); `homeStartTask` lets a test wait for it.
+    /// the restored tabs stay (so it does not take over a restored temporary tab). Only where a window fills itself (the Mac); `homeStartTask` lets a test wait for it.
     func openHomePageOnStart() {
         guard managesTabs, homePage != .none else { return }
         homeStartTask?.cancel()
         homeStartTask = Task { [weak self] in
             guard let self, let path = await homePagePath(), !isStopped, !Task.isCancelled else { return }
-            open(path, inNewTab: !tabs.isEmpty)
+            open(path, inNewTab: tabShowing(path) == nil && tabs.contains(where: \.isTemporary))
         }
     }
 }
