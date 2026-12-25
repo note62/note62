@@ -20,13 +20,9 @@ extension VaultSession {
     }
 
     /// Follows the excluded folders that are elsewhere now. `batch`: what the watcher reports (`nil`: the vault was
-    /// just opened).
-    func reconcileExcludedFolders(_ batch: [VaultChange]?) {
-        // A move in the app takes its folders along itself.
-        guard let excludedMemory, let preferences, pathsInRefactor.isEmpty else { return }
-        let store = UserDefaultsAgentSettingsStore(defaults: preferences)
-        let listed =
-            storedAgentSettings(store).excludedFolders + SpotlightSettingsStore.load(preferences).excludedFolders
+    /// just opened). The disk is read off the main thread.
+    func reconcileExcludedFolders(_ batch: [VaultChange]?) async {
+        guard let excludedMemory, let listed = listedExcludedFolders() else { return }
         var changed: [String]? = []
         var folders = batch == nil
         for change in batch ?? [] {
@@ -39,7 +35,13 @@ extension VaultSession {
             }
         }
         if batch == nil || changed == nil { (changed, folders) = (nil, true) }
-        for move in excludedMemory.reconcile(listed: listed, changed: changed, foldersChanged: folders) {
+        let (paths, all) = (changed, folders)
+        let moves = await OffMain.job {
+            excludedMemory.reconcile(listed: listed, changed: paths, foldersChanged: all)
+        }.value
+        guard !isStopped else { return }
+        // What a move in the app is moving right now it takes along itself.
+        for move in moves where !pathsInRefactor.contains(where: { related($0, move.from) }) {
             let paths = [(from: move.from, to: move.to)]
             var exclusions = beginExclusionMove(paths)
             exclusions.keepsOld = move.guessed
@@ -47,4 +49,40 @@ extension VaultSession {
             excludedMemory.moved(paths)
         }
     }
+
+    /// A folder was put on a list: which folder it is is remembered at once, so that a rename that comes before any
+    /// change of the vault is followed too.
+    func observeExcludedFolderSaves() -> NotificationTokens {
+        let token = NotificationCenter.default.addObserver(
+            forName: .excludedFoldersSaved, object: nil, queue: nil
+        ) { [weak self] _ in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { self?.rememberExcludedFolders() }
+            } else {
+                Task { @MainActor in self?.rememberExcludedFolders() }
+            }
+        }
+        return NotificationTokens([token])
+    }
+
+    private func rememberExcludedFolders() {
+        guard let listed = listedExcludedFolders() else { return }
+        excludedMemory?.remember(listed)
+    }
+
+    private func listedExcludedFolders() -> [String]? {
+        guard let preferences else { return nil }
+        let store = UserDefaultsAgentSettingsStore(defaults: preferences)
+        return storedAgentSettings(store).excludedFolders
+            + SpotlightSettingsStore.load(preferences).excludedFolders
+    }
+
+    private func related(_ first: String, _ second: String) -> Bool {
+        VaultPath.isDescendant(first, of: second) || VaultPath.isDescendant(second, of: first)
+    }
+}
+
+extension Notification.Name {
+    /// A list of excluded folders was stored.
+    static let excludedFoldersSaved = Notification.Name("note62.excludedFoldersSaved")
 }

@@ -337,7 +337,8 @@ public final class VaultSession {
             self.watcher = nil
             return
         }
-        reconcileExcludedFolders(nil)
+        observers.folderSaves = observeExcludedFolderSaves()
+        await reconcileExcludedFolders(nil)
         await reloadAfterRecovery()
         guard !stopped else { return }  // closed during the scan: nothing may be attached now
         if scanFailure == nil {
@@ -558,7 +559,7 @@ public final class VaultSession {
             rootDidDisappear()
             return
         }
-        reconcileExcludedFolders(batch)
+        await reconcileExcludedFolders(batch)
         indexEvents?.yield(batch)
         broadcast(batch)
         if batch.contains(where: Self.mayTouchDiagram) { diagramRevision += 1 }

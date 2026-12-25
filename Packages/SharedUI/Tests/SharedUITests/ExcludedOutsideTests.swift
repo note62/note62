@@ -76,6 +76,19 @@ import VaultKit
         #expect(SpotlightSettingsStore.load(defaults).excludedFolders.contains(to))
     }
 
+    @Test func aFolderExcludedWhileTheAppRunsIsKnownAtOnce() async throws {
+        let fixture = try fixture()
+        let session = try await open(fixture)
+        defer { session.stop() }
+        var settings = AgentSettings.forNewVault
+        settings.excludedFolders = ["Private"]
+        UserDefaultsAgentSettingsStore(defaults: defaults).saveOverride(settings, for: session.vault.id)
+
+        try move("Private", "Hidden", in: fixture)
+
+        #expect(!canUse("Hidden/One.md", session))
+    }
+
     @Test func aFolderRenamedWhileTheAppWasNotRunningIsExcludedAtOpen() async throws {
         let fixture = try fixture()
         try await excluding(fixture).stop()

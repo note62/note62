@@ -87,26 +87,38 @@ public final class ExcludedFolderMemory: @unchecked Sendable {
     }
 
     /// Brings the memory in line with the disk and the lists, and returns the folders that are elsewhere now. Folders
-    /// that left the lists are forgotten. `changed`: paths that changed (`nil`: everything may have).
+    /// that left the lists are forgotten. `changed`: paths that changed (`nil`: everything may have). Reads the
+    /// excluded folders: not to be called on the main thread.
     public func reconcile(listed: [String], changed: [String]?, foldersChanged: Bool) -> [Move] {
-        lock.withLock {
+        let wanted = Set(listed.map(Self.key))
+        // Every folder a listed path stands for: a volume that tells case apart may have more than one.
+        let spelled = listed.flatMap(spellings)
+        let (before, stale): ([Entry], [String]) = lock.withLock {
             let before = entries
-            let wanted = Set(listed.map(Self.key))
             entries.removeAll { !wanted.contains(Self.key($0.path)) }
-            for folder in listed where !entries.contains(where: { Self.key($0.path) == Self.key(folder) }) {
-                if let mark = mark(folder) {
-                    entries.append(Entry(path: folder, mark: mark, seen: Date().timeIntervalSince1970))
-                }
+            for folder in spelled {
+                guard let mark = mark(folder), !entries.contains(where: { $0.mark == mark || $0.path == folder })
+                else { continue }
+                entries.append(Entry(path: folder, mark: mark, seen: Date().timeIntervalSince1970))
             }
             locate(wanted, searchLost: foldersChanged)
-            for index in entries.indices where entries[index].found == nil {
-                let path = entries[index].path
-                let touched = changed?.contains { Self.related($0, path) } ?? true
-                guard let mark = mark(path), touched || entries[index].names.isEmpty else { continue }
+            let stale = entries.filter { entry in
+                entry.found == nil && mark(entry.path) != nil
+                    && (entry.names.isEmpty || (changed?.contains { Self.related($0, entry.path) } ?? true))
+            }
+            return (before, stale.map(\.path))
+        }
+        // Listed outside the lock: the checks of the agents do not wait for it.
+        let read = stale.map { path in (path, contents(of: path).filter { !$0.isFolder }.map(\.path)) }
+        return lock.withLock {
+            for (path, names) in read {
+                guard let index = entries.firstIndex(where: { $0.path == path }), let mark = mark(path) else {
+                    continue
+                }
                 // Replaced in place (a checkout writes the folder anew): the path still means it.
                 entries[index].mark = mark
                 entries[index].lost = false
-                entries[index].names = contents(of: path).filter { !$0.isFolder }.map(\.path)
+                entries[index].names = names
                 entries[index].seen = Date().timeIntervalSince1970
             }
             if entries != before { save() }
@@ -114,6 +126,34 @@ public final class ExcludedFolderMemory: @unchecked Sendable {
                 entry.found.map { Move(from: entry.path, to: $0, guessed: entry.guessed) }
             }
         }
+    }
+
+    /// Remembers the identity of listed folders that are not remembered yet. Cheap: the names are read by
+    /// ``reconcile(listed:changed:foldersChanged:)``.
+    public func remember(_ listed: [String]) {
+        lock.withLock {
+            let before = entries
+            for folder in listed.flatMap(spellings) {
+                guard let mark = mark(folder), !entries.contains(where: { $0.mark == mark || $0.path == folder })
+                else { continue }
+                entries.append(Entry(path: folder, mark: mark, seen: Date().timeIntervalSince1970))
+            }
+            if entries != before { save() }
+        }
+    }
+
+    /// The paths on the disk that `folder` stands for, compared without regard to case or Unicode form.
+    private func spellings(_ folder: String) -> [String] {
+        var found = [""]
+        for part in VaultPath.components(folder) {
+            found = found.flatMap { parent -> [String] in
+                let base = parent.isEmpty ? root : root.appendingPathComponent(parent)
+                let names = (try? FileManager.default.contentsOfDirectory(atPath: base.path)) ?? []
+                return names.filter { VaultPath.folded($0) == VaultPath.folded(part) }
+                    .map { parent.isEmpty ? $0 : parent + "/" + $0 }
+            }
+        }
+        return found.filter { !$0.isEmpty }
     }
 
     /// The lists name the new paths now (after a move in the app, or once ``reconcile(listed:changed:foldersChanged:)``
@@ -125,9 +165,7 @@ public final class ExcludedFolderMemory: @unchecked Sendable {
                 let parts = VaultPath.components(entries[index].path)
                 for move in moves {
                     let from = VaultPath.components(move.from)
-                    guard parts.count >= from.count,
-                        Self.key(parts.prefix(from.count).joined(separator: "/")) == Self.key(move.from)
-                    else { continue }
+                    guard parts.count >= from.count, Array(parts.prefix(from.count)) == from else { continue }
                     let rest = parts.dropFirst(from.count)
                     entries[index].path = (VaultPath.components(move.to) + rest).joined(separator: "/")
                     entries[index].found = nil

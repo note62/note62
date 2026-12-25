@@ -19,6 +19,7 @@ public enum SpotlightSettingsStore {
     public static func save(_ settings: SpotlightSettings, to defaults: UserDefaults = .standard) {
         guard settings != load(defaults), let data = try? JSONEncoder().encode(settings) else { return }
         defaults.set(data, forKey: key)
+        NotificationCenter.default.post(name: .excludedFoldersSaved, object: nil)
     }
 }
 
