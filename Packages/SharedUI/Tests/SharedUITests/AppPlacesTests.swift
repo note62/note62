@@ -21,21 +21,4 @@ import Testing
             #expect(place.capture == nil)
         }
     }
-
-    @Test func theDotIsOnlyForWhatNeedsThePerson() {
-        let quiet: [SyncIndicator] = [.off, .synced, .syncing]
-        for indicator in quiet {
-            #expect(!MenuSyncState(indicator: indicator, needsDecision: false).needsAttention)
-        }
-        let loud: [SyncIndicator] = [.error, .conflicts, .incomplete]
-        for indicator in loud {
-            #expect(MenuSyncState(indicator: indicator, needsDecision: false).needsAttention)
-        }
-    }
-
-    @Test func aDecisionWinsOverTheIndicator() {
-        let state = MenuSyncState(indicator: .off, needsDecision: true)
-        #expect(state == .needsDecision)
-        #expect(state.needsAttention)
-    }
 }

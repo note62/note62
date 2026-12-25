@@ -2,8 +2,8 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
-// More notes of a list at once (docs/09): "Select" in the menu of the list (on the phone also in the long press of a
-// note) turns on the standard edit mode, with pin, move, archive and the trash. The work is the one of the Mac (`VaultSession+BulkItems`).
+// More notes of a list at once (docs/09): "Select" in the menu of the list turns on the standard edit mode, with pin,
+// move, archive and the trash. The work is the one of the Mac (`VaultSession+BulkItems`).
 
 /// Whether a list of the window is in the selection: the list then stays on its folder, also when the open note moves
 /// (the notes that could not be moved stay in sight).
@@ -13,23 +13,15 @@ final class ListSelectionHold {
     var isSelecting = false
 }
 
-extension EnvironmentValues {
-    @Entry var selectNote: SelectNote?
-}
-
-/// Starts the selection with the note picked (the long press of a note on the phone).
-struct SelectNote {
-    let run: (String) -> Void
-}
-
 private struct NoteSelecting: ViewModifier {
     let session: VaultSession
     let folder: String
     let notes: [TreeItem]
-    /// Whether the list has its own menu with "Select" (the first screen of the phone does not).
-    var showsMenu = true
+    /// Turns the selection on from outside (the first screen of the phone, from the menu of the vault); without it the
+    /// list has its own menu with "Select".
+    var request: Binding<Bool>?
 
-    @State private var selecting = false
+    @State private var ownSelecting = false
     @State private var picked: Set<String> = []
     @State private var confirming: Confirmation?
     @State private var moving: BulkMoveModel?
@@ -50,6 +42,13 @@ private struct NoteSelecting: ViewModifier {
         }
     }
 
+    private var selecting: Bool {
+        get { request?.wrappedValue ?? ownSelecting }
+        nonmutating set {
+            if let request { request.wrappedValue = newValue } else { ownSelecting = newValue }
+        }
+    }
+
     /// The picked notes in the order of the list.
     private var paths: [String] { notes.map(\.id).filter(picked.contains) }
 
@@ -57,10 +56,10 @@ private struct NoteSelecting: ViewModifier {
         Group {
             if selecting {
                 list
-            } else if !showsMenu {
-                content.environment(\.selectNote, startSelecting)
+            } else if request != nil {
+                content
             } else {
-                content.environment(\.selectNote, startSelecting).toolbar {
+                content.toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
                             Button("Select", icon: .checkSquare) { selecting = true }
@@ -102,14 +101,6 @@ private struct NoteSelecting: ViewModifier {
             Button("OK", role: .cancel) {}
         } message: {
             Text(failure ?? "")
-        }
-    }
-
-    private var startSelecting: SelectNote? {
-        guard UIDevice.current.userInterfaceIdiom == .phone else { return nil }
-        return SelectNote { path in
-            picked = [path]
-            selecting = true
         }
     }
 
@@ -287,10 +278,10 @@ private struct BulkMoveSheet: View {
 }
 
 extension View {
-    /// Adds the selection of more notes to a list of notes.
+    /// Adds "Select" to the menu of a list of notes.
     func noteSelecting(
-        _ session: VaultSession, folder: String, notes: [TreeItem], showsMenu: Bool = true
+        _ session: VaultSession, folder: String, notes: [TreeItem], selecting: Binding<Bool>? = nil
     ) -> some View {
-        modifier(NoteSelecting(session: session, folder: folder, notes: notes, showsMenu: showsMenu))
+        modifier(NoteSelecting(session: session, folder: folder, notes: notes, request: selecting))
     }
 }

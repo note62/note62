@@ -6,8 +6,6 @@ import VaultKit
 /// saved. The order is the user's own (rows move), by name or by the last change, as on the Mac.
 struct FavoritesSection: View {
     let session: VaultSession
-    /// A file the editor here cannot show; without it Quick Look of the window shows it.
-    var openFile: ((String) -> Void)?
     /// The note is shown (in a narrow window the columns are a stack).
     let showNote: () -> Void
     @AppStorage("favoritesSort") private var sortRaw = FavoriteOrder.custom.rawValue
@@ -110,7 +108,7 @@ struct FavoritesSection: View {
     /// Quick Look, like a link to it.
     private func open(_ path: String) {
         guard session.root.item(at: path)?.opensInEditor == true else {
-            if let openFile { openFile(path) } else { session.attachmentOpener?(path) }
+            session.attachmentOpener?(path)
             return
         }
         session.openFromList(path, besideList: besideNote) { session.select(path) }

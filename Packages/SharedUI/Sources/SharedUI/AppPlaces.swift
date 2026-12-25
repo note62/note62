@@ -34,39 +34,3 @@ public enum PlaceCapture: Hashable, Sendable {
     case newNote
     case newTask
 }
-
-/// What the menu says about the synchronization of the vault.
-public enum MenuSyncState: Equatable, Sendable {
-    case off
-    case synced
-    case syncing
-    case needsDecision
-    case failed
-    case conflicts
-    case incomplete
-
-    /// The first synchronization waiting for the person wins over whatever the indicator says.
-    public init(indicator: SyncIndicator, needsDecision: Bool) {
-        if needsDecision {
-            self = .needsDecision
-            return
-        }
-        self =
-            switch indicator {
-            case .off: .off
-            case .synced: .synced
-            case .syncing: .syncing
-            case .error: .failed
-            case .conflicts: .conflicts
-            case .incomplete: .incomplete
-            }
-    }
-
-    /// Something is wrong or waits for the person: the menu button has a dot.
-    public var needsAttention: Bool {
-        switch self {
-        case .needsDecision, .failed, .conflicts, .incomplete: true
-        case .off, .synced, .syncing: false
-        }
-    }
-}

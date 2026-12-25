@@ -24,7 +24,6 @@ public enum AppIcon: String, CaseIterable, Sendable {
 
     // Actions
     case add = "square-plus"
-    case menu = "menu"
     case newNote = "square-pen"
     case newFolder = "folder-plus"
     case noteAdd = "file-plus"
