@@ -52,15 +52,14 @@ final class WindowAppearanceController {
         }
     }
 
-    /// Sets the appearance of the mode on every window that does not have one of its own.
+    /// Sets the appearance of the mode on every window that does not have one of its own, never on the one of the
+    /// status item (``WindowAppearance``).
     func apply() {
         guard let model else { return }
         let appearance = Self.appearance(for: model.settings.mode)
-        for window in NSApp.windows where window.identifier != Self.fixedAppearanceWindow {
-            for target in [window] + window.sheets where target.appearance?.name != appearance?.name {
-                target.appearance = appearance
-            }
-        }
+        WindowAppearance.set(
+            appearance, on: NSApp.windows.filter { $0.identifier != Self.fixedAppearanceWindow },
+            statusWindow: MenuBarController.shared.statusWindow)
     }
 
     /// The window appearance of a mode: `nil` follows the system.

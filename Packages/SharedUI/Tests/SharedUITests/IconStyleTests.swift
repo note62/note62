@@ -107,6 +107,16 @@ import Testing
         #expect(abs(digits.midX - 9) < 0.01 && abs(digits.width - 18) < 0.01)
     }
 
+    /// The square of the marks is the whole box, with whole coordinates so that its edges are sharp (#1315).
+    @Test func squareMarksFillTheWholeBox() {
+        for style in MenuBarIconStyle.allCases where style.inSquare {
+            let box = IconMotifPath.menuBarPath(style, side: 18).boundingBoxOfPath
+            #expect(
+                box.minX == 0 && box.minY == 0 && abs(box.width - 18) < 0.001 && abs(box.height - 18) < 0.001,
+                "\(style): \(box)")
+        }
+    }
+
     /// The hole of the square is a hole: the even-odd rule leaves the centre of the circle empty, the corner of the
     /// square stays filled.
     @Test func squareMarksHaveTheMotifCutOut() {

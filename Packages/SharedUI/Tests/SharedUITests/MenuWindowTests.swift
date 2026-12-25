@@ -1,0 +1,323 @@
+import Foundation
+import TasksKit
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+@Suite struct MenuWindowRulesTests {
+    private let all = Set(MenuWindow.Part.allCases)
+
+    @Test func everyPartIsOnUntilItIsTurnedOff() throws {
+        let defaults = TestDefaults()
+        defer { defaults.cleanup() }
+        #expect(MenuWindow.enabledParts(defaults.defaults) == all)
+        defaults.defaults.set(false, forKey: MenuWindow.Part.note.storageKey)
+        defaults.defaults.set(true, forKey: MenuWindow.Part.tasks.storageKey)
+        #expect(MenuWindow.enabledParts(defaults.defaults) == all.subtracting([.note]))
+    }
+
+    @Test func theCaretWithEveryPartOn() {
+        let expected: [(MenuWindow.Trigger, MenuWindow.Focus)] = [
+            (.click, .note), (.quickNoteShortcut, .note), (.newTaskShortcut, .newTask), (.searchShortcut, .search),
+        ]
+        for (trigger, focus) in expected {
+            let layout = MenuWindow.layout(for: trigger, enabled: all)
+            #expect(layout.focus == focus, "\(trigger)")
+            #expect(layout.parts == all)
+            #expect(!layout.isAlone)
+            #expect(layout.closesAfterAdding == (trigger == .newTaskShortcut))
+        }
+    }
+
+    @Test func aClickWithoutTheNoteGoesToTheSearchOrNowhere() {
+        #expect(MenuWindow.layout(for: .click, enabled: all.subtracting([.note])).focus == .search)
+        let without = all.subtracting([.note, .search])
+        let layout = MenuWindow.layout(for: .click, enabled: without)
+        #expect(layout.focus == nil)
+        #expect(layout.parts == without)
+    }
+
+    @Test func theShortcutOfAPartTurnedOffShowsOnlyThatPart() {
+        check(.quickNoteShortcut, .note, .note)
+        check(.newTaskShortcut, .tasks, .newTask)
+        check(.searchShortcut, .search, .search)
+    }
+
+    private func check(_ trigger: MenuWindow.Trigger, _ part: MenuWindow.Part, _ focus: MenuWindow.Focus) {
+        let enabled = all.subtracting([part])
+        let layout = MenuWindow.layout(for: trigger, enabled: enabled)
+        #expect(layout.parts == [part], "\(trigger)")
+        #expect(layout.isAlone)
+        #expect(layout.focus == focus)
+        // The next click shows the usual window.
+        #expect(MenuWindow.layout(for: .click, enabled: enabled).parts == enabled)
+    }
+
+    @Test func theHeaderTellsTheStateOfTheSynchronization() {
+        let failure = SyncFailure(kind: .network, detail: "offline")
+        #expect(MenuWindowSyncState(.off) == nil)
+        #expect(MenuWindowSyncState(.synced) == .synchronized)
+        #expect(MenuWindowSyncState(.syncing) == .synchronizing)
+        #expect(MenuWindowSyncState(.error, failure: failure) == .failed(failure))
+        #expect(MenuWindowSyncState(.conflicts, conflicts: 2) == .conflicts(2))
+        #expect(MenuWindowSyncState(.incomplete) == .incomplete)
+    }
+}
+
+@MainActor
+@Suite struct MenuWindowListsTests {
+    @Test func theRecentNotesAreTheFirstFiveThatExist() async throws {
+        let folder = try TempFolder()
+        for number in 1...7 { try folder.write("Note \(number).md", "text") }
+        try folder.write("Secret.md.n62lock", "N62LOCK 1\nsecret")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        session.recentPaths = ["Gone.md", "Secret.md.n62lock"] + (1...7).map { "Note \($0).md" }
+
+        let recents = session.menuWindowRecents
+        #expect(recents.map(\.name) == ["Secret", "Note 1", "Note 2", "Note 3", "Note 4"])
+        #expect(recents.map(\.isLocked) == [true, false, false, false, false])
+        #expect(session.menuWindowSyncState == nil)
+    }
+
+    @Test func theFavoritesFollowTheOrderOfTheSidebar() async throws {
+        let folder = try TempFolder()
+        let names = ["F", "B", "E", "A", "D", "C"]
+        for name in names { try folder.write("\(name).md", "text") }
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        await session.refreshFavorites()
+        for name in names { session.setFavorite("\(name).md", true) }
+        let defaults = TestDefaults()
+        defer { defaults.cleanup() }
+
+        let own = await session.menuWindowFavorites(defaults: defaults.defaults)
+        #expect(own.map(\.name) == ["F", "B", "E", "A", "D"])
+        defaults.defaults.set(FavoriteOrder.name.rawValue, forKey: VaultSession.favoritesSortKey)
+        let byName = await session.menuWindowFavorites(defaults: defaults.defaults)
+        #expect(byName.map(\.name) == ["A", "B", "C", "D", "E"])
+    }
+}
+
+@MainActor
+@Suite struct MenuWindowTasksTests {
+    private static func day(_ offset: Int) throws -> TaskDate {
+        let today = try #require(TaskDate(Date(), in: .current))
+        return try #require(today.adding(days: offset))
+    }
+
+    private static func texts(_ model: MenuWindowTasksModel) -> [String] { model.list.rows.map(\.task.text) }
+
+    /// Reads the list until the index shows the change (`condition`).
+    private static func settle(_ model: MenuWindowTasksModel, until condition: () -> Bool) async -> Bool {
+        for _ in 0..<200 {
+            await model.reload()
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return false
+    }
+
+    @Test func overdueThenTodayThenCompletedToday() async throws {
+        let folder = try TempFolder()
+        let today = try Self.day(0)
+        try folder.write(
+            "Tasks.md",
+            """
+            - [ ] today @\(today)
+            - [ ] late @\(try Self.day(-1))
+            - [ ] later @\(try Self.day(1))
+            - [ ] no date
+            - [x] done today @\(try Self.day(5)) done:\(today)
+            - [x] done yesterday @\(today) done:\(try Self.day(-1))
+            - [x] done without a date @\(today)
+            - [-] cancelled @\(today)
+            - [@] started @\(today)
+            """)
+        try folder.write("Secret.md.n62lock", "N62LOCK 1\nsecret")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = MenuWindowTasksModel(session: session)
+        await model.reload()
+
+        #expect(Self.texts(model) == ["late", "today", "started", "done today"])
+        #expect(model.list.doneCount == 1)
+        #expect(model.list.totalCount == 4)
+        #expect(model.list.moreCount == 0)
+        #expect(model.isLoaded)
+    }
+
+    @Test func atMostTenRowsAndTheNumberOfTheRest() async throws {
+        let folder = try TempFolder()
+        let today = try Self.day(0)
+        let open = (1...11).map { "- [ ] open \($0) @\(today)" }
+        let done = (1...2).map { "- [x] done \($0) done:\(today)" }
+        try folder.write("Tasks.md", (open + done).joined(separator: "\n"))
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = MenuWindowTasksModel(session: session)
+        await model.reload()
+
+        #expect(model.list.rows.count == 10)
+        #expect(model.list.moreCount == 3)
+        #expect(model.list.doneCount == 2)
+        #expect(model.list.totalCount == 13)
+    }
+
+    @Test func aClickMovesTheTaskAtOnceAndWritesTheNote() async throws {
+        let folder = try TempFolder()
+        let today = try Self.day(0)
+        try folder.write("Tasks.md", "- [ ] first @\(today)\n- [ ] second @\(today)\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = MenuWindowTasksModel(session: session)
+        await model.reload()
+
+        model.toggle(try #require(model.list.rows.first))
+        #expect(Self.texts(model) == ["second", "first"])
+        #expect(model.list.doneCount == 1)
+        #expect(model.failure == nil)
+        // Read again at once: the index may still report the task as open.
+        await model.reload()
+        #expect(model.list.doneCount == 1)
+        #expect(await Self.settle(model) { model.list.rows.last?.task.completedOn == today })
+
+        model.toggle(try #require(model.list.rows.last))
+        #expect(model.list.doneCount == 0)
+        let file = folder.url.appendingPathComponent("Tasks.md")
+        #expect(await eventually { (try? String(contentsOf: file, encoding: .utf8))?.contains("done:") == false })
+        #expect(await Self.settle(model) { Self.texts(model) == ["first", "second"] })
+    }
+
+    @Test func aRepeatingTaskShowsAsCompletedOnceTheIndexHasIt() async throws {
+        let folder = try TempFolder()
+        let today = try Self.day(0)
+        try folder.write("Tasks.md", "- [ ] water @\(today) every day\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = MenuWindowTasksModel(session: session)
+        await model.reload()
+
+        model.toggle(try #require(model.list.rows.first))
+        #expect(await Self.settle(model) { model.list.doneCount == 1 && model.list.totalCount == 1 })
+    }
+
+    @Test func theSearchFindsOpenTasksOfAnyDate() async throws {
+        let folder = try TempFolder()
+        try folder.write(
+            "Home/Tasks.md",
+            """
+            - [ ] Order filter #house
+            - [ ] order flowers @\(try Self.day(30))
+            - [x] order done done:\(try Self.day(0))
+            - [~] order postponed
+            - [ ] Čerpadlo
+            """)
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = MenuWindowSearchModel(session: session, debounce: .zero)
+        func search(_ query: String) async -> [String] {
+            model.query = query
+            await model.settle()
+            return model.tasks.map(\.task.text).sorted()
+        }
+
+        #expect(await search("ORDER") == ["Order filter", "order flowers"])
+        #expect(model.isSearching)
+        #expect(await search("cerpadlo") == ["Čerpadlo"])
+        #expect(await search("order tag:house") == ["Order filter"])
+        #expect(await search("order path:Work") == [])
+        #expect(await search("  ") == [])
+        #expect(!model.isSearching)
+    }
+
+    @Test func theSelectionGoesThroughTheNotesAndThenTheTasks() async throws {
+        let folder = try TempFolder()
+        try folder.write("Garden.md", "seeds and soil\n")
+        try folder.write("Home/Tasks.md", "- [ ] buy seeds\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = MenuWindowSearchModel(session: session, debounce: .zero)
+        #expect(model.selected == nil && !model.foundNothing)
+        model.query = "seeds"
+        await model.settle()
+        // Both notes have the word; the task comes after them.
+        #expect(model.hits.count == 3)
+        #expect(Set(model.hits.prefix(2).map(\.path)) == ["Garden.md", "Home/Tasks.md"])
+        #expect(model.hits.last == model.tasks.first.map(MenuWindowHit.task))
+        #expect(model.selected == model.hits.first)
+        model.moveSelection(by: -1)
+        #expect(model.selected == model.hits.first)
+        model.moveSelection(by: 100)
+        #expect(model.selected == model.hits.last)
+        model.query = "seed"
+        #expect(model.selected == model.hits.first)
+
+        model.query = "nowhere"
+        await model.settle()
+        #expect(model.foundNothing)
+
+        // Esc clears the search first; the second one is for the window.
+        #expect(model.clear())
+        #expect(!model.isSearching && !model.foundNothing)
+        #expect(!model.clear())
+    }
+
+    @Test func aBoxOfAFoundTaskChecksIt() async throws {
+        let folder = try TempFolder()
+        try folder.write("Tasks.md", "- [ ] buy seeds\n- [ ] sow seeds\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = MenuWindowSearchModel(session: session, debounce: .zero)
+        model.query = "seeds"
+        await model.settle()
+        model.toggle(try #require(model.tasks.first { $0.task.text == "buy seeds" }))
+        #expect(model.tasks.map(\.task.text) == ["sow seeds"])
+        #expect(model.failure == nil)
+        let written = try String(contentsOf: folder.url.appendingPathComponent("Tasks.md"), encoding: .utf8)
+        #expect(written.contains("- [x] buy seeds"))
+        // The index may still say the task is open.
+        model.refresh()
+        await model.settle()
+        #expect(model.tasks.map(\.task.text) == ["sow seeds"])
+    }
+
+    /// A checked task is only held back while the index still reports its old line.
+    @Test func aCheckedTaskThatIsOpenedAgainComesBack() async throws {
+        let folder = try TempFolder()
+        try folder.write("Tasks.md", "- [ ] buy seeds\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = MenuWindowSearchModel(session: session, debounce: .zero)
+        model.query = "seeds"
+        await model.settle()
+        model.toggle(try #require(model.tasks.first))
+        // The index catches up: it no longer reports the open line.
+        #expect(
+            await eventuallyQuery {
+                model.refresh()
+                await model.settle()
+                return !model.holdsBack
+            })
+        try folder.write("Tasks.md", "- [ ] buy seeds\n")
+        #expect(
+            await eventuallyQuery {
+                model.refresh()
+                await model.settle()
+                return model.tasks.map(\.task.text) == ["buy seeds"]
+            })
+    }
+
+    /// The note takes the keyboard when it appears; the search takes it back when the person is searching.
+    @Test func theSearchKeepsTheKeyboardFromANoteThatAppears() async throws {
+        let folder = try TempFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = MenuWindowSearchModel(session: session, debounce: .zero)
+        #expect(!model.keepsKeyboard(openedFor: .note))
+        #expect(model.keepsKeyboard(openedFor: .search))
+        model.query = "seeds"
+        #expect(model.keepsKeyboard(openedFor: .note))
+    }
+}

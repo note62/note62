@@ -603,6 +603,7 @@ import ThemeKit
             "ConflictsWindow", "EmptyWindowView", "DuePopover", "HomePageSettings", "NewItemSheet", "PalettePanel",
             "NewVaultSheet", "SettingsView", "TaskViewPanel", "UndoToast", "ViewTableView", "ViewQueryEditorView",
             "ViewNameSheets", "ViewKanbanView", "ViewCalendarView", "CaptureDeskView",
+            "MenuWindowView", "MenuWindowTasks",
         ]
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
