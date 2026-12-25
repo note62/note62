@@ -187,6 +187,23 @@ import Testing
         #expect(try await mac.sync().uploaded == [path])
     }
 
+    /// A decomposed name that appears later comes alone in the changes: the whole listing says what is beside it.
+    @Test(arguments: [("Caf%C3%A9.md", "Caf\u{E9}.md"), ("Caf%C3%A9/", "Caf\u{E9}/a.md")])
+    func aDecomposedNameThatAppearsLaterHidesNothing(href: String, path: String) async throws {
+        server.quirks.changesFeed = true
+        let mac = try await device()
+        await mac.local.put(path, "one\n")
+        // Twice: the second run reads the changes its own upload made.
+        try await mac.sync()
+        try await mac.sync()
+
+        transport.fault.set(.twin, folder: href)
+        server.logChange(href.hasSuffix("/") ? "Cafe\u{301}" : "Cafe\u{301}.md")
+        try await mac.sync()
+        await mac.edit(path, "two\n")
+        #expect(try await mac.sync().uploaded == [path])
+    }
+
     @Test func skippedFoldersDoNotCountAsRenamesOfDeletedOnes() async throws {
         let mac = try await device()
         for index in 1...10 {

@@ -287,9 +287,13 @@ public actor SyncEngine {
         // An incremental listing only adds issues. When it touches one that is known (the item was repaired, renamed
         // or deleted), only a complete listing can tell whether it is gone: ask for it, once. A listing asked for
         // without a token is as complete as the adapter can give (an encrypted store says incomplete while a name
-        // cannot be opened), so asking again would only repeat it.
+        // cannot be opened), so asking again would only repeat it. A name in another form that is new needs it too:
+        // only the whole listing says whether the plain name is beside it (and so is synchronized as before).
         let known = state.listingIssues ?? []
-        if token != nil, !listing.isComplete, ListingIssue.touched(known, by: listing, seen: problems) {
+        let isNewForm = problems.contains { new in
+            new.kind == .nameNotNFC && !known.contains { $0.kind == new.kind && $0.name == new.name }
+        }
+        if token != nil, !listing.isComplete, isNewForm || ListingIssue.touched(known, by: listing, seen: problems) {
             listing = try await adapter.list(since: nil)
             problems = await adapter.listingProblems()
         }
