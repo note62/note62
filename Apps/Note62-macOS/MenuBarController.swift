@@ -1,4 +1,5 @@
 import AppKit
+import EditorKit
 import SharedUI
 import SwiftUI
 import VaultKit
@@ -13,6 +14,8 @@ final class MenuBarController: NSObject {
     private static let removedVaultKey = "menuBarVaultID"
 
     private var item: NSStatusItem?
+    /// The window AppKit keeps for the status item; its appearance is the one of the menu bar (#1283).
+    var statusWindow: NSWindow? { item?.button?.window }
     /// The badge with the number of tasks over the icon (#930); the rules and the drawing are `MenuBarTaskBadge`.
     private var badge: MenuBarTaskBadge?
     private var appearance: AppearanceModel?
@@ -131,48 +134,27 @@ final class MenuBarController: NSObject {
 
     // MARK: Window
 
-    /// Opens the window under the icon with the caret where asked; an open window only takes the keyboard.
-    func openWindow(focus: MenuWindow.Focus) {
-        let trigger: MenuWindow.Trigger =
-            switch focus {
-            case .note: .quickNoteShortcut
-            case .search: .searchShortcut
-            case .newTask: .newTaskShortcut
-            }
-        if panel != nil, deskModel.mode == Self.mode(for: trigger) {
-            takeKeyboard()
-        } else {
-            closeDesk()
-            show(trigger)
-        }
-    }
-
-    private static func mode(for trigger: MenuWindow.Trigger) -> CaptureDeskModel.Mode {
-        trigger == .newTaskShortcut ? .task : .note
-    }
-
     private func toggle(_ trigger: MenuWindow.Trigger) {
         if panel != nil { closeDesk() } else { show(trigger) }
     }
 
     private func show(_ trigger: MenuWindow.Trigger) {
         guard let button = item?.button, let appearance else { return }
-        deskModel.mode = Self.mode(for: trigger)
         deskModel.onNoteShown = { [weak self] in self?.takeKeyboard() }
         // The previous target goes at once: the vault may take a moment to open, and Return must not write to the old one.
         deskModel.close()
         let layout = MenuWindow.layout(for: trigger, enabled: MenuWindow.enabledParts())
+        deskModel.takesFocus = layout.focus == .note
         windowState.layout = layout
         windowState.session = deskSessionNow()
+        windowState.taskFocusRequest = layout.focus == .newTask ? 0 : nil
+        windowState.maxHeight = (button.window?.screen?.visibleFrame.height).map { $0 - 8 } ?? 800
         let host = NSHostingController(rootView: AnyView(EmptyView()))
         // The panel is placed and sized here, not by the content.
         host.sizingOptions = []
         let panel = DeskPanel(contentViewController: host)
-        host.rootView =
-            deskModel.mode == .task
-            ? AnyView(taskView(in: panel).environment(appearance))
-            : AnyView(windowView(in: panel).environment(appearance))
-        panel.place(under: button, size: CaptureDesk.size(for: deskModel.mode))
+        host.rootView = AnyView(windowView(in: panel).environment(appearance))
+        panel.place(under: button, size: CGSize(width: CaptureDesk.windowWidth, height: 400))
         self.panel = panel
         panel.orderFrontRegardless()
         // Only this window is key; the app is not activated, so no other window of the app comes forward.
@@ -183,9 +165,14 @@ final class MenuBarController: NSObject {
             // Closed or replaced while the vault opened.
             guard panel === self.panel else { return }
             windowState.session = session
-            guard deskModel.mode == .task || layout.parts.contains(.note) else { return }
-            await deskModel.load(from: session, target: CaptureDesk.storedTarget())
+            await loadDesk(from: session)
         }
+    }
+
+    /// The note of the window, or only its vault when the note is not shown (a new task still needs it).
+    private func loadDesk(from session: VaultSession?) async {
+        guard windowState.layout.parts.contains(.note) else { return deskModel.attach(session) }
+        await deskModel.load(from: session, target: CaptureDesk.storedTarget())
     }
 
     /// Closes the panel that made a view, not the one that is open by the time an action finishes.
@@ -193,12 +180,6 @@ final class MenuBarController: NSObject {
         { [weak self, weak panel] in
             if let self, let panel, panel === self.panel { self.closeDesk() }
         }
-    }
-
-    private func taskView(in panel: DeskPanel) -> some View {
-        CaptureDeskView(
-            model: deskModel, close: closer(of: panel),
-            openTaskNote: { [weak self] path, session in self?.openInDeskVault(path, in: session) })
     }
 
     private func windowView(in panel: DeskPanel) -> some View {
@@ -221,10 +202,20 @@ final class MenuBarController: NSObject {
                 openInDeskVault(path, in: session)
             },
             openNoteInApp: { [weak self] in self?.openCaptureInApp() },
+            openTaskNote: { [weak self] path, session in self?.openInDeskVault(path, in: session) },
+            openTask: { [weak self] row, session in
+                self?.closeDesk()
+                self?.inWindow(of: session) { $0.open(row.notePath, line: .disk(DiskLine(row.line))) }
+            },
+            showTodayTasks: { [weak self] session in
+                self?.closeDesk()
+                self?.inWindow(of: session) { $0.showTaskView(.today) }
+            },
             close: closer(of: panel))
         return MenuWindowView(state: windowState, desk: deskModel, actions: actions)
             // The panel is as high as the content.
-            .onGeometryChange(for: CGFloat.self, of: \.size.height) { [weak panel] height in
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { [weak panel, windowState] height in
+                windowState.contentHeight = height
                 panel?.fit(height: height)
             }
             .frame(maxHeight: .infinity, alignment: .top)
@@ -270,10 +261,8 @@ final class MenuBarController: NSObject {
         switch action {
         // Opens the window, or closes it when it is already open.
         case .quickNote: toggle(.quickNoteShortcut)
-        case .newTask:
-            // A window open for the note gives way to the task.
-            if panel != nil, deskModel.mode != .task { closeDesk() }
-            toggle(.newTaskShortcut)
+        // An open window only moves the caret into the field.
+        case .newTask: openWindow(focus: .newTask)
         // The window would stay over the note that opens.
         case .newNote:
             closeDesk()
@@ -281,6 +270,8 @@ final class MenuBarController: NSObject {
         case .today:
             closeDesk()
             openToday()
+        case .search:
+            openWindow(focus: .search)
         }
     }
 
@@ -289,9 +280,9 @@ final class MenuBarController: NSObject {
 
     /// The user did not quit after all: an open desk, which the flush closed, shows its note again.
     func quitWasCancelled() {
-        guard panel != nil, deskModel.mode == .task || windowState.layout.parts.contains(.note) else { return }
-        let target = CaptureDesk.storedTarget()
-        Task { await deskModel.load(from: await deskSession(), target: target) }
+        guard panel != nil else { return }
+        deskModel.takesFocus = false
+        Task { await loadDesk(from: await deskSession()) }
     }
 
     private func openCaptureInApp() {
@@ -317,6 +308,11 @@ final class MenuBarController: NSObject {
     /// Shows `path` of the desk's vault in a window: the one that has the vault open, else the link opener opens the
     /// vault (as a `note62://` link does).
     private func openInDeskVault(_ path: String, in session: VaultSession, asNewNote: Bool = false) {
+        inWindow(of: session) { await $0.openAfterRefresh(path, asNewNote: asNewNote) }
+    }
+
+    /// Runs `body` with the session of a window of the vault of `session`, opening the vault when no window has it.
+    private func inWindow(of session: VaultSession, _ body: @escaping @MainActor (VaultSession) async -> Void) {
         showApp()
         let id = session.vault.id
         let models = NoteLinkOpener.shared.openModels
@@ -331,7 +327,7 @@ final class MenuBarController: NSObject {
             chosen \(chosenText, privacy: .public)
             """)
         if let index, let window = sessions[index] {
-            Task { await window.openAfterRefresh(path, asNewNote: asNewNote) }
+            Task { await body(window) }
             return
         }
         // No window has the vault: a window opens it by its ID (a link names it, and names are not unique).
@@ -344,9 +340,7 @@ final class MenuBarController: NSObject {
             for _ in 0..<50 {
                 if let model = NoteLinkOpener.shared.activeModel ?? NoteLinkOpener.shared.openModels.first {
                     await model.open(recent: recent)
-                    if model.session?.vault.id == id {
-                        await model.session?.openAfterRefresh(path, asNewNote: asNewNote)
-                    }
+                    if let window = model.session, window.vault.id == id { await body(window) }
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(100))
@@ -461,6 +455,34 @@ final class MenuBarController: NSObject {
             openMainWindow()
         } else {
             NSWorkspace.shared.open(Bundle.main.bundleURL)
+        }
+    }
+}
+
+// MARK: - The window of the icon
+
+extension MenuBarController {
+    /// Opens the window under the icon with the caret where asked; an open window only takes the keyboard.
+    func openWindow(focus: MenuWindow.Focus) {
+        let trigger: MenuWindow.Trigger =
+            switch focus {
+            case .note: .quickNoteShortcut
+            case .search: .searchShortcut
+            case .newTask: .newTaskShortcut
+            }
+        guard panel != nil else { return show(trigger) }
+        takeKeyboard()
+        deskModel.takesFocus = focus == .note
+        switch focus {
+        case .note: deskModel.focusNote()
+        case .newTask:
+            // A part that the open window does not show cannot take the caret: the window of the shortcut does.
+            guard windowState.layout.parts.contains(.tasks) else {
+                closeDesk()
+                return show(trigger)
+            }
+            windowState.taskFocusRequest = (windowState.taskFocusRequest ?? 0) + 1
+        case .search: break
         }
     }
 }

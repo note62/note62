@@ -96,13 +96,21 @@ enum NoteExport {
             let exporter = host.makeExporter(session: session, note: note.path, text: note.text, theme: theme)
         else { return }
         do {
-            try await exporter.load(text: note.text, notePath: note.path)
+            try await exporter.loadForPrinting(text: note.text, notePath: note.path)
         } catch {
             fail(error)
             return
         }
-        let operation = exporter.printOperation(title: Format.noteTitle(note.path))
-        let printSession = PrintSession(exporter: exporter)
+        let title = Format.noteTitle(note.path)
+        run(exporter.printOperation(title: title), title: title, keeping: exporter, in: window)
+    }
+
+    /// Shows the print panel of `operation`; `owner` (what is printed) lives until the panel closes.
+    static func run(_ operation: NSPrintOperation, title: String, keeping owner: AnyObject, in window: NSWindow) {
+        operation.jobTitle = title
+        operation.showsPrintPanel = true
+        operation.showsProgressPanel = true
+        let printSession = PrintSession(owner: owner)
         printing.append(printSession)
         operation.runModal(
             for: window, delegate: printSession, didRun: #selector(PrintSession.didRun(_:success:contextInfo:)),
@@ -125,12 +133,12 @@ enum NoteExport {
     }
 }
 
-/// Keeps the exporter alive while the print panel is open.
+/// Keeps what is printed (an exporter, a document, a view) alive while the print panel is open.
 private final class PrintSession: NSObject, @unchecked Sendable {
-    private let exporter: PreviewExporter
+    private let owner: AnyObject
 
-    @MainActor init(exporter: PreviewExporter) {
-        self.exporter = exporter
+    @MainActor init(owner: AnyObject) {
+        self.owner = owner
     }
 
     @objc func didRun(_ operation: NSPrintOperation, success: Bool, contextInfo: UnsafeMutableRawPointer?) {

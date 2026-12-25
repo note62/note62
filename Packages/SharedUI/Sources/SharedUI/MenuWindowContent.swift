@@ -8,6 +8,9 @@ public enum MenuWindow {
     public enum Part: String, CaseIterable, Sendable {
         case search, note, tasks, favorites, recents
 
+        /// Every part is shown until the user turns it off.
+        public static let isEnabledByDefault = true
+
         /// The key of its setting in `UserDefaults`.
         public var storageKey: String { "menuWindow.show." + rawValue }
     }
@@ -51,7 +54,7 @@ public enum MenuWindow {
 
     /// The parts that are turned on: all of them until the user turns one off.
     public static func enabledParts(_ defaults: UserDefaults = .standard) -> Set<Part> {
-        Set(Part.allCases.filter { defaults.object(forKey: $0.storageKey) as? Bool ?? true })
+        Set(Part.allCases.filter { defaults.object(forKey: $0.storageKey) as? Bool ?? Part.isEnabledByDefault })
     }
 
     /// The window that `trigger` opens. A shortcut whose part is turned off shows only that part; the next click shows
