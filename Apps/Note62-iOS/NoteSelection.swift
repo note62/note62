@@ -19,6 +19,7 @@ private struct NoteSelecting: ViewModifier {
     @State private var confirming: Confirmation?
     @Environment(NotesDialogsModel.self) private var dialogs
     @Environment(\.itemActions) private var actions
+    @Environment(AppearanceModel.self) private var appearance
     @Environment(\.themePalette) private var palette
 
     private enum Confirmation: Identifiable {
@@ -84,14 +85,19 @@ private struct NoteSelecting: ViewModifier {
         .toolbar(.hidden, for: .tabBar)
     }
 
+    private var folderStyle: TreeFolderStyle { TreeFolderStyle(settings: appearance.settings) }
+
     private func pickRow(_ note: TreeItem, depth: Int) -> some View {
         HStack(spacing: 8) {
             TreeIndent(depth: depth)
-            AppIconView(note.treeIcon).foregroundStyle(palette.muted).iconColumn()
+            AppIconView(note.treeIcon)
+                .foregroundStyle(palette.dimColor(folderStyle.isDimmed(note.id)) ?? palette.muted)
+                .iconColumn()
             Text(verbatim: note.displayName).lineLimitForTextSize()
             Spacer(minLength: 0)
         }
-        .foregroundStyle(palette.text)
+        .foregroundStyle(palette.dimColor(folderStyle.isDimmed(note.id)) ?? palette.text)
+        .opacity(palette.dimOpacity(folderStyle.isDimmed(note.id)))
         .frame(minHeight: 44)
         .listRowBackground(palette.background)
         .modifier(
@@ -111,8 +117,12 @@ private struct NoteSelecting: ViewModifier {
                     .iconColumn(28, icon: 14.5)
                     .opacity(row.isExpandable ? 1 : 0)
                 HStack(spacing: 8) {
-                    AppIconView(row.item.treeIcon).foregroundStyle(palette.muted).iconColumn()
-                    Text(verbatim: row.item.treeTitle).lineLimitForTextSize()
+                    AppIconView(row.item.treeIcon)
+                        .foregroundStyle(palette.dimColor(folderStyle.isDimmed(row.id)) ?? palette.muted)
+                        .iconColumn()
+                    Text(verbatim: row.item.treeTitle)
+                        .fontWeight(folderStyle.isBold(isFolder: true) ? .semibold : .regular)
+                        .lineLimitForTextSize()
                 }
                 Spacer(minLength: 0)
             }
@@ -120,7 +130,8 @@ private struct NoteSelecting: ViewModifier {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(palette.text)
+        .foregroundStyle(palette.dimColor(folderStyle.isDimmed(row.id)) ?? palette.text)
+        .opacity(palette.dimOpacity(folderStyle.isDimmed(row.id)))
         .accessibilityValue(row.isExpanded ? Text("Expanded") : Text("Collapsed"))
         .selectionDisabled()
         .listRowBackground(palette.background)

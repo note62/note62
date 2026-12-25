@@ -12,6 +12,8 @@ struct TabletScene {
     let newFromTemplate: (TemplateItem) -> Void
     /// Whether the open note is a favorite: the menu then offers to remove it.
     let isFavorite: Bool
+    /// Whether the column beside the note is hidden: the menu then offers to show it.
+    let isColumnHidden: Bool
 }
 
 extension FocusedValues {
@@ -42,7 +44,9 @@ struct TabletCommands: Commands {
     }
 
     private func title(of shortcut: TabletShortcut) -> LocalizedStringKey {
-        shortcut == .favorite && scene?.isFavorite == true ? "Remove from Favorites" : shortcut.title
+        if shortcut == .favorite && scene?.isFavorite == true { return "Remove from Favorites" }
+        if shortcut == .toggleSidebar && scene?.isColumnHidden == true { return "Show Sidebar" }
+        return shortcut.title
     }
 }
 
@@ -73,6 +77,7 @@ extension TabletShortcut {
         case .outline: "Outline"
         case .links: "Links"
         case .properties: "Properties and Information…"
+        case .toggleSidebar: "Hide Sidebar"
         }
     }
 
