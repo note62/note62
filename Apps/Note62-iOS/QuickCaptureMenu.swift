@@ -12,6 +12,13 @@ struct NewNotePlace {
     let show: @MainActor (_ make: @MainActor () async -> String?) async -> Bool
     /// The last item of the menu, "New Folder…", where the list has no button of its own for it.
     var newFolder: (@MainActor () -> Void)?
+    /// A note and a folder in the root of the vault, where the menu offers them (the narrow window).
+    var inRoot: InRoot?
+
+    struct InRoot {
+        let note: @MainActor () -> Void
+        let folder: @MainActor () -> Void
+    }
 }
 
 /// Which button of the quick capture a bar has.
@@ -94,6 +101,11 @@ private struct QuickCaptureMenuModifier: ViewModifier {
             Divider()
             Button("New Folder…", icon: .newFolder) { newFolder() }
         }
+        if let inRoot = newNote.inRoot {
+            Divider()
+            Button("New Note in Vault Root", icon: .newNote) { inRoot.note() }
+            Button("New Folder in Vault Root…", icon: .newFolder) { inRoot.folder() }
+        }
     }
 
     /// The items of the long press without submenus, which VoiceOver actions cannot have.
@@ -113,6 +125,10 @@ private struct QuickCaptureMenuModifier: ViewModifier {
         Button("Voice Note") { host.station(for: session).voice.open() }
         if DocumentScanner.isAvailable { Button("Scan Document", action: scan) }
         if let newFolder = newNote.newFolder { Button("New Folder…") { newFolder() } }
+        if let inRoot = newNote.inRoot {
+            Button("New Note in Vault Root") { inRoot.note() }
+            Button("New Folder in Vault Root…") { inRoot.folder() }
+        }
     }
 
     private func startNote() {

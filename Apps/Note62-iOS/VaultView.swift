@@ -34,6 +34,9 @@ struct VaultView: View {
     @State private var dailyFailed = false
     /// The column of the tablet that lies over the note (portrait), and whether ⌘K asks for the search field.
     @State private var columnShown = false
+    /// The column beside the note that the user hid, kept with the window, and whether the column is beside it now.
+    @SceneStorage("tablet.columnHidden") private var columnHidden = false
+    @State private var columnIsBeside = false
     @State private var wantsSearchFocus = false
     @State private var windowCount = NoteWindows.count
     @State private var metrics = NoteColumnMetrics()
@@ -80,6 +83,7 @@ struct VaultView: View {
                 TabletLayout(
                     session: session, model: model, host: host, mode: $mode, search: search, folder: $folder,
                     section: $section, column: $column, columnShown: $columnShown,
+                    columnHidden: $columnHidden, columnIsBeside: $columnIsBeside,
                     wantsSearchFocus: $wantsSearchFocus, choose: choose, openTag: showTag)
             }
         }
@@ -329,7 +333,8 @@ extension VaultView {
         TabletScene(
             context: shortcutContext, perform: perform, templates: session.templates,
             newFromTemplate: { templateNote = session.newItemModel(.template($0.path), in: folder) },
-            isFavorite: session.openNotePath.map(session.isFavorite) ?? false)
+            isFavorite: session.openNotePath.map(session.isFavorite) ?? false,
+            isColumnHidden: columnHidden)
     }
 
     private func openAdjacentDay(_ days: Int) {
@@ -357,17 +362,18 @@ extension VaultView {
             canAttach: session.openNote?.isPlainText == false
                 && shownMode != .preview,
             hasLinks: session.openNote != nil && !session.showsNonNote,
-            hasProperties: session.openNote?.isPlainText == false)
+            hasProperties: session.openNote?.isPlainText == false,
+            canHideColumn: !usesPhoneLayout && columnIsBeside)
     }
 
     /// The shortcuts that act on the vault or the open note besides moving through it.
     private func performOnVault(_ shortcut: TabletShortcut) {
         switch shortcut {
-        case .newWindow: NoteWindows.open(SceneRestoration(vaultID: session.vault.id, notePath: nil))
-        case .openNoteInNewWindow: openNoteInNewWindow()
+        case .newWindow, .openNoteInNewWindow: openWindow(withNote: shortcut == .openNoteInNewWindow)
         case .openVault: chooseFolder(create: false)
         case .favorite: if let path = session.openNotePath { session.toggleFavorite(path) }
         case .lockAll: session.lockNotes()
+        case .toggleSidebar: columnHidden.toggle()
         case .agent: panel.toggle(.agent)
         case .outline: togglePanel(.outline)
         case .links: togglePanel(.links)
@@ -388,8 +394,10 @@ extension VaultView {
         panel.toggle(part)
     }
 
-    private func openNoteInNewWindow() {
-        guard let path = session.openNotePath else { return }
+    /// A new window of the vault, with the open note or with none.
+    private func openWindow(withNote: Bool) {
+        let path = withNote ? session.openNotePath : nil
+        guard !withNote || path != nil else { return }
         NoteWindows.open(SceneRestoration(vaultID: session.vault.id, notePath: path))
     }
 
