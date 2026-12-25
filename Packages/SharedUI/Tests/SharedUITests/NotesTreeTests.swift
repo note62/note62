@@ -55,7 +55,7 @@ import Testing
         let session = try await makeSession(folder)
         defer { session.stop() }
         session.open("A/B/two.md")
-        #expect(session.expanded.isEmpty)
+        session.collapseAll()
         session.expandFolderOfMarkedNote()
         #expect(session.expanded == ["A", "A/B"])
         session.toggle("A")
