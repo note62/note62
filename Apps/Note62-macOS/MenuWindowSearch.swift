@@ -37,7 +37,7 @@ struct MenuWindowSearchArea<Content: View>: View {
                 .disabled(isSearching)
                 .accessibilityHidden(isSearching)
             if let search, isSearching {
-                ThinDivider(palette: chrome)
+                ThinDivider(color: chrome.menuWindowDivider)
                 MenuWindowResults(model: search, open: open)
                     // The keyboard may be on a result; Esc empties the search from there too.
                     .onExitCommand { if !search.clear() { close() } }
@@ -126,7 +126,7 @@ private struct MenuWindowResults: View {
     }
 
     private func heading(_ title: LocalizedStringKey) -> some View {
-        Text(title).textCase(.uppercase).chromeFont(11.5, .semibold).foregroundStyle(chrome.sectionHeading)
+        Text(title).textCase(.uppercase).chromeFont(11.5, .semibold).foregroundStyle(chrome.menuWindowHeading)
             .accessibilityAddTraits(.isHeader)
             .padding(.top, 4)
     }

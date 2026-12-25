@@ -54,7 +54,7 @@ struct MenuWindowTasks: View {
 
     private var heading: some View {
         HStack(spacing: 8) {
-            Text("Today").textCase(.uppercase).chromeFont(11.5, .semibold).foregroundStyle(chrome.sectionHeading)
+            Text("Today").textCase(.uppercase).chromeFont(11.5, .semibold).foregroundStyle(chrome.menuWindowHeading)
                 .accessibilityAddTraits(.isHeader)
             if tasks.list.totalCount > 0 {
                 Text("\(tasks.list.doneCount) of \(tasks.list.totalCount) done").chromeFont(12)
