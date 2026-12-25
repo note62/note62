@@ -101,6 +101,7 @@ import Testing
         let mac = device("Mac")
         let phone = device("Phone")
         await mac.edit("Notes/only.md", "x\n")
+        await mac.edit("stays.md", "stays\n")
         try await mac.sync()
         try await phone.sync()
 
@@ -108,7 +109,7 @@ import Testing
         try await mac.sync()
         try await phone.sync()
 
-        #expect(await phone.local.paths().isEmpty)
+        #expect(await phone.local.paths() == ["stays.md"])
         #expect(await phone.local.folders == ["Notes"])
         #expect(await server.folderPaths() == ["Notes"])
     }
