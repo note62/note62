@@ -197,6 +197,21 @@ private struct Setup {
         #expect(try second.text().contains("- [x] call"))
     }
 
+    @Test(arguments: ["---\nid: 9b2f6c1e-0000-4000-8000-000000000001\n---\n", ""])
+    func aNoteThatCannotBeReadKeepsItsCheck(head: String) async throws {
+        let note = head.isEmpty ? nil : "9b2f6c1e-0000-4000-8000-000000000001"
+        let setup = try await Setup(head + "- [ ] call\n")
+        defer { setup.session.stop() }
+        try setup.check("- [ ] call", line: head.isEmpty ? 0 : 3, note: note)
+        let path = setup.vault.url.appending(path: "A.md").path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: path)
+        let blocked = await setup.intake.drain(into: setup.session)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+        #expect(blocked.refused.isEmpty)
+        #expect(blocked.kept == 1)
+        #expect(await setup.intake.drain(into: setup.session).written == 1)
+    }
+
     @Test func aCancelledTaskStaysAndAnotherVaultWaits() async throws {
         let setup = try await Setup("- [-] dropped\n- [ ] call\n")
         defer { setup.session.stop() }
