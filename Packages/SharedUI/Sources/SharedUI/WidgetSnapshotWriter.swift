@@ -1,3 +1,4 @@
+import AgentKit
 import Foundation
 import IndexKit
 import MarkdownKit
@@ -138,6 +139,14 @@ public final class WidgetSnapshotWriter {
     }
 
     private func write(_ session: VaultSession, to folder: URL, asked: Int?) async {
+        // What was written before goes as soon as its note is no plain note any more, also while the index cannot be
+        // read: the sync or another app may have replaced it with a locked one.
+        if !session.isStopped {
+            change(of: session.vault.id) { old in
+                let listed = Set(old.items.map(\.path) + old.unlisted.map(\.path))
+                return old.removing(paths: listed.filter { !Self.isPlain($0, in: session) })
+            }
+        }
         let date = now()
         let zone = timeZone()
         guard changes[session.vault.id] == asked, !session.isStopped, !session.isLoading,
@@ -157,17 +166,12 @@ public final class WidgetSnapshotWriter {
             return
         }
         // Never a task of a locked note, also while the vault is unlocked (docs/16). The index follows the disk with
-        // a delay, so the note has to be there as a plain file and not on its way to be locked.
-        var readable: [String: Bool] = [:]
+        // a delay, so the file itself is asked.
+        var plain: [String: Bool] = [:]
         func isReadable(_ path: String) -> Bool {
-            if let known = readable[path] { return known }
-            var result = !session.isLockedPath(path) && !session.vault.lockGate.isLocking(path)
-            if result, let url = try? session.vault.url(for: path) {
-                result = FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
-            } else {
-                result = false
-            }
-            readable[path] = result
+            if let known = plain[path] { return known }
+            let result = Self.isPlain(path, in: session)
+            plain[path] = result
             return result
         }
         // A task rescheduled between the two reads is in both: the later one holds.
@@ -195,7 +199,9 @@ public final class WidgetSnapshotWriter {
             earlier: earlier, days: days, unlisted: unlisted.values.sorted { $0.path < $1.path }, light: palette.light,
             dark: palette.dark)
         // Only a change costs a reload of the widgets.
-        guard snapshot != WidgetSnapshot.read(in: folder), (try? snapshot.write(in: folder)) != nil else { return }
+        guard snapshot != WidgetSnapshot.read(in: folder) else { return }
+        // A snapshot that cannot be written must not leave an older one behind, with what may have had to go.
+        if (try? snapshot.write(in: folder)) == nil { WidgetSnapshot.remove(in: folder) }
         reload()
     }
 
@@ -208,6 +214,13 @@ public final class WidgetSnapshotWriter {
         case .noVault: return false
         case .vault(let shown): return shown == vaultID
         }
+    }
+
+    /// A plain note on the disk now, and not on its way to be locked. The rule is the one of the agent
+    /// (`AgentNoteAccess`): the name, a `.n62lock` twin and the content of the file.
+    private static func isPlain(_ path: String, in session: VaultSession) -> Bool {
+        !session.vault.lockGate.isLocking(path)
+            && AgentNoteAccess(vault: session.vault, excludedFolders: []).canUseNow(path)
     }
 
     private static func item(_ task: IndexedTask, vaultID: UUID) -> WidgetSnapshot.Item? {
