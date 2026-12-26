@@ -117,6 +117,10 @@ public enum OpenFailure: Error, Equatable, Identifiable, Sendable {
     case inTrash(name: String, vaultID: UUID?)
     /// The vault comes from a newer version of Note62.
     case newerFormat(name: String)
+    /// `.note62/settings.json` cannot be read now, so the folders to ignore are not known.
+    case settingsUnreadable(name: String)
+    /// `.note62/settings.json` is damaged.
+    case settingsDamaged(name: String)
     case other(name: String, message: String)
 
     public var id: String {
@@ -125,6 +129,8 @@ public enum OpenFailure: Error, Equatable, Identifiable, Sendable {
         case .folderMissing(let name): "missing:\(name)"
         case .inTrash(let name, _): "trash:\(name)"
         case .newerFormat(let name): "format:\(name)"
+        case .settingsUnreadable(let name): "settings-unreadable:\(name)"
+        case .settingsDamaged(let name): "settings-damaged:\(name)"
         case .other(let name, let message): "other:\(name):\(message)"
         }
     }
@@ -133,7 +139,16 @@ public enum OpenFailure: Error, Equatable, Identifiable, Sendable {
         switch self {
         case .bookmarkUnresolvable(let name), .folderMissing(let name), .newerFormat(let name), .other(let name, _):
             name
-        case .inTrash(let name, _): name
+        case .inTrash(let name, _), .settingsUnreadable(let name), .settingsDamaged(let name): name
+        }
+    }
+
+    /// Whether the same folder is worth opening again without choosing it anew: a file in it can be downloaded,
+    /// allowed or fixed meanwhile.
+    public var canRetry: Bool {
+        switch self {
+        case .settingsUnreadable, .settingsDamaged: true
+        default: false
         }
     }
 
@@ -141,6 +156,8 @@ public enum OpenFailure: Error, Equatable, Identifiable, Sendable {
         switch error as? VaultError {
         case .notFound?, .vaultRootChanged?: self = .folderMissing(name: name)
         case .unsupportedFormatVersion?: self = .newerFormat(name: name)
+        case .unreadableSettings?, .notDownloaded("settings.json")?: self = .settingsUnreadable(name: name)
+        case .damagedSettings?: self = .settingsDamaged(name: name)
         default: self = .other(name: name, message: (error as NSError).localizedDescription)
         }
     }

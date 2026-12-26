@@ -45,7 +45,7 @@ public struct Vault: Sendable {
     /// The folder roles, shared by all copies of this value and by every other ``Vault`` opened on the same folder
     /// in this process, and kept current by ``setFolderRole(_:to:)`` and by moves, see ``folderRoles``. (`manifest` stays as it was read when the vault was opened.)
     let folderRoleStore: FolderRoleStore
-    public let ignoreRules: IgnoreRules
+    public private(set) var ignoreRules: IgnoreRules
     /// What knows which files are not downloaded and downloads them (``SystemCloudFileSource``).
     public let cloud: any CloudFileSource
     /// Open descriptor of the root folder, shared by all copies of this value, see ``verifyRoot()``.
@@ -80,10 +80,12 @@ public struct Vault: Sendable {
     /// it is missing.
     ///
     /// - Parameter ignore: extra ignore rules. When `nil`, the `ignore` array (strings) from
-    ///   `.note62/settings.json` is used if present; a missing or malformed settings file means "no extra
-    ///   patterns".
+    ///   `.note62/settings.json` is used; only a missing file or a file without the key means "no extra patterns".
     /// - Throws: ``VaultError/invalidManifest(_:)`` when `vault.json` exists but is unreadable,
-    ///   ``VaultError/unsupportedFormatVersion(_:)`` when it comes from a newer format.
+    ///   ``VaultError/unsupportedFormatVersion(_:)`` when it comes from a newer format,
+    ///   ``VaultError/notDownloaded(_:)``, ``VaultError/unreadableSettings(_:)`` or
+    ///   ``VaultError/damagedSettings(_:)`` when the ignore rules are not known: nothing that may be ignored is
+    ///   then indexed, shown or synchronized (#1321).
     public static func open(
         at folder: URL, ignore: IgnoreRules? = nil, cloud: any CloudFileSource = SystemCloudFileSource()
     ) throws -> Vault {
@@ -133,8 +135,11 @@ public struct Vault: Sendable {
                 manifest = try readManifest(at: manifestURL)
             }
         }
-        let rules = ignore ?? IgnoreRules(patterns: readIgnorePatterns(in: metadata))
-        return Vault(rootURL: root, manifest: manifest, ignoreRules: rules, rootHandle: handle, cloud: cloud)
+        var vault = Vault(
+            rootURL: root, manifest: manifest, ignoreRules: ignore ?? IgnoreRules(patterns: []), rootHandle: handle,
+            cloud: cloud)
+        if ignore == nil { vault.ignoreRules = IgnoreRules(patterns: try vault.readIgnorePatterns()) }
+        return vault
     }
 
     /// Reads the manifest of an existing vault. An empty or half-written file (another opener is just
@@ -217,14 +222,17 @@ public struct Vault: Sendable {
         return data + Data("\n".utf8)
     }
 
-    private static func readIgnorePatterns(in metadata: URL) -> [String] {
-        let url = metadata.appendingPathComponent("settings.json")
-        guard FileKind.of(path: url.path) == .file else { return [] }  // never through a link
-        guard let data = try? Data(contentsOf: url),
-            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let patterns = object["ignore"] as? [String]
-        else { return [] }
-        return patterns
+    private func readIgnorePatterns() throws -> [String] {
+        let file = "\(Self.metadataFolderName)/settings.json"
+        switch VaultSettings.readFile(of: self) {
+        case .missing: return []
+        case .read(_, let patterns): return patterns
+        case .notDownloaded:
+            cloud.requestDownload(of: rootURL.appendingPathComponent(file))
+            throw VaultError.notDownloaded("settings.json")
+        case .unreadable: throw VaultError.unreadableSettings(file)
+        case .damaged: throw VaultError.damagedSettings(file)
+        }
     }
 
     // MARK: Root identity
