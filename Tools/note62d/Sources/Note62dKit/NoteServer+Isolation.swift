@@ -6,7 +6,12 @@ import VaultKit
 extension NoteServer {
     /// Opens the vaults of a configuration after the checks that keep them apart (no vault inside another, no shared
     /// index or state folder, no state folder inside a vault or an index). `note62d restore` runs the same checks.
-    static func openVaults(_ configuration: ServerConfiguration) throws -> [OpenedVault] {
+    ///
+    /// A vault whose ignore rules are not known (`settings.json` cannot be read or is damaged) is not opened and is
+    /// listed in `refused` with the reason; the others are served (#1321).
+    static func openVaults(
+        _ configuration: ServerConfiguration
+    ) throws -> (opened: [OpenedVault], refused: [RefusedVault]) {
         try Self.checkIsolation(
             configuration.vaults.map {
                 VaultPlace(
@@ -14,8 +19,30 @@ extension NoteServer {
                     index: $0.indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) })
             })
         var opened: [OpenedVault] = []
+        var refused: [RefusedVault] = []
         for entry in configuration.vaults {
-            let vault = try Vault.open(at: URL(fileURLWithPath: entry.path, isDirectory: true))
+            let root = URL(fileURLWithPath: entry.path, isDirectory: true)
+            let vault: Vault
+            do {
+                vault = try Vault.open(at: root)
+            } catch let error as VaultError {
+                guard let reason = error.settingsRefusal else { throw error }
+                // Its index and history stay protected from the other vaults. Where they are by default follows from
+                // the vault ID: `vault.json` is read on its own, as the vault cannot be opened (the settings may be
+                // only a placeholder).
+                let manifest = root.appendingPathComponent(".note62/vault.json")
+                let id = (try? Data(contentsOf: manifest))
+                    .flatMap { try? JSONDecoder().decode(VaultManifest.self, from: $0) }?.vaultID
+                let shared = configuration.vaults.count > 1
+                let index =
+                    try entry.indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
+                    ?? id.map { try Self.defaultIndexDirectory(vaultID: $0, name: entry.name, shared: shared) }
+                let state =
+                    index.map { Self.stateDirectory(for: entry, index: $0, shared: shared) }
+                    ?? entry.stateDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
+                refused.append(RefusedVault(name: entry.name, root: root, index: index, state: state, reason: reason))
+                continue
+            }
             let directory =
                 try entry.indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
                 ?? Self.defaultIndexDirectory(
@@ -28,21 +55,25 @@ extension NoteServer {
         try Self.checkIsolation(
             opened.map {
                 VaultPlace(name: $0.configuration.name, root: $0.vault.rootURL, index: $0.index, state: $0.state)
-            })
-        return opened
+            } + refused.map { VaultPlace(name: $0.name, root: $0.root, index: $0.index, state: $0.state) })
+        return (opened, refused)
     }
 
     /// One opened vault for a command of the command line (`history`, `restore`, `encryption`): the vault called
     /// `name`, or the only one. The same checks as at the start of the server.
     static func openedVault(_ configuration: ServerConfiguration, named name: String?) throws -> OpenedVault {
-        let opened = try openVaults(configuration)
+        let (opened, refused) = try openVaults(configuration)
+        let wanted = name ?? (configuration.vaults.count == 1 ? configuration.vaults[0].name : nil)
+        if let match = refused.first(where: { $0.name == wanted }) {
+            throw ConfigurationError("Vault '\(match.name)': \(match.reason).")
+        }
         if let name {
             guard let match = opened.first(where: { $0.configuration.name == name }) else {
                 throw ConfigurationError("There is no vault named '\(name)'.")
             }
             return match
         }
-        guard opened.count == 1 else {
+        guard configuration.vaults.count == 1 else {
             throw ConfigurationError("The configuration has several vaults: say which one with --vault <name>.")
         }
         return opened[0]
@@ -63,7 +94,11 @@ extension NoteServer {
         let index =
             try entry.indexDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? defaultIndexDirectory(vaultID: vault.id, name: entry.name, shared: shared)
-        return VaultState.defaultDirectory(
+        return stateDirectory(for: entry, index: index, shared: shared)
+    }
+
+    private static func stateDirectory(for entry: VaultConfiguration, index: URL, shared: Bool) -> URL {
+        VaultState.defaultDirectory(
             configured: entry.stateDirectory, index: index, indexIsDefault: entry.indexDirectory == nil,
             name: entry.name, shared: shared)
     }
@@ -73,6 +108,15 @@ extension NoteServer {
         var vault: Vault
         var index: URL
         var state: URL
+    }
+
+    /// A configured vault that is not served, see ``openVaults(_:)``.
+    struct RefusedVault {
+        var name: String
+        var root: URL
+        var index: URL?
+        var state: URL?
+        var reason: String
     }
 
     struct VaultPlace {

@@ -34,6 +34,7 @@ struct SidebarView: View {
                 case .files:
                     FilesSidebar(session: session, lockFlow: $lockFlow, refactor: $refactor, takesFocus: takesFocus)
                 case .favorites: FavoritesSection(session: session)
+                case .recent: RecentSection(session: session)
                 case .tasks: TaskViewsSection(session: session)
                 case .views: SavedViewsSection(session: session)
                 // Another session is another view, so that it counts as a panel that appeared.

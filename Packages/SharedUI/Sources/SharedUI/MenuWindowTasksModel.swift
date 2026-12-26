@@ -8,12 +8,10 @@ import VaultKit
 /// end those completed today, whatever day they were due.
 public struct MenuWindowTaskList: Equatable, Sendable {
     /// How many tasks the window lists.
-    public static let limit = 10
+    public static let limit = 5
 
     /// The tasks listed, at most ``limit``.
     public var rows: [TaskViewRow] = []
-    /// How many more there are ("N more in the app").
-    public var moreCount = 0
     /// "2 of 6 done": the completed ones among all of today's, listed or not.
     public var doneCount = 0
     public var totalCount = 0
@@ -29,7 +27,6 @@ public struct MenuWindowTaskList: Equatable, Sendable {
         let done = rows.filter { $0.task.state == .done && $0.task.completedOn == day }
         let all = open.filter(\.isOverdue) + open.filter { !$0.isOverdue } + done
         self.rows = Array(all.prefix(limit))
-        moreCount = all.count - self.rows.count
         doneCount = done.count
         totalCount = all.count
     }
