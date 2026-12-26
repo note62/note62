@@ -29,6 +29,16 @@ Na Macu (přímá distribuce) jde sdílet stránku nebo cokoli s odkazem položk
 - **Název souboru** (`WebClipNote`): titulek, znaky `/ : \ [ ] # ^ | * ? " < >` a řídicí znaky se nahradí mezerou, mezery se sloučí, úvodní tečky se vynechají, název se zkrátí na 80 znaků na hranici slova (bez koncových mezer a teček), prázdný titulek dá doménu (bez `www.`).
 - **Obsah:** frontmatter `source_url`, `captured` (UTC), `type: source`, případně `tags`; pod ním odkaz `[titulek](url)` a označený text jako citace (`> `).
 
+### Shared record and takeover (#1353)
+
+The record of the mailbox (`ShareClip`) also carries what the iPhone and the iPad share; the records of the Mac stay readable, every added field is optional.
+
+- **Fields:** `url` (empty for a text), `title`, `tags`, `selection`, `text`, `comment`, `place` (`inbox`, `webclips` or `folder:<path>`), `vault` (of a chosen folder), `files` (reserved for part 2: a record that names files is left in the mailbox), `captured`.
+- **Note:** an `http(s)` address makes a web clip as below, with the comment as a paragraph after the link. A text makes a note with `share_id`, `captured` and `tags`, the comment and the text; its name is the title, else the first line.
+- **Place:** without a choice a web clip goes to WebClips and a text to the Inbox. A chosen folder is used only in the vault it was chosen from and while it exists, otherwise the default applies. A locked folder gets an encrypted note or nothing.
+- **Places of the window:** the app leaves `SharePlaces.json` (the vault and its folders) in the shared container. A locked folder and everything in it is never listed.
+- **Container:** `SharedContainer` (`VaultKit`) reads the identifier (`Note62AppGroup` in `Info.plist`), gives the folder, says what is missing and writes files that cannot be read while an iPhone or iPad is locked. A record that cannot be read for that reason waits; only a record that does not decode is put aside.
+
 ## Rozšíření Safari (iOS a Mac)
 
 Rozšíření Safari (Safari Web Extension) uloží stránku, na kterou se uživatel dívá, jako poznámku (#722, zatím odloženo). Doplňuje sdílení výše: na Macu tlačítko v liště Safari, na iPhonu a iPadu položka v nabídce stránky (ikona „aA“ nebo dílek skládačky). Jedno rozšíření pro obě platformy, hlavní je iOS. Na Macu už jde stránku do WebClips poslat i z menu Sdílet, bez rozšíření Safari, viz [Mac: „Přidat do WebClips“](#mac-přidat-do-webclips-803) (#803).
