@@ -9,7 +9,7 @@ extension SidebarSection {
         case .files: .files
         case .tasks: .tasks
         case .views: .views
-        case .favorites, .tags: nil
+        case .favorites, .recent, .tags: nil
         }
     }
 

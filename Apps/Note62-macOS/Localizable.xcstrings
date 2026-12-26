@@ -17,6 +17,26 @@
         }
       }
     },
+    "No recent notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné poslední poznámky"
+          }
+        }
+      }
+    },
+    "Notes you edit appear here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazí se tu poznámky, které upravíte."
+          }
+        }
+      }
+    },
     "Nothing found": {
       "localizations": {
         "cs": {
@@ -33,6 +53,32 @@
         }
       }
     },
+    "Recent notes cannot be read": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poslední poznámky nelze přečíst"
+          }
+        }
+      }
+    },
+    "ribbon.label.recent": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poslední"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent"
+          }
+        }
+      }
+    },
     "Search notes and tasks…": {
       "localizations": {
         "cs": {
@@ -45,6 +91,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Search notes and tasks…"
+          }
+        }
+      }
+    },
+    "The search index of this vault failed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyhledávací index tohoto vaultu selhal."
           }
         }
       }
