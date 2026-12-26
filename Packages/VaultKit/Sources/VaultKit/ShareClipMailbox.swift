@@ -4,9 +4,6 @@ import Foundation
 /// where the extension leaves one JSON file per ``ShareClip`` and the app picks them up. A record is published
 /// atomically (written under a hidden name, then renamed), so the app never reads half of one.
 public struct ShareClipMailbox: Sendable {
-    /// The key of the `Info.plist` that holds the App Group identifier (the build setting `NOTE62_APP_GROUP`; the
-    /// team prefix is part of the value that comes from `Config/Local.xcconfig`, never from the repository).
-    public static let infoKey = "Note62AppGroup"
     /// The name of the mailbox folder in the shared container.
     public static let folderName = "ShareClips"
     /// The subfolder that keeps the records that could not be read, with the reason beside each.
@@ -31,23 +28,18 @@ public struct ShareClipMailbox: Sendable {
         self.directory = directory
     }
 
-    /// The mailbox in the shared container of `group`, `nil` without an App Group (an empty identifier, an unsigned
-    /// build, tests): then there is no mailbox and nothing happens.
+    /// The mailbox in the shared container of `group`, `nil` without one (see ``SharedContainer``): then there is
+    /// no mailbox and nothing happens.
     public static func shared(group: String?, fileManager: FileManager = .default) -> ShareClipMailbox? {
-        #if canImport(Darwin)
-        guard let group, !group.isEmpty,
-            let container = fileManager.containerURL(forSecurityApplicationGroupIdentifier: group)
-        else { return nil }
+        guard case .success(let container) = SharedContainer.url(group: group, fileManager: fileManager) else {
+            return nil
+        }
         return ShareClipMailbox(directory: container.appending(path: Self.folderName, directoryHint: .isDirectory))
-        #else
-        // App Groups exist only on Apple platforms.
-        return nil
-        #endif
     }
 
-    /// The mailbox of the running app, from the App Group in its `Info.plist` (see ``infoKey``).
+    /// The mailbox of the running app or extension.
     public static func shared(bundle: Bundle = .main) -> ShareClipMailbox? {
-        shared(group: bundle.object(forInfoDictionaryKey: infoKey) as? String)
+        shared(group: SharedContainer.identifier(bundle: bundle))
     }
 
     /// Leaves `clip` in the mailbox (the extension does this, then ends).
@@ -58,7 +50,7 @@ public struct ShareClipMailbox: Sendable {
         let data = try ShareClip.encoder().encode(clip)
         let name = UUID().uuidString + "." + Self.recordExtension
         let temporary = directory.appending(path: "." + name + ".tmp")
-        try data.write(to: temporary, options: .atomic)
+        try SharedContainer.write(data, to: temporary)
         let final = directory.appending(path: name)
         try fileManager.moveItem(at: temporary, to: final)
         return Entry(url: final)
@@ -77,7 +69,8 @@ public struct ShareClipMailbox: Sendable {
         return dated.sorted { ($0.1, $0.0.lastPathComponent) < ($1.1, $1.0.lastPathComponent) }.map { Entry(url: $0.0) }
     }
 
-    /// The clip in `entry`; throws when the file is not a valid record.
+    /// The clip in `entry`; throws a `DecodingError` when the file is not a valid record, another error when it
+    /// cannot be read now (the device is locked).
     public func read(_ entry: Entry) throws -> ShareClip {
         try ShareClip.decoder().decode(ShareClip.self, from: Data(contentsOf: entry.url))
     }
@@ -86,7 +79,7 @@ public struct ShareClipMailbox: Sendable {
     /// deletion failed, the app ended) is not written again, only deleted.
     public func markDone(_ entry: Entry, note: String, fileManager: FileManager = .default) throws {
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        try Data(note.utf8).write(to: marker(for: entry), options: .atomic)
+        try SharedContainer.write(Data(note.utf8), to: marker(for: entry))
     }
 
     /// The vault path of the note that was written for `entry`, `nil` when it was not (see ``markDone(_:note:)``).

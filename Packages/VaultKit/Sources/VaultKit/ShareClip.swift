@@ -1,10 +1,42 @@
 import Foundation
 
-/// A link handed over by the Share extension (docs/10, "Sdílení do Note62"): the one record that the extension (a
+/// Where the note of a shared item goes.
+public enum ShareClipPlace: Codable, Equatable, Hashable, Sendable {
+    case inbox
+    case webClips
+    /// A folder of the vault the list of places was made of (``SharePlaces``).
+    case folder(String)
+
+    public init(from decoder: any Decoder) throws {
+        let value = try decoder.singleValueContainer().decode(String.self)
+        switch value {
+        case "inbox": self = .inbox
+        case "webclips": self = .webClips
+        default:
+            guard value.hasPrefix("folder:") else {
+                throw DecodingError.dataCorrupted(
+                    .init(codingPath: decoder.codingPath, debugDescription: "Unknown place."))
+            }
+            self = .folder(String(value.dropFirst("folder:".count)))
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .inbox: try container.encode("inbox")
+        case .webClips: try container.encode("webclips")
+        case .folder(let path): try container.encode("folder:" + path)
+        }
+    }
+}
+
+/// Something handed over by a Share extension (docs/10, "Sdílení do Note62"): the one record that the extension (a
 /// sandboxed process of its own) writes into the shared mailbox and the app reads. It only holds what the sharing app
-/// sent; the note is made from it by ``WebClipNote``.
+/// sent and the user typed; the note is made from it by ``WebClipNote``. Records of older builds hold a link only, so
+/// everything added since is optional.
 public struct ShareClip: Codable, Equatable, Sendable {
-    /// The shared address.
+    /// The shared address; empty when a text was shared.
     public var url: String
     /// The title of the page (the user may have edited it); empty when there is none.
     public var title: String
@@ -12,15 +44,48 @@ public struct ShareClip: Codable, Equatable, Sendable {
     public var tags: [String]
     /// The text selected in the sharing app, `nil` when it sent none.
     public var selection: String?
-    /// When the link was shared.
+    /// The shared text, when there is no address.
+    public var text: String?
+    /// What the user wrote about it.
+    public var comment: String?
+    /// The chosen place; `nil`: WebClips for an address, the Inbox for anything else.
+    public var place: ShareClipPlace?
+    /// The vault a chosen folder is of.
+    public var vault: UUID?
+    /// Names of the files that lie beside the record. No build writes any yet (#1353, part 2); a record that names
+    /// some is left alone.
+    public var files: [String]?
+    /// When it was shared.
     public var captured: Date
 
-    public init(url: String, title: String = "", tags: [String] = [], selection: String? = nil, captured: Date) {
+    public init(
+        url: String = "", title: String = "", tags: [String] = [], selection: String? = nil, text: String? = nil,
+        comment: String? = nil, place: ShareClipPlace? = nil, vault: UUID? = nil, files: [String]? = nil,
+        captured: Date
+    ) {
         self.url = url
         self.title = title
         self.tags = tags
         self.selection = selection
+        self.text = text
+        self.comment = comment
+        self.place = place
+        self.vault = vault
+        self.files = files
         self.captured = captured
+    }
+
+    /// What the note of a record is made of.
+    public enum Content: Equatable, Sendable {
+        case link(URL)
+        case text(String)
+    }
+
+    /// `nil` when the record holds neither a web address nor a text.
+    public var content: Content? {
+        if let address = WebClipNote.address(of: self) { return .link(address) }
+        guard url.isEmpty, let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return .text(text)
     }
 
     static func encoder() -> JSONEncoder {
@@ -77,22 +142,38 @@ public enum WebClipNote {
     /// `id` (the identity of the record in the mailbox) is written as `share_id`, so an interrupted import is
     /// recognized by the note it already made.
     public static func text(for clip: ShareClip, url: URL, id: String? = nil) -> String {
-        // The identity goes first: a note is searched by it in its first bytes, and a long address must not push it out.
-        var lines = ["---"]
-        if let id { lines.append(shareIDLine(id)) }
-        lines.append("source_url: \(quoted(url.absoluteString))")
-        lines.append("captured: \(timestamp(clip.captured))")
-        lines.append("type: source")
-        let tags = normalizedTags(clip.tags)
-        if !tags.isEmpty { lines.append("tags: [\(tags.map(quoted).joined(separator: ", "))]") }
-        lines.append("---")
-        lines.append("")
+        var lines = frontmatter(
+            for: clip, id: id, source: ["source_url: \(quoted(url.absoluteString))"], type: ["type: source"])
         lines.append(link(title: displayTitle(clip, url: url), url: url))
+        if let comment = paragraph(clip.comment) {
+            lines.append("")
+            lines.append(comment)
+        }
         if let quote = quote(clip.selection) {
             lines.append("")
             lines.append(quote)
         }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// The text of the note of a shared text: the frontmatter (`captured`, `tags`), the comment and the text.
+    public static func note(for clip: ShareClip, text: String, id: String? = nil) -> String {
+        var lines = frontmatter(for: clip, id: id)
+        if let comment = paragraph(clip.comment) { lines += [comment, ""] }
+        lines.append(paragraph(text) ?? "")
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// The file name (without extension) of the note of a shared text: its title, else its first line.
+    public static func fileName(title: String, text: String) -> String {
+        let name = shorten(clean(title))
+        if !name.isEmpty { return name }
+        let marks = CharacterSet(charactersIn: "#-*+> ").union(.whitespaces)
+        for line in text.split(whereSeparator: \.isNewline) {
+            let first = shorten(clean(String(line).trimmingCharacters(in: marks)))
+            if !first.isEmpty { return first }
+        }
+        return "Shared text"
     }
 
     /// The frontmatter line that holds the identity of the record (what ``text(for:url:id:)`` writes).
@@ -121,6 +202,31 @@ public enum WebClipNote {
     }
 
     // MARK: -
+
+    /// The lines of the frontmatter and the empty line after it.
+    private static func frontmatter(
+        for clip: ShareClip, id: String?, source: [String] = [], type: [String] = []
+    ) -> [String] {
+        // The identity goes first: a note is searched by it in its first bytes, and a long address must not push it out.
+        var lines = ["---"]
+        if let id { lines.append(shareIDLine(id)) }
+        lines += source
+        lines.append("captured: \(timestamp(clip.captured))")
+        lines += type
+        let tags = normalizedTags(clip.tags)
+        if !tags.isEmpty { lines.append("tags: [\(tags.map(quoted).joined(separator: ", "))]") }
+        lines += ["---", ""]
+        return lines
+    }
+
+    /// `text` with one kind of line break and without blank ends; `nil` when nothing is left.
+    private static func paragraph(_ text: String?) -> String? {
+        let result = (text ?? "").replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(
+            of: "\r", with: "\n"
+        )
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+        return result.isEmpty ? nil : result
+    }
 
     private static func displayTitle(_ clip: ShareClip, url: URL) -> String {
         let title = clip.title.split(whereSeparator: \.isWhitespace).joined(separator: " ")

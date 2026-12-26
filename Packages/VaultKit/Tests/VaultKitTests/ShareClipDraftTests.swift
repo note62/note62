@@ -29,6 +29,52 @@ import Testing
         #expect(ShareClipDraft(url: "u", selection: " quote \n").clip(captured: date).selection == " quote \n")
     }
 
+    @Test func textCommentAndPlaceAreKept() {
+        let vault = UUID()
+        let clip = ShareClipDraft(
+            title: "T", text: "body\n", comment: " why ", place: .folder("A/B"), vault: vault
+        ).clip(captured: date)
+        #expect(clip.content == .text("body\n"))
+        #expect(clip.comment == "why")
+        #expect(clip.place == .folder("A/B"))
+        #expect(clip.vault == vault)
+        #expect(ShareClipDraft(text: " ", place: .inbox, vault: vault).clip(captured: date).vault == nil)
+        #expect(ShareClipDraft(text: " \n").clip(captured: date).content == nil)
+    }
+
+    @Test func recordOfAnOlderBuildIsStillRead() throws {
+        let old = #"{"captured":"2026-12-18T09:30:00Z","tags":["a"],"title":"T","url":"https://example.com"}"#
+        let clip = try ShareClip.decoder().decode(ShareClip.self, from: Data(old.utf8))
+        #expect(clip.content == .link(URL(string: "https://example.com")!))
+        #expect(clip.place == nil && clip.text == nil && clip.files == nil)
+    }
+
+    @Test func placesRoundTripAndAnUnknownOneIsNotARecord() throws {
+        for place in [ShareClipPlace.inbox, .webClips, .folder("A b/č")] {
+            let data = try ShareClip.encoder().encode(ShareClip(place: place, captured: date))
+            #expect(try ShareClip.decoder().decode(ShareClip.self, from: data).place == place)
+        }
+        let bad = #"{"captured":"2026-12-18T09:30:00Z","place":"moon","tags":[],"title":"","url":""}"#
+        do {
+            _ = try ShareClip.decoder().decode(ShareClip.self, from: Data(bad.utf8))
+            Issue.record("An unknown place was read")
+        } catch is DecodingError {
+        }
+    }
+
+    @Test func listOfPlacesHasNoLockedFolder() {
+        let vault = UUID()
+        let list = SharePlaces.list(
+            vault: vault, folders: ["Inbox", "A", "A/B", "AB", "Work", "Work/Secret"],
+            locked: ["A", "Work/Secret"], offered: ["Inbox"])
+        #expect(list.folders == ["AB", "Work"])
+    }
+
+    @Test func missingContainerSaysWhatIsMissing() {
+        #expect(SharedContainer.url(group: "") == .failure(.identifier))
+        #expect(SharedContainer.url(group: nil) == .failure(.identifier))
+    }
+
     @Test func clipRoundTripsThroughTheMailbox() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "n62-draft-" + UUID().uuidString)
         let box = ShareClipMailbox(directory: root.appending(path: "ShareClips"))

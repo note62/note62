@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import Testing
 import VaultKit
 
@@ -61,6 +62,26 @@ private final class Switch: @unchecked Sendable {
         let result = await ShareClipIntake(mailbox: box, writer: { writer }).drain()
         #expect(result == .init(written: [], rejected: 1, kept: 0))
         #expect(writer.written.isEmpty)
+    }
+
+    @Test func recordThatCannotBeReadNowWaits() async throws {
+        let box = mailbox()
+        // Reading a folder fails like reading a protected file on a locked device: not a decoding error.
+        try FileManager.default.createDirectory(
+            at: box.directory.appending(path: "a.json"), withIntermediateDirectories: true)
+        let writer = FakeWriter()
+        let result = await ShareClipIntake(mailbox: box, writer: { writer }).drain()
+        #expect(result == .init(written: [], rejected: 0, kept: 1))
+        #expect(box.pending().count == 1)
+    }
+
+    @Test func recordWithFilesIsLeftAlone() async throws {
+        let box = mailbox()
+        _ = try box.submit(ShareClip(text: "t", files: ["a.pdf"], captured: .now))
+        let writer = FakeWriter()
+        let result = await ShareClipIntake(mailbox: box, writer: { writer }).drain()
+        #expect(result == .init(written: [], rejected: 0, kept: 1))
+        #expect(box.pending().count == 1)
     }
 
     @Test func failedWriteKeepsTheRecordForTheNextRun() async throws {
@@ -171,6 +192,64 @@ private final class Switch: @unchecked Sendable {
         let session = try await makeSession(folder)
         defer { session.stop() }
         #expect(try await session.captureWebClip(clip, id: "id1") == "Resources/WebClips/Fancy page.md")
+    }
+
+    @Test func sharedTextGoesToTheInboxWithTheComment() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let shared = ShareClip(
+            tags: ["idea"], text: "# First line\r\nSecond", comment: "Why", captured: clip.captured)
+        let path = try await session.captureWebClip(shared, id: "t1")
+        #expect(path == "Inbox/First line.md")
+        let text = try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8)
+        #expect(text.contains("\nshare_id: \"t1\"\n"))
+        #expect(text.contains("tags: [\"idea\"]"))
+        #expect(!text.contains("source_url"))
+        #expect(text.hasSuffix("---\n\nWhy\n\n# First line\nSecond\n"))
+        #expect(try await session.captureWebClip(shared, id: "t1") == path)
+    }
+
+    @Test func chosenPlaceIsUsedOnlyInItsVaultWhileItExists() async throws {
+        let folder = try TempFolder()
+        try folder.write("Work/a.md")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        var chosen = clip
+        chosen.place = .folder("Work")
+        chosen.vault = session.vault.id
+        #expect(session.shareFolder(for: chosen) == "Work")
+        chosen.vault = UUID()
+        #expect(session.shareFolder(for: chosen) == "Resources/WebClips")
+        chosen.vault = session.vault.id
+        chosen.place = .folder("Gone")
+        #expect(session.shareFolder(for: chosen) == "Resources/WebClips")
+        chosen.place = .inbox
+        #expect(session.shareFolder(for: chosen) == "Inbox")
+        #expect(
+            session.shareFolder(for: ShareClip(text: "t", place: .webClips, captured: .now)) == "Resources/WebClips")
+        #expect(session.shareFolder(for: ShareClip(text: "t", captured: .now)) == "Inbox")
+    }
+
+    @Test func lockedFolderGetsNoPlainTextAndIsNotInThePlaces() async throws {
+        let folder = try TempFolder()
+        try folder.write("Open/a.md")
+        try folder.write("Secret/Deeper/b.md")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        try LockedFolderStorage(vaultRoot: session.vault.rootURL).mark("Secret")
+        let container = folder.url.appendingPathComponent(".container")
+        session.writeSharePlaces(to: container)
+        let places = try #require(SharePlaces.load(from: container))
+        #expect(places == SharePlaces(vault: session.vault.id, folders: ["Open"]))
+        var chosen = ShareClip(text: "private words", captured: .now)
+        chosen.place = .folder("Secret")
+        chosen.vault = session.vault.id
+        // The folder has no public key here: nothing can be encrypted, so nothing is written.
+        await #expect(throws: QuickCaptureError.locked) {
+            try await session.captureWebClip(chosen, id: "s1")
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.url.path + "/Secret") == ["Deeper"])
     }
 
     @Test func recordWithoutAWebLinkWritesNothing() async throws {
