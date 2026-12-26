@@ -61,6 +61,7 @@ private struct TemplateNoteSheet: View {
             }
         }
         .presentationDetents([.medium])
+        .flatSheet()
         // The suggested name is selected, so typing replaces it.
         .task {
             nameFocused = true

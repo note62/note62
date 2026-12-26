@@ -13,6 +13,8 @@ extension AppPlace {
         case .today: "Today"
         case .notes: "Notes"
         case .tasks: "Tasks"
+        case .favorites: "Favorites"
+        case .recent: "Recent"
         case .tags: "Tags"
         case .search: "Search"
         }
@@ -24,6 +26,8 @@ extension AppPlace {
         case .today: .calendar
         case .notes: .note
         case .tasks: .tasks
+        case .favorites: .favorite
+        case .recent: .history
         case .tags: .tag
         case .search: .search
         }
@@ -57,7 +61,7 @@ struct PlaceBar: View {
         } label: {
             VStack(spacing: 2) {
                 AppIconView(place.icon)
-                // At the largest sizes six labels do not fit: the large content viewer names the places.
+                // At the largest sizes the labels do not fit: the large content viewer names the places.
                 if !textSize.isAccessibilitySize {
                     Text(place.title)
                         .font(.caption2)

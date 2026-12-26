@@ -3,7 +3,7 @@ import SwiftUI
 import ThemeKit
 import UIKit
 
-// The bars of the iPhone and the iPad (docs/09, "Lišty"): opaque in the color of the frame with a hairline, the
+// The bars and the other flat chrome of the iPhone and the iPad (docs/09): opaque in the color of the frame with a hairline, the
 // buttons on them without the glass plates of the system. Every screen with a bar and every item of a bar goes
 // through this file; `BarRulesSourceTests` checks it.
 
@@ -52,6 +52,94 @@ extension View {
     /// The back button of a pushed screen without the plate of the system; on every destination of a navigation
     /// stack.
     func flatBack() -> some View { modifier(FlatBack()) }
+
+    /// The search field of a screen, between its bar and `content`; after `.flatBar()`, so the hairline of the bar
+    /// goes under the field.
+    func flatSearch(
+        text: Binding<String>, prompt: LocalizedStringKey = "Search", focus: FocusState<Bool>.Binding
+    ) -> some View {
+        VStack(spacing: 0) {
+            FlatSearchField(text: text, prompt: prompt, focus: focus)
+            scrollDismissesKeyboard(.interactively)
+        }
+    }
+
+    /// The opaque background of a sheet or a popover; the system makes one of a part of the height of glass.
+    func flatSheet() -> some View { modifier(FlatSheet()) }
+}
+
+private struct FlatSheet: ViewModifier {
+    @Environment(\.themePalette) private var palette
+
+    func body(content: Content) -> some View {
+        content.presentationBackground(palette.background)
+    }
+}
+
+/// A flat search field in the colors of the theme (docs/09): the field of `.searchable` is a glass plate that cannot
+/// be changed. It behaves like that one: a button inside clears the text, the one beside it ends the search.
+private struct FlatSearchField: View {
+    @Binding var text: String
+    let prompt: LocalizedStringKey
+    let focus: FocusState<Bool>.Binding
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        let bar = palette.scoped(to: .toolbar)
+        HStack(spacing: 0) {
+            field
+            if focus.wrappedValue || !text.isEmpty {
+                button(.close, label: "Cancel") {
+                    text = ""
+                    focus.wrappedValue = false
+                }
+                .foregroundStyle(palette.accentText)
+            }
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, focus.wrappedValue || !text.isEmpty ? 2 : 12)
+        .padding(.vertical, 4)
+        .background((palette.paintsGradient ? Color.clear : bar.chrome).ignoresSafeArea(edges: .horizontal))
+    }
+
+    private var field: some View {
+        HStack(spacing: 8) {
+            AppIconView(.search)
+                .foregroundStyle(palette.muted)
+                .accessibilityHidden(true)
+            TextField(prompt, text: $text)
+                .textFieldStyle(.plain)
+                .foregroundStyle(palette.text)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .submitLabel(.search)
+                .focused(focus)
+                .accessibilityAddTraits(.isSearchField)
+            if !text.isEmpty {
+                button(.closeCircle, label: "Clear Text") {
+                    text = ""
+                    focus.wrappedValue = true
+                }
+                .foregroundStyle(palette.muted)
+            }
+        }
+        .padding(.leading, 10)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .onTapGesture { focus.wrappedValue = true }
+        .background(palette.control, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.border))
+    }
+
+    private func button(_ icon: AppIcon, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            AppIconView(icon)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(label))
+    }
 }
 
 /// The back button of the system cannot lose its plate, so the screen has its own one. The system then refuses the

@@ -33,9 +33,7 @@ struct PhoneTabs: View {
     /// Set by ⌘K: the Search place shows its field with the cursor in it.
     @Binding var wantsSearchFocus: Bool
     @State private var memory = NoteTabMemory<AppPlace>()
-    @State private var visited: Set<AppPlace> = [.notes]
-    /// Counts the taps on the active place, which goes back to its first screen.
-    @State private var returns: [AppPlace: Int] = [:]
+    @State private var visits = PlaceVisits()
     @State private var keyboardShown = false
     @State private var menuShown = false
     @State private var menuSheet: MenuSheet?
@@ -48,7 +46,7 @@ struct PhoneTabs: View {
     @Environment(WindowSheets.self) private var sheets
 
     private enum MenuSheet: String, Identifiable {
-        case vaults, favorites, views
+        case vaults, views
         var id: String { rawValue }
     }
 
@@ -72,7 +70,7 @@ struct PhoneTabs: View {
             VStack(spacing: 0) {
                 ZStack {
                     ForEach(AppPlace.allCases, id: \.self) { place in
-                        if place == tab || visited.contains(place) { shown(place) }
+                        if place == tab || visits.visited.contains(place) { shown(place) }
                     }
                 }
                 // The selection of notes has a bar of its own at the bottom.
@@ -88,7 +86,7 @@ struct PhoneTabs: View {
         }
         .environment(\.placeMenu, menuButton)
         .onAppear {
-            visited.insert(tab)
+            visits.visit(tab)
             guard tab == .notes, column == .detail else { return }
             if let view = session.shownViewTarget {
                 memory.record(view: view, for: .notes)
@@ -105,10 +103,12 @@ struct PhoneTabs: View {
             LockFlowSheet(session: session, flow: flow) { lockFlow = nil }
         }
         // A home page or the daily notes turned off take their place with them.
-        .onChange(of: places) { if !places.contains(tab) { tab = .notes } }
+        .onChange(of: places) {
+            tab = tab.available(hasHomePage: session.homeButtonPath != nil, dailyNotes: session.dailyNotesEnabled)
+        }
         // Every place gets its own note back (nothing typed is lost: the open one is written first).
         .onChange(of: tab) { _, new in
-            visited.insert(new)
+            visits.visit(new)
             session.openNote?.saveNow()
             // A note opened from outside while another place was shown belongs to Notes now.
             if new == .notes, let path = handoff { memory.park(path, line: nil, for: .notes) }
@@ -154,7 +154,7 @@ struct PhoneTabs: View {
     }
 
     @ViewBuilder private func content(of place: AppPlace) -> some View {
-        let returned = returns[place, default: 0]
+        let returned = visits.returns[place, default: 0]
         switch place {
         case .notes:
             NotesSplitView(
@@ -168,6 +168,10 @@ struct PhoneTabs: View {
             PhoneSearchTab(
                 session: session, search: search, host: host, mode: $mode, isActive: tab == .search,
                 memory: $memory, newNote: newNotePlace, returned: returned, wantsFocus: $wantsSearchFocus)
+        case .favorites, .recent:
+            PhoneNoteListTab(
+                place: place, session: session, host: host, mode: $mode, isActive: tab == place, memory: $memory,
+                returned: returned)
         case .tags:
             NavigationStack {
                 TagsColumn(session: session, openTag: showTag).placeMenuButton()
@@ -185,11 +189,10 @@ struct PhoneTabs: View {
     }
 
     private func choose(_ place: AppPlace) {
-        guard place == tab else {
+        guard visits.choose(place, active: tab) else {
             tab = place
             return
         }
-        returns[place, default: 0] += 1
         if place == .notes {
             section = .notes
             column = .sidebar
@@ -234,14 +237,14 @@ extension PhoneTabs {
         case .open(let path, let line): session.open(path, line: line)
         // Only Notes remembers a view.
         case .view(let view):
-            if !session.showAgain(view) { column = .content }
+            if !session.showAgain(view), tab == .notes { column = .content }
         case .unavailable where tab == .notes: column = .content
-        // Tasks and Search see their memory empty and pop their stack.
+        // The other places see their memory empty and pop their stack.
         case .unavailable, .nothing: break
         }
     }
 
-    /// What was opened from a sheet of the menu (a favorite, a view) is shown in Notes.
+    /// What was opened from a sheet of the menu (a view) is shown in Notes.
     private func showInNotes() {
         if let view = session.shownViewTarget {
             memory.record(view: view, for: .notes)
@@ -258,7 +261,7 @@ extension PhoneTabs {
         switch choice {
         case .openVault(let open): Task { await open() }
         case .manageVaults: menuSheet = .vaults
-        case .favorites: menuSheet = .favorites
+        case .place(let place): choose(place)
         case .views: menuSheet = .views
         case .agent: panel.toggle(.agent)
         case .sync: sheets.shown = .sync
@@ -273,10 +276,6 @@ extension PhoneTabs {
         switch sheet {
         case .vaults:
             ManageVaultsSheet(session: session, model: model) { afterSheet = $0 }
-        case .favorites:
-            FavoritesSheet(session: session, showNote: showInNotes) { path in
-                afterSheet = { session.attachmentOpener?(path) }
-            }
         case .views:
             SavedViewsSheet(session: session, showView: showInNotes)
         }
@@ -463,11 +462,7 @@ struct PhoneSearchTab: View {
             .navigationTitle("Search")
             .flatBar()
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(
-                text: $search.query, placement: .navigationBarDrawer(displayMode: .always),
-                prompt: Text("Search Vault")
-            )
-            .searchFocused($focused)
+            .flatSearch(text: $search.query, prompt: "Search Vault", focus: $focused)
             .placeMenuButton()
             .quickCapture(session: session, newNote: newNote, place: .search)
             .navigationDestination(for: PhoneNoteRoute.self) { _ in

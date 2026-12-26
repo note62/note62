@@ -56,6 +56,7 @@ private struct ScanDestinationSheet: View {
         }
         .interactiveDismissDisabled()
         .presentationDetents([.medium, .large])
+        .flatSheet()
     }
 
     @ViewBuilder private func button(for choice: ScanQuestion.Choice) -> some View {
@@ -98,6 +99,7 @@ private struct ScanNotePicker: View {
     let choose: (String) -> Void
 
     @State private var model: QuickOpenModel
+    @FocusState private var searching: Bool
     @Environment(\.themePalette) private var palette
 
     init(session: VaultSession, choose: @escaping (String) -> Void) {
@@ -126,9 +128,9 @@ private struct ScanNotePicker: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(palette.background)
-        .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always))
         .navigationTitle("Another Note…")
         .flatBar()
+        .flatSearch(text: $model.query, focus: $searching)
         .task(id: session.indexRevision) {
             let all = await session.quickOpenCandidates(viewedFiles: false)
             model.setCandidates(all.filter { session.acceptsScan($0.path) })

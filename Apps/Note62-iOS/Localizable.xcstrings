@@ -675,6 +675,22 @@
         }
       }
     },
+    "Clear Text": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vymazat text"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Text"
+          }
+        }
+      }
+    },
     "Collapsed": {
       "localizations": {
         "cs": {

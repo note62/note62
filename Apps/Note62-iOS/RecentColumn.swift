@@ -3,10 +3,11 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
-/// The column "Recent" of the iPad (docs/09): the notes edited last, the newest first.
-struct TabletRecentColumn: View {
+/// "Recent" (docs/09): the notes edited last, the newest first. A column of the iPad, a screen of the iPhone.
+struct RecentNotesColumn: View {
     let session: VaultSession
-    @Binding var column: NavigationSplitViewColumn
+    /// The note was opened.
+    let showNote: () -> Void
     @State private var list = RecentNotesList()
     @Environment(\.listsBesideNote) private var besideNote
     @Environment(\.themePalette) private var palette
@@ -61,7 +62,7 @@ struct TabletRecentColumn: View {
     /// The same as a tap in the list of favorites.
     private func open(_ path: String) {
         session.openFromList(path, besideList: besideNote) { session.select(path) }
-        column = .detail
+        showNote()
     }
 }
 

@@ -44,6 +44,7 @@ struct AgentHistorySheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.background)
         .presentationDetents([.medium, .large])
+        .flatSheet()
         .task { await model.refreshHistory() }
         .confirmationDialog(
             "Delete all saved conversations?", isPresented: $confirmsClearing, titleVisibility: .visible
