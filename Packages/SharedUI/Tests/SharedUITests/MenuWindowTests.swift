@@ -1,6 +1,7 @@
 import Foundation
 import TasksKit
 import Testing
+import ThemeKit
 import VaultKit
 
 @testable import SharedUI
@@ -86,6 +87,54 @@ import VaultKit
     }
 }
 
+/// The views of the window are in the app target, so what they show is checked in their sources (#1332).
+@Suite struct MenuWindowViewSourceTests {
+    private func appSource(_ file: String) throws -> String {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        return try String(contentsOf: root.appendingPathComponent("Apps/Note62-macOS/" + file), encoding: .utf8)
+    }
+
+    @Test func theIconOfTasksOpensTodayBesideTheCount() throws {
+        let tasks = try appSource("MenuWindowTasks.swift")
+        #expect(tasks.contains(#"AppIconButton(.tasks, label: "Show Today’s Tasks")"#))
+        #expect(tasks.contains("actions.showTodayTasks(session)"))
+        #expect(!tasks.contains("more in the app"))
+        let controller = try appSource("MenuBarController.swift")
+        #expect(controller.contains("$0.showTaskView(.today)"))
+    }
+
+    @Test func theHintOfTheClickedWindowIsGone() throws {
+        let field = try appSource("QuickTaskView.swift")
+        #expect(!field.contains("you can type another"))
+        #expect(field.contains("overlay(alignment: .leading) { confirmationLine }"))
+    }
+
+    @Test(arguments: ["MenuWindowView.swift", "MenuWindowTasks.swift", "MenuWindowSearch.swift"])
+    func theHeadingsUseTheirToken(file: String) throws {
+        #expect(try appSource(file).contains("chrome.sectionHeading"))
+    }
+}
+
+/// The headings stand out from the secondary text and read in every built-in theme.
+@Suite struct SectionHeadingColorTests {
+    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+    func theHeadingIsMoreProminentThanTheSecondaryText(id: String, appearance: Appearance) throws {
+        let theme = try #require(Theme.builtIn.first { $0.id == id })
+        let palette = ThemePalette(ActiveTheme(theme: theme, appearance: appearance, accent: nil, options: [:]))
+        for part in [palette, palette.scoped(to: .sidebar)] {
+            let ground = part.base
+            func contrast(_ color: RGBA) -> Double {
+                Contrast.ratio(foreground: color, background: ground, over: ground)
+            }
+            let (heading, muted) = (contrast(part.sectionHeadingRGBA), contrast(part.members.muted))
+            #expect(heading >= muted - 0.01, "\(id) \(appearance)")
+            #expect(heading >= Contrast.aaNormalText, "\(id) \(appearance): \(heading)")
+            if part.members.muted != part.members.text { #expect(part.sectionHeadingRGBA != part.members.muted) }
+        }
+    }
+}
+
 @MainActor
 @Suite struct MenuWindowListsTests {
     @Test func theRecentNotesAreTheFirstFiveThatExist() async throws {
@@ -165,11 +214,10 @@ import VaultKit
         #expect(Self.texts(model) == ["late", "today", "started", "done today"])
         #expect(model.list.doneCount == 1)
         #expect(model.list.totalCount == 4)
-        #expect(model.list.moreCount == 0)
         #expect(model.isLoaded)
     }
 
-    @Test func atMostTenRowsAndTheNumberOfTheRest() async throws {
+    @Test func atMostFiveRowsAndTheCountOfAll() async throws {
         let folder = try TempFolder()
         let today = try Self.day(0)
         let open = (1...11).map { "- [ ] open \($0) @\(today)" }
@@ -180,8 +228,7 @@ import VaultKit
         let model = MenuWindowTasksModel(session: session)
         await model.reload()
 
-        #expect(model.list.rows.count == 10)
-        #expect(model.list.moreCount == 3)
+        #expect(model.list.rows.map(\.task.text) == (1...5).map { "open \($0)" })
         #expect(model.list.doneCount == 2)
         #expect(model.list.totalCount == 13)
     }

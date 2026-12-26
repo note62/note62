@@ -162,6 +162,8 @@ struct DocumentScan {
         var content = 0
         /// Index in `tasks` when the list item is a task.
         var task: Int?
+        /// Index in `items` for the outermost list item of the note.
+        var item: Int?
     }
 
     let lines: [SourceLine]
@@ -170,6 +172,11 @@ struct DocumentScan {
     let ignored: Set<[Int]>
     let ignoredMath: Set<Int>
     var tasks: [TaskItem] = []
+    /// The list items and headings outside every other list and quote (the record of a habit is read from them).
+    var items: [ScannedItem] = []
+    var headings: [ScannedHeading] = []
+    /// The first line of the paragraph that a setext underline would make a heading.
+    var paragraphStart: Int?
     /// The last non-blank line of the list item of every task (in the order of `tasks`): its subtasks, nested lines
     /// and lazy continuation lines end there.
     var lastLines: [Int] = []
@@ -225,6 +232,7 @@ struct DocumentScan {
             if inComment || mathDepth != nil || htmlCommentDepth != nil { openAfter.insert(number) }
             guard lines[number].content.contains(where: { !isSpace($0) }) else { continue }
             for container in stack { if let task = container.task { lastLines[task] = number } }
+            if let item = stack.first?.item { items[item].end = number + 1 }
         }
         if mathDepth != nil, let opener = mathOpener { unclosedMath.insert(opener) }
         unclosedOpener = inComment ? opener : nil
@@ -234,6 +242,7 @@ struct DocumentScan {
         let s = lines[number].content
         var cursor = Cursor()
         let pendingText = plainText
+        forgetParagraph(unless: pendingText)
         let pendingHeader = headerCells
         let pendingPart = pendingDefinition
         pendingDefinition = .closed
@@ -291,6 +300,7 @@ struct DocumentScan {
                 let content = blankRest || spaces == 0 || spaces > 4 ? bulletEnd + 1 : bulletEnd + spaces
                 stack.append(Container(isQuote: false, content: content - cursor.column))
                 itemBullet = next.index
+                outlineItem(number, textStart: gap.index, isCode: spaces > 4)
                 lists += 1
                 opened = true
                 cursor = move(s, Cursor(index: end, column: bulletEnd), toColumn: content)
@@ -356,6 +366,7 @@ struct DocumentScan {
         } else if line.indent < 4, line.matchedAll, pendingText, isSetextUnderline(s, at: i) {
             inTable = false
             previousParagraph = false
+            outlineSetextHeading(number, level: s[i] == "=" ? 1 : 2)
         } else if line.indent < 4, isThematicBreak(s, from: i) {
             inTable = false
             previousParagraph = false
@@ -547,6 +558,7 @@ struct DocumentScan {
             return
         }
         if !text.indented, isHeading(s, at: text.textAt) {
+            if stack.isEmpty { headings.append(ScannedHeading(atx: s, at: text.textAt, line: number)) }
             inTable = false
             previousParagraph = false
             return
@@ -569,6 +581,7 @@ struct DocumentScan {
             return
         }
         plainText = true
+        if paragraphStart == nil { paragraphStart = number }
     }
 
     /// Adds a non-blank line to the nearest enclosing task.

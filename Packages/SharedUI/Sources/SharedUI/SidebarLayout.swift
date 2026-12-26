@@ -38,6 +38,17 @@ public struct SidebarLayout<Section: Hashable & Sendable>: Equatable, Sendable {
         }
     }
 
+    /// A click on Tasks in the ribbon (#1330). Returns whether Today is to be chosen: then the panel shows Tasks
+    /// and an open layer stays. While the middle shows Today already, the click is a ``tapSection(_:)`` as before.
+    public mutating func tapTasks(_ tasks: Section, shown: TaskViewKind?) -> Bool {
+        guard shown != .today else {
+            tapSection(tasks)
+            return false
+        }
+        reveal(tasks)
+        return true
+    }
+
     /// The shortcut or the menu item (⌃⌘S): docks a hidden panel (the layer goes away), hides a docked one.
     public mutating func toggleDocked() {
         isDocked.toggle()
