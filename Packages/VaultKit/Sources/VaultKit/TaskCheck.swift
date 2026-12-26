@@ -30,9 +30,13 @@ public struct TaskCheck: MailboxRecord, Equatable {
 public typealias TaskCheckMailbox = RecordMailbox<TaskCheck>
 
 extension WidgetSnapshot {
-    /// The record of a tap on the task `id`; nil when the snapshot has no such task or not enough of it.
-    public func check(of id: String, now: Date = Date()) -> TaskCheck? {
-        guard let item = items.first(where: { $0.id == id }), !item.source.isEmpty else { return nil }
+    /// The record of a tap on the task `id` as the widget showed it: of the vault `shown`, reading `source`. The app
+    /// may have written a newer snapshot than the one on the screen; nil then, when the task reads otherwise, and
+    /// when the snapshot has no such task or not enough of it.
+    public func check(of id: String, vault shown: UUID, source: String, now: Date = Date()) -> TaskCheck? {
+        guard shown == vaultID, !source.isEmpty,
+            let item = items.first(where: { $0.id == id }), item.source == source
+        else { return nil }
         return TaskCheck(
             vaultID: vaultID, path: item.path, note: item.note, line: item.line, source: item.source, tapped: now)
     }

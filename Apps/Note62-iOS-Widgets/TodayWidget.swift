@@ -176,14 +176,8 @@ struct TodayView: View {
     /// The box of a task. Checking goes one way only: a checked box does nothing.
     @ViewBuilder private func box(_ row: WidgetToday.Row) -> some View {
         let checked = entry.checked.contains(row.id)
-        if checked || row.item.source.isEmpty {
-            mark(row, checked: checked)
-                .accessibilityElement()
-                .accessibilityLabel(Text(verbatim: row.item.text))
-                .accessibilityValue(state(row))
-                .privacySensitive()
-        } else {
-            Button(intent: CheckTaskIntent(task: row.id)) {
+        if let vault = entry.snapshot?.vaultID, !checked, !row.item.source.isEmpty {
+            Button(intent: CheckTaskIntent(task: row.id, vault: vault, source: row.item.source)) {
                 // A finger needs more than the drawn square.
                 mark(row, checked: false).padding(6).contentShape(Rectangle())
             }
@@ -191,6 +185,12 @@ struct TodayView: View {
             .padding(-6)
             .accessibilityLabel(Text("Check \(row.item.text)"))
             .privacySensitive()
+        } else {
+            mark(row, checked: checked)
+                .accessibilityElement()
+                .accessibilityLabel(Text(verbatim: row.item.text))
+                .accessibilityValue(state(row))
+                .privacySensitive()
         }
     }
 
