@@ -109,10 +109,12 @@ private let tasks = """
         let setup = try await Setup(["A.md": "- [ ] open @2026-12-11"])
         defer { setup.session.stop() }
         let writer = setup.writer
-        async let first: Void = writer.update(session: setup.session)
-        async let second: Void = writer.update(session: setup.session)
-        async let cleared: Void = writer.update(session: nil)
-        _ = await (first, second, cleared)
+        let first = Task { @MainActor in await writer.update(session: setup.session) }
+        let second = Task { @MainActor in await writer.update(session: setup.session) }
+        let cleared = Task { @MainActor in await writer.update(session: nil) }
+        await first.value
+        await second.value
+        await cleared.value
         #expect(setup.snapshot == nil)
     }
 
@@ -133,9 +135,10 @@ private let tasks = """
         let setup = try await Setup(["A.md": "- [ ] open @2026-12-11"])
         defer { setup.session.stop() }
         let writer = setup.writer
-        async let first: Void = writer.update(session: setup.session)
-        async let removal: Void = { @MainActor in writer.remove(vaultIDs: [setup.session.vault.id]) }()
-        _ = await (first, removal)
+        let first = Task { @MainActor in await writer.update(session: setup.session) }
+        let removal = Task { @MainActor in writer.remove(vaultIDs: [setup.session.vault.id]) }
+        await first.value
+        await removal.value
         #expect(setup.snapshot == nil)
     }
 
@@ -181,10 +184,47 @@ private let tasks = """
         // The other vault cannot be read yet: nothing replaces what would be written for the first one.
         other.session.stop()
         let writer = setup.writer
-        async let first: Void = writer.update(session: setup.session)
-        async let second: Void = writer.update(session: other.session)
-        _ = await (first, second)
+        let first = Task { @MainActor in await writer.update(session: setup.session) }
+        let second = Task { @MainActor in await writer.update(session: other.session) }
+        await first.value
+        await second.value
         #expect(setup.snapshot == nil)
+    }
+
+    @Test func ofTwoWindowsTheOneThatReportedLastCounts() async throws {
+        let setup = try await Setup(["A.md": "- [ ] first @2026-12-11"])
+        let other = try await Setup(["A.md": "- [ ] second @2026-12-11"])
+        defer {
+            setup.session.stop()
+            other.session.stop()
+        }
+        await setup.writer.update(session: setup.session)
+        await setup.writer.update(session: other.session)
+        // A rename, a change in the background and an earlier window of the first vault write nothing over it.
+        for observer in setup.session.observers.moves.values { observer([(from: "A.md", to: "B.md")]) }
+        await setup.writer.updateInBackground(session: setup.session)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(setup.snapshot?.items.map(\.text) == ["second"])
+        await setup.writer.update(session: nil)
+        for observer in setup.session.observers.moves.values { observer([(from: "B.md", to: "A.md")]) }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(setup.snapshot == nil)
+        await setup.writer.update(session: setup.session)
+        #expect(setup.snapshot?.items.map(\.text) == ["first"])
+    }
+
+    @Test func aLaunchInTheBackgroundKeepsTheVaultOfTheFileUpToDate() async throws {
+        let setup = try await Setup(["A.md": "- [ ] open @2026-12-11"])
+        defer { setup.session.stop() }
+        await setup.writer.update(session: setup.session)
+        let launched = WidgetSnapshotWriter(
+            folder: setup.group.url,
+            colors: {
+                let palette = WidgetSnapshot.Colors(ThemePalette.fallback)
+                return (palette, palette)
+            }, now: { morning.addingTimeInterval(24 * 3600) }, timeZone: { prague }, reload: {})
+        await launched.updateInBackground(session: setup.session)
+        #expect(setup.snapshot?.written == "2026-12-12")
     }
 
     @Test func theFileThatIsGoneIsNotShownWhileTheIndexLagsBehind() async throws {

@@ -19,11 +19,15 @@ public final class WidgetSnapshotWriter {
     private let watched = NSHashTable<VaultSession>.weakObjects()
     /// The vaults removed from this device: a write that was on its way must not bring them back.
     private var removed: Set<UUID> = []
-    /// The vault on the screen.
-    private var shown: UUID?
-    /// Counts what made earlier reads of the index wrong (tasks taken out, a moved note, another vault): an update
-    /// asked before must not write.
-    private var removals = 0
+    /// What the windows last said is on the screen. ``unknown``: none has said anything (launched in the background).
+    private enum Screen: Equatable {
+        case unknown
+        case noVault
+        case vault(UUID)
+    }
+    private var screen = Screen.unknown
+    /// Counts the locks and moves of notes: a write asked before may have read the index as it was.
+    private var changes = 0
     /// The update that runs or waits last; each one follows the one before it.
     private var last: Task<Void, Never>?
 
@@ -45,19 +49,15 @@ public final class WidgetSnapshotWriter {
     public func update(session: VaultSession?) async {
         guard let folder else { return }
         guard let session else {
-            shown = nil
+            screen = .noVault
             return clear(folder)
         }
-        // Also when nothing is written yet: the first write of the vault before may still be on its way.
-        if shown != session.vault.id {
-            shown = session.vault.id
-            removals += 1
-        }
+        screen = .vault(session.vault.id)
         // A vault that is opened again after it was removed counts again.
         removed.remove(session.vault.id)
         if let old = WidgetSnapshot.read(in: folder), old.vaultID != session.vault.id { clear(folder) }
         watch(session)
-        let asked = removals
+        let asked = changes
         await enqueue { await self.write(session, to: folder, asked: asked) }
     }
 
@@ -66,12 +66,9 @@ public final class WidgetSnapshotWriter {
     public func updateInBackground(session: VaultSession) async {
         guard let folder, WidgetSnapshot.read(in: folder)?.vaultID == session.vault.id else { return }
         watch(session)
-        let asked = removals
+        let asked = changes
         await session.waitForIndex()
-        await enqueue {
-            guard WidgetSnapshot.read(in: folder)?.vaultID == session.vault.id else { return }
-            await self.write(session, to: folder, asked: asked)
-        }
+        await enqueue { await self.write(session, to: folder, asked: asked) }
     }
 
     /// The vaults that were removed from this device.
@@ -82,7 +79,6 @@ public final class WidgetSnapshotWriter {
     }
 
     private func clear(_ folder: URL) {
-        removals += 1
         guard WidgetSnapshot.read(in: folder) != nil else { return }
         WidgetSnapshot.remove(in: folder)
         reload()
@@ -96,7 +92,7 @@ public final class WidgetSnapshotWriter {
         // Never stopped: it lives as long as the session does.
         _ = session.observeProtection { [weak self, weak session] paths in
             guard let self, let session else { return }
-            removals += 1
+            changes += 1
             // The files are still plain: their stable IDs find the tasks also under an older path.
             let notes = paths.compactMap { path -> String? in
                 guard let text = try? session.vault.readNote(at: path),
@@ -108,12 +104,12 @@ public final class WidgetSnapshotWriter {
         }
         _ = session.observeMoves { [weak self, weak session] moves in
             guard let self, let folder, let session else { return }
-            removals += 1
+            changes += 1
             change(of: vaultID) { old in
                 old.moving(moves.map { (VaultPath.normalized($0.from), VaultPath.normalized($0.to)) })
             }
             // What was on its way is dropped, so the tasks are read again.
-            let asked = removals
+            let asked = changes
             Task {
                 await session.waitForIndex()
                 await self.enqueue { await self.write(session, to: folder, asked: asked) }
@@ -144,7 +140,7 @@ public final class WidgetSnapshotWriter {
     private func write(_ session: VaultSession, to folder: URL, asked: Int) async {
         let date = now()
         let zone = timeZone()
-        guard removals == asked, !removed.contains(session.vault.id), !session.isStopped, !session.isLoading,
+        guard changes == asked, !session.isStopped, !session.isLoading,
             session.indexState == .ready,
             let index = session.index,
             let context = TaskViewContext(now: date, timeZone: zone),
@@ -154,9 +150,10 @@ public final class WidgetSnapshotWriter {
         upcoming.upcomingDays = WidgetSnapshot.daysAhead
         // A failed read leaves the snapshot as it is.
         guard let today = try? await index.tasks(TaskQuery(view: .today), context: context),
-            let coming = try? await index.tasks(upcoming, context: context),
-            removals == asked, !removed.contains(session.vault.id), !session.isStopped
+            let coming = try? await index.tasks(upcoming, context: context)
         else { return }
+        // From here on nothing waits: what is checked now still holds when the file is replaced.
+        guard changes == asked, !session.isStopped, mayPublish(session.vault.id, in: folder) else { return }
         // Never a task of a locked note, also while the vault is unlocked (docs/16). The index follows the disk with
         // a delay, so the note has to be there as a plain file and not on its way to be locked.
         var readable: [String: Bool] = [:]
@@ -198,6 +195,17 @@ public final class WidgetSnapshotWriter {
         // Only a change costs a reload of the widgets.
         guard snapshot != WidgetSnapshot.read(in: folder), (try? snapshot.write(in: folder)) != nil else { return }
         reload()
+    }
+
+    /// Only the vault on the screen is written, and never a removed one. Before a window has said what it shows, the
+    /// vault of the file is kept up to date.
+    private func mayPublish(_ vaultID: UUID, in folder: URL) -> Bool {
+        guard !removed.contains(vaultID) else { return false }
+        switch screen {
+        case .unknown: return WidgetSnapshot.read(in: folder)?.vaultID == vaultID
+        case .noVault: return false
+        case .vault(let shown): return shown == vaultID
+        }
     }
 
     private static func item(_ task: IndexedTask, vaultID: UUID) -> WidgetSnapshot.Item? {
