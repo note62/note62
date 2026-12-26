@@ -79,6 +79,28 @@ import VaultKit
         #expect(try files(folder) == before)
     }
 
+    /// On an iPad that restores its windows the one used last may not have registered yet.
+    @Test func theActionGoesToAWindowThatHasRegistered() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        let registered = makeModel()
+        let restoring = makeModel()
+        await registered.open(folder: folder.url)
+        await restoring.open(folder: folder.url)
+        defer {
+            registered.session?.stop()
+            restoring.session?.stop()
+        }
+        let opener = NoteLinkOpener()
+        var taken: [AppModel] = []
+        opener.performAction = { _, model in taken.append(model) }
+        opener.markActive(restoring)
+        opener.register(registered)
+        opener.handle([try url("note62://new-task")])
+        #expect(await eventually { !taken.isEmpty })
+        #expect(taken.first === registered)
+    }
+
     /// The Mac sets no handler: the links are unknown there and open no window.
     @Test func withoutAHandlerTheLinkIsIgnored() async throws {
         let opener = NoteLinkOpener()

@@ -192,7 +192,12 @@ public final class NoteLinkOpener {
     @discardableResult
     func open(url: URL) async -> NoteLinkFailure? {
         if let action = HomeScreenAction(link: url) {
-            if let model = activeModel ?? openModels.first { performAction?(action, model) }
+            // A window that has not registered yet (the one used last may still restore its vault) cannot take it.
+            let ready = openModels
+            let used = ready.first { $0 === lastActive && $0.session != nil }
+            if let model = used ?? ready.first(where: { $0.session != nil }) ?? ready.first {
+                performAction?(action, model)
+            }
             return nil
         }
         guard let link = NoteLink(url: url) else { return report(.invalidLink, on: nil) }
