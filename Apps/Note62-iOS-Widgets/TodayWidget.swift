@@ -134,6 +134,18 @@ struct TodayView: View {
                     .foregroundStyle(row.isOverdue ? color(\.overdue, or: .red) : color(\.muted, or: .secondary))
             }
         }
+        // The mark and the colors say it to the eye only.
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(state(row))
+    }
+
+    private func state(_ row: WidgetToday.Row) -> Text {
+        switch (row.item.isInProgress, row.isOverdue) {
+        case (true, true): Text("In progress, overdue")
+        case (true, false): Text("In progress")
+        case (false, true): Text("Overdue")
+        case (false, false): Text("Open")
+        }
     }
 
     /// The state of the task, small and thin: it is a mark, not a box to tap.
