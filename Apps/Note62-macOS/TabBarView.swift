@@ -1,6 +1,8 @@
+import AppKit
 import SharedUI
 import SwiftUI
 import ThemeKit
+import VaultKit
 
 /// The top bar of the middle column (docs/09), at the very top of the window: the tabs in the
 /// style of Obsidian (fixed width, the active one is the surface of the note with round top corners, thin lines
@@ -27,7 +29,9 @@ struct TabBarView: View {
                     activate: { session.activateTab(tab.id) },
                     close: { session.closeTab(tab.id) },
                     closeOthers: { session.closeOtherTabs(keeping: tab.id) },
-                    canCloseOthers: session.tabs.count > 1
+                    canCloseOthers: session.tabs.count > 1,
+                    keep: { session.keepTab(tab.id) },
+                    move: { session.moveTab(tab.id, by: $0) }
                 )
                 .id(tab.id)
             }
@@ -121,6 +125,10 @@ private struct TabItemView: View {
     let close: () -> Void
     let closeOthers: () -> Void
     let canCloseOthers: Bool
+    let keep: () -> Void
+    let move: (_ places: Int) -> Void
+    /// How far the tab is dragged along the bar.
+    @GestureState private var dragged: CGFloat = 0
     @Environment(\.chrome) private var frame
     @Environment(\.windowPalettes) private var palettes
     @Environment(\.itemActions) private var itemActions
@@ -141,6 +149,7 @@ private struct TabItemView: View {
         switch tab.view {
         case .tasks(let kind): return TaskViewTitle.symbol(kind)
         case .saved: return .table
+        case .habit: return .checkCircle
         case .draft(let id)?: return session.draftModel(id).map { ViewText.symbol(of: $0.definition.layout) } ?? .table
         case nil: return nil
         }
@@ -153,6 +162,9 @@ private struct TabItemView: View {
         switch tab.view {
         case .tasks(let kind): return shortened(TaskViewTitle.string(kind), limit: limit)
         case .saved(let name): return shortened(name, limit: limit)
+        case .habit(let path):
+            let file = VaultPath.name(of: path)
+            return shortened(file.lowercased().hasSuffix(".md") ? String(file.dropLast(3)) : file, limit: limit)
         case .draft(let id):
             return shortened(session.draftTitle(id), limit: limit)
         case nil: break
@@ -177,6 +189,7 @@ private struct TabItemView: View {
                 AppIconView(viewSymbol, size: 12).accessibilityHidden(true)
             }
             Text(Self.title(of: tab, session: session, limit: 200))
+                .italic(tab.isTemporary)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -223,7 +236,24 @@ private struct TabItemView: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture(perform: activate)
+        // The second click of a double-click keeps a temporary tab; the first one does not wait for it.
+        .onTapGesture {
+            let double = NSApp.currentEvent.clickCountOfMouseUp >= 2
+            activate()
+            if double { keep() }
+        }
+        .offset(x: dragged)
+        .zIndex(dragged == 0 ? 0 : 1)
+        // A tab dragged along the bar moves by as many places as it passed; all tabs are as wide as each other.
+        .gesture(
+            DragGesture(minimumDistance: 8, coordinateSpace: .global)
+                .updating($dragged) { value, state, _ in state = value.translation.width }
+                .onEnded { move(Int(($0.translation.width / Self.width).rounded())) }
+        )
+        .help(
+            tab.isTemporary
+                ? Text("Temporary tab: the next note replaces it. Double-click to keep it.") : Text(verbatim: "")
+        )
         .onHover { hovering = $0 }
         .contextMenu {
             Button("Close Tab", action: close)
@@ -235,6 +265,7 @@ private struct TabItemView: View {
             }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityValue(tab.isTemporary ? Text("Temporary tab") : Text(verbatim: ""))
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, activate)
     }

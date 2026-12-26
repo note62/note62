@@ -47,17 +47,22 @@ struct QuickTaskView: View {
     var body: some View {
         let draft = draft
         VStack(alignment: .leading, spacing: 10) {
-            TextField(text: Binding(get: { text }, set: { text = $0 }), prompt: Text(verbatim: prompt)) { Text("Task") }
-                .textFieldStyle(.roundedBorder)
-                .focused($focused)
-                .onSubmit { Task { await add(closesOnReturn ? .addAndClose : .addAndKeepOpen) } }
-                .accessibilityLabel(Text("Task"))
-                .onKeyPress(.tab) {
-                    // Tab takes the first suggested tag, else it moves on as usual.
-                    guard let first = tagSuggestions.first else { return .ignored }
-                    text = TagCompletion.completing(text, with: first)
-                    return .handled
-                }
+            // Where the task went shows in the emptied field, so the window keeps its height.
+            TextField(
+                text: Binding(get: { text }, set: { text = $0 }),
+                prompt: Text(verbatim: confirmation == nil ? prompt : "")
+            ) { Text("Task") }
+            .textFieldStyle(.roundedBorder)
+            .overlay(alignment: .leading) { confirmationLine }
+            .focused($focused)
+            .onSubmit { Task { await add(closesOnReturn ? .addAndClose : .addAndKeepOpen) } }
+            .accessibilityLabel(Text("Task"))
+            .onKeyPress(.tab) {
+                // Tab takes the first suggested tag, else it moves on as usual.
+                guard let first = tagSuggestions.first else { return .ignored }
+                text = TagCompletion.completing(text, with: first)
+                return .handled
+            }
             HStack(spacing: 6) {
                 dueChip(draft)
                 priorityChip(draft)
@@ -66,12 +71,18 @@ struct QuickTaskView: View {
                 Spacer(minLength: 4)
                 targetChip
             }
-            // The row of suggested tags takes the place of the hint, so the window keeps its height.
-            Group {
-                if failure == nil, confirmation == nil, !tagSuggestions.isEmpty { tagSuggestionRow } else { hint }
+            // Only what there is to say takes space under the chips.
+            if let failure {
+                Text(failure).chromeFont(11.5).foregroundStyle(chrome.dangerText)
+            } else if !tagSuggestions.isEmpty {
+                tagSuggestionRow.frame(height: 24, alignment: .leading)
+            } else if closesOnReturn {
+                Text("Return adds the task, ⌘Return adds it and keeps the window open.")
+                    .chromeFont(11.5).foregroundStyle(chrome.muted)
             }
-            .frame(height: 24, alignment: .leading)
-            // ⌘Return has no field of its own: a hidden button owns the shortcut.
+        }
+        // ⌘Return has no field of its own: a hidden button owns the shortcut, outside of the stack and its spacing.
+        .background {
             Button("") { Task { await add(.addAndKeepOpen) } }
                 .keyboardShortcut(.return, modifiers: .command)
                 .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
@@ -110,18 +121,12 @@ struct QuickTaskView: View {
         }
     }
 
-    @ViewBuilder private var hint: some View {
-        if let failure {
-            Text(failure).chromeFont(11.5).foregroundStyle(chrome.dangerText)
-        } else if let confirmation {
+    @ViewBuilder private var confirmationLine: some View {
+        if let confirmation, text.isEmpty {
             Text(confirmation).chromeFont(11.5).foregroundStyle(chrome.accentText)
-        } else {
-            Text(
-                closesOnReturn
-                    ? "Return adds the task, ⌘Return adds it and keeps the window open."
-                    : "Return adds the task and you can type another."
-            )
-            .chromeFont(11.5).foregroundStyle(chrome.muted)
+                .lineLimit(1).truncationMode(.middle)
+                .padding(.horizontal, 8)
+                .allowsHitTesting(false)
         }
     }
 

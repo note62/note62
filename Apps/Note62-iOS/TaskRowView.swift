@@ -44,8 +44,8 @@ struct TaskRowView: View {
             .accessibilityHint(Text("Opens the note on the line of the task"))
         }
         .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 14))
-        .listRowSeparatorTint(palette.border)
-        .listRowBackground(Color.clear)
+        // From the text: the inset of the row and the marker are before it.
+        .rowLine(leading: 50)
         .rowContextMenu(title: task.text, icon: .tasks) { menu }
         .sheet(isPresented: $dateSheet) { sheet.onPagePalette() }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
