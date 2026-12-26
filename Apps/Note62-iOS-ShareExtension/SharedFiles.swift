@@ -31,6 +31,11 @@ struct SharedFiles {
                 result.staging.discard()
                 return nil
             }
+            // A full share asks no further provider: each would still prepare its file (docs/10).
+            if result.staging.isFull {
+                if !result.leftOut.contains(.tooMany) { result.leftOut.append(.tooMany) }
+                break
+            }
             do {
                 result.staging = try await copy(provider, into: result.staging)
             } catch let refusal as ShareFileRefusal {
