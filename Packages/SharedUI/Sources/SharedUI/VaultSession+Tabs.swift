@@ -161,6 +161,7 @@ extension VaultSession {
     /// Shows a view in the middle column without touching the history. Only notes have an editor, so the open
     /// note is closed (its unsaved changes are written first).
     func showView(_ target: ViewTarget) {
+        placeShownCount += 1
         noteTask?.cancel()
         pendingReveal = nil
         dropExternalFile(because: "a view opened")

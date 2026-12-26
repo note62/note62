@@ -55,6 +55,18 @@ import VaultKit
         #expect(!TabletColumnArrangement.isShown(afterChoosing: .tags, shown: true, section: .tags, tasks: .overdue))
     }
 
+    /// The list of habits takes the place of Today, whose name stays chosen under it: Tasks brings Today back.
+    @Test func theRailLeavesTheListOfHabits() {
+        let shown = { (column: Bool, habits: Bool) in
+            TabletColumnArrangement.isShown(
+                afterChoosing: .tasks, shown: column, section: .tasks, tasks: .today, habits: habits)
+        }
+        #expect(shown(true, true))
+        #expect(shown(false, true))
+        #expect(!shown(true, false))
+        #expect(!TabletColumnArrangement.isShown(afterChoosing: .tags, shown: true, section: .tags, habits: true))
+    }
+
     /// A view asked for by name opens as named, and a restored window keeps the view it had.
     @MainActor @Test func otherEntriesAndARestoreKeepTheNamedView() async throws {
         let folder = try TempFolder()

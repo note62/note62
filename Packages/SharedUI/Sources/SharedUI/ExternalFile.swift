@@ -236,6 +236,7 @@ extension VaultSession {
             taskView = nil
             closeOpenNote()
             note = .none
+            placeShownCount += 1
             externalFile = ExternalFileCard(url: url, text: text, data: data, vault: vault, scope: scope)
             ExternalOpenLog.notice(
                 "card shown in session \(ExternalOpenLog.id(self)): \(data.count) bytes, \(text.count) characters, "

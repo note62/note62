@@ -135,6 +135,9 @@ public final class VaultSession {
     /// Counts the notes opened by the person (a click, a link, a tab, a history step, a view that gave way to a
     /// note); a rename, move, lock or unlock and a read again do not count (Settings › General follows it).
     public internal(set) var noteOpenCount = 0
+    /// Counts every time the middle column is asked to show something, also what it shows already: a layer over it
+    /// (the detail of a habit on the iPad) closes then.
+    public internal(set) var placeShownCount = 0
     /// Notes that were closed in the editor while their last write failed: they keep trying to save (the text is
     /// not lost) until it is written; quitting and `saveOpenNote()` write them too.
     @ObservationIgnored var unsavedClosedNotes: [OpenNote] = []
@@ -480,6 +483,7 @@ public final class VaultSession {
                 dropExternalFile(because: "an attachment selected")
                 openView = nil
                 openAttachmentPath = path
+                placeShownCount += 1
             }
         case .folder: break
         }
@@ -521,6 +525,7 @@ public final class VaultSession {
     /// - Parameter continuing: the same note under a new path (locked or unlocked): not a note newly opened.
     func startOpening(_ path: String, line: NoteLine? = nil, continuing: Bool = false) {
         guard !isHeldByMove(path) else { return }
+        if !continuing { placeShownCount += 1 }
         if !continuing, note.path.map(VaultPath.normalized) != VaultPath.normalized(path) { noteOpenCount += 1 }
         if !continuing { settleParkedEditorRequest(opening: path) }
         dropExternalFile(because: "a note opened")
