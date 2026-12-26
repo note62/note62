@@ -90,7 +90,7 @@ private final class LocalEnv: @unchecked Sendable {
         #expect(
             names == [
                 "search_notes", "read_note", "list_notes", "get_backlinks", "list_tasks", "list_tags", "get_outline",
-                "get_vault_instructions",
+                "get_vault_instructions", "list_habits", "get_habit",
             ])
 
         let found = try await local.call("search_notes", ["query": "zlutoucky KUN"])
@@ -137,7 +137,7 @@ private final class LocalEnv: @unchecked Sendable {
 
         let list = try await local.post(
             ["jsonrpc": "2.0", "id": 2, "method": "tools/list"], session: sessionA)
-        #expect(list.json?["result"]?["tools"]?.arrayValue?.count == 8)
+        #expect(list.json?["result"]?["tools"]?.arrayValue?.count == 10)
         let call = try await local.post(
             [
                 "jsonrpc": "2.0", "id": 3, "method": "tools/call",
