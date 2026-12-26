@@ -172,9 +172,10 @@ private struct DrawingSheet: View {
             CanvasView(canvas: canvas, initial: initial)
                 .ignoresSafeArea(edges: .bottom)
                 .navigationTitle("Drawing")
+                .flatBar()
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
+                    FlatToolbarItem(placement: .cancellationAction) {
                         Button("Cancel") {
                             if changed && !isEmpty { asksToDiscard = true } else { finish() }
                         }
@@ -184,7 +185,7 @@ private struct DrawingSheet: View {
                             Button("Discard", role: .destructive) { finish() }
                         }
                     }
-                    ToolbarItem(placement: .confirmationAction) {
+                    FlatToolbarItem(placement: .confirmationAction) {
                         Button("Done") { Task { await done() } }.disabled(working)
                     }
                 }

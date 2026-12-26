@@ -382,6 +382,15 @@ The vaults live in the app: a person does not have to think about folders.
 - **Title menu:** the name of an open note offers Rename… (the sheet of the list); a daily note has Previous Day and Next Day in the same menu. A title that is the name of a place (Home) has no menu.
 - **Settings:** at the bottom of the rail of a wide iPad window and of the menu of the iPhone and of a narrow iPad window.
 
+## Flat bars on iPhone and iPad (#1361)
+
+No Liquid Glass on anything the app draws itself. Every screen and sheet with a bar goes through one place, `FlatBars.swift` (checked by `BarRulesSourceTests`):
+
+- **The bar** (top and, in the selection of notes, bottom) is opaque in the color of the frame (`toolbar.bg`) with a hairline under the top bar; the area of the status bar has the same color. The bar has the look of the app, also over a note whose background differs from it (“Note background”). Over the gradient of a theme (Ocean) the bar paints nothing and the gradient goes under it.
+- **Buttons** are flat icons or words in the accent color, without a plate (`FlatToolbarItem`, `FlatToolbarItemGroup`); the pressed area stays at least 44 pt.
+- **Drawn by the system, not changed:** the back button of a pushed screen (with its plate: without it the app would need its own button and would lose or have to imitate the swipe back), menus, alerts and dialogs, the share sheet, the search field, the keyboard, and the look of system controls while they are touched (switches, segmented control).
+- **Rows of the tree of notes** (iPhone, iPad, also while selecting) are 32 pt high at the default text size (about 8 pt between two lines of text) and grow with the text size; the whole width is tappable and the arrow of a folder takes the indent of its level as well. Other lists keep 44 pt. The tree of the phone layout is on the background of the page, the column of the iPad on the frame.
+
 ## iPad
 
 The layout of the iPad (#1229, mockup `docs/design/ipad-layout.html`). A window of regular width has a rail on the left, the column of the place chosen there and the note; the agent and the other parts of the panel open at the right as before. A narrow window (Split View, Slide Over, a small window) has the layout of the [iPhone](#iphone); changing the size keeps the open note, the unsaved text and the expanded folders.

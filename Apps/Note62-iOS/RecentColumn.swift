@@ -34,6 +34,7 @@ struct TabletRecentColumn: View {
         .onHover { list.hold($0) }
         .overlay { placeholder(rows) }
         .navigationTitle("Recent")
+        .flatBar()
         .navigationBarTitleDisplayMode(.inline)
         .task(
             id: ReadKey(vault: ObjectIdentifier(session), revision: session.indexRevision, state: session.indexState)

@@ -95,6 +95,7 @@ struct AgentWizardForm: View {
             }
         }
         .navigationTitle("Agent Instructions")
+        .flatBar()
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: load)
         .confirmationDialog(

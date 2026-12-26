@@ -21,6 +21,7 @@ struct SyncConflictsView: View {
             }
         }
         .navigationTitle("Conflicts")
+        .flatBar()
         .navigationBarTitleDisplayMode(.inline)
         .background(palette.background)
         .onAppear { if model == nil { model = session.makeConflictsModel() } }

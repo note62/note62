@@ -361,6 +361,7 @@ struct PhoneTasksTab: View {
                     }
                     .id(habit)
                     .navigationBarTitleDisplayMode(.inline)
+                    .flatBar()
                 }
             }
         }
@@ -457,6 +458,7 @@ struct PhoneSearchTab: View {
                 }
             }
             .navigationTitle("Search")
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .searchable(
                 text: $search.query, placement: .navigationBarDrawer(displayMode: .always),
@@ -525,6 +527,7 @@ struct PhoneTodayTab: View {
             .navigationBarTitleDisplayMode(.inline)
             .placeMenuButton()
             .quickCapture(session: session, newNote: newNote, place: .today)
+            .flatBar()
         }
         .task(id: PlaceVisit(isActive: isActive, returned: returned)) {
             guard isActive else { return }

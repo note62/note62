@@ -89,6 +89,7 @@ private struct ExcludableFolders: View {
         .scrollContentBackground(.hidden)
         .background(palette.background)
         .navigationTitle("Exclude Folder")
+        .flatBar()
         .navigationBarTitleDisplayMode(.inline)
     }
 }

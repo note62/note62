@@ -30,9 +30,10 @@ struct ConnectServerVaultSheet: View {
             .scrollContentBackground(.hidden)
             .background(palette.background)
             .navigationTitle("Connect a Vault")
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                FlatToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) {
                         // At once: `onDisappear` comes after the dismissal animation, a setup that finishes during it
                         // would still open the vault.
@@ -41,7 +42,7 @@ struct ConnectServerVaultSheet: View {
                     }
                     .keyboardShortcut(.cancelAction)
                 }
-                ToolbarItem(placement: .confirmationAction) { confirmation }
+                FlatToolbarItem(placement: .confirmationAction) { confirmation }
             }
         }
         // A swipe would cancel a test or a download that is being set up without saying so.

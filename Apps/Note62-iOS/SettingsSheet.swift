@@ -98,9 +98,10 @@ private struct SettingsPage: ViewModifier {
             .scrollContentBackground(.hidden)
             .background(palette.background)
             .navigationTitle(title)
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { close() } }
+                FlatToolbarItem(placement: .confirmationAction) { Button("Done") { close() } }
             }
     }
 }

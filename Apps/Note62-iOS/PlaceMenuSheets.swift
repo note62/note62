@@ -47,9 +47,10 @@ struct ManageVaultsSheet: View {
             .scrollContentBackground(.hidden)
             .background(palette.background)
             .navigationTitle("Manage Vaults")
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                FlatToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
         .onAppear { model.refreshRecents() }
@@ -106,9 +107,10 @@ struct FavoritesSheet: View {
                 }
             }
             .navigationTitle("Favorites")
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                FlatToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
         .task { await session.refreshFavorites() }
@@ -149,9 +151,10 @@ struct SavedViewsSheet: View {
                 }
             }
             .navigationTitle("Views")
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                FlatToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
     }

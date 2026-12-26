@@ -134,6 +134,7 @@ private struct RemoteAgentEditor: View {
             }
         }
         .navigationTitle(agent?.name ?? "")
+        .flatBar()
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { load() }
         // The address and the agent are written when the field is left, not at every key: a half-typed address would

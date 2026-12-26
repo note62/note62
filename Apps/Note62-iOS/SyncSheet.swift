@@ -60,9 +60,10 @@ struct SyncSheet: View {
             if let service = session.sync {
                 SyncStatusList(session: session, service: service)
                     .navigationTitle("Synchronization")
+                    .flatBar()
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                        FlatToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                     }
             }
         }

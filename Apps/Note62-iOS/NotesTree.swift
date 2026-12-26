@@ -18,6 +18,8 @@ struct NotesTree: View {
     @Environment(\.isPlaceShown) private var isShown
     @Environment(NotesDialogsModel.self) private var dialogs
     @Environment(AppearanceModel.self) private var appearance
+    /// The tree is the screen itself (the phone layout), on the page; the column of the iPad is on the frame.
+    var onPage = false
     /// The note the list was last scrolled to while it was on screen.
     @State private var scrolledTo: String?
 
@@ -62,8 +64,11 @@ struct NotesTree: View {
                 }
             }
             .listStyle(.plain)
+            // The list would keep its rows 44 pt high; the rows of the tree set their own height.
+            .environment(\.defaultMinListRowHeight, 0)
+            .listRowSpacing(0)
             .scrollContentBackground(.hidden)
-            .background(palette.underGradient(palette.chrome))
+            .background(palette.underGradient(onPage ? palette.background : palette.chrome))
             // The marked row comes into view when a link, a search or an intent opened it; a visible one stays.
             .onChange(of: Marked(path: session.openNotePath, isShown: isShown), initial: true) {
                 guard isShown, let path = session.openNotePath, path != scrolledTo else { return }
@@ -87,7 +92,7 @@ struct NotesTree: View {
             selected: false, select: toggle, title: Text(verbatim: row.item.treeTitle), icon: row.item.treeIcon,
             count: count, depth: row.depth, disclosure: row.isExpandable ? (row.isExpanded, toggle) : nil,
             marks: FolderMarks(session: session, path: row.id),
-            bold: folderStyle.isBold(isFolder: true), dimmed: folderStyle.isDimmed(row.id)
+            bold: folderStyle.isBold(isFolder: true), dimmed: folderStyle.isDimmed(row.id), isTree: true
         )
         // One element for VoiceOver: the name, the number and whether it is open.
         .accessibilityElement(children: .ignore)
@@ -219,12 +224,13 @@ struct PhoneNotesTreeScreen: View {
     var body: some View {
         NotesTree(
             session: session, newNote: makeNote, newFolder: askFolderName, showNote: showNote,
-            showHistory: { dialogs.historyPath = $0 }
+            showHistory: { dialogs.historyPath = $0 }, onPage: offersRoot
         )
         .navigationTitle("Notes")
+        .flatBar()
         .navigationBarTitleDisplayMode(.inline)
         .placeMenuButton()
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { TreeSortMenu() } }
+        .toolbar { FlatToolbarItem(placement: .topBarTrailing) { TreeSortMenu() } }
         .quickCapture(session: session, newNote: newNotePlace(in: session.treeNewNoteFolder), place: .notes)
         .noteSelecting(session)
         // A synchronization or a program may have written the favorites since they were last read.

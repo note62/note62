@@ -64,27 +64,27 @@ struct NoteColumn: View {
                 }
             )
             .navigationTitle(placeName ?? title)
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .dailyNoteTitleMenu(session, mode: $mode)
             .toolbar {
                 if showsPath && !folderPath.isEmpty {
-                    ToolbarItem(placement: .topBarLeading) {
+                    FlatToolbarItem(placement: .topBarLeading) {
                         Text(verbatim: folderPath)
                             .font(.subheadline)
                             .foregroundStyle(palette.muted)
                             .lineLimit(1)
                             .truncationMode(.head)
                     }
-                    .sharedBackgroundVisibility(.hidden)
                 }
                 if !barItems.agentIsInMenu {
-                    ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
+                    FlatToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
                 }
                 if barItems.modeControl == .picker {
-                    ToolbarItem(placement: .topBarTrailing) { modePicker }
+                    FlatToolbarItem(placement: .topBarTrailing) { modePicker }
                 }
                 if case .toggle(let target) = barItems.modeControl {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    FlatToolbarItem(placement: .topBarTrailing) {
                         Button(
                             target == .preview ? "Show Preview" : "Edit Note",
                             icon: target == .preview ? .previewView : .edit
@@ -92,7 +92,7 @@ struct NoteColumn: View {
                     }
                 }
                 if barItems.showsNoteMenu {
-                    ToolbarItem(placement: .topBarTrailing) { noteMenu }
+                    FlatToolbarItem(placement: .topBarTrailing) { noteMenu }
                 }
             }
             // The preview keeps the text of the last note: it must not outlive the note.

@@ -70,6 +70,7 @@ private struct NoteHistorySheet: View {
             content
                 .background(palette.background)
                 .navigationTitle("Note History")
+                .flatBar()
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { done }
                 .navigationDestination(item: compactSelection) { _ in
@@ -146,7 +147,7 @@ private struct NoteHistorySheet: View {
     }
 
     @ToolbarContentBuilder private var done: some ToolbarContent {
-        ToolbarItem(placement: .confirmationAction) { Button("Done", action: onClose) }
+        FlatToolbarItem(placement: .confirmationAction) { Button("Done", action: onClose) }
     }
 
     @ViewBuilder private var content: some View {
