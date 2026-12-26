@@ -98,5 +98,5 @@ do {
     log("serving \(vault.name) on stdio")
     await StdioTransport(input: .standardInput, output: .standardOutput).run(server: server)
 } catch {
-    fail("Cannot start: \(error)")
+    fail("Cannot start: \((error as? VaultError)?.settingsRefusal ?? "\(error)")")
 }

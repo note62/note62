@@ -194,8 +194,9 @@ import Testing
         try folder.mkdir(".note62")
         try folder.symlink(".note62/settings.json", to: outside.path("settings.json"))
         try folder.write("a.md")
-        let vault = try Vault.open(at: folder.url)
-        #expect(vault.ignoreRules.patterns.isEmpty)
-        #expect(try vault.scan().files.map(\.path) == ["a.md"])
+        // Not followed, so the rules are not known: the vault does not open (#1321).
+        #expect(throws: VaultError.unreadableSettings(".note62/settings.json")) {
+            _ = try Vault.open(at: folder.url)
+        }
     }
 }

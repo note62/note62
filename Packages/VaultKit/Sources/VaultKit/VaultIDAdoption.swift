@@ -183,7 +183,8 @@ extension Vault {
         let manifestURL = root.appendingPathComponent(metadataFolderName).appendingPathComponent("vault.json")
         // `Vault.open` would make a new `vault.json` with a new ID where there is none.
         guard FileKind.of(path: manifestURL.path) == .file else { throw VaultError.invalidManifest(manifestURL.path) }
-        let vault = try Vault.open(at: root)
+        // Only `vault.json` is written: settings that cannot be read do not stand in the way.
+        let vault = try Vault.open(at: root, ignore: IgnoreRules(patterns: []))
         return try vault.serializingFolderRoles(requireLock: true) { _ in
             var (current, existing) = try readManifestAndBytes(at: manifestURL)
             if current.vaultID == to { return .alreadyReplaced }

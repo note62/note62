@@ -164,9 +164,18 @@ public final class AppModel {
     /// vault used last and the order of the list stay as they are.
     @ObservationIgnored public var remembersOpenedVaults = true
 
+    /// What ``retryOpening()`` does: the last opening, once more.
+    @ObservationIgnored private var lastOpening: (@MainActor () async -> Void)?
+
+    /// "Try Again" of an opening that failed (``OpenFailure/canRetry``).
+    public func retryOpening() async {
+        await lastOpening?()
+    }
+
     /// Opens a vault from the list of remembered vaults.
     public func open(recent: RecentVault, start: VaultStart = .byHand) async {
         guard await mayLeave() else { return }
+        lastOpening = { [weak self] in await self?.open(recent: recent, start: start) }
         let name = recent.name
         let token = beginOpening()
         let resolved: (url: URL, isStale: Bool)
@@ -199,6 +208,12 @@ public final class AppModel {
     /// - Parameter createWelcomeNote: for a new vault: writes the sample note when the folder has no notes.
     public func open(folder url: URL, createWelcomeNote: Bool = false, remember: Bool = true) async {
         guard await mayLeave() else { return }
+        // The scope is held so that the folder stays reachable for another try.
+        let held = SecurityScope(url: url)
+        lastOpening = { [weak self] in
+            _ = held
+            await self?.open(folder: url, createWelcomeNote: createWelcomeNote, remember: remember)
+        }
         let token = beginOpening()
         let scope = SecurityScope(url: url)
         let bookmark: Data?
