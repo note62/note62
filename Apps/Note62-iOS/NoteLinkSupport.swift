@@ -2,7 +2,7 @@ import SharedUI
 import SwiftUI
 import UIKit
 
-// Links `note62://open?vault=…&note=…` (docs/10) on the iPhone and the iPad. What they mean is in the shared
+// Links `note62://open?vault=…&note=…`, `note62://new-task` and `note62://scan` (docs/10) on the iPhone and the iPad. What they mean is in the shared
 // `NoteLinkOpener`; here the windows report to it and the one that shows the note comes to the front.
 
 /// The window scenes of the models that take links.
@@ -15,6 +15,14 @@ enum NoteLinkWindows {
         NoteLinkOpener.shared.didShow = { show($0) }
     }
 
+    /// Hands an item of the app icon menu, asked for by a link, to the window of the model, as the menu does.
+    static func perform(_ action: HomeScreenAction, in model: AppModel) {
+        guard let scene = handles[ObjectIdentifier(model)]?.scene else { return }
+        HomeScreenInbox.shared.post(action, to: scene.session.persistentIdentifier)
+        // The window of the screen may be another than the one in front (that one has no vault, say).
+        bringForward(scene)
+    }
+
     static func remove(_ model: AppModel) {
         handles[ObjectIdentifier(model)] = nil
     }
@@ -23,9 +31,11 @@ enum NoteLinkWindows {
     /// was handed to another one.
     private static func show(_ model: AppModel) {
         if model.linkFailure == nil, let session = model.session { SceneOpenedNotes.announce(session) }
-        guard let scene = handles[ObjectIdentifier(model)]?.scene, scene.activationState != .foregroundActive,
-            UIApplication.shared.supportsMultipleScenes
-        else { return }
+        if let scene = handles[ObjectIdentifier(model)]?.scene { bringForward(scene) }
+    }
+
+    private static func bringForward(_ scene: UIWindowScene) {
+        guard scene.activationState != .foregroundActive, UIApplication.shared.supportsMultipleScenes else { return }
         UIApplication.shared.activateSceneSession(for: UISceneSessionActivationRequest(session: scene.session)) { _ in }
     }
 }
@@ -37,14 +47,17 @@ private struct NoteLinkModifier: ViewModifier {
     let isReady: Bool
     @Environment(\.scenePhase) private var scenePhase
     @State private var window = WindowHandle()
+    private static let handledLinks = Set(["note62://open"] + HomeScreenAction.allCases.compactMap(\.link))
 
     func body(content: Content) -> some View {
         content
             .background(WindowSceneReader(handle: window))
             // A link goes to a window that exists; no new one is made for it.
-            .handlesExternalEvents(preferring: ["note62://open"], allowing: ["*"])
+            .handlesExternalEvents(preferring: Self.handledLinks, allowing: ["*"])
             .onOpenURL { url in
-                if !url.isFileURL { NoteLinkOpener.shared.handle([url]) }
+                guard !url.isFileURL else { return }
+                NoteLinkOpener.shared.performAction = NoteLinkWindows.perform
+                NoteLinkOpener.shared.handle([url])
             }
             .onChange(of: scenePhase, initial: true) {
                 if scenePhase == .active { NoteLinkOpener.shared.markActive(model) }
