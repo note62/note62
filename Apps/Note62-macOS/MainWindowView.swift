@@ -155,7 +155,7 @@ struct MainWindowView: View {
             }
         }
         .focusedSceneValue(\.sidebarVisible, dockedBinding)
-        .environment(\.revealSidebarSection, revealAction)
+        .sidebarRequests(session, revealAction)
         .onChange(of: contentKey) {
             if ribbonOpensToday { ribbonOpensToday = false } else { changeSidebar { $0.contentChanged() } }
             followContent(afterClick: false)
