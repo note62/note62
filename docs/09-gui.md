@@ -77,7 +77,7 @@ Tyto hodnoty jsou ve výchozím tématu Note62 ([14](14-temata.md)); okno kolem 
     - Když pohled zužuje zdroj nebo filtr (složka, tag, podmínky), na konci je „Filtr: #práce, priority = high“ (podmínky psané jako `pole = hodnota`).
     - Tabulka: žádný souhrn.
   - Ostatní (pohled poznámkové položky, příloha): žádné statistiky.
-- Kontrola kliků v lištách: `scripts/check-window-bars.sh` posílá do spuštěné aplikace syntetické kliky do horní, střední a dolní části ovládacích prvků, tažení a dvojklik.
+- Kontrola kliků v lištách: `scripts/check-window-bars.sh` posílá do spuštěné aplikace syntetické kliky do horní, střední a dolní části ovládacích prvků, tažení a dvojklik. Otevírá aplikaci a bere focus, proto se spustí jen s `NOTE62_ALLOW_APP_LAUNCH=yes` a po výslovném souhlasu toho, kdo na Macu pracuje.
 - Vlastní karty nad editorem (ne systémové karty oken). Klik v levém panelu otevře poznámku v dočasné kartě (viz [Karty](#karty)). Novou kartu otevře ⌥-klik nebo „Otevřít v nové kartě“ v kontextovém menu (⌘-klik ve stromu Souborů totiž skládá výběr, viz [Levý panel](#levý-panel)).
 - Více oken (⌘⇧N nové okno) a poznámka v samostatném okně (dvojklik na kartu).
 - Režim soustředění (⌃⌘F): skryje panely, celá obrazovka, jen editor.
