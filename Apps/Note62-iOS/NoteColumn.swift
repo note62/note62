@@ -42,15 +42,27 @@ struct NoteColumn: View {
             shown: effectiveMode)
     }
 
+    /// Editor, preview and side by side as flat icons: the segmented control of the system draws a plate around
+    /// them (docs/09, "Flat bars").
     private var modePicker: some View {
-        Picker("View Mode", selection: Binding(get: { effectiveMode }, set: { mode = $0 })) {
-            ForEach(modes) { mode in
-                Label(mode.title, icon: mode.symbol).tag(mode)
+        HStack(spacing: 0) {
+            ForEach(modes) { offered in
+                let isShown = offered == effectiveMode
+                Button {
+                    mode = offered
+                } label: {
+                    AppIconView(offered.symbol)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(isShown ? palette.accentText : palette.muted)
+                .accessibilityLabel(Text(offered.title))
+                .accessibilityAddTraits(isShown ? .isSelected : [])
             }
         }
-        .pickerStyle(.segmented)
-        .labelStyle(.iconOnly)
-        .frame(width: CGFloat(modes.count) * 52)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("View Mode"))
     }
 
     var body: some View {
