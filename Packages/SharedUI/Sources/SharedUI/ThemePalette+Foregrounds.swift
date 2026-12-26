@@ -310,13 +310,15 @@ extension ThemePalette {
         readableAccent(accent, over: [background], else: fallback)
     }
 
-    static func readableAccent(_ accent: RGBA, over grounds: [RGBA], else fallback: RGBA) -> RGBA {
+    static func readableAccent(
+        _ accent: RGBA, over grounds: [RGBA], atLeast minimum: Double = Contrast.aaLargeText, else fallback: RGBA
+    ) -> RGBA {
         func ratio(_ color: RGBA) -> Double { worstRatio(color, on: grounds) }
-        guard ratio(accent) < Contrast.aaLargeText else { return accent }
+        guard ratio(accent) < minimum else { return accent }
         let target = ratio(.black) >= ratio(.white) ? RGBA.black : .white
         for step in 1...20 {
             let shade = accent.withAlpha(1).mixed(with: target, amount: Double(step) / 20)
-            if ratio(shade) >= Contrast.aaLargeText { return shade }
+            if ratio(shade) >= minimum { return shade }
         }
         return fallback
     }
