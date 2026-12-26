@@ -10,8 +10,11 @@ extension NoteIdentity {
     /// An ID the note has stays (the text is returned as it is), unless `replacing` (a new note made from a template
     /// or a copy is another note): its value is replaced in its line. New lines take the line break of the opening line
     /// (else `\n`). Returns nil when the note cannot take the ID: a value of the key that cannot be read (the app never
-    /// rewrites it), YAML that cannot be read, an empty key in a flow mapping.
+    /// rewrites it), YAML that cannot be read, an empty key in a flow mapping, or a damaged header
+    /// (``startsWithDamagedHeader(_:)``).
     public static func settingID(_ id: String, in text: String, replacing: Bool = false) -> String? {
+        // A second header above a damaged one would repeat at every save (#1378).
+        guard !startsWithDamagedHeader(text) else { return nil }
         for value in [id, quoted(id)] {
             guard let written = writing(value, in: text, replacing: replacing) else { return nil }
             if written == text { return text }

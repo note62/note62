@@ -186,4 +186,203 @@ private func makeController(_ text: String, selection: NSRange? = nil) -> (Edito
         #expect(controller.textView.text == "**word**")
     }
 }
+
+/// A text input that turns every line of dashes into an em dash after it edits, as UIKit did.
+private final class MeddlingTextView: UITextView {
+    private func meddle() {
+        textStorage.mutableString.replaceOccurrences(
+            of: "---", with: "\u{2014}", range: NSRange(location: 0, length: textStorage.length))
+    }
+
+    override func insertText(_ text: String) {
+        super.insertText(text)
+        meddle()
+    }
+
+    override func deleteBackward() {
+        super.deleteBackward()
+        meddle()
+    }
+}
+
+/// An edit of the app reaches the text exactly as given (#1378). The text input of a view that is not first
+/// responder ignores `smartDashesType` and turned a line of `---` into an em dash, also in the header of the note.
+@MainActor @Suite(.serialized) struct EditorAppEditTests {
+    /// The damage needs a process whose keyboard was up once: another field takes the focus and gives it up.
+    init() async throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        let other = UITextView(frame: window.bounds)
+        window.addSubview(other)
+        window.makeKeyAndVisible()
+        #expect(other.becomeFirstResponder())
+        try await Task.sleep(for: .milliseconds(500))
+        other.resignFirstResponder()
+        try await Task.sleep(for: .milliseconds(200))
+        window.isHidden = true
+    }
+
+    nonisolated private static let added = "---\nid: 00000000-0000-0000-0000-000000000000\n---\n"
+    nonisolated private static let note = "---\ntype: a\nsource: b\nid: c\n---\nbody -- x\n\n| --- |\n"
+
+    private func edit(_ controller: EditorController, at location: Int, _ text: String) {
+        controller.apply(
+            TextEdit(
+                range: NSRange(location: location, length: 0), replacement: text,
+                selection: NSRange(location: location, length: 0)))
+    }
+
+    /// Repeated edits, as the saves and the attachments of a note make them.
+    private func rounds(on start: String) -> (EditorController, expected: [String]) {
+        let (controller, _) = makeController(start)
+        var texts = [start]
+        for round in 1...3 {
+            let atStart = Self.added + texts[texts.count - 1]
+            edit(controller, at: 0, Self.added)
+            texts.append(atStart)
+            let atEnd = atStart + "![[\(round).png]]\n---\n"
+            edit(controller, at: (atStart as NSString).length, "![[\(round).png]]\n---\n")
+            texts.append(atEnd)
+        }
+        return (controller, texts)
+    }
+
+    @Test(arguments: ["", "body\n", EditorAppEditTests.note]) func keepsTheBytes(start: String) {
+        let (controller, texts) = rounds(on: start)
+        #expect(controller.textView.text == texts.last)
+    }
+
+    @Test func staysUndoableStepByStep() throws {
+        let (controller, texts) = rounds(on: Self.note)
+        let manager = try #require(controller.textView.undoManager)
+        #expect(manager.canUndo)
+        while manager.canUndo { manager.undo() }
+        #expect(controller.textView.text == texts.first)
+        while manager.canRedo { manager.redo() }
+        #expect(controller.textView.text == texts.last)
+    }
+
+    @Test func theSaveRepairAddsTheHeaderAsItIs() {
+        let session = EditorSession(text: Self.added + "body\n", clock: ManualClock())
+        session.prepare = { $0.hasPrefix("---\nid:") ? $0 : Self.added + $0 }
+        let controller = EditorController(session: session, configuration: EditorConfiguration(), appearance: .light)
+        for _ in 1...3 {
+            // The user deletes the header, then the note is saved.
+            controller.textView.textStorage.replaceCharacters(
+                in: NSRange(location: 0, length: (Self.added as NSString).length), with: "")
+            session.userDidEdit()
+            session.repairForSave()
+            #expect(controller.textView.text == Self.added + "body\n")
+        }
+    }
+
+    /// Typing before and after an edit of the app: every step of undo gives a text that was there.
+    @Test func undoAroundTypingGivesTheTextsBack() async throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        let start = "one\n"
+        let (controller, session) = makeController(start)
+        controller.textView.frame = window.bounds
+        window.addSubview(controller.textView)
+        window.makeKeyAndVisible()
+        #expect(controller.textView.becomeFirstResponder())
+        let view = controller.textView
+        func pause() async throws { try await Task.sleep(for: .milliseconds(100)) }
+        view.insertText("a")
+        try await pause()
+        edit(controller, at: 0, Self.added)
+        try await pause()
+        view.selectedRange = NSRange(location: (view.text as NSString).length, length: 0)
+        view.insertText("b")
+        try await pause()
+        let last = Self.added + "one\nab"
+        #expect(view.text == last)
+        let manager = try #require(view.undoManager)
+        var steps = 0
+        while manager.canUndo, steps < 10 {
+            manager.undo()
+            steps += 1
+            try await pause()
+        }
+        #expect(view.text == start)
+        while manager.canRedo, steps > 0 {
+            manager.redo()
+            steps -= 1
+            try await pause()
+        }
+        #expect(view.text == last)
+        #expect(session.isDirty)
+        window.isHidden = true
+    }
+
+    @Test func deletesAndReplacesARange() {
+        let (controller, session) = makeController(Self.note)
+        controller.apply(
+            TextEdit(
+                range: NSRange(location: 4, length: 8), replacement: "",
+                selection: NSRange(location: 4, length: 0)))
+        #expect(controller.textView.text == "---\nsource: b\nid: c\n---\nbody -- x\n\n| --- |\n")
+        controller.apply(
+            TextEdit(
+                range: NSRange(location: 0, length: (controller.textView.text as NSString).length),
+                replacement: Self.note, selection: NSRange(location: 0, length: 0)))
+        #expect(controller.textView.text == Self.note)
+        #expect(session.isDirty)
+    }
+
+    /// The editor under the preview is read-only to keep the keys out; an edit of the app still gets in.
+    @Test func writesIntoTheEditorCoveredByThePreview() {
+        let (controller, _) = makeController("body\n")
+        var configuration = EditorConfiguration()
+        configuration.isHidden = true
+        controller.update(configuration: configuration, appearance: .light)
+        edit(controller, at: 0, Self.added)
+        #expect(controller.textView.text == Self.added + "body\n")
+        #expect(controller.textView.isEditable == configuration.isEditable)
+    }
+
+    /// The keyboard does not correct the word before the caret when the app edits the text.
+    @Test func leavesTheTypedWordAsItIs() async throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        let (controller, _) = makeController("")
+        controller.textView.frame = window.bounds
+        window.addSubview(controller.textView)
+        window.makeKeyAndVisible()
+        #expect(controller.textView.becomeFirstResponder())
+        for key in "Teh" { controller.textView.insertText(String(key)) }
+        try await Task.sleep(for: .milliseconds(300))
+        edit(controller, at: 3, " -- x\n---\n")
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(controller.textView.text == "Teh -- x\n---\n")
+        window.isHidden = true
+    }
+
+    /// The comparison of the whole text is paid by every edit of the app, also while typing: timed on 1 MB.
+    @Test func comparesALargeNoteQuickly() {
+        let line = "- [ ] a task with some words -- and dashes ---\n"
+        let text = String(repeating: line, count: 1_048_576 / line.utf8.count)
+        let view = UITextView(usingTextLayoutManager: true)
+        view.text = text
+        let clock = ContinuousClock()
+        let compare = clock.measure {
+            for _ in 0..<10 {
+                let before = view.textStorage.string as NSString
+                let expected = before.replacingCharacters(in: NSRange(location: 6, length: 1), with: "b")
+                _ = (view.textStorage.string as NSString).isEqual(to: expected)
+            }
+        }
+        let edit = clock.measure {
+            for _ in 0..<10 { view.writeExactly("b", in: NSRange(location: 6, length: 1)) }
+        }
+        print("PERF compare x10 \(compare) edit x10 \(edit)")
+    }
+
+    /// The check behind the text input: what it changes on its own is put right.
+    @Test(arguments: ["x", ""]) func correctsATextViewThatChangesTheText(replacement: String) {
+        let view = MeddlingTextView()
+        view.text = "---\nbody\n---\n"
+        view.writeExactly(replacement, in: NSRange(location: 4, length: 4))
+        #expect(view.text == "---\n\(replacement)\n---\n")
+        #expect(view.selectedRange == NSRange(location: 4 + replacement.count, length: 0))
+        #expect(view.undoManager?.canUndo == false)
+    }
+}
 #endif

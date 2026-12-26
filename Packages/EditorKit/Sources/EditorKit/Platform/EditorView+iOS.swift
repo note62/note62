@@ -359,7 +359,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
             // A command with no edit here (`#` in code) types its text, as the key would.
             if !run(command), let text = action.fallbackText, textView.isEditable, textView.markedTextRange == nil {
                 isApplying = true
-                textView.insertText(text)
+                textView.writeExactly(text, in: textView.selectedRange)
                 isApplying = false
             }
         }
@@ -370,7 +370,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
 
     private func setSelection(_ range: NSRange) { textView.selectedRange = range }
 
-    /// Applies an edit like a user edit (through the text input, so it is undoable).
+    /// Applies an edit like a user edit (through the text view, so it is undoable).
     func apply(_ edit: TextEdit, keeping selection: NSRange? = nil) {
         // A key that only moves the selection changes no text: no edit, nothing unsaved.
         if edit.range.length == 0 && edit.replacement.isEmpty {
@@ -380,7 +380,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         isApplying = true
         defer { isApplying = false }
         let before = changeCount
-        if let range = textRange(for: edit.range) { textView.replace(range, withText: edit.replacement) }
+        write(edit)
         // The text input may or may not call the delegate for this; the session must hear about it once.
         if changeCount == before {
             core.session.userDidEdit()
@@ -396,11 +396,13 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         }
     }
 
-    private func textRange(for range: NSRange) -> UITextRange? {
-        guard let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
-            let end = textView.position(from: start, offset: range.length)
-        else { return nil }
-        return textView.textRange(from: start, to: end)
+    private func write(_ edit: TextEdit) {
+        // A view that is read-only takes no text; one that is only covered by the preview is read-only to keep the
+        // keys out (`EditorConfiguration.isHidden`).
+        let lift = !textView.isEditable && core.configuration.isHidden
+        if lift { textView.isEditable = true }
+        defer { if lift { textView.isEditable = false } }
+        textView.writeExactly(edit.replacement, in: edit.range)
     }
 
     func run(_ command: EditorCommand, selection: NSRange? = nil) -> Bool {

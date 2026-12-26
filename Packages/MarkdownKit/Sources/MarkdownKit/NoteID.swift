@@ -274,6 +274,36 @@ public enum NoteIdentity {
         return MarkdownDocument(text).frontmatter?.noteIDState ?? .missing
     }
 
+    /// Whether `text` opens with a header whose `---` lines were turned into other dashes (#1378): a line of dashes,
+    /// lines with an `id:` key among them and another line of dashes, at least one of the two not `---`. It is no
+    /// frontmatter any more, so the note looks as if it had no ID; a second header must not be put above it.
+    public static func startsWithDamagedHeader(_ text: String) -> Bool {
+        let start = text.hasPrefix("\u{FEFF}") ? text.dropFirst() : text[...]
+        // A header is short; the rest of a large note is not looked at.
+        let lines = start.prefix(4096).split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        guard let opening = lines.first, isDashLine(opening),
+            let closing = lines.dropFirst().firstIndex(where: isDashLine)
+        else { return false }
+        return !(isRule(opening) && isRule(lines[closing]))
+            && lines[1..<closing].contains { $0.hasPrefix("\(Frontmatter.noteIDKey):") }
+    }
+
+    private static func isRule(_ line: Substring) -> Bool { trimmingEnd(line) == "---" }
+
+    /// `---`, or what a keyboard makes of it: en and em dashes, with hyphens left beside them.
+    private static func isDashLine(_ line: Substring) -> Bool {
+        let dashes = trimmingEnd(line)
+        return dashes == "---"
+            || (dashes.allSatisfy { "-\u{2013}\u{2014}".contains($0) }
+                && dashes.contains { $0 == "\u{2013}" || $0 == "\u{2014}" })
+    }
+
+    private static func trimmingEnd(_ line: Substring) -> Substring {
+        var end = line
+        while end.last == " " || end.last == "\t" { end.removeLast() }
+        return end
+    }
+
     /// `text` without the hidden lines of the ID (``Frontmatter/hiddenNoteIDLines``), for counting words, characters
     /// and lines as the user sees them.
     public static func visibleText(_ text: String) -> String {
