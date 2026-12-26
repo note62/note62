@@ -187,7 +187,7 @@ public final class VaultSearchModel {
         await open(result)
     }
 
-    public func open(_ result: SearchResult) async {
+    public func open(_ result: SearchResult, inNewTab: Bool = false) async {
         let parsed = parsedQuery
         let vault = session.vault
         let path = result.path
@@ -199,7 +199,7 @@ public final class VaultSearchModel {
             else { return found }
             return LineLocator.firstLine(matching: parsed, in: text) ?? found
         }.value
-        session.open(path, line: line.map { .disk(DiskLine($0)) })
+        session.open(path, line: line.map { .disk(DiskLine($0)) }, inNewTab: inNewTab)
     }
 
     // MARK: Index query (off the main thread)

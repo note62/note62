@@ -30,6 +30,18 @@ public enum OpenFailureText {
             )
         case .newerFormat:
             String(localized: "This vault was created by a newer version of Note62. Update the app to open it.")
+        case .settingsUnreadable:
+            String(
+                localized: """
+                    The file .note62/settings.json cannot be read now, so Note62 does not know which folders to \
+                    ignore. If it is stored in iCloud Drive, wait until it is downloaded, then try again.
+                    """)
+        case .settingsDamaged:
+            String(
+                localized: """
+                    The file .note62/settings.json is damaged, so Note62 does not know which folders to ignore. \
+                    Fix the file, then try again.
+                    """)
         case .other(_, let message):
             message
         }

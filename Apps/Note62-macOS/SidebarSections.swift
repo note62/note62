@@ -28,6 +28,7 @@ struct TaskViewsSection: View {
                 row("No Date", .noDate, count: counts.noDate)
                 row("Postponed", .postponed, count: counts.postponed)
                 row("Done", .done, count: counts.done)
+                HabitsSidebarSection(session: session)
                 ThinDivider(palette: chrome).padding(.horizontal, 8).padding(.vertical, 6)
                 fixedRow("Kanban", .taskBoard, symbol: .kanban)
                 fixedRow("Calendar", .calendar, symbol: .calendar)
