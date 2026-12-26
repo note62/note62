@@ -46,7 +46,7 @@ import VaultKit
         #expect(session.tabs.count == 2)
     }
 
-    @Test func openingTheNoteFromTheDetailKeepsTheTabAndWhatIsTyped() async throws {
+    @Test func openingTheNoteFromTheDetailKeepsTheDetailAndWhatIsTyped() async throws {
         let folder = try folder()
         let session = try await session(folder)
         defer { session.stop() }
@@ -54,7 +54,8 @@ import VaultKit
         session.open("Run.md")
         #expect(await eventually { session.openNote?.path == "Run.md" })
         #expect(session.shownHabitPath == nil)
-        #expect(session.tabs.count == 1)
+        // A plain opening goes to the temporary tab; the tab of the detail stays.
+        #expect(session.tabs.map(\.view?.habitPath) == ["Run.md", nil])
         let editor = try #require(session.openNote?.editor)
         #expect(editor.applyTextChange(to: editor.text + "\nTyped.\n"))
 
@@ -63,7 +64,7 @@ import VaultKit
         #expect(try session.vault.readNote(at: "Run.md").contains("Typed."))
         // A tab that shows the habit already is activated.
         session.showHabit(atPath: "Read.md")
-        #expect(session.tabs.count == 2)
+        #expect(session.tabs.count == 3)
         session.showTaskView(.today)
         #expect(session.shownHabitPath == nil)
     }

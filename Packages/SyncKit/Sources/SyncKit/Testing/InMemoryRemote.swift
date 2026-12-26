@@ -34,6 +34,11 @@ public actor InMemoryRemoteServer {
 
     // MARK: Inspection and actions of "another client"
 
+    /// What a download says about the time of a file (`Last-Modified`); nothing unless a test sets it.
+    var times: [String: Double] = [:]
+
+    public func setModified(_ time: Double, of path: String) { times[path] = time }
+
     public func paths() -> [String] { files.keys.sorted() }
 
     public func data(_ path: String) -> Data? { files[path]?.data }
@@ -168,7 +173,9 @@ public actor InMemoryRemoteServer {
         guard let stored = files[path], let info = stat(path, withHash: withHash) else {
             throw SyncAdapterError.notFound(path)
         }
-        return RemoteFile(info: info, data: stored.data)
+        var dated = info
+        dated.modified = times[path]
+        return RemoteFile(info: dated, data: stored.data)
     }
 
     func write(
