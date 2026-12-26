@@ -42,17 +42,33 @@ public struct ShareClipMailbox: Sendable {
         shared(group: SharedContainer.identifier(bundle: bundle))
     }
 
-    /// Leaves `clip` in the mailbox (the extension does this, then ends).
+    /// Leaves `clip` in the mailbox (the extension does this, then ends), with the files of `staging`: they are in
+    /// place before the record that names them appears.
     /// - Returns: the record that was written.
     @discardableResult
-    public func submit(_ clip: ShareClip, fileManager: FileManager = .default) throws -> Entry {
+    public func submit(
+        _ clip: ShareClip, staging: ShareStaging? = nil, fileManager: FileManager = .default
+    ) throws -> Entry {
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        var clip = clip
+        let files = staging?.files ?? []
+        if !files.isEmpty { clip.files = files }
         let data = try ShareClip.encoder().encode(clip)
-        let name = UUID().uuidString + "." + Self.recordExtension
+        let id = UUID().uuidString
+        let name = id + "." + Self.recordExtension
         let temporary = directory.appending(path: "." + name + ".tmp")
-        try SharedContainer.write(data, to: temporary)
         let final = directory.appending(path: name)
-        try fileManager.moveItem(at: temporary, to: final)
+        let published = filesDirectory(id)
+        do {
+            if let staging, !files.isEmpty { try fileManager.moveItem(at: staging.directory, to: published) }
+            try SharedContainer.write(data, to: temporary)
+            try fileManager.moveItem(at: temporary, to: final)
+        } catch {
+            // Back where the next try of Save finds it.
+            try? fileManager.removeItem(at: temporary)
+            if let staging { try? fileManager.moveItem(at: published, to: staging.directory) }
+            throw error
+        }
         return Entry(url: final)
     }
 
@@ -90,6 +106,7 @@ public struct ShareClipMailbox: Sendable {
     /// Deletes a record that was handled, with its mark.
     public func remove(_ entry: Entry, fileManager: FileManager = .default) throws {
         try fileManager.removeItem(at: entry.url)
+        try? fileManager.removeItem(at: filesDirectory(entry.id))
         try? fileManager.removeItem(at: marker(for: entry))
     }
 
@@ -105,6 +122,9 @@ public struct ShareClipMailbox: Sendable {
         let target = folder.appending(path: entry.name)
         if fileManager.fileExists(atPath: target.path) { try fileManager.removeItem(at: target) }
         try fileManager.moveItem(at: entry.url, to: target)
+        let kept = folder.appending(path: filesDirectory(entry.id).lastPathComponent)
+        try? fileManager.removeItem(at: kept)
+        try? fileManager.moveItem(at: filesDirectory(entry.id), to: kept)
         try? fileManager.removeItem(at: marker(for: entry))
         try? Data(reason.utf8).write(to: folder.appending(path: entry.name + ".error.txt"), options: .atomic)
     }

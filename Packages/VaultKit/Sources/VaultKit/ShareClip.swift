@@ -52,15 +52,14 @@ public struct ShareClip: Codable, Equatable, Sendable {
     public var place: ShareClipPlace?
     /// The vault a chosen folder is of.
     public var vault: UUID?
-    /// Names of the files that lie beside the record. No build writes any yet (#1353, part 2); a record that names
-    /// some is left alone.
-    public var files: [String]?
+    /// The files that lie beside the record.
+    public var files: [ShareClipFile]?
     /// When it was shared.
     public var captured: Date
 
     public init(
         url: String = "", title: String = "", tags: [String] = [], selection: String? = nil, text: String? = nil,
-        comment: String? = nil, place: ShareClipPlace? = nil, vault: UUID? = nil, files: [String]? = nil,
+        comment: String? = nil, place: ShareClipPlace? = nil, vault: UUID? = nil, files: [ShareClipFile]? = nil,
         captured: Date
     ) {
         self.url = url
@@ -79,10 +78,12 @@ public struct ShareClip: Codable, Equatable, Sendable {
     public enum Content: Equatable, Sendable {
         case link(URL)
         case text(String)
+        case files([ShareClipFile])
     }
 
-    /// `nil` when the record holds neither a web address nor a text.
+    /// `nil` when the record holds neither files, nor a web address, nor a text.
     public var content: Content? {
+        if let files, !files.isEmpty { return .files(files) }
         if let address = WebClipNote.address(of: self) { return .link(address) }
         guard url.isEmpty, let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return .text(text)

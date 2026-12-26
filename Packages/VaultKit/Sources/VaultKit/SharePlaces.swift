@@ -10,19 +10,45 @@ public struct SharePlaces: Codable, Equatable, Sendable {
     public var vault: UUID
     /// Vault paths, in the order of the tree.
     public var folders: [String]
+    /// The Inbox or WebClips is a protected folder: it takes a note, but no files.
+    public var inboxIsLocked: Bool
+    public var webClipsIsLocked: Bool
 
-    public init(vault: UUID, folders: [String]) {
+    public init(vault: UUID, folders: [String], inboxIsLocked: Bool = false, webClipsIsLocked: Bool = false) {
         self.vault = vault
         self.folders = folders
+        self.inboxIsLocked = inboxIsLocked
+        self.webClipsIsLocked = webClipsIsLocked
     }
 
-    /// The list of `vault`: `folders` without the locked ones (and everything under them) and without `offered`
-    /// (the folders the window offers anyway).
-    public static func list(vault: UUID, folders: [String], locked: Set<String>, offered: [String]) -> SharePlaces {
-        let visible = folders.filter { folder in
-            !offered.contains(folder) && !locked.contains { VaultPath.isDescendant(folder, of: $0) }
+    /// A list written before files could be shared tells nothing about locks.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            vault: try values.decode(UUID.self, forKey: .vault),
+            folders: try values.decode([String].self, forKey: .folders),
+            inboxIsLocked: try values.decodeIfPresent(Bool.self, forKey: .inboxIsLocked) ?? false,
+            webClipsIsLocked: try values.decodeIfPresent(Bool.self, forKey: .webClipsIsLocked) ?? false)
+    }
+
+    /// Whether files can be saved to `place`. A listed folder is not locked.
+    public func takesFiles(_ place: ShareClipPlace) -> Bool {
+        switch place {
+        case .inbox: !inboxIsLocked
+        case .webClips: !webClipsIsLocked
+        case .folder: true
         }
-        return SharePlaces(vault: vault, folders: visible)
+    }
+
+    /// The list of `vault`: `folders` without the locked ones (and everything under them) and without `inbox` and
+    /// `webClips` (the folders the window offers anyway; of those only whether they are locked is told).
+    public static func list(
+        vault: UUID, folders: [String], locked: Set<String>, inbox: String, webClips: String
+    ) -> SharePlaces {
+        func isLocked(_ folder: String) -> Bool { locked.contains { VaultPath.isDescendant(folder, of: $0) } }
+        return SharePlaces(
+            vault: vault, folders: folders.filter { $0 != inbox && $0 != webClips && !isLocked($0) },
+            inboxIsLocked: isLocked(inbox), webClipsIsLocked: isLocked(webClips))
     }
 
     /// The list in `container`, `nil` when the app has written none (or it cannot be read).
