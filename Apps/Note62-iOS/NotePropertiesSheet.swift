@@ -20,6 +20,7 @@ struct NotePropertiesSheet: View {
                 .navigationBarTitleDisplayMode(.inline)
         }
         .presentationDetents([.medium, .large])
+        .flatSheet()
         .presentationSizing(.form)
     }
 }
@@ -347,6 +348,7 @@ private struct DayButton: View {
                 }
             }
             .frame(minWidth: 320, minHeight: 420)
+            .flatSheet()
         }
     }
 

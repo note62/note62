@@ -338,10 +338,7 @@ private struct TabletSearchColumn: View {
         .navigationTitle("Search")
         .flatBar()
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(
-            text: $search.query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search Vault")
-        )
-        .searchFocused($focused)
+        .flatSearch(text: $search.query, prompt: "Search Vault", focus: $focused)
         .onChange(of: wantsFocus, initial: true) {
             if wantsFocus {
                 focused = true

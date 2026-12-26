@@ -42,6 +42,7 @@ struct LinksAndOutlineSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .flatSheet()
         .presentationSizing(.form)
     }
 }

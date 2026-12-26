@@ -462,11 +462,7 @@ struct PhoneSearchTab: View {
             .navigationTitle("Search")
             .flatBar()
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(
-                text: $search.query, placement: .navigationBarDrawer(displayMode: .always),
-                prompt: Text("Search Vault")
-            )
-            .searchFocused($focused)
+            .flatSearch(text: $search.query, prompt: "Search Vault", focus: $focused)
             .placeMenuButton()
             .quickCapture(session: session, newNote: newNote, place: .search)
             .navigationDestination(for: PhoneNoteRoute.self) { _ in
