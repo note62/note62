@@ -59,8 +59,8 @@ struct HabitListRow: View {
             .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
         .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 14))
-        .listRowSeparatorTint(palette.border)
-        .listRowBackground(isSelected ? palette.accentSoft : Color.clear)
+        // From the text: the inset of the row and the check box are before it.
+        .rowLine(leading: 50, fill: isSelected ? palette.accentSoft : Color.clear)
     }
 
     /// The detail stands at the right end; at the large text sizes under the name.

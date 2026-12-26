@@ -17,6 +17,8 @@ struct TasksView: View {
     var selectedHabit: String?
     /// Where the board and the calendar are offered: the left side of the bar of the phone has the menu.
     var viewButtons = ToolbarItemPlacement.topBarLeading
+    /// The view shown, where the window chooses it too (the rail of the iPad, #1330).
+    var chosen: Binding<TaskViewKind>?
     /// Made once, when the view appears (a view is built many times, its state only once).
     @State private var model: TaskViewModel?
 
@@ -24,9 +26,14 @@ struct TasksView: View {
         if let model {
             TasksContent(
                 session: session, model: model, open: open, show: show, openHabit: openHabit,
-                selectedHabit: selectedHabit, viewButtons: viewButtons)
+                selectedHabit: selectedHabit, viewButtons: viewButtons
+            )
+            .onChange(of: chosen?.wrappedValue) { if let kind = chosen?.wrappedValue { model.select(kind) } }
+            .onChange(of: model.kind) { chosen?.wrappedValue = model.kind }
         } else {
-            Color.clear.onAppear { model = TaskViewModel(session: session, kind: .today) }
+            Color.clear.onAppear {
+                model = TaskViewModel(session: session, kind: chosen?.wrappedValue ?? .today)
+            }
         }
     }
 }
@@ -109,6 +116,8 @@ private struct TasksContent: View {
         .onChange(of: scenePhase) { if scenePhase != .active { model.flushPendingRemovals() } }
         .onDisappear { model.flushPendingRemovals() }
         .onChange(of: isShown) { if !isShown { model.flushPendingRemovals() } }
+        // The rail of the iPad chooses a view of tasks too (#1330): it takes the place of the list of habits.
+        .onChange(of: model.kind) { habitsChosen = false }
     }
 
     /// The chip and its list are there only while there is a habit.

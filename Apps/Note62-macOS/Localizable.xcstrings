@@ -1,82 +1,82 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "%lld of %lld": {
+    "a habit": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld z %2$lld"
+            "value": "návyk"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld of %lld"
+            "value": "a habit"
           }
         }
       }
     },
-    "%lld× a month": {
+    "Checked off %@ for %@": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld× měsíčně"
+            "value": "Zaškrtl %1$@ za %2$@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld× a month"
+            "value": "Checked off %1$@ for %2$@"
           }
         }
       }
     },
-    "%lld× a week": {
+    "Checked off %@ for today": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld× týdně"
+            "value": "Zaškrtl %@ za dnešek"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld× a week"
+            "value": "Checked off %@ for today"
           }
         }
       }
     },
-    "Cannot be met this time": {
+    "Checking off %@ for %@": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tentokrát už to nevyjde"
+            "value": "Zaškrtávám %1$@ za %2$@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cannot be met this time"
+            "value": "Checking off %1$@ for %2$@"
           }
         }
       }
     },
-    "Check Today": {
+    "Checking off %@ for today": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Odškrtnout dnešek"
+            "value": "Zaškrtávám %@ za dnešek"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check Today"
+            "value": "Checking off %@ for today"
           }
         }
       }
@@ -93,6 +93,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Daily note template"
+          }
+        }
+      }
+    },
+    "habit “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "návyk „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "habit “%@”"
+          }
+        }
+      }
+    },
+    "Loaded habits": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Načetl návyky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loaded habits"
+          }
+        }
+      }
+    },
+    "Loading habits": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Načítám návyky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading habits"
           }
         }
       }
@@ -209,6 +257,26 @@
         }
       }
     },
+    "No recent notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné poslední poznámky"
+          }
+        }
+      }
+    },
+    "Notes you edit appear here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazí se tu poznámky, které upravíte."
+          }
+        }
+      }
+    },
     "Nothing found": {
       "localizations": {
         "cs": {
@@ -221,6 +289,32 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nothing found"
+          }
+        }
+      }
+    },
+    "Recent notes cannot be read": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poslední poznámky nelze přečíst"
+          }
+        }
+      }
+    },
+    "ribbon.label.recent": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poslední"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent"
           }
         }
       }
@@ -257,18 +351,12 @@
         }
       }
     },
-    "The day could not be saved.": {
+    "The search index of this vault failed.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Den se nepodařilo uložit."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The day could not be saved."
+            "value": "Vyhledávací index tohoto vaultu selhal."
           }
         }
       }
@@ -285,6 +373,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "today"
+          }
+        }
+      }
+    },
+    "Unchecked %@ for %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušil zaškrtnutí: %1$@ za %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unchecked %1$@ for %2$@"
+          }
+        }
+      }
+    },
+    "Unchecked %@ for today": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušil zaškrtnutí: %@ za dnešek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unchecked %@ for today"
+          }
+        }
+      }
+    },
+    "Unchecking %@ for %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruším zaškrtnutí: %1$@ za %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unchecking %1$@ for %2$@"
+          }
+        }
+      }
+    },
+    "Unchecking %@ for today": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruším zaškrtnutí: %@ za dnešek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unchecking %@ for today"
           }
         }
       }
@@ -365,74 +517,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Added to %1$@, due %2$@"
-          }
-        }
-      }
-    },
-    "Return adds the task and you can type another.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Return úkol přidá a můžeš psát další."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Return adds the task and you can type another."
-          }
-        }
-      }
-    },
-    "%lld more in the app": {
-      "localizations": {
-        "cs": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld další v aplikaci"
-                }
-              },
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld další v aplikaci"
-                }
-              },
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld dalšího v aplikaci"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld dalších v aplikaci"
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld more in the app"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld more in the app"
-                }
-              }
-            }
           }
         }
       }
@@ -673,6 +757,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Templates"
+          }
+        }
+      }
+    },
+    "Temporary tab": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dočasná karta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporary tab"
+          }
+        }
+      }
+    },
+    "Temporary tab: the next note replaces it. Double-click to keep it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dočasná karta: další poznámka ji nahradí. Dvojklikem ji ponecháte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporary tab: the next note replaces it. Double-click to keep it."
+          }
+        }
+      }
+    },
+    "The file .note62/settings.json cannot be read now, so Note62 does not know which folders to ignore. If it is stored in iCloud Drive, wait until it is downloaded, then try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor .note62/settings.json teď nejde přečíst, takže Note62 neví, které složky má ignorovat. Pokud je uložený na iCloud Drive, počkejte na jeho stažení a zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file .note62/settings.json cannot be read now, so Note62 does not know which folders to ignore. If it is stored in iCloud Drive, wait until it is downloaded, then try again."
+          }
+        }
+      }
+    },
+    "The file .note62/settings.json is damaged, so Note62 does not know which folders to ignore. Fix the file, then try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor .note62/settings.json je poškozený, takže Note62 neví, které složky má ignorovat. Opravte soubor a zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file .note62/settings.json is damaged, so Note62 does not know which folders to ignore. Fix the file, then try again."
           }
         }
       }
@@ -3232,6 +3380,22 @@
         }
       }
     },
+    "Show Favorites": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit oblíbené"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Favorites"
+          }
+        }
+      }
+    },
     "Show Links": {
       "localizations": {
         "cs": {
@@ -3260,6 +3424,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show Note Details"
+          }
+        }
+      }
+    },
+    "Show Recent Notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit naposledy upravené"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Recent Notes"
           }
         }
       }
@@ -3596,6 +3776,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove the image"
+          }
+        }
+      }
+    },
+    "Show Today’s Tasks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit dnešní úkoly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Today’s Tasks"
           }
         }
       }
@@ -34893,6 +35089,12 @@
             "state": "translated",
             "value": "Den se nepodařilo uložit."
           }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The day could not be saved."
+          }
         }
       }
     },
@@ -34913,6 +35115,44 @@
             "state": "translated",
             "value": "%lld× týdně"
           }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld× a week"
+          }
+        }
+      }
+    },
+    "Cannot be met this time": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tentokrát už to nevyjde"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot be met this time"
+          }
+        }
+      }
+    },
+    "Check Today": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odškrtnout dnešek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Today"
+          }
         }
       }
     },
@@ -34922,6 +35162,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld× měsíčně"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld× a month"
           }
         }
       }

@@ -32,11 +32,29 @@ public enum VaultError: Error, Equatable, Sendable {
     /// The content of the file is not on this device (iCloud Drive or another provider): nothing was read or
     /// written, the file is neither deleted nor empty.
     case notDownloaded(String)
+    /// `.note62/settings.json` is there and cannot be read, so the ignore rules are not known.
+    case unreadableSettings(String)
+    /// `.note62/settings.json` is not a JSON object or its `ignore` is not a list of texts.
+    case damagedSettings(String)
     /// Any other file system failure (the message holds the system description).
     case io(path: String, message: String)
 }
 
 extension VaultError {
+    /// Why the vault does not open because of `.note62/settings.json`, for the tools and the server, which have no
+    /// localization; `nil` for any other error.
+    public var settingsRefusal: String? {
+        let reason: String
+        switch self {
+        case .unreadableSettings(let file): reason = "\(file) cannot be read"
+        case .damagedSettings(let file):
+            reason = "\(file) is damaged (not a JSON object, or \"ignore\" is not a list of texts)"
+        case .notDownloaded("settings.json"): reason = ".note62/settings.json is not downloaded from the cloud yet"
+        default: return nil
+        }
+        return reason + ": the vault is not opened, as the folders it ignores are not known"
+    }
+
     static func io(_ path: String, _ error: Error) -> VaultError {
         .io(path: path, message: (error as NSError).localizedDescription)
     }
