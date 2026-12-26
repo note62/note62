@@ -411,17 +411,16 @@ public final class TaskNotificationService {
         }
     }
 
-    /// Writes into the vault `vaultID` what was asked for outside a window (a button of a widget): in the session of
-    /// a window that is ready, else in one opened for it, as for a button of a notification. `work` returns whether it
-    /// wrote; what it wrote is planned from and sent at once.
-    public func write(inVault vaultID: UUID, _ work: @MainActor (VaultSession) async -> Bool) async {
+    /// Lets `work` write into the vault `vaultID` when asked for outside a window (a button of a widget): in the
+    /// session of a window that is ready, else in one opened for it, as for a button of a notification. `work` calls
+    /// ``sendWritten(_:)`` for what it wrote.
+    public func withVault(_ vaultID: UUID, _ work: @MainActor (VaultSession) async -> Void) async {
         if let shown = session(of: vaultID), Self.isReady(shown) {
-            guard await work(shown) else { return }
-            await planAndSend(shown)
+            await work(shown)
         } else if let background = await openForAction?(vaultID) {
             await withWindowless(background.session) {
                 await background.session.waitForIndex()
-                if await work(background.session) { await planAndSend(background.session) }
+                await work(background.session)
             }
             background.close()
         }
@@ -430,12 +429,12 @@ public final class TaskNotificationService {
     /// A response in a session that is ready.
     private func carryOut(_ response: TaskNotificationResponse, in session: VaultSession) async {
         guard await perform(response, in: session) else { return }
-        await planAndSend(session)
+        await sendWritten(session)
     }
 
     /// What a button wrote is planned from and sent at once: the app may be suspended before the pause of the
     /// synchronization is over.
-    private func planAndSend(_ session: VaultSession) async {
+    public func sendWritten(_ session: VaultSession) async {
         // Before the replanning: it may take longer than the app has left.
         markUnsent(session.vault.id)
         changeWaits(session)

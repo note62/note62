@@ -8,7 +8,10 @@ import VaultKit
 @MainActor
 enum TaskCheckTakeover {
     private static let mailbox = TaskCheckMailbox.shared()
-    private static let intake = mailbox.map { TaskCheckIntake(mailbox: $0) }
+    /// What was written is sent by the run that wrote it, whoever asked for that run.
+    private static let intake = mailbox.map {
+        TaskCheckIntake(mailbox: $0) { await TaskNotifications.service.sendWritten($0) }
+    }
     private static var watch: TaskCheckMailbox.Watch?
     /// The vault of the window that was active last.
     private static weak var session: VaultSession?
@@ -16,15 +19,13 @@ enum TaskCheckTakeover {
     /// The intent of the box ran in the app (iOS 27): the records of the vault `vaultID` are written at once, also
     /// without a window, and sent. What cannot be written now stays for the next run.
     static func takeOver(vault vaultID: UUID) async {
-        await TaskNotifications.service.write(inVault: vaultID) { session in
-            guard let intake else { return false }
+        await TaskNotifications.service.withVault(vaultID) { session in
+            guard let intake else { return }
             let result = await intake.drain(into: session)
             TaskCheckNotice.shared.add(result.refused)
             if !result.refused.isEmpty {
                 await WidgetSnapshots.shared.updateInBackground(session: session)
             }
-            // The snapshot of the widget is updated with the plan of what was written.
-            return result.written > 0
         }
     }
 
