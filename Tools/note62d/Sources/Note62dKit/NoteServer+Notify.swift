@@ -50,6 +50,9 @@ extension NoteServer {
             metrics.rateLimited("lockout")
             return refuseUpgrade(.tooManyRequests)
         }
+        let known = TokenAuthenticator(tokens: registry.all()).authenticate(
+            authorization: request.headers[.authorization], allowBasic: true)
+        if isRefused(route), known != nil { return refuseUpgrade(.serviceUnavailable) }
         guard let (service, token) = authenticated(request, route, basic: true) else {
             if request.headers[.authorization] != nil { recordFailure(client, .dav) }
             return refuseUpgrade(.unauthorized)

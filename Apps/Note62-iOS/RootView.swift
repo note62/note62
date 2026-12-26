@@ -86,7 +86,10 @@ struct RootView: View {
             OpenFailureText.title(model.failure),
             isPresented: Binding(get: { model.failure != nil }, set: { if !$0 { model.failure = nil } }),
             presenting: model.failure
-        ) { _ in
+        ) { failure in
+            if failure.canRetry {
+                Button("Try Again") { Task { await model.retryOpening() } }
+            }
             Button("OK", role: .cancel) {}
         } message: { failure in
             Text(OpenFailureText.message(failure))

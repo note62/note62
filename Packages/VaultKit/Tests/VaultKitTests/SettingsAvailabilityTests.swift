@@ -17,7 +17,8 @@ private final class EvictedSettings: CloudFileSource, @unchecked Sendable {
         defer { try? FileManager.default.removeItem(at: root) }
         try Data(#"{"templatesFolder": "Forms"}"#.utf8).write(to: metadata.appendingPathComponent("settings.json"))
         #expect(VaultSettings.loadIfAvailable(from: try Vault.open(at: root))?.templatesFolder == "Forms")
-        #expect(VaultSettings.loadIfAvailable(from: try Vault.open(at: root, cloud: EvictedSettings())) == nil)
+        let evicted = try Vault.open(at: root, ignore: IgnoreRules(patterns: []), cloud: EvictedSettings())
+        #expect(VaultSettings.loadIfAvailable(from: evicted) == nil)
     }
 
     @Test func aSettingsFileThatOnlyHasAPlaceholderIsNotWrittenOver() throws {
