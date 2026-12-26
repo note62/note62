@@ -62,6 +62,12 @@ import Testing
         }
     }
 
+    @Test func listOfPlacesOfTheBuildBeforeFilesIsStillRead() throws {
+        let data = Data(#"{"vault":"00000000-0000-0000-0000-000000000001","folders":["Work"]}"#.utf8)
+        let places = try JSONDecoder().decode(SharePlaces.self, from: data)
+        #expect(places.folders == ["Work"] && !places.inboxIsLocked && !places.webClipsIsLocked)
+    }
+
     @Test func listOfPlacesHasNoLockedFolder() {
         let vault = UUID()
         let list = SharePlaces.list(

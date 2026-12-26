@@ -45,6 +45,9 @@ struct SharedFiles {
     @MainActor private static func copy(
         _ provider: NSItemProvider, into staging: ShareStaging
     ) async throws -> ShareStaging {
+        // The original file goes before a preview or a text of it, as for a pasted item (docs/05).
+        let isFileOfItsOwn = provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
+        if isFileOfItsOwn, let taken = try await copyOriginal(of: provider, into: staging) { return taken }
         let types = provider.registeredTypeIdentifiers.compactMap { UTType($0) }
         // The content, not the address of the file; an original before a bundle (a Live Photo is a folder).
         let content =
@@ -52,7 +55,6 @@ struct SharedFiles {
                 [UTType.image, .movie, .audio, .pdf, .archive].contains { type.conforms(to: $0) }
             } ?? types.first { !$0.conforms(to: .url) }
         // A picture without a file of its own is a photo, like one inserted into a note (docs/05).
-        let isFileOfItsOwn = provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
         let photo = !isFileOfItsOwn && content.map { $0.conforms(to: .image) && !$0.conforms(to: .svg) } == true
         return try await withCheckedThrowingContinuation { continuation in
             let take: @Sendable (URL?) -> Void = { url in
@@ -60,8 +62,6 @@ struct SharedFiles {
                 var next = staging
                 do {
                     guard let url, url.isFileURL else { throw ShareFileRefusal.unsupported }
-                    let scoped = url.startAccessingSecurityScopedResource()
-                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                     try next.add(url, photo: photo)
                     continuation.resume(returning: next)
                 } catch {
@@ -71,7 +71,30 @@ struct SharedFiles {
             if let content {
                 _ = provider.loadFileRepresentation(forTypeIdentifier: content.identifier) { url, _ in take(url) }
             } else {
-                _ = provider.loadObject(ofClass: URL.self) { url, _ in take(url) }
+                continuation.resume(throwing: ShareFileRefusal.unsupported)
+            }
+        }
+    }
+
+    /// The file behind the file URL of `provider`; `nil` when it cannot be read, then its content is taken.
+    @MainActor private static func copyOriginal(
+        of provider: NSItemProvider, into staging: ShareStaging
+    ) async throws -> ShareStaging? {
+        try await withCheckedThrowingContinuation { continuation in
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                guard let url, url.isFileURL else { return continuation.resume(returning: nil) }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                guard FileManager.default.isReadableFile(atPath: url.path) else {
+                    return continuation.resume(returning: nil)
+                }
+                var next = staging
+                do {
+                    try next.add(url)
+                    continuation.resume(returning: next)
+                } catch {
+                    continuation.resume(throwing: error)
+                }
             }
         }
     }

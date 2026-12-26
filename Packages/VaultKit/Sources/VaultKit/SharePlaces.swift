@@ -21,6 +21,16 @@ public struct SharePlaces: Codable, Equatable, Sendable {
         self.webClipsIsLocked = webClipsIsLocked
     }
 
+    /// A list written before files could be shared tells nothing about locks.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            vault: try values.decode(UUID.self, forKey: .vault),
+            folders: try values.decode([String].self, forKey: .folders),
+            inboxIsLocked: try values.decodeIfPresent(Bool.self, forKey: .inboxIsLocked) ?? false,
+            webClipsIsLocked: try values.decodeIfPresent(Bool.self, forKey: .webClipsIsLocked) ?? false)
+    }
+
     /// Whether files can be saved to `place`. A listed folder is not locked.
     public func takesFiles(_ place: ShareClipPlace) -> Bool {
         switch place {
