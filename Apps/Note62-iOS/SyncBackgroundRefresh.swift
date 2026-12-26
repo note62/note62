@@ -59,7 +59,7 @@ enum SyncBackgroundRefresh {
                 let session = model.session
                 SyncBackgroundRefresh.schedule(for: session)
                 // What was shared meanwhile goes into the vault before it is synchronized.
-                await ShareTakeover.run(session)
+                await ShareTakeover.run(session, isActive: false)
                 guard !finished, !Task.isCancelled else { return }
                 await sendWaitingChanges(except: session?.vault.id)
                 guard !finished, !Task.isCancelled else { return }
