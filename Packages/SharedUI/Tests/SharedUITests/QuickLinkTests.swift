@@ -101,6 +101,30 @@ import VaultKit
         #expect(taken.first === registered)
     }
 
+    /// The New Note button of a widget asks from inside the app (an intent): it waits for the window like a link,
+    /// and no URL leads to the same item.
+    @Test func aRequestFromTheAppWaitsForTheWindow() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        let (opener, received) = makeOpener()
+        var asked = false
+        opener.needsWindow = { asked = true }
+        opener.request(.newNote)
+        #expect(asked && received.actions.isEmpty)
+
+        let model = makeModel()
+        await model.open(folder: folder.url)
+        defer { model.session?.stop() }
+        opener.register(model)
+        #expect(await eventually { received.actions == [.newNote] })
+    }
+
+    /// The widgets write the links the app reads.
+    @Test func theLinksOfTheWidgetsAreRead() throws {
+        #expect(HomeScreenAction(link: try url(QuickLink.newTask)) == .newTask)
+        #expect(HomeScreenAction(link: try url(QuickLink.scan)) == .scanDocument)
+    }
+
     /// The Mac sets no handler: the links are unknown there and open no window.
     @Test func withoutAHandlerTheLinkIsIgnored() async throws {
         let opener = NoteLinkOpener()

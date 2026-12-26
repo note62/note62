@@ -78,16 +78,26 @@ When two windows of the iPad show different vaults, the widgets show the vault o
 
 ### Widget Today on the iPhone and the iPad (#1354, part 1)
 
-The first of the widgets: **Today** in the sizes small, medium and large, read only. Checking a task in the widget, the lock screen and the other widgets are not built yet.
+The first of the widgets: **Today** in the sizes small, medium and large, read only. Checking a task in the widget, the lock screen and the widget Habits are not built yet.
 
 - **Content:** the number of overdue tasks and tasks of today, and as many of them as fit, overdue first: a small square mark of the state (not a box to tap), the priority, the text and the due time. The colors are those of the theme of the app, light and dark.
-- **Tap:** in the medium and large size a task opens its note (`note62://open`); a note without a stable ID and the small widget open the app.
+- **Tap:** in the medium and large size a task opens its note (`note62://open`); a note without a stable ID and the small widget open the app. The quick buttons at the top have their own actions (below).
 - **Snapshot:** `widget-today.json` in the App Group. The app writes it for the vault on the screen whenever the index, the day or the theme changes, and in the background after a notification button or a synchronization with changes, for the vault it already shows. It holds at most 50 tasks of today, earlier and the next 7 days, and the counts of all of them. The widget reads only this file, never the vault or the index.
 - **Midnight:** the widget has a timeline entry for every following midnight and due time, so "today" and "overdue" change without the app. After the seventh day it asks to open Note62.
 - **Locked notes:** their tasks are never in the snapshot, also while the vault is unlocked. Locking a note takes its tasks out before the file is encrypted. Another vault on the screen, no vault or a removed vault delete the snapshot.
 - **File protection:** readable after the first unlock of the device (widgets are drawn while it is locked); task texts are privacy sensitive.
 - **Without the App Group** (unsigned builds, `NOTE62_IOS_SHARING` not set, [docs/11](11-distribuce.md#sharing-to-note62-owner-once)) nothing is written and the widget says to open Note62.
 - macOS: stejné widgety na ploše a v Centru oznámení.
+
+### Quick buttons on the iPhone and the iPad (#1354, part 4)
+
+Four buttons: **New Note**, **New Task**, **New Scan** and **Open Note62**. They are in two places.
+
+- **In the widget Today:** a row of icons above the tasks, on by default. The setting **Quick Buttons** of the widget turns it off. With the row the widget shows one task fewer, the large size two fewer.
+- **The widget Quick Buttons:** small (2 × 2), the four buttons with their names. It shows no content of the vault; from the snapshot it takes only the colors of the theme.
+- **New Task** and **New Scan** open the links `note62://new-task` and `note62://scan` (above).
+- **New Note** is a button with an App Intent (`WidgetNewNoteIntent`, `supportedModes` `.foreground(.immediate)`): it opens the app and does what New Note of the app icon menu does, after the vault is open. The intent is not shown in Shortcuts or Spotlight and no link leads to it.
+- **Open Note62** has no action of its own: a tap on a widget opens the app.
 
 ## App Intents (Zkratky, Siri, Spotlight akce)
 

@@ -77,6 +77,8 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
 
     /// The kind of the widget Today, for the reload of its timeline.
     public static let todayKind = "today"
+    /// The small widget of the quick buttons; it takes only the colors.
+    public static let quickKind = "quick"
     /// The most tasks a snapshot lists; the others are only counted.
     public static let itemLimit = 50
     /// How many days after the day of writing the snapshot knows the tasks of.
