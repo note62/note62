@@ -75,6 +75,7 @@ struct TabletLayout: View {
                             .id(shown.path)
                             .navigationBarTitleDisplayMode(.inline)
                             .flatBar()
+                            .flatBack()
                         }
                 }
                 .padding(.leading, beside && onScreen ? width : 0)

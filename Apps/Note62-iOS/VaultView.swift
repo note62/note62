@@ -528,7 +528,7 @@ struct NotesSplitView: View {
             get: { column == .detail ? [PhoneNoteRoute()] : [] },
             set: { if $0.isEmpty { column = .sidebar } })
         return NavigationStack(path: path) {
-            tree.navigationDestination(for: PhoneNoteRoute.self) { _ in noteColumn }
+            tree.navigationDestination(for: PhoneNoteRoute.self) { _ in noteColumn.flatBack() }
         }
     }
 

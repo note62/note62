@@ -59,6 +59,7 @@ private struct ConflictsContent: View {
         .overlay { empty }
         .navigationDestination(item: $opened) { route in
             ConflictDetailView(model: model, id: route.id)
+                .flatBack()
         }
         // The list is read when the screen comes up (again, after a conflict was settled in the detail). Nothing that
         // was decrypted for it stays in memory when it is left for good (the detail is not leaving it).

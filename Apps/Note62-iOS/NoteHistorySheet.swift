@@ -77,6 +77,8 @@ private struct NoteHistorySheet: View {
                     HistoryVersionView(model: model, onRestore: onRestore)
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar { done }
+                        .flatBar()
+                        .flatBack()
                 }
         }
         .onGeometryChange(
