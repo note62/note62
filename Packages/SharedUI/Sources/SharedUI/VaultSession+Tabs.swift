@@ -40,6 +40,8 @@ extension VaultSession {
     }
 
     private func step(_ move: (inout NavigationHistory, (String) -> Bool) -> NoteLocation?) {
+        // As above: a typed property keeps the tab before the history moves away from its note.
+        commitPendingForms()
         guard let index = activeTabIndex else { return }
         recordCaret()
         let exists = noteExists(in: root)
@@ -50,19 +52,64 @@ extension VaultSession {
 
     // MARK: Opening in tabs
 
-    /// A note was opened in the active tab (a tab is created when there is none): it goes into its history.
+    /// A note was opened: it goes into the history of the tab a plain opening uses (``useTabForPlainOpening()``).
     func navigate(to path: String) {
         guard !isHeldByMove(path) else { return }
         // A note that another tab shows is not opened twice: that tab is activated.
-        if let existing = tabShowing(path), existing != activeTabID {
+        let existing = tabShowing(path)
+        if let existing, existing != activeTabID {
             focusTab(existing, line: nil)
             return
         }
-        if activeTabIndex == nil { insertTab() }
+        // The note the active tab shows already stays in it.
+        // What was typed in a field and not confirmed is written first: it can make the tab a permanent one.
+        commitPendingForms()
+        if existing == nil { useTabForPlainOpening() }
         guard let index = activeTabIndex else { return }
         recordCaret()
         tabs[index].history.visit(path)
         startOpening(path)
+        persistWorkspace()
+    }
+
+    /// Makes the tab a plain opening goes to the active one (docs/09): the active tab when it is temporary (or
+    /// still empty), else the temporary tab of the window, else a new temporary tab next to the active one. A
+    /// permanent tab is never replaced. Without tabs (iPhone and iPad) the one tab takes everything.
+    private func useTabForPlainOpening() {
+        guard abilities.showsTabs else {
+            if activeTabIndex == nil { insertTab() }
+            return
+        }
+        if let index = activeTabIndex, tabs[index].isTemporary || tabs[index].history.entries.isEmpty { return }
+        if let temporary = tabs.first(where: \.isTemporary) {
+            recordCaret()
+            activeTabID = temporary.id
+            return
+        }
+        insertTab(temporary: true)
+    }
+
+    /// The temporary tab `id` becomes a permanent one: its note was edited, the tab was moved or double-clicked,
+    /// or a new tab was asked for.
+    public func keepTab(_ id: UUID) {
+        guard let index = tabs.firstIndex(where: { $0.id == id }), tabs[index].isTemporary else { return }
+        tabs[index].isTemporary = false
+        persistWorkspace()
+    }
+
+    /// The person changed the text of the note at `path` (changes from outside do not come here).
+    func noteWasEdited(_ path: String) {
+        if let id = tabShowing(path) { keepTab(id) }
+    }
+
+    /// Moves the tab `id` by `places` in the bar (a drag); a moved tab is kept.
+    public func moveTab(_ id: UUID, by places: Int) {
+        guard let from = tabs.firstIndex(where: { $0.id == id }) else { return }
+        // Any drag keeps the tab, also one too short to change its place.
+        keepTab(id)
+        let target = min(max(from + places, 0), tabs.count - 1)
+        guard target != from else { return }
+        tabs.insert(tabs.remove(at: from), at: target)
         persistWorkspace()
     }
 
@@ -104,6 +151,7 @@ extension VaultSession {
         }
         guard let index = activeTabIndex else { return }
         tabs[index].history.visit(view: target)
+        tabs[index].isTemporary = false
         showView(target)
         persistWorkspace()
     }
@@ -225,6 +273,12 @@ extension VaultSession {
             if keepers[key] == nil || tab.id == activeTabID { keepers[key] = tab.id }
         }
         let before = tabs.count
+        // A merged tab stays permanent when one of those it stands for was.
+        for tab in tabs where !tab.isTemporary {
+            if let key = key(tab), let kept = tabs.firstIndex(where: { $0.id == keepers[key] }) {
+                tabs[kept].isTemporary = false
+            }
+        }
         tabs.removeAll { tab in
             guard let key = key(tab) else { return false }
             return keepers[key] != tab.id
@@ -234,9 +288,9 @@ extension VaultSession {
 
     /// Adds a tab after the active one and makes it active. The caller fills it at once (a tab never stays empty):
     /// the shown note stays until the tab opens another one.
-    func insertTab() {
+    func insertTab(temporary: Bool = false) {
         recordCaret()
-        let tab = NoteTab()
+        let tab = NoteTab(isTemporary: temporary)
         if let index = activeTabIndex {
             tabs.insert(tab, at: index + 1)
         } else {
@@ -395,6 +449,8 @@ extension VaultSession {
             // A view saved in a tab (by an earlier version) would only close the note where it cannot be shown.
             if !abilities.showsViews { tab.history.removeViews() }
             // A tab without content (saved by an older version) is not restored.
+            // At most one temporary tab, and none where there are no tabs.
+            if !abilities.showsTabs || restored.contains(where: \.isTemporary) { tab.isTemporary = false }
             if !tab.history.entries.isEmpty { restored.append(tab) }
         }
         guard !restored.isEmpty else { return }

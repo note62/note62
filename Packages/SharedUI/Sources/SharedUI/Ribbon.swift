@@ -23,6 +23,7 @@ public enum RibbonItem: String, CaseIterable, Sendable {
     case home
     case files
     case favorites
+    case recent
     case search
     case tasks
     case views
@@ -40,6 +41,7 @@ public enum RibbonItem: String, CaseIterable, Sendable {
         case .home: String(localized: "ribbon.label.home", defaultValue: "Home")
         case .files: String(localized: "ribbon.label.files", defaultValue: "Files")
         case .favorites: String(localized: "ribbon.label.favorites", defaultValue: "Favorites")
+        case .recent: String(localized: "ribbon.label.recent", defaultValue: "Recent")
         case .search: String(localized: "ribbon.label.search", defaultValue: "Search")
         case .tasks: String(localized: "ribbon.label.tasks", defaultValue: "Tasks")
         case .views: String(localized: "ribbon.label.views", defaultValue: "Views")

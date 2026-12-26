@@ -1,5 +1,19 @@
 import Foundation
 
+/// The result of reading `settings.json`, see ``VaultSettings/readFile(of:)``.
+public enum VaultSettingsFile: Equatable, Sendable {
+    /// There is no file: the defaults and no extra ignore rules.
+    case missing
+    /// A cloud provider has not downloaded it.
+    case notDownloaded
+    /// It is there and cannot be read: no permission, a link or something else in its place, an I/O error.
+    case unreadable
+    /// It was read, but it is not a JSON object or its `ignore` is not a list of texts; with the other settings that
+    /// could be taken from it.
+    case damaged(VaultSettings)
+    case read(VaultSettings, ignore: [String])
+}
+
 /// The settings of a vault that daily notes and templates need (`.note62/settings.json`, docs/01 and docs/03).
 /// Unknown keys are ignored and a missing or broken file gives the defaults, so a vault always opens.
 public struct VaultSettings: Equatable, Sendable {
@@ -50,14 +64,46 @@ public struct VaultSettings: Equatable, Sendable {
         if let template, !template.isEmpty { dailyTemplate = template }
     }
 
-    /// The settings of `vault` (the defaults when there is no usable file).
-    public static func load(from vault: Vault) -> VaultSettings {
+    /// What `settings.json` of `vault` holds now. It never waits for a cloud provider, and a file that is there but
+    /// says nothing is told apart from a missing one: its `ignore` rules are not known then (#1321).
+    public static func readFile(of vault: Vault) -> VaultSettingsFile {
         // Read relative to the root descriptor, like everything else: a link in place of the file is refused.
         let components = [Vault.metadataFolderName, "settings.json"]
-        guard let data = try? vault.readFileData(components: components, path: components.joined(separator: "/")),
-            data.count <= 1_000_000
-        else { return VaultSettings() }
-        return VaultSettings(json: data)
+        let data: Data
+        do {
+            data = try vault.readFileData(
+                components: components, path: components.joined(separator: "/"), maxBytes: 1_000_000)
+        } catch VaultError.notDownloaded {
+            return .notDownloaded
+        } catch VaultError.notFound {
+            return .missing
+        } catch VaultError.fileTooLarge {
+            return .damaged(VaultSettings())
+        } catch {
+            return .unreadable
+        }
+        let settings = VaultSettings(json: data)
+        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return .damaged(settings)
+        }
+        guard let ignore = object["ignore"] else { return .read(settings, ignore: []) }
+        guard let patterns = ignore as? [String] else { return .damaged(settings) }
+        return .read(settings, ignore: patterns)
+    }
+
+    /// The settings of `vault` (the defaults when there is no usable file).
+    public static func load(from vault: Vault) -> VaultSettings {
+        loadIfAvailable(from: vault) ?? VaultSettings()
+    }
+
+    /// ``load(from:)`` that tells apart a file that is not downloaded: `nil` then, so that what was read last can
+    /// stay.
+    public static func loadIfAvailable(from vault: Vault) -> VaultSettings? {
+        switch readFile(of: vault) {
+        case .read(let settings, _), .damaged(let settings): settings
+        case .missing, .unreadable: VaultSettings()
+        case .notDownloaded: nil
+        }
     }
 
     /// A relative folder path without `.`, `..` and hidden components; `""` (the vault root) is allowed.

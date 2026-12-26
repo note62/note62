@@ -157,10 +157,19 @@ public final class OpenNote {
         editor.onTextChange = { [weak self] in
             guard let self else { return }
             self.text = self.editor.text
+            // The text also changes from outside (a sync, another program); only the edits of the person count.
+            if self.editor.revision != self.seenRevision {
+                self.seenRevision = self.editor.revision
+                self.onUserEdit?()
+            }
         }
     }
 
     public var isDirty: Bool { editor.isDirty }
+
+    /// Called after every edit of the person.
+    @ObservationIgnored var onUserEdit: (() -> Void)?
+    @ObservationIgnored private var seenRevision = 0
 
     /// The 0-based line the caret is on.
     public var caretLine: EditorLine {

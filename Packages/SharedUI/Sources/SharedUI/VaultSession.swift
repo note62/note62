@@ -272,6 +272,8 @@ public final class VaultSession {
     /// A line to show once the note at `path` is in the editor.
     @ObservationIgnored var pendingReveal: (path: String, line: NoteLine)?
     @ObservationIgnored let openRequests = OpenRequests()
+    /// A section of the sidebar the window is asked to show (a button of the menu bar window); the window clears it.
+    public var requestedListSection: MenuWindow.ListSection?
     /// The views that were opened from a definition and are not saved yet, by the id of their tab entry.
     @ObservationIgnored var draftViews: [UUID: ViewPanelModel] = [:]
     /// The drafts made by `openFixedView`, so that a second click shows the open one.

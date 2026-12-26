@@ -59,10 +59,10 @@ final class EditorTextView: NSTextView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        let index = characterIndexForInsertion(at: point)
-        if flags.contains(.command), linkClickHandler?(index, flags.contains(.option)) == true { return }
+        let index = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
+        let option = flags.contains(.option)
+        if flags.contains(.command) || flags == .option, linkClickHandler?(index, option) == true { return }
         isTrackingMouse = true
         super.mouseDown(with: event)
         isTrackingMouse = false

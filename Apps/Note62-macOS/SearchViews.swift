@@ -1,3 +1,4 @@
+import AppKit
 import IndexKit
 import SharedUI
 import SwiftUI
@@ -44,7 +45,7 @@ struct QuickOpenView: View {
                 height: min(listHeight, CGFloat(model.results.count) * 46 + 12),
                 onSelect: { index in
                     model.select(index)
-                    submit()
+                    submit(inNewTab: NSEvent.modifierFlags.contains(.option))
                 },
                 row: { index in QuickOpenRow(result: model.results[index]) })
         }
@@ -120,7 +121,7 @@ struct VaultSearchView: View {
     var body: some View {
         PalettePanel(
             prompt: "Search in the vault…", symbol: .textSearch, query: $model.query,
-            onMove: { model.moveSelection(by: $0) }, onSubmit: submit, onClose: close,
+            onMove: { model.moveSelection(by: $0) }, onSubmit: { submit() }, onClose: close,
             content: { results },
             footer: { footer }
         )
@@ -152,7 +153,7 @@ struct VaultSearchView: View {
                 count: model.results.count, selected: model.selectedIndex, height: listHeight,
                 onSelect: { index in
                     model.select(index)
-                    submit()
+                    submit(inNewTab: NSEvent.modifierFlags.contains(.option))
                 },
                 row: { index in SearchResultRow(result: model.results[index]) })
         }
@@ -195,10 +196,10 @@ struct VaultSearchView: View {
         }
     }
 
-    private func submit() {
+    private func submit(inNewTab: Bool = false) {
         guard let result = model.selected else { return }
         close()
-        Task { await model.open(result) }
+        Task { await model.open(result, inNewTab: inNewTab) }
     }
 
     private func close() {
