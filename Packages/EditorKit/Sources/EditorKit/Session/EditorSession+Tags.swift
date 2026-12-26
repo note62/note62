@@ -8,7 +8,8 @@ extension EditorSession {
     func openableTags() -> [TextTag] {
         guard tagOpener != nil else { return [] }
         let text = currentText
-        if let textTagCache, textTagCache.text == text { return textTagCache.tags }
+        // Byte for byte: `==` takes another normalization for the same text, and the ranges would be stale.
+        if let textTagCache, textTagCache.text.utf8.elementsEqual(text.utf8) { return textTagCache.tags }
         let tags = EditorTags.tags(in: text)
         textTagCache = (text, tags)
         return tags

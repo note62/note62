@@ -52,7 +52,10 @@ private struct TagResultsScreen: View {
         List {
             SearchResultsList(search: search) { result in
                 Task {
+                    // As from the search: the note opens as "Open Notes In" says, even the one underneath.
+                    let opening = session.beginListOpening(besideList: false)
                     await OpenOwner.run(owner) { await search.open(result) }
+                    if owner?.isActive() ?? true { session.endListOpening(opening, of: result.path) }
                     // A file is shown in Quick Look, over the results.
                     if !session.opensInViewer(result.path) { done() }
                 }
@@ -65,5 +68,8 @@ private struct TagResultsScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .flatBar()
         .onAppear { search.query = TagSearch.query(for: name) }
+        // The index may still be building, and a sync changes the notes.
+        .onChange(of: session.indexRevision) { search.refresh() }
+        .onChange(of: session.searchRevision) { search.refresh() }
     }
 }

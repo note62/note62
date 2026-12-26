@@ -54,6 +54,15 @@ import Testing
         #expect(session.tag(under: 6)?.name == "auto")
     }
 
+    /// The same letters written with other code units: equal for Swift, but every offset after them moves.
+    @MainActor @Test func theTagsFollowAChangeOfNormalization() {
+        let session = EditorSession(text: "\u{E9} #kolo")
+        session.tagOpener = { _ in }
+        #expect(session.tag(under: 2)?.name == "kolo")
+        session.applyTextChange(to: "e\u{301} #kolo")
+        #expect(session.tag(under: 7)?.name == "kolo")
+    }
+
     @MainActor @Test func aLinkWinsOverTheTag() {
         let session = EditorSession(text: "[[Note]] #kolo")
         var links: [String] = []
