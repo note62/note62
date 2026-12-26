@@ -32,6 +32,14 @@ struct NoteColumn: View {
     @Environment(\.showsBarStatus) private var showsBarStatus
     @Environment(PhoneNoteScreens.self) private var noteScreens: PhoneNoteScreens?
     @Environment(\.noteBarShowsPath) private var showsPath
+    /// What the path in the bar is fitted into (``NoteBarPath``).
+    @State private var barWidth: CGFloat = 0
+    @State private var pathWidth: CGFloat = 0
+    @State private var titleWidth: CGFloat = 0
+    /// The width of a button of the bar, the arrow of the title menu and the text size the path grows with.
+    private static let barButton: CGFloat = 52
+    private static let titleArrow: CGFloat = 28
+    @ScaledMetric(relativeTo: .subheadline) private var pathScale: CGFloat = 1
 
     /// Side by side needs room (docs/09): the regular width of a window and a column wide enough for two halves.
     private var modes: [ViewMode] {
@@ -76,20 +84,20 @@ struct NoteColumn: View {
                 of: { $0.size.width },
                 action: { width in
                     if metrics?.width != width { metrics?.width = width }
+                    barWidth = width
                 }
             )
+            .background { if showsPath { barTexts } }
             .navigationTitle(placeName ?? title)
             .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .dailyNoteTitleMenu(session, mode: $mode)
             .toolbar {
-                if showsPath && !folderPath.isEmpty {
+                if showsPath && !folderPath.isEmpty, let width = shownPathWidth {
                     FlatToolbarItem(placement: .topBarLeading) {
-                        Text(verbatim: folderPath)
-                            .font(.subheadline)
-                            .foregroundStyle(palette.muted)
-                            .lineLimit(1)
-                            .truncationMode(.head)
+                        pathText
+                            .truncationMode(.middle)
+                            .frame(width: width, alignment: .leading)
                     }
                 }
                 if !barItems.agentIsInMenu {
@@ -322,6 +330,46 @@ struct NoteColumn: View {
     }
 
     private var folderPath: String { NoteFolderPath.text(ofNoteAt: session.openNotePath) }
+
+    private var pathText: some View {
+        Text(verbatim: folderPath)
+            .font(.subheadline)
+            .foregroundStyle(palette.muted)
+            .lineLimit(1)
+            // The bar does not grow further.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    /// The path and the title at their full widths, measured out of sight.
+    private var barTexts: some View {
+        ZStack {
+            pathText
+                .fixedSize()
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }, action: { pathWidth = $0 })
+            Text(verbatim: placeName ?? title)
+                .font(.headline)
+                .lineLimit(1)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .fixedSize()
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }, action: { titleWidth = $0 })
+        }
+        .hidden()
+        .accessibilityHidden(true)
+    }
+
+    private var shownPathWidth: CGFloat? {
+        let items = barItems
+        var trailing: CGFloat = 0
+        if !items.agentIsInMenu { trailing += Self.barButton }
+        if items.modeControl == .picker { trailing += CGFloat(modes.count) * 44 + 8 }
+        if case .toggle = items.modeControl { trailing += Self.barButton }
+        if items.showsNoteMenu { trailing += Self.barButton }
+        // The button that hides the column is there only beside it, but its room is kept: it is never wrong to.
+        let bar = NoteBarPath.Bar(
+            width: barWidth, leading: Self.barButton, title: titleWidth + Self.titleArrow, trailing: trailing,
+            textScale: min(pathScale, 1.4))
+        return NoteBarPath.width(bar, path: pathWidth.rounded(.up)).map { CGFloat($0) }
+    }
 
     private var title: String {
         guard let path = session.openNotePath else { return "" }
