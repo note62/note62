@@ -2,6 +2,7 @@ import AgentKit
 import EditorKit
 import Foundation
 import IndexKit
+import MarkdownKit
 import OSLog
 import TasksKit
 import VaultKit
@@ -38,18 +39,26 @@ public final class TaskCheckIntake {
     private static let log = Logger(subsystem: "app.note62", category: "task-checks")
 
     private let mailbox: TaskCheckMailbox
-    private var running = false
+    private var last: Task<Result, Never>?
 
     public init(mailbox: TaskCheckMailbox) {
         self.mailbox = mailbox
     }
 
     /// Handles the records of the vault of `session`, oldest first. A session still reading its vault leaves them.
+    /// Runs asked for during another one wait for it: two windows may show two vaults.
     public func drain(into session: VaultSession) async -> Result {
+        let previous = last
+        let task = Task {
+            _ = await previous?.value
+            return await run(session)
+        }
+        last = task
+        return await task.value
+    }
+
+    private func run(_ session: VaultSession) async -> Result {
         var result = Result()
-        guard !running else { return result }
-        running = true
-        defer { running = false }
         var seen: Set<String> = []
         // Records that come while the run goes on are taken by it too.
         while let entry = mailbox.pending().first(where: { seen.insert($0.id).inserted }) {
@@ -92,18 +101,18 @@ public final class TaskCheckIntake {
     private func apply(_ check: TaskCheck, to session: VaultSession) async -> Outcome {
         let access = AgentNoteAccess(vault: session.vault, excludedFolders: [])
         var path = check.path
-        if !access.canUseNow(path) {
-            if isLocked(path, in: session) { return .refused(.locked) }
-            // Renamed or moved: the stable ID still finds it.
+        if !access.canUseNow(path) || !isNote(of: check, at: path, in: session) {
+            // Renamed or moved, maybe with another note at its old path now: the stable ID still finds it.
             guard let id = check.note, let found = try? await session.index?.note(stableID: id),
                 access.canUseNow(found.path)
-            else { return .refused(.changed) }
+            else { return .refused(isLocked(check.path, in: session) ? .locked : .changed) }
             path = found.path
         }
         // Another try when the file changed between the reading and the writing (the sync, another program).
         for attempt in 1...3 {
             guard !session.vault.lockGate.isLocking(path) else { return .refused(.locked) }
             guard let text = session.currentText(ofNote: path) else { return .kept }
+            guard Self.isNote(of: check, text: text) else { return .refused(.changed) }
             guard let task = Self.find(check, in: TaskItem.parseAll(in: text)) else { return .refused(.changed) }
             switch task.state {
             case .done: return isSaved(path, in: session) ? .done : .kept
@@ -125,6 +134,18 @@ public final class TaskCheckIntake {
         return .kept
     }
 
+    /// Whether the file at `path` is the note of the record; a note without a stable ID is known by its path only.
+    private func isNote(of check: TaskCheck, at path: String, in session: VaultSession) -> Bool {
+        guard check.note != nil else { return true }
+        guard let text = session.currentText(ofNote: path) else { return false }
+        return Self.isNote(of: check, text: text)
+    }
+
+    private static func isNote(of check: TaskCheck, text: String) -> Bool {
+        guard let id = check.note else { return true }
+        return MarkdownDocument(text).frontmatter?.noteID == id
+    }
+
     private func isLocked(_ path: String, in session: VaultSession) -> Bool {
         if session.isLockedPath(path) || session.vault.lockGate.isLocking(path) { return true }
         guard let url = try? session.vault.url(for: path) else { return false }
@@ -141,8 +162,8 @@ public final class TaskCheckIntake {
     }
 
     /// The task of the record in the note as it is now: by its block ID, else the same line at the same place, else
-    /// the only same line. A done task with the same text and date means the check is in already (the same tap twice,
-    /// a repeating task whose next occurrence took the place). `nil`: gone or more than one.
+    /// the only same line. Without the line, a done task that reads the same means the check is in already (the same
+    /// tap twice, a repeating task whose next occurrence took the place). `nil`: gone or more than one.
     static func find(_ check: TaskCheck, in tasks: [TaskItem]) -> TaskItem? {
         guard let wanted = TaskItem.parse(line: check.source) else { return nil }
         if let block = wanted.blockID {
@@ -150,10 +171,11 @@ public final class TaskCheckIntake {
             if marked.count == 1 { return marked[0] }
         }
         if let task = tasks.first(where: { $0.lineNumber == check.line }), task.source == check.source { return task }
-        if let done = tasks.first(where: { $0.state == .done && $0.text == wanted.text && $0.due == wanted.due }) {
-            return done
-        }
         let same = tasks.filter { $0.source == check.source }
-        return same.count == 1 ? same[0] : nil
+        if !same.isEmpty { return same.count == 1 ? same[0] : nil }
+        return tasks.first {
+            $0.state == .done && $0.text == wanted.text && $0.due == wanted.due && $0.tags == wanted.tags
+                && $0.priority == wanted.priority
+        }
     }
 }

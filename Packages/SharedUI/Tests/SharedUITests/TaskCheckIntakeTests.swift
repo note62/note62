@@ -154,6 +154,49 @@ private struct Setup {
         #expect(try setup.text("B.md").contains("- [x] call"))
     }
 
+    @Test func aDoneTaskWithOtherTagsDoesNotStandForTheCheckedOne() async throws {
+        let setup = try await Setup("intro\n- [x] call #home\n- [ ] call #work\n")
+        defer { setup.session.stop() }
+        try setup.check("- [ ] call #work", line: 0)
+        #expect(await setup.intake.drain(into: setup.session).written == 1)
+        #expect(try setup.text().contains("- [x] call #work"))
+    }
+
+    @Test func anotherNoteAtTheOldPathIsNotChecked() async throws {
+        let setup = try await Setup("---\nid: \(id)\n---\n- [ ] call\n")
+        setup.session.stop()
+        try FileManager.default.moveItem(
+            at: setup.vault.url.appending(path: "A.md"), to: setup.vault.url.appending(path: "B.md"))
+        try setup.vault.write("A.md", "---\nid: another\n---\n- [ ] call\n")
+        let session = try await makeIndexedSession(setup.vault)
+        defer { session.stop() }
+        try setup.check("- [ ] call", line: 3, note: id, vaultID: session.vault.id)
+        #expect(await setup.intake.drain(into: session).written == 1)
+        #expect(try setup.text("B.md").contains("- [x] call"))
+        #expect(try setup.text().contains("- [ ] call"))
+    }
+
+    @Test func aRunAskedForDuringAnotherIsNotDropped() async throws {
+        let first = try await Setup("- [ ] other\n")
+        let second = try await Setup("- [ ] call\n")
+        defer {
+            first.session.stop()
+            second.session.stop()
+        }
+        try first.check("- [ ] call", line: 0, vaultID: second.session.vault.id)
+        let indexing = VaultSession(
+            vault: try Vault.open(at: first.vault.url), watcherBackend: .polling(interval: 0.1),
+            indexLocation: .directory(first.vault.url.deletingLastPathComponent().appending(path: "i-\(UUID())")),
+            recentsStore: nil, dayNotifications: NotificationCenter())
+        defer { indexing.stop() }
+        await indexing.start()
+        let one = Task { @MainActor in await first.intake.drain(into: indexing) }
+        let two = Task { @MainActor in await first.intake.drain(into: second.session) }
+        _ = await one.value
+        #expect(await two.value.written == 1)
+        #expect(try second.text().contains("- [x] call"))
+    }
+
     @Test func aCancelledTaskStaysAndAnotherVaultWaits() async throws {
         let setup = try await Setup("- [-] dropped\n- [ ] call\n")
         defer { setup.session.stop() }
