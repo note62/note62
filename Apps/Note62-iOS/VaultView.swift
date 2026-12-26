@@ -36,6 +36,7 @@ struct VaultView: View {
     @State private var columnShown = false
     /// The view the column of tasks shows; a tap on Tasks in the rail chooses Today (#1330).
     @State private var tasksKind = TaskViewKind.today
+    @State private var habitsChosen = false
     /// The column beside the note that the user hid, kept with the window, and whether the column is beside it now.
     @SceneStorage("tablet.columnHidden") private var columnHidden = false
     @State private var columnIsBeside = false
@@ -86,7 +87,7 @@ struct VaultView: View {
                 TabletLayout(
                     session: session, model: model, host: host, mode: $mode, search: search, folder: $folder,
                     section: $section, column: $column, columnShown: $columnShown, tasksKind: $tasksKind,
-                    columnHidden: $columnHidden, columnIsBeside: $columnIsBeside,
+                    habitsChosen: $habitsChosen, columnHidden: $columnHidden, columnIsBeside: $columnIsBeside,
                     wantsSearchFocus: $wantsSearchFocus, choose: choose, openTag: showTag)
             }
         }
@@ -228,8 +229,12 @@ extension VaultView {
     /// A tap on an item of the rail.
     private func choose(_ item: RailItem) {
         columnShown = TabletColumnArrangement.isShown(
-            afterChoosing: item, shown: columnShown, section: section, tasks: tasksKind)
-        if item == .tasks { tasksKind = .today }
+            afterChoosing: item, shown: columnShown, section: section, tasks: tasksKind,
+            habits: habitsChosen && !session.habits.isEmpty)
+        if item == .tasks {
+            tasksKind = .today
+            habitsChosen = false
+        }
         switch item {
         case .home:
             guard let path = session.homeButtonPath else { return }

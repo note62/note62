@@ -19,6 +19,9 @@ struct TasksView: View {
     var viewButtons = ToolbarItemPlacement.topBarLeading
     /// The view shown, where the window chooses it too (the rail of the iPad, #1330).
     var chosen: Binding<TaskViewKind>?
+    /// Whether the chip Habits is chosen, where the window has to know it: Tasks in the rail leaves Habits (#1330).
+    var habitsChosen: Binding<Bool>?
+    @State private var ownHabitsChosen = false
     /// Made once, when the view appears (a view is built many times, its state only once).
     @State private var model: TaskViewModel?
 
@@ -26,7 +29,8 @@ struct TasksView: View {
         if let model {
             TasksContent(
                 session: session, model: model, open: open, show: show, openHabit: openHabit,
-                selectedHabit: selectedHabit, viewButtons: viewButtons
+                selectedHabit: selectedHabit, viewButtons: viewButtons,
+                habitsChosen: habitsChosen ?? $ownHabitsChosen
             )
             .onChange(of: chosen?.wrappedValue) { if let kind = chosen?.wrappedValue { model.select(kind) } }
             .onChange(of: model.kind) { chosen?.wrappedValue = model.kind }
@@ -48,7 +52,7 @@ private struct TasksContent: View {
     let selectedHabit: String?
     let viewButtons: ToolbarItemPlacement
     /// The chip Habits is chosen.
-    @State private var habitsChosen = false
+    @Binding var habitsChosen: Bool
     @Environment(\.isPlaceShown) private var isShown
     @Environment(\.themePalette) private var palette
     @Environment(\.scenePhase) private var scenePhase
