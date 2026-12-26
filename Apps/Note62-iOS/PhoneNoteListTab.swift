@@ -21,6 +21,7 @@ struct PhoneNoteListTab: View {
                 .placeMenuButton()
                 .navigationDestination(for: PhoneNoteRoute.self) { _ in
                     PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
+                        .flatBack()
                 }
         }
         .onChange(of: returned) { path = [] }
