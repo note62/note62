@@ -14,6 +14,8 @@ struct Note62App: App {
             await AppIconBadges.shared.updateInBackground(session: $0)
             await WidgetSnapshots.shared.updateInBackground(session: $0)
         }
+        // Set now: a box of the widget may be what launched the app (iOS 27).
+        CheckTaskIntent.takeOver = { await TaskCheckTakeover.takeOver(vault: $0) }
         // Copies of exported notes a run that ended with the share sheet open left behind (docs/04).
         TemporaryExports().removeLeftovers()
     }

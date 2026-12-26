@@ -13,6 +13,21 @@ enum TaskCheckTakeover {
     /// The vault of the window that was active last.
     private static weak var session: VaultSession?
 
+    /// The intent of the box ran in the app (iOS 27): the records of the vault `vaultID` are written at once, also
+    /// without a window, and sent. What cannot be written now stays for the next run.
+    static func takeOver(vault vaultID: UUID) async {
+        await TaskNotifications.service.write(inVault: vaultID) { session in
+            guard let intake else { return false }
+            let result = await intake.drain(into: session)
+            TaskCheckNotice.shared.add(result.refused)
+            if !result.refused.isEmpty {
+                await WidgetSnapshots.shared.updateInBackground(session: session)
+            }
+            // The snapshot of the widget is updated with the plan of what was written.
+            return result.written > 0
+        }
+    }
+
     /// Takes the records into `session`. A session still scanning its vault is left alone; the window calls again
     /// when the scan is done.
     /// - Returns: why checks were not written, for the window to say it.

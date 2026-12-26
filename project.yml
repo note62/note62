@@ -240,6 +240,7 @@ targets:
       - path: Apps/Note62-iOS-Widgets
         excludes:
           - "*.entitlements"
+      - path: Apps/Note62-iOS-Shared
     dependencies:
       - package: VaultKit
       - package: IconKit
@@ -266,6 +267,7 @@ targets:
       - path: Apps/Note62-iOS
         excludes:
           - "*.entitlements"
+      - path: Apps/Note62-iOS-Shared
       - path: LICENSE
         buildPhase: resources
       - path: THIRD_PARTY_NOTICES.md

@@ -150,6 +150,34 @@ struct TaskNotificationWindowlessTests {
         #expect(harness.service.requestedVaultID == click.vaultID)
     }
 
+    @Test(arguments: [true, false])
+    func aWriteOutsideAWindowIsSentOnlyWhenSomethingWasWritten(wrote: Bool) async throws {
+        let harness = try await Harness(["a.md": note])
+        defer { harness.stop() }
+        var sent = 0
+        var closed = 0
+        harness.service.sendChanges = { _ in
+            sent += 1
+            return true
+        }
+        harness.service.openForAction = { _ in BackgroundVault(session: harness.session) { closed += 1 } }
+        var worked: [VaultSession] = []
+        // No window has the vault: it is opened for the write and closed again.
+        await harness.service.write(inVault: harness.session.vault.id) {
+            worked.append($0)
+            return wrote
+        }
+        #expect(worked.count == 1 && worked.first === harness.session)
+        #expect(closed == 1)
+        #expect(sent == (wrote ? 1 : 0))
+        #expect(harness.service.unsentVaults.isEmpty)
+        // A window has it: its session is used and nothing is opened.
+        harness.service.attach(harness.session)
+        await harness.service.write(inVault: harness.session.vault.id) { _ in wrote }
+        #expect(closed == 1)
+        #expect(sent == (wrote ? 2 : 0))
+    }
+
     @Test func aPlanWithoutAWindowSpeaksOnlyForItsVault() async throws {
         let harness = try await Harness(["a.md": note])
         defer { harness.stop() }
