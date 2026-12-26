@@ -101,6 +101,17 @@ if (share / "Info.plist").is_file():
 else:
     problems.append("no Share extension in the app")
 
+# The widgets go with the app, too.
+widgets = app / "PlugIns" / "Note62 Widgets.appex"
+if (widgets / "Info.plist").is_file():
+    extension = load(widgets / "Info.plist")
+    check(extension.get("CFBundleIdentifier") == "com.note62.app.widgets", "unexpected identifier of the widgets")
+    check([str(extension.get("CFBundleShortVersionString")), str(extension.get("CFBundleVersion"))] == [version, build],
+          "the version of the widgets differs from the app")
+    check((widgets / "PrivacyInfo.xcprivacy").is_file(), "no privacy manifest in the widgets")
+else:
+    problems.append("no widgets in the app")
+
 # Required-reason APIs that nothing declares must not appear among the imported symbols.
 symbols = subprocess.run(
     ["xcrun", "nm", "-u", str(app / "Note62")], capture_output=True, text=True, check=True

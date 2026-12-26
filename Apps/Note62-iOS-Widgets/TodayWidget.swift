@@ -1,0 +1,163 @@
+import IconKit
+import IconKitUI
+import SwiftUI
+import VaultKit
+import WidgetKit
+
+@main
+struct Note62Widgets: WidgetBundle {
+    var body: some Widget { TodayWidget() }
+}
+
+/// The widget Today (docs/10): overdue tasks and the tasks of today. It reads only the snapshot the app wrote into
+/// the shared container and draws it; a tap on a task opens its note in the app.
+struct TodayWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: WidgetSnapshot.todayKind, provider: TodayProvider()) { entry in
+            TodayView(entry: entry)
+        }
+        .configurationDisplayName("Today")
+        .description("Overdue tasks and the tasks of today.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    }
+}
+
+struct TodayEntry: TimelineEntry {
+    let date: Date
+    /// nil: the app has written nothing (no App Group, no vault open yet).
+    let snapshot: WidgetSnapshot?
+}
+
+struct TodayProvider: TimelineProvider {
+    private var snapshot: WidgetSnapshot? {
+        guard case .success(let folder) = SharedContainer.url() else { return nil }
+        return WidgetSnapshot.read(in: folder)
+    }
+
+    func placeholder(in context: Context) -> TodayEntry { TodayEntry(date: .now, snapshot: nil) }
+
+    func getSnapshot(in context: Context, completion: @escaping (TodayEntry) -> Void) {
+        completion(TodayEntry(date: .now, snapshot: snapshot))
+    }
+
+    /// One entry for now, for each due time still ahead and for each following midnight. The app reloads the
+    /// timeline when the tasks change.
+    func getTimeline(in context: Context, completion: @escaping (Timeline<TodayEntry>) -> Void) {
+        let now = Date.now
+        let found = snapshot
+        let dates = found?.changes(after: now, calendar: .current) ?? [now]
+        completion(Timeline(entries: dates.map { TodayEntry(date: $0, snapshot: found) }, policy: .never))
+    }
+}
+
+struct TodayView: View {
+    let entry: TodayEntry
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.widgetFamily) private var family
+
+    private var colors: WidgetSnapshot.Colors? {
+        scheme == .dark ? entry.snapshot?.dark : entry.snapshot?.light
+    }
+
+    private var limit: Int { family == .systemLarge ? 9 : 3 }
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .containerBackground(for: .widget) { color(\.background, or: Color(.systemBackground)) }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let snapshot = entry.snapshot {
+            let today = snapshot.today(at: entry.date, calendar: .current)
+            if today.isOutdated {
+                message("Open Note62 to update.")
+            } else {
+                list(today)
+            }
+        } else {
+            message("Open Note62 to show your tasks.")
+        }
+    }
+
+    private func list(_ today: WidgetToday) -> some View {
+        let shown = Array(today.rows.prefix(limit))
+        return VStack(alignment: .leading, spacing: 6) {
+            header(count: today.total)
+            if today.total == 0 {
+                message("Nothing due today.")
+            }
+            ForEach(shown) { row in
+                // The small widget has one tap target (the app); links of rows work in the larger ones.
+                if family != .systemSmall, let url = row.item.link.flatMap(URL.init(string:)) {
+                    Link(destination: url) { line(row) }
+                } else {
+                    line(row)
+                }
+            }
+            Spacer(minLength: 0)
+            if today.total > shown.count, today.total > 0 {
+                Text("+\(today.total - shown.count) more")
+                    .font(.caption2)
+                    .foregroundStyle(color(\.muted, or: .secondary))
+            }
+        }
+    }
+
+    private func header(count: Int) -> some View {
+        HStack(spacing: 6) {
+            AppIconView(.tasks, size: 14).foregroundStyle(color(\.accent, or: .accentColor))
+            Text("Today").font(.footnote.weight(.semibold)).foregroundStyle(color(\.text, or: .primary))
+            Spacer(minLength: 4)
+            Text(count, format: .number)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(color(\.muted, or: .secondary))
+        }
+    }
+
+    private func line(_ row: WidgetToday.Row) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            mark(row)
+            if let priority = row.item.priority {
+                Text(verbatim: priority).font(.caption.weight(.bold)).foregroundStyle(color(\.priority, or: .orange))
+            }
+            Text(verbatim: row.item.text)
+                .font(.caption)
+                .lineLimit(family == .systemLarge ? 2 : 1)
+                .foregroundStyle(row.isOverdue ? color(\.overdue, or: .red) : color(\.text, or: .primary))
+                .privacySensitive()
+            Spacer(minLength: 0)
+            if let time = row.item.time {
+                Text(verbatim: time)
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(row.isOverdue ? color(\.overdue, or: .red) : color(\.muted, or: .secondary))
+            }
+        }
+    }
+
+    /// The state of the task, small and thin: it is a mark, not a box to tap.
+    private func mark(_ row: WidgetToday.Row) -> some View {
+        let square = RoundedRectangle(cornerRadius: 2, style: .continuous)
+        let tint = row.item.isInProgress ? color(\.accent, or: .accentColor) : color(\.faint, or: .secondary)
+        return ZStack {
+            square.strokeBorder(tint, lineWidth: 1)
+            if row.item.isInProgress {
+                square.fill(tint).mask(alignment: .leading) { Rectangle().frame(width: 4) }
+            }
+        }
+        .frame(width: 8, height: 8)
+        .accessibilityHidden(true)
+    }
+
+    private func message(_ text: LocalizedStringKey) -> some View {
+        Text(text).font(.caption).foregroundStyle(color(\.muted, or: .secondary))
+    }
+
+    private func color(_ part: KeyPath<WidgetSnapshot.Colors, String>, or fallback: Color) -> Color {
+        guard let hex = colors?[keyPath: part], let value = UInt32(hex.dropFirst(), radix: 16) else { return fallback }
+        return Color(
+            .sRGB, red: Double(value >> 16 & 0xFF) / 255, green: Double(value >> 8 & 0xFF) / 255,
+            blue: Double(value & 0xFF) / 255)
+    }
+}
