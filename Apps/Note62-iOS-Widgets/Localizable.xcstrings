@@ -17,6 +17,54 @@
         }
       }
     },
+    "Check %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odškrtnout: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check %@"
+          }
+        }
+      }
+    },
+    "Check Task" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odškrtnout úkol"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check Task"
+          }
+        }
+      }
+    },
+    "Done, not yet saved" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hotovo, zatím nezapsáno"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done, not yet saved"
+          }
+        }
+      }
+    },
     "In progress" : {
       "localizations" : {
         "cs" : {
@@ -141,6 +189,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Overdue tasks and the tasks of today."
+          }
+        }
+      }
+    },
+    "Task" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Úkol"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Task"
           }
         }
       }
