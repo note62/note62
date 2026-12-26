@@ -328,9 +328,8 @@ extension VaultSession {
     // MARK: Opening
 
     /// Opens a note from quick open, a search result or a link, and shows `line` (0-based, of the file or of the
-    /// editor text) when given. The note
-    /// replaces the one in the active tab, or goes to a tab of its own with `inNewTab` (⌘Enter, ⌘-click); a
-    /// note that a tab shows already is never opened twice, that tab is activated.
+    /// editor text) when given. The note goes to the temporary tab (docs/09), or to a new permanent tab with
+    /// `inNewTab` (⌘Enter, ⌥-click); a note that a tab shows already is never opened twice, that tab is activated.
     public func open(_ path: String, line: NoteLine? = nil, inNewTab: Bool = false) {
         if openInViewer(path) { return }
         guard root.item(at: path)?.opensInEditor == true else { return }
@@ -345,6 +344,7 @@ extension VaultSession {
         // A note that a tab shows already is not opened twice: that tab is activated and shows `line`.
         if let existing = tabShowing(path) {
             pendingReveal = line.map { (path, $0) }
+            if inNewTab { keepTab(existing) }
             focusTab(existing, line: line)
             return
         }
@@ -570,6 +570,7 @@ final class EnrichmentJob {
     @ObservationIgnored var settle: Task<Void, Never>?
     /// What the status bar shows of the index work (progress of the runs, files it could not read).
     let indexActivity = IndexActivity()
+    let habits = HabitStore()
     /// Further state of reads from the index that `VaultSession.swift` has no room for: the last read of the aliases
     /// and tags after a change of the index (`indexDidChange()`), and the number of the last task-count refresh.
     @ObservationIgnored var linkAliases: Task<Void, Never>?

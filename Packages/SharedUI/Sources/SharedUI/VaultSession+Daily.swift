@@ -204,7 +204,7 @@ extension VaultSession {
         let show: (String, CaretTarget?) -> Void = { [self] path, caret in
             guard reveal else { return }
             guard let caret else { return open(path) }
-            openCreated(path, caret: caret)
+            openCreated(path, caret: caret, plainly: true)
         }
         let moment = now()
         let day = date ?? moment

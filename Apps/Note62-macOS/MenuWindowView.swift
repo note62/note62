@@ -1,6 +1,7 @@
 import EditorKit
 import IconKit
 import IconKitUI
+import IndexKit
 import Observation
 import SharedUI
 import SwiftUI
@@ -22,9 +23,18 @@ final class MenuWindowState {
     var maxHeight: CGFloat = 800
     var listHeight: CGFloat = 0
     var contentHeight: CGFloat = 0
+    /// How much of the lists of notes is shown.
+    var filesHeight: CGFloat = 0
 
     /// How high the list of tasks may be: what the screen leaves after the rest of the window.
     var listLimit: CGFloat { max(60, maxHeight - (contentHeight - listHeight)) }
+    /// How high the lists of notes may be: they scroll when the screen has no room for them and a row of tasks.
+    var filesLimit: CGFloat { max(90, maxHeight - (contentHeight - listHeight - filesHeight) - 60) }
+}
+
+extension EnvironmentValues {
+    /// The palette of the boxes of the window under the icon (`MenuWindowPalettes.box`).
+    @Entry var menuBox = ChromePalette.fallback
 }
 
 /// What the window under the icon asks the app to do.
@@ -39,6 +49,8 @@ struct MenuWindowActions {
     /// Shows a task of the list in its note.
     var openTask: (TaskViewRow, VaultSession) -> Void
     var showTodayTasks: (VaultSession) -> Void
+    /// Shows a list of notes in the sidebar of the app.
+    var showList: (MenuWindow.ListSection, VaultSession) -> Void
     var close: () -> Void
 }
 
@@ -55,7 +67,8 @@ struct MenuWindowView: View {
     static let width: CGFloat = 500
 
     private var active: ActiveTheme { appearance.active(colorScheme, contrast) }
-    private var chrome: ChromePalette { ChromePalette(active) }
+    private var palettes: MenuWindowPalettes { MenuWindowPalettes(active) }
+    private var chrome: ChromePalette { palettes.window }
 
     /// The note and the tasks. The results of a search take this place while something is typed (issue #1303).
     @ViewBuilder private var noteAndTasks: some View {
@@ -89,12 +102,14 @@ struct MenuWindowView: View {
                 noteAndTasks
             }
             if let session = state.session {
-                MenuWindowFiles(session: session, parts: state.layout.parts, open: actions.openFile)
+                MenuWindowFiles(session: session, state: state, actions: actions)
+                    .id(session.vault.id)
             }
         }
         .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)
-        .background(chrome.background)
+        // The window looks like the left panel, with its gradient from the top to the bottom (#1331).
+        .background(palettes.fill.style)
         .background {
             // ⌘Q has no button in the window; the app is not active, so its menu does not get the keys.
             Button("") { NSApp.terminate(nil) }
@@ -102,6 +117,7 @@ struct MenuWindowView: View {
                 .opacity(0).accessibilityHidden(true)
         }
         .environment(\.chrome, chrome)
+        .environment(\.menuBox, palettes.box)
         .preferredColorScheme(appearance.preferredColorScheme)
         .tint(chrome.accent)
         .onExitCommand(perform: actions.close)
@@ -157,6 +173,7 @@ private struct MenuWindowNote: View {
     @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
     @AppStorage(CaptureDesk.targetKey) private var targetName = CaptureDesk.Target.capture.rawValue
     @Environment(\.chrome) private var chrome
+    @Environment(\.menuBox) private var box
 
     private static let editorHeight: CGFloat = 160
 
@@ -173,9 +190,10 @@ private struct MenuWindowNote: View {
         VStack(alignment: .leading, spacing: 8) {
             heading
             content
+                .environment(\.chrome, box)
                 .frame(height: Self.editorHeight)
                 .frame(maxWidth: .infinity)
-                .background(chrome.chrome)
+                .background(box.areaBackground)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
         }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 14)
@@ -223,7 +241,7 @@ private struct MenuWindowNote: View {
                 configuration: EditorConfiguration(
                     theme: active.theme, fontSize: CGFloat(TextSize.clamped(fontSize)) + 2, lineWidth: nil,
                     accent: active.accent, horizontalMargin: 12, verticalMargin: 10,
-                    background: ThemePalette.chromeRGBA(active))
+                    background: MenuWindowPalettes(active).boxRGBA)
             )
             // Same choice as in the main editor: saving is paused until the user settles the conflict.
             .alert(
@@ -245,52 +263,92 @@ private struct MenuWindowNote: View {
     }
 
     private func message(_ text: String) -> some View {
-        Text(text).chromeFont(13).foregroundStyle(chrome.muted).multilineTextAlignment(.center).padding(24)
+        Text(text).chromeFont(13).foregroundStyle(box.muted).multilineTextAlignment(.center).padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
-/// "Favorites" and "Recent" side by side; a part without files is left out and the other one takes the width.
+/// "Favorites" and, below it, "Recent"; a list without notes is left out.
 private struct MenuWindowFiles: View {
     let session: VaultSession
-    let parts: Set<MenuWindow.Part>
-    let open: (String) -> Void
+    let state: MenuWindowState
+    let actions: MenuWindowActions
     @State private var favorites: [MenuWindowFile] = []
+    /// The rows of "Recent", which stay where they are while the pointer moves over the lists.
+    @State private var recent = RecentNotesList()
+    @State private var pointerMoved: Date?
+    @State private var naturalHeight: CGFloat = 0
+    @AppStorage(VaultSession.favoritesSortKey) private var favoritesSort = ""
     @Environment(\.chrome) private var chrome
 
+    /// How long a resting pointer still holds the rows, as in the sidebar.
+    private static let pointerRest = Duration.seconds(2)
+
+    private struct RecentKey: Equatable {
+        let revision: Int
+        let state: IndexState
+    }
+
     var body: some View {
+        let parts = state.layout.parts
         let favorites = parts.contains(.favorites) ? favorites : []
-        let recents = parts.contains(.recents) ? session.menuWindowRecents : []
+        let recents = parts.contains(.recents) ? session.menuWindowRecents(recent.rows ?? []) : []
         VStack(spacing: 0) {
             if !favorites.isEmpty || !recents.isEmpty {
                 ThinDivider(palette: chrome)
-                HStack(alignment: .top, spacing: 16) {
-                    if !favorites.isEmpty { column(.favorite, "Favorites", favorites) }
-                    if !recents.isEmpty { column(.history, "Recent", recents) }
+                // Scrolls when the window does not fit on the screen.
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if !favorites.isEmpty { list(.favorites, "Favorites", favorites) }
+                        if !recents.isEmpty { list(.recent, "Recent", recents) }
+                    }
+                    .padding(.leading, 16).padding(.trailing, 10).padding(.vertical, 8)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { naturalHeight = $0 }
                 }
-                .padding(.horizontal, 16).padding(.vertical, 10)
+                .frame(height: min(naturalHeight, state.filesLimit))
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { state.filesHeight = $0 }
+                .onDisappear { state.filesHeight = 0 }
             }
         }
-        // Another vault brought new paths, or a favorite was added or removed.
-        .task(id: session.favoritePaths) {
+        // Another favorite, another order of them, or a changed file in the order by the last change.
+        .task(id: session.menuWindowFavoritesKey(sort: favoritesSort)) {
             await session.refreshFavorites()
             self.favorites = await session.menuWindowFavorites()
         }
+        .task(id: RecentKey(revision: session.indexRevision, state: session.indexState)) {
+            recent.update(await session.recentlyEditedNotes())
+        }
+        .onContinuousHover { phase in
+            if case .active = phase { pointerMoved = Date() } else { pointerMoved = nil }
+        }
+        .task(id: pointerMoved) {
+            guard pointerMoved != nil else { return recent.hold(false) }
+            recent.hold(true)
+            do { try await Task.sleep(for: Self.pointerRest) } catch { return }
+            recent.hold(false)
+        }
     }
 
-    private func column(_ icon: AppIcon, _ title: LocalizedStringKey, _ files: [MenuWindowFile]) -> some View {
+    private func list(
+        _ section: MenuWindow.ListSection, _ title: LocalizedStringKey, _ files: [MenuWindowFile]
+    ) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 6) {
-                AppIconView(icon, size: 12)
-                Text(title).textCase(.uppercase).chromeFont(11.5, .semibold)
+            HStack(spacing: 8) {
+                Text(title).textCase(.uppercase)
+                    .chromeFont(11.5, .semibold).foregroundStyle(chrome.sectionHeading)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                AppIconButton(
+                    section == .favorites ? .favorite : .history,
+                    label: section == .favorites ? "Show Favorites" : "Show Recent Notes"
+                ) {
+                    actions.showList(section, session)
+                }
             }
-            .foregroundStyle(chrome.sectionHeading)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            .padding(.bottom, 2)
+            .frame(height: 28)
             ForEach(files) { file in
                 Button {
-                    open(file.path)
+                    actions.openFile(file.path)
                 } label: {
                     Text(verbatim: file.name).chromeFont(13).foregroundStyle(chrome.text)
                         .lineLimit(1).truncationMode(.tail)

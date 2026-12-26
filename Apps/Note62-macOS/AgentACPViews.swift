@@ -77,6 +77,7 @@ private extension AgentStep.Action {
         case .listTasks: .tasks
         case .listTags: .tag
         case .backlinks: .link
+        case .listHabits, .readHabit, .logHabit, .unlogHabit: .checkCircle
         case .proposeEdit, .editNote: .edit
         case .createNote: .noteAdd
         case .deleteNote: .trash

@@ -14,6 +14,7 @@ struct MenuWindowTasks: View {
     /// The task added last, highlighted for a moment.
     @State private var added: AddedTask?
     @Environment(\.chrome) private var chrome
+    @Environment(\.menuBox) private var box
 
     init(session: VaultSession, desk: CaptureDeskModel, state: MenuWindowState, actions: MenuWindowActions) {
         self.session = session
@@ -30,12 +31,13 @@ struct MenuWindowTasks: View {
         VStack(alignment: .leading, spacing: 8) {
             if showsList { heading }
             QuickTaskView(
-                model: desk, vaultID: session.vault.id, chrome: chrome, close: actions.close,
+                model: desk, vaultID: session.vault.id, chrome: box, close: actions.close,
                 openNote: actions.openTaskNote,
                 closesOnReturn: state.layout.closesAfterAdding, focusRequest: state.taskFocusRequest,
                 onAdded: { added = AddedTask(path: $0, line: $1) }
             )
-            .background(chrome.chrome, in: RoundedRectangle(cornerRadius: 8))
+            .environment(\.chrome, box)
+            .background(box.areaBackground, in: RoundedRectangle(cornerRadius: 8))
             if let failure = tasks.failure { failureLine(failure) }
             if showsList { list }
         }

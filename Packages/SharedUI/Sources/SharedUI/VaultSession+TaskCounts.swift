@@ -106,6 +106,7 @@ extension VaultSession {
     func stopPeriodicWatches() {
         stopDayWatch()
         enrichmentJob.linkAliases?.cancel()
+        enrichmentJob.habits.reading?.cancel()
         stopSavedViewsWatch()
         stopSnippetsWatch()
         stopFolderRolesWatch()
@@ -131,6 +132,7 @@ extension VaultSession {
     /// open view (what it shows and the day its edits use).
     func dayDidChange() {
         dayRevision += 1
+        habitDayDidChange()
         refreshTaskCounts()
         refreshOpenView()
     }

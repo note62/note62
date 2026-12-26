@@ -61,6 +61,7 @@ extension VaultSession {
         refreshOpenView()
         guard let index else { return }
         refreshTaskCounts()
+        refreshHabits()
         // One read runs at a time; a change that comes meanwhile only asks the running one to read again, so
         // at most two reads exist however fast the changes come, and `waitForIndex()` waits for the last one.
         guard enrichmentJob.linkAliases == nil else {

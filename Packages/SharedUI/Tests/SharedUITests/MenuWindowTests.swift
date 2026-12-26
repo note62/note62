@@ -135,26 +135,42 @@ import VaultKit
     }
 }
 
+extension TempFolder {
+    fileprivate func setModified(_ path: String, _ date: Date) throws {
+        try FileManager.default.setAttributes(
+            [.modificationDate: date], ofItemAtPath: url.appendingPathComponent(path).path)
+    }
+}
+
 @MainActor
 @Suite struct MenuWindowListsTests {
-    @Test func theRecentNotesAreTheFirstFiveThatExist() async throws {
+    @Test func theRecentNotesAreTheFourEditedLast() async throws {
         let folder = try TempFolder()
-        for number in 1...7 { try folder.write("Note \(number).md", "text") }
+        for number in 1...6 {
+            try folder.write("Note \(number).md", "text")
+            try folder.setModified("Note \(number).md", Date(timeIntervalSince1970: Double(1_000 * number)))
+        }
         try folder.write("Secret.md.n62lock", "N62LOCK 1\nsecret")
+        try folder.setModified("Secret.md.n62lock", Date(timeIntervalSince1970: 10_000))
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
-        session.recentPaths = ["Gone.md", "Secret.md.n62lock"] + (1...7).map { "Note \($0).md" }
+        // Opening does not count.
+        session.open("Note 1.md")
 
-        let recents = session.menuWindowRecents
-        #expect(recents.map(\.name) == ["Secret", "Note 1", "Note 2", "Note 3", "Note 4"])
-        #expect(recents.map(\.isLocked) == [true, false, false, false, false])
+        let rows = try #require(await session.recentlyEditedNotes())
+        let recents = session.menuWindowRecents(rows)
+        #expect(recents.map(\.name) == ["Secret", "Note 6", "Note 5", "Note 4"])
+        #expect(recents.map(\.isLocked) == [true, false, false, false])
         #expect(session.menuWindowSyncState == nil)
     }
 
-    @Test func theFavoritesFollowTheOrderOfTheSidebar() async throws {
+    @Test func theFavoritesAreTheFirstFourInEveryOrderOfTheSidebar() async throws {
         let folder = try TempFolder()
         let names = ["F", "B", "E", "A", "D", "C"]
-        for name in names { try folder.write("\(name).md", "text") }
+        for (offset, name) in names.enumerated() {
+            try folder.write("\(name).md", "text")
+            try folder.setModified("\(name).md", Date(timeIntervalSince1970: Double(1_000 * (offset + 1))))
+        }
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
         await session.refreshFavorites()
@@ -162,11 +178,20 @@ import VaultKit
         let defaults = TestDefaults()
         defer { defaults.cleanup() }
 
-        let own = await session.menuWindowFavorites(defaults: defaults.defaults)
-        #expect(own.map(\.name) == ["F", "B", "E", "A", "D"])
-        defaults.defaults.set(FavoriteOrder.name.rawValue, forKey: VaultSession.favoritesSortKey)
-        let byName = await session.menuWindowFavorites(defaults: defaults.defaults)
-        #expect(byName.map(\.name) == ["A", "B", "C", "D", "E"])
+        func shown(_ order: FavoriteOrder?) async -> [String] {
+            if let order { defaults.defaults.set(order.rawValue, forKey: VaultSession.favoritesSortKey) }
+            return await session.menuWindowFavorites(defaults: defaults.defaults).map(\.name)
+        }
+        #expect(await shown(nil) == ["F", "B", "E", "A"])
+        #expect(await shown(.name) == ["A", "B", "C", "D"])
+        #expect(await shown(.modified) == ["C", "D", "A", "E"])
+        #expect(await shown(.custom) == ["F", "B", "E", "A"])
+        // A changed order alone makes the window read the list again.
+        #expect(session.menuWindowFavoritesKey(sort: "name") != session.menuWindowFavoritesKey(sort: "custom"))
+    }
+
+    @Test func eachHeadingOpensItsSectionOfTheSidebar() {
+        #expect(MenuWindow.ListSection.allCases.map(\.rawValue) == ["favorites", "recent"])
     }
 }
 
