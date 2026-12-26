@@ -53,6 +53,7 @@ Before a PR, the build of affected targets, the tests of affected packages and l
 - Touch only the files listed in the issue.
 - Tests are part of every core change. No `TODO` without a link to an issue.
 - Tests take temporary `UserDefaults` only from `TestDefaults` (SharedUI tests); they are in memory, so there is nothing to clean up (`cleanup()` only forgets the values). Custom `UserDefaults(suiteName:)` in tests is guarded by `scripts/check-test-defaults.sh`.
+- Never start an app on the Mac somebody works on, neither directly nor through a script (`open`, `osascript`, the app binary): it takes the focus. Read a script before running it. If a check in the running app is really necessary, stop, say what would start, why and for how long, and wait for an explicit yes of the owner; it is valid for one run only. `scripts/check-window-bars.sh` refuses to start without it.
 - When a change alters behavior described in `docs/`, update the document in the same PR.
 - Do not add dependencies beyond those in the design (`docs/11-distribuce.md`) without mentioning it in the PR. Do not change the repository rules.
 - If you do not know (unclear task, conflict with the design), stop and describe the question instead of guessing.

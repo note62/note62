@@ -604,7 +604,6 @@ import ThemeKit
             "ConflictsWindow", "EmptyWindowView", "DuePopover", "HomePageSettings", "NewItemSheet", "PalettePanel",
             "NewVaultSheet", "SettingsView", "TaskViewPanel", "UndoToast", "ViewTableView", "ViewQueryEditorView",
             "ViewNameSheets", "ViewKanbanView", "ViewCalendarView", "CaptureDeskView",
-            "MenuWindowView", "MenuWindowTasks",
         ]
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -613,6 +612,18 @@ import ThemeKit
         for file in files where !allowed.contains(String(file.dropLast(6))) {
             let text = try appSource(file)
             #expect(!text.contains(".background(chrome.chrome"), "\(file) paints the chrome by hand")
+        }
+    }
+
+    /// The window under the icon in the menu bar looks like the sidebar (#1331): it paints the fill of that part, not
+    /// the page, and its boxes the one color made for them.
+    @Test func theMenuBarWindowPaintsTheSidebarAndItsBoxes() throws {
+        let window = try appSource("MenuWindowView.swift")
+        #expect(window.contains(".background(palettes.fill.style)") && window.contains("palettes.window"))
+        for file in ["MenuWindowView", "MenuWindowTasks", "MenuWindowSearch"] {
+            let text = try appSource(file + ".swift")
+            #expect(!text.contains("chrome.background") && !text.contains("chrome.chrome"), "\(file)")
+            #expect(text.contains("box.areaBackground"), "\(file) has a box")
         }
     }
 

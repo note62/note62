@@ -1,6 +1,7 @@
 import Foundation
 import TasksKit
 import Testing
+import ThemeKit
 import VaultKit
 
 @testable import SharedUI
@@ -86,26 +87,90 @@ import VaultKit
     }
 }
 
+/// The views of the window are in the app target, so what they show is checked in their sources (#1332).
+@Suite struct MenuWindowViewSourceTests {
+    private func appSource(_ file: String) throws -> String {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        return try String(contentsOf: root.appendingPathComponent("Apps/Note62-macOS/" + file), encoding: .utf8)
+    }
+
+    @Test func theIconOfTasksOpensTodayBesideTheCount() throws {
+        let tasks = try appSource("MenuWindowTasks.swift")
+        #expect(tasks.contains(#"AppIconButton(.tasks, label: "Show Today’s Tasks")"#))
+        #expect(tasks.contains("actions.showTodayTasks(session)"))
+        #expect(!tasks.contains("more in the app"))
+        let controller = try appSource("MenuBarController.swift")
+        #expect(controller.contains("$0.showTaskView(.today)"))
+    }
+
+    @Test func theHintOfTheClickedWindowIsGone() throws {
+        let field = try appSource("QuickTaskView.swift")
+        #expect(!field.contains("you can type another"))
+        #expect(field.contains("overlay(alignment: .leading) { confirmationLine }"))
+    }
+
+    @Test(arguments: ["MenuWindowView.swift", "MenuWindowTasks.swift", "MenuWindowSearch.swift"])
+    func theHeadingsUseTheirToken(file: String) throws {
+        #expect(try appSource(file).contains("chrome.sectionHeading"))
+    }
+}
+
+/// The headings stand out from the secondary text and read in every built-in theme.
+@Suite struct SectionHeadingColorTests {
+    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+    func theHeadingIsMoreProminentThanTheSecondaryText(id: String, appearance: Appearance) throws {
+        let theme = try #require(Theme.builtIn.first { $0.id == id })
+        let palette = ThemePalette(ActiveTheme(theme: theme, appearance: appearance, accent: nil, options: [:]))
+        for part in [palette, palette.scoped(to: .sidebar)] {
+            let ground = part.base
+            func contrast(_ color: RGBA) -> Double {
+                Contrast.ratio(foreground: color, background: ground, over: ground)
+            }
+            let (heading, muted) = (contrast(part.sectionHeadingRGBA), contrast(part.members.muted))
+            #expect(heading >= muted - 0.01, "\(id) \(appearance)")
+            #expect(heading >= Contrast.aaNormalText, "\(id) \(appearance): \(heading)")
+            if part.members.muted != part.members.text { #expect(part.sectionHeadingRGBA != part.members.muted) }
+        }
+    }
+}
+
+extension TempFolder {
+    fileprivate func setModified(_ path: String, _ date: Date) throws {
+        try FileManager.default.setAttributes(
+            [.modificationDate: date], ofItemAtPath: url.appendingPathComponent(path).path)
+    }
+}
+
 @MainActor
 @Suite struct MenuWindowListsTests {
-    @Test func theRecentNotesAreTheFirstFiveThatExist() async throws {
+    @Test func theRecentNotesAreTheFourEditedLast() async throws {
         let folder = try TempFolder()
-        for number in 1...7 { try folder.write("Note \(number).md", "text") }
+        for number in 1...6 {
+            try folder.write("Note \(number).md", "text")
+            try folder.setModified("Note \(number).md", Date(timeIntervalSince1970: Double(1_000 * number)))
+        }
         try folder.write("Secret.md.n62lock", "N62LOCK 1\nsecret")
+        try folder.setModified("Secret.md.n62lock", Date(timeIntervalSince1970: 10_000))
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
-        session.recentPaths = ["Gone.md", "Secret.md.n62lock"] + (1...7).map { "Note \($0).md" }
+        // Opening does not count.
+        session.open("Note 1.md")
 
-        let recents = session.menuWindowRecents
-        #expect(recents.map(\.name) == ["Secret", "Note 1", "Note 2", "Note 3", "Note 4"])
-        #expect(recents.map(\.isLocked) == [true, false, false, false, false])
+        let rows = try #require(await session.recentlyEditedNotes())
+        let recents = session.menuWindowRecents(rows)
+        #expect(recents.map(\.name) == ["Secret", "Note 6", "Note 5", "Note 4"])
+        #expect(recents.map(\.isLocked) == [true, false, false, false])
         #expect(session.menuWindowSyncState == nil)
     }
 
-    @Test func theFavoritesFollowTheOrderOfTheSidebar() async throws {
+    @Test func theFavoritesAreTheFirstFourInEveryOrderOfTheSidebar() async throws {
         let folder = try TempFolder()
         let names = ["F", "B", "E", "A", "D", "C"]
-        for name in names { try folder.write("\(name).md", "text") }
+        for (offset, name) in names.enumerated() {
+            try folder.write("\(name).md", "text")
+            try folder.setModified("\(name).md", Date(timeIntervalSince1970: Double(1_000 * (offset + 1))))
+        }
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
         await session.refreshFavorites()
@@ -113,11 +178,20 @@ import VaultKit
         let defaults = TestDefaults()
         defer { defaults.cleanup() }
 
-        let own = await session.menuWindowFavorites(defaults: defaults.defaults)
-        #expect(own.map(\.name) == ["F", "B", "E", "A", "D"])
-        defaults.defaults.set(FavoriteOrder.name.rawValue, forKey: VaultSession.favoritesSortKey)
-        let byName = await session.menuWindowFavorites(defaults: defaults.defaults)
-        #expect(byName.map(\.name) == ["A", "B", "C", "D", "E"])
+        func shown(_ order: FavoriteOrder?) async -> [String] {
+            if let order { defaults.defaults.set(order.rawValue, forKey: VaultSession.favoritesSortKey) }
+            return await session.menuWindowFavorites(defaults: defaults.defaults).map(\.name)
+        }
+        #expect(await shown(nil) == ["F", "B", "E", "A"])
+        #expect(await shown(.name) == ["A", "B", "C", "D"])
+        #expect(await shown(.modified) == ["C", "D", "A", "E"])
+        #expect(await shown(.custom) == ["F", "B", "E", "A"])
+        // A changed order alone makes the window read the list again.
+        #expect(session.menuWindowFavoritesKey(sort: "name") != session.menuWindowFavoritesKey(sort: "custom"))
+    }
+
+    @Test func eachHeadingOpensItsSectionOfTheSidebar() {
+        #expect(MenuWindow.ListSection.allCases.map(\.rawValue) == ["favorites", "recent"])
     }
 }
 
@@ -165,11 +239,10 @@ import VaultKit
         #expect(Self.texts(model) == ["late", "today", "started", "done today"])
         #expect(model.list.doneCount == 1)
         #expect(model.list.totalCount == 4)
-        #expect(model.list.moreCount == 0)
         #expect(model.isLoaded)
     }
 
-    @Test func atMostTenRowsAndTheNumberOfTheRest() async throws {
+    @Test func atMostFiveRowsAndTheCountOfAll() async throws {
         let folder = try TempFolder()
         let today = try Self.day(0)
         let open = (1...11).map { "- [ ] open \($0) @\(today)" }
@@ -180,8 +253,7 @@ import VaultKit
         let model = MenuWindowTasksModel(session: session)
         await model.reload()
 
-        #expect(model.list.rows.count == 10)
-        #expect(model.list.moreCount == 3)
+        #expect(model.list.rows.map(\.task.text) == (1...5).map { "open \($0)" })
         #expect(model.list.doneCount == 2)
         #expect(model.list.totalCount == 13)
     }

@@ -9,7 +9,7 @@ extension SidebarSection {
         case .files: .files
         case .tasks: .tasks
         case .views: .views
-        case .favorites, .tags: nil
+        case .favorites, .recent, .tags: nil
         }
     }
 
@@ -126,5 +126,18 @@ extension View {
     /// Marks the bar of the tabs: a click there activates a tab, and the content is followed after that.
     func marksTabBar(for monitor: PanelActivityMonitor) -> some View {
         background { ActivityAnchor(monitor: monitor, role: .tabBar) }
+    }
+}
+
+extension MainWindowView {
+    /// A click on the icon of a section in the ribbon. Tasks chooses Today too (#1330): the
+    /// change of content that brings Today leaves the layer of this click open (`ribbonOpensToday`).
+    func tapRibbon(_ section: SidebarSection) {
+        guard section == .tasks else { return changeSidebar { $0.tapSection(section) } }
+        var choosesToday = false
+        changeSidebar { choosesToday = $0.tapTasks(section, shown: session.taskView?.kind) }
+        guard choosesToday else { return }
+        ribbonOpensToday = true
+        session.showTaskView(.today)
     }
 }

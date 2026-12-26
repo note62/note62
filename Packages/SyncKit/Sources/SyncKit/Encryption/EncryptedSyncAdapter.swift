@@ -247,7 +247,9 @@ public struct EncryptedSyncAdapter: SyncAdapter {
     func validate(path: String) throws { _ = try encrypt(path) }
 
     private func plain(_ info: RemoteFileInfo, path: String, size: Int64) -> RemoteFileInfo {
-        RemoteFileInfo(path: path, version: info.version, size: size, contentHash: nil, isRacy: info.isRacy)
+        RemoteFileInfo(
+            path: path, version: info.version, size: size, contentHash: nil, isRacy: info.isRacy,
+            modified: info.modified)
     }
 
     /// Shape of an encrypted name: Base64URL components of at least the shortest token (a file of another client
