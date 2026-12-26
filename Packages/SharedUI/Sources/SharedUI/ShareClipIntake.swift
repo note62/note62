@@ -160,6 +160,9 @@ extension VaultSession {
         WebClipNote.folder(resources: vault.folder(for: .resources))
     }
 
+    /// The first scan is done: before it the tree is empty, and a folder of the vault would look deleted.
+    private var knowsItsFolders: Bool { !isLoading && scanFailure == nil }
+
     /// The folder the note of `clip` goes to. A chosen folder is used only while it is a folder of this vault;
     /// otherwise (another vault, renamed, deleted) the note goes where its content goes by default.
     func shareFolder(for clip: ShareClip) -> String {
@@ -180,6 +183,8 @@ extension VaultSession {
     @discardableResult
     public func captureWebClip(_ clip: ShareClip, id: String) async throws -> String {
         guard let content = clip.content else { throw QuickCaptureError.empty }
+        // The record waits for the next run.
+        guard knowsItsFolders else { throw QuickCaptureError.failed(message: "") }
         vault.refreshFolderRoles(replayingMoves: false)
         applyFolderRoles(to: loadedSettings)
         refreshLockedFolders()
@@ -201,6 +206,7 @@ extension VaultSession {
 
     /// Leaves the folders the window of the Share extension offers in `container` (see ``SharePlaces``).
     public func writeSharePlaces(to container: URL) {
+        guard knowsItsFolders else { return }
         let places = SharePlaces.list(
             vault: vault.id, folders: allFolders, locked: markedFolders,
             offered: [captureFolder, webClipFolder])

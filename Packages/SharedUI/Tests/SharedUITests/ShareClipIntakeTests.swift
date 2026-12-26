@@ -231,6 +231,27 @@ private final class Switch: @unchecked Sendable {
         #expect(session.shareFolder(for: ShareClip(text: "t", captured: .now)) == "Inbox")
     }
 
+    // Until the first scan the tree is empty: a chosen folder would look deleted and the list of places empty.
+    @Test func nothingIsTakenOrListedBeforeTheTreeIsRead() async throws {
+        let folder = try TempFolder()
+        try folder.write("Work/a.md")
+        let loaded = try await makeSession(folder)
+        defer { loaded.stop() }
+        let session = VaultSession(vault: loaded.vault)
+        defer { session.stop() }
+        var chosen = clip
+        chosen.place = .folder("Work")
+        chosen.vault = session.vault.id
+        let container = folder.url.appendingPathComponent(".container")
+        session.writeSharePlaces(to: container)
+        #expect(SharePlaces.load(from: container) == nil)
+        await #expect(throws: QuickCaptureError.failed(message: "")) {
+            try await session.captureWebClip(chosen, id: "early")
+        }
+        await session.start()
+        #expect(try await session.captureWebClip(chosen, id: "early") == "Work/Fancy page.md")
+    }
+
     @Test func lockedFolderGetsNoPlainTextAndIsNotInThePlaces() async throws {
         let folder = try TempFolder()
         try folder.write("Open/a.md")
