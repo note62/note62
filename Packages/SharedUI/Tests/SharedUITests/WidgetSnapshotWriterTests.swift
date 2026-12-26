@@ -109,11 +109,142 @@ private let tasks = """
         let setup = try await Setup(["A.md": "- [ ] open @2026-12-11"])
         defer { setup.session.stop() }
         let writer = setup.writer
-        async let first: Void = writer.update(session: setup.session)
-        async let second: Void = writer.update(session: setup.session)
-        async let cleared: Void = writer.update(session: nil)
-        _ = await (first, second, cleared)
+        let first = Task { @MainActor in await writer.update(session: setup.session) }
+        let second = Task { @MainActor in await writer.update(session: setup.session) }
+        let cleared = Task { @MainActor in await writer.update(session: nil) }
+        await first.value
+        await second.value
+        await cleared.value
         #expect(setup.snapshot == nil)
+    }
+
+    @Test func anotherWindowOfTheVaultDoesNotStopTheWatchOnLocking() async throws {
+        let setup = try await Setup(["A.md": "- [ ] open @2026-12-11", "B.md": "- [ ] private @2026-12-11"])
+        let second = try await makeIndexedSession(setup.vault)
+        defer {
+            setup.session.stop()
+            second.stop()
+        }
+        await setup.writer.update(session: setup.session)
+        await setup.writer.updateInBackground(session: second)
+        for observer in setup.session.observers.protection.values { observer(["B.md"]) }
+        #expect(setup.snapshot?.items.map(\.text) == ["open"])
+    }
+
+    @Test func aVaultRemovedBeforeItsFirstWriteIsNotWritten() async throws {
+        let setup = try await Setup(["A.md": "- [ ] open @2026-12-11"])
+        defer { setup.session.stop() }
+        let writer = setup.writer
+        let first = Task { @MainActor in await writer.update(session: setup.session) }
+        let removal = Task { @MainActor in writer.remove(vaultIDs: [setup.session.vault.id]) }
+        await first.value
+        await removal.value
+        #expect(setup.snapshot == nil)
+    }
+
+    @Test func aNoteRenamedAndLockedBeforeTheNextWriteLeaves() async throws {
+        let id = "7d1a7f0e-9b7a-4b8e-8a8c-1f2e3d4c5b6a"
+        let setup = try await Setup([
+            "A.md": "- [ ] open @2026-12-11", "B.md": "---\nid: \(id)\n---\n- [ ] private @2026-12-11",
+            "C.md": "- [ ] bare @2026-12-11",
+        ])
+        defer { setup.session.stop() }
+        await setup.writer.update(session: setup.session)
+        // Renamed by another program: only the stable ID still says which note it is.
+        try FileManager.default.moveItem(
+            at: setup.vault.url.appending(path: "B.md"), to: setup.vault.url.appending(path: "Renamed.md"))
+        for observer in setup.session.observers.protection.values { observer(["Renamed.md"]) }
+        #expect(setup.snapshot?.items.map(\.text).sorted() == ["bare", "open"])
+        // Renamed in the app, a note without an ID: the path follows.
+        for observer in setup.session.observers.moves.values { observer([(from: "C.md", to: "D.md")]) }
+        #expect(setup.snapshot?.items.map(\.path).sorted() == ["A.md", "D.md"])
+        for observer in setup.session.observers.protection.values { observer(["D.md"]) }
+        #expect(setup.snapshot?.items.map(\.text) == ["open"])
+    }
+
+    @Test func aRenameInTheAppLeavesTheTasksInTheWidget() async throws {
+        let setup = try await Setup(["Folder/A.md": "- [ ] open @2026-12-11"])
+        defer { setup.session.stop() }
+        await setup.writer.update(session: setup.session)
+        let rename = try #require(setup.session.renameModel(for: "Folder"))
+        rename.name = "New"
+        await rename.submit()
+        if case .preview = rename.phase { await rename.confirm() }
+        for _ in 0..<100 where setup.snapshot?.items.map(\.path) != ["New/A.md"] {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(setup.snapshot?.items.map(\.path) == ["New/A.md"])
+        #expect(setup.snapshot?.days == ["2026-12-11": 1])
+    }
+
+    @Test func theFirstWriteOfTheVaultBeforeDoesNotComeAfterTheSwitch() async throws {
+        let setup = try await Setup(["A.md": "- [ ] first @2026-12-11"])
+        let other = try await Setup(["A.md": "- [ ] second @2026-12-11"])
+        defer { setup.session.stop() }
+        // The other vault cannot be read yet: nothing replaces what would be written for the first one.
+        other.session.stop()
+        let writer = setup.writer
+        let first = Task { @MainActor in await writer.update(session: setup.session) }
+        let second = Task { @MainActor in await writer.update(session: other.session) }
+        await first.value
+        await second.value
+        #expect(setup.snapshot == nil)
+    }
+
+    @Test func ofTwoWindowsTheOneThatReportedLastCounts() async throws {
+        let setup = try await Setup(["A.md": "- [ ] first @2026-12-11"])
+        let other = try await Setup(["A.md": "- [ ] second @2026-12-11"])
+        defer {
+            setup.session.stop()
+            other.session.stop()
+        }
+        await setup.writer.update(session: setup.session)
+        await setup.writer.update(session: other.session)
+        // A rename, a change in the background and an earlier window of the first vault write nothing over it.
+        for observer in setup.session.observers.moves.values { observer([(from: "A.md", to: "B.md")]) }
+        await setup.writer.updateInBackground(session: setup.session)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(setup.snapshot?.items.map(\.text) == ["second"])
+        await setup.writer.update(session: nil)
+        for observer in setup.session.observers.moves.values { observer([(from: "B.md", to: "A.md")]) }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(setup.snapshot == nil)
+        await setup.writer.update(session: setup.session)
+        #expect(setup.snapshot?.items.map(\.text) == ["first"])
+    }
+
+    @Test func aLaunchInTheBackgroundKeepsTheVaultOfTheFileUpToDate() async throws {
+        let setup = try await Setup(["A.md": "- [ ] open @2026-12-11"])
+        defer { setup.session.stop() }
+        await setup.writer.update(session: setup.session)
+        let launched = WidgetSnapshotWriter(
+            folder: setup.group.url,
+            colors: {
+                let palette = WidgetSnapshot.Colors(ThemePalette.fallback)
+                return (palette, palette)
+            }, now: { morning.addingTimeInterval(24 * 3600) }, timeZone: { prague }, reload: {})
+        await launched.updateInBackground(session: setup.session)
+        #expect(setup.snapshot?.written == "2026-12-12")
+    }
+
+    @Test func aLockInAnotherVaultDoesNotDropThePendingWrite() async throws {
+        let setup = try await Setup(["A.md": "- [ ] first @2026-12-11"])
+        let other = try await Setup(["A.md": "- [ ] second @2026-12-11"])
+        defer {
+            setup.session.stop()
+            other.session.stop()
+        }
+        await setup.writer.update(session: setup.session)
+        let writer = setup.writer
+        let pending = Task { @MainActor in await writer.update(session: other.session) }
+        // The earlier window locks and renames a note while the write of the shown vault is on its way.
+        let elsewhere = Task { @MainActor in
+            for observer in setup.session.observers.protection.values { observer(["A.md"]) }
+            for observer in setup.session.observers.moves.values { observer([(from: "A.md", to: "B.md")]) }
+        }
+        await pending.value
+        await elsewhere.value
+        #expect(setup.snapshot?.items.map(\.text) == ["second"])
     }
 
     @Test func theFileThatIsGoneIsNotShownWhileTheIndexLagsBehind() async throws {

@@ -71,6 +71,8 @@ Rozšíření Safari (Safari Web Extension) uloží stránku, na kterou se uživ
 | **Rychlé zachycení** | S, zamykací obrazovka, Control Center | otevře aplikaci rovnou v nové poznámce v Inboxu / nový úkol |
 | **Poznámka** | M, L | vybraná připnutá poznámka (prvních pár řádků) |
 
+When two windows of the iPad show different vaults, the widgets show the vault of the window that reported last, the one last brought to the front or last changed; a change in the other vault does not replace it.
+
 - Data pro widget: aplikace zapisuje malý JSON snapshot (úkoly na dnes) do App Group při každé změně indexu a volá `WidgetCenter.reloadTimelines`. Widget nečte vault ani index přímo.
 - Odškrtnutí ve widgetu spustí App Intent, který upraví řádek v souboru (`TasksKit`) a aktualizuje snapshot.
 

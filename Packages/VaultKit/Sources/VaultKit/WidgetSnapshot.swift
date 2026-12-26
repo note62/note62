@@ -17,12 +17,14 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         public var isInProgress: Bool
         /// `note62://open?…` of the note, nil for a note without a stable ID.
         public var link: String?
-        /// Path of the note in the vault: what a note that gets locked takes out of the widget.
+        /// Path of the note in the vault and its stable ID: what a note that gets locked takes out of the widget,
+        /// under any name.
         public var path: String
+        public var note: String?
 
         public init(
             id: String, text: String, day: String, time: String? = nil, priority: String? = nil,
-            isInProgress: Bool = false, link: String? = nil, path: String
+            isInProgress: Bool = false, link: String? = nil, path: String, note: String? = nil
         ) {
             self.id = id
             self.text = text
@@ -32,6 +34,20 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
             self.isInProgress = isInProgress
             self.link = link
             self.path = path
+            self.note = note
+        }
+    }
+
+    /// The counted tasks of one note that are not listed, by day (``earlierKey`` for the ones before ``written``).
+    public struct Unlisted: Codable, Equatable, Sendable {
+        public var path: String
+        public var note: String?
+        public var days: [String: Int]
+
+        public init(path: String, note: String? = nil, days: [String: Int]) {
+            self.path = path
+            self.note = note
+            self.days = days
         }
     }
 
@@ -76,15 +92,14 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     /// tasks that are not listed.
     public var earlier: Int
     public var days: [String: Int]
-    /// The counted tasks that are not listed, by the path of their note and their day (``earlierKey`` for the ones
-    /// before ``written``): a note that gets locked takes them out of the numbers, too.
-    public var unlisted: [String: [String: Int]]
+    /// A note that gets locked takes these out of the numbers, too.
+    public var unlisted: [Unlisted]
     public var light: Colors
     public var dark: Colors
 
     public init(
         vaultID: UUID, written: String, through: String, items: [Item], earlier: Int, days: [String: Int],
-        unlisted: [String: [String: Int]] = [:], light: Colors, dark: Colors
+        unlisted: [Unlisted] = [], light: Colors, dark: Colors
     ) {
         self.vaultID = vaultID
         self.written = written
@@ -141,8 +156,9 @@ extension WidgetSnapshot {
                 let parts = time.split(separator: ":").compactMap { Int($0) }
                 let last = found[found.count - 1]
                 guard parts.count == 2,
-                    let due = calendar.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: start),
-                    due > last
+                    let due = calendar.nextDate(
+                        after: max(last, start), matching: DateComponents(hour: parts[0], minute: parts[1]),
+                        matchingPolicy: .nextTime)
                 else { continue }
                 let moment = max(due, last.addingTimeInterval(5 * 60))
                 if moment < midnight { found.append(moment) }
@@ -153,9 +169,12 @@ extension WidgetSnapshot {
         return found
     }
 
-    /// This snapshot without the tasks of the notes at `paths`.
-    public func removing(paths: Set<String>) -> WidgetSnapshot {
+    /// This snapshot without the tasks of the notes at `paths` or with the stable IDs `notes`.
+    public func removing(paths: Set<String>, notes: Set<String> = []) -> WidgetSnapshot {
         var copy = self
+        func gone(_ path: String, _ note: String?) -> Bool {
+            paths.contains(path) || note.map(notes.contains) == true
+        }
         func subtract(_ count: Int, on day: String) {
             if day == Self.earlierKey || day < written {
                 copy.earlier -= count
@@ -163,12 +182,27 @@ extension WidgetSnapshot {
                 copy.days[day, default: count] -= count
             }
         }
-        for item in items where paths.contains(item.path) { subtract(1, on: item.day) }
-        for path in paths {
-            for (day, count) in unlisted[path] ?? [:] { subtract(count, on: day) }
-            copy.unlisted[path] = nil
+        for item in items where gone(item.path, item.note) { subtract(1, on: item.day) }
+        for entry in unlisted where gone(entry.path, entry.note) {
+            for (day, count) in entry.days { subtract(count, on: day) }
         }
-        copy.items.removeAll { paths.contains($0.path) }
+        copy.items.removeAll { gone($0.path, $0.note) }
+        copy.unlisted.removeAll { gone($0.path, $0.note) }
+        return copy
+    }
+
+    /// This snapshot after notes or folders moved inside the vault.
+    public func moving(_ moves: [(from: String, to: String)]) -> WidgetSnapshot {
+        func moved(_ path: String) -> String {
+            for move in moves {
+                if path == move.from { return move.to }
+                if path.hasPrefix(move.from + "/") { return move.to + path.dropFirst(move.from.count) }
+            }
+            return path
+        }
+        var copy = self
+        for index in copy.items.indices { copy.items[index].path = moved(copy.items[index].path) }
+        for index in copy.unlisted.indices { copy.unlisted[index].path = moved(copy.unlisted[index].path) }
         return copy
     }
 
