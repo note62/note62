@@ -1,7 +1,7 @@
 # ADR 0013: Checking tasks and habits in a widget
 
-- Status: **draft** (issue #1354, part 0). The trial in the simulator is not finished; see "Verification".
-- Date: 2026-12-25
+- Status: proposed (issue #1354, part 0)
+- Date: 2026-12-26
 
 ## Context
 
@@ -14,7 +14,23 @@ The widgets of #1354 check a task or a habit without opening Note62. A widget ru
 - For `LiveActivityIntent` the system launches the app process without opening the app ([LiveActivityIntent](https://developer.apple.com/documentation/appintents/liveactivityintent)). The protocol is meant for Live Activities; using it only to get the app process is a use Apple does not describe.
 - On a locked device the buttons and toggles of a widget are inactive.
 - After an intent returns, the timeline of the widget is reloaded, and this reload does not count against the budget. A `Toggle` shows the new state at once, before the intent has finished.
-- Not said anywhere we found: whether the intent launches an app the person closed in the app switcher.
+- We found no statement on whether an intent launches an app the person closed in the app switcher.
+
+## What the trial showed
+
+A probe app with a large widget, outside the repository, in the iOS 27.3 simulator. UI tests tapped five buttons with the app in the background, terminated, and closed by the person (swiped away in the app switcher).
+
+| Intent of the button | Process that ran `perform()`, in all three states |
+| --- | --- |
+| member of the widget target only | widget extension |
+| member of both targets | widget extension |
+| both targets, `supportedModes = .background` | widget extension |
+| both targets, `LiveActivityIntent` | app |
+| both targets, `allowedExecutionTargets = .main` (iOS 27) | app |
+
+- An app that was not running was launched for the last two, also after the person had swiped it away. It stayed in the background (`applicationState` was background).
+- In such a launch `onAppear` of the window's content ran. Code of the app that takes `onAppear` to mean "the person sees the window" is wrong there.
+- The extension reloaded its timeline after every tap.
 
 ## Where the vault can be written
 
@@ -24,19 +40,23 @@ The widgets of #1354 check a task or a habit without opening Note62. A widget ru
 | Folder chosen in Files (bookmark) | yes | not documented for an extension on iOS; do not rely on it |
 | Shared container | yes | yes, but the vault would leave Documents and the Files app |
 
+The simulator does not enforce the sandbox: the probe's extension wrote into the Documents folder of the app there. That says nothing about a device; the table is from the documentation and needs a check on one.
+
 ## Options
 
-1. **A mailbox of checks.** The intent runs in the widget extension and leaves one record per tap in the shared container; the app takes the records over, as it takes shared links (`ShareClipMailbox`). Works for every vault and every supported system. The note changes only when the app runs next, so other devices see the check late.
-2. **The intent runs in the app.** The note changes at once. It needs a way to open the vault without a window, and either `LiveActivityIntent` (see above) or iOS 27. Behavior after the person closed the app is unknown.
+1. **A mailbox of checks.** The intent leaves one record per tap in the shared container; the app takes the records over, as it takes shared links (`ShareClipMailbox`). Works for every vault and every supported system. The note changes only when the app runs next, so other devices see the check late.
+2. **The intent runs in the app** and writes the note at once. It needs a way to open the vault without a window. On iOS 27 `allowedExecutionTargets = .main` does this as documented. On iOS 26 only `LiveActivityIntent` of the tried ways does, which is meant for Live Activities.
 3. **The vault moves into the shared container** and the extension writes it. Rejected: it takes the vault out of the Files app, puts a second writer beside the app and sync, and needs the index or a parser in the extension.
 
-## Recommendation (provisional)
+## Recommendation
 
-Build option 1. It is needed in any case, as the fallback for a vault that cannot be opened at the moment of the tap. Decide about option 2 after the trial is finished; it changes only who takes the record over, not the record.
+Build option 1, then option 2 for iOS 27 on top of it, with one code path: the intent always writes the record first; when it runs in the app, the app takes the record over at once. Where it runs in the extension (iOS 26), or where the vault cannot be opened then, the record waits. Do not use `LiveActivityIntent` for this: it works in the trial, but it relies on a behavior documented for another purpose.
 
 ### The record
 
-One file per tap, published atomically like a `ShareClip`: the vault ID, the path and ID of the note, the kind (task or habit), for a task the line as the widget saw it and its number, for a habit the day, the **wanted state** (never "toggle"), and the time of the tap. The access to the shared container uses the type that the sharing work introduces.
+One file per tap, published atomically like a `ShareClip`: the vault ID, the path and ID of the note, the kind (task or habit), for a task the line as the widget saw it and its number, for a habit the day, the **wanted state** (never "toggle"), and the time of the tap. The folder comes from `SharedContainer` of `VaultKit` (the sharing work, #1353). On iOS that needs the App Group of the build (`NOTE62_IOS_APP_GROUP`); a build without it has no widget data.
+
+`SharedContainer.write` protects a file completely, so it cannot be read while the device is locked. The snapshot of a widget has to be readable then: write it with "complete until first user authentication" instead, and the records too, so that the app can take them over in the background.
 
 ### What the widget shows
 
@@ -54,7 +74,7 @@ The app applies a record with the code of the views (`toggleTask`, `setHabit`):
 | Recurring task checked twice | the second record finds the line done: no second occurrence |
 | Sync changed the note | written only while the text is the one that was read, otherwise read again |
 | The note was locked in between | refused; a locked note is never written |
-| Locked device | the buttons are inactive; the files of the mailbox and the snapshot use "complete until first user authentication" |
+| Locked device | the buttons are inactive (documentation); see the file protection above |
 
 ## Refresh, midnight and size
 
@@ -79,9 +99,17 @@ The widget extension is sandboxed; the App Group identifier carries the team pre
 
 ## Verification
 
-Done with a probe app outside the repository (iOS 27.3 simulator): the widget installs, is added to the home screen, and its timeline provider runs in the extension process.
+Verified in the iOS 27.3 simulator: the table and the list in "What the trial showed".
 
-**Not verified yet:** which process runs each kind of intent with the app in the background, terminated and closed by the person. The simulator does not enforce the file sandbox or data protection, so access to the vault, bookmarks and the locked device can be verified only on a real device. Everything else above comes from the documentation or from reading the code of Note62.
+Not verified:
+
+- any real device, and iOS 26 (the installed older simulator cannot run the probe);
+- the sandbox, a folder chosen by a bookmark, data protection and a locked device, which the simulator does not enforce;
+- how much time a launch in the background gets, and opening a vault without a window in Note62;
+- the Mac;
+- widgets after a restart of the device and in Low Power Mode.
+
+The rest comes from the documentation or from reading the code of Note62.
 
 ## Parts to build
 
@@ -93,4 +121,4 @@ Done with a probe app outside the repository (iOS 27.3 simulator): the widget in
 | 4 | quick buttons with their links, the control | 300 |
 | 5 | lock screen | 200 |
 | 6 | the Mac | 300 |
-| later | the intent in the app (option 2), if the trial supports it | 300 |
+| 7 | the intent in the app on iOS 27 (option 2), opening the vault without a window | 300 |
