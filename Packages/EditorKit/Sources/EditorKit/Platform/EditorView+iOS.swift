@@ -359,7 +359,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
             // A command with no edit here (`#` in code) types its text, as the key would.
             if !run(command), let text = action.fallbackText, textView.isEditable, textView.markedTextRange == nil {
                 isApplying = true
-                textView.writeExactly(text, in: textView.selectedRange)
+                if textView.writeExactly(text, in: textView.selectedRange) { core.session.userDidEdit() }
                 isApplying = false
             }
         }
@@ -377,12 +377,16 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
             setSelection(edit.selection)
             return
         }
+        // A note that is read-only for real takes no edit; one only covered by the preview is read-only to keep the
+        // keys out (`EditorConfiguration.isHidden`).
+        guard textView.isEditable || core.configuration.isHidden else { return }
         isApplying = true
         defer { isApplying = false }
         let before = changeCount
-        write(edit)
+        let corrected = write(edit)
         // The text input may or may not call the delegate for this; the session must hear about it once.
-        if changeCount == before {
+        // A correction comes after the delegate told the session, which then still has the uncorrected text.
+        if corrected || changeCount == before {
             core.session.userDidEdit()
             scheduleCompletionCheck()
             refreshFindPanel(textChanged: true)
@@ -396,13 +400,12 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         }
     }
 
-    private func write(_ edit: TextEdit) {
-        // A view that is read-only takes no text; one that is only covered by the preview is read-only to keep the
-        // keys out (`EditorConfiguration.isHidden`).
-        let lift = !textView.isEditable && core.configuration.isHidden
+    /// Whether the text had to be corrected (``writeExactly(_:in:)``).
+    private func write(_ edit: TextEdit) -> Bool {
+        let lift = !textView.isEditable
         if lift { textView.isEditable = true }
         defer { if lift { textView.isEditable = false } }
-        textView.writeExactly(edit.replacement, in: edit.range)
+        return textView.writeExactly(edit.replacement, in: edit.range)
     }
 
     func run(_ command: EditorCommand, selection: NSRange? = nil) -> Bool {

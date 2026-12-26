@@ -65,6 +65,15 @@ import VaultKit
         }
     }
 
+    /// A header closed by `...` is whole; the dash further down is text.
+    @Test func aHeaderClosedByDotsStillGetsItsID() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "---\nid:\n...\nBody\n\u{2014}\n")
+        let (note, buffer) = try open(folder, "A.md")
+        #expect(buffer.text == "---\nid: \(id(note))\n...\nBody\n\u{2014}\n")
+        note.close()
+    }
+
     /// A rule of dashes that opens a text is not a header.
     @Test func aTextThatOnlyStartsWithDashesStillGetsItsID() async throws {
         let folder = try TempFolder()

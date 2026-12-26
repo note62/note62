@@ -284,8 +284,11 @@ public enum NoteIdentity {
         guard let opening = lines.first, isDashLine(opening),
             let closing = lines.dropFirst().firstIndex(where: isDashLine)
         else { return false }
-        return !(isRule(opening) && isRule(lines[closing]))
-            && lines[1..<closing].contains { $0.hasPrefix("\(Frontmatter.noteIDKey):") }
+        guard !(isRule(opening) && isRule(lines[closing])),
+            lines[1..<closing].contains(where: { $0.hasPrefix("\(Frontmatter.noteIDKey):") })
+        else { return false }
+        // A header that ends with `...` is whole; a dash later in its body says nothing.
+        return MarkdownDocument(text).frontmatter == nil
     }
 
     private static func isRule(_ line: Substring) -> Bool { trimmingEnd(line) == "---" }

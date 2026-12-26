@@ -339,6 +339,17 @@ private final class MeddlingTextView: UITextView {
         #expect(controller.textView.isEditable == configuration.isEditable)
     }
 
+    /// A note that is read-only for real is not written into, not even by the check behind the text input.
+    @Test func leavesAReadOnlyNoteAlone() {
+        let (controller, session) = makeController("body\n")
+        var configuration = EditorConfiguration()
+        configuration.isEditable = false
+        controller.update(configuration: configuration, appearance: .light)
+        edit(controller, at: 0, Self.added)
+        #expect(controller.textView.text == "body\n")
+        #expect(!session.isDirty)
+    }
+
     /// The keyboard does not correct the word before the caret when the app edits the text.
     @Test func leavesTheTypedWordAsItIs() async throws {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
@@ -379,7 +390,7 @@ private final class MeddlingTextView: UITextView {
     @Test(arguments: ["x", ""]) func correctsATextViewThatChangesTheText(replacement: String) {
         let view = MeddlingTextView()
         view.text = "---\nbody\n---\n"
-        view.writeExactly(replacement, in: NSRange(location: 4, length: 4))
+        #expect(view.writeExactly(replacement, in: NSRange(location: 4, length: 4)))
         #expect(view.text == "---\n\(replacement)\n---\n")
         #expect(view.selectedRange == NSRange(location: 4 + replacement.count, length: 0))
         #expect(view.undoManager?.canUndo == false)
