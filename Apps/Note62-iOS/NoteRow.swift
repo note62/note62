@@ -18,6 +18,7 @@ struct NoteRow: View {
     @Environment(\.selectNote) private var selectNote
     @Environment(NotesDialogsModel.self) private var dialogs: NotesDialogsModel?
     @Environment(AppearanceModel.self) private var appearance
+    @ScaledMetric(relativeTo: .body) private var treeHeight = TreeRowMetrics.height
 
     /// Swipe actions are drawn beside the row, not on the gradient behind it.
     private var page: ThemePalette { palette.scoped(to: .page) }
@@ -43,14 +44,15 @@ struct NoteRow: View {
                     .lineLimitForTextSize()
                 Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: depth == nil ? 44 : treeHeight, alignment: .leading)
+            .padding(.horizontal, TreeRowMetrics.inset)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(selected ? palette.accentText : palette.dimColor(dimmed) ?? palette.text)
         .opacity(palette.dimOpacity(dimmed))
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
+        .listRowInsets(EdgeInsets())
         .listRowSeparator(.hidden)
         .listRowBackground(RowBackground(selected: selected))
         .swipeActions(edge: .trailing, allowsFullSwipe: false) { trailingSwipe(note) }

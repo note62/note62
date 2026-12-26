@@ -87,6 +87,8 @@ public struct DateSheet: View {
                         Text(verbatim: string("date.cancel"))
                     }
                 }
+                // No plate of the system under the buttons (docs/09).
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
                         guard let value = state.value else { return }
@@ -97,6 +99,7 @@ public struct DateSheet: View {
                     }
                     .disabled(!state.isValid)
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
     }

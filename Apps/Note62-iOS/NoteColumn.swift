@@ -42,15 +42,27 @@ struct NoteColumn: View {
             shown: effectiveMode)
     }
 
+    /// Editor, preview and side by side as flat icons: the segmented control of the system draws a plate around
+    /// them (docs/09, "Flat bars").
     private var modePicker: some View {
-        Picker("View Mode", selection: Binding(get: { effectiveMode }, set: { mode = $0 })) {
-            ForEach(modes) { mode in
-                Label(mode.title, icon: mode.symbol).tag(mode)
+        HStack(spacing: 0) {
+            ForEach(modes) { offered in
+                let isShown = offered == effectiveMode
+                Button {
+                    mode = offered
+                } label: {
+                    AppIconView(offered.symbol)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(isShown ? palette.accentText : palette.muted)
+                .accessibilityLabel(Text(offered.title))
+                .accessibilityAddTraits(isShown ? .isSelected : [])
             }
         }
-        .pickerStyle(.segmented)
-        .labelStyle(.iconOnly)
-        .frame(width: CGFloat(modes.count) * 52)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("View Mode"))
     }
 
     var body: some View {
@@ -64,27 +76,27 @@ struct NoteColumn: View {
                 }
             )
             .navigationTitle(placeName ?? title)
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .dailyNoteTitleMenu(session, mode: $mode)
             .toolbar {
                 if showsPath && !folderPath.isEmpty {
-                    ToolbarItem(placement: .topBarLeading) {
+                    FlatToolbarItem(placement: .topBarLeading) {
                         Text(verbatim: folderPath)
                             .font(.subheadline)
                             .foregroundStyle(palette.muted)
                             .lineLimit(1)
                             .truncationMode(.head)
                     }
-                    .sharedBackgroundVisibility(.hidden)
                 }
                 if !barItems.agentIsInMenu {
-                    ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
+                    FlatToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
                 }
                 if barItems.modeControl == .picker {
-                    ToolbarItem(placement: .topBarTrailing) { modePicker }
+                    FlatToolbarItem(placement: .topBarTrailing) { modePicker }
                 }
                 if case .toggle(let target) = barItems.modeControl {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    FlatToolbarItem(placement: .topBarTrailing) {
                         Button(
                             target == .preview ? "Show Preview" : "Edit Note",
                             icon: target == .preview ? .previewView : .edit
@@ -92,7 +104,7 @@ struct NoteColumn: View {
                     }
                 }
                 if barItems.showsNoteMenu {
-                    ToolbarItem(placement: .topBarTrailing) { noteMenu }
+                    FlatToolbarItem(placement: .topBarTrailing) { noteMenu }
                 }
             }
             // The preview keeps the text of the last note: it must not outlive the note.

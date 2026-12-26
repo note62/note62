@@ -33,6 +33,7 @@ struct SyncConversionSheet: View {
             .scrollContentBackground(.hidden)
             .background(palette.background)
             .navigationTitle(SyncConversionTexts.title(model.direction))
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
         }
@@ -53,7 +54,7 @@ struct SyncConversionSheet: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         switch model.step {
         case .form:
-            ToolbarItem(placement: .cancellationAction) {
+            FlatToolbarItem(placement: .cancellationAction) {
                 Button(model.blocker == nil ? "Cancel" : "Close", role: .cancel) {
                     // Also while the preparation runs: a conversion that was closed must not go on.
                     model.cancel()
@@ -61,20 +62,20 @@ struct SyncConversionSheet: View {
                 }
             }
             if model.blocker == nil {
-                ToolbarItem(placement: .confirmationAction) {
+                FlatToolbarItem(placement: .confirmationAction) {
                     Button(SyncConversionTexts.submit(model.direction)) { Task { await model.submit() } }
                         .disabled(!model.canSubmit || !model.acknowledged)
                 }
             }
         case .recoveryKey:
-            ToolbarItem(placement: .cancellationAction) { Button("Back") { model.cancel() } }
+            FlatToolbarItem(placement: .cancellationAction) { Button("Back") { model.cancel() } }
         case .running:
-            ToolbarItem(placement: .cancellationAction) {
+            FlatToolbarItem(placement: .cancellationAction) {
                 Button("Cancel Conversion", role: .cancel) { model.cancel() }
                     .disabled(model.service.conversion?.phase == .switching)
             }
         case .done:
-            ToolbarItem(placement: .confirmationAction) { Button("Done") { close() } }
+            FlatToolbarItem(placement: .confirmationAction) { Button("Done") { close() } }
         }
     }
 

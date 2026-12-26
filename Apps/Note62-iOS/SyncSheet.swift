@@ -60,9 +60,10 @@ struct SyncSheet: View {
             if let service = session.sync {
                 SyncStatusList(session: session, service: service)
                     .navigationTitle("Synchronization")
+                    .flatBar()
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                        FlatToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                     }
             }
         }
@@ -101,7 +102,7 @@ private struct SyncStatusList: View {
             if service.openConflicts > 0 {
                 Section {
                     NavigationLink {
-                        SyncConflictsView(session: session)
+                        SyncConflictsView(session: session).flatBack()
                     } label: {
                         Label(
                             "\(service.openConflicts) conflicts",
@@ -112,11 +113,11 @@ private struct SyncStatusList: View {
                 }
             } else if service.account.isEnabled {
                 Section {
-                    NavigationLink("Conflicts") { SyncConflictsView(session: session) }
+                    NavigationLink("Conflicts") { SyncConflictsView(session: session).flatBack() }
                 }
             }
             Section {
-                NavigationLink("Settings") { SyncSettingsView(service: service) }
+                NavigationLink("Settings") { SyncSettingsView(service: service).flatBack() }
             }
         }
         .scrollContentBackground(.hidden)

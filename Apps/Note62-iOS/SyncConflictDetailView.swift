@@ -47,6 +47,7 @@ struct ConflictDetailView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer(row) }
         .navigationTitle(LockedNoteName.stem(row.name))
+        .flatBar()
     }
 
     private func header(_ row: ConflictRow) -> some View {

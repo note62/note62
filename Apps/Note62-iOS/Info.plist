@@ -30,6 +30,9 @@
 			</array>
 		</dict>
 	</array>
+	<!-- App Group of the mailbox of the Share extension (docs/10, docs/11). Empty = sharing is off. -->
+	<key>Note62AppGroup</key>
+	<string>$(NOTE62_IOS_APP_GROUP)</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.note62.app.sync-refresh</string>

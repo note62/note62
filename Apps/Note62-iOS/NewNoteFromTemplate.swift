@@ -48,12 +48,13 @@ private struct TemplateNoteSheet: View {
                 }
             }
             .navigationTitle(title)
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                FlatToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                FlatToolbarItem(placement: .confirmationAction) {
                     Button("Create", action: create)
                         .disabled(!model.canCreate)
                 }

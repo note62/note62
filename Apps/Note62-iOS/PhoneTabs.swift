@@ -346,22 +346,26 @@ struct PhoneTasksTab: View {
             .placeMenuButton()
             .quickCapture(session: session, newNote: newNote, place: .tasks)
             .navigationDestination(for: PhoneTasksRoute.self) { route in
-                switch route {
-                case .view(let kind):
-                    if let model = views[kind] {
-                        DetachedViewScreen(session: session, model: model) { notePath, line in
-                            openNote(notePath, line: line, under: [.view(kind)])
+                Group {
+                    switch route {
+                    case .view(let kind):
+                        if let model = views[kind] {
+                            DetachedViewScreen(session: session, model: model) { notePath, line in
+                                openNote(notePath, line: line, under: [.view(kind)])
+                            }
                         }
+                    case .note:
+                        PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
+                    case .habit(let habit):
+                        HabitDetailView(session: session, path: habit) { notePath in
+                            openNote(notePath, line: nil, under: [.habit(habit)])
+                        }
+                        .id(habit)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .flatBar()
                     }
-                case .note:
-                    PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
-                case .habit(let habit):
-                    HabitDetailView(session: session, path: habit) { notePath in
-                        openNote(notePath, line: nil, under: [.habit(habit)])
-                    }
-                    .id(habit)
-                    .navigationBarTitleDisplayMode(.inline)
                 }
+                .flatBack()
             }
         }
         .onChange(of: returned) { path = [] }
@@ -457,6 +461,7 @@ struct PhoneSearchTab: View {
                 }
             }
             .navigationTitle("Search")
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .searchable(
                 text: $search.query, placement: .navigationBarDrawer(displayMode: .always),
@@ -467,6 +472,7 @@ struct PhoneSearchTab: View {
             .quickCapture(session: session, newNote: newNote, place: .search)
             .navigationDestination(for: PhoneNoteRoute.self) { _ in
                 PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
+                    .flatBack()
             }
         }
         .onChange(of: returned) { path = [] }
@@ -525,6 +531,7 @@ struct PhoneTodayTab: View {
             .navigationBarTitleDisplayMode(.inline)
             .placeMenuButton()
             .quickCapture(session: session, newNote: newNote, place: .today)
+            .flatBar()
         }
         .task(id: PlaceVisit(isActive: isActive, returned: returned)) {
             guard isActive else { return }

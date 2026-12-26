@@ -90,6 +90,17 @@ else:
 for bundle in ["GRDB_GRDB", "ZIPFoundation_ZIPFoundation", "swift-crypto_Crypto"]:
     check(any((app / f"{bundle}.bundle").rglob("PrivacyInfo.xcprivacy")), f"{bundle}: no privacy manifest")
 
+# The Share extension goes with the app: the same version and build, and its own privacy manifest.
+share = app / "PlugIns" / "Note62 Share.appex"
+if (share / "Info.plist").is_file():
+    extension = load(share / "Info.plist")
+    check(extension.get("CFBundleIdentifier") == "com.note62.app.share", "unexpected identifier of the Share extension")
+    check([str(extension.get("CFBundleShortVersionString")), str(extension.get("CFBundleVersion"))] == [version, build],
+          "the version of the Share extension differs from the app")
+    check((share / "PrivacyInfo.xcprivacy").is_file(), "no privacy manifest in the Share extension")
+else:
+    problems.append("no Share extension in the app")
+
 # Required-reason APIs that nothing declares must not appear among the imported symbols.
 symbols = subprocess.run(
     ["xcrun", "nm", "-u", str(app / "Note62")], capture_output=True, text=True, check=True

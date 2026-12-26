@@ -82,16 +82,17 @@ private struct TasksContent: View {
         }
         .background(palette.underGradient(palette.background))
         .navigationTitle("Tasks")
+        .flatBar()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: viewButtons) {
+            FlatToolbarItem(placement: viewButtons) {
                 Button {
                     show(.taskBoard)
                 } label: {
                     Label("Board of Tasks", icon: .kanban)
                 }
             }
-            ToolbarItem(placement: viewButtons) {
+            FlatToolbarItem(placement: viewButtons) {
                 Button {
                     show(.calendar)
                 } label: {

@@ -229,24 +229,53 @@ targets:
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: YES
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NOTE62_DIRECT"
+  # The Share extension of the iPhone and the iPad (docs/10): the window is its own, the model and the reading of what
+  # is shared are those of the Mac extension. The entitlements are chosen by NOTE62_IOS_SHARING (Config).
+  Note62-iOS-ShareExtension:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: Apps/Note62-iOS-ShareExtension
+        excludes:
+          - "*.entitlements"
+      - Apps/Note62-ShareExtension/ShareModel.swift
+      - Apps/Note62-ShareExtension/SharedContent.swift
+      - Apps/Note62-ShareExtension/SharePalette.swift
+    dependencies:
+      - package: VaultKit
+      - package: ThemeKit
+      - package: IconKit
+        product: IconKitUI
+    settings:
+      base:
+        INFOPLIST_FILE: Apps/Note62-iOS-ShareExtension/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: com.note62.app.share
+        PRODUCT_NAME: Note62 Share
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 Jiří Václavovič"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        MARKETING_VERSION: "0.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SKIP_INSTALL: YES
+        NOTE62_ENTITLEMENTS_NO: Apps/Note62-iOS-ShareExtension/Share.entitlements
+        NOTE62_ENTITLEMENTS_YES: Apps/Note62-iOS-ShareExtension/Share-AppGroup.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(NOTE62_ENTITLEMENTS_$(NOTE62_IOS_SHARING))
   Note62-iOS:
     type: application
     platform: iOS
     deploymentTarget: "26.0"
     sources:
-      - Apps/Note62-iOS
+      - path: Apps/Note62-iOS
+        excludes:
+          - "*.entitlements"
       - path: LICENSE
         buildPhase: resources
       - path: THIRD_PARTY_NOTICES.md
         buildPhase: resources
-    # The own access group first (existing items are there and new ones go there), then the one of the Mac app, only for
-    # the shared vault key (ADR 0007). The team prefix comes from signing. Info.plist names the same groups.
-    entitlements:
-      path: Apps/Note62-iOS/Note62-iOS.entitlements
-      properties:
-        keychain-access-groups:
-          - $(AppIdentifierPrefix)com.note62.app
-          - $(AppIdentifierPrefix)com.note62.app.direct
+    # Entitlements are files of the repository, not generated: CODE_SIGN_ENTITLEMENTS below picks one. Both name the own
+    # access group first (existing items are there and new ones go there), then the one of the Mac app, only for the
+    # shared vault key (ADR 0007). The team prefix comes from signing. Info.plist names the same groups.
     dependencies:
       - package: VaultKit
       - package: MarkdownKit
@@ -263,6 +292,8 @@ targets:
       - package: IconKit
         product: IconKitUI
       - package: SharedUI
+      - target: Note62-iOS-ShareExtension
+        embed: true
     settings:
       base:
         INFOPLIST_FILE: Apps/Note62-iOS/Info.plist
@@ -275,6 +306,9 @@ targets:
         # The other app icon sets of the catalog are alternate icons, chosen in Settings (#1314).
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
         TARGETED_DEVICE_FAMILY: "1,2"
+        NOTE62_ENTITLEMENTS_NO: Apps/Note62-iOS/Note62-iOS.entitlements
+        NOTE62_ENTITLEMENTS_YES: Apps/Note62-iOS/Note62-iOS-AppGroup.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(NOTE62_ENTITLEMENTS_$(NOTE62_IOS_SHARING))
         # Version and build number: `make archive-ios` passes the values of the git tag and the commit count, the same
         # source as the Mac release (docs/11). These placeholders only keep the keys in development builds.
         MARKETING_VERSION: "0.0.0"

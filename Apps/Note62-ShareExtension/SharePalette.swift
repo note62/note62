@@ -10,6 +10,8 @@ struct SharePalette {
     let text: Color
     let muted: Color
     let accent: Color
+    /// The colors of the flat buttons of the app.
+    let buttons: AppButtonColors
     private let uiFont: String
 
     init(_ scheme: ColorScheme, _ contrast: ColorSchemeContrast) {
@@ -23,6 +25,7 @@ struct SharePalette {
         muted = tokens[.textMuted].color
         accent = tokens[.accent].color
         uiFont = theme.fonts.ui
+        buttons = AppButtonColors(tokens: tokens)
     }
 
     /// The font of the window at `size`: the one the theme names, otherwise the system font.

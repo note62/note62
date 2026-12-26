@@ -144,7 +144,8 @@ private func makeController(_ text: String, selection: NSRange? = nil) -> (Edito
             storage.attribute(.font, at: string.range(of: "bold").location, effectiveRange: nil) as? UIFont)
         let plain = try #require(
             storage.attribute(.font, at: string.range(of: "text").location, effectiveRange: nil) as? UIFont)
-        #expect(title.pointSize == 28)
+        // A first level heading is 1.3x the size of the text (docs/03).
+        #expect(title.pointSize == 26)
         #expect(bold.pointSize == 20)
         #expect(bold.fontDescriptor.symbolicTraits.contains(.traitBold))
         #expect(plain.pointSize == 20)

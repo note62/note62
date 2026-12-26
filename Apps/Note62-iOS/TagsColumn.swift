@@ -51,9 +51,10 @@ struct TagsColumn: View {
             }
         }
         .navigationTitle("Tags")
+        .flatBar()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            FlatToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker("Sort", selection: $sortRaw) {
                         Text("Name (A to Z)").tag(TagSortOrder.name.rawValue)

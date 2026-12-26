@@ -4,7 +4,7 @@ import ThemeKit
 import UIKit
 
 /// The `UITextView` of the editor: hardware keyboard shortcuts and the line width.
-final class EditorTextView: UITextView {
+final class EditorTextView: KeyboardCornersTextView {
     /// Returns `true` when the shortcut was used.
     var shortcutHandler: ((KeyChord) -> Bool)?
     /// Whether the editor uses the shortcut here; otherwise the key stays the system's (Tab inserts a tab).
@@ -308,6 +308,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         textView.tintColor = style.cursorColor
         textView.typingAttributes = style.baseAttributes
         accessoryBar.apply(style: style)
+        textView.keyboardCorners.strip.backgroundColor = accessoryBar.backgroundColor
         textView.setNeedsLayout()
     }
 
