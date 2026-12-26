@@ -28,6 +28,7 @@ struct NewVaultSheet: View {
                     fields
                 }
             }
+            .flatForm()
             .navigationTitle(form.existing == nil ? Text("New Vault") : Text("The Folder Already Exists"))
             .flatBar()
             .navigationBarTitleDisplayMode(.inline)

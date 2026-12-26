@@ -198,10 +198,11 @@ struct TaskRowView: View {
             if textSize.isAccessibilitySize {
                 Text(verbatim: link.fullPath)
             } else {
-                if let prefix = link.folderPrefix {
-                    Text(verbatim: prefix).lineLimit(1).truncationMode(.head).layoutPriority(-1)
+                // A folder that does not fit whole is left out: cut, it leaves a sliver before the name.
+                ViewThatFits(in: .horizontal) {
+                    Text(verbatim: link.fullPath).lineLimit(1)
+                    Text(verbatim: link.name).lineLimit(1).truncationMode(.middle)
                 }
-                Text(verbatim: link.name).lineLimit(1).truncationMode(.middle).layoutPriority(1)
             }
             Spacer(minLength: 0)
         }

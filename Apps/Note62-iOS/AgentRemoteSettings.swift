@@ -134,6 +134,7 @@ private struct RemoteAgentEditor: View {
                 }
             }
         }
+        .flatForm()
         .navigationTitle(agent?.name ?? "")
         .flatBar()
         .navigationBarTitleDisplayMode(.inline)
