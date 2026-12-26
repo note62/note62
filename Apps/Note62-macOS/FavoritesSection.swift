@@ -101,7 +101,7 @@ struct FavoritesSection: View {
         }
     }
 
-    /// A click opens the note as in the tree; ⌘-click opens it in a new tab.
+    /// A click opens the note as in the tree; ⌥-click and ⌘-click open it in a new tab.
     private func choose(_ path: String, inNewTab: Bool) {
         if inNewTab {
             if session.root.item(at: path)?.opensInEditor == true { session.open(path, inNewTab: true) }
@@ -166,7 +166,7 @@ private struct FavoriteRow: View {
 
     var body: some View {
         Button {
-            choose(NSEvent.modifierFlags.contains(.command))
+            choose(!NSEvent.modifierFlags.isDisjoint(with: [.command, .option]))
         } label: {
             rowLabel
         }

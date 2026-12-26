@@ -27,6 +27,7 @@ extension NoteServer {
     /// The answer to a plain HTTP request of the address (no upgrade): 404 where no agent is offered, otherwise 401
     /// without a valid token and 426 ("this is a WebSocket") with one.
     func agentRequest(_ request: Request, _ route: Route) -> Response {
+        if agents.isEnabled, isRefused(route), knowsToken(request) { return Response(status: .serviceUnavailable) }
         guard agents.isEnabled, let service = route.service, !agents.configuration.agents(for: service.name).isEmpty
         else {
             // Whoever has no token learns nothing about which vaults offer an agent.
@@ -57,6 +58,11 @@ extension NoteServer {
         if await lockoutWait(request, route, .acp, client) != nil {
             metrics.rateLimited("lockout")
             return refuseUpgrade(.tooManyRequests, kind: .acp)
+        }
+        // An outage, which the client tries again, and not a refusal of the token, which it does not.
+        if isRefused(route), knowsToken(request) {
+            metrics.request(.acp, status: 503)
+            return refuse(context, 1013, "the vault is not served")
         }
         guard let (service, token) = authenticatedAgent(request, route) else {
             if request.headers[.authorization] != nil { recordFailure(client, .acp) }

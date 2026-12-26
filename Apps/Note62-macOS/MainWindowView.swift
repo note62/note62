@@ -32,6 +32,7 @@ struct MainWindowView: View {
     @AppStorage(SidebarSection.storageKey) private var sidebarSection = SidebarSection.files
     /// The floating layer of the hidden sidebar is open; it is never remembered.
     @State private var sidebarLayerOpen = false
+    @State var ribbonOpensToday = false  // The layer of that click stays open (`tapRibbon`).
     /// The left panel follows the content in the middle (#488); the monitor tells it where the user works.
     @State private var follow = SidebarFollow()
     @State private var activity = PanelActivityMonitor()
@@ -76,7 +77,7 @@ struct MainWindowView: View {
             HStack(spacing: 0) {
                 RibbonView(
                     session: session, shownSection: sidebarLayout.shownSection,
-                    tapSection: { section in changeSidebar { $0.tapSection(section) } }, overlay: $overlay,
+                    tapSection: tapRibbon, overlay: $overlay,
                     lockFlow: $lockFlow
                 ).chromeArea(.rail)
                 if sidebarVisible {
@@ -156,7 +157,7 @@ struct MainWindowView: View {
         .focusedSceneValue(\.sidebarVisible, dockedBinding)
         .environment(\.revealSidebarSection, revealAction)
         .onChange(of: contentKey) {
-            changeSidebar { $0.contentChanged() }
+            if ribbonOpensToday { ribbonOpensToday = false } else { changeSidebar { $0.contentChanged() } }
             followContent(afterClick: false)
             // A file from outside the vault shows the tree of notes, a hidden panel opens its layer (#820).
             if session.externalFile != nil { revealFiles() }

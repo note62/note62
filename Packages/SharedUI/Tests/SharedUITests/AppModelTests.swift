@@ -483,3 +483,27 @@ final class FakeBookmarks: @unchecked Sendable {
         #expect(model.recents.count == 1)
     }
 }
+
+extension AppModelTests {
+    @Test func aVaultWithDamagedSettingsDoesNotOpenUntilTriedAgain() async throws {
+        let folder = try TempFolder()
+        let settings = folder.url.appendingPathComponent(".note62/settings.json")
+        try FileManager.default.createDirectory(
+            at: settings.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("{".utf8).write(to: settings)
+        let model = makeModel()
+
+        await model.open(folder: folder.url)
+        #expect(model.session == nil)
+        #expect(model.failure == .settingsDamaged(name: folder.url.lastPathComponent))
+        #expect(model.failure?.canRetry == true)
+        #expect(model.recents.isEmpty)
+
+        try Data("{}".utf8).write(to: settings)
+        model.failure = nil
+        await model.retryOpening()
+        #expect(model.failure == nil)
+        #expect(model.session?.vault.name == folder.url.lastPathComponent)
+        model.shutdown()
+    }
+}

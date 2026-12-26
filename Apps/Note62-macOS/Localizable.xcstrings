@@ -17,6 +17,26 @@
         }
       }
     },
+    "No recent notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné poslední poznámky"
+          }
+        }
+      }
+    },
+    "Notes you edit appear here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazí se tu poznámky, které upravíte."
+          }
+        }
+      }
+    },
     "Nothing found": {
       "localizations": {
         "cs": {
@@ -33,6 +53,32 @@
         }
       }
     },
+    "Recent notes cannot be read": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poslední poznámky nelze přečíst"
+          }
+        }
+      }
+    },
+    "ribbon.label.recent": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poslední"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent"
+          }
+        }
+      }
+    },
     "Search notes and tasks…": {
       "localizations": {
         "cs": {
@@ -45,6 +91,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Search notes and tasks…"
+          }
+        }
+      }
+    },
+    "The search index of this vault failed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyhledávací index tohoto vaultu selhal."
           }
         }
       }
@@ -349,6 +405,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Templates"
+          }
+        }
+      }
+    },
+    "Temporary tab": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dočasná karta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporary tab"
+          }
+        }
+      }
+    },
+    "Temporary tab: the next note replaces it. Double-click to keep it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dočasná karta: další poznámka ji nahradí. Dvojklikem ji ponecháte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporary tab: the next note replaces it. Double-click to keep it."
+          }
+        }
+      }
+    },
+    "The file .note62/settings.json cannot be read now, so Note62 does not know which folders to ignore. If it is stored in iCloud Drive, wait until it is downloaded, then try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor .note62/settings.json teď nejde přečíst, takže Note62 neví, které složky má ignorovat. Pokud je uložený na iCloud Drive, počkejte na jeho stažení a zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file .note62/settings.json cannot be read now, so Note62 does not know which folders to ignore. If it is stored in iCloud Drive, wait until it is downloaded, then try again."
+          }
+        }
+      }
+    },
+    "The file .note62/settings.json is damaged, so Note62 does not know which folders to ignore. Fix the file, then try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor .note62/settings.json je poškozený, takže Note62 neví, které složky má ignorovat. Opravte soubor a zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file .note62/settings.json is damaged, so Note62 does not know which folders to ignore. Fix the file, then try again."
           }
         }
       }

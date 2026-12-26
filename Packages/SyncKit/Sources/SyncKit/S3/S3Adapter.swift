@@ -135,7 +135,7 @@ public actor S3Adapter: SyncAdapter {
         if let value = hash, value != ContentHash.sha256Hex(response.body) { hash = nil }
         let info = RemoteFileInfo(
             path: path, version: S3Session.quoted(response.headers["etag"] ?? ""), size: Int64(response.body.count),
-            contentHash: hash)
+            contentHash: hash, modified: WebDAVSession.lastModified(response.headers))
         return RemoteFile(info: info, data: response.body)
     }
 
