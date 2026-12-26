@@ -210,35 +210,75 @@ private final class BarClock {
         #expect(session.lastTrashed != nil)
     }
 
-    @Test func theUndoOfTheTrashDoesNotEndUnderThePointer() async throws {
+    @Test func theUndoOfTheTrashWorksLongAfterItsBar() async throws {
         let folder = try vaultFolder()
         let clock = BarClock()
         let session = try await session(folder, clock: clock)
         defer { session.stop() }
-        session.items.undoDuration = .milliseconds(20)
-        _ = try await session.moveToTrash("Kitchen.md")
-        session.holdUndoBar(.pointer, true)
-        await session.items.undoExpiry?.value
-        #expect(session.showsTrashBar)
-        #expect(session.lastTrashed != nil)
-
-        session.holdUndoBar(.pointer, false)
+        let trashed = try await session.moveToTrash("Kitchen.md")
         await clock.elapse(session)
-        #expect(!session.showsTrashBar)
-        // Its time was over meanwhile: the undo goes with the bar.
-        #expect(session.lastTrashed == nil)
+        // Nothing but a newer change ends the offer: work in other notes does not.
+        try await open("Garden.md", in: session)
+        try await open("Inbox.md", in: session)
+        await session.reload()
+        #expect(session.lastTrashed == trashed)
+        #expect(await session.undoLatest() == nil)
+        #expect(folder.exists("Kitchen.md"))
     }
 
-    @Test func theUndoOfTheTrashKeepsItsOwnTime() async throws {
+    @Test func aNewerChangeReplacesTheUndoOfTheTrash() async throws {
         let folder = try vaultFolder()
         let clock = BarClock()
         let session = try await session(folder, clock: clock)
         defer { session.stop() }
-        #expect(session.items.undoDuration == .seconds(10))
-        session.items.undoDuration = .milliseconds(20)
         _ = try await session.moveToTrash("Kitchen.md")
-        await session.items.undoExpiry?.value
+        try await rename("Garden.md", to: "Orchard", in: session)
+        #expect(session.latestUndo == .refactor)
         #expect(session.lastTrashed == nil)
-        #expect(!session.showsTrashBar)
+        let trashed = try await session.moveToTrash("Inbox.md")
+        #expect(session.lastTrashed == trashed)
+        #expect(session.lastRefactor == nil)
+    }
+
+    @Test func anItemThatLeftTheTrashIsNotTakenBack() async throws {
+        let folder = try vaultFolder()
+        let clock = BarClock()
+        let session = try await session(folder, clock: clock)
+        defer { session.stop() }
+        let trashed = try await session.moveToTrash("Kitchen.md")
+        await clock.elapse(session)
+        try FileManager.default.removeItem(at: folder.url.appendingPathComponent(trashed.trashPath))
+        #expect(await session.undoLatest() != nil)
+        #expect(!folder.exists("Kitchen.md"))
+        #expect(session.latestUndo == nil)
+    }
+
+    @Test func anotherItemUnderTheSameNameInTheTrashIsNotTakenBack() async throws {
+        let folder = try vaultFolder()
+        let clock = BarClock()
+        let session = try await session(folder, clock: clock)
+        defer { session.stop() }
+        let trashed = try await session.moveToTrash("Kitchen.md")
+        // The trash was emptied elsewhere and a newer note of the same name went there.
+        try FileManager.default.moveItem(
+            at: folder.url.appendingPathComponent(trashed.trashPath),
+            to: folder.url.appendingPathComponent("Elsewhere.md"))
+        try folder.write(trashed.trashPath, "Another kitchen.\n")
+        #expect(await session.undoLatest() != nil)
+        #expect(!folder.exists("Kitchen.md"))
+        #expect(folder.exists(trashed.trashPath))
+    }
+
+    @Test func aLateUndoDoesNotReplaceWhatTookThePlace() async throws {
+        let folder = try vaultFolder()
+        let clock = BarClock()
+        let session = try await session(folder, clock: clock)
+        defer { session.stop() }
+        let trashed = try await session.moveToTrash("Kitchen.md")
+        await clock.elapse(session)
+        try folder.write("Kitchen.md", "A new one.\n")
+        #expect(await session.undoLatest() != nil)
+        #expect(try String(contentsOf: folder.url.appendingPathComponent("Kitchen.md"), encoding: .utf8) == "A new one.\n")
+        #expect(folder.exists(trashed.trashPath))
     }
 }

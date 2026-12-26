@@ -15,8 +15,6 @@ final class UndoBarVisibility {
     @ObservationIgnored private(set) var timer: Task<Void, Never>?
     /// The wait of the time; tests end it themselves.
     @ObservationIgnored var wait: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
-    /// Called when the bar goes, however it goes.
-    @ObservationIgnored var didHide: (@MainActor () -> Void)?
 
     /// A new change: the bar comes (or stays) with a new time.
     func show() {
@@ -33,7 +31,6 @@ final class UndoBarVisibility {
         timer = nil
         holds = []
         isShown = false
-        didHide?()
     }
 
     func hold(_ hold: UndoBarHold, _ isHolding: Bool) {
@@ -77,7 +74,6 @@ extension VaultSession {
     /// A rename or a move can be taken back: it replaces the offer of the trash and its bar comes.
     func offerUndoOfRefactor() {
         dismissLastTrashed()
-        items.undoBar.didHide = nil
         items.undoBar.show()
     }
 
