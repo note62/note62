@@ -144,29 +144,48 @@ extension WidgetSnapshot {
             rows: rows.filter(\.isOverdue) + rows.filter { !$0.isOverdue }, total: total, isOutdated: false)
     }
 
-    /// The moments the widget looks different: `now`, every due time and every midnight up to the one after
-    /// ``through``. The system wants them some minutes apart, so a due time close to the moment before comes later.
+    /// The moments the widget looks different: `now`, every due time, the clocks going back over a due time and every
+    /// midnight up to the one after ``through``. The system wants them some minutes apart, so a moment close to the one
+    /// before comes later.
     public func changes(after now: Date, calendar: Calendar) -> [Date] {
         var found = [now]
         var start = calendar.startOfDay(for: now)
         while Self.day(start, calendar: calendar) <= through {
             guard let midnight = calendar.date(byAdding: .day, value: 1, to: start) else { break }
             let day = Self.day(start, calendar: calendar)
-            for time in items.filter({ $0.day == day }).compactMap(\.time).sorted() {
+            let back = Self.clocksGoingBack(after: start, before: midnight, in: calendar.timeZone)
+            var moments: Set<Date> = []
+            for time in items.filter({ $0.day == day }).compactMap(\.time) {
                 let parts = time.split(separator: ":").compactMap { Int($0) }
-                let last = found[found.count - 1]
                 guard parts.count == 2,
                     let due = calendar.nextDate(
-                        after: max(last, start), matching: DateComponents(hour: parts[0], minute: parts[1]),
-                        matchingPolicy: .nextTime)
+                        after: start.addingTimeInterval(-1),
+                        matching: DateComponents(hour: parts[0], minute: parts[1]), matchingPolicy: .nextTime,
+                        repeatedTimePolicy: .first)
                 else { continue }
-                let moment = max(due, last.addingTimeInterval(5 * 60))
-                if moment < midnight { found.append(moment) }
+                moments.insert(due)
+                // A time of the repeated hour is ahead again when the clocks go back, and comes a second time.
+                if let back, due >= back.moment.addingTimeInterval(-back.by), due < back.moment {
+                    moments.formUnion([back.moment, due.addingTimeInterval(back.by)])
+                }
+            }
+            for moment in moments.sorted() where moment > now {
+                let spaced = max(moment, found[found.count - 1].addingTimeInterval(5 * 60))
+                if spaced < midnight { found.append(spaced) }
             }
             found.append(midnight)
             start = midnight
         }
         return found
+    }
+
+    /// The moment between `start` and `end` at which the clocks go back, and by how much.
+    private static func clocksGoingBack(
+        after start: Date, before end: Date, in zone: TimeZone
+    ) -> (moment: Date, by: TimeInterval)? {
+        guard let moment = zone.nextDaylightSavingTimeTransition(after: start), moment < end else { return nil }
+        let by = zone.secondsFromGMT(for: moment.addingTimeInterval(-1)) - zone.secondsFromGMT(for: moment)
+        return by > 0 ? (moment, TimeInterval(by)) : nil
     }
 
     /// This snapshot without the tasks of the notes at `paths` or with the stable IDs `notes`.

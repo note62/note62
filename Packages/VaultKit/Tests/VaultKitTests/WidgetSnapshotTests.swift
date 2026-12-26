@@ -86,6 +86,22 @@ extension WidgetSnapshot {
         #expect(dates.dropFirst().first == now.addingTimeInterval(20 * 60))
     }
 
+    @Test func theTimelineFollowsTheClocksGoingBack() {
+        var copy = base
+        copy.through = "2026-10-25"
+        copy.items = [item("night", "2026-10-25", time: "02:30")]
+        let now = date(25, 1, 30, month: 10)
+        let dates = copy.changes(after: now, calendar: prague)
+        let minutes = dates.dropLast().map { Int($0.timeIntervalSince(now)) / 60 }
+        // The first 02:30, the clocks going back to 02:00 and the second 02:30.
+        #expect(minutes == [0, 60, 90, 120])
+        let overdue = dates.dropLast().map { copy.today(at: $0, calendar: prague).rows.first?.isOverdue }
+        #expect(overdue == [false, true, false, true])
+        // Asked after the first 02:30, before the clocks go back.
+        let later = copy.changes(after: now.addingTimeInterval(70 * 60), calendar: prague)
+        #expect(later.dropLast().map { Int($0.timeIntervalSince(now)) / 60 } == [70, 90, 120])
+    }
+
     @Test func aLockedNoteTakesItsUnlistedTasksOutOfTheNumbers() {
         var copy = base
         copy.earlier = 6
