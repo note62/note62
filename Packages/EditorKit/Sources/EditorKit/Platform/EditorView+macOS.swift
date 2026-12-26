@@ -237,7 +237,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.isAutomaticTextReplacementEnabled = false
         textView.isAutomaticSpellingCorrectionEnabled = false
         textView.delegate = self
-        textView.textLayoutManager?.delegate = core.fragmentFactory
+        textView.setUpLayout(delegate: core.fragmentFactory)
         chipClock = MinuteTicker { [weak self] in
             guard let self else { return false }
             textView.needsDisplay = true
