@@ -272,7 +272,7 @@ private final class MenuSearchTextField: NSTextField {
     var noteIsShown = false
     var focusRequest = 0
     var focus: MenuWindow.Focus?
-    private var keyboardTask: Task<Void, Never>?
+    private let keyboard = KeyboardRequest()
     /// Off while the window chooses where the caret starts, so it is not here unless the window is for a search.
     private var isOpenForKeyboard = false
 
@@ -300,18 +300,15 @@ private final class MenuSearchTextField: NSTextField {
     /// the keyboard a few times of its own.
     func takeKeyboard() {
         isOpenForKeyboard = true
-        keyboardTask?.cancel()
-        keyboardTask = Task { @MainActor [weak self] in
-            for delay in [0, 50, 150, 300, 500] {
-                try? await Task.sleep(for: .milliseconds(delay))
-                guard !Task.isCancelled, let self, let window else { return }
-                if currentEditor() == nil { window.makeFirstResponder(self) }
-            }
+        keyboard.take { [weak self] in
+            guard let self, let window else { return false }
+            if currentEditor() == nil { window.makeFirstResponder(self) }
+            return true
         }
     }
 
     /// Stops taking the keyboard.
     func leaveKeyboard() {
-        keyboardTask?.cancel()
+        keyboard.cancel()
     }
 }

@@ -55,6 +55,8 @@ struct QuickTaskView: View {
             .textFieldStyle(.roundedBorder)
             .overlay(alignment: .leading) { confirmationLine }
             .focused($focused)
+            // The request of the window may come before it is ready to take it (#1392).
+            .background(TextFieldKeyboard(request: focusRequest))
             .onSubmit { Task { await add(closesOnReturn ? .addAndClose : .addAndKeepOpen) } }
             .accessibilityLabel(Text("Task"))
             .onKeyPress(.tab) {
