@@ -30,6 +30,8 @@ struct TabletLayout: View {
     @Binding var columnShown: Bool
     /// The view the column of tasks shows.
     @Binding var tasksKind: TaskViewKind
+    /// The column of tasks shows the list of habits in place of the view.
+    @Binding var habitsChosen: Bool
     /// The column beside the note is hidden (kept with the window).
     @Binding var columnHidden: Bool
     /// Told to the window, whose menu of the hardware keyboard can hide a column only when it is beside the note.
@@ -192,7 +194,8 @@ struct TabletLayout: View {
                 chosen.wrappedValue = .detail
             },
             selectedHabit: habit?.path,
-            chosen: $tasksKind
+            chosen: $tasksKind,
+            habitsChosen: $habitsChosen
         )
         .quickCapture(session: session, newNote: newNotePlace)
     }
