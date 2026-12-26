@@ -19,6 +19,8 @@ enum NoteLinkWindows {
     static func perform(_ action: HomeScreenAction, in model: AppModel) {
         guard let scene = handles[ObjectIdentifier(model)]?.scene else { return }
         HomeScreenInbox.shared.post(action, to: scene.session.persistentIdentifier)
+        // The window of the screen may be another than the one in front (that one has no vault, say).
+        bringForward(scene)
     }
 
     static func remove(_ model: AppModel) {
@@ -29,9 +31,11 @@ enum NoteLinkWindows {
     /// was handed to another one.
     private static func show(_ model: AppModel) {
         if model.linkFailure == nil, let session = model.session { SceneOpenedNotes.announce(session) }
-        guard let scene = handles[ObjectIdentifier(model)]?.scene, scene.activationState != .foregroundActive,
-            UIApplication.shared.supportsMultipleScenes
-        else { return }
+        if let scene = handles[ObjectIdentifier(model)]?.scene { bringForward(scene) }
+    }
+
+    private static func bringForward(_ scene: UIWindowScene) {
+        guard scene.activationState != .foregroundActive, UIApplication.shared.supportsMultipleScenes else { return }
         UIApplication.shared.activateSceneSession(for: UISceneSessionActivationRequest(session: scene.session)) { _ in }
     }
 }
