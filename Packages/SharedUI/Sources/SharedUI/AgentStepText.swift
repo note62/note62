@@ -105,6 +105,13 @@ public enum AgentStepText {
             return running ? String(localized: "Loading tasks") : String(localized: "Loaded tasks")
         case .listTags:
             return running ? String(localized: "Loading tags") : String(localized: "Loaded tags")
+        case .listHabits:
+            return running ? String(localized: "Loading habits") : String(localized: "Loaded habits")
+        case .readHabit:
+            let object = habit(target)
+            return running ? String(localized: "Reading \(object)") : String(localized: "Read \(object)")
+        case .logHabit, .unlogHabit:
+            return habitChange(step, running: running)
         case .runCommand:
             if case .program(let name)? = target {
                 return running ? String(localized: "Running command \(name)") : String(localized: "Ran command \(name)")
@@ -116,6 +123,29 @@ public enum AgentStepText {
             return running ? String(localized: "Thinking") : String(localized: "Thought")
         case .other:
             return running ? String(localized: "Using a tool") : String(localized: "Used a tool")
+        }
+    }
+
+    private static func habitChange(_ step: AgentStep, running: Bool) -> String {
+        let object = habit(step.targets.first)
+        switch (step.action == .logHabit, step.day, running) {
+        case (true, let day?, true): return String(localized: "Checking off \(object) for \(day)")
+        case (true, let day?, false): return String(localized: "Checked off \(object) for \(day)")
+        case (true, nil, true): return String(localized: "Checking off \(object) for today")
+        case (true, nil, false): return String(localized: "Checked off \(object) for today")
+        case (false, let day?, true): return String(localized: "Unchecking \(object) for \(day)")
+        case (false, let day?, false): return String(localized: "Unchecked \(object) for \(day)")
+        case (false, nil, true): return String(localized: "Unchecking \(object) for today")
+        case (false, nil, false): return String(localized: "Unchecked \(object) for today")
+        }
+    }
+
+    /// A habit is a note: it is named as a habit, anything else (a protected item) as for the other steps.
+    private static func habit(_ target: AgentStep.Target?) -> String {
+        switch target {
+        case .note(let path)?: String(localized: "habit “\(shortened(path, limit: 52, keepEnd: true))”")
+        case nil: String(localized: "a habit")
+        default: object(target)
         }
     }
 
@@ -362,6 +392,10 @@ public enum AgentSteps {
         case "get_backlinks": .backlinks
         case "list_tasks": .listTasks
         case "list_tags": .listTags
+        case "list_habits": .listHabits
+        case "get_habit": .readHabit
+        case "log_habit": .logHabit
+        case "unlog_habit": .unlogHabit
         case "propose_edit": .proposeEdit
         case "create_note": .createNote
         case "delete_note", "delete_file": .deleteNote
@@ -375,7 +409,7 @@ public enum AgentSteps {
     /// the text of a note (`old_text`, `new_text`, `content`).
     static func inputText(tool: String, input: JSONValue?) -> String? {
         var lines = [tool]
-        for key in ["path", "query", "folder", "tag", "heading", "view"] {
+        for key in ["path", "query", "folder", "tag", "heading", "view", "date"] {
             if let value = input?[key]?.stringValue, !value.isEmpty {
                 lines.append("\(key): \(AgentStepText.shortened(value, limit: 200))")
             }

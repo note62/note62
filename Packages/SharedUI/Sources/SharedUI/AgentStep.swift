@@ -1,5 +1,6 @@
 import AgentKit
 import Foundation
+import TasksKit
 import VaultKit
 
 // What the agent is doing, in the words of a person (docs/08, docs/09): the panel shows "Reading note Journal/…" and
@@ -11,6 +12,7 @@ public struct AgentStep: Equatable, Sendable, Codable {
     public enum Action: String, Equatable, Sendable, Codable {
         case readNote, listFolder, searchNotes, listTasks, listTags, backlinks
         case proposeEdit, editNote, createNote, deleteNote, moveNote
+        case listHabits, readHabit, logHabit, unlogHabit
         case runCommand, fetch, think, other
 
         /// Consecutive steps of these kinds are shown as one line ("Read 4 notes").
@@ -40,6 +42,8 @@ public struct AgentStep: Equatable, Sendable, Codable {
 
     public var action: Action
     public var targets: [Target]
+    /// The day a habit is checked or unchecked for (`YYYY-MM-DD`), nil for today and for the other steps.
+    public var day: String?
     /// The command or the arguments may be shown in the detail: nothing in them is protected or outside the vault.
     /// Closed by default.
     public var showsInput = false
@@ -48,7 +52,7 @@ public struct AgentStep: Equatable, Sendable, Codable {
 
     /// Two steps are the same when they say the same; what the detail may show is not part of it.
     public static func == (lhs: AgentStep, rhs: AgentStep) -> Bool {
-        lhs.action == rhs.action && lhs.targets == rhs.targets
+        lhs.action == rhs.action && lhs.targets == rhs.targets && lhs.day == rhs.day
     }
 
     public init(_ action: Action, _ targets: [Target] = []) {
@@ -154,7 +158,7 @@ enum AgentStepDescriber {
     private static let note62Tools = [
         "read_note", "search_notes", "list_notes", "get_backlinks", "list_tasks", "list_tags", "update_task",
         "create_note", "propose_edit", "delete_note", "delete_file", "write_note", "insert_into_note", "set_properties",
-        "get_outline",
+        "get_outline", "list_habits", "get_habit", "log_habit", "unlog_habit",
     ]
 
     /// The name of a Note62 tool in a name like `mcp__note62__read_note` or a title like `note62: read_note`.
@@ -193,9 +197,23 @@ enum AgentStepDescriber {
         case "propose_edit": step = AgentStep(.proposeEdit, path())
         case "create_note": step = AgentStep(.createNote, path())
         case "delete_note", "delete_file": step = AgentStep(.deleteNote, path())
+        case "list_habits", "get_habit", "log_habit", "unlog_habit":
+            step = habitStep(tool, input: input, path: path())
         default: step = AgentStep(.other)
         }
         return finalize(step, inputSafe: isSafeInput(input, visibility: visibility))
+    }
+
+    private static func habitStep(_ tool: String, input: JSONValue?, path: [AgentStep.Target]) -> AgentStep {
+        switch tool {
+        case "list_habits": return AgentStep(.listHabits)
+        case "get_habit": return AgentStep(.readHabit, path)
+        default:
+            var change = AgentStep(tool == "log_habit" ? .logHabit : .unlogHabit, path)
+            // Only a real day is shown: any other text of the agent could name what it may not see.
+            change.day = input?["date"]?.stringValue.flatMap { TaskDate($0)?.description }
+            return change
+        }
     }
 
     // MARK: What the detail may show
@@ -217,7 +235,8 @@ enum AgentStepDescriber {
         }
         result.showsInput = open
         switch step.action {
-        case .readNote, .editNote, .createNote, .deleteNote, .moveNote, .proposeEdit:
+        case .readNote, .editNote, .createNote, .deleteNote, .moveNote, .proposeEdit, .readHabit, .logHabit,
+            .unlogHabit:
             let files =
                 !step.targets.isEmpty
                 && step.targets.allSatisfy {
@@ -359,7 +378,7 @@ enum AgentStepDescriber {
     static func trimmed(_ input: JSONValue?) -> JSONValue? {
         let keys: Set<String> = [
             "command", "cmd", "file_path", "filePath", "path", "notebook_path", "source", "from", "pattern", "query",
-            "q", "folder", "tag", "heading", "view", "directory", "dir",
+            "q", "folder", "tag", "heading", "view", "directory", "dir", "date",
         ]
         func cut(_ value: JSONValue) -> JSONValue? {
             switch value {

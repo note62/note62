@@ -180,7 +180,7 @@ extension AgentPanelModel {
         named.removeAll { $0.isEmpty }
         if let tool = AgentStepDescriber.note62Tool([card.name, card.title]) {
             switch tool {
-            case "read_note", "propose_edit", "get_backlinks":
+            case "read_note", "propose_edit", "get_backlinks", "get_habit":
                 return (named, named.isEmpty || unrecognized)
             case "list_notes", "list_tags":
                 // Names only.
@@ -188,7 +188,7 @@ extension AgentPanelModel {
             case "create_note":
                 // A note that does not exist yet: it is recorded when the proposal is applied.
                 return ([], false)
-            case "delete_note", "delete_file":
+            case "delete_note", "delete_file", "log_habit", "unlog_habit":
                 // Nothing is read: the same as a delete of an ACP agent.
                 return (named, unrecognized)
             default:
