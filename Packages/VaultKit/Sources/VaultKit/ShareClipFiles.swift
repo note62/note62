@@ -44,9 +44,12 @@ public struct ShareStaging: Sendable {
         self.directory = directory
     }
 
+    /// No further file fits: the next one need not be asked for.
+    public var isFull: Bool { files.count >= ShareClip.maximumFileCount }
+
     /// Copies the file at `source` under its name. A copy that fails (a full disk) leaves nothing behind.
     public mutating func add(_ source: URL, photo: Bool = false) throws {
-        guard files.count < ShareClip.maximumFileCount else { throw ShareFileRefusal.tooMany }
+        guard !isFull else { throw ShareFileRefusal.tooMany }
         let values = try source.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         guard values.isRegularFile == true, let size = values.fileSize else { throw ShareFileRefusal.unsupported }
         guard size <= ShareClip.maximumFileSize else { throw ShareFileRefusal.tooLarge }
