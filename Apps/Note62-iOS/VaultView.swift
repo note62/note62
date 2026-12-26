@@ -88,7 +88,9 @@ struct VaultView: View {
                     session: session, model: model, host: host, mode: $mode, search: search, folder: $folder,
                     section: $section, column: $column, columnShown: $columnShown, tasksKind: $tasksKind,
                     columnHidden: $columnHidden, columnIsBeside: $columnIsBeside,
-                    wantsSearchFocus: $wantsSearchFocus, choose: choose, openTag: showTag)
+                    wantsSearchFocus: $wantsSearchFocus, choose: choose, openTag: showTag
+                )
+                .environment(\.showsTagInColumn, showTag)
             }
         }
         // The list of notes follows the note that was opened from a link or from the search; the tree of the phone

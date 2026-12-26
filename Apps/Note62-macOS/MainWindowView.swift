@@ -235,10 +235,10 @@ struct MainWindowView: View {
         #endif
     }
 
-    /// What the links in the editor need from the app: the way to open an attachment and the text of the
-    /// suggestion that creates a note.
+    /// What links and tags in a note need from the app: opening them, and the text of the create suggestion.
     private func connectLinks() {
         session.attachmentOpener = { path in AttachmentOpener.open(path, in: session) }
+        session.tagOpener = { showTag($0) }
         session.attachmentPicker = { path in AttachmentPicker.present(for: path, in: session) }
         session.createNoteSuggestionTitle = { String(localized: "Create note “\($0)”") }
         var texts = TaskTexts()

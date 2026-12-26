@@ -73,6 +73,7 @@ markdown-it s pluginy (přesné balíčky a verze se zafixují v `package.json`,
 - Editor → náhled: `PreviewController.scroll(toLine:)` (zlomkový řádek); náhled se posune na odpovídající element podle `data-line` (s interpolací uvnitř bloku).
 - Náhled → editor: delegát dostane `preview(_:didScrollToLine:)`; ozvěna vlastního `scroll(toLine:)` (400 ms) se zahazuje, aby se editor a náhled nehonily. `firstVisibleLine()` vrátí řádek nahoře.
 - Klik na úkol a otevření odkazu jsou události delegáta (`toggleTaskAtLine`, `setTask`, `openNote`, `openURL`, `editLine`); úpravu řádku dělá hostitel přes TasksKit a pošle nový text.
+- **A tag of the text** is drawn as a link (`role="link"`, reachable by keyboard and VoiceOver; the pointer is a hand) and keeps its look. A click or tap posts `openTag` with the name (delegate `openTag`), which opens the notes with the tag ([03](03-editor.md#tags-in-the-text)); not inside a link, not while text is selected, and nothing in a file outside the vault.
 
 ## Výběr a vstup do editace (Mac, #588, #632)
 

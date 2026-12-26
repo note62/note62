@@ -245,6 +245,7 @@ public final class VaultSession {
     /// The words the ```` ```tasks ```` and ```` ```view ```` blocks of the preview show; the app sets localized ones.
     @ObservationIgnored public var taskTexts = TaskTexts()
     @ObservationIgnored public var viewBlockTexts = ViewBlockTexts()
+    @ObservationIgnored public var tagOpener: (@MainActor (String) -> Void)?  // the notes with a tag
     /// Opens an attachment that a link points to (preview or the system), and the file picker of "Attachment…".
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
     /// A picture that was tapped in the preview; the app opens it when it is a drawing (``drawingToEdit(at:)``).

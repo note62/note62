@@ -130,6 +130,17 @@ Podrobnosti, které tabulka neříká (implementace v `EditorKit`, `Logic/`):
 - Logic: `TaskTap` (`EditorKit/Logic`); the glyph positions are found by the iOS controller.
 - **Link** (a wikilink, embed or Markdown link into the vault, as ⌘-click on the Mac): with the keyboard hidden (the editor is not being written in) or in a read-only note a tap opens it and the keyboard stays hidden; while writing a tap places the caret. ⌘-tap with a hardware keyboard opens it always, **Open Link** is in the edit menu of the text and an action of VoiceOver for the link at the caret. A link that points nowhere takes the tap as plain text does; the Apple Pencil does not open. Logic: `LinkTap`.
 
+## Tags in the text
+
+A tag written in a note opens the notes with that tag: what a click on it in the list of Tags shows (the search `tag:name`), nested tags included.
+
+- **What is a tag:** what the index takes for one (`MarkdownDocument.tags`), so nothing in code, comments, links, addresses, headings or hex colors. A file of plain text (diagram, CSV, data) has none, neither has a file outside the vault. Tags of the frontmatter are not shown as tags in the editor or in the preview, so there is nothing to click there.
+- **iPhone and iPad:** a tap, by the rules of a link (above); **Show Notes with Tag** is in the edit menu of the text and an action of VoiceOver for the tag at the caret.
+- **Mac:** ⌘-click (⌥-click as for links); a plain click only places the caret. With the key held the pointer over a tag is a pointing hand; VoiceOver has the action for the tag at the caret.
+- **Where it shows:** on the Mac the search of the window over the open note; on a wide iPad the search of the first column, the note stays; on the iPhone and in a narrow window a screen pushed over the note, so Back returns to the same place. A result chosen there takes the place of the note.
+
+Logic: `EditorTags` (`EditorKit/Logic`); the window sets `VaultSession.tagOpener`.
+
 ## Lišta nad klávesnicí (iOS)
 
 Tlačítka lišty (viz [09](09-gui.md#iphone)) nemají vlastní úpravy textu: volají příkazy editoru (`EditorCommand`), stejné jako zkratky na Macu, takže chování je na obou platformách jedno a jde ho testovat bez UI (`AccessoryAction.command`, `EditorCommands`). Zpět, znovu a skrytí klávesnice dělá textové zobrazení samo.

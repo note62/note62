@@ -8,6 +8,7 @@ import { canonicalChildren } from "./canon.js";
 import { PreviewDocument } from "./preview-doc.js";
 import { renderMarkdown } from "./render.js";
 import { sanitize } from "./sanitize.js";
+import { tagAt } from "./tag-click.js";
 import { localISODate, safePdfURL } from "./util.js";
 import { hydrateDiagrams, sourceOf, setTheme as setDiagramTheme, stats as diagramStats, whenIdle as diagramsIdle } from "./diagrams.js";
 import { LineIndex } from "./lineindex.js";
@@ -319,6 +320,13 @@ document.addEventListener("click", (event) => {
     return;
   }
 
+  const tag = tagAt(target);
+  if (tag !== null) {
+    // Not when the click ends a selection: the reader is marking text.
+    if (String(window.getSelection() || "") === "") post({ type: "openTag", name: tag });
+    return;
+  }
+
   const link = target.closest("a");
   if (!link) {
     // a tap on a picture of the vault: the host opens it when it is a drawing (docs/05)
@@ -374,6 +382,14 @@ document.addEventListener("click", (event) => {
       fragment: link.dataset.fragment || "",
     });
   }
+});
+
+// Return on a tag that has the keyboard focus is a click, as on a link.
+document.addEventListener("keydown", (event) => {
+  const target = event.target;
+  if (event.key !== "Enter" || !(target instanceof Element) || !target.matches("span.tag")) return;
+  event.preventDefault();
+  target.click();
 });
 
 // The native menu of the app replaces the one of the web view (macOS only: the host sets `note62NativeMenu`; on iOS
