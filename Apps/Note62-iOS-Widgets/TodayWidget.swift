@@ -6,14 +6,19 @@ import WidgetKit
 
 @main
 struct Note62Widgets: WidgetBundle {
-    var body: some Widget { TodayWidget() }
+    var body: some Widget {
+        TodayWidget()
+        QuickButtonsWidget()
+    }
 }
 
 /// The widget Today (docs/10): overdue tasks and the tasks of today. It reads only the snapshot the app wrote into
 /// the shared container and draws it; a tap on a task opens its note in the app, a tap on its box checks it.
 struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: WidgetSnapshot.todayKind, provider: TodayProvider()) { entry in
+        AppIntentConfiguration(
+            kind: WidgetSnapshot.todayKind, intent: TodayOptions.self, provider: TodayOptionsProvider()
+        ) { entry in
             TodayView(entry: entry)
         }
         .configurationDisplayName("Today")
@@ -22,12 +27,13 @@ struct TodayWidget: Widget {
     }
 }
 
-struct TodayEntry: TimelineEntry {
+struct TodayEntry: TimelineEntry, Sendable {
     let date: Date
     /// nil: the app has written nothing (no App Group, no vault open yet).
     let snapshot: WidgetSnapshot?
     /// The tasks checked in the widget that the app has not written yet.
     var checked: Set<String> = []
+    var showsQuickButtons = true
 }
 
 struct TodayProvider: TimelineProvider {
@@ -69,13 +75,20 @@ struct TodayView: View {
         scheme == .dark ? entry.snapshot?.dark : entry.snapshot?.light
     }
 
-    private var limit: Int { family == .systemLarge ? 9 : 3 }
+    /// The row of the quick buttons takes the room of a task or two.
+    private var limit: Int {
+        let rows = family == .systemLarge ? 9 : 3
+        return entry.showsQuickButtons ? rows - (family == .systemLarge ? 2 : 1) : rows
+    }
 
     var body: some View {
-        content
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .dynamicTypeSize(...DynamicTypeSize.xLarge)
-            .containerBackground(for: .widget) { color(\.background, or: Color(.systemBackground)) }
+        VStack(spacing: 8) {
+            if entry.showsQuickButtons { QuickButtonRow(colors: colors) }
+            content
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .containerBackground(for: .widget) { color(\.background, or: Color(.systemBackground)) }
     }
 
     @ViewBuilder private var content: some View {

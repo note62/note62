@@ -47,8 +47,11 @@ public enum NoteLinkFailureText {
 /// vaults the windows have open and the remembered ones, finds the note by its stable ID in the index of the vault and
 /// opens it the way a click in the tree does. Of notes that share the ID, the one whose path sorts first opens.
 ///
+/// The links of items of the app icon menu (``HomeScreenAction/link``) wait in the same way and are handed to
+/// ``performAction``.
+///
 /// Windows report themselves with ``register(_:)`` once they have restored their vault, so a link that starts the
-/// app waits for that. Only the host `open` is acted on; the other `note62://` URLs (the preview of the app uses
+/// app waits for that. Of the rest only the host `open` is acted on; the other `note62://` URLs (the preview of the app uses
 /// `app` and `vault` inside its web view) are ignored.
 @MainActor
 public final class NoteLinkOpener {
@@ -61,6 +64,8 @@ public final class NoteLinkOpener {
     var windows: [Window] = []
     weak var lastActive: AppModel?
     private var queue: [URL] = []
+    /// Items of the app icon menu asked for from inside the app (a button of a widget), waiting like a link.
+    private var actionQueue: [HomeScreenAction] = []
     /// Files that Finder opened (`openFile(_:)`), waiting for a window with its vault restored.
     var fileQueue: [URL] = []
     /// Theme packages from Finder, waiting for a window.
@@ -71,6 +76,9 @@ public final class NoteLinkOpener {
     /// Called with the window that shows what a link led to (the note or the message), for a host with several
     /// windows on screen to bring it to the front.
     public var didShow: @MainActor (AppModel) -> Void = { _ in }
+    /// Carries out an item of the app icon menu that a link asked for (`note62://new-task`, `note62://scan`) in the
+    /// window that takes it. Without it (the Mac) such links are ignored.
+    public var performAction: (@MainActor (HomeScreenAction, AppModel) -> Void)?
     /// Asks the user for read access to a folder (the folder of a file from Finder, whose neighbours a sandboxed
     /// app cannot read); returns the folder the user chose, nil when the user refused.
     public var folderAccessRequest: (@MainActor (URL) async -> URL?)?
@@ -89,7 +97,9 @@ public final class NoteLinkOpener {
         }
     }
     private var requestedWindow = false
-    private var hasWaitingItems: Bool { !queue.isEmpty || !fileQueue.isEmpty || !themeQueue.isEmpty }
+    private var hasWaitingItems: Bool {
+        !queue.isEmpty || !actionQueue.isEmpty || !fileQueue.isEmpty || !themeQueue.isEmpty
+    }
 
     public init() {}
 
@@ -130,6 +140,7 @@ public final class NoteLinkOpener {
     public func handle(_ urls: [URL]) {
         let own = urls.filter {
             $0.scheme?.lowercased() == NoteLink.scheme && $0.host?.lowercased() == NoteLink.openHost
+                || performAction != nil && HomeScreenAction(link: $0) != nil
         }
         // Files from Finder (docs/09): only the supported types, the rest is ignored.
         let files = urls.filter { $0.isFileURL && ExternalFileTypes.isSupported($0) }
@@ -147,12 +158,19 @@ public final class NoteLinkOpener {
         drain()
     }
 
+    /// Carries out an item of the app icon menu in the window that takes it, once one is ready. No URL leads here
+    /// for an item without a ``HomeScreenAction/link``.
+    public func request(_ action: HomeScreenAction) {
+        actionQueue.append(action)
+        drain()
+    }
+
     func compact() {
         windows.removeAll { $0.model == nil }
     }
 
     private func drain() {
-        guard !isDraining, !queue.isEmpty || !fileQueue.isEmpty || !themeQueue.isEmpty else { return }
+        guard !isDraining, hasWaitingItems else { return }
         compact()
         guard !windows.isEmpty else {
             if !requestedWindow {
@@ -164,7 +182,7 @@ public final class NoteLinkOpener {
         }
         isDraining = true
         Task { @MainActor in
-            while !queue.isEmpty || !fileQueue.isEmpty || !themeQueue.isEmpty {
+            while hasWaitingItems {
                 compact()
                 guard !windows.isEmpty else { break }
                 if !themeQueue.isEmpty {
@@ -172,6 +190,8 @@ public final class NoteLinkOpener {
                     (lastActive ?? windows.compactMap(\.model).first)?.pendingThemeFiles.append(url)
                 } else if !queue.isEmpty {
                     await open(url: queue.removeFirst())
+                } else if !actionQueue.isEmpty {
+                    carryOut(actionQueue.removeFirst())
                 } else {
                     await openFile(fileQueue.removeFirst())
                 }
@@ -181,9 +201,22 @@ public final class NoteLinkOpener {
         }
     }
 
+    private func carryOut(_ action: HomeScreenAction) {
+        // A window that has not registered yet (the one used last may still restore its vault) cannot take it.
+        let ready = openModels
+        let used = ready.first { $0 === lastActive && $0.session != nil }
+        if let model = used ?? ready.first(where: { $0.session != nil }) ?? ready.first {
+            performAction?(action, model)
+        }
+    }
+
     /// Opens the note of one link, or sets the alert of a window. Returns the failure for tests.
     @discardableResult
     func open(url: URL) async -> NoteLinkFailure? {
+        if let action = HomeScreenAction(link: url) {
+            carryOut(action)
+            return nil
+        }
         guard let link = NoteLink(url: url) else { return report(.invalidLink, on: nil) }
         let target: AppModel
         switch await window(for: link) {
