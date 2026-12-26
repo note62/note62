@@ -35,6 +35,10 @@ public protocol SyncLocalStore: Sendable {
     /// Atomically replaces the file when its current content has `expectedHash` (`nil`: the file must not exist).
     /// Returns `false`, without writing, when the file is different (the user changed it meanwhile).
     func write(_ data: Data, to path: String, expectedHash: String?) async throws -> Bool
+    /// ``write(_:to:expectedHash:)`` of a download: `modified` (seconds since 1970), when given, stays as the time of
+    /// the last change of the file, so that a note does not look edited by being downloaded (#1335). The default
+    /// keeps the time of the write.
+    func write(_ data: Data, to path: String, expectedHash: String?, modified: Double?) async throws -> Bool
     /// Moves without overwriting; throws when the destination exists.
     func move(from source: String, to destination: String) async throws
     /// Moves the file into the vault trash (recoverable).
@@ -90,6 +94,9 @@ public protocol SyncLocalStore: Sendable {
 public struct NoErasedCopyStore: Error, Equatable, Sendable {}
 
 extension SyncLocalStore {
+    public func write(_ data: Data, to path: String, expectedHash: String?, modified: Double?) async throws -> Bool {
+        try await write(data, to: path, expectedHash: expectedHash)
+    }
     public func isIgnored(_ path: String) -> Bool { false }
     public func requestDownload(_ path: String) async {}
     public func erase(_ path: String) async throws { try await trash(path) }
@@ -370,6 +377,11 @@ public struct VaultLocalStore: SyncLocalStore {
     }
 
     public func write(_ data: Data, to path: String, expectedHash: String?) async throws -> Bool {
+        try await write(data, to: path, expectedHash: expectedHash, modified: nil)
+    }
+
+    /// `modified` is set for the files of the vault only: the time of a lock record says when this device got it.
+    public func write(_ data: Data, to path: String, expectedHash: String?, modified: Double?) async throws -> Bool {
         let url = isMetadata(path) ? try journalURL(path) : try vault.url(for: path)
         // Nothing is written over a file whose content is not here, nor beside its placeholder.
         if !isMetadata(path) && !vault.isDownloaded(path) {
@@ -410,6 +422,10 @@ public struct VaultLocalStore: SyncLocalStore {
                     // applies this device's lock record; until then the download is refused and tried again.
                     if hasProtectedTwin(path) { throw VaultError.noteBeingLocked(path) }
                     try data.write(to: url, options: .atomic)
+                    if let modified {
+                        try? FileManager.default.setAttributes(
+                            [.modificationDate: Date(timeIntervalSince1970: modified)], ofItemAtPath: url.path)
+                    }
                 }
             }
         } catch let error as VaultError {

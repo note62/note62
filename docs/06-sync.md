@@ -95,6 +95,7 @@ Složka ve vaultu je součást struktury, i když v ní nic není (uživatel si 
 ### Přerušený běh a ztracená odpověď
 
 - **Stažení přes existující soubor** se zapíše do stavu hned (stav se ukládá jinak po 20 operacích a na konci běhu), takže aplikace ukončená během běhu nevezme stažený text za svou úpravu. Nové soubory se hned neukládají: další běh na obou stranách najde stejný obsah, a první stažení tisíců souborů se nezpomalí.
+- **Time of a downloaded file (#1335):** the file takes the `Last-Modified` of the server (WebDAV, S3) as its modification time, so a first download does not make every note look edited now. It is the time the server got the content, not the time of the edit on the other device: the format carries none. The time of the download stays when the server says none, the header cannot be read, the time is less than a minute old or in the future, or it is not later than the time the file or its sync record already has (a new version must never look unchanged to the index or to the scan, which compare size and time).
 - **Ztracená odpověď nahrávání:** otisk odesílaného obsahu se před nahráním zapíše do stavu (`SyncState.sending`). Najde-li ho pozdější běh na serveru, je to poslední synchronizovaný stav a to, co uživatel napsal potom, je obyčejná úprava, ne konflikt. Před nahráním se stav ukládá jen u už známého souboru a jen u prvních 20 nahrání běhu (chrání to aplikaci ukončenou během čekání na odpověď); chyba sítě stav uloží vždy.
 
 ### Shared vault ID (#1008)
