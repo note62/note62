@@ -42,7 +42,8 @@ public final class WidgetSnapshotWriter {
         guard let session else { return clear(folder) }
         if let old = WidgetSnapshot.read(in: folder), old.vaultID != session.vault.id { clear(folder) }
         watch(session)
-        await enqueue { await self.write(session, to: folder) }
+        let asked = removals
+        await enqueue { await self.write(session, to: folder, asked: asked) }
     }
 
     /// A change while the vault is not on the screen (the background synchronization, a button of a notification):
@@ -50,10 +51,11 @@ public final class WidgetSnapshotWriter {
     public func updateInBackground(session: VaultSession) async {
         guard let folder, WidgetSnapshot.read(in: folder)?.vaultID == session.vault.id else { return }
         watch(session)
+        let asked = removals
         await session.waitForIndex()
         await enqueue {
             guard WidgetSnapshot.read(in: folder)?.vaultID == session.vault.id else { return }
-            await self.write(session, to: folder)
+            await self.write(session, to: folder, asked: asked)
         }
     }
 
@@ -99,11 +101,11 @@ public final class WidgetSnapshotWriter {
         await task.value
     }
 
-    private func write(_ session: VaultSession, to folder: URL) async {
+    private func write(_ session: VaultSession, to folder: URL, asked: Int) async {
         let date = now()
         let zone = timeZone()
-        let started = removals
-        guard !session.isStopped, !session.isLoading, session.indexState == .ready, let index = session.index,
+        guard removals == asked, !session.isStopped, !session.isLoading, session.indexState == .ready,
+            let index = session.index,
             let context = TaskViewContext(now: date, timeZone: zone),
             let through = context.today.adding(days: WidgetSnapshot.daysAhead)
         else { return }
@@ -112,7 +114,7 @@ public final class WidgetSnapshotWriter {
         // A failed read leaves the snapshot as it is.
         guard let today = try? await index.tasks(TaskQuery(view: .today), context: context),
             let coming = try? await index.tasks(upcoming, context: context),
-            removals == started, !session.isStopped
+            removals == asked, !session.isStopped
         else { return }
         // Never a task of a locked note, also while the vault is unlocked (docs/16). The index follows the disk with
         // a delay, so the note has to be there as a plain file and not on its way to be locked.
@@ -128,19 +130,28 @@ public final class WidgetSnapshotWriter {
             readable[path] = result
             return result
         }
-        let tasks = (today + coming).flatMap(\.tasks).filter { $0.task.due != nil && isReadable($0.notePath) }
+        // A task rescheduled between the two reads is in both: the later one holds.
+        var seen: Set<String> = []
+        let tasks = Array(
+            (today + coming).flatMap(\.tasks).reversed()
+                .filter { $0.task.due != nil && seen.insert($0.id).inserted && isReadable($0.notePath) }
+                .reversed())
         let written = context.today.description
         var earlier = 0
         var days: [String: Int] = [:]
-        for task in tasks {
+        var unlisted: [String: [String: Int]] = [:]
+        for (position, task) in tasks.enumerated() {
             guard let day = task.task.due?.date.description else { continue }
             if day < written { earlier += 1 } else { days[day, default: 0] += 1 }
+            guard position >= WidgetSnapshot.itemLimit else { continue }
+            let key = day < written ? WidgetSnapshot.earlierKey : day
+            unlisted[VaultPath.normalized(task.notePath), default: [:]][key, default: 0] += 1
         }
         let palette = colors()
         let snapshot = WidgetSnapshot(
             vaultID: session.vault.id, written: written, through: through.description,
             items: tasks.prefix(WidgetSnapshot.itemLimit).compactMap { Self.item($0, vaultID: session.vault.id) },
-            earlier: earlier, days: days, light: palette.light, dark: palette.dark)
+            earlier: earlier, days: days, unlisted: unlisted, light: palette.light, dark: palette.dark)
         // Only a change costs a reload of the widgets.
         guard snapshot != WidgetSnapshot.read(in: folder), (try? snapshot.write(in: folder)) != nil else { return }
         reload()

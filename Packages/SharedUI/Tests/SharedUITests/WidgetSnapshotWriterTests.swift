@@ -95,6 +95,27 @@ private let tasks = """
         #expect(setup.reloads == 2)
     }
 
+    @Test func aLockedNoteLeavesAlsoWithTheTasksThatAreNotListed() async throws {
+        let many = String(repeating: "- [ ] private @2026-12-11\n", count: WidgetSnapshot.itemLimit + 5)
+        let setup = try await Setup(["A.md": "- [ ] open @2026-12-20", "B.md": many])
+        defer { setup.session.stop() }
+        await setup.writer.update(session: setup.session)
+        for observer in setup.session.observers.protection.values { observer(["B.md"]) }
+        #expect(setup.snapshot?.items.isEmpty == true)
+        #expect(setup.snapshot?.days == ["2026-12-11": 0])
+    }
+
+    @Test func aClearedSnapshotStaysClearedByTheUpdatesAskedBefore() async throws {
+        let setup = try await Setup(["A.md": "- [ ] open @2026-12-11"])
+        defer { setup.session.stop() }
+        let writer = setup.writer
+        async let first: Void = writer.update(session: setup.session)
+        async let second: Void = writer.update(session: setup.session)
+        async let cleared: Void = writer.update(session: nil)
+        _ = await (first, second, cleared)
+        #expect(setup.snapshot == nil)
+    }
+
     @Test func theFileThatIsGoneIsNotShownWhileTheIndexLagsBehind() async throws {
         let setup = try await Setup(["A.md": "- [ ] open @2026-12-11", "B.md": "- [ ] private @2026-12-11"])
         defer { setup.session.stop() }
@@ -159,6 +180,6 @@ private let tasks = """
         #expect(ContinuousClock.now - started < .seconds(3))
         #expect(setup.snapshot?.items.count == WidgetSnapshot.itemLimit)
         let size = try Data(contentsOf: setup.group.url.appending(path: WidgetSnapshot.fileName)).count
-        #expect(size < 50_000)
+        #expect(size < 100_000)
     }
 }
