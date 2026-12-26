@@ -221,7 +221,7 @@ extension VaultSession {
             guard attachments.count == files.count else { throw QuickCaptureError.failed(message: "") }
             let first = (files[0].path as NSString).lastPathComponent
             name = WebClipNote.fileName(
-                title: clip.title, text: files[0].photo ? "" : (first as NSString).deletingPathExtension)
+                title: clip.title, text: files[0].photo ? "Shared photo" : (first as NSString).deletingPathExtension)
             let links = try storeShared(
                 attachments, forNote: VaultPath.join(folder, VaultSession.fileName(forTitle: name) + ".md"),
                 since: clip.captured)

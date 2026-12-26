@@ -23,11 +23,17 @@ struct ShareView: View {
                 if let failure = model.failure {
                     message(Text(verbatim: failure))
                 }
+                ForEach(model.leftOut, id: \.self) { refusal in
+                    message(reason(refusal))
+                }
+                if model.phase == .ready, !model.placeTakesContent {
+                    message(Text("This place is a locked folder, which takes no files. Choose another place."))
+                }
                 switch model.phase {
                 case .loading:
                     ProgressView().frame(maxWidth: .infinity)
                 case .nothing:
-                    message(Text("Nothing to add: the shared content has no web address and no text."))
+                    message(Text("Nothing to add: the shared content has no web address, no text and no file."))
                 case .ready:
                     fields(palette)
                     preview(palette)
@@ -98,7 +104,11 @@ struct ShareView: View {
 
     @ViewBuilder private func preview(_ palette: SharePalette) -> some View {
         Section {
-            if let text = model.draft.text {
+            if !model.files.isEmpty {
+                ForEach(Array(model.files.enumerated()), id: \.offset) { _, name in
+                    quoted(.attachment, Text(verbatim: name), label: Text("File"), lines: 1)
+                }
+            } else if let text = model.draft.text {
                 quoted(.quote, Text(verbatim: String(text.prefix(2000))), label: Text("Text"), lines: 8)
             } else {
                 quoted(.globe, Text(verbatim: model.draft.url), label: Text("Address"), lines: 2)
@@ -117,6 +127,15 @@ struct ShareView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(label)
+    }
+
+    private func reason(_ refusal: ShareFileRefusal) -> Text {
+        switch refusal {
+        case .tooMany: Text("Only 20 files can be shared at once; the others are left out.")
+        case .tooLarge: Text("A file bigger than 256 MB is left out.")
+        case .tooLargeTogether: Text("Files over 512 MB in total are left out.")
+        case .unsupported: Text("A file that cannot be attached is left out.")
+        }
     }
 
     private func message(_ text: Text) -> some View {

@@ -1,5 +1,6 @@
 import SharedUI
 import SwiftUI
+import UniformTypeIdentifiers
 import VaultKit
 
 /// Takes what the Share extension left in the mailbox into the vault used last (docs/10): at the start, when a window
@@ -22,9 +23,13 @@ enum ShareTakeover {
         if let intake {
             await intake.drain()
         } else {
-            let intake = ShareClipIntake(mailbox: mailbox) {
-                ShareTakeover.session.flatMap { $0.isStopped ? nil : $0 }
-            }
+            let intake = ShareClipIntake(
+                mailbox: mailbox, writer: { ShareTakeover.session.flatMap { $0.isStopped ? nil : $0 } },
+                photo: { url in
+                    // A photo of the library is stored like one inserted into a note (docs/05).
+                    guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
+                    return await ImageAttachment.source(data, type: UTType(filenameExtension: url.pathExtension))
+                })
             Self.intake = intake
             intake.start()
             await intake.drain()
