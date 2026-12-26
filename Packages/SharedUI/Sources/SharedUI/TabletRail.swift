@@ -5,8 +5,8 @@ import VaultKit
 // The rail at the left edge of the iPad (docs/09, "iPad", #1229): its items, which of them is lit, its measures and
 // the path of the folder in the bar of the note.
 
-/// An item of the rail. The places of the top follow the bar of the iPhone (``AppPlace``), with the favorites, the
-/// notes edited last and the saved views; Sync and Settings are at the bottom.
+/// An item of the rail. The places of the top are those of the iPhone (``AppPlace``) and the saved views; Sync and
+/// Settings are at the bottom.
 public enum RailItem: String, CaseIterable, Sendable {
     case home
     case today
@@ -23,8 +23,8 @@ public enum RailItem: String, CaseIterable, Sendable {
     /// The items of the top, in their order: Home only with a home page that can be opened, Today only with daily
     /// notes on.
     public static func places(hasHomePage: Bool, dailyNotes: Bool) -> [RailItem] {
-        let shared = AppPlace.shown(hasHomePage: hasHomePage, dailyNotes: dailyNotes).map(RailItem.init)
-        return shared + [.favorites, .recent, .views]
+        let shared = AppPlace.shown(hasHomePage: hasHomePage, dailyNotes: dailyNotes).filter { $0 != .favorites }
+        return shared.map(RailItem.init) + [.tags, .search, .favorites, .recent, .views]
     }
 
     /// The items of the bottom: Sync only for a vault that can be synchronized.
@@ -40,6 +40,8 @@ public enum RailItem: String, CaseIterable, Sendable {
         case .tasks: self = .tasks
         case .tags: self = .tags
         case .search: self = .search
+        case .favorites: self = .favorites
+        case .recent: self = .recent
         }
     }
 
@@ -158,7 +160,9 @@ public enum TabletResize {
         case .tasks: .tasks
         case .tags: .tags
         case .search: .search
-        case .notes, .favorites, .recent, .views: .notes
+        case .favorites: .favorites
+        case .recent: .recent
+        case .notes, .views: .notes
         }
     }
 

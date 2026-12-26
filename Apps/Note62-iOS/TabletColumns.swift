@@ -169,7 +169,9 @@ struct TabletLayout: View {
         case .favorites:
             NavigationStack { TabletFavoritesColumn(session: session, column: chosen).clearPageOverGradient() }
         case .recent:
-            NavigationStack { TabletRecentColumn(session: session, column: chosen).clearPageOverGradient() }
+            NavigationStack {
+                RecentNotesColumn(session: session) { chosen.wrappedValue = .detail }.clearPageOverGradient()
+            }
         case .views:
             NavigationStack { TabletViewsColumn(session: session, column: chosen).clearPageOverGradient() }
         }
