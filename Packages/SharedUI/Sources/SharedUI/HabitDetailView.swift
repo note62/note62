@@ -30,6 +30,9 @@ public struct HabitDetailView: View {
         Group {
             if let habit = model.habit {
                 detail(habit)
+            } else if !model.session.habitsAreRead {
+                // A restored tab comes before the first read.
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ContentUnavailableView {
                     Text("This habit is not here any more")
