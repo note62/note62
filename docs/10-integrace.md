@@ -78,6 +78,18 @@ When two windows of the iPad show different vaults, the widgets show the vault o
 
 - Data pro widget: aplikace zapisuje malý JSON snapshot (úkoly na dnes) do App Group při každé změně indexu a volá `WidgetCenter.reloadTimelines`. Widget nečte vault ani index přímo.
 - Odškrtnutí ve widgetu spustí App Intent, který upraví řádek v souboru (`TasksKit`) a aktualizuje snapshot.
+
+### Widget Today on the iPhone and the iPad (#1354, part 1)
+
+The first of the widgets: **Today** in the sizes small, medium and large, read only. Checking a task in the widget, the lock screen and the other widgets are not built yet.
+
+- **Content:** the number of overdue tasks and tasks of today, and as many of them as fit, overdue first: a small square mark of the state (not a box to tap), the priority, the text and the due time. The colors are those of the theme of the app, light and dark.
+- **Tap:** in the medium and large size a task opens its note (`note62://open`); a note without a stable ID and the small widget open the app.
+- **Snapshot:** `widget-today.json` in the App Group. The app writes it for the vault on the screen whenever the index, the day or the theme changes, and in the background after a notification button or a synchronization with changes, for the vault it already shows. It holds at most 50 tasks of today, earlier and the next 7 days, and the counts of all of them. The widget reads only this file, never the vault or the index.
+- **Midnight:** the widget has a timeline entry for every following midnight and due time, so "today" and "overdue" change without the app. After the seventh day it asks to open Note62.
+- **Locked notes:** their tasks are never in the snapshot, also while the vault is unlocked. Locking a note takes its tasks out before the file is encrypted. Another vault on the screen, no vault or a removed vault delete the snapshot.
+- **File protection:** readable after the first unlock of the device (widgets are drawn while it is locked); task texts are privacy sensitive.
+- **Without the App Group** (unsigned builds, `NOTE62_IOS_SHARING` not set, [docs/11](11-distribuce.md#sharing-to-note62-owner-once)) nothing is written and the widget says to open Note62.
 - macOS: stejné widgety na ploše a v Centru oznámení.
 
 ## App Intents (Zkratky, Siri, Spotlight akce)

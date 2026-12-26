@@ -261,6 +261,34 @@ targets:
         NOTE62_ENTITLEMENTS_NO: Apps/Note62-iOS-ShareExtension/Share.entitlements
         NOTE62_ENTITLEMENTS_YES: Apps/Note62-iOS-ShareExtension/Share-AppGroup.entitlements
         CODE_SIGN_ENTITLEMENTS: $(NOTE62_ENTITLEMENTS_$(NOTE62_IOS_SHARING))
+  # The widgets of the iPhone and the iPad (docs/10). They read only the snapshot in the App Group, which is on
+  # together with sharing (NOTE62_IOS_SHARING).
+  Note62-iOS-Widgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: Apps/Note62-iOS-Widgets
+        excludes:
+          - "*.entitlements"
+    dependencies:
+      - package: VaultKit
+      - package: IconKit
+        product: IconKitUI
+    settings:
+      base:
+        INFOPLIST_FILE: Apps/Note62-iOS-Widgets/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: com.note62.app.widgets
+        PRODUCT_NAME: Note62 Widgets
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 Jiří Václavovič"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        MARKETING_VERSION: "0.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SKIP_INSTALL: YES
+        NOTE62_ENTITLEMENTS_NO: Apps/Note62-iOS-ShareExtension/Share.entitlements
+        NOTE62_ENTITLEMENTS_YES: Apps/Note62-iOS-ShareExtension/Share-AppGroup.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(NOTE62_ENTITLEMENTS_$(NOTE62_IOS_SHARING))
   Note62-iOS:
     type: application
     platform: iOS
@@ -293,6 +321,8 @@ targets:
         product: IconKitUI
       - package: SharedUI
       - target: Note62-iOS-ShareExtension
+        embed: true
+      - target: Note62-iOS-Widgets
         embed: true
     settings:
       base:
