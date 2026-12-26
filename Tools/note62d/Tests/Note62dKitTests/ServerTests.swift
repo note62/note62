@@ -135,7 +135,7 @@ struct MCPPermissionTests {
             #expect(
                 read == [
                     "search_notes", "read_note", "list_notes", "get_backlinks", "list_tasks", "list_tags",
-                    "get_outline",
+                    "get_outline", "list_habits", "get_habit",
                 ])
             let write = toolNames(try await post(client, rpc("tools/list"), secret: writeSecret))
             #expect(
@@ -147,6 +147,7 @@ struct MCPPermissionTests {
                         "create_folder",
                         "delete_folder", "move_folder", "move_file", "write_attachment",
                         "list_versions", "read_version", "restore_version", "get_daily_note", "complete_task",
+                        "log_habit", "unlog_habit",
                     ])
         }
     }
@@ -162,6 +163,7 @@ struct MCPPermissionTests {
                 "create_folder",
                 "delete_folder", "move_folder", "move_file", "write_attachment",
                 "list_versions", "read_version", "restore_version", "get_daily_note", "complete_task",
+                "log_habit", "unlog_habit",
             ] {
                 let call = rpc("tools/call", ["name": .string(tool), "arguments": arguments])
                 let refused = try await post(client, call, secret: readSecret)
