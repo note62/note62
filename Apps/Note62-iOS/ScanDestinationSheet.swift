@@ -35,9 +35,10 @@ private struct ScanDestinationSheet: View {
             }
             .background(palette.background)
             .navigationTitle("Scan Document")
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                FlatToolbarItem(placement: .cancellationAction) {
                     ActionButton(title: "Cancel") { asksToDiscard = true }
                 }
             }
@@ -46,6 +47,7 @@ private struct ScanDestinationSheet: View {
                     choosesNote = false
                     store(.note(path))
                 }
+                .flatBack()
             }
             .confirmationDialog("Discard the scanned pages?", isPresented: $asksToDiscard, titleVisibility: .visible) {
                 Button("Discard", role: .destructive) { model.discardScan() }
@@ -126,6 +128,7 @@ private struct ScanNotePicker: View {
         .background(palette.background)
         .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always))
         .navigationTitle("Another Note…")
+        .flatBar()
         .task(id: session.indexRevision) {
             let all = await session.quickOpenCandidates(viewedFiles: false)
             model.setCandidates(all.filter { session.acceptsScan($0.path) })

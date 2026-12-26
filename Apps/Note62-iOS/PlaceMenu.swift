@@ -23,7 +23,7 @@ private struct PlaceMenuToolbar: ViewModifier {
     func body(content: Content) -> some View {
         content.toolbar {
             if let menu {
-                ToolbarItem(placement: .topBarLeading) {
+                FlatToolbarItem(placement: .topBarLeading) {
                     Button(action: menu.open) {
                         AppIconView(.menu)
                             .overlay(alignment: .topTrailing) {

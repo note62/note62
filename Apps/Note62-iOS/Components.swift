@@ -17,11 +17,16 @@ struct SelectableRow: View {
     /// The settings "Bold Folders" and "Dimmed Folders" (the tree only).
     var bold = false
     var dimmed = false
+    /// A row of the tree of notes: as dense as `TreeRowMetrics`; the rows of other lists are 44 pt high.
+    var isTree = false
     @Environment(\.themePalette) private var palette
+    @ScaledMetric(relativeTo: .body) private var treeHeight = TreeRowMetrics.height
+
+    private var height: CGFloat { isTree ? treeHeight : 44 }
 
     var body: some View {
         HStack(spacing: 4) {
-            Color.clear.frame(width: CGFloat(depth) * 16, height: 1)
+            // The level and the inset of the row belong to the arrow, which is then as wide as they allow.
             chevron
             HStack(spacing: 8) {
                 AppIconView(icon)
@@ -38,7 +43,8 @@ struct SelectableRow: View {
                         .foregroundStyle(palette.muted)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+            .padding(.trailing, TreeRowMetrics.inset)
             .contentShape(Rectangle())
             .onTapGesture(perform: select)
             .accessibilityAddTraits(.isButton)
@@ -46,27 +52,42 @@ struct SelectableRow: View {
         }
         .foregroundStyle(selected ? palette.accentText : palette.dimColor(dimmed) ?? palette.text)
         .opacity(palette.dimOpacity(dimmed))
-        .listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
+        .listRowInsets(EdgeInsets())
         .listRowSeparator(.hidden)
         .listRowBackground(RowBackground(selected: selected))
     }
 
+    private var lead: CGFloat { TreeRowMetrics.inset + CGFloat(depth) * 16 }
+
     @ViewBuilder private var chevron: some View {
         if let disclosure {
             Button(action: disclosure.toggle) {
-                AppIconView(.chevronRight, size: 14.5)
-                    .rotationEffect(.degrees(disclosure.isExpanded ? 90 : 0))
-                    .foregroundStyle(palette.faint)
-                    .iconColumn(28, icon: 14.5)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+                HStack(spacing: 0) {
+                    Color.clear.frame(width: lead, height: 1)
+                    AppIconView(.chevronRight, size: 14.5)
+                        .rotationEffect(.degrees(disclosure.isExpanded ? 90 : 0))
+                        .foregroundStyle(palette.faint)
+                        .iconColumn(28, icon: 14.5)
+                }
+                .frame(minHeight: height)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(disclosure.isExpanded ? Text("Collapse") : Text("Expand"))
         } else {
-            Color.clear.frame(height: 1).iconColumn(28, icon: 14.5)
+            HStack(spacing: 0) {
+                Color.clear.frame(width: lead, height: 1)
+                Color.clear.frame(height: 1).iconColumn(28, icon: 14.5)
+            }
         }
     }
+}
+
+/// The measures of the rows of the tree of notes (docs/09): about 8 pt between two lines of text, 32 pt at the
+/// default text size, growing with it.
+enum TreeRowMetrics {
+    static let height: CGFloat = 32
+    static let inset: CGFloat = 14
 }
 
 extension ThemePalette {

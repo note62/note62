@@ -16,6 +16,7 @@ struct NotePropertiesSheet: View {
         NavigationStack {
             NotePropertiesForm(session: session, panel: panel, isInPanel: false, close: close)
                 .navigationTitle("Properties and Information")
+                .flatBar()
                 .navigationBarTitleDisplayMode(.inline)
         }
         .presentationDetents([.medium, .large])
@@ -43,7 +44,7 @@ struct NotePropertiesForm: View {
         }
         .toolbar {
             if !isInPanel {
-                ToolbarItem(placement: .confirmationAction) {
+                FlatToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         model.commitAll(in: session)
                         close(nil)
@@ -336,8 +337,8 @@ private struct DayButton: View {
                         .padding()
                 }
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { picking = false } }
-                    ToolbarItem(placement: .confirmationAction) {
+                    FlatToolbarItem(placement: .cancellationAction) { Button("Cancel") { picking = false } }
+                    FlatToolbarItem(placement: .confirmationAction) {
                         Button("Done") {
                             picking = false
                             if let picked = TaskDate(selection, in: Self.calendar.timeZone) { pick(picked) }

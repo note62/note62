@@ -182,10 +182,11 @@ struct LockFlowSheet: View {
             .scrollBounceBehavior(.basedOnSize)
             .background(palette.background)
             .navigationTitle(model.isUnlockAll ? "Unlock Notes" : "Password Protection")
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if model.recovery == nil, model.historyLoss == nil {
-                    ToolbarItem(placement: .cancellationAction) {
+                    FlatToolbarItem(placement: .cancellationAction) {
                         Button(model.isDone ? "Done" : "Cancel", role: .cancel) { onClose() }
                     }
                 }

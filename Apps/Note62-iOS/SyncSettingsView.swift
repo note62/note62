@@ -56,6 +56,7 @@ struct SyncSettingsView: View {
             }
         }
         .navigationTitle("Server")
+        .flatBar()
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.load() }
         .confirmationDialog("Remove the credentials?", isPresented: $confirmsRemoval, titleVisibility: .visible) {

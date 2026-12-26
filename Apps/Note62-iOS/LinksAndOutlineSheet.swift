@@ -35,9 +35,10 @@ struct LinksAndOutlineSheet: View {
             }
             .background(palette.background)
             .navigationTitle("Links and Outline")
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { close(nil) } }
+                FlatToolbarItem(placement: .confirmationAction) { Button("Done") { close(nil) } }
             }
         }
         .presentationDetents([.medium, .large])
