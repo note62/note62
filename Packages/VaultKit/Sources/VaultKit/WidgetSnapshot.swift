@@ -141,8 +141,9 @@ extension WidgetSnapshot {
                 let parts = time.split(separator: ":").compactMap { Int($0) }
                 let last = found[found.count - 1]
                 guard parts.count == 2,
-                    let due = calendar.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: start),
-                    due > last
+                    let due = calendar.nextDate(
+                        after: max(last, start), matching: DateComponents(hour: parts[0], minute: parts[1]),
+                        matchingPolicy: .nextTime)
                 else { continue }
                 let moment = max(due, last.addingTimeInterval(5 * 60))
                 if moment < midnight { found.append(moment) }

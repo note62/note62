@@ -68,6 +68,18 @@ private func snapshot(_ items: [WidgetSnapshot.Item], earlier: Int, days: [Strin
         #expect(copy.today(at: date(13, 12), calendar: prague).rows.first { $0.id == "noon" }?.isOverdue == true)
     }
 
+    @Test func aDueTimeInTheRepeatedHourIsStillAhead() {
+        var copy = base
+        copy.through = "2026-10-25"
+        copy.items = [item("night", "2026-10-25", time: "02:30")]
+        // The second 02:10 of the night the clocks go back: one hour after the first one.
+        let now = date(25, 2, 10, month: 10).addingTimeInterval(
+            prague.timeZone.secondsFromGMT(for: date(25, 2, 10, month: 10)) == 7200 ? 3600 : 0)
+        let dates = copy.changes(after: now, calendar: prague)
+        #expect(dates.count == 3)
+        #expect(dates.dropFirst().first == now.addingTimeInterval(20 * 60))
+    }
+
     @Test func aLockedNoteTakesItsUnlistedTasksOutOfTheNumbers() {
         var copy = base
         copy.earlier = 6

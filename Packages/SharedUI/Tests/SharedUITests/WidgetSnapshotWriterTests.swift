@@ -116,6 +116,29 @@ private let tasks = """
         #expect(setup.snapshot == nil)
     }
 
+    @Test func anotherWindowOfTheVaultDoesNotStopTheWatchOnLocking() async throws {
+        let setup = try await Setup(["A.md": "- [ ] open @2026-12-11", "B.md": "- [ ] private @2026-12-11"])
+        let second = try await makeIndexedSession(setup.vault)
+        defer {
+            setup.session.stop()
+            second.stop()
+        }
+        await setup.writer.update(session: setup.session)
+        await setup.writer.updateInBackground(session: second)
+        for observer in setup.session.observers.protection.values { observer(["B.md"]) }
+        #expect(setup.snapshot?.items.map(\.text) == ["open"])
+    }
+
+    @Test func aVaultRemovedBeforeItsFirstWriteIsNotWritten() async throws {
+        let setup = try await Setup(["A.md": "- [ ] open @2026-12-11"])
+        defer { setup.session.stop() }
+        let writer = setup.writer
+        async let first: Void = writer.update(session: setup.session)
+        async let removal: Void = { @MainActor in writer.remove(vaultIDs: [setup.session.vault.id]) }()
+        _ = await (first, removal)
+        #expect(setup.snapshot == nil)
+    }
+
     @Test func theFileThatIsGoneIsNotShownWhileTheIndexLagsBehind() async throws {
         let setup = try await Setup(["A.md": "- [ ] open @2026-12-11", "B.md": "- [ ] private @2026-12-11"])
         defer { setup.session.stop() }

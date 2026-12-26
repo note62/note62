@@ -14,9 +14,10 @@ public final class WidgetSnapshotWriter {
     private let timeZone: @MainActor () -> TimeZone
     /// Tells the system that the widgets have to be drawn again.
     private let reload: @MainActor () -> Void
-    /// The session whose locking is watched.
-    private weak var watched: VaultSession?
-    private var stopWatching: (() -> Void)?
+    /// The sessions whose locking is watched: any window may lock a note.
+    private let watched = NSHashTable<VaultSession>.weakObjects()
+    /// The vaults removed from this device: a write that was on its way must not bring them back.
+    private var removed: Set<UUID> = []
     /// Counts what took tasks out of the snapshot: an update that read the index before must not write them back.
     private var removals = 0
     /// The update that runs or waits last; each one follows the one before it.
@@ -40,6 +41,8 @@ public final class WidgetSnapshotWriter {
     public func update(session: VaultSession?) async {
         guard let folder else { return }
         guard let session else { return clear(folder) }
+        // A vault that is opened again after it was removed counts again.
+        removed.remove(session.vault.id)
         if let old = WidgetSnapshot.read(in: folder), old.vaultID != session.vault.id { clear(folder) }
         watch(session)
         let asked = removals
@@ -61,6 +64,7 @@ public final class WidgetSnapshotWriter {
 
     /// The vaults that were removed from this device.
     public func remove(vaultIDs: [UUID]) {
+        removed.formUnion(vaultIDs)
         guard let folder, let old = WidgetSnapshot.read(in: folder), vaultIDs.contains(old.vaultID) else { return }
         clear(folder)
     }
@@ -74,11 +78,11 @@ public final class WidgetSnapshotWriter {
 
     /// The tasks of a note leave the widget before the note is encrypted, not only when the index has followed.
     private func watch(_ session: VaultSession) {
-        guard watched !== session else { return }
-        stopWatching?()
-        watched = session
+        guard !watched.contains(session) else { return }
+        watched.add(session)
         let vaultID = session.vault.id
-        stopWatching = session.observeProtection { [weak self] paths in
+        // Never stopped: it lives as long as the session does.
+        _ = session.observeProtection { [weak self] paths in
             guard let self, let folder, let old = WidgetSnapshot.read(in: folder), old.vaultID == vaultID else {
                 return
             }
@@ -104,7 +108,8 @@ public final class WidgetSnapshotWriter {
     private func write(_ session: VaultSession, to folder: URL, asked: Int) async {
         let date = now()
         let zone = timeZone()
-        guard removals == asked, !session.isStopped, !session.isLoading, session.indexState == .ready,
+        guard removals == asked, !removed.contains(session.vault.id), !session.isStopped, !session.isLoading,
+            session.indexState == .ready,
             let index = session.index,
             let context = TaskViewContext(now: date, timeZone: zone),
             let through = context.today.adding(days: WidgetSnapshot.daysAhead)
@@ -114,7 +119,7 @@ public final class WidgetSnapshotWriter {
         // A failed read leaves the snapshot as it is.
         guard let today = try? await index.tasks(TaskQuery(view: .today), context: context),
             let coming = try? await index.tasks(upcoming, context: context),
-            removals == asked, !session.isStopped
+            removals == asked, !removed.contains(session.vault.id), !session.isStopped
         else { return }
         // Never a task of a locked note, also while the vault is unlocked (docs/16). The index follows the disk with
         // a delay, so the note has to be there as a plain file and not on its way to be locked.
