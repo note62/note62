@@ -14,14 +14,20 @@ struct TasksView: View {
     let show: (NewViewKind) -> Void
     /// Where the board and the calendar are offered: the left side of the bar of the phone has the menu.
     var viewButtons = ToolbarItemPlacement.topBarLeading
+    /// The view shown, where the window chooses it too (the rail of the iPad, #1330).
+    var chosen: Binding<TaskViewKind>?
     /// Made once, when the view appears (a view is built many times, its state only once).
     @State private var model: TaskViewModel?
 
     var body: some View {
         if let model {
             TasksContent(session: session, model: model, open: open, show: show, viewButtons: viewButtons)
+                .onChange(of: chosen?.wrappedValue) { if let kind = chosen?.wrappedValue { model.select(kind) } }
+                .onChange(of: model.kind) { chosen?.wrappedValue = model.kind }
         } else {
-            Color.clear.onAppear { model = TaskViewModel(session: session, kind: .today) }
+            Color.clear.onAppear {
+                model = TaskViewModel(session: session, kind: chosen?.wrappedValue ?? .today)
+            }
         }
     }
 }

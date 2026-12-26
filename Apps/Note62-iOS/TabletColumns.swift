@@ -23,6 +23,8 @@ struct TabletLayout: View {
     @Binding var column: NavigationSplitViewColumn
     /// A column that lies over the note is on screen.
     @Binding var columnShown: Bool
+    /// The view the column of tasks shows.
+    @Binding var tasksKind: TaskViewKind
     /// The column beside the note is hidden (kept with the window).
     @Binding var columnHidden: Bool
     /// Told to the window, whose menu of the hardware keyboard can hide a column only when it is beside the note.
@@ -167,7 +169,8 @@ struct TabletLayout: View {
             show: { kind in
                 session.openFixedView(kind)
                 chosen.wrappedValue = .detail
-            }
+            },
+            chosen: $tasksKind
         )
         .quickCapture(session: session, newNote: newNotePlace)
     }
