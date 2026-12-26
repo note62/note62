@@ -132,6 +132,9 @@ struct RootView: View {
                 if case .inTrash(_, let vaultID?) = failure {
                     Button("Remove from List", role: .destructive) { model.forget(vaultID: vaultID) }
                 }
+                if failure.canRetry {
+                    Button("Try Again") { Task { await model.retryOpening() } }
+                }
                 Button("OK", role: .cancel) {}
             } message: { failure in
                 Text(OpenFailureText.message(failure))

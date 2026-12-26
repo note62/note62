@@ -229,10 +229,21 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
 public struct NoteTab: Identifiable, Codable, Equatable, Sendable {
     public let id: UUID
     public var history: NavigationHistory
+    /// The temporary tab (docs/09): a plain opening replaces what it shows. A window has at most one.
+    public var isTemporary: Bool
 
-    public init(id: UUID = UUID(), history: NavigationHistory = NavigationHistory()) {
+    public init(id: UUID = UUID(), history: NavigationHistory = NavigationHistory(), isTemporary: Bool = false) {
         self.id = id
         self.history = history
+        self.isTemporary = isTemporary
+    }
+
+    /// A tab saved by an older version is a permanent one.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        history = try values.decode(NavigationHistory.self, forKey: .history)
+        isTemporary = try values.decodeIfPresent(Bool.self, forKey: .isTemporary) ?? false
     }
 
     /// The note the tab shows (`nil` for an empty tab).
