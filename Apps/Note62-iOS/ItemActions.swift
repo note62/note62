@@ -210,14 +210,16 @@ struct TrashUndoBar: View {
     @Environment(\.themePalette) private var palette
 
     var body: some View {
-        if let trashed = session.lastTrashed {
+        if let trashed = session.lastTrashed, session.showsTrashBar {
             HStack(spacing: 8) {
                 AppIconView(.trash).foregroundStyle(palette.muted)
                 Text(verbatim: Self.message(trashed))
                     .foregroundStyle(palette.text)
                     .lineLimitForTextSize()
+                    .holdsUndoBarUnderVoiceOver(session, part: 0)
                 Spacer(minLength: 8)
                 ActionButton(title: "Undo", action: undo)
+                    .holdsUndoBarUnderVoiceOver(session, part: 1)
                 Button {
                     session.dismissLastTrashed()
                 } label: {
@@ -227,6 +229,7 @@ struct TrashUndoBar: View {
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(Text("Dismiss"))
+                .holdsUndoBarUnderVoiceOver(session, part: 2)
             }
             .padding(.leading, 14)
             .padding(.trailing, 4)
@@ -234,6 +237,7 @@ struct TrashUndoBar: View {
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.border))
             .padding(.horizontal, 10)
             .padding(.bottom, 8)
+            .holdsUndoBarUnderPointer(session)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: trashed) {
                 AccessibilityNotification.Announcement(Self.message(trashed)).post()

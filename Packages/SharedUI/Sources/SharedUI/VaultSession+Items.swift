@@ -94,6 +94,7 @@ final class ItemTracking {
     /// them, so that nothing decrypts or writes locked notes after the lock.
     @ObservationIgnored var lockedRefactorsRunning = 0
     var lastTrashed: TrashedItem?
+    let undoBar = UndoBarVisibility()
     var pathChange = PathChange()
     /// The selected items of the tree (``VaultSession/selectedPaths``).
     var treeSelection = TreeSelection()
@@ -132,17 +133,25 @@ extension VaultSession {
         items.lastTrashed = nil
     }
 
-    /// The undo is offered for a while, then the bar goes by itself (the item stays in the trash).
+    /// The undo is offered for a while (the item stays in the trash); its bar goes sooner (``UndoBarVisibility``).
     func offerUndo(of trashed: TrashedItem) {
         items.undoExpiry?.cancel()
         items.lastTrashed = trashed
         // One way back at a time: the older rename or move is not offered again when this bar is gone.
         dismissLastRefactor()
+        // The undo ends after its own time, but never under the pointer or VoiceOver: then it goes with the bar.
+        var isOver = false
+        items.undoBar.didHide = { [weak self] in
+            guard isOver, let self, self.items.lastTrashed == trashed else { return }
+            self.items.lastTrashed = nil
+        }
+        items.undoBar.show()
         let duration = items.undoDuration
         items.undoExpiry = Task { [weak self] in
             try? await Task.sleep(for: duration)
             guard !Task.isCancelled, let self, self.items.lastTrashed == trashed else { return }
-            self.items.lastTrashed = nil
+            isOver = true
+            if self.items.undoBar.holds.isEmpty { self.items.lastTrashed = nil }
         }
     }
 
