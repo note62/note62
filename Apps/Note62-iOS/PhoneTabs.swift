@@ -36,6 +36,9 @@ struct PhoneTabs: View {
     @State private var visits = PlaceVisits()
     @State private var keyboardShown = false
     @State private var menuShown = false
+    @State private var noteScreens = PhoneNoteScreens()
+    @State private var network = PhoneNetwork()
+    @State private var bottomInset: CGFloat = 0
     @State private var menuSheet: MenuSheet?
     /// What a sheet of the menu asked for, done once it is gone.
     @State private var afterSheet: (() -> Void)?
@@ -65,6 +68,11 @@ struct PhoneTabs: View {
         }
     }
 
+    /// The bar is on screen: not under the keyboard, and the selection of notes has a bar of its own at the bottom.
+    private var showsBar: Bool { !keyboardShown && !dialogs.isSelecting }
+
+    private var showsStatus: Bool { showsBar && PhoneStatusLine.fits(bottomInset: bottomInset) }
+
     var body: some View {
         ZStack {
             VStack(spacing: 0) {
@@ -73,9 +81,18 @@ struct PhoneTabs: View {
                         if place == tab || visits.visited.contains(place) { shown(place) }
                     }
                 }
-                // The selection of notes has a bar of its own at the bottom.
-                if !keyboardShown && !dialogs.isSelecting {
+                if showsBar {
                     PlaceBar(places: places, active: tab, choose: choose)
+                        // Below the bar, in the space of the home indicator: the bar keeps its height.
+                        .overlay(alignment: .bottom) {
+                            if showsStatus {
+                                PlaceStatusLine(
+                                    session: session, showsNote: noteScreens.showsNote(in: tab), place: tab,
+                                    network: network
+                                )
+                                .offset(y: PlaceStatusLine.height)
+                            }
+                        }
                 }
             }
             .accessibilityHidden(menuShown)
@@ -85,6 +102,10 @@ struct PhoneTabs: View {
             }
         }
         .environment(\.placeMenu, menuButton)
+        .environment(noteScreens)
+        .environment(\.showsBarStatus, showsStatus)
+        .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) { bottomInset = $0 }
+        .task { await network.watch() }
         .onAppear {
             visits.visit(tab)
             guard tab == .notes, column == .detail else { return }
@@ -146,6 +167,7 @@ struct PhoneTabs: View {
     private func shown(_ place: AppPlace) -> some View {
         content(of: place)
             .environment(\.openOwner, owner(for: place))
+            .environment(\.phonePlace, place)
             .environment(\.isPlaceShown, tab == place)
             .opacity(tab == place ? 1 : 0)
             .allowsHitTesting(tab == place)

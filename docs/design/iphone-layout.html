@@ -31,6 +31,8 @@
   .r.leaf::before{content:"";width:12px;flex:none}
   .r.on{background:var(--sel);color:var(--selfg)}
   .r .x{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .status{height:20px;margin-top:-1px;background:var(--bar);text-align:center;font-size:9px;color:var(--mu);flex:none;line-height:14px}
+  .status b{font-weight:400;color:#f28b82}
   .tabs{height:58px;background:var(--bar);border-top:1px solid var(--ln);display:grid;grid-template-columns:repeat(6,1fr);padding:7px 3px 0;box-sizing:border-box;flex:none}
   .tabs div{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:8.5px;color:var(--mu);min-width:0}
   .tabs svg{width:17px;height:17px}
@@ -108,6 +110,7 @@
       <div class="tabs">
         <div><svg><use href="#home"/></svg>Home</div><div><svg><use href="#day"/></svg>Today</div><div class="on"><svg><use href="#note"/></svg>Notes</div><div><svg><use href="#task"/></svg>Tasks</div><div><svg><use href="#star"/></svg>Favorites</div>
       </div>
+      <div class="status">12 notes · Synced 17:58</div>
     </div>
   </figure>
 
@@ -132,6 +135,7 @@
       <div class="tabs">
         <div><svg><use href="#home"/></svg>Home</div><div><svg><use href="#day"/></svg>Today</div><div class="on"><svg><use href="#note"/></svg>Notes</div><div><svg><use href="#task"/></svg>Tasks</div><div><svg><use href="#star"/></svg>Favorites</div>
       </div>
+      <div class="status">312 words · Saved · Synced 17:58</div>
     </div>
   </figure>
 
