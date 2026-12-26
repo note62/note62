@@ -34,7 +34,7 @@ extension ShareClip {
 }
 
 /// The files of one share while the window of the extension is open: copied (never loaded into memory) into a hidden
-/// folder of the mailbox, which ``ShareClipMailbox/submit(_:staging:)`` publishes together with the record.
+/// folder of the mailbox, which ``RecordMailbox/submit(_:staging:fileManager:)`` publishes together with the record.
 public struct ShareStaging: Sendable {
     public let directory: URL
     public private(set) var files: [ShareClipFile] = []
@@ -77,11 +77,11 @@ public struct ShareStaging: Sendable {
     }
 }
 
-extension ShareClipMailbox {
-    private static let stagingPrefix = ".staging-"
-    private static let filesExtension = "files"
+extension RecordMailbox {
+    private static var stagingPrefix: String { ".staging-" }
+    private static var filesExtension: String { "files" }
     /// How long files without a record are left alone: a window of the extension may still be open.
-    static let leftoverAge: TimeInterval = 24 * 60 * 60
+    static var leftoverAge: TimeInterval { 24 * 60 * 60 }
 
     public func staging() -> ShareStaging {
         ShareStaging(
@@ -116,6 +116,31 @@ extension ShareClipMailbox {
                 now.timeIntervalSince(made) > Self.leftoverAge
             else { continue }
             try? fileManager.removeItem(at: url)
+        }
+    }
+}
+
+extension RecordMailbox where Record == ShareClip {
+    /// Leaves `clip` in the mailbox (the extension does this, then ends), with the files of `staging`: they are in
+    /// place before the record that names them appears.
+    /// - Returns: the record that was written.
+    @discardableResult
+    public func submit(
+        _ clip: ShareClip, staging: ShareStaging?, fileManager: FileManager = .default
+    ) throws -> Entry {
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        var clip = clip
+        let files = staging?.files ?? []
+        if !files.isEmpty { clip.files = files }
+        let id = UUID().uuidString
+        let published = filesDirectory(id)
+        do {
+            if let staging, !files.isEmpty { try fileManager.moveItem(at: staging.directory, to: published) }
+            return try publish(clip, id: id, fileManager: fileManager)
+        } catch {
+            // Back where the next try of Save finds it.
+            if let staging { try? fileManager.moveItem(at: published, to: staging.directory) }
+            throw error
         }
     }
 }

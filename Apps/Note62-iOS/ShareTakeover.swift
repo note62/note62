@@ -64,7 +64,7 @@ struct ShareTakeoverModifier: ViewModifier {
 }
 
 /// The vault of a window and whether it has been scanned.
-private struct LoadedSession: Hashable {
+struct LoadedSession: Hashable {
     let session: ObjectIdentifier?
     let isLoading: Bool
 
