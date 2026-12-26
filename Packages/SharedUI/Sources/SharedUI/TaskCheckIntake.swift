@@ -101,11 +101,16 @@ public final class TaskCheckIntake {
     private func apply(_ check: TaskCheck, to session: VaultSession) async -> Outcome {
         let access = AgentNoteAccess(vault: session.vault, excludedFolders: [])
         var path = check.path
+        // A file that cannot be read now says nothing about the task: the record waits.
+        guard !isUnreadable(path, in: session) else { return .kept }
         if !access.canUseNow(path) || !isNote(of: check, at: path, in: session) {
             // Renamed or moved, maybe with another note at its old path now: the stable ID still finds it.
-            guard let id = check.note, let found = try? await session.index?.note(stableID: id),
-                access.canUseNow(found.path)
-            else { return .refused(isLocked(check.path, in: session) ? .locked : .changed) }
+            let found =
+                if let id = check.note { try? await session.index?.note(stableID: id) } else { IndexedNote?.none }
+            if let found, isUnreadable(found.path, in: session) { return .kept }
+            guard let found, access.canUseNow(found.path) else {
+                return .refused(isLocked(check.path, in: session) ? .locked : .changed)
+            }
             path = found.path
         }
         // Another try when the file changed between the reading and the writing (the sync, another program).
@@ -144,6 +149,23 @@ public final class TaskCheckIntake {
     private static func isNote(of check: TaskCheck, text: String) -> Bool {
         guard let id = check.note else { return true }
         return MarkdownDocument(text).frontmatter?.noteID == id
+    }
+
+    /// Whether there is a file at `path` whose content cannot be had at the moment.
+    private func isUnreadable(_ path: String, in session: VaultSession) -> Bool {
+        guard let url = try? session.vault.url(for: path) else { return false }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false), isDirectory: &isDirectory),
+            !isDirectory.boolValue
+        else { return false }
+        do {
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            _ = try handle.read(upToCount: 1)
+            return false
+        } catch {
+            return true
+        }
     }
 
     private func isLocked(_ path: String, in session: VaultSession) -> Bool {
