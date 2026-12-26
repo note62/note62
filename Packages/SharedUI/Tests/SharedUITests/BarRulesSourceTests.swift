@@ -46,4 +46,13 @@ import Testing
             #expect(text[selecting.upperBound...].contains(".flatBar()"), "\\(name): .flatBar() after .noteSelecting")
         }
     }
+
+    /// A pushed screen takes the back button without the plate, and with it the swipe back.
+    @Test func everyPushedScreenHasTheFlatBackButton() throws {
+        for (name, text) in try Self.sources() where name != "FlatBars.swift" {
+            let pushes = Self.count(#"\.navigationDestination\(|\bNavigationLink(\("[^"]*"\))? \{"#, in: text)
+            let flat = Self.count(#"\.flatBack\(\)"#, in: text)
+            #expect(flat >= pushes, "\\(name): the destination of a push takes .flatBack() (docs/09)")
+        }
+    }
 }

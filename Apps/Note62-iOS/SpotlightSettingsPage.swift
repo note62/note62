@@ -56,6 +56,7 @@ struct SpotlightSettingsPage: View {
                 ExcludableFolders(folders: settings.excludableFolders(among: session.allFolders)) { folder in
                     settings = SpotlightSettingsStore.update { $0.exclude(folder: folder) }
                 }
+                .flatBack()
             }
         } header: {
             Text("Excluded Folders")

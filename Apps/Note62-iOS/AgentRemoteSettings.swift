@@ -17,6 +17,7 @@ struct RemoteAgentsSection: View {
             ForEach(settings.settings(for: vaultID).remoteAgents) { agent in
                 NavigationLink {
                     RemoteAgentEditor(settings: settings, vaultID: vaultID, agentID: agent.id, tester: tester)
+                        .flatBack()
                 } label: {
                     Label(agent.name, icon: .network)
                 }

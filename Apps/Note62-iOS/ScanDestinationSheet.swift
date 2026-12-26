@@ -47,6 +47,7 @@ private struct ScanDestinationSheet: View {
                     choosesNote = false
                     store(.note(path))
                 }
+                .flatBack()
             }
             .confirmationDialog("Discard the scanned pages?", isPresented: $asksToDiscard, titleVisibility: .visible) {
                 Button("Discard", role: .destructive) { model.discardScan() }

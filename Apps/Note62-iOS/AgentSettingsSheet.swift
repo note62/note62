@@ -44,6 +44,8 @@ struct AgentSettingsSheet: View {
             }
             .navigationDestination(isPresented: $showsWizard) {
                 AgentWizardForm(session: session, openNote: openNote)
+                    .flatBar()
+                    .flatBack()
             }
             .navigationTitle("Agent Settings")
             .flatBar()
