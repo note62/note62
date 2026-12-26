@@ -26,8 +26,8 @@ public final class WidgetSnapshotWriter {
         case vault(UUID)
     }
     private var screen = Screen.unknown
-    /// Counts the locks and moves of notes: a write asked before may have read the index as it was.
-    private var changes = 0
+    /// Counts the locks and moves of notes of each vault: a write asked before may have read its index as it was.
+    private var changes: [UUID: Int] = [:]
     /// The update that runs or waits last; each one follows the one before it.
     private var last: Task<Void, Never>?
 
@@ -57,7 +57,7 @@ public final class WidgetSnapshotWriter {
         removed.remove(session.vault.id)
         if let old = WidgetSnapshot.read(in: folder), old.vaultID != session.vault.id { clear(folder) }
         watch(session)
-        let asked = changes
+        let asked = changes[session.vault.id]
         await enqueue { await self.write(session, to: folder, asked: asked) }
     }
 
@@ -66,7 +66,7 @@ public final class WidgetSnapshotWriter {
     public func updateInBackground(session: VaultSession) async {
         guard let folder, WidgetSnapshot.read(in: folder)?.vaultID == session.vault.id else { return }
         watch(session)
-        let asked = changes
+        let asked = changes[session.vault.id]
         await session.waitForIndex()
         await enqueue { await self.write(session, to: folder, asked: asked) }
     }
@@ -92,7 +92,7 @@ public final class WidgetSnapshotWriter {
         // Never stopped: it lives as long as the session does.
         _ = session.observeProtection { [weak self, weak session] paths in
             guard let self, let session else { return }
-            changes += 1
+            changes[vaultID, default: 0] += 1
             // The files are still plain: their stable IDs find the tasks also under an older path.
             let notes = paths.compactMap { path -> String? in
                 guard let text = try? session.vault.readNote(at: path),
@@ -104,12 +104,12 @@ public final class WidgetSnapshotWriter {
         }
         _ = session.observeMoves { [weak self, weak session] moves in
             guard let self, let folder, let session else { return }
-            changes += 1
+            changes[vaultID, default: 0] += 1
             change(of: vaultID) { old in
                 old.moving(moves.map { (VaultPath.normalized($0.from), VaultPath.normalized($0.to)) })
             }
             // What was on its way is dropped, so the tasks are read again.
-            let asked = changes
+            let asked = changes[vaultID]
             Task {
                 await session.waitForIndex()
                 await self.enqueue { await self.write(session, to: folder, asked: asked) }
@@ -137,10 +137,10 @@ public final class WidgetSnapshotWriter {
         await task.value
     }
 
-    private func write(_ session: VaultSession, to folder: URL, asked: Int) async {
+    private func write(_ session: VaultSession, to folder: URL, asked: Int?) async {
         let date = now()
         let zone = timeZone()
-        guard changes == asked, !session.isStopped, !session.isLoading,
+        guard changes[session.vault.id] == asked, !session.isStopped, !session.isLoading,
             session.indexState == .ready,
             let index = session.index,
             let context = TaskViewContext(now: date, timeZone: zone),
@@ -153,7 +153,9 @@ public final class WidgetSnapshotWriter {
             let coming = try? await index.tasks(upcoming, context: context)
         else { return }
         // From here on nothing waits: what is checked now still holds when the file is replaced.
-        guard changes == asked, !session.isStopped, mayPublish(session.vault.id, in: folder) else { return }
+        guard changes[session.vault.id] == asked, !session.isStopped, mayPublish(session.vault.id, in: folder) else {
+            return
+        }
         // Never a task of a locked note, also while the vault is unlocked (docs/16). The index follows the disk with
         // a delay, so the note has to be there as a plain file and not on its way to be locked.
         var readable: [String: Bool] = [:]

@@ -227,6 +227,26 @@ private let tasks = """
         #expect(setup.snapshot?.written == "2026-12-12")
     }
 
+    @Test func aLockInAnotherVaultDoesNotDropThePendingWrite() async throws {
+        let setup = try await Setup(["A.md": "- [ ] first @2026-12-11"])
+        let other = try await Setup(["A.md": "- [ ] second @2026-12-11"])
+        defer {
+            setup.session.stop()
+            other.session.stop()
+        }
+        await setup.writer.update(session: setup.session)
+        let writer = setup.writer
+        let pending = Task { @MainActor in await writer.update(session: other.session) }
+        // The earlier window locks and renames a note while the write of the shown vault is on its way.
+        let elsewhere = Task { @MainActor in
+            for observer in setup.session.observers.protection.values { observer(["A.md"]) }
+            for observer in setup.session.observers.moves.values { observer([(from: "A.md", to: "B.md")]) }
+        }
+        await pending.value
+        await elsewhere.value
+        #expect(setup.snapshot?.items.map(\.text) == ["second"])
+    }
+
     @Test func theFileThatIsGoneIsNotShownWhileTheIndexLagsBehind() async throws {
         let setup = try await Setup(["A.md": "- [ ] open @2026-12-11", "B.md": "- [ ] private @2026-12-11"])
         defer { setup.session.stop() }
