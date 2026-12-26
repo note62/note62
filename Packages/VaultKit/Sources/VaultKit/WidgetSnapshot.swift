@@ -65,6 +65,7 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     public static let itemLimit = 50
     /// How many days after the day of writing the snapshot knows the tasks of.
     public static let daysAhead = 7
+    public static let earlierKey = ""
 
     public var vaultID: UUID
     /// The day the snapshot was written, and the last day it can answer for.
@@ -75,12 +76,15 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     /// tasks that are not listed.
     public var earlier: Int
     public var days: [String: Int]
+    /// The counted tasks that are not listed, by the path of their note and their day (``earlierKey`` for the ones
+    /// before ``written``): a note that gets locked takes them out of the numbers, too.
+    public var unlisted: [String: [String: Int]]
     public var light: Colors
     public var dark: Colors
 
     public init(
         vaultID: UUID, written: String, through: String, items: [Item], earlier: Int, days: [String: Int],
-        light: Colors, dark: Colors
+        unlisted: [String: [String: Int]] = [:], light: Colors, dark: Colors
     ) {
         self.vaultID = vaultID
         self.written = written
@@ -88,6 +92,7 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         self.items = items
         self.earlier = earlier
         self.days = days
+        self.unlisted = unlisted
         self.light = light
         self.dark = dark
     }
@@ -124,24 +129,26 @@ extension WidgetSnapshot {
             rows: rows.filter(\.isOverdue) + rows.filter { !$0.isOverdue }, total: total, isOutdated: false)
     }
 
-    /// The moments the widget looks different: `now`, the due times still ahead today and every midnight up to the
-    /// one after ``through``. The system wants them some minutes apart.
+    /// The moments the widget looks different: `now`, every due time and every midnight up to the one after
+    /// ``through``. The system wants them some minutes apart, so a due time close to the moment before comes later.
     public func changes(after now: Date, calendar: Calendar) -> [Date] {
-        let day = Self.day(now, calendar: calendar)
         var found = [now]
-        for time in items.filter({ $0.day == day }).compactMap(\.time).sorted() {
-            let parts = time.split(separator: ":").compactMap { Int($0) }
-            guard parts.count == 2,
-                let date = calendar.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: now),
-                date.timeIntervalSince(found[found.count - 1]) >= 5 * 60
-            else { continue }
-            found.append(date)
-        }
-        var midnight = calendar.startOfDay(for: now)
-        while Self.day(midnight, calendar: calendar) <= through {
-            guard let next = calendar.date(byAdding: .day, value: 1, to: midnight) else { break }
-            midnight = next
+        var start = calendar.startOfDay(for: now)
+        while Self.day(start, calendar: calendar) <= through {
+            guard let midnight = calendar.date(byAdding: .day, value: 1, to: start) else { break }
+            let day = Self.day(start, calendar: calendar)
+            for time in items.filter({ $0.day == day }).compactMap(\.time).sorted() {
+                let parts = time.split(separator: ":").compactMap { Int($0) }
+                let last = found[found.count - 1]
+                guard parts.count == 2,
+                    let due = calendar.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: start),
+                    due > last
+                else { continue }
+                let moment = max(due, last.addingTimeInterval(5 * 60))
+                if moment < midnight { found.append(moment) }
+            }
             found.append(midnight)
+            start = midnight
         }
         return found
     }
@@ -149,12 +156,17 @@ extension WidgetSnapshot {
     /// This snapshot without the tasks of the notes at `paths`.
     public func removing(paths: Set<String>) -> WidgetSnapshot {
         var copy = self
-        for item in items where paths.contains(item.path) {
-            if item.day < written {
-                copy.earlier -= 1
+        func subtract(_ count: Int, on day: String) {
+            if day == Self.earlierKey || day < written {
+                copy.earlier -= count
             } else {
-                copy.days[item.day, default: 1] -= 1
+                copy.days[day, default: count] -= count
             }
+        }
+        for item in items where paths.contains(item.path) { subtract(1, on: item.day) }
+        for path in paths {
+            for (day, count) in unlisted[path] ?? [:] { subtract(count, on: day) }
+            copy.unlisted[path] = nil
         }
         copy.items.removeAll { paths.contains($0.path) }
         return copy

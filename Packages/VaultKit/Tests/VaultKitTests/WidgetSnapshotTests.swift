@@ -56,8 +56,27 @@ private func snapshot(_ items: [WidgetSnapshot.Item], earlier: Int, days: [Strin
     @Test func theTimelineHasTheDueTimeAndEveryMidnight() {
         let dates = base.changes(after: date(11, 9), calendar: prague)
         #expect(dates == [date(11, 9), date(11, 18)] + (12...19).map { date($0, 0) })
-        // A due time closer than five minutes adds no entry of its own.
-        #expect(base.changes(after: date(11, 17, 58), calendar: prague).dropFirst().first == date(12, 0))
+        // A due time closer than five minutes to the entry before comes a little later.
+        #expect(base.changes(after: date(11, 17, 58), calendar: prague).dropFirst().first == date(11, 18, 3))
+    }
+
+    @Test func theDueTimesOfTheComingDaysAreInTheTimeline() {
+        var copy = base
+        copy.items.append(item("noon", "2026-12-13", time: "12:00"))
+        let dates = copy.changes(after: date(11, 9), calendar: prague)
+        #expect(dates.contains(date(13, 12)))
+        #expect(copy.today(at: date(13, 12), calendar: prague).rows.first { $0.id == "noon" }?.isOverdue == true)
+    }
+
+    @Test func aLockedNoteTakesItsUnlistedTasksOutOfTheNumbers() {
+        var copy = base
+        copy.earlier = 6
+        copy.days["2026-12-11"] = 5
+        copy.unlisted = ["C.md": [WidgetSnapshot.earlierKey: 2, "2026-12-11": 3]]
+        let left = copy.removing(paths: ["C.md"])
+        #expect(left.earlier == 4)
+        #expect(left.days["2026-12-11"] == 2)
+        #expect(left.unlisted.isEmpty)
     }
 
     @Test func theNightOfTheClockChangeHasOneEntryPerDay() {
