@@ -20,8 +20,9 @@ final class UndoBarVisibility {
 
     /// A new change: the bar comes (or stays) with a new time.
     func show() {
-        // A view that left with its offer may not have said so: the holds start again.
-        holds = []
+        // A bar that is on screen keeps its holds: its views do not report an unchanged pointer or focus again, and
+        // one that leaves releases its hold itself.
+        if !isShown { holds = [] }
         isShown = true
         restart()
     }

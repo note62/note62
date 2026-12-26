@@ -143,6 +143,21 @@ private final class BarClock {
         #expect(!session.showsRefactorBar)
     }
 
+    @Test func aNewChangeUnderThePointerKeepsTheBarWaiting() async throws {
+        let folder = try vaultFolder()
+        let clock = BarClock()
+        let session = try await session(folder, clock: clock)
+        defer { session.stop() }
+        try await rename("Garden.md", to: "Orchard", in: session)
+        session.holdUndoBar(.pointer, true)
+        try await rename("Kitchen.md", to: "Pantry", in: session)
+        await clock.elapse(session)
+        #expect(session.showsRefactorBar)
+        session.holdUndoBar(.pointer, false)
+        await clock.elapse(session)
+        #expect(!session.showsRefactorBar)
+    }
+
     // MARK: After a move to the trash
 
     @Test func theBarOfTheTrashGoesAfterItsTimeAndTheUndoStays() async throws {
