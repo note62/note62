@@ -92,6 +92,14 @@ The first of the widgets: **Today** in the sizes small, medium and large, read o
 - **Without the App Group** (unsigned builds, `NOTE62_IOS_SHARING` not set, [docs/11](11-distribuce.md#sharing-to-note62-owner-once)) nothing is written and the widget says to open Note62.
 - macOS: stejné widgety na ploše a v Centru oznámení.
 
+### Checks made in a widget: records and takeover (#1354, part 2)
+
+A check is a record that the app writes into the note later (ADR 0013).
+
+- **Record:** one JSON file per tap in `TaskChecks/` of the App Group, published and put aside by the same code as the records of the Share extension. It names the vault, the path and stable ID of the note, the line the widget saw and its number, and the time of the tap. It is readable after the first unlock of the device.
+- **Takeover:** the iOS app writes the records of the vault of the window at the start, when a window becomes active, when the folder changes and in the background refresh, with the code of the views. A record is deleted only after the note was saved or the check was refused; records of another vault wait.
+- **Never written:** a locked note, a cancelled or postponed task, a line that is gone or there more than once. A task that is done already stays as it is. The app says why a check was not written.
+
 ## App Intents (Zkratky, Siri, Spotlight akce)
 
 | Intent | Parametry |
