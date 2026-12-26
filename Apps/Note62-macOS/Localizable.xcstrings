@@ -113,74 +113,6 @@
         }
       }
     },
-    "Return adds the task and you can type another.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Return úkol přidá a můžeš psát další."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Return adds the task and you can type another."
-          }
-        }
-      }
-    },
-    "%lld more in the app": {
-      "localizations": {
-        "cs": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld další v aplikaci"
-                }
-              },
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld další v aplikaci"
-                }
-              },
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld dalšího v aplikaci"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld dalších v aplikaci"
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld more in the app"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld more in the app"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "Synchronize Now": {
       "localizations": {
         "cs": {
@@ -3372,6 +3304,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove the image"
+          }
+        }
+      }
+    },
+    "Show Today’s Tasks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit dnešní úkoly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Today’s Tasks"
           }
         }
       }
