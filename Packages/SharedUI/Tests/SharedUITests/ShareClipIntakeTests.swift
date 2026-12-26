@@ -9,7 +9,7 @@ import VaultKit
     var written: [ShareClip] = []
     var failing = false
 
-    func captureWebClip(_ clip: ShareClip, id: String) async throws -> String {
+    func captureWebClip(_ clip: ShareClip, attachments: [AttachmentSource], id: String) async throws -> String {
         if failing { throw QuickCaptureError.failed(message: "disk") }
         written.append(clip)
         return "WebClips/\(written.count).md"
@@ -75,13 +75,13 @@ private final class Switch: @unchecked Sendable {
         #expect(box.pending().count == 1)
     }
 
-    @Test func recordWithFilesIsLeftAlone() async throws {
+    @Test func recordWhoseFileIsMissingIsSetAside() async throws {
         let box = mailbox()
-        _ = try box.submit(ShareClip(text: "t", files: ["a.pdf"], captured: .now))
+        _ = try box.submit(ShareClip(files: [ShareClipFile(path: "0/a.pdf")], captured: .now))
         let writer = FakeWriter()
         let result = await ShareClipIntake(mailbox: box, writer: { writer }).drain()
-        #expect(result == .init(written: [], rejected: 0, kept: 1))
-        #expect(box.pending().count == 1)
+        #expect(result == .init(written: [], rejected: 1, kept: 0))
+        #expect(writer.written.isEmpty)
     }
 
     @Test func failedWriteKeepsTheRecordForTheNextRun() async throws {

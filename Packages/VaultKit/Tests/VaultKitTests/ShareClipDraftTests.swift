@@ -66,8 +66,10 @@ import Testing
         let vault = UUID()
         let list = SharePlaces.list(
             vault: vault, folders: ["Inbox", "A", "A/B", "AB", "Work", "Work/Secret"],
-            locked: ["A", "Work/Secret"], offered: ["Inbox"])
+            locked: ["A", "Work/Secret"], inbox: "Inbox", webClips: "A/Clips")
         #expect(list.folders == ["AB", "Work"])
+        #expect(!list.inboxIsLocked && list.webClipsIsLocked)
+        #expect(!list.takesFiles(.webClips) && list.takesFiles(.inbox) && list.takesFiles(.folder("AB")))
     }
 
     @Test func missingContainerSaysWhatIsMissing() {
