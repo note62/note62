@@ -247,6 +247,15 @@ Pro zápis (`noteWriteTools`, jen `note62d`):
 | `insert_into_note` | **`path`**, **`text`**, **`where`** (`start`, `after_heading`, `end_of_section`, `line`), `heading`, `line`, `version` | vloží text na přesné místo |
 | `set_properties` | **`path`**, `set`, `remove`, `version` | změní jen uvedené vlastnosti ve frontmatteru, zbytek souboru nechá být |
 
+Habits (`habitTools`, `habitWriteTools`, `HabitTools.swift`; the app and `note62d`):
+
+| Tool | Inputs (required in bold) | Note |
+| --- | --- | --- |
+| `list_habits` | `limit`, `cursor` | read; state and progress today |
+| `get_habit` | **`path`**, `from`, `to` | read; checked days and statistics |
+| `log_habit` | **`path`**, `date`, `note` | write; today or a past day, a checked day stays as it is |
+| `unlog_habit` | **`path`**, `date` | write; removes a day from the record |
+
 **Viditelnost** (`NoteAccess.swift`): skryté a nerozlišitelné od „neexistuje“ jsou ignorované cesty, `.note62/`, koš a složky vyloučené pro agenty; cesty jen relativní k vaultu; každý výsledek z indexu se znovu ověří na disku.
 
 **Zápisová cesta** (`NoteWriter.swift`): auditní log musí jít zapsat → `WritePolicy` (hloubka ≤ 16, bezpečné názvy, ne skryté, ne zamčené, ne v chráněné složce) → stará verze do historie → podmíněný zápis (až 4 pokusy) → jeden záznam auditu bez textu poznámky. Limity: vstup 1 MiB, 60 zápisů za minutu na token, nejvýš 20 čekajících návrhů (4 MiB).

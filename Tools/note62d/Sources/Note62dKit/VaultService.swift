@@ -21,7 +21,8 @@ final class VaultService: Sendable {
         remove_tag, rename_tag (whole vault); folders: create_folder, move_folder, \
         delete_folder (whole folder to the trash); files: write_attachment (base64, small files), move_file. \
         History: list_versions, read_version, restore_version; get_daily_note (create: true makes it from the \
-        template); complete_task ticks a task. \
+        template); complete_task ticks a task. For habits there are list_habits and get_habit, and with the write \
+        permission log_habit (checks a day of a habit) and unlog_habit (takes it back). \
         Every change is kept in the \
         version history and logged.
         """
@@ -125,11 +126,11 @@ final class VaultService: Sendable {
         writes.maxPendingProposalBytes = server.limits.maxPendingProposalBytes
         let writeConfiguration = writes
         mcp = MCPEndpoint(
-            tools: readOnlyNoteTools(notes) + extraTools,
+            tools: readOnlyNoteTools(notes) + habitTools(notes) + extraTools,
             writeTools: { token in
-                noteWriteTools(
-                    writeConfiguration,
-                    actor: WriteActor(name: token.name, proposalsOnly: token.writeMode == .proposals))
+                let actor = WriteActor(name: token.name, proposalsOnly: token.writeMode == .proposals)
+                return noteWriteTools(writeConfiguration, actor: actor)
+                    + habitWriteTools(writeConfiguration, actor: actor)
             },
             info: MCPServerInfo(name: "note62d", title: "Note62", version: NoteServer.version),
             instructions: Self.serverInstructions,
