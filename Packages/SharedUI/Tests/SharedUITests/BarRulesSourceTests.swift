@@ -38,4 +38,12 @@ import Testing
             #expect(bars >= titles, "\(name): a screen with a bar takes .flatBar() (docs/09)")
         }
     }
+
+    /// Selecting notes replaces the whole screen, so the bar is set outside of it.
+    @Test func theSelectionOfNotesKeepsTheFlatBar() throws {
+        for (name, text) in try Self.sources() {
+            guard let selecting = text.range(of: ".noteSelecting(session)") else { continue }
+            #expect(text[selecting.upperBound...].contains(".flatBar()"), "\\(name): .flatBar() after .noteSelecting")
+        }
+    }
 }

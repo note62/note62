@@ -227,12 +227,13 @@ struct PhoneNotesTreeScreen: View {
             showHistory: { dialogs.historyPath = $0 }, onPage: offersRoot
         )
         .navigationTitle("Notes")
-        .flatBar()
         .navigationBarTitleDisplayMode(.inline)
         .placeMenuButton()
         .toolbar { FlatToolbarItem(placement: .topBarTrailing) { TreeSortMenu() } }
         .quickCapture(session: session, newNote: newNotePlace(in: session.treeNewNoteFolder), place: .notes)
         .noteSelecting(session)
+        // Outside the selection, which replaces the screen.
+        .flatBar()
         // A synchronization or a program may have written the favorites since they were last read.
         .task { await session.refreshFavorites() }
         .onChange(of: scenePhase) {
