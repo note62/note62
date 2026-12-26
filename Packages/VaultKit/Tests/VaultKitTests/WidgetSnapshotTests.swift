@@ -115,6 +115,12 @@ extension WidgetSnapshot {
         #expect(moved.total(on: "2026-12-11") == copy.total(on: "2026-12-11"))
     }
 
+    @Test func aFolderMoveFindsANameThatStartsWithACombiningMark() {
+        var copy = base
+        copy.items[0].path = "Folder/\u{0301}A.md"
+        #expect(copy.moving([(from: "Folder", to: "New")]).items[0].path == "New/\u{0301}A.md")
+    }
+
     @Test func aLockedNoteLeavesWithItsCounts() {
         let left = base.removing(paths: ["A.md"])
         #expect(left.items.map(\.text) == ["tomorrow"])

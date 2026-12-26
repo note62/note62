@@ -247,6 +247,20 @@ private let tasks = """
         #expect(setup.snapshot?.items.map(\.text) == ["second"])
     }
 
+    @Test(arguments: ["", "\u{FEFF}"]) func aNoteReplacedByALockedOneGivesNothing(mark: String) async throws {
+        let setup = try await Setup(["A.md": "- [ ] open @2026-12-11", "B.md": "- [ ] private @2026-12-11"])
+        defer { setup.session.stop() }
+        await setup.writer.update(session: setup.session)
+        // Another program or the sync writes the locked form over the note; the index has the old text.
+        setup.session.stop()
+        let session = try await makeIndexedSession(setup.vault)
+        defer { session.stop() }
+        try setup.vault.write("B.md", mark + "N62LOCK 1\nciphertext\n- [ ] private @2026-12-11")
+        await setup.writer.update(session: session)
+        #expect(setup.snapshot?.items.map(\.text) == ["open"])
+        #expect(setup.snapshot?.days == ["2026-12-11": 1])
+    }
+
     @Test func theFileThatIsGoneIsNotShownWhileTheIndexLagsBehind() async throws {
         let setup = try await Setup(["A.md": "- [ ] open @2026-12-11", "B.md": "- [ ] private @2026-12-11"])
         defer { setup.session.stop() }

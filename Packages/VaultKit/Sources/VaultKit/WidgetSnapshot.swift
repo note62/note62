@@ -194,9 +194,9 @@ extension WidgetSnapshot {
     /// This snapshot after notes or folders moved inside the vault.
     public func moving(_ moves: [(from: String, to: String)]) -> WidgetSnapshot {
         func moved(_ path: String) -> String {
-            for move in moves {
-                if path == move.from { return move.to }
-                if path.hasPrefix(move.from + "/") { return move.to + path.dropFirst(move.from.count) }
+            for move in moves where VaultPath.isDescendant(path, of: move.from) {
+                let rest = VaultPath.components(path).dropFirst(VaultPath.components(move.from).count)
+                return rest.reduce(move.to, VaultPath.join)
             }
             return path
         }
