@@ -11,9 +11,12 @@ enum ShareTakeover {
     /// The vault of the window that was active last.
     private static weak var session: VaultSession?
 
-    /// Takes the records into `session` and leaves its folders for the window of the extension.
+    /// Takes the records into `session` and leaves its folders for the window of the extension. A session still
+    /// scanning its vault is left alone; the window calls again when the scan is done.
     static func run(_ session: VaultSession?) async {
-        guard let session, !session.isStopped, let mailbox = ShareClipMailbox.shared() else { return }
+        guard let session, !session.isStopped, !session.isLoading, let mailbox = ShareClipMailbox.shared() else {
+            return
+        }
         self.session = session
         writePlaces(session)
         if let intake {
@@ -41,7 +44,8 @@ struct ShareTakeoverModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .task(id: model.session.map(ObjectIdentifier.init)) { await ShareTakeover.run(model.session) }
+            // Again when the first scan of the vault is done: until then nothing is taken (the folders are not known).
+            .task(id: LoadedSession(model.session)) { await ShareTakeover.run(model.session) }
             .onChange(of: scenePhase) {
                 if scenePhase == .active {
                     Task { await ShareTakeover.run(model.session) }
@@ -51,5 +55,16 @@ struct ShareTakeoverModifier: ViewModifier {
                 }
             }
             .onChange(of: model.session?.lockedFolders) { ShareTakeover.writePlaces(model.session) }
+    }
+}
+
+/// The vault of a window and whether it has been scanned.
+private struct LoadedSession: Hashable {
+    let session: ObjectIdentifier?
+    let isLoading: Bool
+
+    @MainActor init(_ session: VaultSession?) {
+        self.session = session.map(ObjectIdentifier.init)
+        isLoading = session?.isLoading ?? true
     }
 }
