@@ -11,7 +11,10 @@ struct SharedContent: Equatable {
 
     /// Reads the items of the extension context. The address is the first `http(s)` URL (a URL item, or a text that is
     /// one); the title comes from the item; a text that is not an address (and not the title) is the selection.
-    @MainActor static func load(from items: [NSExtensionItem]) async -> SharedContent {
+    /// Attachments `skipping` takes (the files of the iPhone and the iPad) are left out.
+    @MainActor static func load(
+        from items: [NSExtensionItem], skipping: (NSItemProvider) -> Bool = { _ in false }
+    ) async -> SharedContent {
         var content = SharedContent()
         var texts: [String] = []
         for item in items {
@@ -19,7 +22,7 @@ struct SharedContent: Equatable {
                 content.title = title
             }
             if let text = item.attributedContentText?.string.trimmed, !text.isEmpty { texts.append(text) }
-            for provider in item.attachments ?? [] {
+            for provider in item.attachments ?? [] where !skipping(provider) {
                 if content.url == nil, provider.canLoadObject(ofClass: URL.self) {
                     if let url = await provider.loadURL(), url.isWebAddress { content.url = url }
                 } else if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {

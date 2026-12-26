@@ -21,6 +21,11 @@ final class ShareModel {
     var place = ShareClipPlace.webClips
     /// The folders the app offers besides the Inbox and WebClips.
     private(set) var folders: [String] = []
+    /// The names of the shared files (the iPhone and the iPad), already copied into the mailbox.
+    private(set) var files: [String] = []
+    /// Why some shared files are not taken.
+    private(set) var leftOut: [ShareFileRefusal] = []
+    private var staging: ShareStaging?
     private let acceptsText: Bool
     private let places: SharePlaces?
     private let mailbox: ShareClipMailbox?
@@ -43,13 +48,33 @@ final class ShareModel {
         self.finish = finish
     }
 
-    var canSave: Bool { phase == .ready && mailbox != nil }
+    var canSave: Bool { phase == .ready && mailbox != nil && placeTakesContent }
+
+    /// A locked folder takes a note, but no files.
+    var placeTakesContent: Bool { files.isEmpty || places?.takesFiles(place) != false }
 
     /// The window is useless without a mailbox: say so instead of losing the link silently.
     var hasMailbox: Bool { mailbox != nil }
 
+    /// Takes what was copied of the shared files; call it before ``apply(_:)``.
+    func take(_ staging: ShareStaging, leftOut: [ShareFileRefusal], failure: String?) {
+        self.leftOut = leftOut
+        self.failure = failure
+        guard !staging.files.isEmpty else { return staging.discard() }
+        self.staging = staging
+        files = staging.files.map { ($0.path as NSString).lastPathComponent }
+    }
+
     func apply(_ content: SharedContent) {
-        if let url = content.url {
+        if let staging, !files.isEmpty {
+            // One file that is not a photo gives the note its name.
+            let stem =
+                files.count == 1 && !staging.files[0].photo ? (files[0] as NSString).deletingPathExtension : ""
+            draft = ShareClipDraft(
+                url: content.url?.absoluteString ?? "", title: content.title.isEmpty ? stem : content.title,
+                text: content.text ?? content.selection)
+            place = .inbox
+        } else if let url = content.url {
             draft = ShareClipDraft(
                 url: url.absoluteString, title: content.title.isEmpty ? (url.host ?? "") : content.title,
                 selection: content.selection)
@@ -72,12 +97,15 @@ final class ShareModel {
             draft.vault = places?.vault
         }
         do {
-            try mailbox.submit(draft.clip(captured: now))
+            try mailbox.submit(draft.clip(captured: now), staging: staging)
             finish(true)
         } catch {
             failure = error.localizedDescription
         }
     }
 
-    func cancel() { finish(false) }
+    func cancel() {
+        staging?.discard()
+        finish(false)
+    }
 }

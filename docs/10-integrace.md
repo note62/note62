@@ -33,7 +33,7 @@ Na Macu (přímá distribuce) jde sdílet stránku nebo cokoli s odkazem položk
 
 The record of the mailbox (`ShareClip`) also carries what the iPhone and the iPad share; the records of the Mac stay readable, every added field is optional.
 
-- **Fields:** `url` (empty for a text), `title`, `tags`, `selection`, `text`, `comment`, `place` (`inbox`, `webclips` or `folder:<path>`), `vault` (of a chosen folder), `files` (reserved for part 2: a record that names files is left in the mailbox), `captured`.
+- **Fields:** `url` (empty for a text), `title`, `tags`, `selection`, `text`, `comment`, `place` (`inbox`, `webclips` or `folder:<path>`), `vault` (of a chosen folder), `files` (path and whether it is a photo), `captured`.
 - **Note:** an `http(s)` address makes a web clip as below, with the comment as a paragraph after the link. A text makes a note with `share_id`, `captured` and `tags`, the comment and the text; its name is the title, else the first line.
 - **Place:** without a choice a web clip goes to WebClips and a text to the Inbox. A chosen folder is used only in the vault it was chosen from and while it exists, otherwise the default applies. A locked folder gets an encrypted note or nothing.
 - **Places of the window:** the app leaves `SharePlaces.json` (the vault and its folders) in the shared container. A locked folder and everything in it is never listed.
@@ -41,9 +41,12 @@ The record of the mailbox (`ShareClip`) also carries what the iPhone and the iPa
 
 ### iPhone and iPad: share to Note62 (#1353)
 
-**Note62** is in the share sheet for one web address or a text (images, PDFs and files are part 2).
+**Note62** is in the share sheet for one web address, a text, and pictures, videos, PDFs and other files.
 
 - **Extension** (`Apps/Note62-iOS-ShareExtension`, `com.note62.app.share`). The model and the reading of the shared items are those of the Mac extension (`Apps/Note62-ShareExtension`), the window is its own: title, place (Inbox, WebClips and the folders of the app; WebClips for an address, the Inbox for a text), tags, comment, a preview, Cancel and Save. The window has no navigation bar: its buttons are the flat ones of the app (docs/09). After Save one is back in the app one shared from.
+- **Files:** the extension copies them into the mailbox while the window is open, without loading or decoding them (an extension has about 120 MB of memory). At most 20 files, 256 MiB each and 512 MiB together; the window says what it leaves out, and also a folder, a file that cannot be read or a failed copy (a full disk).
+- **Note of files:** one note for all files of one share, with a link to each, then the address and the text that came with them. The files become attachments by the rules of inserted ones ([docs/05](05-prilohy.md)): the folder `attachments/` next to the note, the name of the file with date and time, a photo of the library named after the note and HEIC converted to JPEG. The note is named by the title, else the file (a photo: `Shared photo`). The place is the Inbox unless another is chosen. A locked folder takes no files: the window says so and Save is off; a record for a folder locked afterwards waits in the mailbox.
+- **Interrupted:** the files are in place before the record that names them appears. The app removes the record only after the note is written; a run after an interrupted one takes an attachment that is already stored (same name and bytes) instead of a second copy. Files of a window closed without Save are removed after a day.
 - **Vault:** the window offers no choice of vaults; the note goes into the vault used last. A chosen folder counts only in the vault it was listed from.
 - **Takeover** (`ShareTakeover` in the app): when a vault is opened and scanned (before that nothing is taken or listed), when a window becomes active, when the mailbox changes while the app runs, and at the start of the background refresh, before the synchronization. One intake serves all windows. The background refresh is asked for only for the synchronization and the notifications, so a record can wait until the app is opened.
 - **Folders for the window:** written when the app takes over, when it is left and when the locked folders change.
