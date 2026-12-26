@@ -27,6 +27,12 @@ private func snapshot(_ items: [WidgetSnapshot.Item], earlier: Int, days: [Strin
         light: colors, dark: colors)
 }
 
+extension WidgetSnapshot {
+    fileprivate func total(on day: String) -> Int {
+        days.reduce(earlier) { $1.key <= day ? $0 + $1.value : $0 }
+    }
+}
+
 @Suite struct WidgetSnapshotTests {
     private let base = snapshot(
         [
@@ -84,7 +90,8 @@ private func snapshot(_ items: [WidgetSnapshot.Item], earlier: Int, days: [Strin
         var copy = base
         copy.earlier = 6
         copy.days["2026-12-11"] = 5
-        copy.unlisted = ["C.md": [WidgetSnapshot.earlierKey: 2, "2026-12-11": 3]]
+        copy.unlisted = [.init(path: "C.md", note: "c", days: [WidgetSnapshot.earlierKey: 2, "2026-12-11": 3])]
+        #expect(copy.removing(paths: ["Renamed.md"], notes: ["c"]).earlier == 4)
         let left = copy.removing(paths: ["C.md"])
         #expect(left.earlier == 4)
         #expect(left.days["2026-12-11"] == 2)
@@ -96,6 +103,16 @@ private func snapshot(_ items: [WidgetSnapshot.Item], earlier: Int, days: [Strin
         copy.through = "2026-10-26"
         let dates = copy.changes(after: date(24, 12, month: 10), calendar: prague)
         #expect(dates == [date(24, 12, month: 10)] + (25...27).map { date($0, 0, month: 10) })
+    }
+
+    @Test func aMovedNoteAndFolderKeepTheirTasks() {
+        var copy = base
+        copy.items[0].path = "Folder/C.md"
+        copy.unlisted = [.init(path: "Folder/D.md", days: ["2026-12-11": 1])]
+        let moved = copy.moving([(from: "Folder", to: "New"), (from: "B.md", to: "E.md")])
+        #expect(moved.items.map(\.path) == ["New/C.md", "A.md", "A.md", "E.md"])
+        #expect(moved.unlisted.map(\.path) == ["New/D.md"])
+        #expect(moved.total(on: "2026-12-11") == copy.total(on: "2026-12-11"))
     }
 
     @Test func aLockedNoteLeavesWithItsCounts() {
