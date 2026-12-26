@@ -221,7 +221,7 @@ include: done
 
 ## Rychlé zadání úkolu (Mac)
 
-The field of a new task is a permanent part of the window under the menu bar icon (#1303, `QuickTaskView`): one line for the text and under it a row of chips and a hint. A click moves the caret into it; the global shortcut ⌥⌘T opens the window with the caret there, and with the window open only moves it.
+The field of a new task is a permanent part of the window under the menu bar icon (#1303, `QuickTaskView`): one line for the text and under it a row of chips. Under the chips there is only what has something to say: a task that could not be added, the suggested tags, and in a window opened by the shortcut the hint about Return and ⌘Return. Where an added task went shows for a moment in the emptied field, so the window keeps its height. A click moves the caret into it; the global shortcut ⌥⌘T opens the window with the caret there, and with the window open only moves it.
 
 - **Čipy** Termín (popover jako u úkolu v pohledu, `DuePopover`: rychlé volby, kalendář, odebrání), Priorita (Žádná, `!`, `!!`, `!!!`), Opakování (předvolby `TaskRecurrence.presets`) a Tagy (přidat, odebrat). Všechny ovládací prvky pod polem (čipy a volba cíle) jsou stejné čipy: ikona 12 pt, písmo a výška 24 pt jako ostatní malá tlačítka, menu bez systémového vzhledu odkazu (`.menuStyle(.button)` s `.plain`). Datum v čipu je ve formátu podle jazyka a regionu (`pá 20. 12.`, `Fri, 12/20`; `QuickTaskFormat.dueLabel`).
 - **Tokeny v textu:** `@2026-12-20`, `!!`, `every week`, `#tag` čte gramatika výše (`QuickTaskDraft` nad `TaskItem`, žádný vlastní parser) a čipy je hned ukážou. Čip zapíše token na konec řádku nebo ho nahradí; zbytek textu se nemění. Řádek jen z tokenů (bez vlastního textu) se nepřidá.
@@ -285,3 +285,14 @@ A habit is one note with the key `habit` in its frontmatter. The logic is in `Ta
 - **List (Mac):** the section Habits under the task views, hidden while there is no habit. A row has a square check box (a task has a round one), the name and the progress ("1 of 3"; "today" or "done today" for a daily habit and for chosen days; a hint for a goal that cannot be read). The box checks or unchecks today, a click on the name opens the note (the detail comes later). Every state has a mark: green check (done), green outline with a check (done today), empty (still time), yellow `!` (urgent), red `×` (missed).
 - **Today (Mac):** below the tasks, the habits still to do, with the goal and the progress. The folder, tag and priority filters are about tasks and leave this list alone (open point, #1052).
 - The iPhone and the iPad do not show habits yet.
+
+### Detail of a habit
+
+One view for the Mac, the iPad and the iPhone (`HabitDetailView` in `SharedUI`, design `docs/design/habits.html` on the branch `design/1052-habits`). It gets the path of the habit and a way to open the note; wiring it into the rows of the list is a separate change.
+
+- **Content:** the name, the goal as words (a week or a month goal with “now 1 of 3”) and the state, a button that opens the note, the calendar of one month, the last 12 weeks and the statistics: in a row, met of the finished periods, in total, in the unit of the goal.
+- **Calendar:** Monday first. A click on today or a past day adds or removes it; a day to come cannot be chosen. One can go back without a limit and forward up to the month of today, which follows midnight.
+- **Unreadable goal:** a hint instead of the statistics; the calendar works.
+- **A refused check** is reported under the header until it is dismissed.
+- A note that stops being a habit while open (moved, deleted, locked, the key removed) leaves a text saying so.
+- The numbers are computed off the main thread from `HabitStatistics` and `HabitOverviewDay`.

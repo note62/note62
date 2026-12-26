@@ -34,6 +34,8 @@ struct VaultView: View {
     @State private var dailyFailed = false
     /// The column of the tablet that lies over the note (portrait), and whether ⌘K asks for the search field.
     @State private var columnShown = false
+    /// The view the column of tasks shows; a tap on Tasks in the rail chooses Today (#1330).
+    @State private var tasksKind = TaskViewKind.today
     /// The column beside the note that the user hid, kept with the window, and whether the column is beside it now.
     @SceneStorage("tablet.columnHidden") private var columnHidden = false
     @State private var columnIsBeside = false
@@ -83,7 +85,7 @@ struct VaultView: View {
             } else {
                 TabletLayout(
                     session: session, model: model, host: host, mode: $mode, search: search, folder: $folder,
-                    section: $section, column: $column, columnShown: $columnShown,
+                    section: $section, column: $column, columnShown: $columnShown, tasksKind: $tasksKind,
                     columnHidden: $columnHidden, columnIsBeside: $columnIsBeside,
                     wantsSearchFocus: $wantsSearchFocus, choose: choose, openTag: showTag)
             }
@@ -225,7 +227,9 @@ enum TabletOverlay: String, Identifiable {
 extension VaultView {
     /// A tap on an item of the rail.
     private func choose(_ item: RailItem) {
-        columnShown = TabletColumnArrangement.isShown(afterChoosing: item, shown: columnShown, section: section)
+        columnShown = TabletColumnArrangement.isShown(
+            afterChoosing: item, shown: columnShown, section: section, tasks: tasksKind)
+        if item == .tasks { tasksKind = .today }
         switch item {
         case .home:
             guard let path = session.homeButtonPath else { return }
