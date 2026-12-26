@@ -5,7 +5,8 @@ import ThemeKit
 import VaultKit
 
 /// The window of the Share extension on the iPhone and the iPad (docs/10): the title, the place, the tags, a comment,
-/// what is shared, and Cancel / Save.
+/// what is shared, and Cancel / Save. The buttons are the flat ones of the app (docs/09): there is no navigation
+/// bar, whose buttons the system would put on glass plates.
 struct ShareView: View {
     @Bindable var model: ShareModel
     @Environment(\.colorScheme) private var scheme
@@ -13,7 +14,8 @@ struct ShareView: View {
 
     var body: some View {
         let palette = SharePalette(scheme, contrast)
-        NavigationStack {
+        VStack(spacing: 0) {
+            header(palette)
             Form {
                 if !model.hasMailbox {
                     message(Text("Sharing to Note62 is not set up in this build."))
@@ -27,42 +29,70 @@ struct ShareView: View {
                 case .nothing:
                     message(Text("Nothing to add: the shared content has no web address and no text."))
                 case .ready:
-                    fields
+                    fields(palette)
                     preview(palette)
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(palette.background)
-            .navigationTitle("Add to Note62")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { model.cancel() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { model.save() }.disabled(!model.canSave)
-                }
-            }
         }
+        .background(palette.background)
         .foregroundStyle(palette.text)
         .tint(palette.accent)
     }
 
-    @ViewBuilder private var fields: some View {
+    private func header(_ palette: SharePalette) -> some View {
+        HStack(spacing: 8) {
+            Button("Cancel") { model.cancel() }
+                .buttonStyle(AppButtonStyle(.text, colors: palette.buttons))
+                .keyboardShortcut(.cancelAction)
+            Text("Add to Note62")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .accessibilityAddTraits(.isHeader)
+            Button("Save") { model.save() }
+                .buttonStyle(AppButtonStyle(.primary, colors: palette.buttons))
+                .keyboardShortcut(.defaultAction)
+                .disabled(!model.canSave)
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 52)
+    }
+
+    private func fields(_ palette: SharePalette) -> some View {
         Section {
             TextField("Title", text: $model.draft.title)
-            Picker("Place", selection: $model.place) {
-                Text("Inbox").tag(ShareClipPlace.inbox)
-                Text("WebClips").tag(ShareClipPlace.webClips)
-                ForEach(model.folders, id: \.self) { folder in
-                    Text(verbatim: folder).tag(ShareClipPlace.folder(folder))
+            HStack(spacing: 8) {
+                Text("Place")
+                Spacer()
+                Menu {
+                    Button("Inbox") { model.place = .inbox }
+                    Button("WebClips") { model.place = .webClips }
+                    ForEach(model.folders, id: \.self) { folder in
+                        Button {
+                            model.place = .folder(folder)
+                        } label: {
+                            Text(verbatim: folder)
+                        }
+                    }
+                } label: {
+                    placeName
                 }
+                .buttonStyle(AppButtonStyle(.secondary, colors: palette.buttons))
+                .accessibilityLabel(Text("Place"))
+                .accessibilityValue(placeName)
             }
-            .pickerStyle(.navigationLink)
             TextField("Tags (optional)", text: $model.draft.tagsText)
                 .textInputAutocapitalization(.never)
             TextField("Comment (optional)", text: $model.draft.comment, axis: .vertical)
                 .lineLimit(2...6)
+        }
+    }
+
+    private var placeName: Text {
+        switch model.place {
+        case .inbox: Text("Inbox")
+        case .webClips: Text("WebClips")
+        case .folder(let folder): Text(verbatim: folder)
         }
     }
 
