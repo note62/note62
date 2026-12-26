@@ -1,4 +1,6 @@
+import Foundation
 import Observation
+import VaultKit
 
 /// The items of the menu of the app icon on the Home Screen (docs/09).
 public enum HomeScreenAction: String, CaseIterable, Sendable {
@@ -15,6 +17,25 @@ public enum HomeScreenAction: String, CaseIterable, Sendable {
     public init?(type: String) {
         guard type.hasPrefix(Self.prefix) else { return nil }
         self.init(rawValue: String(type.dropFirst(Self.prefix.count)))
+    }
+
+    /// The link that starts the item from outside (docs/10). A link may come from any web page, so only the items
+    /// that open a screen and write nothing by themselves have one.
+    public var link: String? {
+        switch self {
+        case .scanDocument: "\(NoteLink.scheme)://scan"
+        case .newTask: "\(NoteLink.scheme)://new-task"
+        case .newNote, .today: nil
+        }
+    }
+
+    /// The item of a link; `nil` for anything but the link itself (a trailing slash aside). Nothing is read from a
+    /// link: one with a path, a query or anything else is not one of these.
+    public init?(link url: URL) {
+        var text = url.absoluteString.lowercased()
+        if text.hasSuffix("/") { text.removeLast() }
+        guard let action = Self.allCases.first(where: { $0.link == text }) else { return nil }
+        self = action
     }
 
     /// What the menu offers, in its order: the scan only on a device that can scan, Today only with the daily notes on.
