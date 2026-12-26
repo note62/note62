@@ -1,0 +1,207 @@
+import Foundation
+
+/// What the widget Today shows (docs/10): the app writes it into the shared container, the widget only reads it and
+/// never sees the vault or the index. It holds the overdue tasks, those of today and of the next days, so that "today"
+/// and "overdue" change over midnight without the app.
+public struct WidgetSnapshot: Codable, Equatable, Sendable {
+    /// One open or started task.
+    public struct Item: Codable, Equatable, Sendable {
+        public var id: String
+        public var text: String
+        /// `yyyy-MM-dd`, so that days compare as text.
+        public var day: String
+        /// `HH:mm`, nil for a task of the whole day.
+        public var time: String?
+        /// `!`, `!!` or `!!!`.
+        public var priority: String?
+        public var isInProgress: Bool
+        /// `note62://open?…` of the note, nil for a note without a stable ID.
+        public var link: String?
+        /// Path of the note in the vault: what a note that gets locked takes out of the widget.
+        public var path: String
+
+        public init(
+            id: String, text: String, day: String, time: String? = nil, priority: String? = nil,
+            isInProgress: Bool = false, link: String? = nil, path: String
+        ) {
+            self.id = id
+            self.text = text
+            self.day = day
+            self.time = time
+            self.priority = priority
+            self.isInProgress = isInProgress
+            self.link = link
+            self.path = path
+        }
+    }
+
+    /// The colors of the theme of one appearance, `#RRGGBB`.
+    public struct Colors: Codable, Equatable, Sendable {
+        public var background: String
+        public var text: String
+        public var muted: String
+        public var faint: String
+        public var accent: String
+        public var overdue: String
+        public var priority: String
+
+        public init(
+            background: String, text: String, muted: String, faint: String, accent: String, overdue: String,
+            priority: String
+        ) {
+            self.background = background
+            self.text = text
+            self.muted = muted
+            self.faint = faint
+            self.accent = accent
+            self.overdue = overdue
+            self.priority = priority
+        }
+    }
+
+    /// The kind of the widget Today, for the reload of its timeline.
+    public static let todayKind = "today"
+    /// The most tasks a snapshot lists; the others are only counted.
+    public static let itemLimit = 50
+    /// How many days after the day of writing the snapshot knows the tasks of.
+    public static let daysAhead = 7
+
+    public var vaultID: UUID
+    /// The day the snapshot was written, and the last day it can answer for.
+    public var written: String
+    public var through: String
+    public var items: [Item]
+    /// The tasks due before ``written``, and the tasks of each day from then on: the number stays right for the
+    /// tasks that are not listed.
+    public var earlier: Int
+    public var days: [String: Int]
+    public var light: Colors
+    public var dark: Colors
+
+    public init(
+        vaultID: UUID, written: String, through: String, items: [Item], earlier: Int, days: [String: Int],
+        light: Colors, dark: Colors
+    ) {
+        self.vaultID = vaultID
+        self.written = written
+        self.through = through
+        self.items = items
+        self.earlier = earlier
+        self.days = days
+        self.light = light
+        self.dark = dark
+    }
+}
+
+/// What the widget draws at one moment.
+public struct WidgetToday: Equatable, Sendable {
+    public struct Row: Equatable, Sendable, Identifiable {
+        public var item: WidgetSnapshot.Item
+        public var isOverdue: Bool
+        public var id: String { item.id }
+    }
+
+    /// The listed tasks that are due by now, overdue first.
+    public var rows: [Row]
+    /// All tasks due by now, listed or not.
+    public var total: Int
+    /// The snapshot does not reach this day: the app has to be opened.
+    public var isOutdated: Bool
+}
+
+extension WidgetSnapshot {
+    /// What is due at `now` in the calendar (and time zone) of the device.
+    public func today(at now: Date, calendar: Calendar) -> WidgetToday {
+        let day = Self.day(now, calendar: calendar)
+        let clock = Self.clock(now, calendar: calendar)
+        guard day <= through else { return WidgetToday(rows: [], total: 0, isOutdated: true) }
+        let rows = items.filter { $0.day <= day }.map { item in
+            let overdue = item.day < day || item.time.map { $0 <= clock } == true
+            return WidgetToday.Row(item: item, isOverdue: overdue)
+        }
+        let total = days.reduce(earlier) { $1.key <= day ? $0 + $1.value : $0 }
+        return WidgetToday(
+            rows: rows.filter(\.isOverdue) + rows.filter { !$0.isOverdue }, total: total, isOutdated: false)
+    }
+
+    /// The moments the widget looks different: `now`, the due times still ahead today and every midnight up to the
+    /// one after ``through``. The system wants them some minutes apart.
+    public func changes(after now: Date, calendar: Calendar) -> [Date] {
+        let day = Self.day(now, calendar: calendar)
+        var found = [now]
+        for time in items.filter({ $0.day == day }).compactMap(\.time).sorted() {
+            let parts = time.split(separator: ":").compactMap { Int($0) }
+            guard parts.count == 2,
+                let date = calendar.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: now),
+                date.timeIntervalSince(found[found.count - 1]) >= 5 * 60
+            else { continue }
+            found.append(date)
+        }
+        var midnight = calendar.startOfDay(for: now)
+        while Self.day(midnight, calendar: calendar) <= through {
+            guard let next = calendar.date(byAdding: .day, value: 1, to: midnight) else { break }
+            midnight = next
+            found.append(midnight)
+        }
+        return found
+    }
+
+    /// This snapshot without the tasks of the notes at `paths`.
+    public func removing(paths: Set<String>) -> WidgetSnapshot {
+        var copy = self
+        for item in items where paths.contains(item.path) {
+            if item.day < written {
+                copy.earlier -= 1
+            } else {
+                copy.days[item.day, default: 1] -= 1
+            }
+        }
+        copy.items.removeAll { paths.contains($0.path) }
+        return copy
+    }
+
+    /// `yyyy-MM-dd` in the Gregorian calendar of the time zone of `calendar`.
+    public static func day(_ date: Date, calendar: Calendar) -> String {
+        let parts = gregorian(calendar).dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    private static func clock(_ date: Date, calendar: Calendar) -> String {
+        let parts = gregorian(calendar).dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+
+    private static func gregorian(_ calendar: Calendar) -> Calendar {
+        var result = Calendar(identifier: .gregorian)
+        result.timeZone = calendar.timeZone
+        return result
+    }
+}
+
+// MARK: The file
+
+extension WidgetSnapshot {
+    public static let fileName = "widget-today.json"
+
+    /// The snapshot in `folder`, nil when there is none or it cannot be read.
+    public static func read(in folder: URL) -> WidgetSnapshot? {
+        guard let data = try? Data(contentsOf: folder.appending(path: fileName)) else { return nil }
+        return try? JSONDecoder().decode(WidgetSnapshot.self, from: data)
+    }
+
+    /// Writes the snapshot atomically. Unlike ``SharedContainer/write(_:to:)`` the file can be read while the device
+    /// is locked (after the first unlock): widgets are drawn then, too.
+    public func write(in folder: URL) throws {
+        let data = try JSONEncoder().encode(self)
+        let url = folder.appending(path: Self.fileName)
+        #if os(iOS)
+        try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        #else
+        try data.write(to: url, options: .atomic)
+        #endif
+    }
+
+    public static func remove(in folder: URL) {
+        try? FileManager.default.removeItem(at: folder.appending(path: fileName))
+    }
+}
