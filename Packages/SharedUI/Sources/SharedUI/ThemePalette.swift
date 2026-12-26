@@ -39,10 +39,6 @@ public struct ThemePalette: Equatable, Sendable {
             (Contrast.ratio(foreground: accent, background: tile, over: tile) >= Contrast.aaNormalText
             ? accent : members.accentText).color
     }
-    /// The heading of a section over a list: halfway from the secondary text to the text, so that it stands out from
-    /// the counts and states beside it (#1332). It follows the part the palette is scoped to.
-    public var sectionHeading: Color { sectionHeadingRGBA.color }
-    var sectionHeadingRGBA: RGBA { members.muted.mixed(with: members.text, amount: 0.5) }
     /// The font of the window (`fonts.ui` of the theme): `system` or the name of an installed family.
     public var uiFont: String
     /// The priority of a task (`!!`) and a tag (`#tag`) in a list of tasks.
