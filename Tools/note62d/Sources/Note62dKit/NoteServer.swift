@@ -417,10 +417,7 @@ public final class NoteServer: Sendable {
     }
 
     private func mcpRequest(_ request: Request, _ route: Route) async throws -> Response {
-        let authorization = request.headers[.authorization]
-        let tools = agents.toolSessions
-        let session = route.service.flatMap { tools.session(authorization: authorization, vault: $0.name) }
-        if let service = route.service, let session {
+        if let service = route.service, let session = toolSession(request, route) {
             return try await mcpRequest(request, route, service, session.token, session.endpoint)
         }
         switch request.method {
@@ -452,6 +449,12 @@ public final class NoteServer: Sendable {
         default:
             return Response(status: .notFound)
         }
+    }
+
+    /// The running agent session whose token the request carries (docs/13, "Note62 tools").
+    func toolSession(_ request: Request, _ route: Route) -> ACPToolSession? {
+        guard let vault = route.service?.name else { return nil }
+        return agents.toolSessions.session(authorization: request.headers[.authorization], vault: vault)
     }
 
     /// A POST of an authenticated client to the tools of `endpoint`.
