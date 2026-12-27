@@ -14,3 +14,17 @@ public enum ContentHash {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 }
+
+/// SHA-256 of content that arrives in pieces (an upload), so it never has to be in memory whole.
+public struct IncrementalContentHash {
+    private var hasher = SHA256()
+
+    public init() {}
+
+    public mutating func update(_ data: Data) { hasher.update(data: data) }
+
+    /// Lowercase hexadecimal digest of everything so far, as ``ContentHash/sha256Hex(_:)``.
+    public func hex() -> String {
+        hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+}
