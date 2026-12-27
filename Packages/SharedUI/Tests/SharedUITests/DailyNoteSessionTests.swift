@@ -225,6 +225,18 @@ final class CaretBuffer: EditorBuffer {
         session.stop()
     }
 
+    @Test func theNoteOfTheDayMadeWhenThePlaceComesBackAsksForNoKeyboard() async throws {
+        let folder = try TempFolder()
+        let session = try await dailySession(folder)
+        session.abilities.writesInToday = true
+        let path = await session.openDailyNote(forWriting: false)
+        #expect(path == "Journal/2026-12-11.md")
+        #expect(session.editorRequestCount == 0)
+        #expect(session.pendingCaret == nil)
+        #expect(await eventually { session.openNotePath == path })
+        session.stop()
+    }
+
     @Test func anotherDayOpensAsBefore() async throws {
         let folder = try TempFolder()
         try folder.write("Journal/2026-12-10.md", "# 2026-12-10\n")
