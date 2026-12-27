@@ -66,7 +66,7 @@ struct TabletLayout: View {
                         .environment(\.noteBarShowsPath, true)
                         .toolbar {
                             if beside {
-                                ToolbarItem(placement: .topBarLeading) { columnButton }
+                                FlatToolbarItem(placement: .topBarLeading) { columnButton }
                             }
                         }
                         .navigationDestination(item: $habit) { shown in
@@ -76,6 +76,8 @@ struct TabletLayout: View {
                             }
                             .id(shown.path)
                             .navigationBarTitleDisplayMode(.inline)
+                            .flatBar()
+                            .flatBack()
                         }
                 }
                 .padding(.leading, beside && onScreen ? width : 0)
@@ -170,7 +172,9 @@ struct TabletLayout: View {
         case .favorites:
             NavigationStack { TabletFavoritesColumn(session: session, column: chosen).clearPageOverGradient() }
         case .recent:
-            NavigationStack { TabletRecentColumn(session: session, column: chosen).clearPageOverGradient() }
+            NavigationStack {
+                RecentNotesColumn(session: session) { chosen.wrappedValue = .detail }.clearPageOverGradient()
+            }
         case .views:
             NavigationStack { TabletViewsColumn(session: session, column: chosen).clearPageOverGradient() }
         }
@@ -335,11 +339,9 @@ private struct TabletSearchColumn: View {
             }
         }
         .navigationTitle("Search")
+        .flatBar()
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(
-            text: $search.query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search Vault")
-        )
-        .searchFocused($focused)
+        .flatSearch(text: $search.query, prompt: "Search Vault", focus: $focused)
         .onChange(of: wantsFocus, initial: true) {
             if wantsFocus {
                 focused = true
@@ -370,6 +372,7 @@ private struct TabletFavoritesColumn: View {
             }
         }
         .navigationTitle("Favorites")
+        .flatBar()
         .navigationBarTitleDisplayMode(.inline)
         // A synchronization or a program may have written the favorites since they were last read.
         .task { await session.refreshFavorites() }
@@ -395,6 +398,7 @@ private struct TabletViewsColumn: View {
             if session.savedViews.isEmpty { ContentUnavailableView("No views", icon: .views) }
         }
         .navigationTitle("Views")
+        .flatBar()
         .navigationBarTitleDisplayMode(.inline)
     }
 }

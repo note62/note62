@@ -53,6 +53,7 @@ import VaultKit
         #expect(events.last == IndexProgress(phase: .writing, processed: Self.noteCount, total: Self.noteCount))
         #expect(events.map(\.processed) == events.map(\.processed).sorted())
         #expect(try await index.stats().notes == Self.noteCount)
+        #expect(try await index.noteCount() == Self.noteCount)
 
         let again = clock.now
         let second = try await indexer.sync()

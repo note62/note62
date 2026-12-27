@@ -66,7 +66,10 @@ private struct SceneTaskNotifications: ViewModifier {
         Task {
             await service.replanFromDisk()
             // Without taking the badge over: another window may be in front by now.
-            if let session = model.session { await AppIconBadges.shared.updateInBackground(session: session) }
+            if let session = model.session {
+                await AppIconBadges.shared.updateInBackground(session: session)
+                await WidgetSnapshots.shared.updateInBackground(session: session)
+            }
             time.end()
         }
     }

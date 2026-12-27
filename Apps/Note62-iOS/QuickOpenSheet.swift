@@ -45,9 +45,10 @@ struct QuickOpenSheet: View {
             }
             .background(palette.background)
             .navigationTitle("Quick Open")
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                FlatToolbarItem(placement: .cancellationAction) {
                     ActionButton(title: "Cancel") { finish(.nothing) }
                 }
             }

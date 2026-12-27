@@ -17,6 +17,7 @@ struct RemoteAgentsSection: View {
             ForEach(settings.settings(for: vaultID).remoteAgents) { agent in
                 NavigationLink {
                     RemoteAgentEditor(settings: settings, vaultID: vaultID, agentID: agent.id, tester: tester)
+                        .flatBack()
                 } label: {
                     Label(agent.name, icon: .network)
                 }
@@ -134,6 +135,7 @@ private struct RemoteAgentEditor: View {
             }
         }
         .navigationTitle(agent?.name ?? "")
+        .flatBar()
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { load() }
         // The address and the agent are written when the field is left, not at every key: a half-typed address would

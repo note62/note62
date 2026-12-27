@@ -128,7 +128,10 @@ struct RootView: View {
         .task {
             model.confirmDiscard = { [window] in await LeaveQuestion.discards($0, in: window.scene) }
             NoteIntentHost.register(model)
-            model.vaultsDidBecomeUnavailable = { SpotlightService.remove($0) }
+            model.vaultsDidBecomeUnavailable = {
+                SpotlightService.remove($0)
+                WidgetSnapshots.shared.remove(vaultIDs: $0)
+            }
             SpotlightService.reconcile(model)
             await start()
             hasStarted = true
@@ -141,6 +144,8 @@ struct RootView: View {
         .noteLinks(for: model, isReady: hasStarted && !isRestoring)
         .taskNotifications(for: model)
         .appIconBadge(for: model, hasStarted: hasStarted)
+        .widgetSnapshot(for: model, hasStarted: hasStarted)
+        .modifier(ShareTakeoverModifier(model: model))
     }
 
     private func createVaultIfAsked() {

@@ -44,11 +44,14 @@ struct AgentSettingsSheet: View {
             }
             .navigationDestination(isPresented: $showsWizard) {
                 AgentWizardForm(session: session, openNote: openNote)
+                    .flatBar()
+                    .flatBack()
             }
             .navigationTitle("Agent Settings")
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                FlatToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
             .task { await settings.refreshAllKeys() }
             // A vault that has no settings of its own yet gets them, as on the Mac.

@@ -140,6 +140,17 @@ The same source as for the Mac release (`scripts/release-lib.sh`): the **version
 5. App Store Connect › App Privacy: “Data Not Collected”, and the URL of the privacy policy.
 6. `cp Config/Local.xcconfig.example Config/Local.xcconfig` and fill in your own `DEVELOPMENT_TEAM` (the file is not committed).
 
+### Sharing to Note62 (owner, once)
+
+The Share extension (`com.note62.app.share`, [docs/10](10-integrace.md#iphone-and-ipad-share-to-note62-1353)) is embedded in every iOS build. It hands records to the app through the App Group `group.com.note62.app`, which is off until you do this. The widgets (`com.note62.app.widgets`, [docs/10](10-integrace.md#widget-today-on-the-iphone-and-the-ipad-1354-part-1)) read the data of the app through the same group and the same switch:
+
+1. Certificates, Identifiers & Profiles › Identifiers › App Groups: register `group.com.note62.app`.
+2. Identifiers: register the App IDs `com.note62.app.share` and `com.note62.app.widgets` (platform iOS), and switch the capability App Groups on for them and for `com.note62.app`, all with that group. Automatic signing in Xcode can do steps 1 and 2 itself (`-allowProvisioningUpdates`).
+3. In `Config/Local.xcconfig` set `NOTE62_IOS_SHARING = YES`. It signs the app and the extension with the group and writes its identifier into their `Info.plist` (`Note62AppGroup`). Another group name: `NOTE62_IOS_APP_GROUP_YES`.
+4. Archive or run as usual. To check: share a page from Safari to Note62, save, open Note62; the note is in WebClips.
+
+Without step 3 the builds are signed as before, and the window of the extension says that sharing is not set up.
+
 ### Every upload
 
 1. `git checkout main && git pull`, a clean working tree.

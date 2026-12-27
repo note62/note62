@@ -31,6 +31,7 @@ struct TrashSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.background)
         .presentationDetents([.medium, .large])
+        .flatSheet()
         .task { await model.load() }
         .confirmationDialog(
             question, isPresented: asking, titleVisibility: .visible, presenting: model.confirmation

@@ -47,8 +47,11 @@ public enum NoteLinkFailureText {
 /// vaults the windows have open and the remembered ones, finds the note by its stable ID in the index of the vault and
 /// opens it the way a click in the tree does. Of notes that share the ID, the one whose path sorts first opens.
 ///
+/// The links of items of the app icon menu (``HomeScreenAction/link``) wait in the same way and are handed to
+/// ``performAction``.
+///
 /// Windows report themselves with ``register(_:)`` once they have restored their vault, so a link that starts the
-/// app waits for that. Only the host `open` is acted on; the other `note62://` URLs (the preview of the app uses
+/// app waits for that. Of the rest only the host `open` is acted on; the other `note62://` URLs (the preview of the app uses
 /// `app` and `vault` inside its web view) are ignored.
 @MainActor
 public final class NoteLinkOpener {
@@ -71,6 +74,9 @@ public final class NoteLinkOpener {
     /// Called with the window that shows what a link led to (the note or the message), for a host with several
     /// windows on screen to bring it to the front.
     public var didShow: @MainActor (AppModel) -> Void = { _ in }
+    /// Carries out an item of the app icon menu that a link asked for (`note62://new-task`, `note62://scan`) in the
+    /// window that takes it. Without it (the Mac) such links are ignored.
+    public var performAction: (@MainActor (HomeScreenAction, AppModel) -> Void)?
     /// Asks the user for read access to a folder (the folder of a file from Finder, whose neighbours a sandboxed
     /// app cannot read); returns the folder the user chose, nil when the user refused.
     public var folderAccessRequest: (@MainActor (URL) async -> URL?)?
@@ -130,6 +136,7 @@ public final class NoteLinkOpener {
     public func handle(_ urls: [URL]) {
         let own = urls.filter {
             $0.scheme?.lowercased() == NoteLink.scheme && $0.host?.lowercased() == NoteLink.openHost
+                || performAction != nil && HomeScreenAction(link: $0) != nil
         }
         // Files from Finder (docs/09): only the supported types, the rest is ignored.
         let files = urls.filter { $0.isFileURL && ExternalFileTypes.isSupported($0) }
@@ -184,6 +191,15 @@ public final class NoteLinkOpener {
     /// Opens the note of one link, or sets the alert of a window. Returns the failure for tests.
     @discardableResult
     func open(url: URL) async -> NoteLinkFailure? {
+        if let action = HomeScreenAction(link: url) {
+            // A window that has not registered yet (the one used last may still restore its vault) cannot take it.
+            let ready = openModels
+            let used = ready.first { $0 === lastActive && $0.session != nil }
+            if let model = used ?? ready.first(where: { $0.session != nil }) ?? ready.first {
+                performAction?(action, model)
+            }
+            return nil
+        }
         guard let link = NoteLink(url: url) else { return report(.invalidLink, on: nil) }
         let target: AppModel
         switch await window(for: link) {

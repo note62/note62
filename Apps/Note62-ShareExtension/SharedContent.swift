@@ -6,10 +6,15 @@ struct SharedContent: Equatable {
     var url: URL?
     var title = ""
     var selection: String?
+    /// The shared text, when there is no address.
+    var text: String?
 
     /// Reads the items of the extension context. The address is the first `http(s)` URL (a URL item, or a text that is
     /// one); the title comes from the item; a text that is not an address (and not the title) is the selection.
-    @MainActor static func load(from items: [NSExtensionItem]) async -> SharedContent {
+    /// Attachments `skipping` takes (the files of the iPhone and the iPad) are left out.
+    @MainActor static func load(
+        from items: [NSExtensionItem], skipping: (NSItemProvider) -> Bool = { _ in false }
+    ) async -> SharedContent {
         var content = SharedContent()
         var texts: [String] = []
         for item in items {
@@ -17,7 +22,7 @@ struct SharedContent: Equatable {
                 content.title = title
             }
             if let text = item.attributedContentText?.string.trimmed, !text.isEmpty { texts.append(text) }
-            for provider in item.attachments ?? [] {
+            for provider in item.attachments ?? [] where !skipping(provider) {
                 if content.url == nil, provider.canLoadObject(ofClass: URL.self) {
                     if let url = await provider.loadURL(), url.isWebAddress { content.url = url }
                 } else if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
@@ -26,11 +31,18 @@ struct SharedContent: Equatable {
             }
         }
         if content.url == nil {
-            content.url = texts.lazy.compactMap { URL(string: $0) }.first { $0.isWebAddress }
+            // Only a text that is one address: a longer one that starts like an address stays a text.
+            content.url = texts.lazy.filter { !$0.contains(where: \.isWhitespace) }
+                .compactMap { URL(string: $0) }.first { $0.isWebAddress }
         }
         let address = content.url?.absoluteString
         content.selection = texts.first {
             $0 != address && $0 != content.title && URL(string: $0)?.isWebAddress != true
+        }
+        if content.url == nil {
+            var seen = Set<String>()
+            let unique = texts.filter { seen.insert($0).inserted }
+            content.text = unique.isEmpty ? nil : unique.joined(separator: "\n\n")
         }
         return content
     }

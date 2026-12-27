@@ -2,8 +2,7 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
-// What the menu of the iPhone opens in a sheet (docs/09, "iPhone"): the list of the vaults, the favorites and the
-// saved views.
+// What the menu of the iPhone opens in a sheet (docs/09, "iPhone"): the list of the vaults and the saved views.
 
 /// "Manage Vaults…": the vaults, and what makes, opens, closes or removes one.
 struct ManageVaultsSheet: View {
@@ -47,9 +46,10 @@ struct ManageVaultsSheet: View {
             .scrollContentBackground(.hidden)
             .background(palette.background)
             .navigationTitle("Manage Vaults")
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                FlatToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
         .onAppear { model.refreshRecents() }
@@ -80,51 +80,6 @@ struct ManageVaultsSheet: View {
     }
 }
 
-/// The favorites of the vault, the same list as the first column of the iPad.
-struct FavoritesSheet: View {
-    let session: VaultSession
-    /// The open note is shown.
-    let showNote: () -> Void
-    /// A file the editor cannot show: Quick Look does not come up over a sheet.
-    let openFile: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.themePalette) private var palette
-
-    var body: some View {
-        NavigationStack {
-            List {
-                FavoritesSection(session: session, openFile: openAndDismiss, showNote: showAndDismiss)
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(palette.background)
-            .overlay {
-                if case .hidden = session.favoritesSectionContent {
-                    ContentUnavailableView(
-                        "No favorites", icon: .favorite,
-                        description: Text("Touch and hold a note to add it to the favorites."))
-                }
-            }
-            .navigationTitle("Favorites")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
-        }
-        .task { await session.refreshFavorites() }
-    }
-
-    private func openAndDismiss(_ path: String) {
-        openFile(path)
-        dismiss()
-    }
-
-    private func showAndDismiss() {
-        showNote()
-        dismiss()
-    }
-}
-
 /// The saved views of the vault.
 struct SavedViewsSheet: View {
     let session: VaultSession
@@ -149,9 +104,10 @@ struct SavedViewsSheet: View {
                 }
             }
             .navigationTitle("Views")
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                FlatToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
     }
