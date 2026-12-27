@@ -137,6 +137,102 @@
         }
       }
     },
+    "Bottom Bar": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spodní lišta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bottom Bar"
+          }
+        }
+      }
+    },
+    "Drag the places. The bar holds at most five and Notes stays in it. Home shows only with a home page, Today only with daily notes.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Místa přetáhněte. Do lišty se jich vejde nejvýš pět a Poznámky v ní zůstávají. Domů je vidět jen s domovskou stránkou, Dnes jen s denními poznámkami."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag the places. The bar holds at most five and Notes stays in it. Home shows only with a home page, Today only with daily notes."
+          }
+        }
+      }
+    },
+    "In the Bar": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V liště"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the Bar"
+          }
+        }
+      }
+    },
+    "In the Menu": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V menu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the Menu"
+          }
+        }
+      }
+    },
+    "Move to Bar": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunout do lišty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to Bar"
+          }
+        }
+      }
+    },
+    "Move to Menu": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunout do menu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to Menu"
+          }
+        }
+      }
+    },
     "Synced %@": {
       "localizations": {
         "cs": {
