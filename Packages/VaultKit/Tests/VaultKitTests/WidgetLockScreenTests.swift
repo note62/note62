@@ -36,15 +36,37 @@ private func check(_ id: String) -> TaskCheck {
         let today = base.today(at: date(11, 9), calendar: prague)
         #expect(lock?.total == today.total)
         #expect(lock?.total == 2)
-        #expect(lock?.next == today.rows.first)
-        #expect(lock?.next?.item.text == "late")
+        #expect(lock?.next?.item.text == "today")
         #expect(base.lockScreen(at: date(12, 9), calendar: prague, checked: [])?.total == 3)
     }
 
+    /// The owner's order: a time ahead, then no time, then an earlier day, and a passed time of today last.
+    @Test func theNextTaskGoesByTime() {
+        var snapshot = base
+        snapshot.items = [
+            item("late", "2026-12-01"), item("passed", "2026-12-11", time: "08:00"),
+            item("evening", "2026-12-11", time: "18:00"), item("untimed", "2026-12-11"),
+            item("noon", "2026-12-11", time: "12:00"),
+        ]
+        func next(_ hour: Int, without done: [String] = []) -> String? {
+            snapshot.lockScreen(at: date(11, hour), calendar: prague, checked: Set(done))?.next?.item.text
+        }
+        #expect(next(9) == "noon")
+        // At its time the task is no longer ahead.
+        #expect(next(12) == "evening")
+        #expect(next(18) == "untimed")
+        #expect(next(9, without: ["noon", "evening"]) == "untimed")
+        #expect(next(19, without: ["untimed"]) == "late")
+        #expect(next(19, without: ["untimed", "late"]) == "passed")
+        // The widget changes by itself: the timeline has an entry at every one of these times.
+        let changes = snapshot.changes(after: date(11, 9), calendar: prague)
+        for hour in [12, 18] { #expect(changes.contains(date(11, hour))) }
+    }
+
     @Test func aTaskCheckedInAWidgetIsNoLongerCountedNorNext() {
-        let one = base.lockScreen(at: date(11, 9), calendar: prague, checked: base.waiting([check("late")]))
+        let one = base.lockScreen(at: date(11, 9), calendar: prague, checked: base.waiting([check("today")]))
         #expect(one?.total == 1)
-        #expect(one?.next?.item.text == "today")
+        #expect(one?.next?.item.text == "late")
         let all = base.waiting([check("late"), check("today")])
         let both = base.lockScreen(at: date(11, 9), calendar: prague, checked: all)
         #expect(both?.total == 0)
