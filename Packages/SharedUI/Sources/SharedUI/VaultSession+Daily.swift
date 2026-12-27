@@ -194,8 +194,8 @@ extension VaultSession {
     /// Opens the daily note of `date` (today by default) and creates it when it does not exist yet: from the
     /// template of the daily notes (`dailyTemplate` in the settings), else with the date as a heading. Returns
     /// the path of the note, or `nil` when it cannot be created. With `reveal` off the note is only made sure of,
-    /// not opened. With `forWriting` off (the app brings the place back after a restart) a note that is there
-    /// already is opened as it is, also where today's note opens to be written in (`PlatformAbilities`).
+    /// not opened. With `forWriting` off (the app brings the place back after a restart) the note opens without the
+    /// caret and the keyboard, also when it is made now or today's note opens to be written in (`PlatformAbilities`).
     @discardableResult
     public func openDailyNote(for date: Date? = nil, reveal: Bool = true, forWriting: Bool = true) async -> String? {
         vault.refreshFolderRoles(replayingMoves: false)
@@ -206,7 +206,7 @@ extension VaultSession {
         let writesInExisting = forWriting && date == nil && abilities.writesInToday
         let show: (String, CaretTarget?) -> Void = { [self] path, caret in
             guard reveal else { return }
-            guard let caret = caret ?? (writesInExisting ? .end : nil) else { return open(path) }
+            guard forWriting, let caret = caret ?? (writesInExisting ? .end : nil) else { return open(path) }
             openCreated(path, caret: caret, plainly: true)
         }
         let moment = now()
