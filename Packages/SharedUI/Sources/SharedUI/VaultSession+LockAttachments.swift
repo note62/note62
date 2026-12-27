@@ -235,7 +235,7 @@ extension VaultSession {
         // touched, the user starts again with a fresh plan.
         // Nor on an inventory that is not complete: an attachment may be used by a note in a folder that cannot be read.
         guard let before = freshTree(job) else {
-            return .done(job.paths.map { ($0, .failure(.vaultNotFullyRead)) }, AttachmentProtectionReport())
+            return .done(job.paths.map { ($0, .failure(.vaultNotFullyRead)) }, untouched(job, .incompleteInventory))
         }
         // Nor on a classification that is out of date: an attachment that another note links to now is not
         // exclusive any more (it would be taken away from that note without the offer of a copy).
@@ -243,7 +243,9 @@ extension VaultSession {
             paths: job.plan.exclusive, vault: job.vault, tree: before, locking: job.paths
         ).isEmpty
         if stale || job.paths.contains(where: { !isCovered($0, by: job, tree: before) }) {
-            return .done(job.paths.map { ($0, .failure(.sourceChanged($0))) }, AttachmentProtectionReport())
+            return .done(
+                job.paths.map { ($0, .failure(.sourceChanged($0))) },
+                untouched(job, stale ? .sharedMeanwhile : .sourceChanged))
         }
         let records: [LockJournalRecord]
         do {
@@ -256,6 +258,15 @@ extension VaultSession {
         return PublishWitness.$record.withValue(publishWitness(journal, records)) {
             performLock(job, journal: journal, records: records)
         }
+    }
+
+    /// The report of a run that changed nothing: without it a folder with no notes would look protected.
+    private nonisolated static func untouched(
+        _ job: LockJobInput, _ reason: AttachmentIssue.Reason
+    ) -> AttachmentProtectionReport {
+        var report = AttachmentProtectionReport()
+        report.issues = job.plan.exclusive.map { AttachmentIssue(path: $0, reason: reason) }
+        return report
     }
 
     nonisolated static func performLock(

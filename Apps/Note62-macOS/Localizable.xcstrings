@@ -53,6 +53,22 @@
         }
       }
     },
+    "Files of this folder that are in the trash stay as they are.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory z této složky, které jsou v koši, zůstanou, jak jsou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files of this folder that are in the trash stay as they are."
+          }
+        }
+      }
+    },
     "Notes to encrypt: %lld. Other files to encrypt: %lld.": {
       "localizations": {
         "cs": {

@@ -344,6 +344,7 @@ enum AttachmentProtection {
         // Every encrypted file of a folder whose protection is removed, whether a note links to it or not.
         candidates.formUnion(protectedFiles(in: folder, of: tree))
         // A note of the batch that cannot be read may link to any of them and stays protected: nothing is released.
+        candidates = outsideProtectedFolders(candidates, vault: vault)
         guard !candidates.isEmpty, !unreadable else { return ReleasePlan(release: [], issues: issues, owners: owners) }
         for other in Self.notes(in: tree, where: { $0.isLocked && !releasing.contains(VaultPath.normalized($0.id)) }) {
             guard let text = lockedText(vault, other.id, session: session) else {
@@ -360,7 +361,7 @@ enum AttachmentProtection {
     /// that could not be read (docs/16). Every protected note is read; when one cannot be read nothing is offered, as
     /// it may link to any of them.
     static func planOrphans(vault: Vault, tree: TreeItem, session: LockSession) -> ReleasePlan {
-        var candidates = Set(tree.protectedAttachmentPaths)
+        var candidates = outsideProtectedFolders(Set(tree.protectedAttachmentPaths), vault: vault)
         guard !candidates.isEmpty else { return ReleasePlan(release: [], issues: [], owners: [:]) }
         let index = NoteLinkIndex(root: tree)
         let used = UsageContext(index: index, tree: tree, vault: vault, session: session)
@@ -447,6 +448,12 @@ enum AttachmentProtection {
             return true
         }
         return walk(tree) ? found : nil
+    }
+
+    /// What a folder that stays protected holds is never released on behalf of a note.
+    private static func outsideProtectedFolders(_ paths: Set<String>, vault: Vault) -> Set<String> {
+        let marked = LockedFolderStorage(vaultRoot: vault.rootURL).paths()
+        return paths.filter { !LockedFolderStorage.isLocked(folder: VaultPath.parent(of: $0), among: marked) }
     }
 
     static func size(of path: String, in vault: Vault) -> Int? {

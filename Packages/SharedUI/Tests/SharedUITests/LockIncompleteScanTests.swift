@@ -41,6 +41,8 @@ import VaultKit
         let (folder, session) = try await vault()
         defer { session.stop() }
         try await session.lockFolder("Private")
+        // The notes stay locked, the folder mark goes: in a folder that stays protected nothing is released.
+        try LockedFolderStorage(vaultRoot: folder.url).unmark("Private")
         try await session.locks.unlock(password: "pw")
         // Without the unreadable folder the other note is seen and the attachment stays for it as well.
         let report = try await session.unlockNotePermanently("Private/One.md.n62lock")
