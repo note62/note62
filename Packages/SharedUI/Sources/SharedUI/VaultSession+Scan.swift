@@ -21,6 +21,7 @@ extension VaultSession {
     /// The shown attachment is closed when it is gone from the tree; one that changed (a synchronization or another app
     /// replaced it) moves `attachmentGeneration`, so that a view with its content (decrypted in memory) loads it again.
     func refreshOpenAttachment(after outcome: Refresh) {
+        observers.files.values.forEach { $0(outcome.changes(file:)) }
         guard let shown = openAttachmentPath else { return }
         if root.item(at: shown) == nil {
             openAttachmentPath = nil
