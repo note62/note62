@@ -80,9 +80,19 @@ extension VaultSession {
     private func keepCapture(_ source: AttachmentSource, ofProtected path: String, title: String) -> Bool {
         // A note protected while the capture was made has the suffix by now, which makes the attachment encrypted.
         let original = isProtectedNote(path) ? path : path + "." + LockedFile.pathExtension
-        guard let attachment = storeAttachments([source], forNote: original).first else { return false }
-        let folder = VaultPath.parent(of: original)
-        let stem = LockedNoteName.stem(VaultPath.name(of: original)) + " – " + title
+        guard let attachment = storeAttachments([source], forNote: original).first,
+            let note = makeProtectedNote(linking: attachment, beside: original, title: title)
+        else { return false }
+        capturedElsewhere = note
+        return true
+    }
+
+    /// A new protected note with the link of `attachment`, next to the note `original` (a folder when it ends with
+    /// `/`). The public key is enough. `nil` (said in ``attachmentFailure``) when it cannot be made.
+    func makeProtectedNote(linking attachment: String, beside original: String, title: String) -> String? {
+        let isFolder = original.hasSuffix("/")
+        let folder = isFolder ? String(original.dropLast()) : VaultPath.parent(of: original)
+        let stem = isFolder ? title : LockedNoteName.stem(VaultPath.name(of: original)) + " – " + title
         // `url(for:)` takes no empty path: the top of the vault is its root.
         let directory = folder.isEmpty ? vault.rootURL : try? vault.url(for: folder)
         let there = directory.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) }
@@ -90,17 +100,29 @@ extension VaultSession {
         let note = VaultPath.join(folder, name) + "." + LockedFile.pathExtension
         let link = AttachmentLink.text(for: attachment, from: note, style: attachmentLinkStyle)
         do {
+            locks.refresh()
             let plain = Data(StableNoteID.newNote(link + "\n").utf8)
             try vault.createFile(try LockedFile.encrypt(plain, to: try locks.publicKey()), at: note)
         } catch {
             attachmentFailure = AttachmentFailure(
                 name: VaultPath.name(of: attachment),
                 message: String(localized: "The file was stored, but the note that should link it could not be made."))
-            return false
+            return nil
         }
         addToTree(note)
-        capturedElsewhere = note
-        return true
+        return note
+    }
+
+    /// The same decision for the unfinished drawing (or the kept scan) of a protected place that was left on the
+    /// device, where it is already encrypted: its bytes become the attachment of a new protected note. `nil` when it
+    /// could not be stored; the draft then stays.
+    func noteForKeptDrawing(ofProtected draft: URL, beside original: String, title: String) -> String? {
+        guard let sealed = try? Data(contentsOf: draft), (try? LockedFile.keyID(of: sealed)) != nil else { return nil }
+        // `<uuid>.<extension>.n62lock`
+        let kind = draft.deletingPathExtension().lastPathComponent.dropFirst(37)
+        guard let attachment = storeSealed(sealed, extension: String(kind), name: title, beside: original)
+        else { return nil }
+        return makeProtectedNote(linking: attachment, beside: original, title: title)
     }
 
     /// `stem.md`, numbered when a note of that name, readable or protected, is among `taken` in any case.

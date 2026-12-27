@@ -13,8 +13,6 @@ private struct AttachmentInsertionModifier: ViewModifier {
     @State private var target = ""
     @State private var drawing: DrawingRequest?
     @State private var choosing = false
-    /// A protected note takes no new drawing here yet: its unfinished copy would not be kept.
-    @State private var offersDrawing = true
     @State private var choosingPhotos = false
     @State private var photos: [PhotosPickerItem] = []
     @State private var takingPhoto = false
@@ -37,9 +35,7 @@ private struct AttachmentInsertionModifier: ViewModifier {
                     Button("Scan Document") { scanning = true }
                 }
                 Button("Choose File…") { importing = true }
-                if offersDrawing {
-                    Button("New Drawing") { drawing = .new(target: target) }
-                }
+                Button("New Drawing") { drawing = .new(target: target) }
             }
             .photosPicker(isPresented: $choosingPhotos, selection: $photos, matching: .images)
             .onChange(of: photos) { _, items in
@@ -96,11 +92,9 @@ private struct AttachmentInsertionModifier: ViewModifier {
     private func connect() {
         let target = $target
         let choosing = $choosing
-        let offersDrawing = $offersDrawing
         let picker: @MainActor (String) -> Void = { [weak session] _ in
             guard let path = session?.attachmentTarget() else { return }
             target.wrappedValue = path
-            offersDrawing.wrappedValue = session?.isProtectedNote(path) != true
             choosing.wrappedValue = true
         }
         session.attachmentPicker = picker

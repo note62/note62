@@ -14,6 +14,9 @@ public struct EditableDrawing: Equatable, Sendable {
     public let original: Data
     /// The note that showed it, `nil` when there was none that can hold a link.
     public let origin: DrawingOrigin?
+
+    /// Stored encrypted (`….sketch.png.n62lock`): ``original`` are the encrypted bytes, ``drawing`` came from memory.
+    var isProtected: Bool { LockedAttachment.isProtected(VaultPath.name(of: path)) }
 }
 
 /// The note a drawing was opened from, as it was then. It follows the moves and renames made in the app while the
@@ -86,6 +89,8 @@ public enum DrawingLinkPlace: Equatable, Sendable {
     case note
     /// Into this new note of the Inbox.
     case inbox(String)
+    /// Into this new protected note next to the one that shows the first version.
+    case protectedNote(String)
     /// Nowhere: the file is only beside the first one.
     case nowhere
 }
@@ -93,16 +98,22 @@ public enum DrawingLinkPlace: Equatable, Sendable {
 /// Drawings (docs/05): PNG files with their strokes inside (`DrawingFile`), made and edited on iOS.
 extension VaultSession {
     /// The drawing behind the picture `path`, when it can be edited: `nil` for another picture, a damaged file or
-    /// one of a newer format, and for anything protected (or shown in a protected note), where the new version
-    /// would be written unencrypted.
+    /// one of a newer format. A protected drawing is decrypted in memory, so only while the notes are unlocked. A
+    /// readable one that is protected otherwise, or shown in a protected note, is not edited: the new version would
+    /// be written unencrypted.
     public func drawingToEdit(at path: String, occurrence: Int? = nil) async -> EditableDrawing? {
-        guard !isStopped, root.item(at: path)?.isAttachment == true, !isDrawingProtected(path),
-            let url = try? vault.url(for: path)
+        // The preview names a protected drawing by its plain name.
+        guard !isStopped, let path = PreviewHost.attachmentPath(path, in: root), let url = try? vault.url(for: path)
         else { return nil }
+        let isProtected = LockedAttachment.isProtected(VaultPath.name(of: path))
+        let session = isProtected ? locks.currentSession : nil
+        guard isProtected ? session != nil : !isDrawingProtected(path) else { return nil }
         // Before the file is read: the note that shows the picture now.
         let note = openNote.flatMap { $0.isPlainText ? nil : $0 }
-        let read = await Task.detached(priority: .userInitiated) { Self.readDrawing(url) }.value
-        guard let read else { return nil }
+        let read = await Task.detached(priority: .userInitiated) { Self.readDrawing(url, decryptedBy: session) }
+            .value
+        // The notes may have been locked while the file was read.
+        guard let read, !isProtected || locks.currentSession != nil else { return nil }
         return EditableDrawing(
             path: path, drawing: read.drawing, original: read.file,
             origin: note.map { drawingOrigin(of: path, in: $0, occurrence: occurrence) })
@@ -155,18 +166,27 @@ extension VaultSession {
     /// `title` of the Inbox when the note that showed it cannot take the link.
     public func saveDrawing(_ png: Data, over drawing: EditableDrawing, title: String) async -> DrawingSave {
         guard !isStopped else { return .failed }
-        guard !isDrawingProtected(drawing.path), !isProtectedNow(drawing.origin) else {
+        var content = png
+        var key: LockPublicKey?
+        if drawing.isProtected {
+            // The public key is enough: the notes may have been locked while the canvas was open.
+            guard let sealed = encryptedDrawing(png, of: drawing.path) else { return .failed }
+            (content, key) = sealed
+        } else if isProtectedNow(drawing.origin) {
+            return await keepEncryptedCopy(png, of: drawing, title: title)
+        } else if isDrawingProtected(drawing.path) {
             reportProtectedAttachment()
             return .failed
         }
         do {
-            try vault.replaceFile(png, at: drawing.path, ifBytesUnchangedFrom: drawing.original)
+            try vault.replaceFile(content, at: drawing.path, ifBytesUnchangedFrom: drawing.original)
             drawingOverwritten?()
             drawing.origin?.finish()
             return .overwritten
         } catch VaultError.conflict, VaultError.notFound {
-            guard let copy = storeDrawingCopy(png, of: drawing.path) else { return .failed }
-            let place = await link(copy, from: drawing.origin, title: title)
+            let plain = LockedAttachment.plainPath(of: drawing.path) ?? drawing.path
+            guard let copy = storeDrawingCopy(png, of: plain, encryptWith: key) else { return .failed }
+            let place = await link(copy, from: drawing.origin, title: title, encrypted: key != nil)
             drawing.origin?.finish()
             return .savedAsNew(copy, link: place)
         } catch {
@@ -176,8 +196,39 @@ extension VaultSession {
         }
     }
 
-    /// Whether `note` (or the file of a drawing) is protected, so that no drawing may be written for it.
+    /// The note of a readable drawing was protected while it was edited: the new version is stored encrypted beside
+    /// the first one, never over it, and linked from a protected place.
+    private func keepEncryptedCopy(_ png: Data, of drawing: EditableDrawing, title: String) async -> DrawingSave {
+        guard let (_, key) = encryptedDrawing(png, of: drawing.path),
+            let copy = storeDrawingCopy(png, of: drawing.path, encryptWith: key)
+        else { return .failed }
+        let place = await link(copy, from: drawing.origin, title: title, encrypted: true)
+        drawing.origin?.finish()
+        return .savedAsNew(copy, link: place)
+    }
+
+    /// The new version of a protected drawing, encrypted, and the key; `nil` (said in ``attachmentFailure``) when
+    /// it is over the limit or the keys cannot be read.
+    private func encryptedDrawing(_ png: Data, of path: String) -> (Data, LockPublicKey)? {
+        let name = LockedAttachment.plainName(of: VaultPath.name(of: path))
+        let message: String
+        locks.refresh()
+        if png.count > LockedAttachment.maximumPlainSize {
+            message = String(localized: "A protected attachment can be at most 50 MB.")
+        } else if let key = try? locks.publicKey() {
+            if let encrypted = try? LockedFile.encrypt(png, to: key) { return (encrypted, key) }
+            message = String(localized: "The file could not be encrypted.")
+        } else {
+            message = String(localized: "The keys of the protected notes cannot be read.")
+        }
+        attachmentFailure = AttachmentFailure(name: name, message: message)
+        return nil
+    }
+
+    /// Whether `note` (or the file of a drawing) is protected, so that nothing readable of a drawing may be written
+    /// for it.
     public func isDrawingProtected(_ path: String) -> Bool {
+        if LockedAttachment.isProtected(VaultPath.name(of: path)) { return true }
         if let shown = openNotePath, shown != path, isProtectedNote(shown) { return true }
         return isProtectedNote(path)
     }
@@ -188,13 +239,15 @@ extension VaultSession {
         of path: String, in text: String, of note: String, known: Set<DrawingLink.Written> = []
     ) -> Set<DrawingLink.Written> {
         let index = NoteLinkIndex(root: root)
+        // A link names a protected drawing by its plain path.
+        let shown = LockedAttachment.plainPath(of: path) ?? path
         let exists = root.item(at: path) != nil
         return DrawingLink.targets(in: text) { target, isWikilink in
             if exists {
                 return index.resolveAttachment(linkTarget: target, isWikilink: isWikilink, from: note)?.path == path
             }
             return known.contains(DrawingLink.Written(target: target, isWikilink: isWikilink))
-                || !isWikilink && Self.relativePath(target, from: note) == path
+                || !isWikilink && Self.relativePath(target, from: note) == shown
         }
     }
 
@@ -216,8 +269,16 @@ extension VaultSession {
     }
 
     /// Puts the link of `copy` into the note that showed the drawing, else into a new note of the Inbox.
-    private func link(_ copy: String, from origin: DrawingOrigin?, title: String) async -> DrawingLinkPlace {
-        if let origin, await link(copy, intoNoteOf: origin) { return .note }
+    private func link(
+        _ copy: String, from origin: DrawingOrigin?, title: String, encrypted: Bool
+    ) async -> DrawingLinkPlace {
+        if let origin, await link(copy, intoNoteOf: origin, encrypted: encrypted) { return .note }
+        // A protected drawing is never named in a readable note: a new protected one next to its note links it.
+        if encrypted {
+            guard let origin, let note = makeProtectedNote(linking: copy, beside: origin.path, title: title)
+            else { return .nowhere }
+            return .protectedNote(note)
+        }
         let folder = captureFolder
         refreshLockedFolders()
         guard !isInLockedFolder(folder) else { return .nowhere }
@@ -229,8 +290,10 @@ extension VaultSession {
 
     /// The open note takes the link through its editor. One that was only closed takes none; one that was moved is
     /// followed to its new place.
-    private func link(_ copy: String, intoNoteOf origin: DrawingOrigin) async -> Bool {
-        guard let path = await currentPath(of: origin), !isProtectedNote(path), !isHeldByMove(path) else {
+    private func link(_ copy: String, intoNoteOf origin: DrawingOrigin, encrypted: Bool) async -> Bool {
+        // An encrypted copy is named only in a protected note, a readable one only in a readable one.
+        guard let path = await currentPath(of: origin), encrypted == isProtectedNote(path), !isHeldByMove(path)
+        else {
             return false
         }
         let link = AttachmentLink.text(for: copy, from: path, style: attachmentLinkStyle)
@@ -245,7 +308,8 @@ extension VaultSession {
             if case .failed = note.status { return false }
             return note.conflict == nil && note.editor.applyTextChange(to: linked(note.editor.text))
         }
-        guard path != origin.openedPath else { return false }
+        // A locked note on the disk is encrypted: only its editor writes it.
+        guard path != origin.openedPath, !isLockedPath(path) else { return false }
         do {
             let current = try vault.readNote(at: path)
             try vault.writeNote(linked(current), to: path, ifUnchangedFrom: current)
@@ -271,11 +335,23 @@ extension VaultSession {
         return found.path
     }
 
-    private nonisolated static func readDrawing(_ url: URL) -> (file: Data, drawing: Data)? {
+    /// The biggest file of a drawing that is read: an encrypted one is a container, bigger than what is in it.
+    nonisolated static func drawingReadLimit(isProtected: Bool) -> Int {
+        isProtected
+            ? LockedFile.maximumContainerSize(forPlainSize: DrawingFile.maximumFileSize) : DrawingFile.maximumFileSize
+    }
+
+    /// The bytes of the file and the strokes of the drawing in it; `session` decrypts a protected one in memory.
+    private nonisolated static func readDrawing(
+        _ url: URL, decryptedBy session: LockSession?
+    ) -> (file: Data, drawing: Data)? {
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-            size <= DrawingFile.maximumFileSize, let file = try? Data(contentsOf: url),
-            let drawing = DrawingFile.drawing(in: file)
+            size <= drawingReadLimit(isProtected: session != nil), let file = try? Data(contentsOf: url)
         else { return nil }
+        let png: Data? = if let session { try? session.decrypt(file) } else { file }
+        guard let png, png.count <= DrawingFile.maximumFileSize, let drawing = DrawingFile.drawing(in: png) else {
+            return nil
+        }
         return (file, drawing)
     }
 }
