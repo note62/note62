@@ -124,8 +124,16 @@ struct FolderRolesSettingsPage: View {
     private var templates: some View {
         Section {
             let folder = binding(session.settings.templatesFolder, session.setTemplatesFolder)
-            Picker("Templates folder", selection: folder) {
+            Picker(selection: folder) {
                 ForEach(session.templateFolderChoices, id: \.self) { Label($0, icon: .folder).tag($0) }
+            } label: {
+                Text("Templates folder")
+            } currentValueLabel: {
+                // The system glues an icon of the app to the text of the value.
+                HStack(spacing: 6) {
+                    AppIconView(.folder)
+                    Text(verbatim: folder.wrappedValue)
+                }
             }
             Picker("Daily note template", selection: binding(session.dailyTemplatePath, session.setDailyTemplate)) {
                 Text("None").tag("")

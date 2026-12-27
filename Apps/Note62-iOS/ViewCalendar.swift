@@ -31,7 +31,7 @@ struct ViewCalendarContent: View {
         }
         .task(id: regionCalendar) { await model.use(calendar: regionCalendar) }
         .sheet(item: $move) { move in
-            DateSheet(value: move.value, allowsRecurrence: false) { value in
+            DateSheet(value: move.value, allowsRecurrence: false, colors: palette.dateSheetColors) { value in
                 let due = TaskDue(date: value.date, time: value.time)
                 Task { await model.moveEntry(move.entryID, snapshot: move.snapshot, to: due) }
             }
@@ -417,7 +417,9 @@ private struct CalendarEntryRow: View {
             }
             .font(isCompact ? .caption : .body)
             if !isCompact {
-                Text(verbatim: entry.notePath).font(.caption).foregroundStyle(palette.muted).lineLimitForTextSize()
+                Text(verbatim: TaskNoteLink(notePath: entry.notePath).text).font(.caption).foregroundStyle(
+                    palette.muted
+                ).lineLimitForTextSize()
             }
         }
         .foregroundStyle(look.isMuted ? palette.muted : palette.text)

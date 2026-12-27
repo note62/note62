@@ -27,6 +27,32 @@ public enum NoteBarPath {
         }
     }
 
+    /// The room of the title between the buttons of the bar. A longer title pushes them into the overflow button of
+    /// the system, so the app shortens it itself (#1420).
+    public static func titleRoom(width: Double, leading: Double, trailing: Double) -> Double {
+        width - leading - trailing - margins * 2
+    }
+
+    /// `title` cut at its end with an ellipsis so that `measure` of it fits `room`; itself when it fits or when the
+    /// room is not known yet.
+    public static func shortened(_ title: String, room: Double, measure: (String) -> Double) -> String {
+        guard room > 0, measure(title) > room else { return title }
+        // The longest beginning that fits.
+        var fits = 0
+        var tooLong = title.count
+        while fits + 1 < tooLong {
+            let middle = (fits + tooLong) / 2
+            if measure(cut(title, to: middle)) <= room { fits = middle } else { tooLong = middle }
+        }
+        return cut(title, to: max(fits, 1))
+    }
+
+    private static func cut(_ title: String, to count: Int) -> String {
+        var head = title.prefix(count)
+        while head.last?.isWhitespace == true { head = head.dropLast() }
+        return head + "…"
+    }
+
     /// The width the path is given: its own when it fits, else what is left of it to truncate in the middle;
     /// `nil` leaves it out.
     public static func width(_ bar: Bar, path: Double) -> Double? {

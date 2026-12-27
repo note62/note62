@@ -386,6 +386,7 @@ struct PhoneTasksTab: View {
                             openNote(notePath, line: nil, under: [.habit(habit)])
                         }
                         .id(habit)
+                        .navigationTitle("Habit")
                         .navigationBarTitleDisplayMode(.inline)
                         .flatBar()
                     }
