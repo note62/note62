@@ -22,6 +22,9 @@ public struct AccessToken: Sendable, Equatable {
     /// What a `write` token's changes do: `direct` changes the vault, `proposals` leaves each change as a proposal note in
     /// the inbox (configuration `permission = "propose"`).
     public var writeMode: WriteMode
+    /// The folder an upload key adds files to, and whether it makes a note for each.
+    public var uploadFolder: String?
+    public var uploadNote: Bool
 
     public enum WriteMode: String, Sendable, Equatable {
         case direct
@@ -34,12 +37,17 @@ public struct AccessToken: Sendable, Equatable {
         /// The remote ACP agent (`<vault>/.note62d/acp`, docs/08). A scope of its own: the agent runs on the server and
         /// reads a copy of the vault, so it is never granted by the scopes of MCP or of the sync client.
         case acp
+        /// Adding files to one folder over HTTP and nothing else (an upload key of a service, docs/13).
+        case upload
     }
 
     public init(
         name: String, secret: String, permission: Permission, vaults: [String]? = nil,
-        scopes: Set<Scope> = [.mcp], writeMode: WriteMode = .direct
+        scopes: Set<Scope> = [.mcp], writeMode: WriteMode = .direct,
+        uploadFolder: String? = nil, uploadNote: Bool = false
     ) {
+        self.uploadFolder = uploadFolder
+        self.uploadNote = uploadNote
         self.name = name
         self.secret = secret
         self.permission = permission

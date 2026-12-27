@@ -31,7 +31,7 @@ extension NoteServer {
     func carriesSecret(_ request: Request, _ route: Route, _ kind: EndpointKind) async -> Bool {
         switch kind {
         case .other: return false
-        case .upload: return true
+        case .upload: return route.rest.count == 2 || request.headers[.authorization] != nil
         case .ical:
             if request.headers[.authorization] != nil { return true }
             guard let service = route.service, route.rest.count == 3 else { return true }
@@ -47,7 +47,8 @@ extension NoteServer {
         case .dav: return authenticated(request, route, basic: true) != nil
         case .acp: return authenticatedAgent(request, route) != nil
         case .upload:
-            guard let service = route.service, route.rest.count == 2 else { return false }
+            guard let service = route.service else { return false }
+            guard route.rest.count == 2 else { return uploadKey(request, service) != nil }
             return await uploads.isOpen(route.rest[1], vault: service.name)
         case .metrics, .healthz: return monitoringAuthorized(request)
         case .ical:

@@ -16,6 +16,7 @@ import VaultKit
 /// - `POST /mcp` – MCP over Streamable HTTP, bearer token (``MCPEndpoint``),
 /// - `GET /ical/<token>/tasks.ics` and `tasks-vtodo.ics` – the iCal feeds (``CalendarEndpoint``),
 /// - `PUT /upload/<key>` – one file sent with a one-time link of the MCP tool `request_upload`,
+/// - `PUT /upload?name=…` – a file added by a service with its upload key,
 /// - `/dav/…` – the WebDAV sync server and its extensions (``DAVEndpoint``),
 /// - `GET /healthz` – is the server up and has it indexed its vaults (not per vault),
 /// - `GET /metrics` – Prometheus metrics of the instance, off by default and protected by a token of its own.
@@ -309,7 +310,7 @@ public final class NoteServer: Sendable {
         case "dav": return .dav
         case DAVStore.reservedName where rest == Self.acpPath: return .acp
         case "ical" where rest.count == 3: return .ical
-        case "upload" where rest.count == 2: return .upload
+        case "upload" where rest.count <= 2: return .upload
         default: return .other
         }
     }
