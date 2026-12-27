@@ -22,6 +22,7 @@ public actor SyncEngine {
     let history: any SyncHistory
     let options: SyncOptions
     let lock: SyncLockSupport?
+    let newNotes: NewNoteRules?
     let clock: @Sendable () -> Double
     /// Told after every path of a run how many paths were handled and how many there are (a long first upload shows
     /// it). Called on the engine's executor: it must not block.
@@ -91,11 +92,12 @@ public actor SyncEngine {
     public init(
         local: any SyncLocalStore, adapter: any SyncAdapter, storage: any SyncStateStorage,
         history: any SyncHistory = NoSyncHistory(), options: SyncOptions, lock: SyncLockSupport? = nil,
-        clock: @escaping @Sendable () -> Double = { Date().timeIntervalSince1970 },
+        newNotes: NewNoteRules? = nil, clock: @escaping @Sendable () -> Double = { Date().timeIntervalSince1970 },
         progress: (@Sendable (_ handled: Int, _ total: Int) -> Void)? = nil
     ) {
         self.progress = progress
         self.lock = lock
+        self.newNotes = newNotes
         self.local = local
         self.adapter = adapter
         self.storage = storage

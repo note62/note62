@@ -427,7 +427,8 @@ public struct LiveSyncBackend: SyncBackend {
             storage: FileSyncStateStorage(
                 directory: Self.stateFolder(
                     applicationSupport: applicationSupport, vault: vault.id, kind: account.kind, principal: principal)),
-            history: history, options: options, lock: Self.lockSupport(for: vault))
+            history: history, options: options, lock: Self.lockSupport(for: vault),
+            newNotes: VaultNewNoteRules.make(vault))
     }
 }
 
@@ -589,6 +590,6 @@ public struct MemorySyncBackend: SyncBackend {
             local: VaultLocalStore(vault: vault, syncsLockJournal: lockSupport != nil),
             adapter: adapter,
             storage: states.storage(for: "\(account.kind.rawValue)\n\(principal)"), history: history, options: options,
-            lock: lockSupport?(vault))
+            lock: lockSupport?(vault), newNotes: VaultNewNoteRules.make(vault))
     }
 }
