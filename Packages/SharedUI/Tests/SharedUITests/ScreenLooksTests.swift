@@ -26,9 +26,10 @@ struct ScreenLooksTests {
         #expect(NoteBarPath.shortened("Autumn", room: 5, measure: Self.measure) == "A…")
     }
 
-    @Test("The room of the title is what the buttons and the margins leave")
+    @Test("The title is in the middle: the wider side counts twice")
     func titleRoom() {
-        #expect(NoteBarPath.titleRoom(width: 400, leading: 52, trailing: 104) == 212)
+        #expect(NoteBarPath.titleRoom(width: 400, leading: 52, trailing: 104) == 160)
+        #expect(NoteBarPath.titleRoom(width: 400, leading: 104, trailing: 52) == 160)
     }
 
     @Test("Wrapped lines of a license are joined, short lines and blocks stay apart")

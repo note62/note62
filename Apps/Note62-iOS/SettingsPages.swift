@@ -135,6 +135,7 @@ struct FolderRolesSettingsPage: View {
                     Text(verbatim: folder.wrappedValue)
                 }
             }
+            .pickerStyle(.menu)
             Picker("Daily note template", selection: binding(session.dailyTemplatePath, session.setDailyTemplate)) {
                 Text("None").tag("")
                 ForEach(session.templates) { Text(verbatim: $0.name).tag($0.path) }

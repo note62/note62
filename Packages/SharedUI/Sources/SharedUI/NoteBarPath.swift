@@ -28,9 +28,10 @@ public enum NoteBarPath {
     }
 
     /// The room of the title between the buttons of the bar. A longer title pushes them into the overflow button of
-    /// the system, so the app shortens it itself (#1420).
+    /// the system, so the app shortens it itself (#1420). The system keeps the title in the middle of the bar, so
+    /// the wider side counts twice.
     public static func titleRoom(width: Double, leading: Double, trailing: Double) -> Double {
-        width - leading - trailing - margins * 2
+        width - max(leading, trailing) * 2 - margins * 2
     }
 
     /// `title` cut at its end with an ellipsis so that `measure` of it fits `room`; itself when it fits or when the
