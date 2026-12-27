@@ -212,6 +212,25 @@ private struct Setup {
         #expect(await setup.intake.drain(into: setup.session).written == 1)
     }
 
+    @Test func aRunThatFindsItsRecordTakenReturnsAfterTheSending() async throws {
+        let setup = try await Setup("- [ ] call\n")
+        defer { setup.session.stop() }
+        var events: [String] = []
+        let intake = TaskCheckIntake(mailbox: setup.mailbox) { _ in
+            try? await Task.sleep(for: .milliseconds(100))
+            events.append("sent")
+        }
+        try setup.check("- [ ] call", line: 0)
+        let first = Task { @MainActor in await intake.drain(into: setup.session) }
+        let second = Task { @MainActor in
+            #expect(await intake.drain(into: setup.session).written == 0)
+            events.append("returned")
+        }
+        #expect(await first.value.written == 1)
+        await second.value
+        #expect(events == ["sent", "returned"])
+    }
+
     @Test func aCancelledTaskStaysAndAnotherVaultWaits() async throws {
         let setup = try await Setup("- [-] dropped\n- [ ] call\n")
         defer { setup.session.stop() }

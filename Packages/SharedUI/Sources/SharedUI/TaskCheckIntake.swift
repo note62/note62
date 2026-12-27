@@ -40,9 +40,13 @@ public final class TaskCheckIntake {
 
     private let mailbox: TaskCheckMailbox
     private var last: Task<Result, Never>?
+    private let wrote: @MainActor (VaultSession) async -> Void
 
-    public init(mailbox: TaskCheckMailbox) {
+    /// - Parameter wrote: what has to follow a run that wrote into a note (the sending of the change). It is part of
+    ///   the run: a run asked for meanwhile, which finds nothing left, returns only after it.
+    public init(mailbox: TaskCheckMailbox, wrote: @escaping @MainActor (VaultSession) async -> Void = { _ in }) {
         self.mailbox = mailbox
+        self.wrote = wrote
     }
 
     /// Handles the records of the vault of `session`, oldest first. A session still reading its vault leaves them.
@@ -51,7 +55,9 @@ public final class TaskCheckIntake {
         let previous = last
         let task = Task {
             _ = await previous?.value
-            return await run(session)
+            let result = await run(session)
+            if result.written > 0 { await wrote(session) }
+            return result
         }
         last = task
         return await task.value
