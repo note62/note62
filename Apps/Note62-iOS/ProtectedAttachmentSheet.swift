@@ -14,7 +14,7 @@ struct ProtectedAttachmentSheet: View {
     let path: String
 
     @Environment(\.dismiss) private var dismiss
-    @State private var content: ProtectedAttachmentContent?
+    @State private var attachment: ShownProtectedAttachment
 
     private struct LoadKey: Equatable {
         let state: VaultLockState
@@ -22,12 +22,20 @@ struct ProtectedAttachmentSheet: View {
         let generation: Int
     }
 
+    init(session: VaultSession, path: String) {
+        self.session = session
+        self.path = path
+        _attachment = State(initialValue: ShownProtectedAttachment(session: session, path: path))
+    }
+
     private var name: String { LockedAttachment.plainName(of: VaultPath.name(of: path)) ?? VaultPath.name(of: path) }
 
     var body: some View {
         NavigationStack {
             Group {
-                switch content {
+                switch attachment.content {
+                case nil where attachment.isGone:
+                    ContentUnavailableView("The attachment is no longer here.", icon: .alert)
                 case nil:
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .data(let data)?:
@@ -48,13 +56,10 @@ struct ProtectedAttachmentSheet: View {
         .flatSheet()
         .presentationSizing(.page)
         // A lock of the session drops the bytes at once; a replaced file is read again.
-        .task(id: LoadKey(state: session.locks.state, generation: session.attachmentGeneration)) {
-            content = nil
-            let loaded = await session.protectedAttachmentContent(at: path)
-            guard !Task.isCancelled else { return }
-            content = loaded
+        .task(id: LoadKey(state: session.locks.state, generation: attachment.generation)) {
+            await attachment.load()
         }
-        .onDisappear { content = nil }
+        .onDisappear { attachment.stop() }
     }
 
     @ViewBuilder
