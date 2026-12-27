@@ -191,58 +191,6 @@ extension NoteWriter {
             if try Self.vaultHoldsLockedNotes(vault) { throw Self.lockedNotesRefusal }
         }
     }
-
-    // MARK: write_attachment
-
-    func writeAttachment(name: String, data: Data, note: String?) async throws -> WriteDone {
-        let parts = AttachmentName.split(name)
-        guard let parts else {
-            throw ToolError("'name' must be a file name with an extension, e.g. 'diagram.png'.")
-        }
-        guard !["md", "markdown", "n62lock"].contains(parts.fileExtension) else {
-            throw ToolError("A note is not an attachment: use create_note.")
-        }
-        var folder = "attachments"
-        if let note {
-            try policy.existing(note)
-            _ = try resolveExisting(note, notFound: "Note not found: \(note)")
-            folder = VaultPath.join(VaultPath.parent(of: note), "attachments")
-        }
-        try policy.allowed(VaultPath.join(folder, "x.\(parts.fileExtension)"))
-        let moment = configuration.notes.clock()
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = configuration.notes.timeZone
-        let stamp = AttachmentName.stamp(moment, calendar: calendar)
-        let summary = "saved an attachment (\(data.count) bytes)"
-        // A proposal is a note and cannot carry the bytes of a file: it would only be a name that does nothing.
-        if actor.proposalsOnly {
-            throw ToolError(
-                "This token only proposes changes, and a file cannot be proposed. Nothing was saved: "
-                    + "ask the owner to save the file or to give the token the write permission.")
-        }
-        try Task.checkCancellation()
-        let (vault, policy, target) = (vault, policy, folder)
-        let stored: String
-        do {
-            stored = try await configuration.serializer.exclusively {
-                // The note may have been locked, or its folder protected, while the call waited.
-                if let note { try policy.existing(note) }
-                try policy.allowed(VaultPath.join(target, "x.\(parts.fileExtension)"))
-                let taken = AttachmentName.takenNames(in: vault)
-                let name = AttachmentName.firstFree(
-                    stem: "\(parts.base)-\(stamp)", fileExtension: parts.fileExtension, taken: taken)
-                let path = VaultPath.join(target, name)
-                try policy.allowed(path)
-                try vault.createFile(data, at: path)
-                return path
-            }
-        } catch let error as VaultError {
-            throw Self.describe(error)
-        }
-        var done = WriteDone(outcome: .applied, path: stored, summary: summary, bytes: data.count)
-        done.extra["link"] = .string("![[\(VaultPath.name(of: stored))]]")
-        return done
-    }
 }
 
 /// The names of new attachments, as the app gives them (docs/05): `<base>-YYYY-MM-DD-HHMM.<extension>`.
