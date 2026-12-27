@@ -139,7 +139,7 @@ struct MainWindowView: View {
         .onDisappear { mcp.revokeScope(for: session) }
         .modifier(ShutdownOnQuit(agent: agent))
         .overlay(alignment: .bottom) { RefactorUndoBar(session: session) }
-        .animation(.easeOut(duration: 0.15), value: session.lastRefactor != nil)
+        .animation(.easeOut(duration: 0.15), value: session.showsRefactorBar)
         .alert(
             "The attachment cannot be stored",
             isPresented: Binding(
