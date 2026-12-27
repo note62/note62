@@ -167,6 +167,53 @@ import VaultKit
         #expect(filesContaining(marker, below: folder.url).isEmpty)
     }
 
+    /// The container is Base64: a protected drawing near the limit is bigger on the disk than a readable one may be.
+    @Test func theFileOfAProtectedDrawingMayBeAsBigAsItsContainer() {
+        #expect(
+            VaultSession.drawingReadLimit(isProtected: true)
+                >= LockedFile.maximumContainerSize(forPlainSize: LockedAttachment.maximumPlainSize))
+        #expect(VaultSession.drawingReadLimit(isProtected: false) == DrawingFile.maximumFileSize)
+    }
+
+    /// A readable note shows an encrypted drawing: the second version is never named in it.
+    @Test func aSecondVersionIsNotLinkedInAReadableNote() async throws {
+        let (folder, session) = try await start()
+        defer { session.stop() }
+        let path = try await addDrawing(folder, session)
+        try folder.write("Public.md", "![[\(path)]]\n")
+        await session.reload()
+        session.open("Public.md")
+        #expect(await eventually { session.openNote?.path == "Public.md" })
+        let drawing = try #require(await session.drawingToEdit(at: path))
+        try folder.writeBytes(path + ".n62lock", Array("changed elsewhere".utf8))
+
+        let saved = await session.saveDrawing(Self.drawn("-mine"), over: drawing, title: "Drawing")
+
+        guard case .savedAsNew(_, link: .protectedNote) = saved else {
+            Issue.record("\(saved)")
+            return
+        }
+        session.openNote?.flushNow()
+        #expect(try String(contentsOf: folder.url.appendingPathComponent("Public.md"), encoding: .utf8)
+            == "![[\(path)]]\n")
+    }
+
+    /// Protected while the canvas was open and then not any more: only the latest draft stays.
+    @Test func aReadableDraftReplacesTheEncryptedOneOfTheSameDrawing() async throws {
+        let (_, session) = try await start()
+        defer { session.stop() }
+        let container = try TempFolder()
+        let drafts = DrawingDrafts(applicationSupport: container.url, vaultID: session.vault.id)
+        let id = UUID()
+        session.locks.refresh()
+        drafts.keepEncrypted(Self.drawn(), id: id, beside: "Plan.md", to: try session.locks.publicKey())
+
+        #expect(drafts.keep(Self.drawn("-later"), id: id))
+
+        #expect(filesContaining("N62LOCK", below: container.url).isEmpty)
+        #expect(filesContaining("Plan.md", below: container.url).isEmpty)
+    }
+
     @Test func aFinishedDrawingLeavesNoCopy() async throws {
         let (_, session) = try await start()
         defer { session.stop() }

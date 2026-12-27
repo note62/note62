@@ -291,7 +291,8 @@ extension VaultSession {
     /// The open note takes the link through its editor. One that was only closed takes none; one that was moved is
     /// followed to its new place.
     private func link(_ copy: String, intoNoteOf origin: DrawingOrigin, encrypted: Bool) async -> Bool {
-        guard let path = await currentPath(of: origin), encrypted || !isProtectedNote(path), !isHeldByMove(path)
+        // An encrypted copy is named only in a protected note, a readable one only in a readable one.
+        guard let path = await currentPath(of: origin), encrypted == isProtectedNote(path), !isHeldByMove(path)
         else {
             return false
         }
@@ -334,15 +335,21 @@ extension VaultSession {
         return found.path
     }
 
+    /// The biggest file of a drawing that is read: an encrypted one is a container, bigger than what is in it.
+    nonisolated static func drawingReadLimit(isProtected: Bool) -> Int {
+        isProtected
+            ? LockedFile.maximumContainerSize(forPlainSize: DrawingFile.maximumFileSize) : DrawingFile.maximumFileSize
+    }
+
     /// The bytes of the file and the strokes of the drawing in it; `session` decrypts a protected one in memory.
     private nonisolated static func readDrawing(
         _ url: URL, decryptedBy session: LockSession?
     ) -> (file: Data, drawing: Data)? {
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-            size <= DrawingFile.maximumFileSize, let file = try? Data(contentsOf: url)
+            size <= drawingReadLimit(isProtected: session != nil), let file = try? Data(contentsOf: url)
         else { return nil }
         let png: Data? = if let session { try? session.decrypt(file) } else { file }
-        guard let png, let drawing = DrawingFile.drawing(in: png) else { return nil }
+        guard let png, png.count <= DrawingFile.maximumFileSize, let drawing = DrawingFile.drawing(in: png) else { return nil }
         return (file, drawing)
     }
 }

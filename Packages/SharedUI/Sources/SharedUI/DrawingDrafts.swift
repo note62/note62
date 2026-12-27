@@ -54,7 +54,11 @@ public struct DrawingDrafts: Sendable {
             discard(id: id)
             return true
         }
-        return write(png, to: file(id))
+        guard write(png, to: file(id)) else { return false }
+        // An encrypted draft of the same drawing is older: the recovery must find the latest only.
+        try? FileManager.default.removeItem(at: encryptedFile(id))
+        try? FileManager.default.removeItem(at: placeFile(id))
+        return true
     }
 
     /// ``keep(_:id:)`` for a protected note: the draft is encrypted before it is written, and a readable one of the
