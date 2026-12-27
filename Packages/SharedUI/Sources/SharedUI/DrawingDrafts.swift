@@ -5,7 +5,7 @@ import VaultKit
 /// A drawing that is not finished, kept while the app is in the background, where the system may end it (docs/05).
 /// It lies in the Application Support of the app, never in the vault. A draft that is found again becomes a new note
 /// of the Inbox, like a voice note that was left. The draft of a protected note is only ever written encrypted
-/// (``keepEncrypted(_:id:to:)``).
+/// (``keepEncrypted(_:id:beside:to:)``).
 public struct DrawingDrafts: Sendable {
     /// Posted when a canvas that went away unfinished left a draft: a window that shows the vault recovers it.
     public static let leftBehind = Notification.Name("Note62.drawingLeftBehind")
@@ -39,6 +39,9 @@ public struct DrawingDrafts: Sendable {
 
     private func encryptedFile(_ id: UUID) -> URL { file(id).appendingPathExtension(LockedFile.pathExtension) }
 
+    /// Where the protected note of an encrypted draft belongs (a path of the vault, no content).
+    private func placeFile(_ id: UUID) -> URL { directory.appendingPathComponent(id.uuidString + ".place") }
+
     private func file(_ id: UUID) -> URL {
         directory.appendingPathComponent(id.uuidString + "." + fileExtension)
     }
@@ -55,16 +58,18 @@ public struct DrawingDrafts: Sendable {
     }
 
     /// ``keep(_:id:)`` for a protected note: the draft is encrypted before it is written, and a readable one of the
-    /// same drawing is removed. Without the key nothing is written and an earlier encrypted draft stays.
+    /// same drawing is removed. Without the key nothing is written and an earlier encrypted draft stays. `beside` is the
+    /// note (or, ending with `/`, the folder) next to which the recovery makes its protected note.
     @discardableResult
-    func keepEncrypted(_ png: Data?, id: UUID, to key: LockPublicKey?) -> Bool {
+    func keepEncrypted(_ png: Data?, id: UUID, beside: String, to key: LockPublicKey?) -> Bool {
         guard let png else {
             discard(id: id)
             return true
         }
         try? FileManager.default.removeItem(at: file(id))
         guard let key, let encrypted = try? LockedFile.encrypt(png, to: key) else { return false }
-        return write(encrypted, to: encryptedFile(id))
+        // The place first: a draft is never without it.
+        return write(Data(beside.utf8), to: placeFile(id)) && write(encrypted, to: encryptedFile(id))
     }
 
     private func write(_ data: Data, to url: URL) -> Bool {
@@ -80,13 +85,14 @@ public struct DrawingDrafts: Sendable {
     public func discard(id: UUID) {
         try? FileManager.default.removeItem(at: file(id))
         try? FileManager.default.removeItem(at: encryptedFile(id))
+        try? FileManager.default.removeItem(at: placeFile(id))
     }
 
     /// Stores the drafts that were left, each in a new note `name` of the Inbox. Returns the paths of the notes; a
     /// draft that cannot be stored stays for the next time.
     @MainActor
     public func recover(into session: VaultSession, name: String) async -> [String] {
-        await recover(while: session) { data in
+        await recover(while: session, name: name) { data in
             guard DrawingFile.drawing(in: data) != nil else { return nil }
             return try? await session.captureSources([.drawing(data, base: name)], title: name).path
         }
@@ -94,17 +100,21 @@ public struct DrawingDrafts: Sendable {
 
     /// Hands every draft that nothing holds to `store`, which returns where it went; a stored draft is removed.
     @MainActor
-    func recover(while session: VaultSession, store: (Data) async -> String?) async -> [String] {
+    func recover(while session: VaultSession, name: String, store: (Data) async -> String?) async -> [String] {
         let files =
             (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         var notes: [String] = []
         for url in files {
-            guard !session.isStopped, let id = UUID(uuidString: url.lastPathComponent.prefix(36).description),
+            guard url.pathExtension != "place", !session.isStopped, let id = UUID(uuidString: url.lastPathComponent.prefix(36).description),
                 Self.held.insert(id).inserted
             else { continue }
             defer { Self.held.remove(id) }
             if url.pathExtension == LockedFile.pathExtension {
-                if let note = session.noteForKeptDrawing(ofProtected: url) { notes.append(note) }
+                let place = (try? String(contentsOf: placeFile(id), encoding: .utf8)) ?? "/"
+                if let note = session.noteForKeptDrawing(ofProtected: url, beside: place, title: name) {
+                    discard(id: id)
+                    notes.append(note)
+                }
                 continue
             }
             guard let data = try? Data(contentsOf: url), let note = await store(data) else { continue }
@@ -159,6 +169,15 @@ public final class OpenDrawing {
         session.openDrawings[id] = { [weak self] in self?.close() }
     }
 
+    /// The note of the drawing, or the folder of one that becomes a note of its own.
+    private func place() -> String {
+        if let folder { return folder + "/" }
+        // A drawing that is edited is the target itself: its note is the one that was open.
+        let target = paths.first ?? ""
+        let name = VaultPath.name(of: LockedAttachment.plainPath(of: target) ?? target)
+        return name.lowercased().hasSuffix("." + DrawingFile.fileExtension) ? paths.last ?? target : target
+    }
+
     /// Keeps the draft as the drawing is now, or removes it.
     public func keep() {
         guard !closed, let session else { return }
@@ -170,7 +189,7 @@ public final class OpenDrawing {
             return
         }
         session.locks.refresh()
-        drafts.keepEncrypted(picture(), id: id, to: try? session.locks.publicKey())
+        drafts.keepEncrypted(picture(), id: id, beside: place(), to: try? session.locks.publicKey())
     }
 
     /// The canvas goes away unfinished (the window shows another vault): the draft stays for the recovery.

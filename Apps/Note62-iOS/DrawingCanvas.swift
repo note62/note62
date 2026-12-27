@@ -133,7 +133,7 @@ private struct DrawingNotice {
         let message =
             switch link {
             case .note: String(localized: "Both versions of the drawing are in the note.")
-            case .inbox(let note): String(localized: "The new drawing is linked in a new note: \(note)")
+            case .inbox(let note), .protectedNote(let note): String(localized: "The new drawing is linked in a new note: \(note)")
             case .nowhere: String(localized: "Saved to \(path)")
             }
         return DrawingNotice(title: String(localized: "The drawing changed meanwhile"), message: message)
