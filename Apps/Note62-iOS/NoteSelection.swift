@@ -272,6 +272,7 @@ private struct BulkMoveSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.background)
         .presentationDetents([.medium, .large])
+        .flatSheet()
         .interactiveDismissDisabled(model.phase == .applying)
         .onChange(of: model.phase) { if case .done(let outcome) = model.phase { close(outcome) } }
     }

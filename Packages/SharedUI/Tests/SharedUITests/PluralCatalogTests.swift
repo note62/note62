@@ -42,6 +42,14 @@ import Testing
 
     /// Key: the texts with a count; value: what they say for 1, 2, 5 and 21 in Czech and in English.
     private static let expectations: [String: (cs: [String], en: [String])] = [
+        "%lld notes": (
+            ["1 poznámka", "2 poznámky", "5 poznámek", "21 poznámek"],
+            ["1 note", "2 notes", "5 notes", "21 notes"]
+        ),
+        "%lld words": (
+            ["1 slovo", "2 slova", "5 slov", "21 slov"],
+            ["1 word", "2 words", "5 words", "21 words"]
+        ),
         "%lld weeks": (
             ["1 týden", "2 týdny", "5 týdnů", "21 týdnů"],
             ["1 week", "2 weeks", "5 weeks", "21 weeks"]

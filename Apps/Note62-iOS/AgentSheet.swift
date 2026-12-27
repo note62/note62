@@ -81,6 +81,7 @@ struct AgentSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .flatSheet()
         .presentationDragIndicator(.visible)
         .refactorSheet($rename, in: session)
         .sheet(isPresented: $showsHistory) {

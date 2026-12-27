@@ -360,7 +360,7 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
             // A command with no edit here (`#` in code) types its text, as the key would.
             if !run(command), let text = action.fallbackText, textView.isEditable, textView.markedTextRange == nil {
                 isApplying = true
-                textView.insertText(text)
+                if textView.writeExactly(text, in: textView.selectedRange) { core.session.userDidEdit() }
                 isApplying = false
             }
         }
@@ -371,19 +371,23 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
 
     private func setSelection(_ range: NSRange) { textView.selectedRange = range }
 
-    /// Applies an edit like a user edit (through the text input, so it is undoable).
+    /// Applies an edit like a user edit (through the text view, so it is undoable).
     func apply(_ edit: TextEdit, keeping selection: NSRange? = nil) {
         // A key that only moves the selection changes no text: no edit, nothing unsaved.
         if edit.range.length == 0 && edit.replacement.isEmpty {
             setSelection(edit.selection)
             return
         }
+        // A note that is read-only for real takes no edit; one only covered by the preview is read-only to keep the
+        // keys out (`EditorConfiguration.isHidden`).
+        guard textView.isEditable || core.configuration.isHidden else { return }
         isApplying = true
         defer { isApplying = false }
         let before = changeCount
-        if let range = textRange(for: edit.range) { textView.replace(range, withText: edit.replacement) }
+        let corrected = write(edit)
         // The text input may or may not call the delegate for this; the session must hear about it once.
-        if changeCount == before {
+        // A correction comes after the delegate told the session, which then still has the uncorrected text.
+        if corrected || changeCount == before {
             core.session.userDidEdit()
             scheduleCompletionCheck()
             refreshFindPanel(textChanged: true)
@@ -397,11 +401,12 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         }
     }
 
-    private func textRange(for range: NSRange) -> UITextRange? {
-        guard let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
-            let end = textView.position(from: start, offset: range.length)
-        else { return nil }
-        return textView.textRange(from: start, to: end)
+    /// Whether the text had to be corrected (``writeExactly(_:in:)``).
+    private func write(_ edit: TextEdit) -> Bool {
+        let lift = !textView.isEditable
+        if lift { textView.isEditable = true }
+        defer { if lift { textView.isEditable = false } }
+        return textView.writeExactly(edit.replacement, in: edit.range)
     }
 
     func run(_ command: EditorCommand, selection: NSRange? = nil) -> Bool {

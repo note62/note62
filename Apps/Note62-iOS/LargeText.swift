@@ -64,5 +64,6 @@ private struct TextSizeDetent: ViewModifier {
 
     func body(content: Content) -> some View {
         content.presentationDetents(textSize.isAccessibilitySize ? [.large] : [.medium])
+            .flatSheet()
     }
 }

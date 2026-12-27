@@ -1,15 +1,21 @@
-/// The places of the app on the iPhone (and later the rail of the iPad), in the order of the bar (docs/09).
+/// The places of the app on the iPhone: those of the bar at the bottom, in its order, then those of the menu
+/// (docs/09). The rail of the iPad takes its items from them.
 public enum AppPlace: Hashable, CaseIterable, Sendable {
     case home
     case today
     case notes
     case tasks
-    case tags
+    case favorites
     case search
+    case recent
+    case tags
 
-    /// The places on offer: Home only with a home page that can be opened, Today only with daily notes on.
+    /// The places of the menu, which are not in the bar.
+    public static let menu: [AppPlace] = [.search, .recent, .tags]
+
+    /// The places of the bar: Home only with a home page that can be opened, Today only with daily notes on.
     public static func shown(hasHomePage: Bool, dailyNotes: Bool) -> [AppPlace] {
-        allCases.filter {
+        allCases.filter { !menu.contains($0) }.filter {
             switch $0 {
             case .home: hasHomePage
             case .today: dailyNotes
@@ -18,14 +24,54 @@ public enum AppPlace: Hashable, CaseIterable, Sendable {
         }
     }
 
+    /// The place to show when the home page or the daily notes are turned off: Notes instead of a place that is gone.
+    public func available(hasHomePage: Bool, dailyNotes: Bool) -> AppPlace {
+        let bar = Self.shown(hasHomePage: hasHomePage, dailyNotes: dailyNotes)
+        return bar.contains(self) || Self.menu.contains(self) ? self : .notes
+    }
+
+    /// What a scene keeps of the place: only Search and Tags come back after a restart (docs/09).
+    public var stored: String {
+        switch self {
+        case .search: "search"
+        case .tags: "tags"
+        case .home, .today, .notes, .tasks, .favorites, .recent: ""
+        }
+    }
+
+    public init?(stored: String) {
+        guard let place = Self.allCases.first(where: { !stored.isEmpty && $0.stored == stored }) else { return nil }
+        self = place
+    }
+
     /// The button of the quick capture that the top bar of the first screen of the place has: only what belongs to
     /// the place.
     public var capture: PlaceCapture? {
         switch self {
         case .notes: .newNote
         case .tasks: .newTask
-        case .home, .today, .tags, .search: nil
+        case .home, .today, .favorites, .search, .recent, .tags: nil
         }
+    }
+}
+
+/// The places of the iPhone that were visited: they stay alive, so each keeps its state while another is on screen.
+public struct PlaceVisits: Equatable, Sendable {
+    public private(set) var visited: Set<AppPlace> = [.notes]
+    /// How often each place was asked back to its first screen.
+    public private(set) var returns: [AppPlace: Int] = [:]
+
+    public init() {}
+
+    public mutating func visit(_ place: AppPlace) { visited.insert(place) }
+
+    /// A tap on a place in the bar or in the menu. `false`: it is another place than `active`, which is to be shown
+    /// as it was left. `true`: it is on screen already and goes back to its first screen.
+    public mutating func choose(_ place: AppPlace, active: AppPlace) -> Bool {
+        visit(place)
+        guard place == active else { return false }
+        returns[place, default: 0] += 1
+        return true
     }
 }
 

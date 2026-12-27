@@ -113,6 +113,21 @@ import VaultKit
         note.close()
     }
 
+    /// A damaged header (#1378) takes no ID: nothing is written and no ID is handed out, closed or open.
+    @Test func aDamagedHeaderGivesNoLinkAndIsNotWritten() async throws {
+        let folder = try TempFolder()
+        let damaged = "\u{2014}\nid: c\n\u{2014}\nBody\n"
+        try put(folder, "Closed.md", damaged)
+        try put(folder, "Open.md", damaged)
+        let session = try await session(folder)
+        defer { session.stop() }
+        session.open("Open.md")
+        for path in ["Closed.md", "Open.md"] {
+            #expect(await session.linkForCopy(path) == .failure(.noUsableID), "\(path)")
+            #expect(try text(folder, path) == damaged, "\(path)")
+        }
+    }
+
     @Test func anIDThatCannotBeReadIsReportedAndNothingIsWritten() async throws {
         let folder = try TempFolder()
         try put(folder, "List.md", "---\nid:\n  - a\n  - b\n---\nBody\n")

@@ -12,6 +12,8 @@ struct SceneState: ViewModifier {
     @Binding var isRestoring: Bool
     @SceneStorage("scene.vault") private var storedVault = ""
     @SceneStorage("scene.note") private var storedNote = ""
+    /// Written by `VaultView`, which knows the place on screen.
+    @SceneStorage("scene.place") private var storedPlace = ""
     @State private var pending: SceneRestoration?
     @State private var loaded = false
     @State private var switched = false
@@ -41,7 +43,10 @@ struct SceneState: ViewModifier {
                 guard !loaded else { return }
                 loaded = true
                 // The window of a new activity has no stored state yet; the activity may also arrive first.
-                if pending == nil { pending = SceneRestoration(storedVault: storedVault, storedNote: storedNote) }
+                if pending == nil {
+                    pending = SceneRestoration(
+                        storedVault: storedVault, storedNote: storedNote, storedPlace: storedPlace)
+                }
                 isRestoring = pending != nil
             }
             .onContinueUserActivity(SceneRestoration.activityType) { activity in
@@ -63,7 +68,11 @@ struct SceneState: ViewModifier {
             }
             .onChange(of: pending == nil) { isRestoring = pending != nil }
             .onChange(of: model.session?.openNotePath) { record() }
-            .onChange(of: model.session.map(ObjectIdentifier.init)) { record() }
+            .onChange(of: model.session.map(ObjectIdentifier.init)) {
+                // Another vault starts at Notes; a restored window keeps what it was told.
+                if pending == nil { storedPlace = "" }
+                record()
+            }
             .onDisappear {
                 model.shutdown()
                 SpotlightService.windowClosed()
@@ -87,11 +96,14 @@ struct SceneState: ViewModifier {
             break
         case .done:
             pending = nil
+            if let session, let place = wanted.place, session.vault.id == wanted.vaultID {
+                SceneOpenedNotes.announce(session, place: place)
+            }
             record()
         case .openNote(let path):
             pending = nil
             session?.open(path)
-            if let session { SceneOpenedNotes.announce(session) }
+            if let session { SceneOpenedNotes.announce(session, place: wanted.place) }
             record()
         case .switchVault(let id):
             switched = true
@@ -138,9 +150,17 @@ enum SceneOpenedNotes {
 
     static let notification = Notification.Name("com.note62.app.sceneOpenedNote")
 
-    static func announce(_ session: VaultSession) {
+    private static var places: [ObjectIdentifier: AppPlace] = [:]
+
+    /// - Parameter place: the place a restored window was in; the narrow window shows it instead of the note.
+    static func announce(_ session: VaultSession, place: AppPlace? = nil) {
+        places[ObjectIdentifier(session)] = place
         pending.insert(ObjectIdentifier(session))
         NotificationCenter.default.post(name: notification, object: session)
+    }
+
+    static func takePlace(_ session: VaultSession) -> AppPlace? {
+        places.removeValue(forKey: ObjectIdentifier(session))
     }
 
     /// Whether a note was opened for the session since the last call.

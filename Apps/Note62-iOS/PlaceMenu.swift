@@ -48,7 +48,7 @@ extension View {
 enum PlaceMenuChoice {
     case openVault(() async -> Void)
     case manageVaults
-    case favorites
+    case place(AppPlace)
     case views
     case agent
     case sync
@@ -99,7 +99,9 @@ struct PlaceMenuPanel: View {
                 VStack(alignment: .leading, spacing: 0) {
                     vaults
                     divider
-                    row("Favorites", icon: .favorite) { pick(.favorites) }
+                    ForEach(AppPlace.menu, id: \.self) { place in
+                        row(place.title, icon: place.icon) { pick(.place(place)) }
+                    }
                     row("Views", icon: .views) { pick(.views) }
                     divider
                     row("Agent", icon: .agent) { pick(.agent) }

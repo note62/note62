@@ -24,6 +24,7 @@ struct VaultView: View {
     @State private var host = PreviewHost()
     @State private var search: VaultSearchModel
     @State private var phoneTab = AppPlace.notes
+    @SceneStorage("scene.place") private var storedPlace = ""
     /// The order of the files of a folder, the setting of the sort menu of Notes.
     @AppStorage(TreeSortMenu.key) private var sortRaw = TreeSortOrder.nameAscending.rawValue
     /// The note an intent opened while another tab of the phone was shown, until the Notes tab takes it.
@@ -105,6 +106,8 @@ struct VaultView: View {
         .onChange(of: section) { if section != .notes { dialogs.finishSelecting() } }
         // A window of the tablet that gets narrow or wide again keeps what it shows.
         .onChange(of: usesPhoneLayout) { _, narrow in resize(narrow: narrow) }
+        .onChange(of: phoneTab) { storedPlace = usesPhoneLayout ? phoneTab.stored : "" }
+        .onChange(of: usesPhoneLayout) { storedPlace = usesPhoneLayout ? phoneTab.stored : "" }
         // The folder of the list follows a rename or a move, and gives way to its parent when it is deleted.
         .onChange(of: session.pathChange.revision) { folder = session.pathChange.followed(folder: folder) }
     }
@@ -319,6 +322,10 @@ extension VaultView {
     /// a stack), on the Notes tab of the phone.
     private func showOpenedNote() {
         guard SceneOpenedNotes.take(session) else { return }
+        if let place = SceneOpenedNotes.takePlace(session), usesPhoneLayout {
+            phoneTab = place
+            return
+        }
         let target = OpenedNoteDestination.destination(isPhone: usesPhoneLayout, notesTabSelected: phoneTab == .notes)
         // The Tasks and Search tabs do not push an editor for a note opened from outside: go to Notes.
         if target.selectsNotesTab {
