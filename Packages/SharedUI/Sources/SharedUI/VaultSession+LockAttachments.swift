@@ -423,6 +423,14 @@ extension VaultSession {
         return .data(data)
     }
 
+    /// What a page of this vault loads protected files with; it holds no key and no session.
+    public var protectedResourceLoader: ProtectedResourceLoader {
+        { [weak self] path in
+            guard let self else { return .failed }
+            return await self.previewResource(forProtectedAttachment: path)
+        }
+    }
+
     /// What the preview serves for a protected attachment (`PreviewController.protectedResourceLoader`).
     func previewResource(forProtectedAttachment path: String) async -> ProtectedResource {
         switch await protectedAttachmentContent(at: path) {

@@ -116,6 +116,18 @@ private final class LoopbackServer: @unchecked Sendable {
         return result.map { "\($0)" }
     }
 
+    @Test func anEncryptedStyleSheetBesideThePageIsServedByTheLoader() async throws {
+        let vault = try makeVault()
+        defer { try? FileManager.default.removeItem(at: vault) }
+        let site = vault.appendingPathComponent("site")
+        try FileManager.default.removeItem(at: site.appendingPathComponent("style.css"))
+        try Data("encrypted".utf8).write(to: site.appendingPathComponent("style.css" + protectedAttachmentSuffix))
+        let renderer = HTMLRenderer(vaultRoot: vault)
+        renderer.protectedResourceLoader = { _ in .data(Data("p { color: rgb(1, 2, 3); }".utf8)) }
+        await settled(renderer, html: "<link rel=\"stylesheet\" href=\"style.css\"><p>styled</p>")
+        #expect(await string(renderer, "getComputedStyle(document.querySelector('p')).color") == "rgb(1, 2, 3)")
+    }
+
     @Test func scriptDoesNotRunAndNothingRemoteIsLoaded() async throws {
         let server = try LoopbackServer()
         try await server.start()

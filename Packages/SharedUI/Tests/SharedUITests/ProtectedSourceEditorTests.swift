@@ -114,4 +114,36 @@ import VaultKit
         #expect(copies == ["Private/table (local copy).csv.n62lock"])
         #expect(filesContaining(Self.typed, below: folder.url).isEmpty)
     }
+
+    @Test(.timeLimit(.minutes(1)))
+    func theCopyOfAnEncryptedDataFileKeepsItsEmptyLines() async throws {
+        let (folder, session) = try await start("Private/conf.yaml")
+        defer { session.stop() }
+        let (note, buffer) = try #require(await openForEditing(session, "Private/conf.yaml.n62lock"))
+        buffer.type("key: |+\n  a\n\n\n", in: note)
+        let typed = note.editor.text
+        let other = try LockedFile.encrypt(Data("other: 1\n".utf8), to: try session.locks.publicKey())
+        try other.write(to: folder.url.appendingPathComponent("Private/conf.yaml.n62lock"))
+
+        #expect(note.close())
+        let copy = try decrypted(folder, session, "Private/conf (local copy).yaml.n62lock")
+        #expect(String(bytes: copy, encoding: .utf8) == typed)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func removingTheProtectionOfTheFolderKeepsTheTypedTextOfAnOpenSource() async throws {
+        let (folder, session) = try await start("Private/data.json")
+        defer { session.stop() }
+        let (note, buffer) = try #require(await openForEditing(session, "Private/data.json.n62lock"))
+        buffer.type("\(Self.typed)\n", in: note)
+
+        _ = try await session.unlockFolderPermanently("Private")
+        #expect(!folder.exists("Private/data.json.n62lock"))
+        #expect(dataContains(try fileBytes(folder, "Private/data.json"), Self.typed))
+        #expect(await eventually { session.openNote?.path == "Private/data.json" })
+        let copies = try FileManager.default.subpathsOfDirectory(atPath: folder.url.path).filter {
+            $0.contains("local copy")
+        }
+        #expect(copies.isEmpty)
+    }
 }
