@@ -94,6 +94,19 @@ private func snapshot(_ habits: [WidgetSnapshot.Habit]) -> WidgetSnapshot {
         #expect(base.waitingHabits([check], on: "2026-12-11").isEmpty)
     }
 
+    /// The same for a task: another note at the path may have the same line at the same place.
+    @Test(arguments: ["id-new", nil]) func aWaitingTaskCheckOfAnotherNoteAtThePathMarksNothing(other: String?) {
+        let item = WidgetSnapshot.Item(
+            id: "t", text: "call", day: "2026-12-11", path: "A.md", note: "id-old", line: 0, source: "- [ ] call")
+        var found = snapshot([])
+        found.items = [item]
+        var check = TaskCheck(
+            vaultID: found.vaultID, path: "A.md", note: "id-old", line: 0, source: "- [ ] call", tapped: date(11, 9))
+        #expect(found.waiting([check]) == ["t"])
+        check.note = other
+        #expect(found.waiting([check]).isEmpty)
+    }
+
     @Test func aSnapshotWrittenBeforeChecksStillReads() throws {
         let old = #"{"id":"a","text":"call","day":"2026-12-11","isInProgress":false,"path":"A.md"}"#
         let item = try JSONDecoder().decode(WidgetSnapshot.Item.self, from: Data(old.utf8))

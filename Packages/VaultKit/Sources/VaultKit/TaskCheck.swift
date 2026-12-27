@@ -50,8 +50,8 @@ extension WidgetSnapshot {
     public func waiting(_ checks: [TaskCheck]) -> Set<String> {
         let waiting = items.filter { item in
             checks.contains {
-                $0.day == nil && $0.vaultID == vaultID && $0.path == item.path && $0.line == item.line
-                    && $0.source == item.source
+                $0.day == nil && $0.vaultID == vaultID && $0.path == item.path && $0.note == item.note
+                    && $0.line == item.line && $0.source == item.source
             }
         }
         return Set(waiting.map(\.id))
