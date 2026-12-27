@@ -13,6 +13,8 @@ private struct AttachmentInsertionModifier: ViewModifier {
     @State private var target = ""
     @State private var drawing: DrawingRequest?
     @State private var choosing = false
+    /// A protected note takes no new drawing here yet: its unfinished copy would not be kept.
+    @State private var offersDrawing = true
     @State private var choosingPhotos = false
     @State private var photos: [PhotosPickerItem] = []
     @State private var takingPhoto = false
@@ -35,7 +37,9 @@ private struct AttachmentInsertionModifier: ViewModifier {
                     Button("Scan Document") { scanning = true }
                 }
                 Button("Choose File…") { importing = true }
-                Button("New Drawing") { drawing = .new(target: target) }
+                if offersDrawing {
+                    Button("New Drawing") { drawing = .new(target: target) }
+                }
             }
             .photosPicker(isPresented: $choosingPhotos, selection: $photos, matching: .images)
             .onChange(of: photos) { _, items in
@@ -92,9 +96,11 @@ private struct AttachmentInsertionModifier: ViewModifier {
     private func connect() {
         let target = $target
         let choosing = $choosing
+        let offersDrawing = $offersDrawing
         let picker: @MainActor (String) -> Void = { [weak session] _ in
             guard let path = session?.attachmentTarget() else { return }
             target.wrappedValue = path
+            offersDrawing.wrappedValue = session?.isProtectedNote(path) != true
             choosing.wrappedValue = true
         }
         session.attachmentPicker = picker
@@ -178,8 +184,9 @@ private struct AttachmentInsertionModifier: ViewModifier {
             }
         }
         session.insertAttachments(sources, into: target)
-        files.report(to: session)
         if let unreadable { session.reportUnreadableAttachment(name: unreadable.isEmpty ? nil : unreadable) }
+        // Last: what is over the limit says so, not only that it could not be read.
+        files.report(to: session)
     }
 
     private func finish(_ files: LoadedFiles, into target: String, mode: AttachmentInsertMode) {
@@ -302,11 +309,13 @@ private final class LoadedFiles {
     /// An item without a file URL, as bytes: a file of it would be a readable copy.
     @MainActor
     private func named(_ item: NSItemProvider, type: UTType) async -> AttachmentSource? {
-        guard let data = await Self.data(of: item, type: type) else { return nil }
-        let suggested = (item.suggestedName ?? "") as NSString
-        let base = suggested.deletingPathExtension.isEmpty ? String(localized: "File") : suggested.deletingPathExtension
-        let fileExtension = suggested.pathExtension.isEmpty ? type.preferredFilenameExtension : suggested.pathExtension
-        return .named(data, base: base, fileExtension: fileExtension ?? "")
+        let name = item.suggestedName ?? String(localized: "File")
+        switch await PickedFile.inMemory(item, type: type, fallbackName: name) {
+        case .source(let source): return keep(source, name: name)
+        case .tooLarge: oversized = name
+        case .unreadable: unreadable = name
+        }
+        return nil
     }
 
     /// The file behind the address the item carries, copied like a picked one.

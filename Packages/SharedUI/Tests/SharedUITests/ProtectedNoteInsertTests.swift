@@ -1,6 +1,7 @@
 import Foundation
 @_spi(Testing) import LockKit
 import Testing
+import UniformTypeIdentifiers
 import VaultKit
 
 @testable import SharedUI
@@ -75,6 +76,24 @@ import VaultKit
         let read = PickedFile.inMemory(folder.url.appendingPathComponent("Invoice 7.pdf"))
 
         #expect(read == .source(.named(Data(imageBytes("pdf")), base: "Invoice 7", fileExtension: "pdf")))
+    }
+
+    /// A pasted or dropped file has no size on its provider: it is read through a file, which has one.
+    @Test func aFileOfAnItemProviderIsBoundedToo() async throws {
+        let folder = try TempFolder()
+        try folder.writeBytes("small.pdf", imageBytes("drop"))
+        try folder.writeBytes("big.pdf", [1])
+        let big = folder.url.appendingPathComponent("big.pdf")
+        let handle = try FileHandle(forWritingTo: big)
+        try handle.truncate(atOffset: UInt64(LockedAttachment.maximumPlainSize) + 1)
+        try handle.close()
+        let small = try #require(NSItemProvider(contentsOf: folder.url.appendingPathComponent("small.pdf")))
+        let large = try #require(NSItemProvider(contentsOf: big))
+
+        let read = await PickedFile.inMemory(small, type: .pdf, fallbackName: "File")
+
+        #expect(read == .source(.named(Data(imageBytes("drop")), base: "File", fileExtension: "pdf")))
+        #expect(await PickedFile.inMemory(large, type: .pdf, fallbackName: "File") == .tooLarge)
     }
 
     @Test func aFileOverTheLimitIsRefusedBeforeItIsRead() throws {
