@@ -16,7 +16,7 @@ Rozhodnutí níže označená **K POTVRZENÍ** jsou místa, kde jsem při čten�
 | Režim | Co jde po síti | Co vidí server | Serverové funkce |
 | --- | --- | --- | --- |
 | **Bez šifrování** (výchozí) | čitelné, jen TLS | všechno | ano |
-| **Šifrovaný přenos** (tento ADR) | šifrované klíčem vaultu (formát ADR 0007) | všechno (drží klíč, data ukládá čitelně) | ano, MCP/iCal/agenti jen přes TLS |
+| **Šifrovaný přenos** (tento ADR) | šifrované klíčem vaultu (formát ADR 0007) | všechno (drží klíč, data ukládá čitelně) | ano, MCP/iCal jen přes TLS (agenti viz [ADR 0014](0014-agent-channel-encryption.md)) |
 | **Plné šifrování** (ADR 0007) | šifrované | jen šifrovaný obsah a metadata | ne (server je slepý) |
 
 Režim je vlastnost vaultu na serveru, ne klienta: klient se jen připojí k serveru, který se mu jeví jako šifrované úložiště.
@@ -81,7 +81,7 @@ Klient mění jen hlavičku (`changePassword`, `resetPassword`, `setRecoveryKey`
 **Nechrání:**
 
 - data na serveru (ukradený disk, záloha, kompromitovaný server, správce serveru): server drží klíč i čitelná data,
-- **MCP, iCal a spojení vzdálených agentů nejsou šifrované tímto režimem**, jdou jen přes TLS: z nedůvěryhodné sítě je nepoužívat. Aplikace na to u nastavení vzdáleného agenta trvale upozorní a u agenta na témže serveru jako šifrovaný účet synchronizace to zvýrazní jako varování (#311, `RemoteAgentTransportNotice`),
+- **MCP a iCal nejsou šifrované tímto režimem**, jdou jen přes TLS: z nedůvěryhodné sítě je nepoužívat. Spojení vzdáleného agenta na témže serveru šifruje klíč vaultu podle [ADR 0014](0014-agent-channel-encryption.md); u agenta na jiném serveru aplikace v nastavení upozorní, že ho chrání jen TLS (`RemoteAgentTransportNotice`),
 - přístupový token k serveru: prostředník ho vidí. Obsah číst ani podvrhnout nemůže (AEAD), ale může mazat soubory nebo vracet staré verze (stejně jako v ADR 0007 se to nepozná). Zmírňuje to koš a historie verzí na serveru a pojistka `suspiciousRemoteDeletion` na klientovi; token je nutné po podezření odvolat (`note62d tokens revoke`),
 - zařízení v nedůvěryhodné síti má čitelnou kopii vaultu a klíč,
 - metadata jako v ADR 0007 (struktura stromu, počet souborů, velikosti plus 53 B, časy, délky názvů přesně na bajt); navíc server sám vidí vše,

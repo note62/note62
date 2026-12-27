@@ -330,7 +330,7 @@ extension AgentSettingsModel {
         // The token is asked for at every connection, so that a new connection after a drop carries the one of now.
         return ACPRemoteLink(
             endpoint: endpoint, token: remoteTokenProvider(agent: id, for: vault, endpoint: endpoint),
-            connector: connector, options: options)
+            connector: sealed(connector, vault: vault, endpoint: endpoint), options: options)
     }
 }
 

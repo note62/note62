@@ -34,6 +34,7 @@ struct PhoneTabs: View {
     @Binding var wantsSearchFocus: Bool
     @State private var memory = NoteTabMemory<AppPlace>()
     @State private var visits = PlaceVisits()
+    @AppStorage(PhoneBarChoice.storageKey) private var barChoice = ""
     /// How often the person chose Today: only then its note opens to be written in, not when the place comes back
     /// after a restart.
     @State private var todayChosen = 0
@@ -57,7 +58,8 @@ struct PhoneTabs: View {
     }
 
     private var places: [AppPlace] {
-        AppPlace.shown(hasHomePage: session.homeButtonPath != nil, dailyNotes: session.dailyNotesEnabled)
+        PhoneBarChoice(stored: barChoice)
+            .bar(hasHomePage: session.homeButtonPath != nil, dailyNotes: session.dailyNotesEnabled)
     }
 
     private var menuButton: PlaceMenuButton {
@@ -127,7 +129,7 @@ struct PhoneTabs: View {
             LockFlowSheet(session: session, flow: flow) { lockFlow = nil }
         }
         // A home page or the daily notes turned off take their place with them.
-        .onChange(of: places) {
+        .onChange(of: [session.homeButtonPath != nil, session.dailyNotesEnabled]) {
             tab = tab.available(hasHomePage: session.homeButtonPath != nil, dailyNotes: session.dailyNotesEnabled)
         }
         // Every place gets its own note back (nothing typed is lost: the open one is written first).

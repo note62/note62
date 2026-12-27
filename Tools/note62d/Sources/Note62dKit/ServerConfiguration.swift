@@ -22,6 +22,9 @@ public struct AccessToken: Sendable, Equatable {
     /// What a `write` token's changes do: `direct` changes the vault, `proposals` leaves each change as a proposal note in
     /// the inbox (configuration `permission = "propose"`).
     public var writeMode: WriteMode
+    /// The folder an upload key adds files to, and whether it makes a note for each.
+    public var uploadFolder: String?
+    public var uploadNote: Bool
 
     public enum WriteMode: String, Sendable, Equatable {
         case direct
@@ -34,12 +37,17 @@ public struct AccessToken: Sendable, Equatable {
         /// The remote ACP agent (`<vault>/.note62d/acp`, docs/08). A scope of its own: the agent runs on the server and
         /// reads a copy of the vault, so it is never granted by the scopes of MCP or of the sync client.
         case acp
+        /// Adding files to one folder over HTTP and nothing else (an upload key of a service, docs/13).
+        case upload
     }
 
     public init(
         name: String, secret: String, permission: Permission, vaults: [String]? = nil,
-        scopes: Set<Scope> = [.mcp], writeMode: WriteMode = .direct
+        scopes: Set<Scope> = [.mcp], writeMode: WriteMode = .direct,
+        uploadFolder: String? = nil, uploadNote: Bool = false
     ) {
+        self.uploadFolder = uploadFolder
+        self.uploadNote = uploadNote
         self.name = name
         self.secret = secret
         self.permission = permission
@@ -198,6 +206,7 @@ public struct ServerConfiguration: Sendable, Equatable {
     /// The audit log rotates when it grows over this many bytes and keeps this many older files.
     public var auditMaxBytes = 5 * 1_048_576
     public var auditKeep = 5
+    public var uploads = UploadConfiguration()
     public var limits = WriteLimits()
     /// The metrics endpoint and the protection of `/healthz` (`[monitoring]`).
     public var monitoring = MonitoringConfiguration()
@@ -258,7 +267,7 @@ public struct ServerConfiguration: Sendable, Equatable {
             unknown: file,
             allowed: [
                 "vault", "vaults", "server", "dav", "audit", "limits", "tokens", "ical", "monitoring", "rate_limit",
-                "acp", "encryption",
+                "acp", "encryption", "uploads",
             ],
             in: "the file")
 
@@ -305,6 +314,7 @@ public struct ServerConfiguration: Sendable, Equatable {
             file: file, writesPerMinute: env("WRITES_PER_MINUTE"), historyBytes: env("HISTORY_MAX_BYTES"), to: &result)
 
         try applyOperations(file: file, server: server, env: env, to: &result)
+        try applyUploads(file: file, to: &result)
         try applyACP(file: file, to: &result)
         try applyEncryption(file: file, env: env, to: &result)
         result.tokens = try tokens(file["tokens"], environment: env("TOKENS"))

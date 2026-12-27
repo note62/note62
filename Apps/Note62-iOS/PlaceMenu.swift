@@ -66,6 +66,12 @@ struct PlaceMenuPanel: View {
     let choose: (PlaceMenuChoice) -> Void
     @Environment(\.themePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(PhoneBarChoice.storageKey) private var barChoice = ""
+
+    private var places: [AppPlace] {
+        PhoneBarChoice(stored: barChoice)
+            .menu(hasHomePage: session.homeButtonPath != nil, dailyNotes: session.dailyNotesEnabled)
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -99,7 +105,7 @@ struct PlaceMenuPanel: View {
                 VStack(alignment: .leading, spacing: 0) {
                     vaults
                     divider
-                    ForEach(AppPlace.menu, id: \.self) { place in
+                    ForEach(places, id: \.self) { place in
                         row(place.title, icon: place.icon) { pick(.place(place)) }
                     }
                     row("Views", icon: .views) { pick(.views) }
