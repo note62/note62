@@ -186,4 +186,46 @@ import VaultKit
         await model.loadPlan()
         #expect(model.folderScope == FolderScope(notes: 1, files: Self.plainFiles.count))
     }
+
+    /// The offer to unprotect attachments that no note links to must not reach into a protected folder.
+    @Test(.timeLimit(.minutes(1)))
+    func filesOfAProtectedFolderAreNotOfferedAsOrphans() async throws {
+        let folder = try makeFolder(files: ["Private/table.csv"])
+        let session = try await start(folder)
+        defer { session.stop() }
+        _ = try await session.lockFolder("Private")
+        try await session.locks.unlock(password: "pw")
+        await session.reload()
+        #expect(await session.orphanedProtectedAttachments().isEmpty)
+        let report = try await session.releaseOrphanedAttachments()
+        #expect(report.released.isEmpty && folder.exists("Private/table.csv.n62lock"))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func unprotectingANoteLeavesTheFilesOfItsProtectedFolderEncrypted() async throws {
+        let folder = try makeFolder(files: ["Private/table.csv"])
+        try folder.write("Private/Secret.md", "# Secret\\n\\n[[table.csv]]\\n")
+        let session = try await start(folder)
+        defer { session.stop() }
+        _ = try await session.lockFolder("Private")
+        try await session.locks.unlock(password: "pw")
+        await session.reload()
+        _ = try await session.unlockNotePermanently("Private/Secret.md.n62lock")
+        #expect(folder.exists("Private/table.csv.n62lock") && !folder.exists("Private/table.csv"))
+    }
+
+    /// A vault that cannot be read as a whole: nothing is encrypted, and that is said.
+    @Test(.timeLimit(.minutes(1)))
+    func aFolderOfFilesThatCannotBeProtectedSaysSo() async throws {
+        let folder = try TempFolder()
+        try folder.write("Private/table.csv", "a,\\(Self.word)\\n")
+        try folder.write("Hidden/note.md", "x\n")
+        let session = try await start(folder)
+        defer { session.stop() }
+        VaultSession.ScanIO.setUnreadable(["Hidden"], in: session.vault)
+        defer { VaultSession.ScanIO.setUnreadable([], in: session.vault) }
+        let result = try await session.lockFolder("Private")
+        #expect(folder.exists("Private/table.csv"))
+        #expect(result.attachments.issues.map(\.path) == ["Private/table.csv"])
+    }
 }

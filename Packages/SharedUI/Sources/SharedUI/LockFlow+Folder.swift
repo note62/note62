@@ -33,6 +33,7 @@ extension LockFlowModel {
             let names = Self.names(plan.tooLarge)
             lines.append(String(localized: "Files over 50 MB stay readable (\(plan.tooLarge.count)): \(names)"))
         }
+        lines.append(String(localized: "Files of this folder that are in the trash stay as they are."))
         return lines
     }
 
