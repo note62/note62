@@ -251,6 +251,6 @@ export function tagsPlugin(md) {
   });
   md.renderer.rules.note62_tag = (tokens, idx) => {
     const name = tokens[idx].content;
-    return `<span class="tag" data-tag="${esc(name.toLowerCase())}"${spAttr(tokens[idx])}>#${esc(name)}</span>`;
+    return `<span class="tag" role="link" tabindex="0" data-tag="${esc(name.toLowerCase())}"${spAttr(tokens[idx])}>#${esc(name)}</span>`;
   };
 }

@@ -27,7 +27,11 @@ extension PreviewController {
                 delegate?.preview(self, didScrollToLine: line)
             }
         default:
-            break
+            deliverTag(message)
         }
+    }
+
+    private func deliverTag(_ message: BridgeMessage) {
+        if case .openTag(let name) = message { delegate?.preview(self, openTag: name) }
     }
 }

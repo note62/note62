@@ -11,28 +11,32 @@ extension EditorController {
         tap.delegate = self
         textView.linkTap = tap
         textView.opensLink = { [weak self] point, modifiers in
-            self?.tappableLink(at: point, modifiers: modifiers) != nil
+            self?.tapTarget(at: point, modifiers: modifiers) != nil
         }
         textView.addGestureRecognizer(tap)
     }
 
     @objc private func tappedLink(_ gesture: UITapGestureRecognizer) {
         guard gesture.state == .ended,
-            let link = tappableLink(at: gesture.location(in: textView), modifiers: gesture.modifierFlags)
+            let target = tapTarget(at: gesture.location(in: textView), modifiers: gesture.modifierFlags)
         else { return }
         hideCompletion()
-        core.session.open(link)
+        switch target {
+        case .link(let link): core.session.open(link)
+        case .tag(let tag): core.session.open(tag)
+        }
     }
 
-    /// The link a tap at `point` opens now.
-    private func tappableLink(at point: CGPoint, modifiers: UIKeyModifierFlags) -> EditorLink? {
+    /// What a tap at `point` opens now: a link, or a tag by the same rules.
+    private func tapTarget(at point: CGPoint, modifiers: UIKeyModifierFlags) -> TapTarget? {
         let opens = LinkTap.opens(
             isWriting: textView.isFirstResponder, isEditable: textView.isEditable,
             command: modifiers.contains(.command))
-        guard opens, textView.markedTextRange == nil, let index = hitIndex(at: point),
-            let link = LinkTap.link(at: index, in: links()), core.session.canOpen(link)
-        else { return nil }
-        return link
+        guard opens, textView.markedTextRange == nil, let index = hitIndex(at: point) else { return nil }
+        if let link = LinkTap.link(at: index, in: links()) {
+            return core.session.canOpen(link) ? .link(link) : nil
+        }
+        return core.session.tag(under: index).map(TapTarget.tag)
     }
 
     /// The links of the text, read again only when it changed: every touch asks.
@@ -50,5 +54,15 @@ extension EditorController {
         let link = EditorLinks.link(at: textView.selectedRange.location, in: links())
         return link.flatMap { core.session.canOpen($0) ? $0 : nil }
     }
+
+    /// The tag at the start of the selection, for the menu of the text and the action of VoiceOver.
+    func selectedTag() -> TextTag? {
+        core.session.tag(atInsertionPoint: textView.selectedRange.location)
+    }
+}
+
+private enum TapTarget {
+    case link(EditorLink)
+    case tag(TextTag)
 }
 #endif
