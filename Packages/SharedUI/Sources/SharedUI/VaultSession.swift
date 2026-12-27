@@ -56,7 +56,7 @@ public enum IndexLocation: Sendable, Equatable {
 public final class VaultSession {
     public let vault: Vault
     /// The whole tree (root is `""`); the root itself is not shown.
-    public private(set) var root: TreeItem
+    public private(set) var root: TreeItem { didSet { observers.files.values.forEach { $0 { _ in false } } } }
     /// Counts what changes how links resolve: the tree and the aliases of the notes (a panel computes again).
     public internal(set) var linkRevision = 0
     /// Visible rows of the tree, derived from ``root`` and ``expanded``.

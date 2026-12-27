@@ -14,28 +14,40 @@ enum VaultNewNoteRules {
                 if case .valid(let id) = NoteIdentity.state(in: text) { id } else { nil }
             },
             withoutID: { withoutID($0) },
+            withIDOf: { withID(of: $1, in: $0) },
             isUntouched: { path, text in isUntouchedDailyNote(path, text: text, in: vault) },
             isLinked: { path, id in isLinked(id, outside: path, in: vault) })
     }
 
-    /// `text` with only the value of its ID taken out, every other byte as it is. Only the line the app writes
-    /// (`id: <value>`) is known well enough; any other form stays as it is, so such versions differ.
-    private static func withoutID(_ text: String) -> String {
-        guard case .valid(let id) = NoteIdentity.state(in: text) else { return text }
+    /// `text` with only the value of its ID taken out, every other byte as it is. A form that is not known well
+    /// enough stays as it is, so such versions differ.
+    private static func withoutID(_ text: String) -> String { replacingID(in: text, with: "") ?? text }
+
+    /// `text` with the value of its ID replaced by the one of `other`.
+    private static func withID(of other: String, in text: String) -> String? {
+        // Only a value that `other` writes the same way is known to mean the same when written raw.
+        guard case .valid(let id) = NoteIdentity.state(in: other), replacingID(in: other, with: "") != nil
+        else { return nil }
+        return replacingID(in: text, with: id)
+    }
+
+    /// `text` with `value` for its ID; only the line the app writes (`id: <value>`) is replaced, `nil` otherwise.
+    private static func replacingID(in text: String, with value: String) -> String? {
+        guard case .valid(let id) = NoteIdentity.state(in: text) else { return nil }
         var lines = text.components(separatedBy: "\n")
         let isDelimiter = { (line: String) in line.trimmingCharacters(in: .whitespacesAndNewlines) == "---" }
         guard let first = lines.first, isDelimiter(first),
             let close = lines.dropFirst().firstIndex(where: isDelimiter)
-        else { return text }
+        else { return nil }
         let written = "id: \(id)"
         for index in 1..<close {
             let line = lines[index]
             for ending in ["", "\r"] where line.utf8.elementsEqual((written + ending).utf8) {
-                lines[index] = "id: " + ending
+                lines[index] = "id: " + value + ending
                 return lines.joined(separator: "\n")
             }
         }
-        return text
+        return nil
     }
 
     /// Whether `text` is what `VaultSession.openDailyNote` writes for the day of `path` with the settings and the
