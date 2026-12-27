@@ -1,4 +1,5 @@
 import Foundation
+import MarkdownKit
 import VaultKit
 
 #if canImport(CryptoKit)
@@ -451,6 +452,9 @@ func settingProperties(
     if end == 0 {
         // No frontmatter: a new one is made when something is to be set.
         guard !set.isEmpty else { return NoteChange(text: current, summary: "nothing to remove") }
+        guard !NoteIdentity.startsWithDamagedHeader(current) else {
+            throw ToolError("The header of the note is damaged; repair it with edit_note first.")
+        }
         var block = "---" + ending
         for (_, entry) in set { for line in entry { block += line + ending } }
         block += "---" + ending
