@@ -19,7 +19,9 @@ enum NoteTagEditor {
         // A front matter that is not closed is no front matter for the parser, but a new one in front of it would
         // turn its lines into the body.
         let opening = lines.first.map { stripEnding($0).replacingOccurrences(of: "\u{FEFF}", with: "") }
-        if document.frontmatter == nil, opening?.trimmingCharacters(in: .whitespaces) == "---" {
+        let isBroken =
+            opening?.trimmingCharacters(in: .whitespaces) == "---" || NoteIdentity.startsWithDamagedHeader(text)
+        if document.frontmatter == nil, isBroken {
             throw QuickActionError.frontmatterNotEditable
         }
         let result: [String]
