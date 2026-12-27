@@ -105,7 +105,8 @@ public struct DrawingDrafts: Sendable {
             (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         var notes: [String] = []
         for url in files {
-            guard url.pathExtension != "place", !session.isStopped, let id = UUID(uuidString: url.lastPathComponent.prefix(36).description),
+            guard url.pathExtension != "place", !session.isStopped,
+                let id = UUID(uuidString: url.lastPathComponent.prefix(36).description),
                 Self.held.insert(id).inserted
             else { continue }
             defer { Self.held.remove(id) }
