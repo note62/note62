@@ -82,6 +82,11 @@ extension WidgetSnapshot {
 
     /// The habits whose check of `day` waits for the app.
     public func waitingHabits(_ checks: [TaskCheck], on day: String) -> Set<String> {
-        Set(checks.filter { $0.vaultID == vaultID && $0.day == day }.map(\.path))
+        let waiting = (habits ?? []).filter { habit in
+            checks.contains {
+                $0.vaultID == vaultID && $0.day == day && $0.path == habit.path && $0.note == habit.note
+            }
+        }
+        return Set(waiting.map(\.path))
     }
 }

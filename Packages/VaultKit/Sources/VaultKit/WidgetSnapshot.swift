@@ -43,6 +43,22 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
             self.line = line
             self.source = source
         }
+
+        /// A file written before there were checks has no line: it still reads, and nothing can be checked in it.
+        public init(from decoder: any Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            try self.init(
+                id: values.decode(String.self, forKey: .id), text: values.decode(String.self, forKey: .text),
+                day: values.decode(String.self, forKey: .day),
+                time: values.decodeIfPresent(String.self, forKey: .time),
+                priority: values.decodeIfPresent(String.self, forKey: .priority),
+                isInProgress: values.decode(Bool.self, forKey: .isInProgress),
+                link: values.decodeIfPresent(String.self, forKey: .link),
+                path: values.decode(String.self, forKey: .path),
+                note: values.decodeIfPresent(String.self, forKey: .note),
+                line: values.decodeIfPresent(Int.self, forKey: .line) ?? 0,
+                source: values.decodeIfPresent(String.self, forKey: .source) ?? "")
+        }
     }
 
     /// The counted tasks of one note that are not listed, by day (``earlierKey`` for the ones before ``written``).

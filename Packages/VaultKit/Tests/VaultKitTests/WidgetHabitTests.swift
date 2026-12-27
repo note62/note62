@@ -86,6 +86,22 @@ private func snapshot(_ habits: [WidgetSnapshot.Habit]) -> WidgetSnapshot {
         #expect(base.waiting([check]).isEmpty)
     }
 
+    /// The record of the habit that was at the path before must not mark the one that is there now.
+    @Test func aWaitingCheckOfAnotherHabitAtThePathMarksNothing() throws {
+        var check = try #require(
+            base.habitCheck(of: "Read.md", note: "id-Read", vault: base.vaultID, now: date(11, 9), calendar: prague))
+        check.note = "id-old"
+        #expect(base.waitingHabits([check], on: "2026-12-11").isEmpty)
+    }
+
+    @Test func aSnapshotWrittenBeforeChecksStillReads() throws {
+        let old = #"{"id":"a","text":"call","day":"2026-12-11","isInProgress":false,"path":"A.md"}"#
+        let item = try JSONDecoder().decode(WidgetSnapshot.Item.self, from: Data(old.utf8))
+        #expect(item.line == 0)
+        #expect(item.source.isEmpty)
+        #expect(item.text == "call")
+    }
+
     @Test func aLockedNoteLeavesAndAMovedOneFollows() {
         #expect(base.removing(paths: ["Read.md"], notes: ["id-Run"]).habits?.map(\.name) == ["Swim", "Walk"])
         #expect(base.moving([(from: "Read.md", to: "In/Read.md")]).habits?.first?.path == "In/Read.md")
