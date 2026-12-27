@@ -769,6 +769,22 @@
         }
       }
     },
+    "The attachment is no longer here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Příloha už tu není."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachment is no longer here."
+          }
+        }
+      }
+    },
     "The notes and files are decrypted and stored as readable files again.": {
       "localizations": {
         "cs": {
