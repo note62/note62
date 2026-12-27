@@ -38,6 +38,7 @@ private struct TagResultsScreen: View {
     /// A note was chosen: it takes the place of the one underneath.
     let done: () -> Void
     @State private var search: VaultSearchModel
+    @State private var missing = false
     @Environment(\.openOwner) private var owner
     @Environment(\.themePalette) private var palette
 
@@ -57,7 +58,13 @@ private struct TagResultsScreen: View {
                     await OpenOwner.run(owner) { await search.open(result) }
                     if owner?.isActive() ?? true { session.endListOpening(opening, of: result.path) }
                     // A file is shown in Quick Look, over the results.
-                    if !session.opensInViewer(result.path) { done() }
+                    if session.opensInViewer(result.path) { return }
+                    // A note deleted or renamed meanwhile does not open: the results stay.
+                    if opened(result.path, in: session) {
+                        done()
+                    } else if owner?.isActive() ?? true {
+                        missing = true
+                    }
                 }
             }
         }
@@ -67,6 +74,7 @@ private struct TagResultsScreen: View {
         .navigationTitle(Text(verbatim: "#\(name)"))
         .navigationBarTitleDisplayMode(.inline)
         .flatBar()
+        .alert("The note no longer exists.", isPresented: $missing) { Button("OK", role: .cancel) {} }
         .onAppear { search.query = TagSearch.query(for: name) }
         // The index may still be building, and a sync changes the notes.
         .onChange(of: session.indexRevision) { search.refresh() }
