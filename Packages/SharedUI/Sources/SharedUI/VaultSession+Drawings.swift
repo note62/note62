@@ -349,7 +349,9 @@ extension VaultSession {
             size <= drawingReadLimit(isProtected: session != nil), let file = try? Data(contentsOf: url)
         else { return nil }
         let png: Data? = if let session { try? session.decrypt(file) } else { file }
-        guard let png, png.count <= DrawingFile.maximumFileSize, let drawing = DrawingFile.drawing(in: png) else { return nil }
+        guard let png, png.count <= DrawingFile.maximumFileSize, let drawing = DrawingFile.drawing(in: png) else {
+            return nil
+        }
         return (file, drawing)
     }
 }

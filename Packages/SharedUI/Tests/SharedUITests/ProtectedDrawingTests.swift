@@ -194,18 +194,19 @@ import VaultKit
             return
         }
         session.openNote?.flushNow()
-        #expect(try String(contentsOf: folder.url.appendingPathComponent("Public.md"), encoding: .utf8)
-            == "![[\(path)]]\n")
+        #expect(
+            try String(contentsOf: folder.url.appendingPathComponent("Public.md"), encoding: .utf8)
+                == "![[\(path)]]\n")
     }
 
     /// Protected while the canvas was open and then not any more: only the latest draft stays.
     @Test func aReadableDraftReplacesTheEncryptedOneOfTheSameDrawing() async throws {
-        let (_, session) = try await start()
-        defer { session.stop() }
+        let (folder, session) = try await start()
+        // The keys are in the folder: it stays until the end.
+        defer { withExtendedLifetime(folder) { session.stop() } }
         let container = try TempFolder()
         let drafts = DrawingDrafts(applicationSupport: container.url, vaultID: session.vault.id)
         let id = UUID()
-        session.locks.refresh()
         drafts.keepEncrypted(Self.drawn(), id: id, beside: "Plan.md", to: try session.locks.publicKey())
 
         #expect(drafts.keep(Self.drawn("-later"), id: id))
