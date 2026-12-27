@@ -36,7 +36,8 @@ extension VaultSession {
             }
             return (
                 result.succeeded.count + encrypted.count,
-                result.failures.map(\.path) + readable.filter(arrived.contains).sorted())
+                result.failures.map(\.path) + readable.filter(arrived.contains).sorted()
+            )
         } catch {
             return (0, notes + files)
         }
