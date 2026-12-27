@@ -124,18 +124,11 @@ struct FolderRolesSettingsPage: View {
     private var templates: some View {
         Section {
             let folder = binding(session.settings.templatesFolder, session.setTemplatesFolder)
-            Picker(selection: folder) {
-                ForEach(session.templateFolderChoices, id: \.self) { Label($0, icon: .folder).tag($0) }
-            } label: {
-                Text("Templates folder")
-            } currentValueLabel: {
-                // The system glues an icon of the app to the text of the value.
-                HStack(spacing: 6) {
-                    AppIconView(.folder)
-                    Text(verbatim: folder.wrappedValue)
-                }
+            Picker("Templates folder", selection: folder) {
+                // The value of the picker draws the icon against the text, without any space: an en space keeps them
+                // apart.
+                ForEach(session.templateFolderChoices, id: \.self) { Label("\u{2002}" + $0, icon: .folder).tag($0) }
             }
-            .pickerStyle(.menu)
             Picker("Daily note template", selection: binding(session.dailyTemplatePath, session.setDailyTemplate)) {
                 Text("None").tag("")
                 ForEach(session.templates) { Text(verbatim: $0.name).tag($0.path) }
