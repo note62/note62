@@ -42,7 +42,7 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 | Režim | Po síti | Server vidí obsah | MCP, iCal, agenti |
 | --- | --- | --- | --- |
 | Bez šifrování (výchozí) | jen TLS | ano | ano |
-| Šifrovaný přenos | šifrovaná synchronizace (klíč vaultu) | ano (drží klíč) | ano, ale jen přes TLS |
+| Šifrovaný přenos | šifrovaná synchronizace a spojení vzdáleného agenta (klíč vaultu) | ano (drží klíč) | ano; MCP a iCal jen přes TLS |
 | Plné šifrování ([06](06-sync.md)) | šifrovaná synchronizace | ne | ne |
 
 ## MCP server
@@ -84,6 +84,7 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 | `move_folder` | write | přesun / přejmenování složky (`from`, `to`, `update_links`) s úpravou odkazů; stejná pravidla jako `delete_folder` a `move_note` |
 | `move_file` | write | přesun / přejmenování přílohy (`from`, `to`, `update_links`) s úpravou odkazů; ve vaultu se zamčenými poznámkami se odmítne |
 | `write_attachment` | write | uložení souboru z base64 (`name`, `data_base64`, `note`, nejvýš 700 000 bajtů) do `attachments/` vedle poznámky, s unikátním názvem `<název>-YYYY-MM-DD-HHMM.<přípona>`; nic nepřepíše |
+| `request_upload` | write (jen `note62d`) | jednorázová adresa, na kterou se soubor pošle přes HTTP `PUT` místo base64 (`name`, `note` nebo `folder`, volitelně `size`, `sha256`); viz „Upload links“ v [13](13-headless.md#upload-links) |
 | `list_versions` / `read_version` / `restore_version` | write | historie verzí poznámky (`path`, `version`): výpis, text jedné verze a obnovení (zápis s uložením současného textu do historie), viz 08 |
 | `get_daily_note` | write | denní poznámka dnešního nebo zadaného dne (`date`), s `create: true` ji vytvoří ze šablony denních poznámek |
 | `complete_task` | write | zkratka za `update_task` se stavem `done` |
@@ -218,6 +219,42 @@ Tokeny a tajemství kanálů musí mít aspoň 20 znaků (tajemství lze místo 
 - **`GET /ical/<token>/tasks.ics`** (`VEVENT`) a **`tasks-vtodo.ics`** (`VTODO`): kalendář kanálu. Neznámý token je `404`. `DTSTAMP` je pozdější z času poslední změny indexu a začátku dne v časovém pásmu serveru, takže se výstup nemění, dokud se nemění data; `ETag` je otisk obsahu, podporuje `If-None-Match` (`304`) a `Last-Modified`.
 - **`GET /healthz`**: `200 {"status":"ok"}`, když jsou všechny vaulty zaindexované, jinak `503` jako `starting` nebo `error` (chyba jednoho vaultu neshodí ostatní, jen se tu ukáže). Bez přihlášení bez jmen vaultů a bez čísel; `vaults` se stavem všech vaultů je navíc jen pro token monitoringu (ne pro tokeny MCP a WebDAV), viz „Provoz a monitoring“.
 
+### Upload links
+
+A file does not have to go through the model as base64. An agent asks the MCP tool `request_upload` for a one-time address and sends the file to it:
+
+```sh
+curl --fail-with-body -T scan.pdf 'https://notes.example.org/upload/<key>'
+# {"bytes":48213,"link":"![[scan-2026-12-27-1830.pdf]]","path":"attachments/scan-2026-12-27-1830.pdf"}
+```
+
+- **Who gets it:** a token with the `write` permission and the `mcp` scope. A token that only proposes changes is not offered the tool. `write_attachment` stays for very small files.
+- **Arguments:** `name` (with the extension), then `note` (the file goes to `attachments/` next to it), `folder` (an existing one, its `attachments/`) or neither (`attachments/` in the root); optionally `size` and `sha256`, which are then checked.
+- **The link:** the address holds a random key, works for 30 minutes and for one stored file. `PUT` or `POST`, the file is the body. A refused, failed or interrupted upload stores nothing and may be repeated until the link expires. An unknown, used or expired key gets the same `404`, and wrong keys count as failed logins. Revoking the token ends its links; so does a restart of the server.
+- **The file:** named and placed as any attachment (docs/05), never replaces a file, never a note or a locked note, nothing into excluded or protected folders, `.note62/` or through symbolic links. It is received into `uploads/` in the state folder, outside the vault, and moved into place when it is complete; the other devices get it by synchronization.
+- **Logs:** every link and upload, refused ones too, is in the audit log with the name of the token. The key is never logged by the server. A reverse proxy logs addresses, so it sees keys; they are spent after one upload.
+- **TLS** only, as for MCP, also when the vault uses the encrypted transport (the file is not encrypted on the way by the server).
+- **Behind a proxy:** the address in the answer uses the `Host` of the MCP request and `https` (`http` only on the machine itself, or what `X-Forwarded-Proto` says with `trust_forwarded_headers`). Let the proxy accept a body of at least `[uploads] max_bytes` (nginx: `client_max_body_size 50m;`).
+
+| Key in `[uploads]` | Default | Meaning |
+| --- | --- | --- |
+| `max_bytes` | 52428800 | largest file; refused before reading when the size is known |
+| `max_open_links` | 20 | links waiting at once |
+| `per_minute` | 30 | uploads, and apart from them new links, of one token in a minute (`0` = no limit) |
+| `max_pending_bytes` | 209715200 | most bytes all running uploads may have together |
+
+### Upload keys
+
+A service or a script without MCP (a scanner, a mail rule) adds files with a key of its own:
+
+```sh
+note62d tokens add scanner --scope upload --folder Invoices   # [--note] [--vault <name>]; the key is shown once
+curl --fail-with-body -T scan.pdf -H "Authorization: Bearer $KEY" 'https://notes.example.org/upload?name=scan.pdf'
+note62d tokens revoke scanner                                  # works at once
+```
+
+The key only adds files to one folder of one vault (into its `attachments/`): it reads, lists, replaces and deletes nothing and opens neither MCP nor WebDAV. It is kept as a fingerprint in the token store (it cannot be written in `note62d.toml`) and goes in the `Authorization` header, never in the address. With `--note` a note with the name, the date and the embedded file is made in the folder for each file, and the answer has its path as `note`. The rules of the files, the limits of `[uploads]` (except `max_open_links`), the audit log and the protection against guessing are those of upload links; under `/v/<vault>/upload` for the vault of a multi-vault server.
+
 ### Více vaultů
 
 Jedna instance může sloužit víc vaultů. Každý má jméno (`a-z`, `0-9`, `-`, `_`, nejvýš 64 znaků; názvy `v`, `healthz`, `mcp`, `ical`, `dav` jsou rezervované) a vlastní index, vyloučené složky, sledování změn, relace MCP, mezipaměť kalendářů a kanál změn. Nic z toho se mezi vaulty nesdílí.
@@ -308,6 +345,8 @@ Agent, který je v tom samém kontejneru jako `note62d` a nemá obal, **není od
 
 **Note62 tools.** While a session runs, its agent gets the read tools of the server's MCP endpoint (notes, search, backlinks, tasks, habits) over the live vault, so it has structured search and tasks besides the files of its copy. They hide what the copy hides: excluded and protected folders, locked notes and the metadata. The server adds one entry to `mcpServers` of `session/new` (and `load`, `resume`, `fork`): the command `note62d mcp-bridge`, which every ACP agent can start, with the address of the vault's `/mcp` on this machine and a random token in its environment. The token is made for the session, may only read, opens nothing else and stops with the session. `[acp] tools = false` switches the tools off. A server that gives them says `"tools":true` in `hello`. If they cannot be prepared (the protected folders cannot be read), the session goes on without them and the log says why. Writing through the tools is not offered yet (#1089).
 
+**Šifrované spojení.** U vaultu se šifrovaným přenosem jde po spojení nejdřív nabídka serveru a odpověď klienta (verze a nová sůl z každé strany) a potom už jen zapečetěné binární zprávy, počínaje `hello` ([ADR 0014](adr/0014-agent-channel-encryption.md)). Rozhoduje jen vault na serveru: klient bez hlavičky `X-Note62-ACP-Encryption` dostane `hello` s `"protocol":2` (aplikace ohlásí jinou verzi a nezkouší to znovu) a spojení se zavře, totéž klient, který šifrování čeká u vaultu bez něj. Zamčený vault zavře spojení kódem 1013. Cokoli, co se neotevře, zavře spojení kódem 1008 bez důvodu; agent se spustí až po prvním zapečetěném `configure`. Aplikaci a server je nutné aktualizovat zároveň.
+
 **Spojení.** `hello` pošle server hned po ověření tokenu: `{"event":"hello","protocol":1}` (with the tools `…,"tools":true}`). Starší verze serveru přidávala `permissions`, `excludedFolders` a `drafts`; dnešní server nic o omezení agenta neslibuje. Agenta spustí až po `configure` (první zpráva klienta; do `configure_timeout_seconds` jinak zavře kódem 1008). Spuštění, které selže, je 4500. Nad limit spojení je 4429, špatný nebo nedostatečný token 4401 resp. 4403 (spojení se přijme a hned zavře, protože odmítnutí upgradu knihovna vyřizuje přesměrováním). Zpráva nad 16 MiB v kterémkoli směru ukončí spojení (1009), zpráva, která není objekt JSON, jiná událost než `configure` nebo porušení rámcování je 1008. Server předává zprávy beze změn s těmito výjimkami: `cwd` v `session/new`, `session/load`, `session/resume` a `session/fork` je vždy pracovní složka relace, `mcpServers` je vždy jen vlastní server nástrojů (nebo prázdný seznam; klient nesmí na serveru spustit příkaz přes agenta) a `additionalDirectories` se odstraní. Zpráva klienta se zapíše znovu jako jeden řádek (stdio rámuje po řádcích). Řádek agenta, který není objekt JSON nebo platný text UTF-8, se zahodí; řádek nad 16 MiB ukončí spojení kódem 4500. Při zavření spojení i při zastavení serveru se agent ukončí: zavře se jeho vstup, celé skupině procesů jde SIGTERM a po `terminate_grace_seconds` SIGKILL a proces se vždy počká. Agent, který nečte vstup, spojení nezdrží (zápis se po zrušení přeruší). Agent nedědí žádný otevřený soubor serveru: na Linuxu se v něm zavřou všechny deskriptory od 3 výš, na macOS to dělá `POSIX_SPAWN_CLOEXEC_DEFAULT`.
 
 **Zombie procesy.** Agenta samotného server vždy počká. Pomocné procesy agenta, které server zabije se skupinou, ale převezme jako sirotky proces s číslem 1, a v kontejneru je tím `note62d`, který cizí potomky neumí sklízet. Proto spouštěj kontejner s **`init: true`** (compose) resp. **`--init`** (`docker run`, `podman run`): runtime přidá malý init, který sirotky sklidí, a image tak nepotřebuje žádnou další závislost. Vybráno místo vlastního sklízení v serveru (`PR_SET_CHILD_SUBREAPER` a `waitpid(-1)`), protože to by si vzalo stavy ukončení agentů, na které čeká jejich vlastní `waitpid`, a spolehlivě ho jde ověřit až v kontejneru na Linuxu, ne v testech. Bez `init` se zombie hromadí až do `pids_limit`.
@@ -358,7 +397,7 @@ note62d encryption disable [--vault <jméno>]
 **Co nechrání:**
 
 - data na serveru (ukradený disk, záloha, kompromitovaný server: server drží klíč i čitelná data),
-- **MCP, iCal a spojení vzdálených agentů** šifrované nejsou, jdou jen přes TLS; z nedůvěryhodné sítě je nepoužívej (aplikace na to u nastavení vzdáleného agenta trvale upozorní a při šifrovaném účtu synchronizace téhož serveru to zvýrazní jako varování),
+- **MCP a iCal** šifrované nejsou (jejich klienti dešifrovat neumí), jdou jen přes TLS; z nedůvěryhodné sítě je nepoužívej. **Spojení vzdáleného agenta** server takového vaultu šifruje klíčem vaultu a nešifrované nepřijme ([ADR 0014](adr/0014-agent-channel-encryption.md)). Server a aplikaci je kvůli tomu nutné **aktualizovat zároveň**: aplikace, která šifrované spojení agenta ještě neumí, se k agentovi nepřipojí,
 - přístupový token k serveru: prostředník ho vidí. Obsah číst ani podvrhnout nemůže, ale může soubory mazat nebo vracet jejich starší verze; zmírňuje to koš a historie verzí na serveru,
 - zařízení v nedůvěryhodné síti má čitelnou kopii vaultu a klíč.
 
@@ -389,7 +428,7 @@ Předpoklad: server už běží podle „Docker a compose“, má zapnutý WebDA
 5. **Povinné šifrování.** Přidej do `note62d.toml` `[encryption]` s `required = true` (nebo `NOTE62D_ENCRYPTION_REQUIRED=true`). `init` zapsal do vaultu i značku `.note62/encryption-required`, takže i bez toho server po ztrátě stavové složky naběhne zamčený, ne nešifrovaný; nastavení je druhá pojistka.
 6. **Restart.** `docker compose restart note62d`. Klíč se čte při startu, dřív se režim neprojeví. Zkontroluj `docker compose exec note62d note62d encryption status` (hlavička, klíč, počet nevypsaných názvů) a že klient bez šifrování server odmítá: stará zařízení teď hlásí „Server teď vyžaduje šifrování“.
 7. **Každé zařízení, které se synchronizovalo bez šifrování.** V aplikaci otevři Nastavení › Synchronizace › Šifrování, zadej heslo vaultu a zvol „Odemknout“. Přihlašovací údaje ani adresa se nemění. Změny, které na zařízení vznikly od zapnutí režimu, se nahrají, změny z jiných zařízení stáhnou; nic se nesmaže ani nezdvojí. Zařízení, které nepřevedeš, jen nesynchronizuje: nic na server čitelně neposílá. **Nové zařízení** se připojí obvyklým postupem (adresa a přihlašovací údaje) a aplikace si o heslo řekne sama; nevyzve-li, server šifrovaný není a nic na něj neposílej.
-8. **Zkontroluj, co režim nekryje.** MCP, iCal a vzdálení agenti jdou dál jen přes TLS (viz výše). Přístupový token vidí i prostředník, po podezření ho odvolej (`note62d tokens revoke`).
+8. **Zkontroluj, co režim nekryje.** MCP a iCal jdou dál jen přes TLS (viz výše). Přístupový token vidí i prostředník, po podezření ho odvolej (`note62d tokens revoke`).
 
 #### Vypnutí
 
@@ -575,7 +614,7 @@ Image má pevné značky `<verze>` (a `latest` jen pro vydané verze). Aktualiza
 - **TLS:** nikdy nevystavuj `note62d` do internetu bez TLS, tokeny jdou v hlavičce a v URL kanálů iCal. Port publikuj jen na `127.0.0.1` (nebo na vnitřní síť) a ven pouštěj jen proxy.
 - **Tokeny:** dlouhé náhodné (`openssl rand -hex 24`), každý klient svůj, nejmenší oprávnění (`read` pro čtení agentů, `propose` pro zápis ke schválení). Do image ani do repa je nevkládej. Preferuj soubor `note62d.toml` připojený jen ke čtení (práva `600`) před proměnnou `NOTE62D_TOKENS`: proměnné prostředí kontejneru jsou vidět v `docker inspect`. Ještě lépe tokeny uložené jako otisk (`note62d tokens`, viz „Provoz a monitoring“): uniklý soubor pak nedá použitelný token a odvolání platí hned, bez restartu.
 - **Vzdálený ACP agent je ve výchozím stavu vypnutý** (bez `[[acp.agents]]` ho server nenabízí). **Když ho zapneš, agent běží s plnými právy uživatele, pod kterým běží server, a nic ho neomezuje** (viz „Vzdálení ACP agenti“): přečte a změní vše, co ten uživatel smí, včetně konfigurace a tokenů serveru. Pracovní kopie ho chrání před chybami, ne před agentem se shellem. Spouštěj `note62d` pod vyhrazeným uživatelem a tokeny s rozsahem `acp` dávej jen těm, kterým takový přístup svěříš. Kontejner `note62d` spouštěj s `init: true` (sklízení sirotků) a delší lhůtou zastavení. Token `acp` je samostatný a nic jiného neotevírá.
-- **Nedůvěryhodná cesta k serveru** (TLS inspekce, cizí reverzní proxy): zapni šifrovaný přenos (viz výše). Chrání jen synchronizaci; MCP, iCal a vzdálení agenti jdou dál jen přes TLS, nepoužívej je z takové sítě.
+- **Nedůvěryhodná cesta k serveru** (TLS inspekce, cizí reverzní proxy): zapni šifrovaný přenos (viz výše). Chrání synchronizaci a spojení vzdáleného agenta téhož serveru; MCP a iCal jdou dál jen přes TLS, nepoužívej je z takové sítě.
 - **WebDAV je ve výchozím stavu vypnutý** (`[dav] enabled = false`). Zapni ho jen, když ho aplikace Note62 potřebuje, a dej mu vlastní token s `scopes = ["dav"]` (čte a zapisuje celý vault).
 - **Kontejner:** běží bez root práv, bez tajemství v image; vault ať je jediná zapisovatelná data (index a stav zvlášť). Chceš-li, přidej `cap_drop: [ALL]` a `security_opt: ["no-new-privileges:true"]` (CI to netestuje).
 - **Logy:** server nezapisuje tokeny ani URL kanálů ani adresy klientů; proxy ale URL do svých logů zapisuje, proto kanály iCal mají vlastní token odlišný od MCP, nebo se čtou přes Basic (`basic_auth`), a v adrese tajemství není.

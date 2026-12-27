@@ -27,6 +27,9 @@ public struct VaultTransportCipher: Sendable {
         vaultID = header.vaultID
     }
 
+    /// What the connection of a remote agent of this vault is sealed with (ADR 0014).
+    public var agentChannelSecurity: AgentChannelSecurity { .encrypted(key: key, vaultID: vaultID) }
+
     /// The name of a vault path on the wire (`a/b` as one token per component). The path must be in NFC.
     public func encryptPath(_ path: String) throws -> String { try VaultCrypto.encryptPath(path, key: key) }
 

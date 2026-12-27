@@ -10,7 +10,11 @@ import VaultKit
 @Observable
 final class AgentSheetHost {
     /// The agent settings are kept per device (not in the vault), the keys in the Keychain.
-    static let settings = AgentSettingsModel(store: UserDefaultsAgentSettingsStore(), secrets: KeychainSecretStore())
+    static let settings: AgentSettingsModel = {
+        let settings = AgentSettingsModel(store: UserDefaultsAgentSettingsStore(), secrets: KeychainSecretStore())
+        settings.remoteSecurity = RemoteAgentSecurity.live
+        return settings
+    }()
 
     @ObservationIgnored private let session: VaultSession
     @ObservationIgnored private var made: AgentPanelModel?
