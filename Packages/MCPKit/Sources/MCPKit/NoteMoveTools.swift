@@ -83,6 +83,8 @@ func moveFileTool(_ writer: NoteWriter) -> MCPTool {
 
 func writeAttachmentTool(_ writer: NoteWriter) -> MCPTool {
     let limit = writer.configuration.maxAttachmentBytes
+    let bigger = writer.configuration.uploadTool.map { " Send a bigger file with \($0)." } ?? ""
+    let tooLarge = "The file is larger than \(limit) bytes. Nothing was saved." + bigger
     return MCPTool(
         name: "write_attachment", title: "Save an attachment",
         description:
@@ -90,7 +92,7 @@ func writeAttachmentTool(_ writer: NoteWriter) -> MCPTool {
             + "'attachments' folder in the root of the vault without 'note'). The file is named "
             + "'<name>-YYYY-MM-DD-HHMM.<extension>' and the name is unique in the vault; it never replaces a file. "
             + "The result has the final path and a link to put into a note (edit_note, append_to_note). At most "
-            + "\(limit) bytes of the file; not for notes (use create_note), not in protected folders.",
+            + "\(limit) bytes of the file; not for notes (use create_note), not in protected folders." + bigger,
         inputSchema: objectSchema(
             [
                 "name": [
@@ -112,12 +114,12 @@ func writeAttachmentTool(_ writer: NoteWriter) -> MCPTool {
             // The encoded text is checked before it is decoded: it is a third bigger than the file.
             let encoded = try arguments.requiredString("data_base64")
             guard encoded.utf8.count <= limit / 3 * 4 + 8 else {
-                throw ToolError("The file is larger than \(limit) bytes. Nothing was saved.")
+                throw ToolError(tooLarge)
             }
             guard let data = Data(base64Encoded: encoded), !data.isEmpty else {
                 throw ToolError("'data_base64' is not valid base64 or is empty.")
             }
-            guard data.count <= limit else { throw ToolError("The file is larger than \(limit) bytes.") }
+            guard data.count <= limit else { throw ToolError(tooLarge) }
             return try await writer.writeAttachment(name: name, data: data, note: note)
         }
     }

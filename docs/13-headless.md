@@ -84,6 +84,7 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 | `move_folder` | write | přesun / přejmenování složky (`from`, `to`, `update_links`) s úpravou odkazů; stejná pravidla jako `delete_folder` a `move_note` |
 | `move_file` | write | přesun / přejmenování přílohy (`from`, `to`, `update_links`) s úpravou odkazů; ve vaultu se zamčenými poznámkami se odmítne |
 | `write_attachment` | write | uložení souboru z base64 (`name`, `data_base64`, `note`, nejvýš 700 000 bajtů) do `attachments/` vedle poznámky, s unikátním názvem `<název>-YYYY-MM-DD-HHMM.<přípona>`; nic nepřepíše |
+| `request_upload` | write (jen `note62d`) | jednorázová adresa, na kterou se soubor pošle přes HTTP `PUT` místo base64 (`name`, `note` nebo `folder`, volitelně `size`, `sha256`); viz „Upload links“ v [13](13-headless.md#upload-links) |
 | `list_versions` / `read_version` / `restore_version` | write | historie verzí poznámky (`path`, `version`): výpis, text jedné verze a obnovení (zápis s uložením současného textu do historie), viz 08 |
 | `get_daily_note` | write | denní poznámka dnešního nebo zadaného dne (`date`), s `create: true` ji vytvoří ze šablony denních poznámek |
 | `complete_task` | write | zkratka za `update_task` se stavem `done` |
@@ -217,6 +218,30 @@ Tokeny a tajemství kanálů musí mít aspoň 20 znaků (tajemství lze místo 
 - **Oprávnění:** token `read` vidí jen nástroje označené jako čtecí a volání zápisového nástroje dostane `403` s chybou JSON-RPC (`-32001`); token `write` a `propose` vidí všechny (zápisové nástroje viz „Zápisové nástroje“).
 - **`GET /ical/<token>/tasks.ics`** (`VEVENT`) a **`tasks-vtodo.ics`** (`VTODO`): kalendář kanálu. Neznámý token je `404`. `DTSTAMP` je pozdější z času poslední změny indexu a začátku dne v časovém pásmu serveru, takže se výstup nemění, dokud se nemění data; `ETag` je otisk obsahu, podporuje `If-None-Match` (`304`) a `Last-Modified`.
 - **`GET /healthz`**: `200 {"status":"ok"}`, když jsou všechny vaulty zaindexované, jinak `503` jako `starting` nebo `error` (chyba jednoho vaultu neshodí ostatní, jen se tu ukáže). Bez přihlášení bez jmen vaultů a bez čísel; `vaults` se stavem všech vaultů je navíc jen pro token monitoringu (ne pro tokeny MCP a WebDAV), viz „Provoz a monitoring“.
+
+### Upload links
+
+A file does not have to go through the model as base64. An agent asks the MCP tool `request_upload` for a one-time address and sends the file to it:
+
+```sh
+curl --fail-with-body -T scan.pdf 'https://notes.example.org/upload/<key>'
+# {"bytes":48213,"link":"![[scan-2026-12-27-1830.pdf]]","path":"attachments/scan-2026-12-27-1830.pdf"}
+```
+
+- **Who gets it:** a token with the `write` permission and the `mcp` scope. A token that only proposes changes is not offered the tool. `write_attachment` stays for very small files.
+- **Arguments:** `name` (with the extension), then `note` (the file goes to `attachments/` next to it), `folder` (an existing one, its `attachments/`) or neither (`attachments/` in the root); optionally `size` and `sha256`, which are then checked.
+- **The link:** the address holds a random key, works for 30 minutes and for one stored file. `PUT` or `POST`, the file is the body. A refused, failed or interrupted upload stores nothing and may be repeated until the link expires. An unknown, used or expired key gets the same `404`, and wrong keys count as failed logins. Revoking the token ends its links; so does a restart of the server.
+- **The file:** named and placed as any attachment (docs/05), never replaces a file, never a note or a locked note, nothing into excluded or protected folders, `.note62/` or through symbolic links. It is received into `uploads/` in the state folder, outside the vault, and moved into place when it is complete; the other devices get it by synchronization.
+- **Logs:** every link and upload, refused ones too, is in the audit log with the name of the token. The key is never logged by the server. A reverse proxy logs addresses, so it sees keys; they are spent after one upload.
+- **TLS** only, as for MCP, also when the vault uses the encrypted transport (the file is not encrypted on the way by the server).
+- **Behind a proxy:** the address in the answer uses the `Host` of the MCP request and `https` (`http` only on the machine itself, or what `X-Forwarded-Proto` says with `trust_forwarded_headers`). Let the proxy accept a body of at least `[uploads] max_bytes` (nginx: `client_max_body_size 50m;`).
+
+| Key in `[uploads]` | Default | Meaning |
+| --- | --- | --- |
+| `max_bytes` | 52428800 | largest file; refused before reading when the size is known |
+| `max_open_links` | 20 | links waiting at once |
+| `per_minute` | 30 | uploads, and apart from them new links, of one token in a minute (`0` = no limit) |
+| `max_pending_bytes` | 209715200 | most bytes all running uploads may have together |
 
 ### Více vaultů
 

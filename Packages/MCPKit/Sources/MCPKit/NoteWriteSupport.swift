@@ -205,6 +205,8 @@ public struct NoteWriteConfiguration: Sendable {
     /// The largest file `write_attachment` takes. A call is at most 1 MiB with the base64 text, which is a third
     /// bigger than the file.
     public var maxAttachmentBytes = 700_000
+    /// The tool of the host that takes bigger files (an upload link), named when a file is too big.
+    public var uploadTool: String?
     /// Whether a write gives a note that has no stable ID a random one (docs/02, "Stable note ID"). Only the app does
     /// (`true` there); note62d only reads and keeps the IDs. A rewrite keeps the ID the note had either way.
     public var assignsStableIDs = false

@@ -147,7 +147,7 @@ struct MCPPermissionTests {
                         "create_folder",
                         "delete_folder", "move_folder", "move_file", "write_attachment",
                         "list_versions", "read_version", "restore_version", "get_daily_note", "complete_task",
-                        "log_habit", "unlog_habit",
+                        "log_habit", "unlog_habit", "request_upload",
                     ])
         }
     }
