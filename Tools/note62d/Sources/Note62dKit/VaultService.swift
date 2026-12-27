@@ -63,6 +63,8 @@ final class VaultService: Sendable {
     let mcp: MCPEndpoint
     let calendar: CalendarEndpoint
     let dav: DAVEndpoint?
+    /// Whether the connections of agents are sealed with the vault key (ADR 0014).
+    let agentSecurity: AgentChannelSecurity
     let notify: NotifyEndpoint?
     let changes: ChangeLog
     /// The audit log of the writes of agents, outside of the vault (see ``VaultState``).
@@ -151,19 +153,20 @@ final class VaultService: Sendable {
         let fileID = ServerVaultID.ensure(in: vault, log: log)
         // Temporary files a crash left behind (WebDAV, an upload from another volume); nothing is being written yet.
         store.removeOrphanedTemporaryFiles()
-        if server.davEnabled {
-            let transport = Self.transport(
-                TransportFiles(state: stateDirectory, keyFile: vaultConfiguration.encryptionKeyFile),
-                settings: TransportSettings(
-                    // The mark in the vault outlives a lost state folder (`note62d encryption init` makes it).
-                    required: vaultConfiguration.requiresEncryption || EncryptionMarker.isSet(in: vault.rootURL),
-                    headerWrites: vaultConfiguration.encryptionHeaderWrites, policy: encryptionPolicy,
-                    headerWritesPerMinute: server.limits.writesPerMinute),
+        let offersAgents = !server.acp.agents(for: vaultConfiguration.name).isEmpty
+        // The agent needs to know about the encryption even where the synchronization is served elsewhere.
+        var transport = TransportMode.off
+        if server.davEnabled || offersAgents {
+            transport = Self.transport(
+                of: vault, vaultConfiguration, state: stateDirectory, server: server, policy: encryptionPolicy,
                 metrics: metrics, log: log)
+        }
+        agentSecurity = transport.agentSecurity
+        if server.davEnabled {
             sharedID = ServerVaultID.shared(transport, fileID: fileID)
             (dav, notify) = Self.webDAV(
                 vault: vault, store: store, changes: changes, server: server, transport: transport,
-                offersAgents: !server.acp.agents(for: vaultConfiguration.name).isEmpty)
+                offersAgents: offersAgents)
         } else {
             dav = nil
             notify = nil
@@ -198,10 +201,16 @@ final class VaultService: Sendable {
 
     /// The mode of the encrypted transport (ADR 0008), decided by the files `note62d encryption init` made; what the
     /// start found is said in the log, a locked one loudly.
-    private static func transport(
-        _ files: TransportFiles, settings: TransportSettings, metrics: VaultMetrics,
-        log: @escaping @Sendable (String) -> Void
+    private static func transport(  // swiftlint:disable:this function_parameter_count
+        of vault: Vault, _ configuration: VaultConfiguration, state: URL, server: ServerConfiguration,
+        policy: VaultEncryptionPolicy, metrics: VaultMetrics, log: @escaping @Sendable (String) -> Void
     ) -> TransportMode {
+        let files = TransportFiles(state: state, keyFile: configuration.encryptionKeyFile)
+        let settings = TransportSettings(
+            // The mark in the vault outlives a lost state folder (`note62d encryption init` makes it).
+            required: configuration.requiresEncryption || EncryptionMarker.isSet(in: vault.rootURL),
+            headerWrites: configuration.encryptionHeaderWrites, policy: policy,
+            headerWritesPerMinute: server.limits.writesPerMinute)
         let names = UnlistableNames(log: log) { metrics.unlistableNames($0) }
         let mode = TransportMode.load(files, settings: settings, unlistable: { names.note($0) }, log: log)
         switch mode {
