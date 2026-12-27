@@ -17,19 +17,19 @@ struct TestDevice: Sendable {
     init(
         _ name: String, server: InMemoryRemoteServer, clock: TestClock,
         capabilities: SyncCapabilities = .full, options: ((inout SyncOptions) -> Void)? = nil,
-        lock: SyncLockSupport? = nil, ignoringSuffixes: [String] = []
+        lock: SyncLockSupport? = nil, ignoringSuffixes: [String] = [], newNotes: NewNoteRules? = nil
     ) {
         let hooks = AdapterHooks()
         self.init(
             name, clock: clock, adapter: InMemorySyncAdapter(server: server, capabilities: capabilities, hooks: hooks),
-            hooks: hooks, options: options, lock: lock, ignoringSuffixes: ignoringSuffixes)
+            hooks: hooks, options: options, lock: lock, ignoringSuffixes: ignoringSuffixes, newNotes: newNotes)
     }
 
     /// A device whose adapter is any adapter; `hooks` must be the ones the adapter was built with.
     init(
         _ name: String, clock: TestClock, adapter: any SyncAdapter, hooks: AdapterHooks,
         options: ((inout SyncOptions) -> Void)? = nil, lock: SyncLockSupport? = nil, ignoringSuffixes: [String] = [],
-        versionStorage: any VersionHistoryStorage = InMemoryVersionHistoryStorage()
+        versionStorage: any VersionHistoryStorage = InMemoryVersionHistoryStorage(), newNotes: NewNoteRules? = nil
     ) {
         self.name = name
         self.clock = clock
@@ -46,7 +46,7 @@ struct TestDevice: Sendable {
         options?(&syncOptions)
         engine = SyncEngine(
             local: local, adapter: adapter, storage: storage, history: CompositeSyncHistory([history, versions]),
-            options: syncOptions, lock: lock,
+            options: syncOptions, lock: lock, newNotes: newNotes,
             clock: { [clock] in clock.now })
     }
 

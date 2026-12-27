@@ -689,6 +689,54 @@
         }
       }
     },
+    "The attachment cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohu nelze přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachment cannot be read."
+          }
+        }
+      }
+    },
+    "The attachment is no longer here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Příloha už tu není."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachment is no longer here."
+          }
+        }
+      }
+    },
+    "This kind of protected file cannot be shown inside Note62. Remove the protection to open it in another app.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento druh chráněného souboru nelze v Note62 zobrazit. Zrušte ochranu a otevřete ho v jiné aplikaci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This kind of protected file cannot be shown inside Note62. Remove the protection to open it in another app."
+          }
+        }
+      }
+    },
     "Unchecked %@ for %@": {
       "localizations": {
         "cs": {
@@ -759,6 +807,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vyhledávací index tohoto vaultu selhal."
+          }
+        }
+      }
+    },
+    "Unlock the notes to see this attachment.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohu uvidíte po odemčení poznámek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock the notes to see this attachment."
           }
         }
       }
@@ -27261,6 +27325,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Line"
+          }
+        }
+      }
+    },
+    "A habit checked in the widget was not written: its note is protected with a password now.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Návyk odškrtnutý ve widgetu se nezapsal: jeho poznámka je teď chráněná heslem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A habit checked in the widget was not written: its note is protected with a password now."
+          }
+        }
+      }
+    },
+    "A habit checked in the widget was not written: the habit has changed in the meantime.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Návyk odškrtnutý ve widgetu se nezapsal: návyk se mezitím změnil."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A habit checked in the widget was not written: the habit has changed in the meantime."
+          }
+        }
+      }
+    },
+    "Check Habit": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odškrtnout návyk"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Habit"
+          }
+        }
+      }
+    },
+    "Habit": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Návyk"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habit"
           }
         }
       }

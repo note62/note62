@@ -49,3 +49,45 @@ struct CheckTaskIntent: AppIntent {
         return .result()
     }
 }
+
+/// The box of a habit in the widget Habits (ADR 0013): the same record as of a task, with the day of the tap instead
+/// of a line.
+struct CheckHabitIntent: AppIntent {
+    static let title: LocalizedStringResource = "Check Habit"
+    static let isDiscoverable = false
+    // As for the task: only an Xcode with the SDK of iOS 27 knows the targets.
+    #if compiler(>=6.4)
+    @available(iOS 27.0, *)
+    static var allowedExecutionTargets: IntentExecutionTargets { .main }
+    #endif
+
+    @Parameter(title: "Habit")
+    var habit: String
+
+    // The stable ID of the habit the box showed, nil for a note without one: another note may be at the path now.
+    @Parameter(title: "Habit")
+    var note: String?
+
+    @Parameter(title: "Vault")
+    var vault: String
+
+    init() {}
+
+    init(habit: String, note: String?, vault: UUID) {
+        self.habit = habit
+        self.note = note
+        self.vault = vault.uuidString
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        guard case .success(let folder) = SharedContainer.url(), let shown = UUID(uuidString: vault),
+            let check = WidgetSnapshot.read(in: folder)?.habitCheck(
+                of: habit, note: note, vault: shown, now: Date(), calendar: .current),
+            let mailbox = TaskCheckMailbox.shared()
+        else { return .result() }
+        try mailbox.submit(check)
+        await CheckTaskIntent.takeOver?(shown)
+        return .result()
+    }
+}

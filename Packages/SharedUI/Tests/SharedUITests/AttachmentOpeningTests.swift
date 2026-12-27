@@ -44,4 +44,15 @@ import Testing
         defer { session.stop() }
         #expect(session.attachmentOpening(for: "Inbox/Secret.md.n62lock") == .locked)
     }
+
+    /// Quick Look would get the ciphertext: a protected attachment is shown from memory instead (#1393).
+    @Test func aProtectedAttachmentIsShownFromMemory() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox/attachments/scan.pdf.n62lock", "cipher")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        #expect(
+            session.attachmentOpening(for: "Inbox/attachments/scan.pdf.n62lock")
+                == .protected("Inbox/attachments/scan.pdf.n62lock"))
+    }
 }

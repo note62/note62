@@ -358,8 +358,10 @@ extension SyncEngine {
     }
 
     private func mergedText(_ path: String, local: Data, remote: Data) async throws -> Data? {
-        guard Self.isMergeable(path), let base = state.entries[path],
-            let baseData = try await storage.baseContent(hash: base.hash),
+        guard Self.isMergeable(path), let base = state.entries[path] else {
+            return try await mergedNewNote(path, local: local, remote: remote)  // no common base
+        }
+        guard let baseData = try await storage.baseContent(hash: base.hash),
             String(data: baseData, encoding: .utf8) != nil, String(data: local, encoding: .utf8) != nil,
             String(data: remote, encoding: .utf8) != nil
         else { return nil }

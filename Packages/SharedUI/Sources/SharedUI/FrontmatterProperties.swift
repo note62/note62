@@ -151,6 +151,8 @@ public enum FrontmatterEditing {
             if let closing = layout.closing {
                 lines.insert(contentsOf: new, at: closing)
             } else {
+                // Not above a damaged header (docs/02).
+                guard !NoteIdentity.startsWithDamagedHeader(text) else { return nil }
                 let fence = "---" + layout.terminator
                 lines.insert(contentsOf: [fence] + new + [fence], at: 0)
             }

@@ -10,7 +10,9 @@ struct FavoritesSection: View {
     var openFile: ((String) -> Void)?
     /// The note is shown (in a narrow window the columns are a stack).
     let showNote: () -> Void
-    @AppStorage("favoritesSort") private var sortRaw = FavoriteOrder.custom.rawValue
+    /// Without it (the iPhone) the bar of the screen names the list and has its sort order.
+    var showsHeader = true
+    @AppStorage(VaultSession.favoritesSortKey) private var sortRaw = FavoriteOrder.custom.rawValue
     @State private var modified: [String: Date] = [:]
     @Environment(\.listsBesideNote) private var besideNote
     @Environment(\.themePalette) private var palette
@@ -35,14 +37,14 @@ struct FavoritesSection: View {
                     text:
                         "The list of favorites of this vault is damaged or newer than this app. It was left as it is.")
             } header: {
-                SectionTitle("Favorites")
+                if showsHeader { SectionTitle("Favorites") }
             }
         case .list(_, let writeFailed):
             Section {
                 rows
                 if writeFailed { notice(title: "The favorites could not be saved.") }
             } header: {
-                header
+                if showsHeader { header }
             }
         }
     }
@@ -75,11 +77,7 @@ struct FavoritesSection: View {
             SectionTitle("Favorites")
             Spacer()
             Menu {
-                Picker("Sort", selection: $sortRaw) {
-                    Text("Custom order").tag(FavoriteOrder.custom.rawValue)
-                    Text("Name (A to Z)").tag(FavoriteOrder.name.rawValue)
-                    Text("Last modified (newest first)").tag(FavoriteOrder.modified.rawValue)
-                }
+                FavoritesSortPicker()
             } label: {
                 AppIconView(.sort, size: 14.5)
                     .foregroundStyle(palette.muted)
@@ -115,6 +113,19 @@ struct FavoritesSection: View {
         }
         session.openFromList(path, besideList: besideNote) { session.select(path) }
         showNote()
+    }
+}
+
+/// The order of the favorites, in the header of the section or in the bar of the screen.
+struct FavoritesSortPicker: View {
+    @AppStorage(VaultSession.favoritesSortKey) private var sortRaw = FavoriteOrder.custom.rawValue
+
+    var body: some View {
+        Picker("Sort", selection: $sortRaw) {
+            Text("Custom order").tag(FavoriteOrder.custom.rawValue)
+            Text("Name (A to Z)").tag(FavoriteOrder.name.rawValue)
+            Text("Last modified (newest first)").tag(FavoriteOrder.modified.rawValue)
+        }
     }
 }
 

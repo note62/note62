@@ -229,8 +229,10 @@ struct PhoneNotesTreeScreen: View {
         .navigationTitle("Notes")
         .navigationBarTitleDisplayMode(.inline)
         .placeMenuButton()
-        .toolbar { FlatToolbarItem(placement: .topBarTrailing) { TreeSortMenu() } }
+        .toolbar { if offersRoot { FlatToolbarItem(placement: .topBarTrailing) { TreeSortMenu() } } }
         .quickCapture(session: session, newNote: newNotePlace(in: session.treeNewNoteFolder), place: .notes)
+        // A later modifier puts its item further left: in the column of the iPad Sort is before New Note.
+        .toolbar { if !offersRoot { FlatToolbarItem(placement: .topBarTrailing) { TreeSortMenu() } } }
         .noteSelecting(session)
         // Outside the selection, which replaces the screen.
         .flatBar()

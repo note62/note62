@@ -274,21 +274,57 @@ public enum NoteIdentity {
         return MarkdownDocument(text).frontmatter?.noteIDState ?? .missing
     }
 
-    /// Whether `text` opens with a header whose `---` lines were turned into other dashes (#1378): a line of dashes,
-    /// lines with an `id:` key among them and another line of dashes, at least one of the two not `---`. It is no
-    /// frontmatter any more, so the note looks as if it had no ID; a second header must not be put above it.
+    /// Whether `text` opens with a header that has an `id:` key and is damaged (docs/02): a `---` line is gone, or
+    /// was turned into other dashes (#1378). It is no frontmatter any more, so the note looks as if it had no ID; a
+    /// second header must not be put above it. False whenever the text has a frontmatter.
     public static func startsWithDamagedHeader(_ text: String) -> Bool {
         let start = text.hasPrefix("\u{FEFF}") ? text.dropFirst() : text[...]
         // A header is short; the rest of a large note is not looked at.
         let lines = start.prefix(4096).split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
-        guard let opening = lines.first, isDashLine(opening),
-            let closing = lines.dropFirst().firstIndex(where: isDashLine)
-        else { return false }
-        guard !(isRule(opening) && isRule(lines[closing])),
-            lines[1..<closing].contains(where: { $0.hasPrefix("\(Frontmatter.noteIDKey):") })
-        else { return false }
+        guard let opening = lines.first, hasDamagedFences(lines) || lostAFence(lines, opening: opening) else {
+            return false
+        }
         // A header that ends with `...` is whole; a dash later in its body says nothing.
         return MarkdownDocument(text).frontmatter == nil
+    }
+
+    /// Both lines are there and at least one of them is not `---`.
+    private static func hasDamagedFences(_ lines: [Substring]) -> Bool {
+        guard let opening = lines.first, isDashLine(opening),
+            let closing = lines.dropFirst().firstIndex(where: isDashLine),
+            !(isRule(opening) && isRule(lines[closing]))
+        else { return false }
+        return lines[1..<closing].contains(where: startsIDLine)
+    }
+
+    /// The opening line is followed by the lines of a header with an ID, or such lines open the text and a line of
+    /// dashes ends them.
+    private static func lostAFence(_ lines: [Substring], opening: Substring) -> Bool {
+        if isDashLine(opening) {
+            return lines.dropFirst().prefix(while: isHeaderLine).contains(where: startsIDLine)
+        }
+        guard isKeyLine(opening) else { return false }
+        let header = lines.prefix(while: isHeaderLine)
+        return header.contains(where: startsIDLine) && header.endIndex < lines.count
+            && isDashLine(lines[header.endIndex])
+    }
+
+    private static func startsIDLine(_ line: Substring) -> Bool {
+        line.hasPrefix("\(Frontmatter.noteIDKey):")
+    }
+
+    /// A key, a list item, a comment or an indented line.
+    private static func isHeaderLine(_ line: Substring) -> Bool {
+        guard let first = line.first, !line.allSatisfy(\.isWhitespace) else { return false }
+        return first == " " || first == "\t" || first == "#" || line.hasPrefix("- ") || isKeyLine(line)
+    }
+
+    private static func isKeyLine(_ line: Substring) -> Bool {
+        guard let first = line.first, !first.isWhitespace, first != "#", first != "-",
+            let colon = line.firstIndex(of: ":")
+        else { return false }
+        let after = line[line.index(after: colon)...].first
+        return colon != line.startIndex && (after == nil || after == " " || after == "\t")
     }
 
     private static func isRule(_ line: Substring) -> Bool { trimmingEnd(line) == "---" }
