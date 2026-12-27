@@ -31,6 +31,7 @@ enum AgentSetup {
         }
         #endif
         let settings = AgentSettingsModel(store: UserDefaultsAgentSettingsStore(), secrets: KeychainSecretStore())
+        settings.remoteSecurity = RemoteAgentSecurity.live
         // The settings used to be shared by all vaults: each vault known now gets a copy (docs/09), later ones start empty.
         settings.migrateLegacySettings(vaults: UserDefaultsVaultStore().recents.map(\.id))
         // Copies of tokens that an earlier run did not finish.

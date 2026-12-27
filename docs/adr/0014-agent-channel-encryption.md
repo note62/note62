@@ -1,6 +1,6 @@
 # ADR 0014: Encrypting the connection of the remote agent
 
-- Status: accepted (issue #1090); the core and the server are implemented, the app is not wired yet
+- Status: accepted (issue #1090)
 - Date: 2026-12-27
 
 ## Context
@@ -15,7 +15,7 @@ It applies when the vault on the server uses encrypted transfer. Every WebSocket
 
 A client that can do this says so on the upgrade with the header `X-Note62-ACP-Encryption: 1`. Both greetings go in the clear, as text frames: `{"version":1,"salt":"<base64 of 32 random bytes>"}`.
 
-1. The server sends its greeting (the offer) first, with a new random salt for this connection.
+1. The server sends its greeting (the offer) first, with a new random salt for this connection and `vaultID`, the ID of the vault from its header (the apps do not keep it; a changed one only makes nothing open).
 2. The client answers with its own greeting, with its own new salt.
 3. Both derive the keys. Every later message is a sealed binary message, starting with the hello of the protocol.
 
@@ -59,7 +59,8 @@ Whether a connection is encrypted comes from the settings of each side, **never 
 
 - The server of a vault with encrypted transfer always sends the offer, accepts only a greeting of a version it knows and then only sealed messages. Without the vault key (a locked server) there is no connection (close 1013).
 - A client whose header does not fit the vault (an app without this feature, or one that expects encryption of a vault without it) gets one message, `{"event":"hello","protocol":2,"encryption":"required"}`, and is closed: every app of the protocol reports it as another version and does not try again. Nothing is started. The app and the server of an encrypted vault therefore have to be updated together.
-- A client whose account uses encrypted transfer closes the connection when the server does not send the offer, offers another version, or when the key cannot be had. It never sends the protocol in the clear.
+- The app asks for encryption when the agent runs on the server of the encrypted synchronization of the vault, told apart by the host name. An agent on another server is protected by TLS only, and the server of an encrypted vault refuses a client that does not ask (so another spelling of the same server does not connect in the clear).
+- Such a client closes the connection when the server does not send the offer, offers another version, or when the key cannot be had. It never sends the protocol in the clear.
 - A side of a vault without encrypted transfer does not continue with a side that asks for encryption.
 - A vault without encrypted transfer works as before: TLS only, with the warning of the app.
 
