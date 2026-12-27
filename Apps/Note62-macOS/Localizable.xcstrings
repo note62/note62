@@ -117,6 +117,22 @@
         }
       }
     },
+    "The file was stored, but the note that should link it could not be made.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor je uložený, ale poznámku s odkazem na něj se nepodařilo vytvořit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file was stored, but the note that should link it could not be made."
+          }
+        }
+      }
+    },
     "a habit": {
       "localizations": {
         "cs": {
