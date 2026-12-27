@@ -40,7 +40,8 @@ struct HTMLPreviewPane: View {
             case .rendered:
                 HTMLRenderView(
                     html: note.text, path: note.path, vaultRoot: session.vault.rootURL,
-                    protectedResources: session.protectedResourceLoader)
+                    protectedResources: session.protectedResourceLoader,
+                    protectedResourcesAreAvailable: session.locks.state == .unlocked)
             }
         }
     }

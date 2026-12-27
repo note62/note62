@@ -128,6 +128,26 @@ private final class LoopbackServer: @unchecked Sendable {
         #expect(await string(renderer, "getComputedStyle(document.querySelector('p')).color") == "rgb(1, 2, 3)")
     }
 
+    @Test func whatWasDecryptedForThePageGoesWhenItIsNotAvailableAnyMore() async throws {
+        let vault = try makeVault()
+        defer { try? FileManager.default.removeItem(at: vault) }
+        let site = vault.appendingPathComponent("site")
+        try FileManager.default.removeItem(at: site.appendingPathComponent("style.css"))
+        try Data("encrypted".utf8).write(to: site.appendingPathComponent("style.css" + protectedAttachmentSuffix))
+        let renderer = HTMLRenderer(vaultRoot: vault)
+        renderer.protectedResourceLoader = { _ in .data(Data("p { color: rgb(1, 2, 3); }".utf8)) }
+        let page = "<link rel=\"stylesheet\" href=\"style.css\"><p>styled</p>"
+        let color = "getComputedStyle(document.querySelector('p')).color"
+        await settled(renderer, html: page)
+        #expect(await string(renderer, color) == "rgb(1, 2, 3)")
+
+        renderer.protectedResourceLoader = { _ in .locked }
+        renderer.discardProtectedResources()
+        // The text and the path are the same: the page is drawn again all the same.
+        await settled(renderer, html: page)
+        #expect(await string(renderer, color) != "rgb(1, 2, 3)")
+    }
+
     @Test func scriptDoesNotRunAndNothingRemoteIsLoaded() async throws {
         let server = try LoopbackServer()
         try await server.start()
