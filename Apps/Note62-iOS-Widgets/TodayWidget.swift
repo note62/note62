@@ -10,7 +10,7 @@ struct Note62Widgets: WidgetBundle {
 }
 
 /// The widget Today (docs/10): overdue tasks and the tasks of today. It reads only the snapshot the app wrote into
-/// the shared container and draws it; a tap on a task opens its note in the app.
+/// the shared container and draws it; a tap on a task opens its note in the app, a tap on its box checks it.
 struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: WidgetSnapshot.todayKind, provider: TodayProvider()) { entry in
@@ -26,6 +26,8 @@ struct TodayEntry: TimelineEntry {
     let date: Date
     /// nil: the app has written nothing (no App Group, no vault open yet).
     let snapshot: WidgetSnapshot?
+    /// The tasks checked in the widget that the app has not written yet.
+    var checked: Set<String> = []
 }
 
 struct TodayProvider: TimelineProvider {
@@ -34,10 +36,16 @@ struct TodayProvider: TimelineProvider {
         return WidgetSnapshot.read(in: folder)
     }
 
+    private func checked(in snapshot: WidgetSnapshot?) -> Set<String> {
+        guard let snapshot, let mailbox = TaskCheckMailbox.shared() else { return [] }
+        return snapshot.waiting(mailbox.pending().compactMap { try? mailbox.read($0) })
+    }
+
     func placeholder(in context: Context) -> TodayEntry { TodayEntry(date: .now, snapshot: nil) }
 
     func getSnapshot(in context: Context, completion: @escaping (TodayEntry) -> Void) {
-        completion(TodayEntry(date: .now, snapshot: snapshot))
+        let found = snapshot
+        completion(TodayEntry(date: .now, snapshot: found, checked: checked(in: found)))
     }
 
     /// One entry for now, for each due time still ahead and for each following midnight. The app reloads the
@@ -46,7 +54,9 @@ struct TodayProvider: TimelineProvider {
         let now = Date.now
         let found = snapshot
         let dates = found?.changes(after: now, calendar: .current) ?? [now]
-        completion(Timeline(entries: dates.map { TodayEntry(date: $0, snapshot: found) }, policy: .never))
+        let checked = checked(in: found)
+        completion(
+            Timeline(entries: dates.map { TodayEntry(date: $0, snapshot: found, checked: checked) }, policy: .never))
     }
 }
 
@@ -84,16 +94,20 @@ struct TodayView: View {
     private func list(_ today: WidgetToday) -> some View {
         let shown = Array(today.rows.prefix(limit))
         return VStack(alignment: .leading, spacing: 6) {
-            header(count: today.total)
+            // A checked task no longer counts, although its row stays until the app has written it.
+            header(count: today.total - today.rows.filter { entry.checked.contains($0.id) }.count)
             if today.total == 0 {
                 message("Nothing due today.")
             }
             ForEach(shown) { row in
-                // The small widget has one tap target (the app); links of rows work in the larger ones.
-                if family != .systemSmall, let url = row.item.link.flatMap(URL.init(string:)) {
-                    Link(destination: url) { line(row) }
-                } else {
-                    line(row)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    box(row)
+                    // The small widget has one tap target besides the boxes (the app); links work in the larger ones.
+                    if family != .systemSmall, let url = row.item.link.flatMap(URL.init(string:)) {
+                        Link(destination: url) { line(row) }
+                    } else {
+                        line(row)
+                    }
                 }
             }
             Spacer(minLength: 0)
@@ -117,30 +131,41 @@ struct TodayView: View {
     }
 
     private func line(_ row: WidgetToday.Row) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            mark(row)
+        let checked = entry.checked.contains(row.id)
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
             if let priority = row.item.priority {
                 Text(verbatim: priority).font(.caption.weight(.bold)).foregroundStyle(color(\.priority, or: .orange))
             }
             Text(verbatim: row.item.text)
                 .font(.caption)
                 .lineLimit(family == .systemLarge ? 2 : 1)
-                .foregroundStyle(row.isOverdue ? color(\.overdue, or: .red) : color(\.text, or: .primary))
+                .strikethrough(checked)
+                .foregroundStyle(
+                    checked
+                        ? color(\.muted, or: .secondary)
+                        : row.isOverdue ? color(\.overdue, or: .red) : color(\.text, or: .primary)
+                )
                 .privacySensitive()
             Spacer(minLength: 0)
+            if checked {
+                // Not in the note yet: the app writes it (on iOS 26 when it is opened next).
+                AppIconView(.history, size: 10).foregroundStyle(color(\.muted, or: .secondary))
+                    .accessibilityHidden(true)
+            }
             if let time = row.item.time {
                 Text(verbatim: time)
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(row.isOverdue ? color(\.overdue, or: .red) : color(\.muted, or: .secondary))
             }
         }
-        // The mark and the colors say it to the eye only.
+        // The colors say it to the eye only.
         .accessibilityElement(children: .combine)
         .accessibilityValue(state(row))
     }
 
     private func state(_ row: WidgetToday.Row) -> Text {
-        switch (row.item.isInProgress, row.isOverdue) {
+        if entry.checked.contains(row.id) { return Text("Done, not yet saved") }
+        return switch (row.item.isInProgress, row.isOverdue) {
         case (true, true): Text("In progress, overdue")
         case (true, false): Text("In progress")
         case (false, true): Text("Overdue")
@@ -148,18 +173,40 @@ struct TodayView: View {
         }
     }
 
-    /// The state of the task, small and thin: it is a mark, not a box to tap.
-    private func mark(_ row: WidgetToday.Row) -> some View {
-        let square = RoundedRectangle(cornerRadius: 2, style: .continuous)
-        let tint = row.item.isInProgress ? color(\.accent, or: .accentColor) : color(\.faint, or: .secondary)
+    /// The box of a task. Checking goes one way only: a checked box does nothing.
+    @ViewBuilder private func box(_ row: WidgetToday.Row) -> some View {
+        let checked = entry.checked.contains(row.id)
+        if let vault = entry.snapshot?.vaultID, !checked, !row.item.source.isEmpty {
+            Button(intent: CheckTaskIntent(task: row.id, vault: vault, source: row.item.source)) {
+                // A finger needs more than the drawn square.
+                mark(row, checked: false).padding(6).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(-6)
+            .accessibilityLabel(Text("Check \(row.item.text)"))
+            .privacySensitive()
+        } else {
+            mark(row, checked: checked)
+                .accessibilityElement()
+                .accessibilityLabel(Text(verbatim: row.item.text))
+                .accessibilityValue(state(row))
+                .privacySensitive()
+        }
+    }
+
+    private func mark(_ row: WidgetToday.Row, checked: Bool) -> some View {
+        let square = RoundedRectangle(cornerRadius: 3, style: .continuous)
+        let tint =
+            row.item.isInProgress || checked ? color(\.accent, or: .accentColor) : color(\.faint, or: .secondary)
         return ZStack {
             square.strokeBorder(tint, lineWidth: 1)
-            if row.item.isInProgress {
-                square.fill(tint).mask(alignment: .leading) { Rectangle().frame(width: 4) }
+            if checked {
+                AppIconView(.check, size: 9).foregroundStyle(tint)
+            } else if row.item.isInProgress {
+                square.fill(tint).mask(alignment: .leading) { Rectangle().frame(width: 6) }
             }
         }
-        .frame(width: 8, height: 8)
-        .accessibilityHidden(true)
+        .frame(width: 12, height: 12)
     }
 
     private func message(_ text: LocalizedStringKey) -> some View {

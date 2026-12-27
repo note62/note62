@@ -238,7 +238,11 @@ private struct Setup {
             }, reload: {})
         await writer.update(session: setup.session)
         let snapshot = try #require(WidgetSnapshot.read(in: setup.group.url))
-        let check = try #require(snapshot.check(of: snapshot.items.first?.id ?? ""))
+        let item = try #require(snapshot.items.first)
+        // The widget showed another vault, or the line before an edit: its tap leaves nothing.
+        #expect(snapshot.check(of: item.id, vault: UUID(), source: item.source) == nil)
+        #expect(snapshot.check(of: item.id, vault: snapshot.vaultID, source: "- [ ] call @2026-12-01") == nil)
+        let check = try #require(snapshot.check(of: item.id, vault: snapshot.vaultID, source: item.source))
         try setup.mailbox.submit(check)
         #expect(snapshot.waiting([check]) == [snapshot.items[0].id])
         #expect(await setup.intake.drain(into: setup.session).written == 1)
