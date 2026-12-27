@@ -64,13 +64,18 @@ struct CheckHabitIntent: AppIntent {
     @Parameter(title: "Habit")
     var habit: String
 
+    // The stable ID of the habit the box showed, nil for a note without one: another note may be at the path now.
+    @Parameter(title: "Habit")
+    var note: String?
+
     @Parameter(title: "Vault")
     var vault: String
 
     init() {}
 
-    init(habit: String, vault: UUID) {
+    init(habit: String, note: String?, vault: UUID) {
         self.habit = habit
+        self.note = note
         self.vault = vault.uuidString
     }
 
@@ -78,7 +83,7 @@ struct CheckHabitIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         guard case .success(let folder) = SharedContainer.url(), let shown = UUID(uuidString: vault),
             let check = WidgetSnapshot.read(in: folder)?.habitCheck(
-                of: habit, vault: shown, now: Date(), calendar: .current),
+                of: habit, note: note, vault: shown, now: Date(), calendar: .current),
             let mailbox = TaskCheckMailbox.shared()
         else { return .result() }
         try mailbox.submit(check)

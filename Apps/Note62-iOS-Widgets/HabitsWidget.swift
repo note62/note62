@@ -147,7 +147,7 @@ struct HabitsView: View {
     @ViewBuilder private func box(_ row: WidgetSnapshot.HabitRow, vault: UUID) -> some View {
         let waits = entry.checked.contains(row.id)
         if !waits, !row.day.isChecked {
-            Button(intent: CheckHabitIntent(habit: row.habit.path, vault: vault)) {
+            Button(intent: CheckHabitIntent(habit: row.habit.path, note: row.habit.note, vault: vault)) {
                 mark(row.day.mark).padding(6).contentShape(Rectangle())
             }
             .buttonStyle(.plain)

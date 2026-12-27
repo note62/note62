@@ -54,7 +54,7 @@ private func snapshot(_ habits: [WidgetSnapshot.Habit]) -> WidgetSnapshot {
 
     @Test func aTapLeavesACheckOfTheDayItWasMadeOn() throws {
         let check = try #require(
-            base.habitCheck(of: "Read.md", vault: base.vaultID, now: date(11, 23), calendar: prague))
+            base.habitCheck(of: "Read.md", note: "id-Read", vault: base.vaultID, now: date(11, 23), calendar: prague))
         #expect(check.day == "2026-12-11")
         #expect(check.path == "Read.md")
         #expect(check.note == "id-Read")
@@ -63,15 +63,24 @@ private func snapshot(_ habits: [WidgetSnapshot.Habit]) -> WidgetSnapshot {
 
     @Test func thereIsNoCheckForACheckedUnknownOrForeignHabit() {
         let now = date(11, 9)
-        #expect(base.habitCheck(of: "Run.md", vault: base.vaultID, now: now, calendar: prague) == nil)
-        #expect(base.habitCheck(of: "Gone.md", vault: base.vaultID, now: now, calendar: prague) == nil)
-        #expect(base.habitCheck(of: "Read.md", vault: UUID(), now: now, calendar: prague) == nil)
-        #expect(base.habitCheck(of: "Read.md", vault: base.vaultID, now: date(13, 9), calendar: prague) == nil)
+        #expect(base.habitCheck(of: "Run.md", note: "id-Run", vault: base.vaultID, now: now, calendar: prague) == nil)
+        #expect(base.habitCheck(of: "Gone.md", note: nil, vault: base.vaultID, now: now, calendar: prague) == nil)
+        #expect(base.habitCheck(of: "Read.md", note: "id-Read", vault: UUID(), now: now, calendar: prague) == nil)
+        let later = date(13, 9)
+        let late = base.habitCheck(of: "Read.md", note: "id-Read", vault: base.vaultID, now: later, calendar: prague)
+        #expect(late == nil)
+    }
+
+    /// Another habit may stand at the path by now: the box that was tapped showed the one with this ID.
+    @Test func aHabitThatTookThePlaceOfTheShownOneIsNotChecked() {
+        let now = date(11, 9)
+        #expect(base.habitCheck(of: "Read.md", note: "id-old", vault: base.vaultID, now: now, calendar: prague) == nil)
+        #expect(base.habitCheck(of: "Read.md", note: nil, vault: base.vaultID, now: now, calendar: prague) == nil)
     }
 
     @Test func aWaitingCheckMarksItsHabitOnItsDayOnly() throws {
         let check = try #require(
-            base.habitCheck(of: "Read.md", vault: base.vaultID, now: date(11, 9), calendar: prague))
+            base.habitCheck(of: "Read.md", note: "id-Read", vault: base.vaultID, now: date(11, 9), calendar: prague))
         #expect(base.waitingHabits([check], on: "2026-12-11") == ["Read.md"])
         #expect(base.waitingHabits([check], on: "2026-12-12").isEmpty)
         #expect(base.waiting([check]).isEmpty)

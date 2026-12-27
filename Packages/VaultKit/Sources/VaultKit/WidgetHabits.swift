@@ -66,11 +66,14 @@ extension WidgetSnapshot {
         }
     }
 
-    /// The record of a tap on the box of the habit at `path`: it checks the day of the tap. Nil when the snapshot
-    /// is of another vault, has no such habit or day, or the day is checked already.
-    public func habitCheck(of path: String, vault shown: UUID, now: Date, calendar: Calendar) -> TaskCheck? {
+    /// The record of a tap on the box of the habit at `path` with the stable ID `note`, as the widget showed it: it
+    /// checks the day of the tap. Nil when the snapshot is of another vault, has no such habit or day (another one
+    /// may stand at the path by now), or the day is checked already.
+    public func habitCheck(
+        of path: String, note: String?, vault shown: UUID, now: Date, calendar: Calendar
+    ) -> TaskCheck? {
         let today = Self.day(now, calendar: calendar)
-        guard shown == vaultID, let habit = habits?.first(where: { $0.path == path }),
+        guard shown == vaultID, let habit = habits?.first(where: { $0.path == path && $0.note == note }),
             let day = habit.days[today], !day.isChecked
         else { return nil }
         return TaskCheck(
