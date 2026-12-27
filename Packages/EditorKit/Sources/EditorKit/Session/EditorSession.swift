@@ -250,8 +250,8 @@ public final class EditorSession {
         }
         let text = buffer.text as NSString
         switch target {
-        case .line(let line): buffer.placeCaret(at: CaretTarget.offset(ofLine: editorLine(line).value, in: text))
-        case .end: buffer.placeCaret(at: text.length)
+        case .line(let line): buffer.beginWriting(at: CaretTarget.offset(ofLine: editorLine(line).value, in: text))
+        case .end: buffer.beginWriting(at: text.length)
         }
     }
 
