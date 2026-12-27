@@ -106,7 +106,7 @@ import VaultKit
 
     private func plainText(of path: String, in folder: TempFolder, _ session: VaultSession) throws -> String {
         let key = try #require(session.locks.currentSession)
-        return String(decoding: try key.decrypt(try fileBytes(folder, path)), as: UTF8.self)
+        return try #require(String(bytes: try key.decrypt(try fileBytes(folder, path)), encoding: .utf8))
     }
 
     /// The bar above the keyboard and the slash menu offer it; the command of the Mac does not change.
