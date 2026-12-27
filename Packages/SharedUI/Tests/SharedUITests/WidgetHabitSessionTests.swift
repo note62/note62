@@ -63,7 +63,7 @@ private struct Setup {
 @Suite struct WidgetHabitSessionTests {
     @Test func theSnapshotHoldsEveryHabitForTheDaysItKnows() async throws {
         let setup = try await Setup([
-            "Read.md": note("daily", ["2026-12-11"], id: id), "Run.md": note("3x week"),
+            "Read.md": note("every day", ["2026-12-11"], id: id), "Run.md": note("3x week"),
             "Plain.md": "no habit",
         ])
         defer { setup.session.stop() }
@@ -80,7 +80,7 @@ private struct Setup {
     }
 
     @Test func aHabitOfALockedNoteIsNeverInIt() async throws {
-        let setup = try await Setup(["Read.md": note("daily"), "Run.md": note("daily")])
+        let setup = try await Setup(["Read.md": note("every day"), "Run.md": note("every day")])
         defer { setup.session.stop() }
         await setup.writer.update(session: setup.session)
         try setup.vault.write("Run.md" + Vault.lockedSuffix, "sealed")
@@ -89,7 +89,7 @@ private struct Setup {
     }
 
     @Test func aCheckWritesTheDayOfTheTapOnce() async throws {
-        let setup = try await Setup(["Read.md": note("daily")])
+        let setup = try await Setup(["Read.md": note("every day")])
         defer { setup.session.stop() }
         try setup.check("Read.md", day: "2026-12-10")
         try setup.check("Read.md", day: "2026-12-10")
@@ -101,7 +101,7 @@ private struct Setup {
     }
 
     @Test func aRenamedHabitIsFoundByItsID() async throws {
-        let setup = try await Setup(["New.md": note("daily", id: id)])
+        let setup = try await Setup(["New.md": note("every day", id: id)])
         defer { setup.session.stop() }
         try setup.check("Old.md", day: "2026-12-11", note: id)
         #expect(await setup.intake.drain(into: setup.session).written == 1)
@@ -109,7 +109,7 @@ private struct Setup {
     }
 
     @Test func aNoteThatIsNoHabitAnyMoreOrIsLockedIsNotWritten() async throws {
-        let setup = try await Setup(["Plain.md": "text\n", "Read.md": note("daily")])
+        let setup = try await Setup(["Plain.md": "text\n", "Read.md": note("every day")])
         defer { setup.session.stop() }
         try setup.vault.write("Read.md" + Vault.lockedSuffix, "sealed")
         try setup.check("Plain.md", day: "2026-12-11")

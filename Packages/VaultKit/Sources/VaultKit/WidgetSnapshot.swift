@@ -242,8 +242,10 @@ extension WidgetSnapshot {
         var copy = self
         for index in copy.items.indices { copy.items[index].path = moved(copy.items[index].path) }
         for index in copy.unlisted.indices { copy.unlisted[index].path = moved(copy.unlisted[index].path) }
-        for index in (copy.habits ?? []).indices {
-            copy.habits?[index].path = moved(copy.habits?[index].path ?? "")
+        copy.habits = copy.habits?.map { habit in
+            var habit = habit
+            habit.path = moved(habit.path)
+            return habit
         }
         return copy
     }

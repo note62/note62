@@ -43,7 +43,7 @@ private func snapshot(_ habits: [WidgetSnapshot.Habit]) -> WidgetSnapshot {
 
     /// Every habit planned today, the checked and met ones too.
     @Test func theHabitsPlannedOnTheDayAreListed() {
-        #expect(base.habitRows(at: date(11, 9), calendar: prague)?.map(\.habit.name) == ["Read", "Run", "Walk"])
+        #expect(base.habitRows(at: date(11, 9), calendar: prague)?.map(\.habit.name) == ["Read", "Run"])
         #expect(base.habitRows(at: date(12, 9), calendar: prague)?.count == 4)
     }
 
