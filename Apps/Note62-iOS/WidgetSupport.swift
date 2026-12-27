@@ -20,6 +20,7 @@ enum WidgetSnapshots {
         reload: {
             WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.todayKind)
             WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.habitsKind)
+            WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.lockScreenKind)
             WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.quickKind)
         })
 
