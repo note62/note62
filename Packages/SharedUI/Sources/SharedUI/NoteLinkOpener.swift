@@ -64,6 +64,8 @@ public final class NoteLinkOpener {
     var windows: [Window] = []
     weak var lastActive: AppModel?
     private var queue: [URL] = []
+    /// Items of the app icon menu asked for from inside the app (a button of a widget), waiting like a link.
+    private var actionQueue: [HomeScreenAction] = []
     /// Files that Finder opened (`openFile(_:)`), waiting for a window with its vault restored.
     var fileQueue: [URL] = []
     /// Theme packages from Finder, waiting for a window.
@@ -95,7 +97,9 @@ public final class NoteLinkOpener {
         }
     }
     private var requestedWindow = false
-    private var hasWaitingItems: Bool { !queue.isEmpty || !fileQueue.isEmpty || !themeQueue.isEmpty }
+    private var hasWaitingItems: Bool {
+        !queue.isEmpty || !actionQueue.isEmpty || !fileQueue.isEmpty || !themeQueue.isEmpty
+    }
 
     public init() {}
 
@@ -154,12 +158,19 @@ public final class NoteLinkOpener {
         drain()
     }
 
+    /// Carries out an item of the app icon menu in the window that takes it, once one is ready. No URL leads here
+    /// for an item without a ``HomeScreenAction/link``.
+    public func request(_ action: HomeScreenAction) {
+        actionQueue.append(action)
+        drain()
+    }
+
     func compact() {
         windows.removeAll { $0.model == nil }
     }
 
     private func drain() {
-        guard !isDraining, !queue.isEmpty || !fileQueue.isEmpty || !themeQueue.isEmpty else { return }
+        guard !isDraining, hasWaitingItems else { return }
         compact()
         guard !windows.isEmpty else {
             if !requestedWindow {
@@ -171,7 +182,7 @@ public final class NoteLinkOpener {
         }
         isDraining = true
         Task { @MainActor in
-            while !queue.isEmpty || !fileQueue.isEmpty || !themeQueue.isEmpty {
+            while hasWaitingItems {
                 compact()
                 guard !windows.isEmpty else { break }
                 if !themeQueue.isEmpty {
@@ -179,6 +190,8 @@ public final class NoteLinkOpener {
                     (lastActive ?? windows.compactMap(\.model).first)?.pendingThemeFiles.append(url)
                 } else if !queue.isEmpty {
                     await open(url: queue.removeFirst())
+                } else if !actionQueue.isEmpty {
+                    carryOut(actionQueue.removeFirst())
                 } else {
                     await openFile(fileQueue.removeFirst())
                 }
@@ -188,16 +201,20 @@ public final class NoteLinkOpener {
         }
     }
 
+    private func carryOut(_ action: HomeScreenAction) {
+        // A window that has not registered yet (the one used last may still restore its vault) cannot take it.
+        let ready = openModels
+        let used = ready.first { $0 === lastActive && $0.session != nil }
+        if let model = used ?? ready.first(where: { $0.session != nil }) ?? ready.first {
+            performAction?(action, model)
+        }
+    }
+
     /// Opens the note of one link, or sets the alert of a window. Returns the failure for tests.
     @discardableResult
     func open(url: URL) async -> NoteLinkFailure? {
         if let action = HomeScreenAction(link: url) {
-            // A window that has not registered yet (the one used last may still restore its vault) cannot take it.
-            let ready = openModels
-            let used = ready.first { $0 === lastActive && $0.session != nil }
-            if let model = used ?? ready.first(where: { $0.session != nil }) ?? ready.first {
-                performAction?(action, model)
-            }
+            carryOut(action)
             return nil
         }
         guard let link = NoteLink(url: url) else { return report(.invalidLink, on: nil) }

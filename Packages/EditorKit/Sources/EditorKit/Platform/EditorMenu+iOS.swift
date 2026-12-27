@@ -22,6 +22,12 @@ extension EditorController {
             }
             added.insert(UIMenu(options: .displayInline, children: [open]), at: 0)
         }
+        if let tag = selectedTag() {
+            let show = UIAction(title: String(localized: "tag.show", bundle: .module)) { [weak self] _ in
+                self?.core.session.open(tag)
+            }
+            added.insert(UIMenu(options: .displayInline, children: [show]), at: 0)
+        }
         // `nil` is the menu of the system.
         guard !added.isEmpty else { return nil }
         return UIMenu(children: suggestedActions + added)

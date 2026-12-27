@@ -67,7 +67,10 @@ import Testing
         staging.discard()
         var many = box.staging()
         let small = try file("s.txt")
-        for _ in 0..<ShareClip.maximumFileCount { try many.add(small) }
+        for _ in 1..<ShareClip.maximumFileCount { try many.add(small) }
+        #expect(!many.isFull)
+        try many.add(small)
+        #expect(many.isFull)
         #expect(refusal(&many, small) == .tooMany)
     }
 

@@ -23,8 +23,8 @@ public enum HomeScreenAction: String, CaseIterable, Sendable {
     /// that open a screen and write nothing by themselves have one.
     public var link: String? {
         switch self {
-        case .scanDocument: "\(NoteLink.scheme)://scan"
-        case .newTask: "\(NoteLink.scheme)://new-task"
+        case .scanDocument: QuickLink.scan
+        case .newTask: QuickLink.newTask
         case .newNote, .today: nil
         }
     }

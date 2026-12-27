@@ -146,6 +146,7 @@ struct RootView: View {
         .appIconBadge(for: model, hasStarted: hasStarted)
         .widgetSnapshot(for: model, hasStarted: hasStarted)
         .modifier(ShareTakeoverModifier(model: model))
+        .modifier(TaskCheckTakeoverModifier(model: model))
     }
 
     private func createVaultIfAsked() {

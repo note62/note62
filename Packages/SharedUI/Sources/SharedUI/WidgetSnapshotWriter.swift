@@ -230,7 +230,8 @@ public final class WidgetSnapshotWriter {
             id: task.id, text: String(task.task.text.prefix(200)), day: due.date.description,
             time: due.time.map { String(format: "%02d:%02d", $0.hour, $0.minute) },
             priority: task.task.priority?.token, isInProgress: task.task.state == .inProgress, link: link,
-            path: VaultPath.normalized(task.notePath), note: task.noteStableID)
+            path: VaultPath.normalized(task.notePath), note: task.noteStableID, line: task.line,
+            source: task.task.source.count <= 1000 ? task.task.source : "")
     }
 }
 

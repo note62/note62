@@ -81,16 +81,35 @@ When two windows of the iPad show different vaults, the widgets show the vault o
 
 ### Widget Today on the iPhone and the iPad (#1354, part 1)
 
-The first of the widgets: **Today** in the sizes small, medium and large, read only. Checking a task in the widget, the lock screen and the other widgets are not built yet.
+The first of the widgets: **Today** in the sizes small, medium and large. The lock screen and the widget Habits are not built yet.
 
-- **Content:** the number of overdue tasks and tasks of today, and as many of them as fit, overdue first: a small square mark of the state (not a box to tap), the priority, the text and the due time. The colors are those of the theme of the app, light and dark.
-- **Tap:** in the medium and large size a task opens its note (`note62://open`); a note without a stable ID and the small widget open the app.
+- **Content:** the number of overdue tasks and tasks of today, and as many of them as fit, overdue first: a small box with the state, the priority, the text and the due time. The colors are those of the theme of the app, light and dark.
+- **Checking:** a tap on the box checks the task in every size. The box is checked at once and the row is marked as not yet written (struck through, a clock, VoiceOver "Done, not yet saved"). The intent always leaves a record first (below). From iOS 27 it runs in the app in the background (`allowedExecutionTargets` `.main`): the app writes the note at once, opening the vault without a window when none shows it, and sends the change. On iOS 26 it runs in the widget extension and the note is written when Note62 is opened next, or in its background refresh; so it is on iOS 27 when the vault cannot be opened. A checked box cannot be unchecked in the widget.
+- **Tap:** in the medium and large size a task opens its note (`note62://open`); a note without a stable ID and the small widget open the app. The quick buttons at the top have their own actions (below).
 - **Snapshot:** `widget-today.json` in the App Group. The app writes it for the vault on the screen whenever the index, the day or the theme changes, and in the background after a notification button or a synchronization with changes, for the vault it already shows. It holds at most 50 tasks of today, earlier and the next 7 days, and the counts of all of them. The widget reads only this file, never the vault or the index.
 - **Midnight:** the widget has a timeline entry for every following midnight and due time, so "today" and "overdue" change without the app. After the seventh day it asks to open Note62.
 - **Locked notes:** their tasks are never in the snapshot, also while the vault is unlocked. Locking a note takes its tasks out before the file is encrypted. Another vault on the screen, no vault or a removed vault delete the snapshot.
 - **File protection:** readable after the first unlock of the device (widgets are drawn while it is locked); task texts are privacy sensitive.
 - **Without the App Group** (unsigned builds, `NOTE62_IOS_SHARING` not set, [docs/11](11-distribuce.md#sharing-to-note62-owner-once)) nothing is written and the widget says to open Note62.
 - macOS: stejné widgety na ploše a v Centru oznámení.
+
+### Checks made in a widget: records and takeover (#1354, part 2)
+
+A check is a record that the app writes into the note later (ADR 0013).
+
+- **Record:** one JSON file per tap in `TaskChecks/` of the App Group, published and put aside by the same code as the records of the Share extension. It names the vault, the path and stable ID of the note, the line the widget saw and its number, and the time of the tap. It is readable after the first unlock of the device.
+- **Takeover:** the iOS app writes the records of the vault of the window at the start, when a window becomes active, when the folder changes and in the background refresh, with the code of the views. A record is deleted only after the note was saved or the check was refused; records of another vault wait.
+- **Never written:** a locked note, a cancelled or postponed task, a line that is gone or there more than once. Where the line of the record reads otherwise and a done task reads like it, no other line with the same text is completed: a check made twice, or a record that could not be deleted, never completes a second task (for a repeating task, whose completion adds a line, the app then says that it was not written). A task that is done already stays as it is. The app says why a check was not written.
+
+### Quick buttons on the iPhone and the iPad (#1354, part 4)
+
+Four buttons: **New Note**, **New Task**, **New Scan** and **Open Note62**. They are in two places.
+
+- **In the widget Today:** a row of icons above the tasks, on by default. The setting **Quick Buttons** of the widget turns it off. With the row the widget shows one task fewer, the large size two fewer.
+- **The widget Quick Buttons:** small (2 × 2), the four buttons with their names. It shows no content of the vault; from the snapshot it takes only the colors of the theme.
+- **New Task** and **New Scan** open the links `note62://new-task` and `note62://scan` (above).
+- **New Note** is a button with an App Intent (`WidgetNewNoteIntent`, `supportedModes` `.foreground(.immediate)`): it opens the app and does what New Note of the app icon menu does, after the vault is open. The intent is not shown in Shortcuts or Spotlight and no link leads to it.
+- **Open Note62** has no action of its own: a tap on a widget opens the app.
 
 ## App Intents (Zkratky, Siri, Spotlight akce)
 

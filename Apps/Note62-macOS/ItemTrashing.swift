@@ -202,7 +202,7 @@ struct ItemManagement: ViewModifier {
             .environment(\.itemActions, items)
             .focusedSceneValue(\.openNoteActions, openNote)
             .overlay(alignment: .bottom) { TrashUndoBar(session: session, undo: items.undoTrash) }
-            .animation(.easeOut(duration: 0.15), value: session.lastTrashed != nil)
+            .animation(.easeOut(duration: 0.15), value: session.showsTrashBar)
             .confirmationDialog(
                 model.folder.map { Text("Move “\($0.name)” to the trash?") } ?? Text(verbatim: ""),
                 isPresented: Binding(get: { model.folder != nil }, set: { if !$0 { model.folder = nil } }),
@@ -314,14 +314,16 @@ struct TrashUndoBar: View {
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        if let trashed = session.lastTrashed, session.latestUndo == .trash {
+        if let trashed = session.lastTrashed, session.showsTrashBar {
             HStack(spacing: 10) {
                 AppIconView(.trash).foregroundStyle(chrome.muted)
                 Text(verbatim: label(trashed)).lineLimit(1).truncationMode(.middle)
+                    .holdsUndoBarUnderVoiceOver(session, part: 0)
                     .padding(.trailing, 8)
                 Button("Undo", action: undo)
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                     .help("Put it back (⌘Z in the sidebar)")
+                    .holdsUndoBarUnderVoiceOver(session, part: 1)
                 Button {
                     session.dismissLastTrashed()
                 } label: {
@@ -330,8 +332,10 @@ struct TrashUndoBar: View {
                 .buttonStyle(.plain)
                 .help("Dismiss")
                 .accessibilityLabel("Dismiss")
+                .holdsUndoBarUnderVoiceOver(session, part: 2)
             }
             .undoToast()
+            .holdsUndoBarUnderPointer(session)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: trashed) {
                 AccessibilityNotification.Announcement(label(trashed)).post()

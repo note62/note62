@@ -14,6 +14,7 @@ extension EditorController {
         textView.addGestureRecognizer(tap)
         textView.taskActions = { [weak self] in
             (self?.taskAccessibilityActions() ?? []) + (self?.linkAccessibilityActions() ?? [])
+                + (self?.tagAccessibilityActions() ?? [])
         }
     }
 
@@ -80,6 +81,18 @@ extension EditorController {
         let name = String(localized: "link.open", bundle: .module)
         return [
             UIAccessibilityCustomAction(name: name) { [weak self] _ in self?.core.session.open(link) ?? false }
+        ]
+    }
+
+    /// The tag at the caret, for VoiceOver.
+    private func tagAccessibilityActions() -> [UIAccessibilityCustomAction] {
+        guard let tag = selectedTag() else { return [] }
+        let name = String(localized: "tag.show", bundle: .module)
+        return [
+            UIAccessibilityCustomAction(name: name) { [weak self] _ in
+                self?.core.session.open(tag)
+                return true
+            }
         ]
     }
 

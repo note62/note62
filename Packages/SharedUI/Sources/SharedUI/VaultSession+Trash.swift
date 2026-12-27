@@ -119,3 +119,16 @@ final class CancelFlag: @unchecked Sendable {
 
     func cancel() { lock.withLock { cancelled = true } }
 }
+
+/// The identity of a file or folder of the trash on its disk.
+struct TrashedFile: Equatable, Sendable {
+    private let device: UInt64
+    private let inode: UInt64
+
+    init?(at trashPath: String, in vault: Vault) {
+        var info = stat()
+        guard lstat(vault.rootURL.path + "/" + trashPath, &info) == 0 else { return nil }
+        device = UInt64(truncatingIfNeeded: info.st_dev)
+        inode = UInt64(info.st_ino)
+    }
+}

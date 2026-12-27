@@ -1,15 +1,31 @@
 import Foundation
 
-/// The mailbox of the Share extension (docs/10, "Sdílení do Note62"): a folder in the shared container (App Group)
-/// where the extension leaves one JSON file per ``ShareClip`` and the app picks them up. A record is published
-/// atomically (written under a hidden name, then renamed), so the app never reads half of one.
-public struct ShareClipMailbox: Sendable {
+/// What an extension leaves for the app in a ``RecordMailbox``.
+public protocol MailboxRecord: Codable, Sendable {
     /// The name of the mailbox folder in the shared container.
-    public static let folderName = "ShareClips"
+    static var folderName: String { get }
+    /// Whether the app may have to read the record while the device is locked (after the first unlock).
+    static var isReadableWhenLocked: Bool { get }
+    static func encoder() -> JSONEncoder
+    static func decoder() -> JSONDecoder
+}
+
+extension ShareClip: MailboxRecord {
+    public static var folderName: String { "ShareClips" }
+    public static var isReadableWhenLocked: Bool { false }
+}
+
+/// The mailbox of the Share extension (docs/10, "Sdílení do Note62").
+public typealias ShareClipMailbox = RecordMailbox<ShareClip>
+
+/// A folder in the shared container (App Group) where an extension leaves one JSON file per record and the app picks
+/// them up. A record is published atomically (written under a hidden name, then renamed), so the app never reads half
+/// of one. It is deleted only after it was handled; one that cannot be read is put aside.
+public struct RecordMailbox<Record: MailboxRecord>: Sendable {
     /// The subfolder that keeps the records that could not be read, with the reason beside each.
-    static let rejectedFolder = "rejected"
-    static let recordExtension = "json"
-    static let doneExtension = "done"
+    static var rejectedFolder: String { "rejected" }
+    static var recordExtension: String { "json" }
+    static var doneExtension: String { "done" }
 
     /// One record waiting in the mailbox.
     public struct Entry: Equatable, Sendable {
@@ -30,43 +46,37 @@ public struct ShareClipMailbox: Sendable {
 
     /// The mailbox in the shared container of `group`, `nil` without one (see ``SharedContainer``): then there is
     /// no mailbox and nothing happens.
-    public static func shared(group: String?, fileManager: FileManager = .default) -> ShareClipMailbox? {
+    public static func shared(group: String?, fileManager: FileManager = .default) -> Self? {
         guard case .success(let container) = SharedContainer.url(group: group, fileManager: fileManager) else {
             return nil
         }
-        return ShareClipMailbox(directory: container.appending(path: Self.folderName, directoryHint: .isDirectory))
+        return Self(directory: container.appending(path: Record.folderName, directoryHint: .isDirectory))
     }
 
     /// The mailbox of the running app or extension.
-    public static func shared(bundle: Bundle = .main) -> ShareClipMailbox? {
+    public static func shared(bundle: Bundle = .main) -> Self? {
         shared(group: SharedContainer.identifier(bundle: bundle))
     }
 
-    /// Leaves `clip` in the mailbox (the extension does this, then ends), with the files of `staging`: they are in
-    /// place before the record that names them appears.
+    /// Leaves `record` in the mailbox.
     /// - Returns: the record that was written.
     @discardableResult
-    public func submit(
-        _ clip: ShareClip, staging: ShareStaging? = nil, fileManager: FileManager = .default
-    ) throws -> Entry {
+    public func submit(_ record: Record, fileManager: FileManager = .default) throws -> Entry {
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        var clip = clip
-        let files = staging?.files ?? []
-        if !files.isEmpty { clip.files = files }
-        let data = try ShareClip.encoder().encode(clip)
-        let id = UUID().uuidString
+        return try publish(record, id: UUID().uuidString, fileManager: fileManager)
+    }
+
+    /// Writes the record under a hidden name and renames it.
+    func publish(_ record: Record, id: String, fileManager: FileManager) throws -> Entry {
+        let data = try Record.encoder().encode(record)
         let name = id + "." + Self.recordExtension
         let temporary = directory.appending(path: "." + name + ".tmp")
         let final = directory.appending(path: name)
-        let published = filesDirectory(id)
         do {
-            if let staging, !files.isEmpty { try fileManager.moveItem(at: staging.directory, to: published) }
-            try SharedContainer.write(data, to: temporary)
+            try SharedContainer.write(data, to: temporary, untilFirstUnlock: Record.isReadableWhenLocked)
             try fileManager.moveItem(at: temporary, to: final)
         } catch {
-            // Back where the next try of Save finds it.
             try? fileManager.removeItem(at: temporary)
-            if let staging { try? fileManager.moveItem(at: published, to: staging.directory) }
             throw error
         }
         return Entry(url: final)
@@ -85,10 +95,10 @@ public struct ShareClipMailbox: Sendable {
         return dated.sorted { ($0.1, $0.0.lastPathComponent) < ($1.1, $1.0.lastPathComponent) }.map { Entry(url: $0.0) }
     }
 
-    /// The clip in `entry`; throws a `DecodingError` when the file is not a valid record, another error when it
+    /// The record in `entry`; throws a `DecodingError` when the file is not a valid record, another error when it
     /// cannot be read now (the device is locked).
-    public func read(_ entry: Entry) throws -> ShareClip {
-        try ShareClip.decoder().decode(ShareClip.self, from: Data(contentsOf: entry.url))
+    public func read(_ entry: Entry) throws -> Record {
+        try Record.decoder().decode(Record.self, from: Data(contentsOf: entry.url))
     }
 
     /// Notes that the note of `entry` was written (`note` is its vault path): a record that stays after this (its
