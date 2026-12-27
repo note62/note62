@@ -24,6 +24,14 @@ import Testing
                 text.split(separator: "\n").first { $0.hasPrefix("id: ") }.map { String($0.dropFirst(4)) }
             },
             withoutID: withoutID,
+            withIDOf: { text, other in
+                guard let line = other.split(separator: "\n").first(where: { $0.hasPrefix("id: ") }) else {
+                    return nil
+                }
+                let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+                guard lines.contains(where: { $0.hasPrefix("id: ") }) else { return nil }
+                return lines.map { $0.hasPrefix("id: ") ? String(line) : $0 }.joined(separator: "\n")
+            },
             isUntouched: { _, text in withoutID(text) == withoutID(created("x")) },
             isLinked: { _, id in linked.contains(id) })
     }
@@ -78,10 +86,42 @@ import Testing
         let untouched = Self.created("empty")
         let outcome = try await synchronize(
             first: writtenFirst ? written : untouched, second: writtenFirst ? untouched : written)
-        try await expect(written, on: outcome)
-        // The untouched version went to the history of the device that found the two.
+        // The ID on the server stays, under the text of the user.
+        let joined = Self.created(writtenFirst ? "mine" : "empty", adding: "Bought milk.\n")
+        try await expect(joined, on: outcome)
+        // The versions that were replaced are in the history of the device that found the two.
         let kept = await outcome.second.history.records.map(\.data)
-        #expect(kept == [Data(untouched.utf8)])
+        #expect(Set(kept) == Set((writtenFirst ? [untouched] : [untouched, written]).map { Data($0.utf8) }))
+    }
+
+    /// The server has the untouched note and a note that links to it, which the second device has not downloaded
+    /// yet when it meets the daily note: the ID on the server must not disappear.
+    @Test func theIDOnTheServerStaysAlsoWhenTheLinkToItIsNotDownloadedYet() async throws {
+        let server = InMemoryRemoteServer()
+        let clock = TestClock()
+        let one = TestDevice("One", server: server, clock: clock, newNotes: Self.rules())
+        let two = TestDevice("Two", server: server, clock: clock, newNotes: Self.rules())
+        let link = "[day](note62://open?note=aaa)\n"
+        await one.edit(Self.path, Self.created("aaa"))
+        await one.edit("ZLinks.md", link)
+        await two.edit(Self.path, Self.created("bbb", adding: "Bought milk.\n"))
+        try await one.sync()
+        try await two.sync()
+        try await one.sync()
+        for device in [one, two] {
+            #expect(await device.local.text(Self.path) == Self.created("aaa", adding: "Bought milk.\n"))
+            #expect(await device.local.text("ZLinks.md") == link)
+            let again = try await device.sync()
+            #expect(again.uploaded.isEmpty && again.downloaded.isEmpty && again.conflicts.isEmpty)
+        }
+    }
+
+    /// The ID of the second device would disappear under the one of the server, and a link there uses it.
+    @Test func aLinkedLocalIDUnderTheWrittenTextIsAConflict() async throws {
+        let outcome = try await synchronize(
+            first: Self.created("aaa"), second: Self.created("bbb", adding: "Bought milk.\n"),
+            rules: Self.rules(linked: ["bbb"]))
+        #expect(outcome.report.conflicts.map(\.path) == [Self.path])
     }
 
     @Test(arguments: [true, false])
@@ -100,12 +140,46 @@ import Testing
         #expect(outcome.report.conflicts.map(\.path) == [Self.path])
     }
 
-    /// The ID on the server would disappear under the content of the second device, and a link uses it.
-    @Test func aLinkedIDOnTheServerIsNotReplaced() async throws {
+    /// A link to the ID on the server does not matter: that ID stays.
+    @Test func aLinkToTheIDOnTheServerKeepsIt() async throws {
         let outcome = try await synchronize(
             first: Self.created("aaa"), second: Self.created("bbb", adding: "Bought milk.\n"),
             rules: Self.rules(linked: ["aaa"]))
-        #expect(outcome.report.conflicts.map(\.path) == [Self.path])
+        try await expect(Self.created("aaa", adding: "Bought milk.\n"), on: outcome)
+    }
+
+    /// The user writes while the two versions are being compared: the write is refused and the run looks again.
+    @Test func textSavedDuringTheMergeIsNotLost() async throws {
+        let server = InMemoryRemoteServer()
+        let clock = TestClock()
+        let one = TestDevice("One", server: server, clock: clock, newNotes: Self.rules())
+        let editor = Editor()
+        var rules = Self.rules()
+        let isLinked = rules.isLinked
+        rules.isLinked = { path, id in
+            await editor.saveOnce()
+            return await isLinked(path, id)
+        }
+        let two = TestDevice("Two", server: server, clock: clock, newNotes: rules)
+        await editor.set { await two.edit(Self.path, Self.created("bbb", adding: "Bought milk.\nAnd bread.\n")) }
+        await one.edit(Self.path, Self.created("aaa"))
+        await two.edit(Self.path, Self.created("bbb", adding: "Bought milk.\n"))
+        try await one.sync()
+        try await two.sync()
+        try await one.sync()
+        for device in [one, two] {
+            #expect(await device.local.text(Self.path) == Self.created("aaa", adding: "Bought milk.\nAnd bread.\n"))
+        }
+    }
+
+    private actor Editor {
+        private var save: (@Sendable () async -> Void)?
+        func set(_ save: @escaping @Sendable () async -> Void) { self.save = save }
+        func saveOnce() async {
+            let pending = save
+            save = nil
+            await pending?()
+        }
     }
 
     /// Equal for Swift, other bytes: the two are not the same note.

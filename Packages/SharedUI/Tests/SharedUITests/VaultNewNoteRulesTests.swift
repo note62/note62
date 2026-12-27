@@ -43,6 +43,22 @@ import VaultKit
         #expect(rules.withoutID(one) != rules.withoutID(one + "text\n"))
     }
 
+    /// Only the value of the ID is taken over from the other version, every other byte stays.
+    @Test func theIDOfAnotherVersionIsPutInPlaceOfTheOwnOne() throws {
+        let folder = try TempFolder()
+        let rules = VaultNewNoteRules.make(try vault(folder))
+        let mine = created() + "Bought milk.\n"
+        let server = created()
+        let own = try #require(rules.id(mine))
+        let other = try #require(rules.id(server))
+        #expect(rules.withIDOf(mine, server) == mine.replacingOccurrences(of: own, with: other))
+        // A form the app does not write cannot be taken over, nor replaced.
+        let quoted = server.replacingOccurrences(of: other, with: "\"" + other + "\"")
+        #expect(rules.withIDOf(mine, quoted) == nil)
+        #expect(rules.withIDOf("# no ID\n", server) == nil)
+        #expect(rules.withIDOf(mine, "# no ID\n") == nil)
+    }
+
     @Test(arguments: [true, false])
     func aNewDailyNoteIsUntouched(forWriting: Bool) async throws {
         let folder = try TempFolder()

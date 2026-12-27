@@ -62,10 +62,11 @@ U Markdown souborů se navíc ukládá **obsah base verze** (`base/<hash>` vedle
 
 Two devices that create the same note before they synchronize (typically the daily note) have no common base and each gives it its own stable ID. For a `.md` note that is new on both sides the engine joins the versions without a conflict when only one result makes sense:
 
-1. They differ only in the value of `id`: the ID already on the server stays, so the devices settle on one.
-2. One version is still the note as the app created it (the daily template rendered for that day, apart from `id`): the other one wins and keeps its ID. When both are untouched, the server version stays.
+1. They differ only in the value of `id`: the version on the server stays.
+2. One version is still the note as the app created it (the daily template rendered for that day, apart from `id`): the text of the other one wins. When both are untouched, the server version stays.
 3. Both have their own text: a conflict.
-4. A link in another note of the vault uses the ID that would disappear: a conflict.
+
+The ID on the server always stays, also when the local text wins: a note on the server may link to it, one that this device has not downloaded yet included. The local text is then written and uploaded with the server ID in place of its own (only that value, every other byte as it is); when either version has no `id: <value>` line to do that with, it is a conflict. The ID that disappears is therefore always the local one, which was never on the server; when a link in another local note uses it, it is a conflict.
 
 The replaced version goes to the version history first. `SyncKit` does not read frontmatter or templates: the app hands over `NewNoteRules` (`VaultNewNoteRules` in `SharedUI`); an engine without them reports a conflict as before. When it is not certain that a version is untouched (the template changed, is missing or contains the time of day, or the settings cannot be read or are damaged), it is a conflict. Versions are compared byte for byte with only the value of the `id` line taken out; an ID written in another form than `id: <value>` is not left out. Locked notes are not concerned.
 
