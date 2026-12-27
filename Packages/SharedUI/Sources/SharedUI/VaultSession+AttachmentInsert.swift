@@ -81,6 +81,10 @@ extension VaultSession {
         return false
     }
 
+    /// The same decision for the unfinished drawing of a protected note that was left on the device: it stays there
+    /// encrypted, and until the owner answers (#1393) nothing is offered (`nil`: no note came of it).
+    func noteForKeptDrawing(ofProtected draft: URL) -> String? { nil }
+
     /// The editor of a protected note has no attachment provider (the Mac adds nothing to it), so the iPhone and the
     /// iPad connect their picker here. For another note it changes nothing.
     public func connectPickedAttachments(of note: OpenNote, picker: @escaping @MainActor () -> Void) {

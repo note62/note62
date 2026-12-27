@@ -208,7 +208,7 @@ extension VaultSession {
     }
 
     /// Stores a drawing that may not replace its file `path` under the next free name beside it.
-    func storeDrawingCopy(_ data: Data, of path: String) -> String? {
+    func storeDrawingCopy(_ data: Data, of path: String, encryptWith key: LockPublicKey? = nil) -> String? {
         let folder = VaultPath.parent(of: path)
         var stem = VaultPath.name(of: path)
         let suffix = "." + DrawingFile.fileExtension
@@ -216,7 +216,7 @@ extension VaultSession {
             stem.lowercased().hasSuffix(suffix)
             ? String(stem.dropLast(suffix.count)) : (stem as NSString).deletingPathExtension
         var taken = root.fileNames
-        return create(data, inFolder: folder, failureName: stem, taken: &taken) { isTaken in
+        return create(data, inFolder: folder, failureName: stem, taken: &taken, encryptWith: key) { isTaken in
             AttachmentNaming.firstFree(stem: stem, fileExtension: DrawingFile.fileExtension, isTaken: isTaken)
         }?.plain
     }
