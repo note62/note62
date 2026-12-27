@@ -60,7 +60,7 @@ public struct TrashedItem: Sendable, Equatable {
     /// The other items that went to the trash in the same step (a selection of several): the undo takes them all back.
     var others: [TrashedItem] = []
     /// Which file went to the trash: a late undo must not take back another one that got its name there.
-    var file: TrashedFile? = nil
+    var file: TrashedFile?
 
     /// How many items the step moved.
     public var itemCount: Int { 1 + others.count }

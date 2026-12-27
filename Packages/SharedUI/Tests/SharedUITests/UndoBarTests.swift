@@ -278,7 +278,8 @@ private final class BarClock {
         await clock.elapse(session)
         try folder.write("Kitchen.md", "A new one.\n")
         #expect(await session.undoLatest() != nil)
-        #expect(try String(contentsOf: folder.url.appendingPathComponent("Kitchen.md"), encoding: .utf8) == "A new one.\n")
+        let kept = try String(contentsOf: folder.url.appendingPathComponent("Kitchen.md"), encoding: .utf8)
+        #expect(kept == "A new one.\n")
         #expect(folder.exists(trashed.trashPath))
     }
 }
