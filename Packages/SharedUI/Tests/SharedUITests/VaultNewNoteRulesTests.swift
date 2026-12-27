@@ -86,4 +86,34 @@ import VaultKit
         #expect(await rules.isLinked(Self.path, id))
         #expect(await !rules.isLinked(Self.path, "3f2a9c1e-0000-4000-8000-000000000002"))
     }
+
+    /// A link spells an ID the way the app writes it (`NoteLink`), also one with other characters than a UUID has.
+    @Test func aLinkToAnIDOfTheUserIsFoundAsTheAppEncodesIt() async throws {
+        let folder = try TempFolder()
+        let rules = VaultNewNoteRules.make(try vault(folder))
+        let link = try #require(NoteLink(vaultID: UUID(), noteID: "day-1 x/y"))
+        try write("[day](\(link.urlString))\n", to: "Links.md", in: folder)
+        #expect(await rules.isLinked(Self.path, "day-1 x/y"))
+    }
+
+    /// The moment of the creation is unknown: a time written there may be the user's own.
+    @Test func aTemplateWithTheTimeLeavesNothingUntouched() async throws {
+        let folder = try TempFolder()
+        let template = "# {{title}} {{ Time }}\n"
+        let rules = VaultNewNoteRules.make(try vault(folder, template: template))
+        let day = try #require(DailyNote.date(forPath: Self.path, settings: VaultSettings(dailyFolder: "Daily")))
+        let rendered = NoteTemplate.render(template, title: "2026-12-27", date: day, now: day)
+        let text = DailyNoteStart.make(title: "2026-12-27", template: rendered, forWriting: true).withStableID().text
+        #expect(await !rules.isUntouched(Self.path, text))
+    }
+
+    @Test func aFolderThatCannotBeListedMayHoldALink() async throws {
+        let folder = try TempFolder()
+        let rules = VaultNewNoteRules.make(try vault(folder))
+        try write("text\n", to: "Closed/Note.md", in: folder)
+        let closed = folder.url.appendingPathComponent("Closed").path
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: closed)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: closed) }
+        #expect(await rules.isLinked(Self.path, "3f2a9c1e-0000-4000-8000-000000000001"))
+    }
 }

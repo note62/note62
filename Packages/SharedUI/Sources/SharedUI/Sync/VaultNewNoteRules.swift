@@ -39,6 +39,11 @@ enum VaultNewNoteRules {
                 let source = try? vault.readNote(at: template)
             else { return false }
             rendered = NoteTemplate.render(source, title: title, date: day, now: day, settings: settings)
+            // A template that says the time of day renders differently at another moment: when the note was created
+            // is unknown, and a time written there may be the user's own.
+            let later = day.addingTimeInterval(400 * 86400 + 3 * 3600 + 17 * 60 + 29)
+            guard rendered == NoteTemplate.render(source, title: title, date: day, now: later, settings: settings)
+            else { return false }
         }
         // Opened to be written in, or only made sure of (a capture).
         return [true, false].contains { forWriting in
@@ -61,8 +66,11 @@ enum VaultNewNoteRules {
     /// A note other than the one at `path` mentions `id`, as a link `note62://open?…&note=<id>` does. A note that
     /// cannot be read may hold such a link, so it counts; a locked one cannot be looked into and does not.
     private static func isLinked(_ id: String, outside path: String, in vault: Vault) -> Bool {
-        guard let tree = try? vault.scan() else { return true }
-        let spellings = [id, id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? id]
+        // A folder that cannot be listed is missing from the tree, and a link may be in it.
+        guard let tree = try? vault.scan(), !tree.issues.contains(where: { $0.kind == .unreadable }) else {
+            return true
+        }
+        let spellings = [id, NoteLink.encode(id)]
         return tree.notes.contains { note in
             guard note.path != path, note.path.lowercased().hasSuffix(".md") else { return false }
             guard let text = try? vault.readNote(at: note.path) else { return true }
