@@ -495,7 +495,7 @@ extension VaultSession {
 
     /// Notes of `paths` that were closed with a failed write are written (or the locking is refused): their retry
     /// would otherwise write the plain file after it was replaced.
-    private func settleClosedNotes(in paths: [String]) throws {
+    func settleClosedNotes(in paths: [String]) throws {
         let keys = Set(paths.map(VaultPath.normalized))
         let kept = unsavedClosedNotes.filter { keys.contains(VaultPath.normalized($0.path)) }
         for note in kept {

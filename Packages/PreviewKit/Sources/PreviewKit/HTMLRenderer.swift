@@ -104,6 +104,12 @@ public final class HTMLRenderer: NSObject {
         }
     }
 
+    /// What was decrypted for the page is not available any more (the vault was locked) or became available: the
+    /// next `render` draws the page again, also with the same text.
+    public func discardProtectedResources() {
+        loadedHTML = nil
+    }
+
     /// Waits until the page that was asked for is loaded (for tests).
     func waitUntilLoaded() async {
         await pending?.value

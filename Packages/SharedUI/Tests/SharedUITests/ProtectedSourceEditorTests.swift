@@ -146,4 +146,22 @@ import VaultKit
         }
         #expect(copies.isEmpty)
     }
+
+    @Test(.timeLimit(.minutes(1)))
+    func releasingAnOrphanedSourceKeepsTheTypedTextOfItsEditor() async throws {
+        let (folder, session) = try await start("Private/data.json")
+        defer { session.stop() }
+        // An encrypted file that no protected note links to, outside the protected folder.
+        try LockedFile.encrypt(Data("{}\n".utf8), to: try session.locks.publicKey())
+            .write(to: folder.url.appendingPathComponent("loose.json.n62lock"))
+        await session.reload()
+        let (note, buffer) = try #require(await openForEditing(session, "loose.json.n62lock"))
+        buffer.type("\(Self.typed)\n", in: note)
+
+        let report = try await session.releaseOrphanedAttachments()
+        #expect(report.released == ["loose.json"])
+        #expect(dataContains(try fileBytes(folder, "loose.json"), Self.typed))
+        #expect(await eventually { session.openNote?.path == "loose.json" })
+        #expect(!folder.exists("loose.json.n62lock") && !folder.exists("loose (local copy).json"))
+    }
 }
