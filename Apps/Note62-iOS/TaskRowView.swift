@@ -200,7 +200,7 @@ struct TaskRowView: View {
             } else {
                 // A folder that does not fit whole is left out: cut, it leaves a sliver before the name.
                 ViewThatFits(in: .horizontal) {
-                    Text(verbatim: link.fullPath).lineLimit(1)
+                    Text(verbatim: link.text).lineLimit(1)
                     Text(verbatim: link.name).lineLimit(1).truncationMode(.middle)
                 }
             }
