@@ -1,6 +1,10 @@
 import Foundation
 import VaultKit
 
+#if canImport(UIKit) && !canImport(AppKit)
+import UIKit
+#endif
+
 /// What the app on this platform can show, so that no action leads nowhere. The iPhone and iPad have views but no
 /// tabs (#1043), and attachments, XML and HTML files are looked at in Quick Look there. A property of the
 /// session, so that the tests (which run on the Mac) can play the other platform.
@@ -11,18 +15,23 @@ public struct PlatformAbilities: Sendable, Equatable {
     public var previewsFiles: Bool
     /// The window has tabs. Without them a view takes the place of the note in the history, so that Back returns.
     public var showsTabs: Bool
+    /// The daily note of today that is there already opens to be written in, like a new one (the iPhone, docs/09).
+    public var writesInToday: Bool
 
-    public init(showsViews: Bool, previewsFiles: Bool, showsTabs: Bool = true) {
+    public init(showsViews: Bool, previewsFiles: Bool, showsTabs: Bool = true, writesInToday: Bool = false) {
         self.showsViews = showsViews
         self.previewsFiles = previewsFiles
         self.showsTabs = showsTabs
+        self.writesInToday = writesInToday
     }
 
-    public static var current: PlatformAbilities {
+    @MainActor public static var current: PlatformAbilities {
         #if os(macOS)
         PlatformAbilities(showsViews: true, previewsFiles: false)
         #else
-        PlatformAbilities(showsViews: true, previewsFiles: true, showsTabs: false)
+        PlatformAbilities(
+            showsViews: true, previewsFiles: true, showsTabs: false,
+            writesInToday: UIDevice.current.userInterfaceIdiom == .phone)
         #endif
     }
 }
