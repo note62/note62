@@ -84,6 +84,16 @@ public struct NoteAccess: Sendable {
         path.precomposedStringWithCanonicalMapping.lowercased().precomposedStringWithCanonicalMapping
     }
 
+    /// Is there a locked note next to the plain file at `path`, under any case or Unicode spelling of its name? The
+    /// plain text is then a leftover of the locked note and its content is not for an agent.
+    func hasLockedTwin(_ path: String) -> Bool {
+        let parent = VaultPath.parent(of: path)
+        let folder = parent.isEmpty ? vault.rootURL : vault.rootURL.appendingPathComponent(parent, isDirectory: true)
+        let wanted = Self.key((path as NSString).lastPathComponent + Vault.lockedSuffix)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.contains { Self.key($0) == wanted }
+    }
+
     /// A note that may appear in results.
     func canList(_ path: String) -> Bool {
         !isHidden(path)

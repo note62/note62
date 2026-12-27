@@ -97,6 +97,9 @@ struct ACPSessionToolsTests {
         try Env.write(env.root, "Kept.md", "needle in a kept note")
         try Env.write(env.root, "Secret/Hidden.md", "needle in a protected folder")
         try Env.write(env.root, ".note62/locked-folders/secret.json", #"{"path":"Secret"}"#)
+        // Plain text left next to a locked note, also one spelled with another case.
+        try Env.write(env.root, "Twin.md", "leftover of a locked note")
+        try Env.write(env.root, "twin.md.n62lock", "N62LOCK 1 payload")
         // What the search finds comes from the index.
         try await env.server.synchronize()
 
@@ -125,6 +128,12 @@ struct ACPSessionToolsTests {
                 #expect(!found.contains("Hidden"))
                 let (_, hidden) = try await Self.call(given, Self.tool("read_note", ["path": "Secret/Hidden.md"]))
                 #expect(!hidden.contains("needle in a protected folder"))
+
+                for name in ["read_note", "get_outline"] {
+                    let (_, twin) = try await Self.call(given, Self.tool(name, ["path": "Twin.md"]))
+                    #expect(twin.contains("\"isError\":true"))
+                    #expect(!twin.contains("leftover of a locked note"))
+                }
 
                 // The token of the session opens nothing else.
                 var other = given
