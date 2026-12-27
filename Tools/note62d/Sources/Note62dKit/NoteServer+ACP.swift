@@ -85,7 +85,8 @@ extension NoteServer {
         context.agent.set(
             .session(
                 ACPSessionRequest(
-                    host: agents, service: service, token: token, agent: agent, reservations: reservations,
+                    host: agents, service: service, token: token, agent: agent,
+                    listeningHost: configuration.host, reservations: reservations,
                     recheckInterval: agents.recheckInterval)))
         metrics.request(.acp, status: 101)
         return .upgrade()

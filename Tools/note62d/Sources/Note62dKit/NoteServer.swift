@@ -160,7 +160,8 @@ public final class NoteServer: Sendable {
                 // A message of the remote agent is one frame, up to the largest message of the protocol.
                 configuration: .init(ws: .init(maxFrameSize: ACPConfiguration.maxMessageBytes + 4096))),
             configuration: .init(
-                address: .hostname(configuration.host, port: configuration.port), serverName: "note62d"))
+                address: .hostname(configuration.host, port: configuration.port), serverName: "note62d"),
+            onServerRunning: { [agents] channel in agents.listeningPort = channel.localAddress?.port })
     }
 
     /// Indexes every vault, then follows their changes until the task is cancelled. A vault that fails is marked
@@ -403,6 +404,12 @@ public final class NoteServer: Sendable {
     }
 
     private func mcpRequest(_ request: Request, _ route: Route) async throws -> Response {
+        let authorization = request.headers[.authorization]
+        let tools = agents.toolSessions
+        let session = route.service.flatMap { tools.session(authorization: authorization, vault: $0.name) }
+        if let service = route.service, let session {
+            return try await mcpRequest(request, service, session.token, session.endpoint)
+        }
         switch request.method {
         case .post:
             guard
@@ -413,20 +420,7 @@ public final class NoteServer: Sendable {
             guard let (service, token) = authenticated(request, route, basic: false) else {
                 return refusal(request, route, basic: false)
             }
-            if let limited = admit(token, scope: .mcp) { return limited }
-            guard case .ready = await service.state.phase else { return notReady() }
-            let buffer = try await request.body.collect(upTo: Self.maxBodyBytes)
-            let reply = await service.mcp.post(
-                body: Data(buffer.readableBytesView), token: token, sessionID: request.headers[Self.sessionHeader])
-            var headers = HTTPFields()
-            if let id = reply.sessionID { headers[Self.sessionHeader] = id }
-            guard let body = reply.body else {
-                return Response(status: HTTPResponse.Status(code: reply.status), headers: headers)
-            }
-            headers[.contentType] = "application/json"
-            return Response(
-                status: HTTPResponse.Status(code: reply.status), headers: headers,
-                body: .init(byteBuffer: ByteBuffer(bytes: body)))
+            return try await mcpRequest(request, service, token, service.mcp)
         case .get:
             // The server never opens a stream of its own (the transport allows that).
             guard let (_, token) = authenticated(request, route, basic: false) else {
@@ -445,6 +439,27 @@ public final class NoteServer: Sendable {
         default:
             return Response(status: .notFound)
         }
+    }
+
+    /// A POST of an authenticated client to the tools of `endpoint`.
+    private func mcpRequest(
+        _ request: Request, _ service: VaultService, _ token: AccessToken, _ endpoint: MCPEndpoint
+    ) async throws -> Response {
+        guard request.method == .post else { return Response(status: .methodNotAllowed, headers: [.allow: "POST"]) }
+        if let limited = admit(token, scope: .mcp) { return limited }
+        guard case .ready = await service.state.phase else { return notReady() }
+        let buffer = try await request.body.collect(upTo: Self.maxBodyBytes)
+        let reply = await endpoint.post(
+            body: Data(buffer.readableBytesView), token: token, sessionID: request.headers[Self.sessionHeader])
+        var headers = HTTPFields()
+        if let id = reply.sessionID { headers[Self.sessionHeader] = id }
+        guard let body = reply.body else {
+            return Response(status: HTTPResponse.Status(code: reply.status), headers: headers)
+        }
+        headers[.contentType] = "application/json"
+        return Response(
+            status: HTTPResponse.Status(code: reply.status), headers: headers,
+            body: .init(byteBuffer: ByteBuffer(bytes: body)))
     }
 
     private func davRequest(

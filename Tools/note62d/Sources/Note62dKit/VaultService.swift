@@ -57,6 +57,8 @@ final class VaultService: Sendable {
     let mcp: MCPEndpoint
     let calendar: CalendarEndpoint
     let dav: DAVEndpoint?
+    /// What the tools of the vault are made of, also for the sessions of agents.
+    let toolConfiguration: NoteToolsConfiguration
     let notify: NotifyEndpoint?
     let changes: ChangeLog
     /// The audit log of the writes of agents, outside of the vault (see ``VaultState``).
@@ -94,6 +96,7 @@ final class VaultService: Sendable {
         var notes = NoteToolsConfiguration(
             vault: vault, index: index, excludedFolders: vaultConfiguration.excludedFolders)
         notes.timeZone = server.timeZone
+        toolConfiguration = notes
         changes = ChangeLog()
         // The root the vault resolved when it was opened (a link in the configuration is followed once, here).
         store = DAVStore(
