@@ -40,4 +40,21 @@ import Testing
         #expect(setup.panel.hasNoteTools == false)
         #expect(setup.panel.noteToolsMissing == .serverAgent)
     }
+
+    @Test func aServerThatAnnouncesTheNoteToolsGivesThemToTheSession() async throws {
+        let servers = local
+        let setup = try await RemoteSetup.make(mcpServers: { _ in servers })
+        defer { setup.finish() }
+        let socket = setup.connector.serve(ScriptedACPAgent([[.text("Hi.")]]), tools: true)
+        setup.panel.selectBackend(.remote(setup.agentID))
+        #expect(await setup.ask("Hello"))
+        #expect(setup.panel.hasNoteTools == true)
+        #expect(setup.panel.noteToolsMissing == nil)
+        // The next connection asks its own server: one without the tools shows the strip again.
+        socket.serverClose(code: 1_001)
+        #expect(await eventually { setup.failures == [.remoteLink(.sessionEnded)] })
+        setup.connector.serve(ScriptedACPAgent([[.text("Again.")]], loadableSessions: ["scripted-1"]))
+        #expect(await setup.ask("Second question"))
+        #expect(setup.panel.noteToolsMissing == .serverAgent)
+    }
 }
