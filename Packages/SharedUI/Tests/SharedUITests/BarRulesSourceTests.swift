@@ -71,4 +71,20 @@ import Testing
             #expect(flat >= partial, "\(name): a sheet of part of the height takes .flatSheet() (docs/09)")
         }
     }
+
+    /// The path of the folder has a width of its own: the bar would squeeze it to a few letters otherwise.
+    @Test func theFolderPathHasTheWidthOfItsRoom() throws {
+        let column = try #require(try Self.sources()["NoteColumn.swift"])
+        #expect(column.contains("NoteBarPath.width("))
+        #expect(column.contains(".truncationMode(.middle)"))
+    }
+
+    /// The column of Notes of the iPad has Sort before New Note (docs/design/ipad-layout.html). A later modifier
+    /// puts its item further left, so there Sort comes after the capture button.
+    @Test func theTreeOfTheIPadHasSortBeforeNewNote() throws {
+        let tree = try #require(try Self.sources()["NotesTree.swift"])
+        let capture = try #require(tree.range(of: ".quickCapture(session: session, newNote: newNotePlace("))
+        #expect(tree[capture.upperBound...].contains("if !offersRoot { FlatToolbarItem"))
+        #expect(tree[..<capture.lowerBound].contains("if offersRoot { FlatToolbarItem"))
+    }
 }
