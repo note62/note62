@@ -55,4 +55,20 @@ import Testing
             #expect(flat >= pushes, "\\(name): the destination of a push takes .flatBack() (docs/09)")
         }
     }
+
+    /// The field of `.searchable` is a glass plate that cannot be changed; screens take `FlatSearchField`.
+    @Test func noScreenHasTheSearchFieldOfTheSystem() throws {
+        for (name, text) in try Self.sources() {
+            #expect(Self.count(#"\.searchable\("#, in: text) == 0, "\(name): use FlatSearchField (docs/09)")
+        }
+    }
+
+    /// A sheet of less than the full height is glass unless it paints its background.
+    @Test func everyPartialSheetIsOpaque() throws {
+        for (name, text) in try Self.sources() where name != "FlatBars.swift" {
+            let partial = Self.count(#"\.presentationDetents\("#, in: text)
+            let flat = Self.count(#"\.flatSheet\(\)"#, in: text)
+            #expect(flat >= partial, "\(name): a sheet of part of the height takes .flatSheet() (docs/09)")
+        }
+    }
 }

@@ -28,6 +28,9 @@ struct NoteColumn: View {
     @Environment(SidePanelModel.self) private var panel: SidePanelModel?
     @Environment(NoteColumnRequests.self) private var requests: NoteColumnRequests?
     @Environment(\.placeName) private var placeName
+    @Environment(\.phonePlace) private var phonePlace
+    @Environment(\.showsBarStatus) private var showsBarStatus
+    @Environment(PhoneNoteScreens.self) private var noteScreens: PhoneNoteScreens?
     @Environment(\.noteBarShowsPath) private var showsPath
 
     /// Side by side needs room (docs/09): the regular width of a window and a column wide enough for two halves.
@@ -111,6 +114,9 @@ struct NoteColumn: View {
             .onChange(of: session.openNote == nil, initial: true) { if session.openNote == nil { host.clear() } }
             // Going back to the list: nothing typed is lost.
             .onDisappear { session.openNote?.saveNow() }
+            // The bar of the phone says the words and the state of saving of the note on screen.
+            .onAppear { noteScreens?.appeared(in: phonePlace) }
+            .onDisappear { noteScreens?.disappeared(from: phonePlace) }
             .modifier(CompletedTasksDialog(request: $completedTasks, delete: deleteCompletedTasks))
             .alert(
                 "The change could not be made",
@@ -339,7 +345,7 @@ struct NoteColumn: View {
                     host.textSize = $1
                 }
                 .id(note.path)
-                SaveStatusFooter(status: note.status)
+                if !showsBarStatus { SaveStatusFooter(status: note.status) }
             }
         } else {
             switch session.note {

@@ -31,6 +31,60 @@ import VaultKit
     /// The ID the open note took for the case that it has none.
     private func id(_ note: OpenNote) -> String { note.stableID?.id ?? "<none>" }
 
+    /// A header whose dashes became em dashes (#1378) is no frontmatter any more, but a save must not put another one
+    /// above it. Opening changes nothing, and nothing repairs it on its own.
+    @Test func aDamagedHeaderGetsNoSecondOne() async throws {
+        let folder = try TempFolder()
+        let damaged = [
+            "\u{2014}\ntype: a\nsource: b\nid: c\n\u{2014}\nBody\n", "\u{2014}\nid: c\n\u{2014}\nBody\n",
+            "---\nid: c\n\u{2014}\nBody\n", "\u{2014}\nid: c\n---\nBody\n", "\u{2014}-\nid: c\n\u{2013}\nBody\n",
+        ]
+        for text in damaged {
+            try folder.write("A.md", text)
+            let (note, buffer) = try open(folder, "A.md")
+            #expect(buffer.text == text)
+            buffer.type("more\n", in: note)
+            note.flushNow()
+            #expect(try onDisk(folder, "A.md") == text + "more\n")
+            note.close()
+        }
+    }
+
+    @Test func aHeaderDamagedWhileTheNoteIsOpenIsNotAddedAgain() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "Body\n")
+        let (note, buffer) = try open(folder, "A.md")
+        buffer.type("one\n", in: note)
+        note.flushNow()
+        for round in 1...3 {
+            buffer.text = buffer.text.replacingOccurrences(of: "---", with: "\u{2014}")
+            buffer.type("\(round)\n", in: note)
+            note.flushNow()
+            #expect(try onDisk(folder, "A.md") == buffer.text)
+            #expect(buffer.text.components(separatedBy: "id: ").count == 2, "\(buffer.text)")
+        }
+    }
+
+    /// A header closed by `...` is whole; the dash further down is text.
+    @Test func aHeaderClosedByDotsStillGetsItsID() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "---\nid:\n...\nBody\n\u{2014}\n")
+        let (note, buffer) = try open(folder, "A.md")
+        #expect(buffer.text == "---\nid: \(id(note))\n...\nBody\n\u{2014}\n")
+        note.close()
+    }
+
+    /// A rule of dashes that opens a text is not a header.
+    @Test func aTextThatOnlyStartsWithDashesStillGetsItsID() async throws {
+        let folder = try TempFolder()
+        for text in ["\u{2014} said nobody\nBody\n", "\u{2014}\nBody\n\u{2014}\n", "- id: c\n- two\n"] {
+            try folder.write("A.md", text)
+            let (note, buffer) = try open(folder, "A.md")
+            #expect(buffer.text == "---\nid: \(id(note))\n---\n" + text)
+            note.close()
+        }
+    }
+
     @Test func openingShowsTheIDAndWritesNothing() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "# A\n")

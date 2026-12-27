@@ -83,7 +83,9 @@ import Testing
     @Test func aResizedWindowKeepsTheNoteOrThePlace() {
         #expect(TabletResize.place(for: .tasks, showsNote: true) == .notes)
         #expect(TabletResize.place(for: .tasks, showsNote: false) == .tasks)
-        #expect(TabletResize.place(for: .favorites, showsNote: false) == .notes)
+        #expect(TabletResize.place(for: .favorites, showsNote: false) == .favorites)
+        #expect(TabletResize.place(for: .recent, showsNote: false) == .recent)
+        #expect(TabletResize.place(for: .views, showsNote: false) == .notes)
         #expect(TabletResize.section(for: .search) == .search)
         #expect(TabletResize.section(for: .today) == nil)
     }

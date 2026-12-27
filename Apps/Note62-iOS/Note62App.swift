@@ -10,7 +10,10 @@ struct Note62App: App {
         SyncBackgroundRefresh.register()
         // Made now: a button of a notification that launched the app is delivered right after the launch.
         _ = TaskNotifications.service
-        TaskNotifications.service.tasksChanged = { await AppIconBadges.shared.updateInBackground(session: $0) }
+        TaskNotifications.service.tasksChanged = {
+            await AppIconBadges.shared.updateInBackground(session: $0)
+            await WidgetSnapshots.shared.updateInBackground(session: $0)
+        }
         // Copies of exported notes a run that ended with the share sheet open left behind (docs/04).
         TemporaryExports().removeLeftovers()
     }
