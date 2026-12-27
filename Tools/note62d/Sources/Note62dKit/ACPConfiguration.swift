@@ -40,6 +40,8 @@ public struct ACPAgentConfiguration: Sendable, Equatable {
 /// `<vault>/.note62d/acp` does not exist and `acp` is not among the features the server announces.
 public struct ACPConfiguration: Sendable, Equatable {
     public var agents: [ACPAgentConfiguration] = []
+    /// Whether the agent of a session gets the Note62 tools of the server (`[acp] tools`).
+    public var tools = true
     /// Open connections one token may have, and all tokens together.
     public var connectionsPerToken = 2
     public var connections = 4
@@ -90,7 +92,7 @@ extension ServerConfiguration {
         "max_snapshot_files", "max_snapshot_bytes", "max_file_bytes",
         "max_changes_per_sync", "max_changes_per_session",
         "max_deletes_per_sync",
-        "work_dir", "agents",
+        "work_dir", "agents", "tools",
     ]
     static let agentKeys: Set<String> = [
         "name", "command", "args", "env", "pass_env", "vaults", "default",
@@ -120,6 +122,7 @@ extension ServerConfiguration {
         acp.maxChangesPerSync = try number("max_changes_per_sync", 1...100_000, acp.maxChangesPerSync)
         acp.maxChangesPerSession = try number("max_changes_per_session", 1...10_000_000, acp.maxChangesPerSession)
         acp.maxDeletesPerSync = try number("max_deletes_per_sync", 1...100_000, acp.maxDeletesPerSync)
+        acp.tools = try bool("tools", in: section, "[acp]") ?? acp.tools
         acp.workDirectory = try string("work_dir", in: section, "[acp]")
         if let folder = acp.workDirectory, !folder.hasPrefix("/") {
             throw ConfigurationError("[acp] work_dir must be an absolute path.")

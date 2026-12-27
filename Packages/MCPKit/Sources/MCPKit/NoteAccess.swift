@@ -38,6 +38,28 @@ public struct NoteToolsConfiguration: Sendable {
     }
 }
 
+/// The names of the locked files of folders, listed once for as long as a folder does not change: a search asks for
+/// every hit.
+private final class LockedNames: @unchecked Sendable {
+    private let lock = NSLock()
+    private var folders: [String: (changed: Date, names: Set<String>)] = [:]
+
+    /// The names (in their comparable form) that end with the suffix of a locked file.
+    func names(in folder: URL) -> Set<String> {
+        let changed = (try? FileManager.default.attributesOfItem(atPath: folder.path))?[.modificationDate] as? Date
+        if let changed, let known = lock.withLock({ folders[folder.path] }), known.changed == changed {
+            return known.names
+        }
+        let all = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        let names = Set(all.map(NoteAccess.key).filter { $0.hasSuffix(Vault.lockedSuffix) })
+        // A folder changed a moment ago may change again within the same tick of its date: not remembered.
+        if let changed, changed.timeIntervalSinceNow < -2 {
+            lock.withLock { folders[folder.path] = (changed, names) }
+        }
+        return names
+    }
+}
+
 /// The one place that decides what an agent may see (docs/08 and docs/16). Every tool asks it for every path
 /// before the path appears in a result.
 ///
@@ -48,6 +70,7 @@ public struct NoteToolsConfiguration: Sendable {
 public struct NoteAccess: Sendable {
     let vault: Vault
     let excluded: [String]
+    private let locks = LockedNames()
 
     public init(configuration: NoteToolsConfiguration) {
         self.init(vault: configuration.vault, excludedFolders: configuration.excludedFolders)
@@ -84,6 +107,23 @@ public struct NoteAccess: Sendable {
         path.precomposedStringWithCanonicalMapping.lowercased().precomposedStringWithCanonicalMapping
     }
 
+    /// Is there a locked note next to the plain file at `path`, under any case or Unicode spelling of its name? The
+    /// plain text is then a leftover of the locked note and its content is not for an agent.
+    func hasLockedTwin(_ path: String) -> Bool {
+        let parent = VaultPath.parent(of: path)
+        let folder = parent.isEmpty ? vault.rootURL : vault.rootURL.appendingPathComponent(parent, isDirectory: true)
+        return locks.names(in: folder).contains(Self.key((path as NSString).lastPathComponent + Vault.lockedSuffix))
+    }
+
+    /// Does the vault hold a locked note at all? Then what the index counts may include leftovers.
+    func hasLockedNotes() -> Bool {
+        let files = FileManager.default.enumerator(atPath: vault.rootURL.path)
+        while let path = files?.nextObject() as? String {
+            if path.lowercased().hasSuffix(".md" + Vault.lockedSuffix) { return true }
+        }
+        return false
+    }
+
     /// A note that may appear in results.
     func canList(_ path: String) -> Bool {
         !isHidden(path)
@@ -97,9 +137,7 @@ public struct NoteAccess: Sendable {
         guard let type = try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType,
             type == .typeRegular
         else { return false }
-        if let lock = try? vault.url(for: path + ".n62lock") {
-            if (try? FileManager.default.attributesOfItem(atPath: lock.path)) != nil { return false }
-        }
+        if hasLockedTwin(path) { return false }
         guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
         defer { try? handle.close() }
         // The header can follow a UTF-8 byte order mark.
