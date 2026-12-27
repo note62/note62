@@ -192,6 +192,7 @@ struct UploadLinkTests {
             #expect(value4 == .notFound)
         }
         #expect(env.attachments.isEmpty)
+        #expect(env.auditText.contains("the token of the link is gone"))
     }
 
     @Test func aRefusedUploadStoresNothingAndTheLinkMayBeUsedAgain() async throws {
@@ -271,6 +272,9 @@ struct UploadLinkTests {
             #expect(value12 == .conflict)
             let value13 = try await send(client, second, Data("x".utf8)).status
             #expect(value13 == .serviceUnavailable)
+            #expect(env.auditText.contains("an upload with this link is running"))
+            #expect(env.auditText.contains("too many uploads at once"))
+            #expect(!env.auditText.contains(key))
             await uploads.release(key)
             let value14 = try await send(client, second, Data("x".utf8)).status
             #expect(value14 == .created)

@@ -20,9 +20,9 @@ actor UploadLinks {
         /// No such link: never made, used or expired. The caller must not tell them apart.
         case unknown
         /// Another upload with this link is running.
-        case busy
+        case busy(UploadGrant)
         /// Too many bytes are on their way at the moment.
-        case full
+        case full(UploadGrant)
         case granted(UploadGrant)
     }
 
@@ -62,10 +62,10 @@ actor UploadLinks {
         purge()
         let digest = SecretDigest.digest(of: key)
         guard var entry = entries[digest], entry.grant.vault == vault else { return .unknown }
-        guard entry.reserved == nil else { return .busy }
+        guard entry.reserved == nil else { return .busy(entry.grant) }
         let wanted = entry.grant.size ?? limits.maxBytes
         let pending = entries.values.reduce(0) { $0 + ($1.reserved ?? 0) }
-        guard wanted <= limits.maxPendingBytes - pending else { return .full }
+        guard wanted <= limits.maxPendingBytes - pending else { return .full(entry.grant) }
         entry.reserved = wanted
         entries[digest] = entry
         return .granted(entry.grant)

@@ -13,10 +13,10 @@ extension NoteServer {
         switch await uploads.claim(key, vault: service.name) {
         case .unknown:
             return unknownUpload(client)
-        case .busy:
-            return json(.conflict, ["error": "an upload with this link is running"])
-        case .full:
-            var response = json(.serviceUnavailable, ["error": "too many uploads at once"])
+        case .busy(let grant):
+            return await refuse(service, grant, .conflict, "an upload with this link is running")
+        case .full(let grant):
+            var response = await refuse(service, grant, .serviceUnavailable, "too many uploads at once")
             response.headers[.retryAfter] = "10"
             return response
         case .granted(let grant):
@@ -28,6 +28,7 @@ extension NoteServer {
             }
             guard allowed() else {
                 await uploads.consume(key)
+                await record(service, grant, path: nil, .refused, "the token of the link is gone")
                 return unknownUpload(client)
             }
             let response = await receive(request, service: service, grant: grant, stillAllowed: allowed)
@@ -38,6 +39,14 @@ extension NoteServer {
             }
             return response
         }
+    }
+
+    /// A refusal of an upload whose link is known: answered and in the audit log.
+    private func refuse(
+        _ service: VaultService, _ grant: UploadGrant, _ status: HTTPResponse.Status, _ message: String
+    ) async -> Response {
+        await record(service, grant, path: nil, .refused, message)
+        return json(status, ["error": .string(message)])
     }
 
     private func unknownUpload(_ client: String) -> Response {
