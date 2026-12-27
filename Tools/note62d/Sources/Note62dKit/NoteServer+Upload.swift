@@ -8,6 +8,7 @@ import MCPKit
 extension NoteServer {
     func uploadRequest(_ request: Request, _ route: Route, client: String) async -> Response {
         guard request.method == .put || request.method == .post else { return Response(status: .notFound) }
+        if route.rest.count == 1 { return await keyUpload(request, route) }
         guard let service = route.service else { return unknownUpload(client) }
         let key = route.rest[1]
         switch await uploads.claim(key, vault: service.name) {
@@ -41,6 +42,50 @@ extension NoteServer {
         }
     }
 
+    func uploadKey(_ request: Request, _ service: VaultService) -> AccessToken? {
+        service.uploadAuthenticator.authenticate(authorization: request.headers[.authorization])
+    }
+
+    /// `PUT /upload?name=scan.pdf` with `Authorization: Bearer <upload key>`: the file goes to the folder of the key.
+    private func keyUpload(_ request: Request, _ route: Route) async -> Response {
+        guard let service = route.service, let token = uploadKey(request, service), let folder = token.uploadFolder
+        else { return unauthorized() }
+        guard let name = request.uri.queryParameters["name"].map(String.init), !name.isEmpty else {
+            return json(.badRequest, ["error": "name the file: ?name=scan.pdf"])
+        }
+        let slot: AttachmentSlot
+        var grant: UploadGrant
+        do {
+            slot = try AttachmentSlot(
+                name: name, note: nil, folder: folder, writes: service.writes, actor: WriteActor(name: token.name))
+        } catch {
+            let message = (error as? ToolError)?.message ?? "the file cannot be stored there"
+            try? await service.audit.append(
+                WriteAuditEntry(
+                    time: Date(), token: token.name, tool: "upload", path: nil, outcome: .refused,
+                    summary: WriteAuditEntry.clean(message)))
+            return json(.conflict, ["error": .string(message)])
+        }
+        grant = UploadGrant(
+            vault: service.name, token: token.name, secret: token.secret, slot: slot, expires: .distantFuture)
+        let length = request.headers[.contentLength].flatMap { Int($0) }
+        let wanted = min(length ?? configuration.uploads.maxBytes, configuration.uploads.maxBytes)
+        guard let reservation = await uploads.reserve(wanted) else {
+            var response = await refuse(service, grant, .serviceUnavailable, "too many uploads at once")
+            response.headers[.retryAfter] = "10"
+            return response
+        }
+        let response = await receive(
+            request, service: service, grant: grant, note: token.uploadNote,
+            stillAllowed: { [registry] in
+                registry.tokens(vault: service.name, scope: .upload).contains {
+                    $0.name == token.name && $0.secret == token.secret
+                }
+            })
+        await uploads.free(reservation)
+        return response
+    }
+
     /// A refusal of an upload whose link is known: answered and in the audit log.
     private func refuse(
         _ service: VaultService, _ grant: UploadGrant, _ status: HTTPResponse.Status, _ message: String
@@ -55,7 +100,7 @@ extension NoteServer {
     }
 
     private func receive(
-        _ request: Request, service: VaultService, grant: UploadGrant,
+        _ request: Request, service: VaultService, grant: UploadGrant, note: Bool = false,
         stillAllowed: @Sendable () -> Bool
     ) async -> Response {
         if let limited = admit(key: "upload:\(grant.token)", perMinute: configuration.uploads.perMinute) {
@@ -74,7 +119,11 @@ extension NoteServer {
                 request.body, contentLength: request.headers[.contentLength].flatMap { Int($0) }, grant: grant,
                 stillAllowed: stillAllowed)
             await record(service, grant, path: file.path, .applied, "stored an uploaded file (\(bytes) bytes)")
-            return json(.created, ["path": .string(file.path), "link": .string(file.link), "bytes": .int(bytes)])
+            var answer: [String: JSONValue] = [
+                "path": .string(file.path), "link": .string(file.link), "bytes": .int(bytes),
+            ]
+            if note { answer["note"] = await makeNote(service, grant, file) }
+            return json(.created, .object(answer))
         } catch let refusal as UploadReceiver.Refusal {
             await record(service, grant, path: nil, .refused, refusal.message)
             return json(HTTPResponse.Status(code: refusal.status), ["error": .string(refusal.message)])
@@ -83,6 +132,19 @@ extension NoteServer {
             log("an upload of token \(grant.token) failed: \(error)")
             await record(service, grant, path: nil, .failed, "internal error")
             return json(.internalServerError, ["error": "internal error"])
+        }
+    }
+
+    /// The note of an uploaded file. The file is stored already, so a failure only leaves the note out.
+    private func makeNote(_ service: VaultService, _ grant: UploadGrant, _ file: StoredAttachment) async -> JSONValue? {
+        do {
+            let path = try await grant.slot.addNote(for: file)
+            await record(service, grant, path: path, .applied, "made a note for an uploaded file")
+            return .string(path)
+        } catch {
+            log("the note of an upload of token \(grant.token) could not be made: \(error)")
+            await record(service, grant, path: nil, .failed, "the note of the file could not be made")
+            return nil
         }
     }
 

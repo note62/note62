@@ -243,6 +243,18 @@ curl --fail-with-body -T scan.pdf 'https://notes.example.org/upload/<key>'
 | `per_minute` | 30 | uploads, and apart from them new links, of one token in a minute (`0` = no limit) |
 | `max_pending_bytes` | 209715200 | most bytes all running uploads may have together |
 
+### Upload keys
+
+A service or a script without MCP (a scanner, a mail rule) adds files with a key of its own:
+
+```sh
+note62d tokens add scanner --scope upload --folder Invoices   # [--note] [--vault <name>]; the key is shown once
+curl --fail-with-body -T scan.pdf -H "Authorization: Bearer $KEY" 'https://notes.example.org/upload?name=scan.pdf'
+note62d tokens revoke scanner                                  # works at once
+```
+
+The key only adds files to one folder of one vault (into its `attachments/`): it reads, lists, replaces and deletes nothing and opens neither MCP nor WebDAV. It is kept as a fingerprint in the token store (it cannot be written in `note62d.toml`) and goes in the `Authorization` header, never in the address. With `--note` a note with the name, the date and the embedded file is made in the folder for each file, and the answer has its path as `note`. The rules of the files, the limits of `[uploads]` (except `max_open_links`), the audit log and the protection against guessing are those of upload links; under `/v/<vault>/upload` for the vault of a multi-vault server.
+
 ### Více vaultů
 
 Jedna instance může sloužit víc vaultů. Každý má jméno (`a-z`, `0-9`, `-`, `_`, nejvýš 64 znaků; názvy `v`, `healthz`, `mcp`, `ical`, `dav` jsou rezervované) a vlastní index, vyloučené složky, sledování změn, relace MCP, mezipaměť kalendářů a kanál změn. Nic z toho se mezi vaulty nesdílí.

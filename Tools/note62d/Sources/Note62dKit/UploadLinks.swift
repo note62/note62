@@ -35,6 +35,8 @@ actor UploadLinks {
     let limits: UploadConfiguration
     private let clock: @Sendable () -> Date
     private var entries: [String: Entry] = [:]
+    /// The bytes of the running uploads of upload keys.
+    private var keyed: [UUID: Int] = [:]
 
     init(limits: UploadConfiguration, clock: @escaping @Sendable () -> Date = { Date() }) {
         self.limits = limits
@@ -64,12 +66,25 @@ actor UploadLinks {
         guard var entry = entries[digest], entry.grant.vault == vault else { return .unknown }
         guard entry.reserved == nil else { return .busy(entry.grant) }
         let wanted = entry.grant.size ?? limits.maxBytes
-        let pending = entries.values.reduce(0) { $0 + ($1.reserved ?? 0) }
         guard wanted <= limits.maxPendingBytes - pending else { return .full(entry.grant) }
         entry.reserved = wanted
         entries[digest] = entry
         return .granted(entry.grant)
     }
+
+    private var pending: Int {
+        entries.values.reduce(0) { $0 + ($1.reserved ?? 0) } + keyed.values.reduce(0, +)
+    }
+
+    /// Room for an upload without a link; nil when too many bytes are on their way. End it with ``free(_:)``.
+    func reserve(_ bytes: Int) -> UUID? {
+        guard bytes <= limits.maxPendingBytes - pending else { return nil }
+        let id = UUID()
+        keyed[id] = bytes
+        return id
+    }
+
+    func free(_ id: UUID) { keyed[id] = nil }
 
     /// The upload failed: the link may be used again until it expires.
     func release(_ key: String) {

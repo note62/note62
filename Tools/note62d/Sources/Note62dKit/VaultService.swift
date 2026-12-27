@@ -42,6 +42,10 @@ final class VaultService: Sendable {
     var mcpAuthenticator: TokenAuthenticator {
         TokenAuthenticator(tokens: registry.tokens(vault: name, scope: .mcp))
     }
+    var uploadAuthenticator: TokenAuthenticator {
+        TokenAuthenticator(tokens: registry.tokens(vault: name, scope: .upload))
+    }
+
     var davAuthenticator: TokenAuthenticator {
         TokenAuthenticator(tokens: registry.tokens(vault: name, scope: .dav))
     }

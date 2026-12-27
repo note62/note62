@@ -72,6 +72,28 @@ extension NoteWriter {
         }
     }
 
+    func addNote(for file: StoredAttachment, place: AttachmentPlace) async throws -> String {
+        let folder = VaultPath.parent(of: place.directory)
+        let stem = (VaultPath.name(of: file.path) as NSString).deletingPathExtension
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = configuration.notes.timeZone
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        let text = "# \(place.base)\n\n\(formatter.string(from: configuration.notes.clock()))\n\n\(file.link)\n"
+        return try await configuration.serializer.exclusively { [self] in
+            var number = 1
+            while true {
+                let path = VaultPath.join(folder, number == 1 ? "\(stem).md" : "\(stem)-\(number).md")
+                try policy.allowed(path)
+                if try policy.entries(like: path).isEmpty {
+                    try vault.createFile(Data(text.utf8), at: path)
+                    return path
+                }
+                number += 1
+            }
+        }
+    }
+
     // MARK: write_attachment
 
     func writeAttachment(name: String, data: Data, note: String?) async throws -> WriteDone {
@@ -118,5 +140,12 @@ public struct AttachmentSlot: Sendable {
             try vault.createFile(movingFrom: source, at: path, temporaryPrefix: temporaryPrefix)
         }
         return StoredAttachment(path: path, link: StoredAttachment.link(to: path))
+    }
+
+    /// Makes a note for a stored file (its name, the date, the file embedded) in the folder whose `attachments`
+    /// holds it. It never replaces a note.
+    /// - Returns: the path of the note.
+    public func addNote(for file: StoredAttachment) async throws -> String {
+        try await writer.addNote(for: file, place: place)
     }
 }

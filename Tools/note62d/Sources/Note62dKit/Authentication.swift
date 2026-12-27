@@ -58,7 +58,7 @@ enum LogPath {
             segments[segments.count - 2] = "<redacted>"
         }
         // The key of an upload link is the last segment.
-        if kind == .upload, !segments.isEmpty { segments[segments.count - 1] = "<redacted>" }
+        if kind == .upload, route.rest.count == 2, !segments.isEmpty { segments[segments.count - 1] = "<redacted>" }
         return "/" + segments.joined(separator: "/")
     }
 }
