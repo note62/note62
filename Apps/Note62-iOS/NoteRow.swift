@@ -111,7 +111,7 @@ struct NoteRow: View {
             }
         }
         favoriteButton(note.id)
-        ProtectReadableButton(session: session, path: note.id)
+        ProtectReadableButton(session: session, path: note.id) { actions.fail($0) }
         PrintFileButton(session: session, path: note.id)
         if let dialogs, session.canSaveAsTemplate(note.id) {
             Button {

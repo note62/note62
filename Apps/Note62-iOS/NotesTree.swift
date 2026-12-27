@@ -170,7 +170,7 @@ struct FolderMenuItems: View {
             }
         }
         Divider()
-        ProtectReadableButton(session: session, path: path)
+        ProtectReadableButton(session: session, path: path) { actions.fail($0) }
         Button {
             actions.lock(.lock(path: path, isFolder: true))
         } label: {

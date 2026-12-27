@@ -7,11 +7,14 @@ import VaultKit
 extension VaultSession {
     /// The readable files of a protected folder at `path`: the file itself, or everything below a folder.
     public func readableInProtected(_ path: String) -> [String] {
+        // The path is looked up once: the views ask while they are drawn, also for large folders.
         guard !lockedFolders.isEmpty, let item = root.item(at: path) else { return [] }
-        if item.isFolder {
-            return item.children.flatMap { readableInProtected($0.id) }
-        }
-        return isReadableInProtected(item) ? [path] : []
+        return readableInProtected(below: item)
+    }
+
+    private func readableInProtected(below item: TreeItem) -> [String] {
+        if item.isFolder { return item.children.flatMap { readableInProtected(below: $0) } }
+        return isReadableInProtected(item) ? [item.id] : []
     }
 
     /// Whether the row of this file is marked as not encrypted.
