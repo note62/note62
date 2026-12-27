@@ -27,7 +27,7 @@ Protecting a folder encrypts every note and every other file in it and in its su
 - **Removing the protection** of the folder decrypts every encrypted file in it, except one that a protected note outside the folder links to.
 - Files that were in the folder and are in the trash now (the dialog says so), earlier versions on a server and backups stay readable.
 - A file in a folder that stays protected is not decrypted when a single note is unprotected, and it is not offered as an orphaned attachment.
-- A diagram, CSV, JSON, YAML, XML or HTML file that is encrypted cannot be opened or edited yet, and a drawing can only be looked at.
+- An encrypted diagram, CSV, JSON, YAML, XML or HTML file is opened and saved by the editor like a locked note: the text is decrypted into memory only, every save and a conflict copy are encrypted, no versions are kept and locking closes it. As with the readable ones, the iPhone and iPad only look at XML and HTML. A drawing can only be looked at.
 
 ## Formát souboru
 

@@ -60,8 +60,8 @@ public struct FolderLockResult: Equatable, Sendable {
 }
 
 extension VaultSession {
-    /// True for `Note.md.n62lock`.
-    func isLockedPath(_ path: String) -> Bool { LockedNoteName.isLocked(VaultPath.name(of: path)) }
+    /// True for `Note.md.n62lock` and for an encrypted file the editor takes (`data.json.n62lock`).
+    func isLockedPath(_ path: String) -> Bool { LockedNoteName.holdsLockedText(VaultPath.name(of: path)) }
 
     // MARK: - Opening
 
@@ -115,6 +115,10 @@ extension VaultSession {
     nonisolated static func lockedAccess(
         vault: Vault, path: String, key: LockPublicKey, sessions: LockSessionHolder, state: LockedFileState
     ) -> OpenNote.Access {
+        // The path of the readable file: it tells how the text is written (a data file keeps its end).
+        let shown = DiagramEmbeds.shownPath(
+            LockedNoteName.isLocked(VaultPath.name(of: path))
+                ? String(path.dropLast(Vault.lockedSuffix.count)) : path)
         let writer: OpenNote.GuardedWriter = { text, _ in
             let url = try vault.url(for: path)
             switch Self.kind(of: url) {
@@ -131,9 +135,9 @@ extension VaultSession {
             case .other:
                 throw VaultError.invalidPath(path)
             }
-            let normalized = NoteText.normalized(text)
+            let normalized = NoteText.normalized(text, at: shown)
             // The note keeps the BOM and line endings of the plain text that was read or written last (issue 252).
-            let plain = NoteText.stored(text, like: state.plain)
+            let plain = NoteText.stored(text, like: state.plain, at: shown)
             let encrypted = try LockedFile.encrypt(plain, to: key)
             try encrypted.write(to: url, options: .atomic)
             state.set(encrypted, plain: plain)

@@ -3,9 +3,9 @@ import VaultKit
 
 extension OpenNote {
     /// The `.n62lock` at the end of the path as it is written there (the check ignores case, like the tree does), or
-    /// an empty string for a note that is not locked.
+    /// an empty string for a file whose text is not encrypted.
     nonisolated static func lockedSuffix(of path: String) -> String {
-        LockedNoteName.isLocked(VaultPath.name(of: path)) ? String(path.suffix(Vault.lockedSuffix.count)) : ""
+        LockedNoteName.holdsLockedText(VaultPath.name(of: path)) ? String(path.suffix(Vault.lockedSuffix.count)) : ""
     }
 
     /// What a read of the file found. The reader runs off the main thread and must not move what the writer checks
