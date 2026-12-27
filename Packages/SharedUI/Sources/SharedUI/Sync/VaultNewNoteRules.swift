@@ -1,0 +1,72 @@
+import Foundation
+import IndexKit
+import MarkdownKit
+import SyncKit
+import VaultKit
+
+/// What the app knows about a note that was created on two devices and the sync engine does not (docs/06, "A note
+/// created on two devices"): its stable ID, whether it is still the daily note as it was created, and whether a link
+/// uses an ID.
+enum VaultNewNoteRules {
+    static func make(_ vault: Vault) -> NewNoteRules {
+        NewNoteRules(
+            id: { text in
+                if case .valid(let id) = NoteIdentity.state(in: text) { id } else { nil }
+            },
+            withoutID: { withoutID($0) },
+            isUntouched: { path, text in isUntouchedDailyNote(path, text: text, in: vault) },
+            isLinked: { path, id in isLinked(id, outside: path, in: vault) })
+    }
+
+    private static func withoutID(_ text: String) -> String {
+        NoteIdentity.settingID("00000000-0000-0000-0000-000000000000", in: text, replacing: true) ?? text
+    }
+
+    /// Whether `text` is what `VaultSession.openDailyNote` writes for the day of `path` with the settings and the
+    /// template as they are now. A template that changed or cannot be read, or one with the time of day in it, gives
+    /// `false`: nothing is guessed.
+    private static func isUntouchedDailyNote(_ path: String, text: String, in vault: Vault) -> Bool {
+        guard let loaded = VaultSettings.loadIfAvailable(from: vault) else { return false }
+        var settings = vault.resolvingFolderRoles(loaded)
+        settings.templatesFolder = TemplatesFolder(settings.templatesFolder, in: vault).path
+        guard let day = DailyNote.date(forPath: path, settings: settings),
+            VaultPath.folded(DailyNote.path(for: day, settings: settings)) == VaultPath.folded(path)
+        else { return false }
+        let title = DailyNote.title(for: day, settings: settings)
+        var rendered: RenderedTemplate?
+        if let reference = settings.dailyTemplate {
+            guard let template = templatePath(reference, folder: settings.templatesFolder, in: vault),
+                let source = try? vault.readNote(at: template)
+            else { return false }
+            rendered = NoteTemplate.render(source, title: title, date: day, now: day, settings: settings)
+        }
+        // Opened to be written in, or only made sure of (a capture).
+        return [true, false].contains { forWriting in
+            let start = DailyNoteStart.make(title: title, template: rendered, forWriting: forWriting)
+            return withoutID(start.withStableID().text) == withoutID(text)
+        }
+    }
+
+    /// The template a setting names, found as `VaultSession.resolveTemplate` finds it.
+    private static func templatePath(_ reference: String, folder: String, in vault: Vault) -> String? {
+        guard let tree = try? vault.scan(subtree: folder) else { return nil }
+        let all = tree.notes.map { (path: $0.path, name: String($0.name.dropLast(3))) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let key = VaultPath.folded(reference)
+        return all.first { VaultPath.folded($0.path) == key }?.path
+            ?? all.first { VaultPath.folded($0.name) == key }?.path
+            ?? all.first { VaultPath.folded($0.path) == VaultPath.folded(reference + ".md") }?.path
+    }
+
+    /// A note other than the one at `path` mentions `id`, as a link `note62://open?…&note=<id>` does. A note that
+    /// cannot be read may hold such a link, so it counts; a locked one cannot be looked into and does not.
+    private static func isLinked(_ id: String, outside path: String, in vault: Vault) -> Bool {
+        guard let tree = try? vault.scan() else { return true }
+        let spellings = [id, id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? id]
+        return tree.notes.contains { note in
+            guard note.path != path, note.path.lowercased().hasSuffix(".md") else { return false }
+            guard let text = try? vault.readNote(at: note.path) else { return true }
+            return spellings.contains { text.range(of: $0, options: .caseInsensitive) != nil }
+        }
+    }
+}
