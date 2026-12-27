@@ -108,6 +108,13 @@ import Testing
         #expect(outcome.report.conflicts.map(\.path) == [Self.path])
     }
 
+    /// Equal for Swift, other bytes: the two are not the same note.
+    @Test func anotherNormalizationOfTheSameLettersIsAConflict() async throws {
+        let outcome = try await synchronize(
+            first: Self.created("aaa", adding: "\u{E9}\n"), second: Self.created("bbb", adding: "e\u{301}\n"))
+        #expect(outcome.report.conflicts.map(\.path) == [Self.path])
+    }
+
     @Test func withoutTheRulesOfTheAppItStaysAConflict() async throws {
         let outcome = try await synchronize(first: Self.created("aaa"), second: Self.created("bbb"), rules: nil)
         #expect(outcome.report.conflicts.map(\.path) == [Self.path])

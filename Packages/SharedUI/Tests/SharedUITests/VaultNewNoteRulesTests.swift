@@ -117,4 +117,47 @@ import VaultKit
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: closed) }
         #expect(await rules.isLinked(Self.path, "3f2a9c1e-0000-4000-8000-000000000001"))
     }
+
+    /// Only the value of the ID is left out of the comparison: whatever else is on its line stays.
+    @Test func nothingButTheValueOfTheIDIsLeftOut() async throws {
+        let folder = try TempFolder()
+        let rules = VaultNewNoteRules.make(try vault(folder))
+        let text = created()
+        let id = try #require(rules.id(text))
+        let commented = text.replacingOccurrences(of: id, with: id + " # mine")
+        #expect(rules.withoutID(commented) != rules.withoutID(text))
+        #expect(await !rules.isUntouched(Self.path, commented))
+        let windows = text.replacingOccurrences(of: "\n", with: "\r\n")
+        #expect(rules.withoutID(windows) != rules.withoutID(text))
+        // A form the app does not write is compared as it is.
+        let quoted = text.replacingOccurrences(of: id, with: "\"" + id + "\"")
+        #expect(rules.withoutID(quoted) == quoted)
+    }
+
+    @Test(arguments: ["{", #"["list"]"#])
+    func damagedSettingsLeaveNothingUntouched(settings: String) async throws {
+        let folder = try TempFolder()
+        let rules = VaultNewNoteRules.make(try vault(folder))
+        let text = created()
+        // Valid under the default settings, which a fallback would give.
+        let path = DailyNote.path(
+            for: try #require(DailyNote.date(forPath: Self.path, settings: VaultSettings(dailyFolder: "Daily"))),
+            settings: VaultSettings())
+        try write(settings, to: ".note62/settings.json", in: folder)
+        #expect(await !rules.isUntouched(path, text))
+    }
+
+    @Test func unreadableSettingsLeaveNothingUntouched() async throws {
+        let folder = try TempFolder()
+        let rules = VaultNewNoteRules.make(try vault(folder))
+        let text = created()
+        // Valid under the default settings, which a fallback would give.
+        let path = DailyNote.path(
+            for: try #require(DailyNote.date(forPath: Self.path, settings: VaultSettings(dailyFolder: "Daily"))),
+            settings: VaultSettings())
+        let file = folder.url.appendingPathComponent(".note62/settings.json").path
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file) }
+        #expect(await !rules.isUntouched(path, text))
+    }
 }

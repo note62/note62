@@ -67,7 +67,7 @@ Two devices that create the same note before they synchronize (typically the dai
 3. Both have their own text: a conflict.
 4. A link in another note of the vault uses the ID that would disappear: a conflict.
 
-The replaced version goes to the version history first. `SyncKit` does not read frontmatter or templates: the app hands over `NewNoteRules` (`VaultNewNoteRules` in `SharedUI`); an engine without them reports a conflict as before. When it is not certain that a version is untouched (the template changed, is missing or contains the time of day), it is a conflict. Locked notes are not concerned.
+The replaced version goes to the version history first. `SyncKit` does not read frontmatter or templates: the app hands over `NewNoteRules` (`VaultNewNoteRules` in `SharedUI`); an engine without them reports a conflict as before. When it is not certain that a version is untouched (the template changed, is missing or contains the time of day, or the settings cannot be read or are damaged), it is a conflict. Versions are compared byte for byte with only the value of the `id` line taken out; an ID written in another form than `id: <value>` is not left out. Locked notes are not concerned.
 
 ### Vadné odpovědi serveru
 

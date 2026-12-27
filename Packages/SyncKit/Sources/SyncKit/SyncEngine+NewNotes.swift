@@ -11,7 +11,8 @@ extension SyncEngine {
         else { return nil }
         // The server's version stands when nothing is lost by it, so that the devices settle on one ID.
         let takesRemote: Bool
-        if newNotes.withoutID(localText) == newNotes.withoutID(remoteText) {
+        // Byte for byte: `==` takes another normalization of the same letters for equal.
+        if newNotes.withoutID(localText).utf8.elementsEqual(newNotes.withoutID(remoteText).utf8) {
             takesRemote = true
         } else if await newNotes.isUntouched(path, localText) {
             takesRemote = true

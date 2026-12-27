@@ -18,15 +18,37 @@ enum VaultNewNoteRules {
             isLinked: { path, id in isLinked(id, outside: path, in: vault) })
     }
 
+    /// `text` with only the value of its ID taken out, every other byte as it is. Only the line the app writes
+    /// (`id: <value>`) is known well enough; any other form stays as it is, so such versions differ.
     private static func withoutID(_ text: String) -> String {
-        NoteIdentity.settingID("00000000-0000-0000-0000-000000000000", in: text, replacing: true) ?? text
+        guard case .valid(let id) = NoteIdentity.state(in: text) else { return text }
+        var lines = text.components(separatedBy: "\n")
+        let isDelimiter = { (line: String) in line.trimmingCharacters(in: .whitespacesAndNewlines) == "---" }
+        guard let first = lines.first, isDelimiter(first),
+            let close = lines.dropFirst().firstIndex(where: isDelimiter)
+        else { return text }
+        let written = "id: \(id)"
+        for index in 1..<close {
+            let line = lines[index]
+            for ending in ["", "\r"] where line.utf8.elementsEqual((written + ending).utf8) {
+                lines[index] = "id: " + ending
+                return lines.joined(separator: "\n")
+            }
+        }
+        return text
     }
 
     /// Whether `text` is what `VaultSession.openDailyNote` writes for the day of `path` with the settings and the
     /// template as they are now. A template that changed or cannot be read, or one with the time of day in it, gives
     /// `false`: nothing is guessed.
     private static func isUntouchedDailyNote(_ path: String, text: String, in vault: Vault) -> Bool {
-        guard let loaded = VaultSettings.loadIfAvailable(from: vault) else { return false }
+        // Defaults that stand in for settings that cannot be read or parsed say nothing about the note.
+        let loaded: VaultSettings
+        switch VaultSettings.readFile(of: vault) {
+        case .read(let settings, _): loaded = settings
+        case .missing: loaded = VaultSettings()
+        case .notDownloaded, .unreadable, .damaged: return false
+        }
         var settings = vault.resolvingFolderRoles(loaded)
         settings.templatesFolder = TemplatesFolder(settings.templatesFolder, in: vault).path
         guard let day = DailyNote.date(forPath: path, settings: settings),
@@ -51,7 +73,7 @@ enum VaultNewNoteRules {
         // Opened to be written in, or only made sure of (a capture).
         return [true, false].contains { forWriting in
             let start = DailyNoteStart.make(title: title, template: rendered, forWriting: forWriting)
-            return withoutID(start.withStableID().text) == withoutID(text)
+            return withoutID(start.withStableID().text).utf8.elementsEqual(withoutID(text).utf8)
         }
     }
 
