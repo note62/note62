@@ -26,6 +26,9 @@ public protocol EditorBuffer: AnyObject {
     /// Puts the cursor at `location` (no selection), scrolls it into view and gives the keyboard to the text. The
     /// default selects an empty range with `reveal(_:)`.
     func placeCaret(at location: Int)
+    /// The same for a note that opens to be written in. The default is `placeCaret(at:)`; on the iPhone, where a
+    /// jump in the text leaves the keyboard away, only this one brings it up.
+    func beginWriting(at location: Int)
     /// The (fractional) 0-based source line at the top of the view; 0 by default.
     func topLine() -> Double
     /// Scrolls so that this (fractional) source line is at the top, without moving the caret. It is not reported
@@ -57,6 +60,10 @@ extension EditorBuffer {
 
     public func placeCaret(at location: Int) {
         reveal(NSRange(location: location, length: 0))
+    }
+
+    public func beginWriting(at location: Int) {
+        placeCaret(at: location)
     }
 
     public func topLine() -> Double { 0 }

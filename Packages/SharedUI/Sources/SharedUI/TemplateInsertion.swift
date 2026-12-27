@@ -77,7 +77,7 @@ enum TemplateInsertion {
             lines += block.map { $0.trimmingCharacters(in: .newlines) + target.terminator }
             keys.append(entry.key)
         }
-        guard !lines.isEmpty else { return note }
+        guard !lines.isEmpty, target.closing != nil || !NoteIdentity.startsWithDamagedHeader(note) else { return note }
         var all = target.lines
         if let closing = target.closing {
             all.insert(contentsOf: lines, at: closing)

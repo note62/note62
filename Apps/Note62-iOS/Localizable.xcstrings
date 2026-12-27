@@ -721,6 +721,22 @@
         }
       }
     },
+    "The file was stored, but the note that should link it could not be made.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor je uložený, ale poznámku s odkazem na něj se nepodařilo vytvořit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file was stored, but the note that should link it could not be made."
+          }
+        }
+      }
+    },
     "This kind of protected file cannot be shown inside Note62. Remove the protection to open it in another app.": {
       "localizations": {
         "cs": {
@@ -27325,6 +27341,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Line"
+          }
+        }
+      }
+    },
+    "A habit checked in the widget was not written: its note is protected with a password now.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Návyk odškrtnutý ve widgetu se nezapsal: jeho poznámka je teď chráněná heslem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A habit checked in the widget was not written: its note is protected with a password now."
+          }
+        }
+      }
+    },
+    "A habit checked in the widget was not written: the habit has changed in the meantime.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Návyk odškrtnutý ve widgetu se nezapsal: návyk se mezitím změnil."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A habit checked in the widget was not written: the habit has changed in the meantime."
+          }
+        }
+      }
+    },
+    "Check Habit": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odškrtnout návyk"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Habit"
+          }
+        }
+      }
+    },
+    "Habit": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Návyk"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habit"
           }
         }
       }

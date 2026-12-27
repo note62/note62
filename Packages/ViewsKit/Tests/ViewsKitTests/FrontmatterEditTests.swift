@@ -299,3 +299,12 @@ import VaultKit
         }
     }
 }
+
+@Suite struct BrokenHeaderEditTests {
+    @Test(arguments: ["---\nid: c\nBody\n", "id: c\n---\nBody\n", "\u{2014}\nid: c\n\u{2014}\n"])
+    func noHeaderGoesAboveABrokenOne(text: String) {
+        #expect(throws: ViewEditError.self) {
+            try FrontmatterEditor.set(.text("x"), forKey: "status", expected: .any, in: text)
+        }
+    }
+}

@@ -1,5 +1,6 @@
 import EditorKit
 import Foundation
+import IndexKit
 import LockKit
 import VaultKit
 
@@ -55,7 +56,7 @@ extension VaultSession {
         guard !isStopped else { return false }
         guard openNote?.path != path else { return insertAttachments([source], into: path) }
         guard !isProtectedNote(path), root.item(at: path + "." + LockedFile.pathExtension) == nil else {
-            return keepCapture(source, ofProtected: path)
+            return keepCapture(source, ofProtected: path, title: title)
         }
         do {
             capturedElsewhere = try await captureSources([source], title: title).path
@@ -73,12 +74,33 @@ extension VaultSession {
         }
     }
 
-    /// A photo or a scan whose protected note was locked or closed before it was ready. The one place that decides
-    /// what happens to it: until the owner answers (#1393), nothing is written anywhere, readable or not, and the
-    /// app says so.
-    private func keepCapture(_ source: AttachmentSource, ofProtected path: String) -> Bool {
-        reportClosedNote()
-        return false
+    /// A photo, a scan or a drawing whose protected note was locked or closed before it was ready (#1393). It is
+    /// stored encrypted, a new protected note that links it is made next to the original one, and the app says where
+    /// (``capturedElsewhere``). The public key is enough and nothing readable is written.
+    private func keepCapture(_ source: AttachmentSource, ofProtected path: String, title: String) -> Bool {
+        // A note protected while the capture was made has the suffix by now, which makes the attachment encrypted.
+        let original = isProtectedNote(path) ? path : path + "." + LockedFile.pathExtension
+        guard let attachment = storeAttachments([source], forNote: original).first else { return false }
+        let folder = VaultPath.parent(of: original)
+        let stem = LockedNoteName.stem(VaultPath.name(of: original)) + " – " + title
+        let name = AttachmentNaming.firstFree(stem: stem, fileExtension: "md") { candidate in
+            let plain = VaultPath.join(folder, candidate)
+            return existsOnDisk(plain) || existsOnDisk(plain + "." + LockedFile.pathExtension)
+        }
+        let note = VaultPath.join(folder, name) + "." + LockedFile.pathExtension
+        let link = AttachmentLink.text(for: attachment, from: note, style: attachmentLinkStyle)
+        do {
+            let plain = Data(StableNoteID.newNote(link + "\n").utf8)
+            try vault.createFile(try LockedFile.encrypt(plain, to: try locks.publicKey()), at: note)
+        } catch {
+            attachmentFailure = AttachmentFailure(
+                name: VaultPath.name(of: attachment),
+                message: String(localized: "The file was stored, but the note that should link it could not be made."))
+            return false
+        }
+        addToTree(note)
+        capturedElsewhere = note
+        return true
     }
 
     /// The same decision for the unfinished drawing of a protected note that was left on the device: it stays there
