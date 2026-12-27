@@ -27064,6 +27064,70 @@
           }
         }
       }
+    },
+    "A habit checked in the widget was not written: its note is protected with a password now.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Návyk odškrtnutý ve widgetu se nezapsal: jeho poznámka je teď chráněná heslem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A habit checked in the widget was not written: its note is protected with a password now."
+          }
+        }
+      }
+    },
+    "A habit checked in the widget was not written: the habit has changed in the meantime.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Návyk odškrtnutý ve widgetu se nezapsal: návyk se mezitím změnil."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A habit checked in the widget was not written: the habit has changed in the meantime."
+          }
+        }
+      }
+    },
+    "Check Habit": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odškrtnout návyk"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Habit"
+          }
+        }
+      }
+    },
+    "Habit": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Návyk"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habit"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

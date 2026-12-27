@@ -18,6 +18,9 @@ public final class TaskCheckIntake {
         case locked
         /// The task changed, moved out of reach or is there more than once.
         case changed
+        /// The same two for a habit: its note is locked, or is no habit that can be found.
+        case habitLocked
+        case habitChanged
     }
 
     /// What one run did.
@@ -105,20 +108,12 @@ public final class TaskCheckIntake {
     }
 
     private func apply(_ check: TaskCheck, to session: VaultSession) async -> Outcome {
-        let access = AgentNoteAccess(vault: session.vault, excludedFolders: [])
-        var path = check.path
-        // A file that cannot be read now says nothing about the task: the record waits.
-        guard !isUnreadable(path, in: session) else { return .kept }
-        if !access.canUseNow(path) || !isNote(of: check, at: path, in: session) {
-            // Renamed or moved, maybe with another note at its old path now: the stable ID still finds it.
-            let found =
-                if let id = check.note { try? await session.index?.note(stableID: id) } else { IndexedNote?.none }
-            if let found, isUnreadable(found.path, in: session) { return .kept }
-            guard let found, access.canUseNow(found.path) else {
-                return .refused(isLocked(check.path, in: session) ? .locked : .changed)
-            }
-            path = found.path
+        let path: String
+        switch await locate(check, in: session) {
+        case .at(let found): path = found
+        case .stop(let outcome): return outcome
         }
+        if let day = check.day { return checkHabit(day, of: check, at: path, in: session) }
         // Another try when the file changed between the reading and the writing (the sync, another program).
         for attempt in 1...3 {
             guard !session.vault.lockGate.isLocking(path) else { return .refused(.locked) }
@@ -141,6 +136,52 @@ public final class TaskCheckIntake {
             } catch {
                 Self.log.error("A task check was not written (try \(attempt)): \(error.localizedDescription)")
             }
+        }
+        return .kept
+    }
+
+    private enum Location {
+        case at(String)
+        /// There is nothing to write into, now or at all.
+        case stop(Outcome)
+    }
+
+    /// Where the note of the record is now.
+    private func locate(_ check: TaskCheck, in session: VaultSession) async -> Location {
+        let access = AgentNoteAccess(vault: session.vault, excludedFolders: [])
+        // A file that cannot be read now says nothing about the check: the record waits.
+        guard !isUnreadable(check.path, in: session) else { return .stop(.kept) }
+        if access.canUseNow(check.path), isNote(of: check, at: check.path, in: session) { return .at(check.path) }
+        // Renamed or moved, maybe with another note at its old path now: the stable ID still finds it.
+        let found =
+            if let id = check.note { try? await session.index?.note(stableID: id) } else { IndexedNote?.none }
+        if let found, isUnreadable(found.path, in: session) { return .stop(.kept) }
+        guard let found, access.canUseNow(found.path) else {
+            let isHabit = check.day != nil
+            return .stop(
+                .refused(
+                    isLocked(check.path, in: session)
+                        ? (isHabit ? .habitLocked : .locked) : (isHabit ? .habitChanged : .changed)))
+        }
+        return .at(found.path)
+    }
+
+    /// Writes the day into the record of the habit. A day that is checked already needs nothing.
+    private func checkHabit(_ name: String, of check: TaskCheck, at path: String, in session: VaultSession) -> Outcome {
+        guard let day = TaskDate(name) else { return .refused(.habitChanged) }
+        // Another try when the file changed between the reading and the writing.
+        for _ in 1...3 {
+            guard !session.vault.lockGate.isLocking(path) else { return .refused(.habitLocked) }
+            guard let text = session.currentText(ofNote: path) else { return .kept }
+            guard Self.isNote(of: check, text: text), HabitGoal.of(note: text) != nil else {
+                return .refused(.habitChanged)
+            }
+            if HabitRecord(note: text).days.contains(day) { return isSaved(path, in: session) ? .done : .kept }
+            if session.setHabit(atPath: path, checked: true, on: day) {
+                return isSaved(path, in: session) ? .written : .kept
+            }
+            // The record waits; a window says nothing about a write the person did not make here.
+            session.dismissHabitFailure()
         }
         return .kept
     }

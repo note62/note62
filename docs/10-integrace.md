@@ -81,7 +81,7 @@ When two windows of the iPad show different vaults, the widgets show the vault o
 
 ### Widget Today on the iPhone and the iPad (#1354, part 1)
 
-The first of the widgets: **Today** in the sizes small, medium and large. The lock screen and the widget Habits are not built yet.
+The first of the widgets: **Today** in the sizes small, medium and large. The lock screen is not built yet; the widget Habits is described below.
 
 - **Content:** the number of overdue tasks and tasks of today, and as many of them as fit, overdue first: a small box with the state, the priority, the text and the due time. The colors are those of the theme of the app, light and dark.
 - **Checking:** a tap on the box checks the task in every size. The box is checked at once and the row is marked as not yet written (struck through, a clock, VoiceOver "Done, not yet saved"). The intent always leaves a record first (below). From iOS 27 it runs in the app in the background (`allowedExecutionTargets` `.main`): the app writes the note at once, opening the vault without a window when none shows it, and sends the change. On iOS 26 it runs in the widget extension and the note is written when Note62 is opened next, or in its background refresh; so it is on iOS 27 when the vault cannot be opened. A checked box cannot be unchecked in the widget.
@@ -93,12 +93,20 @@ The first of the widgets: **Today** in the sizes small, medium and large. The lo
 - **Without the App Group** (unsigned builds, `NOTE62_IOS_SHARING` not set, [docs/11](11-distribuce.md#sharing-to-note62-owner-once)) nothing is written and the widget says to open Note62.
 - macOS: stejné widgety na ploše a v Centru oznámení.
 
+### Widget Habits on the iPhone and the iPad (#1354, part 2)
+
+Sizes small, medium and large. It lists **every habit planned today**, also the checked ones and those whose goal is met, by name; a habit of days that are not today is not listed. A row has the square box with the mark of the app (color and sign: `check`, `!`, `×`), the name and, in the medium and large size, the goal with the progress as below Today in the app. Three habits fit, nine in the large size; the rest is counted.
+
+- **Checking:** a tap on the box checks today, never unchecks. It leaves the same record as a task, with the day of the tap instead of a line, so a tap before midnight that is written after it keeps its day. Until then the box is checked, the row shows a clock instead of the progress. Writing, the intent on iOS 27 and the refusals are those of the tasks (below): a locked note and a note that is no habit any more are not written and the app says so; a day that is checked already needs nothing.
+- **Snapshot:** the habits are in `widget-today.json` with the tasks, at most 20, those planned on the day of writing first. The app judges each of the days the snapshot knows, with the words in its language, so the widget has no rules of goals and the states change at midnight without the app. Habits of locked notes are never in it.
+- **Tap:** in the medium and large size a habit opens its note; a note without a stable ID and the small widget open the app.
+
 ### Checks made in a widget: records and takeover (#1354, part 2)
 
 A check is a record that the app writes into the note later (ADR 0013).
 
 - **Record:** one JSON file per tap in `TaskChecks/` of the App Group, published and put aside by the same code as the records of the Share extension. It names the vault, the path and stable ID of the note, the line the widget saw and its number, and the time of the tap. It is readable after the first unlock of the device.
-- **Takeover:** the iOS app writes the records of the vault of the window at the start, when a window becomes active, when the folder changes and in the background refresh, with the code of the views. A record is deleted only after the note was saved or the check was refused; records of another vault wait.
+- **Takeover:** the iOS app writes the records of the vault of the window at the start, when a window becomes active, when the folder changes and in the background refresh, with the code of the views. A record is deleted only after the note was saved or the check was refused; records of another vault wait. The record of a habit has the day instead of the line.
 - **Never written:** a locked note, a cancelled or postponed task, a line that is gone or there more than once. A task that is done already stays as it is. The app says why a check was not written.
 
 ### Quick buttons on the iPhone and the iPad (#1354, part 4)
