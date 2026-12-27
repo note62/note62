@@ -143,7 +143,7 @@ public final class WidgetSnapshotWriter {
         // read: the sync or another app may have replaced it with a locked one.
         if !session.isStopped {
             change(of: session.vault.id) { old in
-                let listed = Set(old.items.map(\.path) + old.unlisted.map(\.path))
+                let listed = Set(old.items.map(\.path) + old.unlisted.map(\.path) + (old.habits ?? []).map(\.path))
                 return old.removing(paths: listed.filter { !Self.isPlain($0, in: session) })
             }
         }
@@ -159,8 +159,10 @@ public final class WidgetSnapshotWriter {
         upcoming.upcomingDays = WidgetSnapshot.daysAhead
         // A failed read leaves the snapshot as it is.
         guard let today = try? await index.tasks(TaskQuery(view: .today), context: context),
-            let coming = try? await index.tasks(upcoming, context: context)
+            let coming = try? await index.tasks(upcoming, context: context),
+            let habitPaths = try? await index.habitPaths()
         else { return }
+        let found = await readHabits(habitPaths, of: session, today: context.today)
         // From here on nothing waits: what is checked now still holds when the file is replaced.
         guard changes[session.vault.id] == asked, !session.isStopped, mayPublish(session.vault.id, in: folder) else {
             return
@@ -192,12 +194,14 @@ public final class WidgetSnapshotWriter {
             let path = VaultPath.normalized(task.notePath)
             unlisted[path, default: .init(path: path, note: task.noteStableID, days: [:])].days[key, default: 0] += 1
         }
+        let readable = found.filter { isReadable($0.habit.path) }
+        let habits = Self.items(readable, from: context.today, vaultID: session.vault.id)
         let palette = colors()
         let snapshot = WidgetSnapshot(
             vaultID: session.vault.id, written: written, through: through.description,
             items: tasks.prefix(WidgetSnapshot.itemLimit).compactMap { Self.item($0, vaultID: session.vault.id) },
             earlier: earlier, days: days, unlisted: unlisted.values.sorted { $0.path < $1.path }, light: palette.light,
-            dark: palette.dark)
+            dark: palette.dark, habits: habits)
         // Only a change costs a reload of the widgets.
         guard snapshot != WidgetSnapshot.read(in: folder) else { return }
         // A snapshot that cannot be written must not leave an older one behind, with what may have had to go.
@@ -246,6 +250,6 @@ extension WidgetSnapshot.Colors {
         self.init(
             background: hex(palette.background), text: hex(palette.text), muted: hex(palette.muted),
             faint: hex(palette.faint), accent: hex(palette.accent), overdue: hex(palette.dangerText),
-            priority: hex(palette.priority))
+            priority: hex(palette.priority), success: hex(palette.success), warning: hex(palette.warning))
     }
 }

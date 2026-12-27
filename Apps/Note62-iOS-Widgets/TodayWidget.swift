@@ -8,6 +8,7 @@ import WidgetKit
 struct Note62Widgets: WidgetBundle {
     var body: some Widget {
         TodayWidget()
+        HabitsWidget()
         QuickButtonsWidget()
     }
 }
@@ -227,7 +228,22 @@ struct TodayView: View {
     }
 
     private func color(_ part: KeyPath<WidgetSnapshot.Colors, String>, or fallback: Color) -> Color {
-        guard let hex = colors?[keyPath: part], let value = UInt32(hex.dropFirst(), radix: 16) else { return fallback }
+        colors.color(part, or: fallback)
+    }
+}
+
+extension WidgetSnapshot.Colors? {
+    /// The color of the theme of the app, or `fallback` without a snapshot (or without that color in it).
+    func color(_ part: KeyPath<WidgetSnapshot.Colors, String>, or fallback: Color) -> Color {
+        hex(self?[keyPath: part], or: fallback)
+    }
+
+    func color(_ part: KeyPath<WidgetSnapshot.Colors, String?>, or fallback: Color) -> Color {
+        hex(self?[keyPath: part], or: fallback)
+    }
+
+    private func hex(_ hex: String?, or fallback: Color) -> Color {
+        guard let hex, let value = UInt32(hex.dropFirst(), radix: 16) else { return fallback }
         return Color(
             .sRGB, red: Double(value >> 16 & 0xFF) / 255, green: Double(value >> 8 & 0xFF) / 255,
             blue: Double(value & 0xFF) / 255)

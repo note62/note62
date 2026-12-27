@@ -11,14 +11,19 @@ public struct TaskCheck: MailboxRecord, Equatable {
     public var line: Int
     public var source: String
     public var tapped: Date
+    /// `yyyy-MM-dd` for the check of a habit, which has no line ([ADR 0013]); nil for a task.
+    public var day: String?
 
-    public init(vaultID: UUID, path: String, note: String?, line: Int, source: String, tapped: Date) {
+    public init(
+        vaultID: UUID, path: String, note: String?, line: Int, source: String, tapped: Date, day: String? = nil
+    ) {
         self.vaultID = vaultID
         self.path = path
         self.note = note
         self.line = line
         self.source = source
         self.tapped = tapped
+        self.day = day
     }
 
     public static var folderName: String { "TaskChecks" }
@@ -45,7 +50,8 @@ extension WidgetSnapshot {
     public func waiting(_ checks: [TaskCheck]) -> Set<String> {
         let waiting = items.filter { item in
             checks.contains {
-                $0.vaultID == vaultID && $0.path == item.path && $0.line == item.line && $0.source == item.source
+                $0.day == nil && $0.vaultID == vaultID && $0.path == item.path && $0.note == item.note
+                    && $0.line == item.line && $0.source == item.source
             }
         }
         return Set(waiting.map(\.id))
