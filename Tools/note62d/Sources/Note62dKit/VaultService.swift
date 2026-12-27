@@ -12,7 +12,9 @@ final class VaultService: Sendable {
     static let serverInstructions = """
         Access to a Note62 vault of Markdown notes. Use search_notes to find notes, read_note to read one \
         (long notes come in parts), list_notes to browse folders, get_backlinks for links between notes and \
-        list_tasks for the tasks. Locked notes cannot be read. A token with the write permission can also \
+        list_tasks for the tasks. Locked notes cannot be read. To save a file (an image, a PDF), ask \
+        request_upload for a one-time address and send the file to it with HTTP PUT, not as base64. \
+        A token with the write permission can also \
         create_note, append_to_note, edit_note, add_task, update_task, move_note, archive_note, delete_note and \
         delete_file (to the trash, not for good), list_trash, restore_from_trash and empty_trash (for good, only \
         when the owner asks); to get rid of a note prefer archive_note to deleting it. For exact edits use \
@@ -61,6 +63,9 @@ final class VaultService: Sendable {
     let changes: ChangeLog
     /// The audit log of the writes of agents, outside of the vault (see ``VaultState``).
     let audit: AuditLog
+    /// Where uploaded files are received before they move into the vault.
+    let uploadDirectory: URL
+    let writes: NoteWriteConfiguration
     let agentHistory: AgentHistory
     let guardRules: WriteGuard
     /// Cleans the history of locked notes, at most every two seconds, apart from the stream of events.
@@ -73,7 +78,8 @@ final class VaultService: Sendable {
     ///   - stateDirectory: where its version history and audit log live; outside of every vault.
     init(
         configuration vaultConfiguration: VaultConfiguration, vault: Vault, indexDirectory: URL,
-        stateDirectory: URL, server: ServerConfiguration, registry: TokenRegistry, extraTools: [MCPTool],
+        stateDirectory: URL, server: ServerConfiguration, registry: TokenRegistry, uploads: UploadLinks,
+        limiter: RateLimiter, extraTools: [MCPTool],
         inotifyLimit: Int? = WatchLimit.inotifyLimit(), encryptionPolicy: VaultEncryptionPolicy = .standard,
         log: @escaping @Sendable (String) -> Void
     ) throws {
@@ -116,30 +122,32 @@ final class VaultService: Sendable {
         audit = AuditLog(
             vault: vaultConfiguration.name, directory: stateDirectory, maxBytes: server.auditMaxBytes,
             keep: server.auditKeep)
+        uploadDirectory = stateDirectory.appendingPathComponent("uploads", isDirectory: true)
+        // What a crash left behind; nothing is being received yet.
+        StagedUpload.removeLeftovers(in: uploadDirectory)
         var writes = NoteWriteConfiguration(
             notes: notes, serializer: DAVWriteSerializer(store: store),
             history: agentHistory, audit: audit)
         writes.log = log
+        writes.uploadTool = UploadTool.name
         writes.moved = Self.indexHook(indexer)
         writes.writesPerMinute = server.limits.writesPerMinute
         writes.maxPendingProposals = server.limits.maxPendingProposals
         writes.maxPendingProposalBytes = server.limits.maxPendingProposalBytes
         let writeConfiguration = writes
+        self.writes = writeConfiguration
         mcp = MCPEndpoint(
             tools: readOnlyNoteTools(notes) + habitTools(notes) + extraTools,
-            writeTools: { token in
-                let actor = WriteActor(name: token.name, proposalsOnly: token.writeMode == .proposals)
-                return noteWriteTools(writeConfiguration, actor: actor)
-                    + habitWriteTools(writeConfiguration, actor: actor)
-            },
+            writeTools: Self.writeTools(
+                writeConfiguration, vault: name, uploads: uploads, audit: audit, limiter: limiter),
             info: MCPServerInfo(name: "note62d", title: "Note62", version: NoteServer.version),
             instructions: Self.serverInstructions,
             log: log)
         // Before WebDAV serves anything: a client that writes the file first then sees the server's.
         let fileID = ServerVaultID.ensure(in: vault, log: log)
+        // Temporary files a crash left behind (WebDAV, an upload from another volume); nothing is being written yet.
+        store.removeOrphanedTemporaryFiles()
         if server.davEnabled {
-            // Temporary files a crash left behind; nothing is being written yet.
-            store.removeOrphanedTemporaryFiles()
             let transport = Self.transport(
                 TransportFiles(state: stateDirectory, keyFile: vaultConfiguration.encryptionKeyFile),
                 settings: TransportSettings(
@@ -164,6 +172,24 @@ final class VaultService: Sendable {
             index: index, vaultID: sharedID,
             timeZone: server.timeZone, excludedFolders: vaultConfiguration.excludedFolders, state: state,
             access: NoteAccess(configuration: notes))
+    }
+
+    /// The write tools of a token; the address is the one of the vault as its client reaches it.
+    private static func writeTools(
+        _ writes: NoteWriteConfiguration, vault: String, uploads: UploadLinks, audit: AuditLog, limiter: RateLimiter
+    ) -> @Sendable (AccessToken, String) -> [MCPTool] {
+        { token, address in
+            let actor = WriteActor(name: token.name, proposalsOnly: token.writeMode == .proposals)
+            var tools = noteWriteTools(writes, actor: actor) + habitWriteTools(writes, actor: actor)
+            // A token that only proposes cannot put a file anywhere.
+            if token.writeMode == .direct, token.scopes.contains(.mcp) {
+                let upload = UploadTool(
+                    vault: vault, token: token, base: address, links: uploads, writes: writes, audit: audit,
+                    limiter: limiter)
+                tools.append(upload.tool())
+            }
+            return tools
+        }
     }
 
     /// The mode of the encrypted transport (ADR 0008), decided by the files `note62d encryption init` made; what the

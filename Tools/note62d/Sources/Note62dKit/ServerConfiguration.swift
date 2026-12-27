@@ -198,6 +198,7 @@ public struct ServerConfiguration: Sendable, Equatable {
     /// The audit log rotates when it grows over this many bytes and keeps this many older files.
     public var auditMaxBytes = 5 * 1_048_576
     public var auditKeep = 5
+    public var uploads = UploadConfiguration()
     public var limits = WriteLimits()
     /// The metrics endpoint and the protection of `/healthz` (`[monitoring]`).
     public var monitoring = MonitoringConfiguration()
@@ -258,7 +259,7 @@ public struct ServerConfiguration: Sendable, Equatable {
             unknown: file,
             allowed: [
                 "vault", "vaults", "server", "dav", "audit", "limits", "tokens", "ical", "monitoring", "rate_limit",
-                "acp", "encryption",
+                "acp", "encryption", "uploads",
             ],
             in: "the file")
 
@@ -305,6 +306,7 @@ public struct ServerConfiguration: Sendable, Equatable {
             file: file, writesPerMinute: env("WRITES_PER_MINUTE"), historyBytes: env("HISTORY_MAX_BYTES"), to: &result)
 
         try applyOperations(file: file, server: server, env: env, to: &result)
+        try applyUploads(file: file, to: &result)
         try applyACP(file: file, to: &result)
         try applyEncryption(file: file, env: env, to: &result)
         result.tokens = try tokens(file["tokens"], environment: env("TOKENS"))
