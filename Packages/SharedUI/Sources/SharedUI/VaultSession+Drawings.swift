@@ -178,8 +178,8 @@ extension VaultSession {
 
     /// Whether `note` (or the file of a drawing) is protected, so that no drawing may be written for it.
     public func isDrawingProtected(_ path: String) -> Bool {
-        if let shown = openNotePath, shown != path, takesNoAttachments(shown) { return true }
-        return takesNoAttachments(path)
+        if let shown = openNotePath, shown != path, isProtectedNote(shown) { return true }
+        return isProtectedNote(path)
     }
 
     /// The destinations of the embeds of `text`, the text of `note`, that show the drawing at `path`. When the file is
@@ -211,7 +211,7 @@ extension VaultSession {
     private func isProtectedNow(_ origin: DrawingOrigin?) -> Bool {
         guard let origin else { return false }
         return [origin.path, origin.openedPath].contains { path in
-            takesNoAttachments(path) || existsOnDisk(path + "." + LockedFile.pathExtension)
+            isProtectedNote(path) || existsOnDisk(path + "." + LockedFile.pathExtension)
         }
     }
 
@@ -230,7 +230,7 @@ extension VaultSession {
     /// The open note takes the link through its editor. One that was only closed takes none; one that was moved is
     /// followed to its new place.
     private func link(_ copy: String, intoNoteOf origin: DrawingOrigin) async -> Bool {
-        guard let path = await currentPath(of: origin), !takesNoAttachments(path), !isHeldByMove(path) else {
+        guard let path = await currentPath(of: origin), !isProtectedNote(path), !isHeldByMove(path) else {
             return false
         }
         let link = AttachmentLink.text(for: copy, from: path, style: attachmentLinkStyle)

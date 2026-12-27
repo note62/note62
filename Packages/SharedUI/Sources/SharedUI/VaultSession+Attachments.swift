@@ -40,7 +40,7 @@ extension VaultSession {
         let noteName = LockedNoteName.stem(VaultPath.name(of: note))
         var key: LockPublicKey?
         // Also a readable note that reached a protected folder from outside: nothing readable is written there.
-        if takesNoAttachments(note) {
+        if isProtectedNote(note) {
             locks.refresh()
             guard let publicKey = try? locks.publicKey() else {
                 attachmentFailure = AttachmentFailure(
@@ -318,7 +318,7 @@ extension VaultSession {
     }
 
     /// Shows a file that was just written in the tree without waiting for the watcher.
-    private func addToTree(_ path: String) {
+    func addToTree(_ path: String) {
         let item = TreeItem(
             id: path, name: VaultPath.name(of: path),
             kind: (path as NSString).pathExtension.lowercased() == "md"
