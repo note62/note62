@@ -1,6 +1,6 @@
 # ADR 0014: Encrypting the connection of the remote agent
 
-- Status: accepted (issue #1090); the core is implemented, the server and the app are not wired yet
+- Status: accepted (issue #1090); the core and the server are implemented, the app is not wired yet
 - Date: 2026-12-27
 
 ## Context
@@ -13,7 +13,7 @@ It applies when the vault on the server uses encrypted transfer. Every WebSocket
 
 ### Handshake
 
-Both greetings go in the clear: `{"version":1,"salt":"<base64 of 32 random bytes>"}`.
+A client that can do this says so on the upgrade with the header `X-Note62-ACP-Encryption: 1`. Both greetings go in the clear, as text frames: `{"version":1,"salt":"<base64 of 32 random bytes>"}`.
 
 1. The server sends its greeting (the offer) first, with a new random salt for this connection.
 2. The client answers with its own greeting, with its own new salt.
@@ -57,7 +57,8 @@ Any failure (a tag that does not match, an unknown version, a message in the cle
 
 Whether a connection is encrypted comes from the settings of each side, **never from the other side**.
 
-- The server of a vault with encrypted transfer always sends the offer, accepts only a greeting of a version it knows and then only sealed messages. A client that sends `configure` in the clear (an app without this feature) is closed. Without the vault key (a locked server) there is no connection.
+- The server of a vault with encrypted transfer always sends the offer, accepts only a greeting of a version it knows and then only sealed messages. Without the vault key (a locked server) there is no connection (close 1013).
+- A client whose header does not fit the vault (an app without this feature, or one that expects encryption of a vault without it) gets one message, `{"event":"hello","protocol":2,"encryption":"required"}`, and is closed: every app of the protocol reports it as another version and does not try again. Nothing is started. The app and the server of an encrypted vault therefore have to be updated together.
 - A client whose account uses encrypted transfer closes the connection when the server does not send the offer, offers another version, or when the key cannot be had. It never sends the protocol in the clear.
 - A side of a vault without encrypted transfer does not continue with a side that asks for encryption.
 - A vault without encrypted transfer works as before: TLS only, with the warning of the app.
