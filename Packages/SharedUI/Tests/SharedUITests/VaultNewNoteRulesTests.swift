@@ -97,9 +97,10 @@ import VaultKit
     }
 
     /// The moment of the creation is unknown: a time written there may be the user's own.
-    @Test func aTemplateWithTheTimeLeavesNothingUntouched() async throws {
+    @Test(arguments: ["{{ Time }}", "{{date:HH:mm}}", "{{date:YYYY-MM-DD ss}}"])
+    func aTemplateWithTheTimeLeavesNothingUntouched(variable: String) async throws {
         let folder = try TempFolder()
-        let template = "# {{title}} {{ Time }}\n"
+        let template = "# {{title}} \(variable)\n"
         let rules = VaultNewNoteRules.make(try vault(folder, template: template))
         let day = try #require(DailyNote.date(forPath: Self.path, settings: VaultSettings(dailyFolder: "Daily")))
         let rendered = NoteTemplate.render(template, title: "2026-12-27", date: day, now: day)

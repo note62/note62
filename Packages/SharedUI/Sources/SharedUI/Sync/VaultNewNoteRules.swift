@@ -40,9 +40,12 @@ enum VaultNewNoteRules {
             else { return false }
             rendered = NoteTemplate.render(source, title: title, date: day, now: day, settings: settings)
             // A template that says the time of day renders differently at another moment: when the note was created
-            // is unknown, and a time written there may be the user's own.
-            let later = day.addingTimeInterval(400 * 86400 + 3 * 3600 + 17 * 60 + 29)
-            guard rendered == NoteTemplate.render(source, title: title, date: day, now: later, settings: settings)
+            // is unknown, and a time written there may be the user's own. `{{date:HH:mm}}` takes it from the day.
+            let other: TimeInterval = 3 * 3600 + 17 * 60 + 29  // after noon, so still the same day
+            let again = NoteTemplate.render(
+                source, title: title, date: day.addingTimeInterval(other),
+                now: day.addingTimeInterval(400 * 86400 + other), settings: settings)
+            guard rendered == again
             else { return false }
         }
         // Opened to be written in, or only made sure of (a capture).
