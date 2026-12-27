@@ -22,17 +22,21 @@ public enum AgentChannelSecurity: Sendable {
     case plain
     /// The vault uses encrypted transfer. Without the key (a locked server, a lost Keychain item) there is no
     /// connection at all.
-    case encrypted(key: VaultKey?, vaultID: String)
+    /// `vaultID` is nil for a client that does not keep it: the offer of the server names the vault.
+    case encrypted(key: VaultKey?, vaultID: String?)
 }
 
 /// What each end says in the clear before the first sealed message: the version and its new random salt.
 public struct AgentChannelGreeting: Codable, Equatable, Sendable {
     public var version: Int
     public var salt: Data
+    /// In the offer of the server only.
+    public var vaultID: String?
 
-    public init(version: Int, salt: Data) {
+    public init(version: Int, salt: Data, vaultID: String? = nil) {
         self.version = version
         self.salt = salt
+        self.vaultID = vaultID
     }
 }
 
@@ -47,8 +51,10 @@ public enum AgentChannelHandshake {
         _ security: AgentChannelSecurity, random: any LockRandom = SystemLockRandom()
     ) throws -> AgentChannelOffer? {
         guard case .encrypted(let key, let vaultID) = security else { return nil }
-        guard let key else { throw AgentChannelError.broken }
-        return AgentChannelOffer(greeting: try greeting(random), key: key, vaultID: vaultID)
+        guard let key, let vaultID else { throw AgentChannelError.broken }
+        var offered = try greeting(random)
+        offered.vaultID = vaultID
+        return AgentChannelOffer(greeting: offered, key: key, vaultID: vaultID)
     }
 
     /// What the client does with the greeting of the server (nil: the server offered none).
@@ -61,7 +67,9 @@ public enum AgentChannelHandshake {
             guard offer == nil else { throw AgentChannelError.broken }
             return (nil, nil)
         case .encrypted(let key, let vaultID):
-            guard let key, let offer, isValid(offer) else { throw AgentChannelError.broken }
+            guard let key, let offer, isValid(offer), let vaultID = vaultID ?? offer.vaultID else {
+                throw AgentChannelError.broken
+            }
             let answer = try greeting(random)
             let keys = keys(key, vaultID: vaultID, server: offer.salt, client: answer.salt)
             return (answer, AgentChannel(sending: keys.toServer, receiving: keys.toClient))

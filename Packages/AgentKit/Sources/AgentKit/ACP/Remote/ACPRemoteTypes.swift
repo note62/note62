@@ -34,11 +34,13 @@ public enum ACPRemoteFailure: Sendable, Equatable, CustomStringConvertible {
     case protocolViolation
     /// The connection stopped answering (no pong) or broke.
     case connectionLost
+    /// The connection must be encrypted with the vault key and this device does not have it.
+    case encryptionKeyMissing
 
     /// Trying again would not help: the client and the server do not fit, or the address is wrong.
     public var isPermanent: Bool {
         switch self {
-        case .unsupportedProtocol, .rejected(status: 404), .rejected(status: 426): true
+        case .unsupportedProtocol, .encryptionKeyMissing, .rejected(status: 404), .rejected(status: 426): true
         // A redirect is not followed (the token would go elsewhere), so trying again gets the same answer.
         case .rejected(let status) where (300..<400).contains(status): true
         default: false
@@ -54,6 +56,7 @@ public enum ACPRemoteFailure: Sendable, Equatable, CustomStringConvertible {
         case .unsupportedProtocol: "The server speaks another version of the protocol."
         case .protocolViolation: "The server sent something the client does not accept."
         case .connectionLost: "The connection was lost."
+        case .encryptionKeyMissing: "The encryption key of the vault is not on this device."
         }
     }
 }

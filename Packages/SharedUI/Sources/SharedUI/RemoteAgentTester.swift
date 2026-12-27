@@ -61,7 +61,8 @@ public final class RemoteAgentTester {
         let provider = settings.remoteTokenProvider(agent: id, for: vault, endpoint: endpoint)
         let token = try? await provider()
         let result = await ACPRemoteProbe.run(
-            endpoint: endpoint, token: token, connector: connector, options: options, sleep: sleep)
+            endpoint: endpoint, token: token,
+            connector: settings.sealed(connector, vault: vault, endpoint: endpoint), options: options, sleep: sleep)
         states[id] = settings.remoteScope(for: vault) == scope ? .finished(Self.outcome(result)) : .idle
     }
 
