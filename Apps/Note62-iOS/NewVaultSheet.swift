@@ -29,14 +29,15 @@ struct NewVaultSheet: View {
                 }
             }
             .navigationTitle(form.existing == nil ? Text("New Vault") : Text("The Folder Already Exists"))
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if form.existing == nil {
-                    ToolbarItem(placement: .cancellationAction) {
+                    FlatToolbarItem(placement: .cancellationAction) {
                         Button("Cancel", role: .cancel, action: cancel)
                             .keyboardShortcut(.cancelAction)
                     }
-                    ToolbarItem(placement: .confirmationAction) {
+                    FlatToolbarItem(placement: .confirmationAction) {
                         Button("Create", action: create)
                             .keyboardShortcut(.defaultAction)
                             .disabled(!form.canCreate || form.isSubmitting)

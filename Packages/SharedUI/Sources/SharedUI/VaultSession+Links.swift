@@ -20,6 +20,7 @@ extension VaultSession {
         editor.linkOpener = { [weak self] link, inNewTab in
             self?.openLink(link, from: path, inNewTab: inNewTab) ?? false
         }
+        editor.tagOpener = { [weak self] name in self?.tagOpener?(name) }
         editor.suggestionProvider = { [weak self] context in
             self?.linkSuggestions(for: context, from: path) ?? []
         }

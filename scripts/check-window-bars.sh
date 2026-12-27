@@ -9,6 +9,16 @@
 # (tab row: y 0..40), the note bar under it is 34 pt high (y 40..74, centre 57). The mode switch (Editor, Side by
 # Side, Preview), the only control of the note bar, is centered 91, 60 and 29 pt before the right edge.
 set -euo pipefail
+
+# This script opens the app, takes the focus and moves the pointer of whoever works on this Mac. It runs only with
+# the consent of that person, given for this one run (see AGENTS.md).
+if [ "${NOTE62_ALLOW_APP_LAUNCH:-}" != "yes" ]; then
+    echo "error: this check opens Note62, takes the focus and clicks in it, so it did not start." >&2
+    echo "Ask the person who uses this Mac first and wait for the answer. After an explicit yes, run it once with" >&2
+    echo "NOTE62_ALLOW_APP_LAUNCH=yes scripts/check-window-bars.sh" >&2
+    exit 2
+fi
+
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 APP=.build/xcode/Build/Products/Debug/Note62.app

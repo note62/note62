@@ -56,10 +56,11 @@ struct AgentSheet: View {
                 }
             }
             .navigationTitle("Agent")
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { providerMenu }
-                ToolbarItemGroup(placement: .confirmationAction) {
+                FlatToolbarItem(placement: .cancellationAction) { providerMenu }
+                FlatToolbarItemGroup(placement: .confirmationAction) {
                     if model.hasHistory {
                         Button {
                             showsHistory = true
@@ -80,6 +81,7 @@ struct AgentSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .flatSheet()
         .presentationDragIndicator(.visible)
         .refactorSheet($rename, in: session)
         .sheet(isPresented: $showsHistory) {

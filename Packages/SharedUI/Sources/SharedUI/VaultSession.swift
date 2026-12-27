@@ -245,6 +245,7 @@ public final class VaultSession {
     /// The words the ```` ```tasks ```` and ```` ```view ```` blocks of the preview show; the app sets localized ones.
     @ObservationIgnored public var taskTexts = TaskTexts()
     @ObservationIgnored public var viewBlockTexts = ViewBlockTexts()
+    @ObservationIgnored public var tagOpener: (@MainActor (String) -> Void)?  // the notes with a tag
     /// Opens an attachment that a link points to (preview or the system), and the file picker of "Attachment…".
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
     /// A picture that was tapped in the preview; the app opens it when it is a drawing (``drawingToEdit(at:)``).
@@ -266,7 +267,7 @@ public final class VaultSession {
     /// The last rename or move, which ⌘Z takes back as long as nothing was edited after it.
     public internal(set) var lastRefactor: RefactorOutcome? {
         // One way back at a time: a rename or a move replaces the offer to take the last trash back.
-        didSet { if lastRefactor != nil { dismissLastTrashed() } }
+        didSet { if lastRefactor != nil { offerUndoOfRefactor() } }
     }
     /// Pinned notes, the last note put into the trash and the last paths that changed (``VaultSession/pinnedNotes``).
     let items = ItemTracking()
@@ -526,7 +527,7 @@ public final class VaultSession {
     func startOpening(_ path: String, line: NoteLine? = nil, continuing: Bool = false) {
         guard !isHeldByMove(path) else { return }
         if !continuing { placeShownCount += 1 }
-        if !continuing, note.path.map(VaultPath.normalized) != VaultPath.normalized(path) { noteOpenCount += 1 }
+        if !continuing, note.path.map(VaultPath.normalized) != VaultPath.normalized(path) { countNewlyOpened() }
         if !continuing { settleParkedEditorRequest(opening: path) }
         dropExternalFile(because: "a note opened")
         openAttachmentPath = nil

@@ -8,8 +8,11 @@ import VaultKit
 struct CheckTaskIntent: AppIntent {
     static let title: LocalizedStringResource = "Check Task"
     static let isDiscoverable = false
+    // The SDK of iOS 27 comes with Swift 6.4. Built with an older Xcode, the box works as on iOS 26.
+    #if compiler(>=6.4)
     @available(iOS 27.0, *)
     static var allowedExecutionTargets: IntentExecutionTargets { .main }
+    #endif
 
     /// Set by the app at its start; the widget extension has none. Takes the records of a vault into its notes.
     @MainActor static var takeOver: (@MainActor (UUID) async -> Void)?
@@ -52,8 +55,11 @@ struct CheckTaskIntent: AppIntent {
 struct CheckHabitIntent: AppIntent {
     static let title: LocalizedStringResource = "Check Habit"
     static let isDiscoverable = false
+    // As for the task: only an Xcode with the SDK of iOS 27 knows the targets.
+    #if compiler(>=6.4)
     @available(iOS 27.0, *)
     static var allowedExecutionTargets: IntentExecutionTargets { .main }
+    #endif
 
     @Parameter(title: "Habit")
     var habit: String

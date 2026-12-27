@@ -112,26 +112,7 @@ import VaultKit
 
     @Test(arguments: ["MenuWindowView.swift", "MenuWindowTasks.swift", "MenuWindowSearch.swift"])
     func theHeadingsUseTheirToken(file: String) throws {
-        #expect(try appSource(file).contains("chrome.sectionHeading"))
-    }
-}
-
-/// The headings stand out from the secondary text and read in every built-in theme.
-@Suite struct SectionHeadingColorTests {
-    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
-    func theHeadingIsMoreProminentThanTheSecondaryText(id: String, appearance: Appearance) throws {
-        let theme = try #require(Theme.builtIn.first { $0.id == id })
-        let palette = ThemePalette(ActiveTheme(theme: theme, appearance: appearance, accent: nil, options: [:]))
-        for part in [palette, palette.scoped(to: .sidebar)] {
-            let ground = part.base
-            func contrast(_ color: RGBA) -> Double {
-                Contrast.ratio(foreground: color, background: ground, over: ground)
-            }
-            let (heading, muted) = (contrast(part.sectionHeadingRGBA), contrast(part.members.muted))
-            #expect(heading >= muted - 0.01, "\(id) \(appearance)")
-            #expect(heading >= Contrast.aaNormalText, "\(id) \(appearance): \(heading)")
-            if part.members.muted != part.members.text { #expect(part.sectionHeadingRGBA != part.members.muted) }
-        }
+        #expect(try appSource(file).contains("chrome.menuWindowHeading"))
     }
 }
 

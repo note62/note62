@@ -12,6 +12,10 @@ struct NoteOrView: View {
     @Binding var mode: ViewMode
 
     var body: some View {
+        column.modifier(TagOpening(session: session))
+    }
+
+    @ViewBuilder private var column: some View {
         if let model = session.openView {
             OpenViewScreen(session: session, model: model)
                 .id(model.id)
@@ -19,7 +23,7 @@ struct NoteOrView: View {
             NoteColumn(session: session, host: host, mode: $mode)
                 .toolbar {
                     if session.hasViewBehindNote {
-                        ToolbarItem(placement: .topBarLeading) {
+                        FlatToolbarItem(placement: .topBarLeading) {
                             Button {
                                 session.goBack()
                             } label: {
@@ -45,10 +49,10 @@ private struct OpenViewScreen: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
+            FlatToolbarItem(placement: .topBarTrailing) { AgentToolbarButton() }
             // A view opened from a note goes back to it; the system back only leaves the column.
             if session.canGoBack {
-                ToolbarItem(placement: .topBarLeading) {
+                FlatToolbarItem(placement: .topBarLeading) {
                     Button {
                         session.goBack()
                     } label: {
@@ -106,11 +110,12 @@ struct ViewContent: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(palette.background)
         .navigationTitle(model.title)
+        .flatBar()
         .navigationBarTitleDisplayMode(.inline)
         // A saved view deleted elsewhere stays shown, as on the Mac.
         .toolbar {
             if model.isNotSaved && model.hasBeenSaved {
-                ToolbarItem(placement: .topBarTrailing) {
+                FlatToolbarItem(placement: .topBarTrailing) {
                     Text(ViewSaveState.notSaved.label ?? "").font(.footnote).foregroundStyle(palette.muted)
                 }
             }

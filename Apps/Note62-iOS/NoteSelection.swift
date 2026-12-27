@@ -21,6 +21,7 @@ private struct NoteSelecting: ViewModifier {
     @Environment(\.itemActions) private var actions
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.themePalette) private var palette
+    @ScaledMetric(relativeTo: .body) private var treeHeight = TreeRowMetrics.height
 
     private enum Confirmation: Identifiable {
         case trash(BulkTrashPlan)
@@ -77,10 +78,13 @@ private struct NoteSelecting: ViewModifier {
         .environment(\.editMode, .constant(.active))
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        // The rows of the tree are as dense here as outside the selection.
+        .environment(\.defaultMinListRowHeight, 0)
+        .listRowSpacing(0)
         .background(palette.underGradient(palette.background))
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { Button("Done") { dialogs.finishSelecting() } }
-            ToolbarItemGroup(placement: .bottomBar) { buttons }
+            FlatToolbarItem(placement: .topBarTrailing) { Button("Done") { dialogs.finishSelecting() } }
+            FlatToolbarItemGroup(placement: .bottomBar) { buttons }
         }
         .toolbar(.hidden, for: .tabBar)
     }
@@ -98,7 +102,8 @@ private struct NoteSelecting: ViewModifier {
         }
         .foregroundStyle(palette.dimColor(folderStyle.isDimmed(note.id)) ?? palette.text)
         .opacity(palette.dimOpacity(folderStyle.isDimmed(note.id)))
-        .frame(minHeight: 44)
+        .frame(minHeight: treeHeight)
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
         .listRowBackground(palette.underGradient(palette.background))
         .modifier(
             NoteDrag(vault: session.vault.id, path: note.id, selection: dialogs.picked.contains(note.id) ? paths : []))
@@ -126,7 +131,7 @@ private struct NoteSelecting: ViewModifier {
                 }
                 Spacer(minLength: 0)
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: treeHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -134,6 +139,7 @@ private struct NoteSelecting: ViewModifier {
         .opacity(palette.dimOpacity(folderStyle.isDimmed(row.id)))
         .accessibilityValue(row.isExpanded ? Text("Expanded") : Text("Collapsed"))
         .selectionDisabled()
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
         .listRowBackground(palette.underGradient(palette.background))
     }
 
@@ -266,6 +272,7 @@ private struct BulkMoveSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.background)
         .presentationDetents([.medium, .large])
+        .flatSheet()
         .interactiveDismissDisabled(model.phase == .applying)
         .onChange(of: model.phase) { if case .done(let outcome) = model.phase { close(outcome) } }
     }

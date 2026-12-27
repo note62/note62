@@ -43,6 +43,17 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: box.directory.path).isEmpty)
     }
 
+    /// U+0301 at the start of a name makes one character with the slash before it.
+    @Test func nameStartingWithACombiningMarkIsFound() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        var staging = box.staging()
+        try staging.add(try file("\u{301}report.pdf"))
+        let entry = try box.submit(ShareClip(captured: .now), staging: staging)
+        let stored = try #require(try box.read(entry).files?.first)
+        #expect(box.url(of: stored, in: entry) != nil)
+        #expect(box.url(of: ShareClipFile(path: "0/\u{301}x/y"), in: entry) == nil)
+    }
+
     @Test func tooBigTooManyAndFoldersAreRefused() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         var staging = box.staging()

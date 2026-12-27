@@ -48,18 +48,20 @@ private struct TemplateNoteSheet: View {
                 }
             }
             .navigationTitle(title)
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                FlatToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                FlatToolbarItem(placement: .confirmationAction) {
                     Button("Create", action: create)
                         .disabled(!model.canCreate)
                 }
             }
         }
         .presentationDetents([.medium])
+        .flatSheet()
         // The suggested name is selected, so typing replaces it.
         .task {
             nameFocused = true

@@ -5,8 +5,8 @@ import VaultKit
 // The rail at the left edge of the iPad (docs/09, "iPad", #1229): its items, which of them is lit, its measures and
 // the path of the folder in the bar of the note.
 
-/// An item of the rail. The places of the top follow the bar of the iPhone (``AppPlace``), with the favorites, the
-/// notes edited last and the saved views; Sync and Settings are at the bottom.
+/// An item of the rail. The places of the top are those of the iPhone (``AppPlace``) and the saved views; Sync and
+/// Settings are at the bottom.
 public enum RailItem: String, CaseIterable, Sendable {
     case home
     case today
@@ -23,8 +23,8 @@ public enum RailItem: String, CaseIterable, Sendable {
     /// The items of the top, in their order: Home only with a home page that can be opened, Today only with daily
     /// notes on.
     public static func places(hasHomePage: Bool, dailyNotes: Bool) -> [RailItem] {
-        let shared = AppPlace.shown(hasHomePage: hasHomePage, dailyNotes: dailyNotes).map(RailItem.init)
-        return shared + [.favorites, .recent, .views]
+        let shared = AppPlace.shown(hasHomePage: hasHomePage, dailyNotes: dailyNotes).filter { $0 != .favorites }
+        return shared.map(RailItem.init) + [.tags, .search, .favorites, .recent, .views]
     }
 
     /// The items of the bottom: Sync only for a vault that can be synchronized.
@@ -40,6 +40,8 @@ public enum RailItem: String, CaseIterable, Sendable {
         case .tasks: self = .tasks
         case .tags: self = .tags
         case .search: self = .search
+        case .favorites: self = .favorites
+        case .recent: self = .recent
         }
     }
 
@@ -127,13 +129,14 @@ public enum TabletColumnArrangement {
 
     /// What a tap on an item of the rail does with a column over the note: a place shows it, the place on screen hides
     /// it again (as a tap beside it), and an item that opens a note or a sheet closes it. `tasks` is the view of the
-    /// column of tasks: a tap on Tasks while another view than Today is chosen keeps the column and goes to Today
-    /// (#1330).
+    /// column of tasks, `habits` says that the list of habits is in its place: a tap on Tasks while anything else than
+    /// Today is there keeps the column and goes to Today (#1330).
     public static func isShown(
-        afterChoosing item: RailItem, shown: Bool, section: ContentSection, tasks: TaskViewKind = .today
+        afterChoosing item: RailItem, shown: Bool, section: ContentSection, tasks: TaskViewKind = .today,
+        habits: Bool = false
     ) -> Bool {
         guard let target = item.column else { return false }
-        if item == .tasks && tasks != .today { return true }
+        if item == .tasks && (tasks != .today || habits) { return true }
         return !shown || target != section
     }
 
@@ -158,7 +161,9 @@ public enum TabletResize {
         case .tasks: .tasks
         case .tags: .tags
         case .search: .search
-        case .notes, .favorites, .recent, .views: .notes
+        case .favorites: .favorites
+        case .recent: .recent
+        case .notes, .views: .notes
         }
     }
 

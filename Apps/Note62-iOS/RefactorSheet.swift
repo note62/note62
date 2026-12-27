@@ -27,6 +27,7 @@ struct RefactorSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.background)
         .presentationDetents([.medium, .large])
+        .flatSheet()
         // While the files change the dialog stays.
         .interactiveDismissDisabled(model.phase == .planning || model.phase == .applying)
         .task { await model.startIfAutomatic() }

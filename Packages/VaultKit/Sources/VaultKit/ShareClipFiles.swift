@@ -98,7 +98,8 @@ extension RecordMailbox {
 
     /// Where `file` of the record `entry` is; `nil` when it is not there or its path leaves the folder.
     public func url(of file: ShareClipFile, in entry: Entry) -> URL? {
-        let parts = file.path.split(separator: "/", omittingEmptySubsequences: false)
+        // By scalars: a name that starts with a combining mark forms one character with the slash before it.
+        let parts = file.path.unicodeScalars.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 2, !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else { return nil }
         let url = filesDirectory(entry.id).appending(path: file.path)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil

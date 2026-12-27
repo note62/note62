@@ -6,10 +6,13 @@ import Foundation
 public struct SceneRestoration: Equatable, Sendable {
     public var vaultID: UUID
     public var notePath: String?
+    /// The place of the phone layout that comes back with the window, if it is one that does (``AppPlace/stored``).
+    public var place: AppPlace?
 
-    public init(vaultID: UUID, notePath: String?) {
+    public init(vaultID: UUID, notePath: String?, place: AppPlace? = nil) {
         self.vaultID = vaultID
         self.notePath = notePath
+        self.place = place
     }
 
     /// The type of the activity that opens a window.
@@ -32,9 +35,10 @@ public struct SceneRestoration: Equatable, Sendable {
     /// The two strings of `SceneStorage` (empty: nothing is stored).
     public var stored: (vault: String, note: String) { (vaultID.uuidString, notePath ?? "") }
 
-    public init?(storedVault: String, storedNote: String) {
+    public init?(storedVault: String, storedNote: String, storedPlace: String = "") {
         guard let id = UUID(uuidString: storedVault) else { return nil }
-        self.init(vaultID: id, notePath: storedNote.isEmpty ? nil : storedNote)
+        self.init(
+            vaultID: id, notePath: storedNote.isEmpty ? nil : storedNote, place: AppPlace(stored: storedPlace))
     }
 
     /// What the window does next to come back to the state.

@@ -24,6 +24,7 @@ struct VaultView: View {
     @State private var host = PreviewHost()
     @State private var search: VaultSearchModel
     @State private var phoneTab = AppPlace.notes
+    @SceneStorage("scene.place") private var storedPlace = ""
     /// The order of the files of a folder, the setting of the sort menu of Notes.
     @AppStorage(TreeSortMenu.key) private var sortRaw = TreeSortOrder.nameAscending.rawValue
     /// The note an intent opened while another tab of the phone was shown, until the Notes tab takes it.
@@ -36,6 +37,7 @@ struct VaultView: View {
     @State private var columnShown = false
     /// The view the column of tasks shows; a tap on Tasks in the rail chooses Today (#1330).
     @State private var tasksKind = TaskViewKind.today
+    @State private var habitsChosen = false
     /// The column beside the note that the user hid, kept with the window, and whether the column is beside it now.
     @SceneStorage("tablet.columnHidden") private var columnHidden = false
     @State private var columnIsBeside = false
@@ -86,8 +88,10 @@ struct VaultView: View {
                 TabletLayout(
                     session: session, model: model, host: host, mode: $mode, search: search, folder: $folder,
                     section: $section, column: $column, columnShown: $columnShown, tasksKind: $tasksKind,
-                    columnHidden: $columnHidden, columnIsBeside: $columnIsBeside,
-                    wantsSearchFocus: $wantsSearchFocus, choose: choose, openTag: showTag)
+                    habitsChosen: $habitsChosen, columnHidden: $columnHidden, columnIsBeside: $columnIsBeside,
+                    wantsSearchFocus: $wantsSearchFocus, choose: choose, openTag: showTag
+                )
+                .environment(\.showsTagInColumn, showTag)
             }
         }
         // The list of notes follows the note that was opened from a link or from the search; the tree of the phone
@@ -104,6 +108,8 @@ struct VaultView: View {
         .onChange(of: section) { if section != .notes { dialogs.finishSelecting() } }
         // A window of the tablet that gets narrow or wide again keeps what it shows.
         .onChange(of: usesPhoneLayout) { _, narrow in resize(narrow: narrow) }
+        .onChange(of: phoneTab) { storedPlace = usesPhoneLayout ? phoneTab.stored : "" }
+        .onChange(of: usesPhoneLayout) { storedPlace = usesPhoneLayout ? phoneTab.stored : "" }
         // The folder of the list follows a rename or a move, and gives way to its parent when it is deleted.
         .onChange(of: session.pathChange.revision) { folder = session.pathChange.followed(folder: folder) }
     }
@@ -228,8 +234,12 @@ extension VaultView {
     /// A tap on an item of the rail.
     private func choose(_ item: RailItem) {
         columnShown = TabletColumnArrangement.isShown(
-            afterChoosing: item, shown: columnShown, section: section, tasks: tasksKind)
-        if item == .tasks { tasksKind = .today }
+            afterChoosing: item, shown: columnShown, section: section, tasks: tasksKind,
+            habits: habitsChosen && !session.habits.isEmpty)
+        if item == .tasks {
+            tasksKind = .today
+            habitsChosen = false
+        }
         switch item {
         case .home:
             guard let path = session.homeButtonPath else { return }
@@ -314,6 +324,10 @@ extension VaultView {
     /// a stack), on the Notes tab of the phone.
     private func showOpenedNote() {
         guard SceneOpenedNotes.take(session) else { return }
+        if let place = SceneOpenedNotes.takePlace(session), usesPhoneLayout {
+            phoneTab = place
+            return
+        }
         let target = OpenedNoteDestination.destination(isPhone: usesPhoneLayout, notesTabSelected: phoneTab == .notes)
         // The Tasks and Search tabs do not push an editor for a note opened from outside: go to Notes.
         if target.selectsNotesTab {
@@ -528,7 +542,7 @@ struct NotesSplitView: View {
             get: { column == .detail ? [PhoneNoteRoute()] : [] },
             set: { if $0.isEmpty { column = .sidebar } })
         return NavigationStack(path: path) {
-            tree.navigationDestination(for: PhoneNoteRoute.self) { _ in noteColumn }
+            tree.navigationDestination(for: PhoneNoteRoute.self) { _ in noteColumn.flatBack() }
         }
     }
 

@@ -259,10 +259,11 @@ struct PasswordSheet: View {
             .scrollContentBackground(.hidden)
             .background(palette.background)
             .navigationTitle(mode == .change ? "Change the password" : "Reset the password with the recovery key")
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { close() } }
-                ToolbarItem(placement: .confirmationAction) {
+                FlatToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { close() } }
+                FlatToolbarItem(placement: .confirmationAction) {
                     Button("Save") { Task { await save() } }
                         .disabled(working || new.isEmpty || (mode == .change ? current.isEmpty : phrase.isEmpty))
                 }
@@ -306,9 +307,10 @@ struct RecoveryKeySheet: View {
             }
             .background(palette.background)
             .navigationTitle("Your recovery key")
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                FlatToolbarItem(placement: .confirmationAction) {
                     Button("Continue") { Task { await model.confirmRecoveryKeySaved() } }.disabled(!saved)
                 }
             }

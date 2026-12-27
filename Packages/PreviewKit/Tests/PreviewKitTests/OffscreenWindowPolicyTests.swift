@@ -112,6 +112,36 @@ import CoreGraphics
         }
     }
 
+    /// A `UIWindow` exists only on a device or in the simulator, so showing one takes nothing from the person at the
+    /// Mac. That holds for a file compiled for iOS alone, and only for this call.
+    private static let allowedOnIOS = #"\bmakeKeyAndVisible\s*\("#
+    private static let iOSOnly = "#if canImport(UIKit) && !canImport(AppKit)"
+
+    /// Whether all of the code of the file `name` with the (comment free) `text` is inside the iOS condition.
+    static func isCompiledForIOSAlone(_ name: String, _ text: String) -> Bool {
+        let lines = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard name.hasSuffix("+iOS.swift"), lines.first == iOSOnly else { return false }
+        var depth = 0
+        for (index, line) in lines.enumerated() {
+            if line.hasPrefix("#if ") {
+                depth += 1
+            } else if line.hasPrefix("#else") {
+                // Also `#elseif`: a branch of the outer condition is compiled for something else.
+                if depth == 1 { return false }
+            } else if line.hasPrefix("#endif") {
+                depth -= 1
+                if depth == 0 { return index == lines.count - 1 }
+            }
+        }
+        return false
+    }
+
+    static func offences(in text: String, file name: String) -> [String] {
+        let found = offences(in: text)
+        return isCompiledForIOSAlone(name, text) ? found.filter { $0 != allowedOnIOS } : found
+    }
+
     @Test func thePackagesAreFound() {
         #expect(Self.testSources().count > 50)
     }
@@ -126,7 +156,9 @@ import CoreGraphics
         for url in Self.testSources() {
             let path = Self.relativePath(url)
             if exempt.contains(path) { continue }
-            for pattern in Self.offences(in: Self.code(url)) { found.append("\(path): \(pattern)") }
+            for pattern in Self.offences(in: Self.code(url), file: url.lastPathComponent) {
+                found.append("\(path): \(pattern)")
+            }
         }
         #expect(found.isEmpty, "use OffscreenWindow (PreviewKitTests) instead: \(found)")
     }
@@ -143,6 +175,26 @@ import CoreGraphics
             #expect(!Self.offences(in: call).isEmpty, "not recognised: \(call)")
         }
         #expect(Self.offences(in: "let x = order.front(1); view.orderedFront = 1").isEmpty)
+    }
+
+    @Test func onlyAnIOSFileMayMakeItsWindowVisible() {
+        let condition = "#if canImport(UIKit) && !canImport(AppKit)"
+        let call = "window.makeKeyAndVisible()"
+        func found(_ text: String, _ name: String = "A+iOS.swift") -> Bool {
+            !Self.offences(in: text, file: name).isEmpty
+        }
+        #expect(!found("\(condition)\nimport UIKit\n\(call)\n#endif\n"))
+        #expect(!found("\(condition)\n#if DEBUG\n#else\n#endif\n\(call)\n#endif"))
+        // Without the condition, or with a part of the file outside it.
+        #expect(found("import UIKit\n\(call)\n"))
+        #expect(found("\(condition)\n#endif\n\(call)\n"))
+        #expect(found("\(condition)\n#else\n\(call)\n#endif"))
+        #expect(found("\(condition)\n#elseif os(macOS)\n\(call)\n#endif"))
+        #expect(found("#if canImport(UIKit)\n\(call)\n#endif"))
+        #expect(found("\(condition)\n\(call)\n#endif", "A.swift"))
+        // Every other call stays forbidden there.
+        #expect(found("\(condition)\nw.orderFront(nil)\n#endif"))
+        #expect(found("\(condition)\nw.makeKey()\n\(call)\n#endif"))
     }
 
     @Test func commentsAreStrippedButStringsAreNot() {

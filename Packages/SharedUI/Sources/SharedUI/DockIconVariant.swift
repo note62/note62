@@ -13,12 +13,16 @@ extension DockIconVariant {
     public var imageName: String { DockIconStyle().imageName(for: self) }
 }
 
-extension DockIconStyle {
-    /// The image set put on the app itself for Stage Manager and Finder (#1238), or `nil` for the default style: the
-    /// app then keeps the icon of its bundle, which follows the system by itself.
-    public func bundleImageName(mode: AppearanceMode, system: Appearance) -> String? {
-        guard self != DockIconStyle() else { return nil }
-        return imageName(for: DockIconVariant.variant(mode: mode, system: system))
+extension DockTileChoice {
+    /// The choice for the Dock tile plug-in (#934): the style and the appearance mode of the app.
+    public init(style: DockIconStyle, appearanceMode: AppearanceMode) {
+        let mode: Mode =
+            switch appearanceMode {
+            case .system: .system
+            case .light: .light
+            case .dark: .dark
+            }
+        self.init(style: style, mode: mode)
     }
 }
 

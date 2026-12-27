@@ -46,7 +46,7 @@ private struct QuickCaptureMenuModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { barButton }
+                FlatToolbarItem(placement: .topBarTrailing) { barButton }
             }
             .templateNoteSheet($templateNote, show: newNote.show)
             .overlay(alignment: .bottom) { toast.onPagePalette() }

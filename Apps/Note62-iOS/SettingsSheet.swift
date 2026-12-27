@@ -45,7 +45,7 @@ struct SettingsSheet: View {
                 }
             }
             .settingsPage("Settings")
-            .navigationDestination(for: Page.self) { page in destination(page) }
+            .navigationDestination(for: Page.self) { page in destination(page).flatBack() }
         }
         .environment(\.closeSettings, EnvironmentAction { dismiss() })
         // On the iPad a sheet of the size of a form; the phone has it full height.
@@ -98,9 +98,10 @@ private struct SettingsPage: ViewModifier {
             .scrollContentBackground(.hidden)
             .background(palette.background)
             .navigationTitle(title)
+            .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { close() } }
+                FlatToolbarItem(placement: .confirmationAction) { Button("Done") { close() } }
             }
     }
 }

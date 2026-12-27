@@ -37,7 +37,7 @@ struct MenuWindowSearchArea<Content: View>: View {
                 .disabled(isSearching)
                 .accessibilityHidden(isSearching)
             if let search, isSearching {
-                ThinDivider(palette: chrome)
+                ThinDivider(color: chrome.menuWindowDivider)
                 MenuWindowResults(model: search, open: open)
                     // The keyboard may be on a result; Esc empties the search from there too.
                     .onExitCommand { if !search.clear() { close() } }
@@ -126,7 +126,7 @@ private struct MenuWindowResults: View {
     }
 
     private func heading(_ title: LocalizedStringKey) -> some View {
-        Text(title).textCase(.uppercase).chromeFont(11.5, .semibold).foregroundStyle(chrome.sectionHeading)
+        Text(title).textCase(.uppercase).chromeFont(11.5, .semibold).foregroundStyle(chrome.menuWindowHeading)
             .accessibilityAddTraits(.isHeader)
             .padding(.top, 4)
     }
@@ -272,7 +272,7 @@ private final class MenuSearchTextField: NSTextField {
     var noteIsShown = false
     var focusRequest = 0
     var focus: MenuWindow.Focus?
-    private var keyboardTask: Task<Void, Never>?
+    private let keyboard = KeyboardRequest()
     /// Off while the window chooses where the caret starts, so it is not here unless the window is for a search.
     private var isOpenForKeyboard = false
 
@@ -300,18 +300,15 @@ private final class MenuSearchTextField: NSTextField {
     /// the keyboard a few times of its own.
     func takeKeyboard() {
         isOpenForKeyboard = true
-        keyboardTask?.cancel()
-        keyboardTask = Task { @MainActor [weak self] in
-            for delay in [0, 50, 150, 300, 500] {
-                try? await Task.sleep(for: .milliseconds(delay))
-                guard !Task.isCancelled, let self, let window else { return }
-                if currentEditor() == nil { window.makeFirstResponder(self) }
-            }
+        keyboard.take { [weak self] in
+            guard let self, let window else { return false }
+            if currentEditor() == nil { window.makeFirstResponder(self) }
+            return true
         }
     }
 
     /// Stops taking the keyboard.
     func leaveKeyboard() {
-        keyboardTask?.cancel()
+        keyboard.cancel()
     }
 }

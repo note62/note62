@@ -30,6 +30,8 @@ struct TabletLayout: View {
     @Binding var columnShown: Bool
     /// The view the column of tasks shows.
     @Binding var tasksKind: TaskViewKind
+    /// The column of tasks shows the list of habits in place of the view.
+    @Binding var habitsChosen: Bool
     /// The column beside the note is hidden (kept with the window).
     @Binding var columnHidden: Bool
     /// Told to the window, whose menu of the hardware keyboard can hide a column only when it is beside the note.
@@ -64,7 +66,7 @@ struct TabletLayout: View {
                         .environment(\.noteBarShowsPath, true)
                         .toolbar {
                             if beside {
-                                ToolbarItem(placement: .topBarLeading) { columnButton }
+                                FlatToolbarItem(placement: .topBarLeading) { columnButton }
                             }
                         }
                         .navigationDestination(item: $habit) { shown in
@@ -74,6 +76,8 @@ struct TabletLayout: View {
                             }
                             .id(shown.path)
                             .navigationBarTitleDisplayMode(.inline)
+                            .flatBar()
+                            .flatBack()
                         }
                 }
                 .padding(.leading, beside && onScreen ? width : 0)
@@ -168,7 +172,9 @@ struct TabletLayout: View {
         case .favorites:
             NavigationStack { TabletFavoritesColumn(session: session, column: chosen).clearPageOverGradient() }
         case .recent:
-            NavigationStack { TabletRecentColumn(session: session, column: chosen).clearPageOverGradient() }
+            NavigationStack {
+                RecentNotesColumn(session: session) { chosen.wrappedValue = .detail }.clearPageOverGradient()
+            }
         case .views:
             NavigationStack { TabletViewsColumn(session: session, column: chosen).clearPageOverGradient() }
         }
@@ -192,7 +198,8 @@ struct TabletLayout: View {
                 chosen.wrappedValue = .detail
             },
             selectedHabit: habit?.path,
-            chosen: $tasksKind
+            chosen: $tasksKind,
+            habitsChosen: $habitsChosen
         )
         .quickCapture(session: session, newNote: newNotePlace)
     }
@@ -332,11 +339,9 @@ private struct TabletSearchColumn: View {
             }
         }
         .navigationTitle("Search")
+        .flatBar()
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(
-            text: $search.query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search Vault")
-        )
-        .searchFocused($focused)
+        .flatSearch(text: $search.query, prompt: "Search Vault", focus: $focused)
         .onChange(of: wantsFocus, initial: true) {
             if wantsFocus {
                 focused = true
@@ -367,6 +372,7 @@ private struct TabletFavoritesColumn: View {
             }
         }
         .navigationTitle("Favorites")
+        .flatBar()
         .navigationBarTitleDisplayMode(.inline)
         // A synchronization or a program may have written the favorites since they were last read.
         .task { await session.refreshFavorites() }
@@ -392,6 +398,7 @@ private struct TabletViewsColumn: View {
             if session.savedViews.isEmpty { ContentUnavailableView("No views", icon: .views) }
         }
         .navigationTitle("Views")
+        .flatBar()
         .navigationBarTitleDisplayMode(.inline)
     }
 }

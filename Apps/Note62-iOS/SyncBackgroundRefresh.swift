@@ -59,7 +59,7 @@ enum SyncBackgroundRefresh {
                 let session = model.session
                 SyncBackgroundRefresh.schedule(for: session)
                 // What was shared meanwhile goes into the vault before it is synchronized.
-                await ShareTakeover.run(session)
+                await ShareTakeover.run(session, isActive: false)
                 // So does what was checked in the widget; the window says what could not be written.
                 TaskCheckNotice.shared.add(await TaskCheckTakeover.run(session))
                 guard !finished, !Task.isCancelled else { return }

@@ -77,6 +77,56 @@ private struct Setup {
         #expect(try setup.text().contains("- [x] write the long report"))
     }
 
+    /// Two identical lines without block IDs: a repeated check must not move on to the twin.
+    @Test(arguments: [0, 1]) func theSameCheckTwiceCompletesOneOfTwoIdenticalLines(line: Int) async throws {
+        let setup = try await Setup("- [ ] call\n- [ ] call\n")
+        defer { setup.session.stop() }
+        try setup.check("- [ ] call", line: line)
+        try setup.check("- [ ] call", line: line)
+        let result = await setup.intake.drain(into: setup.session)
+        #expect(result.written == 1)
+        #expect(result.refused.isEmpty)
+        #expect(try setup.text().components(separatedBy: "- [ ] call").count == 2)
+        #expect(setup.mailbox.pending().isEmpty)
+    }
+
+    @Test func aRecordThatCouldNotBeDeletedDoesNotCompleteTheTwin() async throws {
+        let setup = try await Setup("- [ ] call\n- [ ] call\n")
+        defer { setup.session.stop() }
+        try setup.check("- [ ] call", line: 0)
+        let folder = setup.mailbox.directory.path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+        let first = await setup.intake.drain(into: setup.session)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+        #expect(first.written == 1)
+        #expect(setup.mailbox.pending().count == 1)
+        #expect(await setup.intake.drain(into: setup.session).written == 0)
+        #expect(try setup.text().components(separatedBy: "- [ ] call").count == 2)
+        #expect(setup.mailbox.pending().isEmpty)
+    }
+
+    @Test(arguments: [[0, 1], [1, 0]]) func checksOfBothIdenticalLinesCompleteBoth(lines: [Int]) async throws {
+        let setup = try await Setup("- [ ] call\n- [ ] call\n")
+        defer { setup.session.stop() }
+        for line in lines { try setup.check("- [ ] call", line: line) }
+        #expect(await setup.intake.drain(into: setup.session).written == 2)
+        #expect(!(try setup.text().contains("- [ ] call")))
+    }
+
+    /// Completing a repeating task adds a line: where that leaves a doubt, nothing more is written and it is said.
+    @Test(arguments: [[0, 0], [1, 1], [0, 1], [1, 0]])
+    func twoChecksOfIdenticalRepeatingTasksNeverTakeAWrongLine(lines: [Int]) async throws {
+        let source = "- [ ] water @2026-12-11 every day"
+        let setup = try await Setup(source + "\n" + source + "\n")
+        defer { setup.session.stop() }
+        for line in lines { try setup.check(source, line: line) }
+        let result = await setup.intake.drain(into: setup.session)
+        let done = try setup.text().components(separatedBy: "- [x] water").count - 1
+        #expect(done == result.written)
+        if lines[0] == lines[1] { #expect(done == 1) }
+        #expect(done + result.refused.count == 2 || (done == 1 && lines[0] == lines[1]))
+    }
+
     @Test func anAmbiguousOrGoneLineIsNotWritten() async throws {
         let text = "intro\n- [ ] twice\n- [ ] twice\n"
         let setup = try await Setup(text)

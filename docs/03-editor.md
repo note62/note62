@@ -10,6 +10,7 @@ Editor zobrazuje čistý Markdown se zvýrazněnou syntaxí. Nic neskrývá a ne
 - **Čísla řádků (macOS):** v levém okraji editoru (`LineNumberRulerView`, `NSRulerView` nad TextKit 2). Šedá, o stupeň menší než text (82 % velikosti písma) a zarovnaná vpravo k textu; číslo řádku s kurzorem je o stupeň výraznější. Počítají se logické řádky (po `\n`): zalomené pokračování číslo nemá, protože se číslo kreslí jednou za layout fragment (odstavec), u jeho prvního řádku. Kreslí se jen fragmenty ve výřezu, takže cena nezávisí na velikosti poznámky. Řádek fragmentu se hledá půlením v `LineIndex`, který se při úpravě textu neskenuje znovu, jen upraví dotčené záznamy a posune ty za nimi (vektorově, 500 tisíc řádků bez znatelného zpoždění psaní). Barvy z tokenů `gutter.fg` a `gutter.current` ([14](14-temata.md)), světlý i tmavý režim. Zapnuté ve výchozím stavu, vypíná se v Nastavení › Editor nebo příkazem „Skrýt čísla řádků“ v paletě (`EditorConfiguration.showsLineNumbers`). Číslo posledního prázdného řádku (za koncovým `\n`) drží místo, i když kurzor přejde z posledního řádku výš: prázdný řádek za posledním znakem (extra line fragment) si TextKit při novém rozvržení posledního odstavce bere styl odstavce z `defaultParagraphStyle` textového pohledu, proto ho editor nastavuje na styl řádku s minimální výškou řádku, jinak by byl řádek nižší a číslo by se kreslilo přes číslo předchozího řádku. Sbalování sekcí zatím není; až bude, číslo se bere ze skutečného posunu v textu, takže zůstane správné.
 - Měkké zalamování, odsazené pokračování odrážek (pokračující řádek odrážky začíná pod textem, ne pod `-`).
 - **Kurzor (macOS):** je vysoký jako písmo znaku u kurzoru (ascender + descender; na začátku řádku znak za ním, jinak znak před ním, na prázdném řádku `typingAttributes`, v nadpisu tedy podle písma nadpisu) a sedí na účaří, ne na celé výšce řádku, kterou zvětšuje minimální výška řádku (`minimumLineHeight`). Rozložení textu se nemění. Od macOS 14 kreslí kurzor na TextKit 2 subview `NSTextInsertionIndicator`, který si AppKit umisťuje sám a `drawInsertionPoint` se pro něj nevolá; `EditorTextView` mu proto při každé změně rámce (`frameDidChangeNotification`) a po `updateInsertionPointStateAndRestartTimer` nastaví rámec podle písma a účaří z rozložení řádku (`EditorTextView+Caret.swift`). `drawInsertionPoint` je přepsané stejně pro případ, že ho AppKit zavolá, a kreslí uvnitř původního obdélníku, aby po starém kurzoru nezůstaly stopy.
+- **Šipky nahoru a dolů (macOS, #1358):** pohybují se po zobrazených řádcích a drží sloupec, ze kterého pohyb začal, i přes kratší řádky (krátký zbytek zalomeného řádku, krátký odstavec), také se Shiftem. TextKit 2 sloupec sám nedrží, proto ho prvnímu kroku dodá `ColumnKeepingNavigation`; kam kurzor půjde, dál rozhoduje TextKit a `NSTextView` sloupec zahodí, jakmile se kurzor pohne jinak (klik, psaní, šipka do strany).
 
 ## Soubory diagramů (prostý text)
 
@@ -129,6 +130,17 @@ Podrobnosti, které tabulka neříká (implementace v `EditorKit`, `Logic/`):
 - **VoiceOver:** the editor has the action "Toggle Task Done" for the task on the line of the caret.
 - Logic: `TaskTap` (`EditorKit/Logic`); the glyph positions are found by the iOS controller.
 - **Link** (a wikilink, embed or Markdown link into the vault, as ⌘-click on the Mac): with the keyboard hidden (the editor is not being written in) or in a read-only note a tap opens it and the keyboard stays hidden; while writing a tap places the caret. ⌘-tap with a hardware keyboard opens it always, **Open Link** is in the edit menu of the text and an action of VoiceOver for the link at the caret. A link that points nowhere takes the tap as plain text does; the Apple Pencil does not open. Logic: `LinkTap`.
+
+## Tags in the text
+
+A tag written in a note opens the notes with that tag: what a click on it in the list of Tags shows (the search `tag:name`), nested tags included.
+
+- **What is a tag:** what the index takes for one (`MarkdownDocument.tags`), so nothing in code, comments, links, addresses, headings or hex colors. A file of plain text (diagram, CSV, data) has none, neither has a file outside the vault. Tags of the frontmatter are not shown as tags in the editor or in the preview, so there is nothing to click there.
+- **iPhone and iPad:** a tap, by the rules of a link (above); **Show Notes with Tag** is in the edit menu of the text and an action of VoiceOver for the tag at the caret.
+- **Mac:** ⌘-click (⌥-click as for links); a plain click only places the caret. With the key held the pointer over a tag is a pointing hand; VoiceOver has the action for the tag at the caret.
+- **Where it shows:** on the Mac the search of the window over the open note; on a wide iPad the search of the first column, the note stays; on the iPhone and in a narrow window a screen pushed over the note, so Back returns to the same place. A result chosen there takes the place of the note.
+
+Logic: `EditorTags` (`EditorKit/Logic`); the window sets `VaultSession.tagOpener`.
 
 ## Lišta nad klávesnicí (iOS)
 

@@ -572,3 +572,10 @@ extension ActiveTheme {
         return result
     }
 }
+
+extension PreviewHost {
+    public func preview(_ preview: PreviewController, openTag name: String) {
+        // A file outside the vault has no notes to show with its tags.
+        if session?.externalFile == nil { session?.tagOpener?(name) }
+    }
+}

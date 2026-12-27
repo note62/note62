@@ -80,6 +80,9 @@ public final class EditorSession {
     /// Opens the link that was ⌘-clicked (the second argument: in a new tab, ⌘⌥-click). Returns `false` when
     /// the link points nowhere, so the click is left to the text view. Without it ⌘-click does nothing special.
     public var linkOpener: ((EditorLink, Bool) -> Bool)?
+    /// Shows the notes with a tag of the text (its name without `#`); nil where there is nothing to search.
+    public var tagOpener: ((String) -> Void)?
+    var textTagCache: (text: String, tags: [TextTag])?
     /// Tells how a link resolves. Links that point nowhere are underlined with dashes, ambiguous ones are
     /// orange (docs/03). Call ``linkStatesDidChange()`` when the answers change (a note was renamed).
     public var linkStateProvider: ((EditorLink) -> EditorLinkState)?
@@ -259,16 +262,6 @@ public final class EditorSession {
     var currentText: String { buffer?.text ?? detachedText ?? initialText }
 
     // MARK: Links
-
-    /// ⌘-click at the insertion point `index`: opens the link there. `true` when there was a link and the app
-    /// opened it.
-    @discardableResult
-    public func openLink(at index: Int, inNewTab: Bool) -> Bool {
-        guard let opener = linkOpener else { return false }
-        let links = EditorLinks.links(in: text)
-        guard let link = EditorLinks.link(at: index, in: links) else { return false }
-        return opener(link, inNewTab)
-    }
 
     /// The links of the text that point nowhere or are ambiguous, with their state (for the underline).
     public func linkStates() -> [(link: EditorLink, state: EditorLinkState)] {

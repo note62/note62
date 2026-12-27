@@ -7,9 +7,6 @@ struct SearchResultsList: View {
     let search: VaultSearchModel
     /// A tap on a result.
     let open: (SearchResult) -> Void
-    /// The tablet closes the search field after a tap; the phone keeps the results to come back to.
-    var dismissesSearch = false
-    @Environment(\.dismissSearch) private var dismissSearch
     @Environment(\.themePalette) private var palette
 
     var body: some View {
@@ -28,7 +25,6 @@ struct SearchResultsList: View {
             ForEach(search.results) { result in
                 Button {
                     open(result)
-                    if dismissesSearch { dismissSearch() }
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(result.title).fontWeight(.semibold).foregroundStyle(palette.text)

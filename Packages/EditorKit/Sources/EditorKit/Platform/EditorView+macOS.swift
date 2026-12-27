@@ -11,6 +11,9 @@ final class EditorTextView: NSTextView {
     /// A click with ⌘ held: gets the insertion point index and whether ⌥ is held too; returns `true` when it was
     /// used (a link was opened).
     var linkClickHandler: ((Int, Bool) -> Bool)?
+    /// The tag a click at an insertion point index would open (pointer and VoiceOver).
+    var tagProbe: ((Int) -> TextTag?)?
+    var openTag: ((TextTag) -> Void)?
     /// A plain click that left the caret at an index (a click on a date chip opens the date popover).
     var plainClickHandler: ((Int) -> Void)?
     /// True while AppKit tracks a click inside `mouseDown`: the layout under the pointer must stay as it is.
@@ -71,23 +74,6 @@ final class EditorTextView: NSTextView {
         if plain, event.clickCount == 1, isEditable, selectedRange().length == 0 {
             plainClickHandler?(selectedRange().location)
         }
-    }
-
-    // MARK: Cursor
-
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        for case let panel as any EditorFloatingPanel in subviews where !panel.isHidden {
-            addCursorRect(panel.frame, cursor: .arrow)
-        }
-    }
-
-    override func cursorUpdate(with event: NSEvent) {
-        if !setPanelCursor(for: event) { super.cursorUpdate(with: event) }
-    }
-
-    override func mouseMoved(with event: NSEvent) {
-        if !setPanelCursor(for: event) { super.mouseMoved(with: event) }
     }
 
     // MARK: Caret
@@ -237,7 +223,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.isAutomaticTextReplacementEnabled = false
         textView.isAutomaticSpellingCorrectionEnabled = false
         textView.delegate = self
-        textView.textLayoutManager?.delegate = core.fragmentFactory
+        textView.setUpLayout(delegate: core.fragmentFactory)
         chipClock = MinuteTicker { [weak self] in
             guard let self else { return false }
             textView.needsDisplay = true
@@ -255,6 +241,8 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.linkClickHandler = { [weak self] index, newTab in
             self?.core.session.openLink(at: index, inNewTab: newTab) ?? false
         }
+        textView.tagProbe = { [weak self] index in self?.core.session.tag(atInsertionPoint: index) }
+        textView.openTag = { [weak self] tag in self?.core.session.open(tag) }
         textView.plainClickHandler = { [weak self] index in
             self?.showDatePopup(forClickAt: index)
             self?.showBadgeMenu(forClickAt: index)

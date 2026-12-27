@@ -17,6 +17,8 @@ public protocol PreviewControllerDelegate: AnyObject {
     func preview(_ preview: PreviewController, openNote path: String, atLine line: Int)
     /// A web or mail link was clicked (only `http`, `https` and `mailto` ever arrive here).
     func preview(_ preview: PreviewController, openURL url: URL)
+    /// A tag of the text was clicked; `name` is without `#`.
+    func preview(_ preview: PreviewController, openTag name: String)
     /// A picture of the vault was tapped (not one inside a link).
     func preview(_ preview: PreviewController, openImage path: String, occurrence: Int?)
     /// The editor should jump to this line (the menu "Edit Note" off a selection).
@@ -46,6 +48,7 @@ extension PreviewControllerDelegate {
     public func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String) {}
     public func preview(_ preview: PreviewController, openNote path: String, atLine line: Int) {}
     public func preview(_ preview: PreviewController, openURL url: URL) {}
+    public func preview(_ preview: PreviewController, openTag name: String) {}
     public func preview(_ preview: PreviewController, openImage path: String, occurrence: Int?) {}
     public func preview(_ preview: PreviewController, editLine line: Int) {}
     public func preview(_ preview: PreviewController, editAt point: PreviewEditPoint) {
