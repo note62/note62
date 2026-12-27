@@ -42,6 +42,11 @@ struct NoteRow: View {
                 Text(verbatim: note.displayName)
                     .fontWeight(selected ? .semibold : .regular)
                     .lineLimitForTextSize()
+                if session.isReadableInProtected(note) {
+                    AppIconView(.unlock, size: 12)
+                        .foregroundStyle(palette.muted)
+                        .accessibilityLabel(Text("Not encrypted"))
+                }
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, minHeight: depth == nil ? 44 : treeHeight, alignment: .leading)
@@ -106,6 +111,7 @@ struct NoteRow: View {
             }
         }
         favoriteButton(note.id)
+        ProtectReadableButton(session: session, path: note.id)
         PrintFileButton(session: session, path: note.id)
         if let dialogs, session.canSaveAsTemplate(note.id) {
             Button {

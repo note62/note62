@@ -35,6 +35,11 @@ struct NotesTree: View {
                 ForEach(session.rows) { row in
                     if row.item.isFolder {
                         folderRow(row)
+                        if row.isExpanded && !session.readableInProtected(row.id).isEmpty {
+                            ReadableFilesStrip(session: session, path: row.id, palette: palette)
+                                .listRowInsets(EdgeInsets())
+                                .listRowSeparator(.hidden)
+                        }
                     } else {
                         NoteRow(
                             session: session, note: row.item, showNote: showNote, showHistory: showHistory,
@@ -165,6 +170,7 @@ struct FolderMenuItems: View {
             }
         }
         Divider()
+        ProtectReadableButton(session: session, path: path)
         Button {
             actions.lock(.lock(path: path, isFolder: true))
         } label: {

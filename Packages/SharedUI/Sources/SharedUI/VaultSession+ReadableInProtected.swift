@@ -11,10 +11,13 @@ extension VaultSession {
         if item.isFolder {
             return item.children.flatMap { readableInProtected($0.id) }
         }
-        guard item.kind == .note || item.isAttachment, !item.isLocked, !item.isProtectedAttachment,
-            isInLockedFolder(VaultPath.parent(of: path))
-        else { return [] }
-        return [path]
+        return isReadableInProtected(item) ? [path] : []
+    }
+
+    /// Whether the row of this file is marked as not encrypted.
+    public func isReadableInProtected(_ item: TreeItem) -> Bool {
+        !lockedFolders.isEmpty && (item.kind == .note || item.isAttachment) && !item.isLocked
+            && !item.isProtectedAttachment && isInLockedFolder(VaultPath.parent(of: item.id))
     }
 
     /// Encrypts the readable files at `path` (a file or a folder). Returns the sentence about the ones that stay
