@@ -54,17 +54,18 @@ public struct DrawingDrafts: Sendable {
         return write(png, to: file(id))
     }
 
-    /// ``keep(_:id:)`` for a protected note: the draft is encrypted before it is written, and a readable one of the
-    /// same drawing is removed. Without the key nothing is written and an earlier encrypted draft stays.
+    /// ``keep(_:id:)`` for a protected place: the draft is encrypted before it is written, and a readable one of the
+    /// same file is removed once that is done. Without the key nothing is written and what was there stays.
     @discardableResult
     func keepEncrypted(_ png: Data?, id: UUID, to key: LockPublicKey?) -> Bool {
         guard let png else {
             discard(id: id)
             return true
         }
+        guard let key, let encrypted = try? LockedFile.encrypt(png, to: key), write(encrypted, to: encryptedFile(id))
+        else { return false }
         try? FileManager.default.removeItem(at: file(id))
-        guard let key, let encrypted = try? LockedFile.encrypt(png, to: key) else { return false }
-        return write(encrypted, to: encryptedFile(id))
+        return true
     }
 
     private func write(_ data: Data, to url: URL) -> Bool {
@@ -86,7 +87,7 @@ public struct DrawingDrafts: Sendable {
     /// draft that cannot be stored stays for the next time.
     @MainActor
     public func recover(into session: VaultSession, name: String) async -> [String] {
-        await recover(while: session) { data in
+        await recover(while: session) { _, data in
             guard DrawingFile.drawing(in: data) != nil else { return nil }
             return try? await session.captureSources([.drawing(data, base: name)], title: name).path
         }
@@ -94,7 +95,7 @@ public struct DrawingDrafts: Sendable {
 
     /// Hands every draft that nothing holds to `store`, which returns where it went; a stored draft is removed.
     @MainActor
-    func recover(while session: VaultSession, store: (Data) async -> String?) async -> [String] {
+    func recover(while session: VaultSession, store: (UUID, Data) async -> String?) async -> [String] {
         let files =
             (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         var notes: [String] = []
@@ -107,7 +108,7 @@ public struct DrawingDrafts: Sendable {
                 if let note = session.noteForKeptDrawing(ofProtected: url) { notes.append(note) }
                 continue
             }
-            guard let data = try? Data(contentsOf: url), let note = await store(data) else { continue }
+            guard let data = try? Data(contentsOf: url), let note = await store(id, data) else { continue }
             try? FileManager.default.removeItem(at: url)
             notes.append(note)
         }

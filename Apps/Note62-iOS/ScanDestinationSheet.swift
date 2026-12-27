@@ -22,7 +22,7 @@ private struct ScanDestinationSheet: View {
                         .accessibilityAddTraits(.isHeader)
                     ForEach(scan.question.choices, id: \.self) { choice in button(for: choice) }
                     if scan.question.dailyNoteIsProtected {
-                        note("Today's daily note is protected, and a protected note takes no attachments here.")
+                        note("Today's daily note is protected. Open it to scan into it.")
                     }
                     if let failure = model.scanFailure {
                         note(verbatim: QuickCaptureText.message(for: failure))

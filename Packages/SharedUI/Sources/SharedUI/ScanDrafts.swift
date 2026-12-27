@@ -14,10 +14,30 @@ public struct ScanDrafts: Sendable {
     /// Stores the scans that were left, each in a new note `name` of the Inbox. Returns the paths of the notes.
     @MainActor
     public func recover(into session: VaultSession, name: String) async -> [String] {
-        await files.recover(while: session) { pdf in
+        await files.recover(while: session) { id, pdf in
             guard pdf.starts(with: Data("%PDF".utf8)) else { return nil }
+            // The Inbox is protected: the scan cannot go there by itself and must not wait readable.
+            if session.sealsKeptScans {
+                session.sealKeptScan(pdf, id: id, in: self)
+                return nil
+            }
             return try? await session.captureSources([.image(pdf, fileExtension: "pdf")], title: name).path
         }
+    }
+}
+
+extension VaultSession {
+    /// The Inbox, where a kept scan goes by itself, is protected: a scan that waits is only written encrypted. It
+    /// stays on the device like the drawing of a protected note (``noteForKeptDrawing(ofProtected:)``).
+    var sealsKeptScans: Bool { !captureFolderAcceptsAttachments }
+
+    /// Writes the waiting scan encrypted, or keeps it as ``DrawingDrafts`` keeps it when the Inbox is not protected.
+    /// `false` when nothing was written: without the keys nothing readable is added and nothing is removed.
+    @discardableResult
+    func sealKeptScan(_ pdf: Data, id: UUID, in drafts: ScanDrafts) -> Bool {
+        guard sealsKeptScans else { return drafts.files.keep(pdf, id: id) }
+        locks.refresh()
+        return drafts.files.keepEncrypted(pdf, id: id, to: try? locks.publicKey())
     }
 }
 

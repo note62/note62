@@ -32,7 +32,7 @@ extension QuickCaptureModel {
         }
         let id = UUID()
         let hold = scans.map { ScanHold(id, in: $0.files) }
-        let isKept = scans?.files.keep(pdf, id: id) ?? false
+        let isKept = scans.map { session.sealKeptScan(pdf, id: id, in: $0) } ?? false
         ask(id: id, pdf: pdf, isKept: isKept, hold: hold, fromOutside: fromOutside)
     }
 
@@ -40,6 +40,8 @@ extension QuickCaptureModel {
     public func ask(_ scan: KeptScan, fromOutside: Bool) {
         // Not over the only copy on screen: these pages are on the disk and are stored later.
         if holdsOnlyCopy, scan.isKept { return scan.release() }
+        // It was kept without the vault: now it is known whether it may wait readable.
+        if scan.isKept, session.sealsKeptScans { session.sealKeptScan(scan.pdf, id: scan.id, in: scan.drafts) }
         ask(id: scan.id, pdf: scan.pdf, isKept: scan.isKept, hold: scan.hold, fromOutside: fromOutside)
     }
 
@@ -91,6 +93,8 @@ extension QuickCaptureModel {
     /// Closes the question and leaves the pages for the recovery. Nothing happens to pages that are not on the disk.
     public func keepScanForLater() {
         guard let scan = pendingScan, scan.isKept else { return }
+        // The Inbox may have been protected while the question was open.
+        if let scans, session.sealsKeptScans { session.sealKeptScan(scan.pdf, id: scan.id, in: scans) }
         scans?.files.release(scan.id)
         pendingScan = nil
         scanFailure = nil
