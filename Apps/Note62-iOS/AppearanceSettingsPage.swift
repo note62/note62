@@ -22,9 +22,15 @@ struct AppearanceSettingsPage: View {
     var body: some View {
         Form {
             modeSection
-            // Only the iPad has the rail.
-            if UIDevice.current.userInterfaceIdiom != .phone {
-                Section {
+            // Only the iPhone has the bottom bar to choose, only the iPad the rail.
+            Section {
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    NavigationLink {
+                        BottomBarSettingsPage().flatBack()
+                    } label: {
+                        Text("Bottom Bar")
+                    }
+                } else {
                     Toggle(RibbonLabels.title, isOn: $showsRailLabels)
                 }
             }

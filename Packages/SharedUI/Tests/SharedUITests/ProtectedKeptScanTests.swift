@@ -41,8 +41,11 @@ import VaultKit
         #expect(filesContaining("N62LOCK", below: container.url).count == 1)
         #expect(readable(container.url).isEmpty)
         model.keepScanForLater()
-        #expect(await drafts(container, session).recover(into: session, name: "Scan").isEmpty)
-        #expect(filesContaining("N62LOCK", below: container.url).count == 1)
+        // The next opening, still locked: the public key is enough.
+        let notes = await drafts(container, session).recover(into: session, name: "Scan")
+
+        #expect(notes == ["Inbox/Scan.md.n62lock"])
+        #expect(filesContaining("N62LOCK", below: container.url).isEmpty)
         #expect(readable(folder.url).isEmpty)
     }
 
@@ -57,10 +60,11 @@ import VaultKit
         kept.release()
         _ = try await session.lockFolder("Inbox")
 
-        #expect(await drafts(container, session).recover(into: session, name: "Scan").isEmpty)
+        let notes = await drafts(container, session).recover(into: session, name: "Scan")
 
+        #expect(notes == ["Inbox/Scan.md.n62lock"])
         #expect(readable(container.url).isEmpty)
-        #expect(filesContaining("N62LOCK", below: container.url).count == 1)
+        #expect(filesContaining("N62LOCK", below: container.url).isEmpty)
         #expect(readable(folder.url).isEmpty)
     }
 

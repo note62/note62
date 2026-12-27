@@ -15,6 +15,7 @@ struct NotePropertiesSheet: View {
     var body: some View {
         NavigationStack {
             NotePropertiesForm(session: session, panel: panel, isInPanel: false, close: close)
+                .flatForm()
                 .navigationTitle("Properties and Information")
                 .flatBar()
                 .navigationBarTitleDisplayMode(.inline)

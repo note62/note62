@@ -43,6 +43,22 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
             self.line = line
             self.source = source
         }
+
+        /// A file written before there were checks has no line: it still reads, and nothing can be checked in it.
+        public init(from decoder: any Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            try self.init(
+                id: values.decode(String.self, forKey: .id), text: values.decode(String.self, forKey: .text),
+                day: values.decode(String.self, forKey: .day),
+                time: values.decodeIfPresent(String.self, forKey: .time),
+                priority: values.decodeIfPresent(String.self, forKey: .priority),
+                isInProgress: values.decode(Bool.self, forKey: .isInProgress),
+                link: values.decodeIfPresent(String.self, forKey: .link),
+                path: values.decode(String.self, forKey: .path),
+                note: values.decodeIfPresent(String.self, forKey: .note),
+                line: values.decodeIfPresent(Int.self, forKey: .line) ?? 0,
+                source: values.decodeIfPresent(String.self, forKey: .source) ?? "")
+        }
     }
 
     /// The counted tasks of one note that are not listed, by day (``earlierKey`` for the ones before ``written``).
@@ -67,10 +83,13 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         public var accent: String
         public var overdue: String
         public var priority: String
+        /// The fills of the marks of the habits; nil in a file written before there were habits.
+        public var success: String?
+        public var warning: String?
 
         public init(
             background: String, text: String, muted: String, faint: String, accent: String, overdue: String,
-            priority: String
+            priority: String, success: String? = nil, warning: String? = nil
         ) {
             self.background = background
             self.text = text
@@ -79,6 +98,8 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
             self.accent = accent
             self.overdue = overdue
             self.priority = priority
+            self.success = success
+            self.warning = warning
         }
     }
 
@@ -86,6 +107,9 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     public static let todayKind = "today"
     /// The small widget of the quick buttons; it takes only the colors.
     public static let quickKind = "quick"
+    public static let habitsKind = "habits"
+    /// The most habits a snapshot holds.
+    public static let habitLimit = 20
     /// The most tasks a snapshot lists; the others are only counted.
     public static let itemLimit = 50
     /// How many days after the day of writing the snapshot knows the tasks of.
@@ -105,10 +129,11 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     public var unlisted: [Unlisted]
     public var light: Colors
     public var dark: Colors
+    public var habits: [Habit]?
 
     public init(
         vaultID: UUID, written: String, through: String, items: [Item], earlier: Int, days: [String: Int],
-        unlisted: [Unlisted] = [], light: Colors, dark: Colors
+        unlisted: [Unlisted] = [], light: Colors, dark: Colors, habits: [Habit]? = nil
     ) {
         self.vaultID = vaultID
         self.written = written
@@ -119,6 +144,7 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         self.unlisted = unlisted
         self.light = light
         self.dark = dark
+        self.habits = habits
     }
 }
 
@@ -216,6 +242,7 @@ extension WidgetSnapshot {
         }
         copy.items.removeAll { gone($0.path, $0.note) }
         copy.unlisted.removeAll { gone($0.path, $0.note) }
+        copy.habits?.removeAll { gone($0.path, $0.note) }
         return copy
     }
 
@@ -231,6 +258,11 @@ extension WidgetSnapshot {
         var copy = self
         for index in copy.items.indices { copy.items[index].path = moved(copy.items[index].path) }
         for index in copy.unlisted.indices { copy.unlisted[index].path = moved(copy.unlisted[index].path) }
+        copy.habits = copy.habits?.map { habit in
+            var habit = habit
+            habit.path = moved(habit.path)
+            return habit
+        }
         return copy
     }
 

@@ -34,6 +34,10 @@ struct PhoneTabs: View {
     @Binding var wantsSearchFocus: Bool
     @State private var memory = NoteTabMemory<AppPlace>()
     @State private var visits = PlaceVisits()
+    @AppStorage(PhoneBarChoice.storageKey) private var barChoice = ""
+    /// How often the person chose Today: only then its note opens to be written in, not when the place comes back
+    /// after a restart.
+    @State private var todayChosen = 0
     @State private var keyboardShown = false
     @State private var menuShown = false
     @State private var noteScreens = PhoneNoteScreens()
@@ -54,7 +58,8 @@ struct PhoneTabs: View {
     }
 
     private var places: [AppPlace] {
-        AppPlace.shown(hasHomePage: session.homeButtonPath != nil, dailyNotes: session.dailyNotesEnabled)
+        PhoneBarChoice(stored: barChoice)
+            .bar(hasHomePage: session.homeButtonPath != nil, dailyNotes: session.dailyNotesEnabled)
     }
 
     private var menuButton: PlaceMenuButton {
@@ -124,7 +129,7 @@ struct PhoneTabs: View {
             LockFlowSheet(session: session, flow: flow) { lockFlow = nil }
         }
         // A home page or the daily notes turned off take their place with them.
-        .onChange(of: places) {
+        .onChange(of: [session.homeButtonPath != nil, session.dailyNotesEnabled]) {
             tab = tab.available(hasHomePage: session.homeButtonPath != nil, dailyNotes: session.dailyNotesEnabled)
         }
         // Every place gets its own note back (nothing typed is lost: the open one is written first).
@@ -202,7 +207,7 @@ struct PhoneTabs: View {
         case .today:
             PhoneTodayTab(
                 session: session, host: host, mode: $mode, isActive: tab == .today, newNote: newNotePlace,
-                returned: returned)
+                returned: returned, chosen: todayChosen)
         case .home:
             PhoneHomeTab(
                 session: session, host: host, mode: $mode, isActive: tab == .home, newNote: newNotePlace,
@@ -211,6 +216,7 @@ struct PhoneTabs: View {
     }
 
     private func choose(_ place: AppPlace) {
+        if place == .today { todayChosen += 1 }
         guard visits.choose(place, active: tab) else {
             tab = place
             return
@@ -530,7 +536,9 @@ struct PhoneTodayTab: View {
     let isActive: Bool
     let newNote: NewNotePlace
     let returned: Int
+    let chosen: Int
     @State private var failed = false
+    @State private var served = 0
     @Environment(\.openOwner) private var owner
 
     var body: some View {
@@ -553,7 +561,9 @@ struct PhoneTodayTab: View {
         .task(id: PlaceVisit(isActive: isActive, returned: returned)) {
             guard isActive else { return }
             failed = false
-            let path = await OpenOwner.run(owner) { await session.openDailyNote() }
+            let asked = chosen != served
+            served = chosen
+            let path = await OpenOwner.run(owner) { await session.openDailyNote(forWriting: asked) }
             guard !Task.isCancelled else { return }
             failed = path == nil
         }

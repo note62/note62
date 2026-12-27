@@ -47,6 +47,7 @@ private struct TemplateNoteSheet: View {
                     .foregroundStyle(palette.danger)
                 }
             }
+            .flatForm()
             .navigationTitle(title)
             .flatBar()
             .navigationBarTitleDisplayMode(.inline)

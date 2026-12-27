@@ -39,7 +39,7 @@ import VaultKit
         #expect(filesContaining(marker, below: folder.url).isEmpty)
     }
 
-    @Test func aCaptureWhoseNoteWasLockedMeanwhileWritesNothing() async throws {
+    @Test func aCaptureWhoseNoteWasLockedMeanwhileIsKeptInANewProtectedNote() async throws {
         let (folder, session) = try await start()
         defer { session.stop() }
         session.lockNotes()
@@ -47,10 +47,75 @@ import VaultKit
 
         await session.insertCapture(Data(imageBytes()), fileExtension: "jpg", into: Self.locked, title: "Photo")
 
+        #expect(session.attachmentFailure == nil)
+        #expect(session.capturedElsewhere == "Secret – Photo.md.n62lock")
+        #expect(filesContaining(marker, below: folder.url).isEmpty)
+        #expect(!folder.exists("Secret – Photo.md") && !folder.exists("Inbox"))
+        try await session.locks.unlock(password: "pw")
+        let text = try plainText(of: "Secret – Photo.md.n62lock", in: folder, session)
+        #expect(text.contains("![[Secret-"))
+        let stored = try attachments(folder)
+        #expect(stored.count == 1 && stored.first?.hasSuffix(".jpg.n62lock") == true)
+        #expect(session.root.item(at: "Secret – Photo.md.n62lock") != nil)
+    }
+
+    @Test func aSecondCaptureGetsItsOwnNote() async throws {
+        let (folder, session) = try await start()
+        defer { session.stop() }
+        session.lockNotes()
+        #expect(await eventually { session.openNote == nil })
+
+        await session.insertCapture(Data(imageBytes("1")), fileExtension: "jpg", into: Self.locked, title: "Photo")
+        await session.insertCapture(Data(imageBytes("2")), fileExtension: "jpg", into: Self.locked, title: "Photo")
+
+        #expect(session.capturedElsewhere == "Secret – Photo-2.md.n62lock")
+        #expect(folder.exists("Secret – Photo.md.n62lock"))
+        #expect(try attachments(folder).count == 2)
+    }
+
+    /// Asked with the names as they are on the disk: a disk that tells the case apart has the note under its own
+    /// spelling only.
+    @Test func theNameOfTheNewNoteCountsWhatIsThereInAnyCase() {
+        let there = ["Secret – Photo.md.n62lock", "secret – photo-2.md", "Other.md"]
+
+        #expect(VaultSession.freeNoteName(stem: "Secret – Photo", taken: there) == "Secret – Photo-3.md")
+        #expect(VaultSession.freeNoteName(stem: "Secret – Scan", taken: there) == "Secret – Scan.md")
+    }
+
+    /// The note was readable when the camera was opened and protected when the picture was ready.
+    @Test func aCaptureOfANoteProtectedMeanwhileIsEncrypted() async throws {
+        let (folder, session) = try await start()
+        defer { session.stop() }
+        try await session.lockNote("Public.md")
+
+        await session.insertCapture(Data(imageBytes()), fileExtension: "jpg", into: "Public.md", title: "Photo")
+
+        #expect(session.capturedElsewhere == "Public – Photo.md.n62lock")
+        #expect(filesContaining(marker, below: folder.url).isEmpty)
+        #expect(try attachments(folder).allSatisfy { $0.hasSuffix(".n62lock") })
+    }
+
+    @Test func withoutTheKeyACaptureWritesNothing() async throws {
+        let folder = try lockNotesFolder()
+        try folder.write("Gone.md.n62lock", "N62LOCK 1\nx")
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+
+        await session.insertCapture(Data(imageBytes()), fileExtension: "jpg", into: "Gone.md.n62lock", title: "Photo")
+
         #expect(session.attachmentFailure != nil)
         #expect(session.capturedElsewhere == nil)
-        #expect(!folder.exists("attachments") && !folder.exists("Inbox"))
+        #expect(!folder.exists("attachments") && !folder.exists("Gone – Photo.md.n62lock"))
         #expect(filesContaining(marker, below: folder.url).isEmpty)
+    }
+
+    private func attachments(_ folder: TempFolder) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: folder.url.appendingPathComponent("attachments").path)
+    }
+
+    private func plainText(of path: String, in folder: TempFolder, _ session: VaultSession) throws -> String {
+        let key = try #require(session.locks.currentSession)
+        return try #require(String(bytes: try key.decrypt(try fileBytes(folder, path)), encoding: .utf8))
     }
 
     /// The bar above the keyboard and the slash menu offer it; the command of the Mac does not change.

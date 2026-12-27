@@ -324,3 +324,10 @@ struct SuggestionTests {
         #expect(QuickAction.fixSpelling.worksOnSelection)
     }
 }
+
+@Suite struct BrokenHeaderTagTests {
+    @Test(arguments: ["---\nid: c\nBody\n", "id: c\n---\nBody\n", "\u{2014}\nid: c\n\u{2014}\n"])
+    func noHeaderGoesAboveABrokenOne(text: String) {
+        #expect(throws: (any Error).self) { try NoteTagEditor.adding(["new"], to: text) }
+    }
+}

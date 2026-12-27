@@ -10,6 +10,9 @@ public struct StoredToken: Codable, Equatable, Sendable {
     public var created: Date
     /// When the token was revoked; a revoked token stays in the file (its name stays taken) and opens nothing.
     public var revoked: Date?
+    /// Of an upload key: the folder it adds to, and whether it makes a note for each file.
+    public var folder: String?
+    public var note: Bool?
 }
 
 private struct TokenStoreFile: Codable {
@@ -73,8 +76,15 @@ public struct NewToken: Sendable {
     public var permission: String
     public var vaults: [String]
     public var scopes: [String]
+    public var folder: String?
+    public var note: Bool
 
-    public init(name: String, permission: String = "read", vaults: [String] = [], scopes: [String] = []) {
+    public init(
+        name: String, permission: String = "read", vaults: [String] = [], scopes: [String] = [],
+        folder: String? = nil, note: Bool = false
+    ) {
+        self.folder = folder
+        self.note = note
         self.name = name
         self.permission = permission
         self.vaults = vaults
@@ -117,19 +127,49 @@ public enum TokenCommands {
         let granted = Set(
             try (scopes.isEmpty ? ["mcp"] : scopes).map { text -> AccessToken.Scope in
                 guard let scope = AccessToken.Scope(rawValue: text) else {
-                    throw ConfigurationError("Unknown scope '\(text)' (use mcp, dav or acp).")
+                    throw ConfigurationError("Unknown scope '\(text)' (use mcp, dav, acp or upload).")
                 }
                 return scope
             })
         try ServerConfiguration.rejectProposalsWithDAV(mode, granted, name)
+        let folder = try uploadFolder(request, granted, vaults: chosen, configuration: configuration)
         let taken =
             Set(existing.map(\.name)).union(configuration.tokens.map(\.name)).union(configuration.feeds.map(\.name))
         guard !taken.contains(name) else { throw ConfigurationError("A token or feed named '\(name)' exists already.") }
         let secret = SecretDigest.generate()
         let token = StoredToken(
             name: name, digest: SecretDigest.digest(of: secret), permission: permission, vaults: chosen,
-            scopes: granted.map(\.rawValue).sorted(), created: now, revoked: nil)
+            scopes: granted.map(\.rawValue).sorted(), created: now, revoked: nil, folder: folder,
+            note: folder == nil ? nil : request.note)
         return (token, secret)
+    }
+
+    /// The folder of an upload key, checked; nil for every other token.
+    private static func uploadFolder(
+        _ request: NewToken, _ scopes: Set<AccessToken.Scope>, vaults: [String], configuration: ServerConfiguration
+    ) throws -> String? {
+        guard scopes.contains(.upload) else {
+            guard request.folder == nil, !request.note else {
+                throw ConfigurationError("--folder and --note are for upload keys (--scope upload).")
+            }
+            return nil
+        }
+        guard scopes == [.upload], request.permission == "read", vaults.count == 1 else {
+            throw ConfigurationError("An upload key has the upload scope only, no --permission and one vault.")
+        }
+        let parts = (request.folder ?? "").split(separator: "/").map(String.init)
+        guard !parts.isEmpty, !parts.contains(where: { $0.hasPrefix(".") }),
+            let vault = configuration.vaults.first(where: { $0.name == vaults[0] })
+        else {
+            throw ConfigurationError("An upload key needs --folder, a folder of the vault (not a hidden one).")
+        }
+        let folder = parts.joined(separator: "/")
+        var isDirectory: ObjCBool = false
+        let path = URL(fileURLWithPath: vault.path, isDirectory: true).appendingPathComponent(folder).path
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            throw ConfigurationError("The folder '\(folder)' does not exist in the vault.")
+        }
+        return folder
     }
 
     /// The first start: when the token store is named, does not exist yet and nothing else can open the server (no
@@ -193,8 +233,10 @@ public enum TokenCommands {
             let status = token.revoked.map { "revoked \($0.ISO8601Format())" } ?? "active"
             lines.append(
                 format([
-                    token.name, "store", token.permission, "vaults=\(token.vaults.joined(separator: ","))",
-                    "scopes=\(token.scopes.joined(separator: ","))", status,
+                    token.name, "store", token.folder == nil ? token.permission : "add",
+                    "vaults=\(token.vaults.joined(separator: ","))",
+                    "scopes=\(token.scopes.joined(separator: ","))" + (token.folder.map { " folder=\($0)" } ?? ""),
+                    status,
                 ]))
         }
         return lines
@@ -349,10 +391,15 @@ final class TokenRegistry: @unchecked Sendable {
                 problems.append("the token '\(token.name)' may only propose and cannot have the acp scope")
                 continue
             }
+            if scopes.contains(.upload), scopes != [.upload] || token.folder == nil || token.vaults.count != 1 {
+                problems.append("the upload key '\(token.name)' needs one vault, a folder and no other scope")
+                continue
+            }
             tokens.append(
                 AccessToken(
                     name: token.name, secret: token.digest, permission: level, vaults: token.vaults,
-                    scopes: Set(scopes), writeMode: mode))
+                    scopes: Set(scopes), writeMode: mode, uploadFolder: token.folder,
+                    uploadNote: token.note ?? false))
         }
         return (tokens, problems)
     }
