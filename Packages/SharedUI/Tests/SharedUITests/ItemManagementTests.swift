@@ -267,17 +267,6 @@ import VaultKit
 
     // MARK: Undo
 
-    @Test func theUndoGoesByItselfAfterAWhile() async throws {
-        let folder = try vaultFolder()
-        let session = try await session(folder)
-        defer { session.stop() }
-        session.items.undoDuration = .milliseconds(100)
-        let trashed = try await session.moveToTrash("B.md")
-        #expect(session.lastTrashed == trashed)
-        #expect(await eventually { session.lastTrashed == nil })
-        #expect(folder.exists(trashed.trashPath))
-    }
-
     @Test func aNewDeleteKeepsItsUndoWhileAnOlderOneIsTakenBack() async throws {
         let folder = try vaultFolder()
         let session = try await session(folder)

@@ -27,6 +27,22 @@ import Testing
         #expect(parse(NSNull()) == nil)
     }
 
+    /// A tapped tag of the text: one word, as the index takes it, and nothing a forged page could stretch.
+    @Test func openTagCarriesOneName() {
+        func name(_ value: Any) -> String? {
+            if case .openTag(let name)? = parse(["type": "openTag", "name": value]) { return name }
+            return nil
+        }
+        #expect(name("Area/Sub") == "Area/Sub")
+        #expect(name("čaj") == "čaj")
+        #expect(name("") == nil)
+        #expect(name("two words") == nil)
+        #expect(name("line\nbreak") == nil)
+        #expect(name(5) == nil)
+        #expect(name(String(repeating: "a", count: BridgeMessage.maxWordLength + 1)) == nil)
+        #expect(parse(["type": "openTag", "name": "kolo"], mainFrame: false) == nil)
+    }
+
     @Test func lineNumbersAreWholeNonNegativeNumbers() {
         func line(_ value: Any) -> Int? {
             if case .toggleTask(let line, _)? = parse(stamped("toggleTask", line: value)) { return line }

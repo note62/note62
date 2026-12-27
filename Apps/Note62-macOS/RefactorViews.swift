@@ -212,36 +212,45 @@ struct RefactorUndoBar: View {
     @State private var failure: String?
 
     var body: some View {
-        if let outcome = session.lastRefactor, session.latestUndo == .refactor {
-            HStack(spacing: 10) {
-                AppIconView(.checkCircle).foregroundStyle(.green)
-                VStack(alignment: .leading, spacing: 1) {
-                    if session.earlierRefactors.isEmpty {
-                        Text(RefactorText.done(outcome)).lineLimit(1)
-                        Text(detail(outcome)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    } else {
-                        Text(BulkText.moved(session.earlierRefactors.count + 1)).lineLimit(1)
-                        Text(batchDetail(outcome)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
-                .padding(.trailing, 8)
-                Button("Undo") { undo() }
-                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                    .disabled(session.openNote?.isDirty == true)
-                    .help("Put everything back (⌘Z in the sidebar)")
-                AppIconButton(.close, label: "Dismiss") { session.dismissLastRefactor() }
-            }
-            .undoToast()
-            .alert(
-                "The change could not be taken back",
-                isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
-            ) {
-                Button("OK") {}
-            } message: {
-                Text(failure ?? "")
-            }
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+        ZStack {
+            if let outcome = session.lastRefactor, session.showsRefactorBar { bar(outcome) }
         }
+        // Outside the bar: its time may be over while the message is read.
+        .alert(
+            "The change could not be taken back",
+            isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
+        ) {
+            Button("OK") {}
+        } message: {
+            Text(failure ?? "")
+        }
+    }
+
+    private func bar(_ outcome: RefactorOutcome) -> some View {
+        HStack(spacing: 10) {
+            AppIconView(.checkCircle).foregroundStyle(.green)
+            VStack(alignment: .leading, spacing: 1) {
+                if session.earlierRefactors.isEmpty {
+                    Text(RefactorText.done(outcome)).lineLimit(1)
+                    Text(detail(outcome)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                } else {
+                    Text(BulkText.moved(session.earlierRefactors.count + 1)).lineLimit(1)
+                    Text(batchDetail(outcome)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .holdsUndoBarUnderVoiceOver(session, part: 0)
+            .padding(.trailing, 8)
+            Button("Undo") { undo() }
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                .disabled(session.openNote?.isDirty == true)
+                .help("Put everything back (⌘Z in the sidebar)")
+                .holdsUndoBarUnderVoiceOver(session, part: 1)
+            AppIconButton(.close, label: "Dismiss") { session.dismissLastRefactor() }
+                .holdsUndoBarUnderVoiceOver(session, part: 2)
+        }
+        .undoToast()
+        .holdsUndoBarUnderPointer(session)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
     private func detail(_ outcome: RefactorOutcome) -> String {

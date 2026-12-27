@@ -1,6 +1,6 @@
 # ADR 0013: Checking tasks and habits in a widget
 
-- Status: proposed (issue #1354, part 0)
+- Status: accepted (issue #1354)
 - Date: 2026-12-26
 
 ## Context
@@ -47,6 +47,10 @@ The simulator does not enforce the sandbox: the probe's extension wrote into the
 1. **A mailbox of checks.** The intent leaves one record per tap in the shared container; the app takes the records over, as it takes shared links (`ShareClipMailbox`). Works for every vault and every supported system. The note changes only when the app runs next, so other devices see the check late.
 2. **The intent runs in the app** and writes the note at once. It needs a way to open the vault without a window. On iOS 27 `allowedExecutionTargets = .main` does this as documented. On iOS 26 only `LiveActivityIntent` of the tried ways does, which is meant for Live Activities.
 3. **The vault moves into the shared container** and the extension writes it. Rejected: it takes the vault out of the Files app, puts a second writer beside the app and sync, and needs the index or a parser in the extension.
+
+## Decision
+
+Accepted by the owner as recommended below. Every tap leaves a record in the shared container and the widget shows the box checked at once. On iOS 27 the intent runs in the app in the background and writes the note right away (part 7); on iOS 26 the note is written when Note62 is opened next. `LiveActivityIntent` is not used for this.
 
 ## Recommendation
 
