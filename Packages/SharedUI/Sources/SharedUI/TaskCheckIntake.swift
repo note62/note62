@@ -190,8 +190,9 @@ public final class TaskCheckIntake {
     }
 
     /// The task of the record in the note as it is now: by its block ID, else the same line at the same place, else
-    /// the only same line. Without the line, a done task that reads the same means the check is in already (the same
-    /// tap twice, a repeating task whose next occurrence took the place). `nil`: gone or more than one.
+    /// the only same line. A done task that reads the same means the check may be in already (the same tap twice, a
+    /// record that stayed): then no other line stands in for it. Without any open same line it is in. `nil`: gone,
+    /// more than one, or in doubt.
     static func find(_ check: TaskCheck, in tasks: [TaskItem]) -> TaskItem? {
         guard let wanted = TaskItem.parse(line: check.source) else { return nil }
         if let block = wanted.blockID {
@@ -199,11 +200,14 @@ public final class TaskCheckIntake {
             if marked.count == 1 { return marked[0] }
         }
         if let task = tasks.first(where: { $0.lineNumber == check.line }), task.source == check.source { return task }
-        let same = tasks.filter { $0.source == check.source }
-        if !same.isEmpty { return same.count == 1 ? same[0] : nil }
-        return tasks.first {
+        let done = tasks.filter {
             $0.state == .done && $0.text == wanted.text && $0.due == wanted.due && $0.tags == wanted.tags
                 && $0.priority == wanted.priority
         }
+        // Done where the record saw it. A repeating task adds a line, so there the place says nothing.
+        if wanted.recurrence == nil, let task = done.first(where: { $0.lineNumber == check.line }) { return task }
+        let same = tasks.filter { $0.source == check.source }
+        if same.isEmpty { return done.first }
+        return same.count == 1 && done.isEmpty ? same[0] : nil
     }
 }
