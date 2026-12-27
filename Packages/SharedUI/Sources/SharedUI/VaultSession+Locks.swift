@@ -449,6 +449,15 @@ extension VaultSession {
         let release = await OffMain.job {
             AttachmentProtection.planRelease(vault: vault, tree: tree, notes: paths, session: unlocked, folder: folder)
         }.value
+        // The editor of a file that is decrypted is settled first, as the editor of a note is.
+        let sourceEditor: String?
+        do {
+            try settleClosedNotes(in: release.release)
+            sourceEditor = try closeOpenNote(in: release.release)
+        } catch {
+            if let reopened { startOpening(reopened) }  // nothing was changed
+            throw error
+        }
         let job = await runningTransition {
             await OffMain.job {
                 Self.runUnlock(
@@ -458,10 +467,11 @@ extension VaultSession {
             }.value
         }
         guard case .done(let outcomes, let attachments) = job else {
-            if let reopened { startOpening(reopened) }  // nothing was changed
+            if let reopen = reopened ?? sourceEditor { startOpening(reopen) }  // nothing was changed
             throw NoteLockFailure.failed("the transition journal cannot be written")
         }
-        return await finish(outcomes, attachments: attachments, reopen: reopened)
+        return await finish(
+            outcomes, attachments: attachments, reopen: reopened ?? sourceEditor, released: release.release)
     }
 
     /// Closes the open note when it is one of `paths` (its unsaved changes are written first). Returns it, to be
@@ -498,7 +508,7 @@ extension VaultSession {
 
     func finish(
         _ outcomes: [(String, NoteLockOutcome)], attachments: AttachmentProtectionReport, reopen: String?,
-        lockSession: Bool = false
+        lockSession: Bool = false, released: [String] = []
     ) async -> FolderLockResult {
         var result = FolderLockResult()
         result.attachments = attachments
@@ -519,6 +529,7 @@ extension VaultSession {
         }
         mergeDuplicateTabs()
         await reload()
+        for (path, plain) in followReleased(released) { renamed[VaultPath.normalized(path)] = plain }
         await forgetSavedVersionsOfLockedNotes()  // also of the attachments that were encrypted with the notes
         // Before the note is opened again (it shows the lock screen, not its text), also when nothing was converted.
         if lockSession { locks.lock() }
@@ -537,45 +548,21 @@ extension VaultSession {
     }
 }
 
-/// The bytes of a locked note that were read or written last, as a hash.
-final class LockedFileState: @unchecked Sendable {
-    private let lock = NSLock()
-    private var hash: SHA256.Digest
-    private var storedPlain: Data?
-
-    init(_ data: Data, plain: Data?) {
-        hash = SHA256.hash(data: data)
-        storedPlain = Self.worthKeeping(plain)
-    }
-
-    /// Only a note that has something to keep (a BOM, a CR, no final line ending) needs its bytes remembered.
-    private static func worthKeeping(_ plain: Data?) -> Data? {
-        guard let plain, plain.starts(with: [0xEF, 0xBB, 0xBF]) || plain.contains(0x0D) || plain.last != 0x0A
-        else { return nil }
-        return plain
-    }
-
-    /// The decrypted bytes of the version that was read or written last: what a save takes the BOM and line endings
-    /// of the note from (the writer has no key to read the file).
-    var plain: Data? {
-        lock.lock()
-        defer { lock.unlock() }
-        return storedPlain
-    }
-
-    func set(_ data: Data, plain: Data?) {
-        let value = SHA256.hash(data: data)
-        let kept = Self.worthKeeping(plain)
-        lock.lock()
-        hash = value
-        storedPlain = kept
-        lock.unlock()
-    }
-
-    func matches(_ data: Data) -> Bool {
-        let value = SHA256.hash(data: data)
-        lock.lock()
-        defer { lock.unlock() }
-        return hash == value
+extension VaultSession {
+    /// Tabs, favorites and the selection of the files that are readable again follow them to their names.
+    fileprivate func followReleased(_ released: [String]) -> [(String, String)] {
+        let moves = released.compactMap { path -> (from: String, to: String)? in
+            guard root.item(at: path) == nil, let plain = LockedAttachment.plainPath(of: path),
+                root.item(at: plain) != nil
+            else { return nil }
+            return (path, plain)
+        }
+        for move in moves {
+            for index in tabs.indices { tabs[index].history.replacePath(move.from, with: move.to) }
+            if selection.map(VaultPath.normalized) == VaultPath.normalized(move.from) { selection = move.to }
+        }
+        remapFavorites(moves)
+        mergeDuplicateTabs()
+        return moves.map { ($0.from, $0.to) }
     }
 }

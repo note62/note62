@@ -8,8 +8,12 @@ public struct HTMLRenderView: NSViewRepresentable {
     public let html: String
     public let path: String
     public let vaultRoot: URL?
+    let protectedResources: ProtectedResourceLoader?
 
-    public init(html: String, path: String, vaultRoot: URL?) {
+    public init(
+        html: String, path: String, vaultRoot: URL?, protectedResources: ProtectedResourceLoader? = nil
+    ) {
+        self.protectedResources = protectedResources
         self.html = html
         self.path = path
         self.vaultRoot = vaultRoot
@@ -19,6 +23,7 @@ public struct HTMLRenderView: NSViewRepresentable {
 
     public func makeNSView(context: Context) -> WKWebView {
         let renderer = HTMLRenderer(vaultRoot: vaultRoot)
+        renderer.protectedResourceLoader = protectedResources
         context.coordinator.renderer = renderer
         renderer.render(html: html, path: path)
         return renderer.webView
@@ -37,8 +42,12 @@ public struct HTMLRenderView: UIViewRepresentable {
     public let html: String
     public let path: String
     public let vaultRoot: URL?
+    let protectedResources: ProtectedResourceLoader?
 
-    public init(html: String, path: String, vaultRoot: URL?) {
+    public init(
+        html: String, path: String, vaultRoot: URL?, protectedResources: ProtectedResourceLoader? = nil
+    ) {
+        self.protectedResources = protectedResources
         self.html = html
         self.path = path
         self.vaultRoot = vaultRoot
@@ -48,6 +57,7 @@ public struct HTMLRenderView: UIViewRepresentable {
 
     public func makeUIView(context: Context) -> WKWebView {
         let renderer = HTMLRenderer(vaultRoot: vaultRoot)
+        renderer.protectedResourceLoader = protectedResources
         context.coordinator.renderer = renderer
         renderer.render(html: html, path: path)
         return renderer.webView
