@@ -234,12 +234,14 @@ private func listTagsTool(_ configuration: NoteToolsConfiguration, _ access: Not
         prefix = prefix.precomposedStringWithCanonicalMapping.lowercased()
         var tags = try await configuration.index.tags().filter { $0.tag.hasPrefix(prefix) }
         var counts: [String: Int] = [:]
-        if access.hasExclusions {
-            // The counts of the index include the excluded folders; count again from the visible notes.
+        let locked = access.hasLockedNotes()
+        if access.hasExclusions || locked {
+            // The counts of the index include what an agent does not see; count again from the visible notes.
             for tag in tags {
                 try Task.checkCancellation()
                 let notes = try await configuration.index.notes(taggedWith: tag.tag, includeSubtags: false)
-                counts[tag.tag] = notes.filter { access.canList($0.path) }.count
+                counts[tag.tag] =
+                    notes.filter { access.canList($0.path) && !(locked && access.hasLockedTwin($0.path)) }.count
             }
             tags = tags.filter { counts[$0.tag, default: 0] > 0 }
         }
