@@ -73,6 +73,15 @@ import VaultKit
         #expect(try attachments(folder).count == 2)
     }
 
+    /// Asked with the names as they are on the disk: a disk that tells the case apart has the note under its own
+    /// spelling only.
+    @Test func theNameOfTheNewNoteCountsWhatIsThereInAnyCase() {
+        let there = ["Secret – Photo.md.n62lock", "secret – photo-2.md", "Other.md"]
+
+        #expect(VaultSession.freeNoteName(stem: "Secret – Photo", taken: there) == "Secret – Photo-3.md")
+        #expect(VaultSession.freeNoteName(stem: "Secret – Scan", taken: there) == "Secret – Scan.md")
+    }
+
     /// The note was readable when the camera was opened and protected when the picture was ready.
     @Test func aCaptureOfANoteProtectedMeanwhileIsEncrypted() async throws {
         let (folder, session) = try await start()

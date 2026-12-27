@@ -83,10 +83,10 @@ extension VaultSession {
         guard let attachment = storeAttachments([source], forNote: original).first else { return false }
         let folder = VaultPath.parent(of: original)
         let stem = LockedNoteName.stem(VaultPath.name(of: original)) + " – " + title
-        let name = AttachmentNaming.firstFree(stem: stem, fileExtension: "md") { candidate in
-            let plain = VaultPath.join(folder, candidate)
-            return existsOnDisk(plain) || existsOnDisk(plain + "." + LockedFile.pathExtension)
-        }
+        // `url(for:)` takes no empty path: the top of the vault is its root.
+        let directory = folder.isEmpty ? vault.rootURL : try? vault.url(for: folder)
+        let there = directory.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) }
+        let name = Self.freeNoteName(stem: stem, taken: there ?? [])
         let note = VaultPath.join(folder, name) + "." + LockedFile.pathExtension
         let link = AttachmentLink.text(for: attachment, from: note, style: attachmentLinkStyle)
         do {
@@ -101,6 +101,14 @@ extension VaultSession {
         addToTree(note)
         capturedElsewhere = note
         return true
+    }
+
+    /// `stem.md`, numbered when a note of that name, readable or protected, is among `taken` in any case.
+    nonisolated static func freeNoteName(stem: String, taken: [String]) -> String {
+        let folded = Set(taken.map(VaultPath.folded))
+        return AttachmentNaming.firstFree(stem: stem, fileExtension: "md") { candidate in
+            folded.contains(candidate) || folded.contains(VaultPath.folded(candidate + "." + LockedFile.pathExtension))
+        }
     }
 
     /// The editor of a protected note has no attachment provider (the Mac adds nothing to it), so the iPhone and the
