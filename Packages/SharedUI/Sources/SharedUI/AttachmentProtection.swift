@@ -74,6 +74,8 @@ public struct AttachmentProtectionPlan: Sendable, Equatable {
     public var exclusive: [String] = []
     /// Linked from other notes too.
     public var shared: [SharedAttachment] = []
+    /// Files of a folder being protected that only notes outside it use: they stay readable.
+    public var usedOutside: [String] = []
     /// Too big to encrypt: they stay readable.
     public var tooLarge: [String] = []
     /// Files each note uses (plain ones only), by the path of the note: the attachments it links to and the files its
@@ -227,8 +229,11 @@ enum AttachmentProtection {
     // MARK: Planning
 
     /// What protecting `notes` does to the attachments they link to. Reads the notes (they are plain and saved) and
-    /// the other plain notes of the vault, never a protected one.
-    static func planProtection(vault: Vault, tree: TreeItem, notes: [String]) -> AttachmentProtectionPlan {
+    /// the other plain notes of the vault, never a protected one. When a whole `folder` is protected, every readable
+    /// file in it belongs to the plan too, whether a note links to it or not.
+    static func planProtection(
+        vault: Vault, tree: TreeItem, notes: [String], folder: String? = nil
+    ) -> AttachmentProtectionPlan {
         var plan = AttachmentProtectionPlan()
         let index = NoteLinkIndex(root: tree)
         let used = UsageContext(index: index, tree: tree, vault: vault, session: nil)
@@ -243,6 +248,8 @@ enum AttachmentProtection {
             plan.included.formUnion(used.included.filter(found.contains))
             all.formUnion(found)
         }
+        let linked = all
+        all.formUnion(readableFiles(in: folder, of: tree))
         guard !all.isEmpty else { return plan }
         var sharedWith: [String: [String]] = [:]
         let others = Self.notes(in: tree, where: { !$0.isLocked && !protecting.contains(VaultPath.normalized($0.id)) })
@@ -262,12 +269,36 @@ enum AttachmentProtection {
             if size(of: path, in: vault).map({ $0 > sizeLimit }) ?? false {
                 plan.tooLarge.append(path)
             } else if let others = sharedWith[path] {
-                plan.shared.append(SharedAttachment(path: path, notes: others.sorted()))
+                // No protected note links to it: there is nothing to make a copy for.
+                if linked.contains(path) {
+                    plan.shared.append(SharedAttachment(path: path, notes: others.sorted()))
+                } else {
+                    plan.usedOutside.append(path)
+                }
             } else {
                 plan.exclusive.append(path)
             }
         }
         return plan
+    }
+
+    /// The files under `folder` that are not notes and not encrypted yet.
+    static func readableFiles(in folder: String?, of tree: TreeItem) -> [String] {
+        guard let folder, let item = tree.item(at: folder) else { return [] }
+        return files(in: item) { !$0.isProtectedAttachment }
+    }
+
+    /// The files under `folder` that are stored encrypted and are not notes.
+    static func protectedFiles(in folder: String?, of tree: TreeItem) -> [String] {
+        guard let folder, let item = tree.item(at: folder) else { return [] }
+        return files(in: item) { $0.isProtectedAttachment }
+    }
+
+    private static func files(in folder: TreeItem, where matches: (TreeItem) -> Bool) -> [String] {
+        folder.children.flatMap { child -> [String] in
+            if child.isFolder { return files(in: child, where: matches) }
+            return child.isAttachment && matches(child) ? [child.id] : []
+        }
     }
 
     /// Whether `note` still links to nothing that `plan` did not cover: a link added after the plan was made would
@@ -290,7 +321,7 @@ enum AttachmentProtection {
     /// unprotected: the ones they link to that no other protected note links to. When another protected note cannot
     /// be read nothing is released (it may link to them), and it is reported.
     static func planRelease(
-        vault: Vault, tree: TreeItem, notes: [String], session: LockSession
+        vault: Vault, tree: TreeItem, notes: [String], session: LockSession, folder: String? = nil
     ) -> ReleasePlan {
         let index = NoteLinkIndex(root: tree)
         let used = UsageContext(index: index, tree: tree, vault: vault, session: session)
@@ -310,6 +341,8 @@ enum AttachmentProtection {
             candidates.formUnion(found)
             for path in found { owners[path, default: []].append(note) }
         }
+        // Every encrypted file of a folder whose protection is removed, whether a note links to it or not.
+        candidates.formUnion(protectedFiles(in: folder, of: tree))
         // A note of the batch that cannot be read may link to any of them and stays protected: nothing is released.
         guard !candidates.isEmpty, !unreadable else { return ReleasePlan(release: [], issues: issues, owners: owners) }
         for other in Self.notes(in: tree, where: { $0.isLocked && !releasing.contains(VaultPath.normalized($0.id)) }) {

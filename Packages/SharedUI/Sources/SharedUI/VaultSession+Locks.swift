@@ -362,7 +362,7 @@ extension VaultSession {
 
     /// `lockSession`: the whole session locks afterwards (docs/16), so the locked text does not stay on the screen.
     func lockNotes(
-        at paths: [String], lockSession: Bool = true, shared: SharedAttachmentChoice = .copy
+        at paths: [String], lockSession: Bool = true, shared: SharedAttachmentChoice = .copy, folder: String? = nil
     ) async throws -> FolderLockResult {
         for path in paths {
             guard let item = root.item(at: path), item.kind == .note, !item.isLocked else {
@@ -392,7 +392,7 @@ extension VaultSession {
         let unlocked = locks.currentSession
         // The attachments are looked at on the saved notes, off the main thread.
         let plan = await OffMain.job {
-            AttachmentProtection.planProtection(vault: vault, tree: tree, notes: paths)
+            AttachmentProtection.planProtection(vault: vault, tree: tree, notes: paths, folder: folder)
         }.value
         let names = shared == .copy ? copyNames(for: plan.shared) : [:]
         // An attachment that only these notes use is encrypted and removed: its editor (a diagram file) is settled
@@ -448,10 +448,10 @@ extension VaultSession {
             throw NoteLockFailure.failed("the mark of the locked folder cannot be removed")
         }
         refreshLockedFolders()
-        return try await unlockNotes(at: Self.lockedNotePaths(in: folder))
+        return try await unlockNotes(at: Self.lockedNotePaths(in: folder), folder: path)
     }
 
-    private func unlockNotes(at paths: [String]) async throws -> FolderLockResult {
+    private func unlockNotes(at paths: [String], folder: String? = nil) async throws -> FolderLockResult {
         for path in paths {
             guard let item = root.item(at: path), item.isLocked else { throw NoteLockFailure.notAvailable(path) }
         }
@@ -466,7 +466,7 @@ extension VaultSession {
         let device = lockDeviceID
         // Which attachments only these notes use is read while the notes are still encrypted.
         let release = await OffMain.job {
-            AttachmentProtection.planRelease(vault: vault, tree: tree, notes: paths, session: unlocked)
+            AttachmentProtection.planRelease(vault: vault, tree: tree, notes: paths, session: unlocked, folder: folder)
         }.value
         let job = await runningTransition {
             await OffMain.job {

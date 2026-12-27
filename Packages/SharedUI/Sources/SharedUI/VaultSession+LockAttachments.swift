@@ -122,7 +122,11 @@ extension VaultSession {
     public func attachmentPlan(forLockingFolder path: String) async -> AttachmentProtectionPlan {
         guard let folder = root.item(at: path), folder.isFolder else { return AttachmentProtectionPlan() }
         let notes = AttachmentProtection.notes(in: folder, where: { !$0.isLocked }).map(\.id)
-        return await attachmentPlan(forLocking: notes)
+        let vault = vault
+        let tree = root
+        return await OffMain.job {
+            AttachmentProtection.planProtection(vault: vault, tree: tree, notes: notes, folder: path)
+        }.value
     }
 
     /// The names of the encrypted copies of the shared attachments: unique in the whole vault, in the folder of the
