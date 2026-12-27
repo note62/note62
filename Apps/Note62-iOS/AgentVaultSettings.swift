@@ -94,6 +94,7 @@ struct AgentWizardForm: View {
                 }
             }
         }
+        .flatForm()
         .navigationTitle("Agent Instructions")
         .flatBar()
         .navigationBarTitleDisplayMode(.inline)

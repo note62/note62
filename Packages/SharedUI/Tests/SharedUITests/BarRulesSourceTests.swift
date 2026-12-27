@@ -87,4 +87,14 @@ import Testing
         #expect(tree[capture.upperBound...].contains("if !offersRoot { FlatToolbarItem"))
         #expect(tree[..<capture.lowerBound].contains("if offersRoot { FlatToolbarItem"))
     }
+
+    /// A form without a background of its own stands on the grouped one of the system, not on that of the theme.
+    @Test func everyFormIsOnTheThemeBackground() throws {
+        // The sheets of EditorKit have no theme of the app.
+        for (name, text) in try Self.sources() where name != "FlatBars.swift" && !name.hasSuffix("+iOS.swift") {
+            guard Self.count(#"\bForm \{"#, in: text) > 0 else { continue }
+            let themed = Self.count(#"\.flatForm\(\)|\.settingsPage\(|\.scrollContentBackground\(\.hidden\)"#, in: text)
+            #expect(themed > 0, "\(name): a form takes .flatForm() (docs/09)")
+        }
+    }
 }
