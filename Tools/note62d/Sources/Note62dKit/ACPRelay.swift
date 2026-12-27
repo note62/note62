@@ -4,8 +4,8 @@ import MCPKit
 /// The messages between the client and the agent (docs/08, the protocol): the server passes them on and looks at only
 /// what it has to. What the client sends to the agent is parsed and written again as one line (a message of the
 /// client may hold newlines between its tokens, and stdio framing is one message per line); `cwd` of a new session is
-/// always the folder of the working copy and the client cannot start MCP servers (a command on the server) through the
-/// agent. What the agent says is passed on as it is, except that a response to `session/prompt` is noticed: that is the
+/// always the folder of the working copy and the MCP servers are the server's own: the client cannot start one (a command
+/// on the server) through the agent. What the agent says is passed on as it is, except that a response to `session/prompt` is noticed: that is the
 /// end of a turn.
 final class ACPRelay: @unchecked Sendable {
     enum Outcome: Equatable {
@@ -16,6 +16,8 @@ final class ACPRelay: @unchecked Sendable {
 
     private let lock = NSLock()
     private let workspace: String
+    /// The MCP servers of a session: the tools of the server, or none.
+    private let servers: [JSONValue]
     private var prompts: Set<String> = []
 
     /// The methods that carry a working directory and what the agent may be told about other folders and servers.
@@ -23,8 +25,9 @@ final class ACPRelay: @unchecked Sendable {
     /// Parsing a response is worth it only for a small message; the response to a prompt is a few hundred bytes.
     static let largestResponse = 256 * 1024
 
-    init(workspace: String) {
+    init(workspace: String, servers: [JSONValue] = []) {
         self.workspace = workspace
+        self.servers = servers
     }
 
     /// A message of the client for the agent.
@@ -38,7 +41,7 @@ final class ACPRelay: @unchecked Sendable {
             if Self.sessionMethods.contains(method) {
                 var params = message["params"]?.objectValue ?? [:]
                 params["cwd"] = .string(workspace)
-                params["mcpServers"] = .array([])
+                params["mcpServers"] = .array(servers)
                 params["additionalDirectories"] = nil
                 message["params"] = .object(params)
             }
