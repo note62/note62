@@ -40,10 +40,13 @@ public enum SharedContainer {
     }
 
     /// Writes `data` atomically. On the iPhone and the iPad the file cannot be read while the device is locked: what
-    /// lies in the container is taken over while it is in use.
-    public static func write(_ data: Data, to url: URL) throws {
+    /// lies in the container is taken over while it is in use. With `untilFirstUnlock` it can be read while locked
+    /// after the first unlock (what widgets and the background need).
+    public static func write(_ data: Data, to url: URL, untilFirstUnlock: Bool = false) throws {
         #if os(iOS)
-        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        let protection: Data.WritingOptions =
+            untilFirstUnlock ? .completeFileProtectionUntilFirstUserAuthentication : .completeFileProtection
+        try data.write(to: url, options: [.atomic, protection])
         #else
         try data.write(to: url, options: .atomic)
         #endif

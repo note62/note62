@@ -21,10 +21,15 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         /// under any name.
         public var path: String
         public var note: String?
+        /// The 0-based line of the task and the line itself, for a check from the widget. An empty line: the task
+        /// cannot be checked there.
+        public var line: Int
+        public var source: String
 
         public init(
             id: String, text: String, day: String, time: String? = nil, priority: String? = nil,
-            isInProgress: Bool = false, link: String? = nil, path: String, note: String? = nil
+            isInProgress: Bool = false, link: String? = nil, path: String, note: String? = nil,
+            line: Int = 0, source: String = ""
         ) {
             self.id = id
             self.text = text
@@ -35,6 +40,8 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
             self.link = link
             self.path = path
             self.note = note
+            self.line = line
+            self.source = source
         }
     }
 
