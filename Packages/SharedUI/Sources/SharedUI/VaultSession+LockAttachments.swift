@@ -125,7 +125,8 @@ extension VaultSession {
         let vault = vault
         let tree = root
         return await OffMain.job {
-            AttachmentProtection.planProtection(vault: vault, tree: tree, notes: notes, folder: path)
+            let files = AttachmentProtection.readableFiles(in: path, of: tree)
+            return AttachmentProtection.planProtection(vault: vault, tree: tree, notes: notes, files: files)
         }.value
     }
 
@@ -263,6 +264,7 @@ extension VaultSession {
         var report = AttachmentProtectionReport()
         var failed = Set<String>()
         copySharedAttachments(job, into: &report)
+        report.keptReadable.append(contentsOf: job.plan.usedOutside)
         for path in job.plan.tooLarge { report.issues.append(AttachmentIssue(path: path, reason: .tooLarge)) }
         // Looked at again right before the files go (the copies and the redirects took a while): an attachment that
         // another note links to meanwhile stays readable and is reported, never encrypted away from that note.

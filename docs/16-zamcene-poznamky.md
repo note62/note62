@@ -23,7 +23,7 @@ Protecting a folder encrypts every note and every other file in it and in its su
 
 - **The dialog** says how many notes and other files are encrypted and names what is not: files that notes outside the folder use (a note of the folder that links to one gets the usual choice of an encrypted copy) and files over 50 MB. Hidden files and excluded folders are not part of the vault and stay as they are.
 - **Interrupted protection** is finished through the transition journal like that of notes. Protecting the folder again encrypts whatever is still readable in it.
-- **Removing the protection** of the folder decrypts every encrypted file in it, except one that a protected note outside the folder links to.
+- **Later arrivals.** A file added in the app, a new diagram and a note or file that is moved into the folder or comes back into it from the trash are encrypted at once. What stays readable after a move (notes outside use it, it is over 50 MB, it failed) is named in a message on the Mac.\n- **Removing the protection** of the folder decrypts every encrypted file in it, except one that a protected note outside the folder links to.
 - Files that were in the folder and are in the trash now, earlier versions on a server and backups stay readable.
 - A diagram, CSV, JSON, YAML, XML or HTML file that is encrypted cannot be opened or edited yet, and a drawing can only be looked at.
 
