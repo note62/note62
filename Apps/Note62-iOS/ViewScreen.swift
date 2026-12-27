@@ -12,6 +12,10 @@ struct NoteOrView: View {
     @Binding var mode: ViewMode
 
     var body: some View {
+        column.modifier(TagOpening(session: session))
+    }
+
+    @ViewBuilder private var column: some View {
         if let model = session.openView {
             OpenViewScreen(session: session, model: model)
                 .id(model.id)

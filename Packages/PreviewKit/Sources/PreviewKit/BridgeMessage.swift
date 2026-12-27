@@ -29,6 +29,8 @@ enum BridgeMessage {
     /// The source link of a task in a ```` ```tasks ```` block: the note `path`, opened with `line` (0-based) shown.
     case openNoteAtLine(path: String, line: Int)
     case openURL(URL)
+    /// A clicked tag of the text, its name without `#`.
+    case openTag(String)
     /// A tapped picture of the vault.
     case openImage(path: String, occurrence: Int?)
     case scrolled(line: Double)
@@ -69,6 +71,8 @@ enum BridgeMessage {
         case "openURL":
             guard let text = body["url"] as? String, let url = openableURL(text) else { return nil }
             return .openURL(url)
+        case "openTag":
+            return openTag(body)
         case "scrolled":
             guard let line = (body["line"] as? NSNumber).flatMap(finiteNumber), line >= 0, line <= Double(maxLine)
             else { return nil }
@@ -76,6 +80,14 @@ enum BridgeMessage {
         default:
             return nil
         }
+    }
+
+    /// A tag is one run of characters as short as a word; anything else was not made by the page.
+    private static func openTag(_ body: [String: Any]) -> BridgeMessage? {
+        guard let name = body["name"] as? String, !name.isEmpty, name.count <= maxWordLength,
+            !name.contains(where: \.isWhitespace)
+        else { return nil }
+        return .openTag(name)
     }
 
     /// The messages that name a file of the vault: the source link of a task and a tapped picture.

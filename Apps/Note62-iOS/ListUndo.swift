@@ -12,7 +12,7 @@ struct RefactorUndoBar: View {
     @Environment(\.themePalette) private var palette
 
     var body: some View {
-        if let outcome = session.lastRefactor, session.latestUndo == .refactor {
+        if let outcome = session.lastRefactor, session.showsRefactorBar {
             let message =
                 session.earlierRefactors.isEmpty
                 ? RefactorText.done(outcome) : BulkText.moved(session.earlierRefactors.count + 1)
@@ -21,11 +21,13 @@ struct RefactorUndoBar: View {
                 Text(verbatim: message)
                     .foregroundStyle(palette.text)
                     .lineLimitForTextSize()
+                    .holdsUndoBarUnderVoiceOver(session, part: 0)
                 Spacer(minLength: 8)
                 ActionButton(title: "Undo") {
                     Task { if let failure = await session.undoLatest() { fail(failure) } }
                 }
                 .disabled(!session.canUndoLatest)
+                .holdsUndoBarUnderVoiceOver(session, part: 1)
                 Button {
                     session.dismissLastRefactor()
                 } label: {
@@ -35,6 +37,7 @@ struct RefactorUndoBar: View {
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(Text("Dismiss"))
+                .holdsUndoBarUnderVoiceOver(session, part: 2)
             }
             .padding(.leading, 14)
             .padding(.trailing, 4)
@@ -42,6 +45,7 @@ struct RefactorUndoBar: View {
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.border))
             .padding(.horizontal, 10)
             .padding(.bottom, 8)
+            .holdsUndoBarUnderPointer(session)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: message) { AccessibilityNotification.Announcement(message).post() }
         }

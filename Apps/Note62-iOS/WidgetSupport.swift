@@ -17,7 +17,10 @@ enum WidgetSnapshots {
             let model = appearance ?? AppearanceModel.forDevice()
             return colors(of: model)
         },
-        reload: { WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.todayKind) })
+        reload: {
+            WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.todayKind)
+            WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.quickKind)
+        })
 
     static func colors(of model: AppearanceModel) -> (light: WidgetSnapshot.Colors, dark: WidgetSnapshot.Colors) {
         (

@@ -59,6 +59,8 @@ public struct TrashedItem: Sendable, Equatable {
     let roles: [String: String]
     /// The other items that went to the trash in the same step (a selection of several): the undo takes them all back.
     var others: [TrashedItem] = []
+    /// Which file went to the trash: a late undo must not take back another one that got its name there.
+    var file: TrashedFile?
 
     /// How many items the step moved.
     public var itemCount: Int { 1 + others.count }
@@ -94,15 +96,13 @@ final class ItemTracking {
     /// them, so that nothing decrypts or writes locked notes after the lock.
     @ObservationIgnored var lockedRefactorsRunning = 0
     var lastTrashed: TrashedItem?
+    let undoBar = UndoBarVisibility()
     var pathChange = PathChange()
     /// The selected items of the tree (``VaultSession/selectedPaths``).
     var treeSelection = TreeSelection()
-    /// How long the undo of the trash is offered.
-    var undoDuration = Duration.seconds(10)
     /// Items (normalized paths) that are being moved to the trash right now, in every window of the vault: nothing
     /// opens them and no second move starts until the first one is done.
     @ObservationIgnored var beingTrashed: Set<String> = []
-    @ObservationIgnored var undoExpiry: Task<Void, Never>?
     /// The emptying of the old items of the trash that runs after the vault was opened.
     @ObservationIgnored var sweepTask: Task<Void, Never>?
 }
@@ -128,22 +128,16 @@ extension VaultSession {
 
     /// The bar that offers the undo is closed; the item stays in the trash of the vault (`.trash/`).
     public func dismissLastTrashed() {
-        items.undoExpiry?.cancel()
         items.lastTrashed = nil
     }
 
-    /// The undo is offered for a while, then the bar goes by itself (the item stays in the trash).
+    /// The undo is offered until the next rename, move or move to the trash, with no limit of time (the item stays in
+    /// the trash); only its bar goes (``UndoBarVisibility``).
     func offerUndo(of trashed: TrashedItem) {
-        items.undoExpiry?.cancel()
         items.lastTrashed = trashed
-        // One way back at a time: the older rename or move is not offered again when this bar is gone.
+        // One way back at a time: the older rename or move is not offered again.
         dismissLastRefactor()
-        let duration = items.undoDuration
-        items.undoExpiry = Task { [weak self] in
-            try? await Task.sleep(for: duration)
-            guard !Task.isCancelled, let self, self.items.lastTrashed == trashed else { return }
-            self.items.lastTrashed = nil
-        }
+        items.undoBar.show()
     }
 
     /// How many notes lie in the folder `path` (at any depth); a note counts as one.
@@ -213,7 +207,7 @@ extension VaultSession {
         }
         var trashed = TrashedItem(
             path: path, trashPath: trashPath, isFolder: item.isFolder, name: item.displayName,
-            roles: rolesBelow)
+            roles: rolesBelow, file: TrashedFile(at: trashPath, in: vault))
         // The protected attachments follow the notes; one that cannot be moved stays where it is.
         for attachment in attachments {
             guard let moved = try? await OffMain.job({ try vault.moveToTrash(attachment, at: moment) }).value else {
@@ -222,7 +216,7 @@ extension VaultSession {
             trashed.others.append(
                 TrashedItem(
                     path: attachment, trashPath: moved, isFolder: false, name: VaultPath.name(of: attachment),
-                    roles: [:]))
+                    roles: [:], file: TrashedFile(at: moved, in: vault)))
             forget(attachment)
         }
         if item.isFolder {
@@ -350,6 +344,9 @@ extension VaultSession {
         let roles = Dictionary(
             trashed.roles.compactMap { name, path in FolderRole(rawValue: name).map { ($0, path) } },
             uniquingKeysWith: { first, _ in first })
+        if let file = trashed.file, file != TrashedFile(at: trashed.trashPath, in: vault) {
+            throw ItemError.notFound(trashed.trashPath)
+        }
         do {
             try vault.restoreFromTrash(trashed.trashPath, to: trashed.path, roles: roles)
         } catch VaultError.alreadyExists {
