@@ -40,6 +40,19 @@ public struct ReadableFilesStrip: View {
     }
 }
 
+/// The strip of the folder that is selected in the tree of the Mac.
+public struct SelectedFolderReadableStrip: View {
+    let session: VaultSession
+
+    public init(session: VaultSession) { self.session = session }
+
+    public var body: some View {
+        if let path = session.selection, session.root.item(at: path)?.isFolder == true {
+            ReadableFilesStrip(session: session, path: path).id(path)
+        }
+    }
+}
+
 /// The menu item that does what the button of the strip does; `report` gets the sentence about the files that stay
 /// readable.
 public struct ProtectReadableButton: View {

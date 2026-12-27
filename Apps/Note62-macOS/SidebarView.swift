@@ -245,9 +245,7 @@ private struct FilesSidebar: View {
         // The settings that style the tree (docs/14): bold and dimmed folders, the same for every theme.
         let folderStyle = TreeFolderStyle(settings: appearance.settings)
         VStack(spacing: 0) {
-            if let path = session.selection, session.root.item(at: path)?.isFolder == true {
-                ReadableFilesStrip(session: session, path: path).id(path)
-            }
+            SelectedFolderReadableStrip(session: session)
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 1) {
