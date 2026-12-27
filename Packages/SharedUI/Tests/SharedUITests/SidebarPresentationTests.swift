@@ -71,6 +71,15 @@ import ThemeKit
         #expect(found >= 3, "the check found only \(found) presentations")
     }
 
+    /// The bar names Favorites of the iPhone and has its order; the list has no second heading (#1385).
+    @Test func favoritesOfThePhoneHaveOneHeading() throws {
+        let tab = try source("Apps/Note62-iOS/PhoneNoteListTab.swift").joined(separator: "\n")
+        #expect(tab.contains("showsHeader: false"))
+        #expect(tab.contains("FavoritesSortPicker()"))
+        let column = try source("Apps/Note62-iOS/TabletColumns.swift").joined(separator: "\n")
+        #expect(!column.contains("showsHeader"))
+    }
+
     /// The confirmations of a capture float over the column, and the selection of notes is the tree itself: the
     /// first is on the page, the second stays on the gradient.
     @Test func theOwnSurfacesOfTheColumnDoNotMixThePalettes() throws {

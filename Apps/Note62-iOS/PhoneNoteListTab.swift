@@ -40,7 +40,7 @@ struct PhoneNoteListTab: View {
 
     private var favorites: some View {
         List {
-            FavoritesSection(session: session, showNote: showNote)
+            FavoritesSection(session: session, showNote: showNote, showsHeader: false)
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -55,7 +55,22 @@ struct PhoneNoteListTab: View {
         .navigationTitle("Favorites")
         .flatBar()
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if hasFavorites {
+                FlatToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        FavoritesSortPicker()
+                    } label: {
+                        Label("Sort", icon: .sort)
+                    }
+                }
+            }
+        }
         .task(id: isActive) { if isActive { await session.refreshFavorites() } }
+    }
+
+    private var hasFavorites: Bool {
+        if case .list = session.favoritesSectionContent { true } else { false }
     }
 
     /// The session has opened what was tapped: the place pushes it and remembers it.
