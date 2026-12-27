@@ -143,36 +143,6 @@ import VaultKit
         #expect(session.openNote?.editor.text.contains("![[") == false)
     }
 
-    @Test func aNoteInAProtectedFolderTakesNoAttachmentAndNoPlainCopyStays() async throws {
-        let folder = try TempFolder()
-        try folder.write("Private/Secret.md", "# Secret\n")
-        let session = try await opened(folder, "Private/Secret.md")
-        defer { session.stop() }
-        try LockedFolderStorage(vaultRoot: folder.url).mark("Private")
-        #expect(session.attachmentTarget() == nil)
-        #expect(session.attachmentFailure != nil)
-        session.attachmentFailure = nil
-        #expect(!session.insertAttachments([Self.png], into: "Private/Secret.md"))
-        #expect(session.attachmentFailure != nil)
-        #expect(!folder.exists("Private/attachments"))
-    }
-
-    @Test func aProtectedNoteSaysWhyAPasteDoesNothing() async throws {
-        let folder = try TempFolder()
-        try folder.write("Private/Secret.md", "# Secret\n")
-        let session = try await opened(folder, "Private/Secret.md")
-        defer { session.stop() }
-        try LockedFolderStorage(vaultRoot: folder.url).mark("Private")
-        let note = try #require(session.openNote)
-        var asked = 0
-        session.connectAttachmentRefusal(of: note) { asked += 1 }
-        note.editor.attachmentItemHandler?([NSItemProvider()], false)
-        #expect(session.attachmentFailure != nil)
-        note.editor.requestAttachmentPicker()
-        #expect(asked == 1)
-        #expect(note.editor.hasAttachmentPicker?() == false)  // no "Attachment…" in the slash menu, as on the Mac
-    }
-
     @Test func aScanIsOnePDFNamedAfterTheNote() async throws {
         let folder = try TempFolder()
         let session = try await opened(folder)

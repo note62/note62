@@ -104,7 +104,7 @@ private struct AttachmentInsertionModifier: ViewModifier {
             Task { await Self.insert(items, dropped: dropped, into: path, of: session) }
         }
         let path = note.path
-        session.connectAttachmentRefusal(of: note) { picker(path) }
+        session.connectPickedAttachments(of: note) { picker(path) }
     }
 
     // MARK: Loading
@@ -151,14 +151,13 @@ private struct AttachmentInsertionModifier: ViewModifier {
     }
 
     private func insert(files urls: [URL], into target: String) async {
-        let files = LoadedFiles()
-        var unreadable: String?
-        for url in urls where await !files.copy(url) {
-            unreadable = url.lastPathComponent
+        let files = LoadedFiles(inMemory: session.isProtectedNote(target))
+        for url in urls {
+            await files.add(url)
         }
-        if let unreadable { session.reportUnreadableAttachment(name: unreadable) }
-        guard !files.urls.isEmpty else { return files.remove() }
-        switch AttachmentInsertPreference.current().decision(forFileNames: files.urls.map(\.lastPathComponent)) {
+        files.report(to: session)
+        guard !files.sources.isEmpty else { return files.remove() }
+        switch AttachmentInsertPreference.current().decision(forFileNames: files.names) {
         case .use(let mode): finish(files, into: target, mode: mode)
         case .ask: waiting = WaitingFiles(files: files, target: target)
         }
@@ -167,7 +166,7 @@ private struct AttachmentInsertionModifier: ViewModifier {
     private static func insert(
         _ items: [NSItemProvider], dropped: Bool, into target: String, of session: VaultSession
     ) async {
-        let files = LoadedFiles()
+        let files = LoadedFiles(inMemory: session.isProtectedNote(target))
         defer { files.remove() }
         var sources: [AttachmentSource] = []
         var unreadable: String?
@@ -179,11 +178,12 @@ private struct AttachmentInsertionModifier: ViewModifier {
             }
         }
         session.insertAttachments(sources, into: target)
+        files.report(to: session)
         if let unreadable { session.reportUnreadableAttachment(name: unreadable.isEmpty ? nil : unreadable) }
     }
 
     private func finish(_ files: LoadedFiles, into target: String, mode: AttachmentInsertMode) {
-        session.insertAttachments(files.urls.map { .file($0) }, into: target, mode: mode)
+        session.insertAttachments(files.sources, into: target, mode: mode)
         files.remove()
     }
 
@@ -214,27 +214,60 @@ enum ImageAttachment {
     }
 }
 
-/// Copies of picked and dropped files in the temporary directory, under their own names. A file of another app or
-/// of iCloud is only there while it is being handed over; ``remove()`` deletes the copies once they are stored,
-/// and copies that were never stored go with the object.
+/// Picked and dropped files. A file of another app or of iCloud is only there while it is being handed over, so
+/// it is copied to the temporary directory under its own name; ``remove()`` deletes the copies once they are stored,
+/// and copies that were never stored go with the object. For a protected note nothing is copied: the files are read
+/// into memory (``PickedFile``).
 private final class LoadedFiles {
-    private(set) var urls: [URL] = []
+    private(set) var sources: [AttachmentSource] = []
+    private(set) var names: [String] = []
+    private var unreadable: String?
+    private var oversized: String?
+    private let inMemory: Bool
     private let directory = FileManager.default.temporaryDirectory
         .appendingPathComponent("attachments-\(UUID().uuidString)", isDirectory: true)
+
+    init(inMemory: Bool) { self.inMemory = inMemory }
 
     deinit { try? FileManager.default.removeItem(at: directory) }
 
     func remove() { try? FileManager.default.removeItem(at: directory) }
 
-    /// Copies a file picked in the Files app; a file that is in iCloud only is downloaded first.
+    /// Takes a file picked in the Files app; a file that is in iCloud only is downloaded first.
     @MainActor
-    func copy(_ url: URL) async -> Bool {
-        let destination = newFolder().appendingPathComponent(url.lastPathComponent)
+    @discardableResult
+    func add(_ url: URL) async -> AttachmentSource? {
+        let name = url.lastPathComponent
+        if inMemory {
+            switch await Task.detached(priority: .userInitiated, operation: { PickedFile.inMemory(url) }).value {
+            case .source(let source): return keep(source, name: name)
+            case .tooLarge: oversized = name
+            case .unreadable: unreadable = name
+            }
+            return nil
+        }
+        let destination = newFolder().appendingPathComponent(name)
         let copied = await Task.detached(priority: .userInitiated) {
             LoadedFiles.coordinatedCopy(url, to: destination)
         }.value
-        if copied { urls.append(destination) }
-        return copied
+        guard copied else {
+            unreadable = name
+            return nil
+        }
+        return keep(.file(destination), name: name)
+    }
+
+    private func keep(_ source: AttachmentSource, name: String) -> AttachmentSource {
+        sources.append(source)
+        names.append(name)
+        return source
+    }
+
+    /// Says what could not be taken, one of each kind.
+    @MainActor
+    func report(to session: VaultSession) {
+        if let unreadable { session.reportUnreadableAttachment(name: unreadable) }
+        if let oversized { session.reportOversizedAttachment(name: oversized) }
     }
 
     /// A pasted or dropped item. A pasted image is named after the note (docs/05); what was dropped, and every
@@ -252,6 +285,7 @@ private final class LoadedFiles {
             return await ImageAttachment.source(data, type: content)
         }
         guard let content else { return nil }
+        if inMemory { return await named(item, type: content) }
         let folder = newFolder()
         let copied: URL? = await withCheckedContinuation { continuation in
             _ = item.loadFileRepresentation(forTypeIdentifier: content.identifier) { url, _ in
@@ -262,8 +296,17 @@ private final class LoadedFiles {
             }
         }
         guard let copied else { return nil }
-        urls.append(copied)
-        return .file(copied)
+        return keep(.file(copied), name: copied.lastPathComponent)
+    }
+
+    /// An item without a file URL, as bytes: a file of it would be a readable copy.
+    @MainActor
+    private func named(_ item: NSItemProvider, type: UTType) async -> AttachmentSource? {
+        guard let data = await Self.data(of: item, type: type) else { return nil }
+        let suggested = (item.suggestedName ?? "") as NSString
+        let base = suggested.deletingPathExtension.isEmpty ? String(localized: "File") : suggested.deletingPathExtension
+        let fileExtension = suggested.pathExtension.isEmpty ? type.preferredFilenameExtension : suggested.pathExtension
+        return .named(data, base: base, fileExtension: fileExtension ?? "")
     }
 
     /// The file behind the address the item carries, copied like a picked one.
@@ -272,8 +315,8 @@ private final class LoadedFiles {
         let url = await withCheckedContinuation { continuation in
             _ = item.loadObject(ofClass: URL.self) { url, _ in continuation.resume(returning: url) }
         }
-        guard let url, url.isFileURL, await copy(url), let copied = urls.last else { return nil }
-        return .file(copied)
+        guard let url, url.isFileURL else { return nil }
+        return await add(url)
     }
 
     /// A directory of its own for every file, so two files of one name do not meet.

@@ -260,7 +260,7 @@ struct NoteColumn: View {
 
     /// The editor "Insert Template" writes into: an unprotected Markdown note that is shown for editing.
     private var templateTarget: EditorSession? {
-        guard effectiveMode != .preview, session.canInsertAttachment else { return nil }
+        guard effectiveMode != .preview, session.canPickAttachment else { return nil }
         return session.openNote?.editor
     }
 
