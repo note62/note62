@@ -2,6 +2,7 @@ import Foundation
 import HummingbirdWebSocket
 import MCPKit
 import NIOCore
+import SyncKit
 
 /// Close codes of the protocol (docs/08, "Vzdálení agenti").
 enum ACPCloseCode {
@@ -31,6 +32,8 @@ func closeSocket(_ outbound: WebSocketOutboundWriter, _ code: UInt16, _ reason: 
 /// that was refused by an HTTP status of the WebSocket library would only see a redirect), or a session.
 enum ACPAdmission: Sendable {
     case refuse(code: UInt16, reason: String)
+    /// The client does not fit the encryption of the vault: told so in a way it can show, then closed.
+    case incompatible
     case session(ACPSessionRequest)
 }
 
@@ -39,6 +42,8 @@ struct ACPSessionRequest: Sendable {
     let service: VaultService
     let token: AccessToken
     let agent: ACPAgentConfiguration
+    /// Whether the messages are sealed, decided by the vault of this server alone.
+    let security: AgentChannelSecurity
     let reservations: [ConnectionLimiter.Reservation]
     var recheckInterval: Duration = .seconds(5)
 }
@@ -107,9 +112,10 @@ struct ACPSession: Sendable {
     private func converse(
         _ inbound: WebSocketInboundStream, _ outbound: WebSocketOutboundWriter, _ resources: Resources
     ) async throws {
-        var iterator = inbound.messages(maxSize: ACPConfiguration.maxMessageBytes).makeAsyncIterator()
-        try await outbound.write(.text(Self.hello))
-        guard let configure = try await readConfigure(&iterator, outbound) else { return }
+        // A sealed frame is a little longer than its message.
+        let maxFrame = ACPConfiguration.maxMessageBytes + AgentChannel.overhead
+        var iterator = inbound.messages(maxSize: maxFrame).makeAsyncIterator()
+        guard let (wire, configure) = try await open(&iterator, outbound) else { return }
         // What the token allows; the client does not ask for a level.
         let permission = Self.effective(token: request.token)
         guard let relay = await start(configure, permission, outbound, resources), let process = resources.process
@@ -119,10 +125,10 @@ struct ACPSession: Sendable {
             group.addTask {
                 await pumpAgent(
                     process, relay, outbound, resources,
-                    PumpRules(writes: permission == .write, tellsConflicts: configure.wantsConflictEvents))
+                    PumpRules(wire: wire, writes: permission == .write, tellsConflicts: configure.wantsConflictEvents))
             }
             group.addTask { await watchToken(every: interval, outbound, resources, process) }
-            let mine = await pumpClient(&iterator, relay, process)
+            let mine = await pumpClient(&iterator, relay, wire, process)
             group.cancelAll()
             // The client side is over; when the agent ended or the token went first, that is the reason.
             var other: Ending = .clientGone
@@ -130,7 +136,7 @@ struct ACPSession: Sendable {
             return mine.isClientGone ? other : mine
         }
         if case .violation(let reason) = ending {
-            await closeSocket(outbound, ACPCloseCode.policy, String(reason.prefix(100)))
+            await closeSocket(outbound, ACPCloseCode.policy, wire.reason(reason))
         } else if case .tooLarge = ending {
             await closeSocket(outbound, ACPCloseCode.tooLarge, "message too large")
         }
@@ -167,22 +173,33 @@ struct ACPSession: Sendable {
         }
     }
 
-    /// The first message of the client must be `configure`, within the time the configuration allows.
-    private func readConfigure(
+    /// The start of a connection: the greetings of an encrypted one, the hello, and the first message of the client,
+    /// which must be `configure`, within the time the configuration allows. Nothing is started before it: on an
+    /// encrypted connection it is also the proof that the client has the vault key.
+    private func open(
         _ iterator: inout WebSocketInboundMessageStream.AsyncIterator, _ outbound: WebSocketOutboundWriter
-    ) async throws -> ACPConfigure? {
+    ) async throws -> (ACPWire, ACPConfigure)? {
         let timeout = configuration.configureTimeout
+        let isPlain = if case .plain = request.security { true } else { false }
+        let expected = isPlain ? "configure expected" : ""
         let watchdog = Task {
             try await Task.sleep(for: .seconds(timeout))
-            await closeSocket(outbound, ACPCloseCode.policy, "configure expected")
+            await closeSocket(outbound, ACPCloseCode.policy, expected)
         }
         defer { watchdog.cancel() }
-        guard let message = try await iterator.next() else { return nil }
-        guard case .text(let text) = message, let configure = ACPConfigure(text) else {
-            await closeSocket(outbound, ACPCloseCode.policy, "configure expected")
+        do {
+            guard let wire = try await ACPWire.handshake(request.security, &iterator, outbound) else { return nil }
+            try await wire.send(Self.hello, outbound)
+            guard let message = try await iterator.next() else { return nil }
+            guard case .text(let text) = try wire.receive(message), let configure = ACPConfigure(text) else {
+                await closeSocket(outbound, ACPCloseCode.policy, expected)
+                return nil
+            }
+            return (wire, configure)
+        } catch is AgentChannelError {
+            await closeSocket(outbound, ACPCloseCode.policy, "")
             return nil
         }
-        return configure
     }
 
     /// Whether the changes of the agent reach the vault: only with a token that may write directly (the access of the
@@ -274,12 +291,13 @@ struct ACPSession: Sendable {
     // MARK: The two directions
 
     private func pumpClient(
-        _ iterator: inout WebSocketInboundMessageStream.AsyncIterator, _ relay: ACPRelay, _ process: AgentProcess
+        _ iterator: inout WebSocketInboundMessageStream.AsyncIterator, _ relay: ACPRelay, _ wire: ACPWire,
+        _ process: AgentProcess
     ) async -> Ending {
         var binaries = 0
         do {
             while let message = try await iterator.next() {
-                guard case .text(let text) = message else {
+                guard case .text(let text) = try wire.receive(message) else {
                     binaries += 1
                     if binaries > 100 { return .violation("binary frames") }
                     continue
@@ -291,6 +309,8 @@ struct ACPSession: Sendable {
                     do { try await process.send(line) } catch { return .agentEnded }
                 }
             }
+        } catch is AgentChannelError {
+            return .violation("")
         } catch {
             if Task.isCancelled { return .clientGone }
             // The library throws this when the message is longer than the limit; any other failure is a broken stream.
@@ -301,6 +321,8 @@ struct ACPSession: Sendable {
 
     /// What the pump of the agent's messages does besides passing them on.
     private struct PumpRules {
+        /// How the messages go to the client.
+        var wire: ACPWire
         /// The changes of a turn are applied to the vault.
         var writes: Bool
         /// The client asked for the `conflict` events.
@@ -324,7 +346,7 @@ struct ACPSession: Sendable {
                     if rules.tellsConflicts {
                         do {
                             for notice in report.conflictNotices.prefix(ACPConfiguration.maxConflictEvents) {
-                                try await outbound.write(.text(notice.event))
+                                try await rules.wire.send(notice.event, outbound)
                             }
                         } catch {
                             process.closeInput()
@@ -336,7 +358,7 @@ struct ACPSession: Sendable {
             // A line that is not valid UTF-8 is not a message of the protocol either.
             guard let text = String(data: line, encoding: .utf8) else { continue }
             do {
-                try await outbound.write(.text(text))
+                try await rules.wire.send(text, outbound)
             } catch {
                 process.closeInput()  // a write to an agent that does not read must not hold the session
                 return .clientGone
