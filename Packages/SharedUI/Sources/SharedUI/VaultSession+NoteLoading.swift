@@ -96,10 +96,10 @@ extension VaultSession {
             opened.onUserEdit = { [weak self, weak opened] in
                 if let opened { self?.noteWasEdited(opened.path) }
             }
-            // Attachments of a locked note would have to be encrypted too (docs/16): not yet.
+            // Attachments of a protected note are encrypted before they are written (docs/16).
             // A diagram source is plain text: no attachments, links, tags or templates (docs/03).
             if !DiagramFile.isDiagram(path), !CSVFile.isCSV(path), !DataFile.isDataFile(path) {
-                if !isLockedPath(path) { connectAttachments(of: opened) }
+                connectAttachments(of: opened)
                 connectLinks(of: opened)
             }
         }
