@@ -8,8 +8,11 @@ public enum AttachmentOpening: Equatable, Sendable {
     case file(URL)
     /// The vault has no such attachment (a link to a file that was moved or deleted).
     case missing
-    /// The path is an encrypted (locked) file; it is not handed to the system in this form.
+    /// The path is an encrypted (locked) note; it is not handed to the system in this form.
     case locked
+    /// A protected attachment (`photo.jpg.n62lock`, docs/16) at this vault path: the system would get the encrypted
+    /// bytes, so the app shows it from memory (``VaultSession/protectedAttachmentContent(at:)``).
+    case protected(String)
 }
 
 extension VaultSession {
@@ -19,6 +22,7 @@ extension VaultSession {
         guard let item = root.item(at: path) else { return .missing }
         guard !item.isLocked, !isLockedPath(item.id) else { return .locked }
         guard item.isAttachment else { return .missing }
+        if item.isProtectedAttachment { return .protected(item.id) }
         guard let url = try? vault.url(for: item.id), FileManager.default.fileExists(atPath: url.path) else {
             return .missing
         }

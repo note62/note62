@@ -52,6 +52,7 @@ struct VaultView: View {
     @State private var sheets = WindowSheets()
     /// The attachment shown by Quick Look, and why an attachment could not be opened.
     @State private var attachmentPreview: URL?
+    @State private var protectedAttachment: ProtectedAttachment?
     @State private var attachmentIssue: AttachmentOpening?
     /// The file chosen in Quick Open, opened once its sheet is closed.
     @State private var chosenFile: String?
@@ -199,6 +200,7 @@ struct VaultView: View {
                 #endif
             }
             .quickLookPreview($attachmentPreview)
+            .sheet(item: $protectedAttachment) { ProtectedAttachmentSheet(session: session, path: $0.path) }
             .attachmentAlerts(session: session)
             .alert(
                 "The attachment could not be opened",
@@ -221,6 +223,13 @@ struct VaultView: View {
             // Outermost, so that the long-press menus of the sheets find it too.
             .modifier(FilePrintSupport(session: session, host: host))
     }
+}
+
+/// The protected attachment that is shown.
+private struct ProtectedAttachment: Identifiable {
+    let path: String
+
+    var id: String { path }
 }
 
 /// The sheets of the window that a shortcut opens.
@@ -267,10 +276,15 @@ extension VaultView {
         }
     }
 
-    /// Shows the attachment in Quick Look (what to open is decided by `VaultSession.attachmentOpening`).
+    /// Shows the attachment in Quick Look, a protected one from memory (what to open is decided by
+    /// `VaultSession.attachmentOpening`).
     private func openAttachment(_ path: String) {
         let opening = session.attachmentOpening(for: path)
-        if case .file(let url) = opening { attachmentPreview = url } else { attachmentIssue = opening }
+        switch opening {
+        case .file(let url): attachmentPreview = url
+        case .protected(let stored): protectedAttachment = ProtectedAttachment(path: stored)
+        case .locked, .missing: attachmentIssue = opening
+        }
     }
 
     /// The note the settings of the agent asked for, in the editor, once their sheets are gone.
