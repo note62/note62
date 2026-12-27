@@ -210,6 +210,32 @@ final class CaretBuffer: EditorBuffer {
         session.stop()
     }
 
+    @Test(arguments: [(true, 1), (false, 0)])
+    func todaysNoteThatExistsOpensForWritingWhenAsked(forWriting: Bool, requests: Int) async throws {
+        let folder = try TempFolder()
+        try folder.write("Journal/2026-12-11.md", "# 2026-12-11\nWritten\n")
+        let session = try await dailySession(folder)
+        session.abilities.writesInToday = true
+        _ = await session.openDailyNote(forWriting: forWriting)
+        #expect(session.editorRequestCount == requests)
+        #expect(await eventually { session.openNote != nil && session.pendingCaret == nil })
+        let buffer = CaretBuffer()
+        try #require(session.openNote).editor.attach(buffer)
+        #expect(buffer.caret == (forWriting ? (buffer.text as NSString).length : nil))
+        session.stop()
+    }
+
+    @Test func anotherDayOpensAsBefore() async throws {
+        let folder = try TempFolder()
+        try folder.write("Journal/2026-12-10.md", "# 2026-12-10\n")
+        let session = try await dailySession(folder)
+        session.abilities.writesInToday = true
+        _ = await session.openAdjacentDailyNote(-1)
+        #expect(await eventually { session.openNotePath == "Journal/2026-12-10.md" })
+        #expect(session.editorRequestCount == 0)
+        session.stop()
+    }
+
     @Test func newDailyNoteFromATemplateHasTheCaretWhereTheTemplateSaysAndTheEditorIsAskedFor() async throws {
         let folder = try TempFolder()
         try folder.write(".note62/settings.json", #"{"dailyTemplate": "Daily"}"#)
