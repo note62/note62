@@ -86,6 +86,10 @@ struct Note62Commands: Commands {
             }
             .keyboardShortcut("n")
             .disabled(model?.session == nil)
+            Button("New Habit…") {
+                if let session = model?.session { newItem?.wrappedValue = session.newItemModel(.habit) }
+            }
+            .disabled(model?.session == nil)
             Menu("New Note from Template") {
                 let templates = model?.session?.templates ?? []
                 ForEach(templates) { template in

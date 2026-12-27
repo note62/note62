@@ -411,6 +411,7 @@ private struct FilesSidebar: View {
             Divider()
         case .folder:
             Button("New Note…") { newItem?.wrappedValue = session.newItemModel(.note, in: row.id) }
+            Button("New Habit…") { newItem?.wrappedValue = session.newItemModel(.habit, in: row.id) }
             Button("New Folder") {
                 let name = String(localized: "New Folder")
                 Task { await session.createFolder(named: name, in: row.id) }

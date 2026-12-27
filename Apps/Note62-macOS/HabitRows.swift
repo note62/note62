@@ -10,7 +10,7 @@ struct HabitsSidebarSection: View {
     var body: some View {
         if !session.habits.isEmpty {
             VStack(alignment: .leading, spacing: 1) {
-                HabitsHeading()
+                SidebarHeading(title: "Habits")
                     .padding(.horizontal, 8)
                 ForEach(session.habits) { habit in
                     HabitRow(session: session, habit: habit, detail: HabitText.progress(habit))
@@ -33,7 +33,7 @@ struct TodayHabitsSection: View {
         let habits = session.todaysHabits
         VStack(alignment: .leading, spacing: 0) {
             if !habits.isEmpty {
-                HabitsHeading()
+                SidebarHeading(title: "Habits")
                 ForEach(habits) { habit in
                     HabitRow(session: session, habit: habit, detail: HabitText.todayDetail(habit))
                         .padding(.horizontal, 8)
@@ -48,12 +48,13 @@ struct TodayHabitsSection: View {
     }
 }
 
-/// "Habits", written like the heading of a group of tasks.
-private struct HabitsHeading: View {
+/// A heading of the sidebar ("Tasks", "Habits", "Task Views"), written like the heading of a group of tasks.
+struct SidebarHeading: View {
+    let title: LocalizedStringKey
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        Text("Habits")
+        Text(title)
             .chromeFont(11, .semibold)
             .tracking(0.66)
             .textCase(.uppercase)
