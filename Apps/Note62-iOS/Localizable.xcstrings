@@ -689,6 +689,38 @@
         }
       }
     },
+    "The attachment cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohu nelze přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachment cannot be read."
+          }
+        }
+      }
+    },
+    "This kind of protected file cannot be shown inside Note62. Remove the protection to open it in another app.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento druh chráněného souboru nelze v Note62 zobrazit. Zrušte ochranu a otevřete ho v jiné aplikaci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This kind of protected file cannot be shown inside Note62. Remove the protection to open it in another app."
+          }
+        }
+      }
+    },
     "Unchecked %@ for %@": {
       "localizations": {
         "cs": {
@@ -759,6 +791,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vyhledávací index tohoto vaultu selhal."
+          }
+        }
+      }
+    },
+    "Unlock the notes to see this attachment.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohu uvidíte po odemčení poznámek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock the notes to see this attachment."
           }
         }
       }

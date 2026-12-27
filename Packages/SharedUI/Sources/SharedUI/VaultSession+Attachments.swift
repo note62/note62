@@ -39,7 +39,8 @@ extension VaultSession {
         let folder = VaultPath.join(VaultPath.parent(of: note), AttachmentNaming.folderName)
         let noteName = LockedNoteName.stem(VaultPath.name(of: note))
         var key: LockPublicKey?
-        if isLockedPath(note) {
+        // Also a readable note that reached a protected folder from outside: nothing readable is written there.
+        if takesNoAttachments(note) {
             locks.refresh()
             guard let publicKey = try? locks.publicKey() else {
                 attachmentFailure = AttachmentFailure(
