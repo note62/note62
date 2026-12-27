@@ -44,6 +44,9 @@ public enum RemoteAgentText {
             String(localized: "The server speaks another version of the protocol. Update Note62 or the server.")
         case .protocolViolation: String(localized: "The server sent something Note62 does not accept.")
         case .connectionLost: String(localized: "The connection was lost.")
+        case .encryptionKeyMissing:
+            String(
+                localized: "The key of the encrypted vault is not on this device. Set up the synchronization again.")
         }
     }
 

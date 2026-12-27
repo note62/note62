@@ -283,6 +283,8 @@ public final class AgentSettingsModel {
     @ObservationIgnored var tokenLockWaiters: [CheckedContinuation<Void, Never>] = []
     /// The network the panel connects to remote agents with (tests replace it with a fake one).
     @ObservationIgnored public var remoteEnvironment = RemoteLinkEnvironment.live
+    /// Whether a connection to a remote agent is encrypted with the vault key (the apps set their own).
+    @ObservationIgnored public var remoteSecurity: RemoteAgentSecurityProvider = RemoteAgentSecurity.plain
     @ObservationIgnored public let secrets: any SecretStore
     @ObservationIgnored let store: any AgentSettingsStore
     /// The settings of the vaults read so far (`nil`: the vault has none).

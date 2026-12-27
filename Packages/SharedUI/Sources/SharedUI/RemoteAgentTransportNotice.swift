@@ -1,27 +1,24 @@
 import Foundation
 
-/// What the settings of a remote agent say about the protection of the connection (`docs/adr/0008-sifrovany-prenos-note62d.md`,
-/// point 6): the link is protected by TLS only. The encryption of the vault (ADR 0007) and the encrypted transport of
-/// `note62d` cover the synchronization, not this connection, so whoever ends TLS on the way (a reverse proxy of
-/// someone else, the inspection of a network) sees what the agent reads and writes.
+/// What the settings of a remote agent say about the protection of the connection (ADR 0014): it is encrypted with the
+/// vault key only when the agent runs on the server of the encrypted synchronization; otherwise TLS protects it alone.
 public enum RemoteAgentTransportNotice {
-    /// Shown for every remote agent.
+    /// For an agent whose connection has TLS only.
     public static var general: String {
         String(
             localized: """
-                The connection to a remote agent is protected by TLS only. The encryption of the vault and the \
-                encrypted transport of the synchronization do not apply to it: whoever ends TLS on the way (a reverse \
-                proxy, the inspection of a network) can read the notes the agent works with.
+                The connection to a remote agent is protected by TLS only, unless it runs on the server of the \
+                encrypted synchronization of the vault. Whoever ends TLS on the way (a reverse proxy, the inspection \
+                of a network) can otherwise read the notes the agent works with.
                 """)
     }
 
-    /// Shown in addition when the synchronization account of the same server is encrypted: the user may take the
-    /// whole connection for encrypted.
-    public static var encryptedAccount: String {
+    /// For an agent on the server of the encrypted synchronization.
+    public static var encrypted: String {
         String(
             localized: """
-                The synchronization with this server is encrypted, but this connection is not: the agent receives \
-                and sends the notes readable, protected by TLS only.
+                This agent runs on the server of your encrypted synchronization: the connection is encrypted with the \
+                key of the vault.
                 """)
     }
 

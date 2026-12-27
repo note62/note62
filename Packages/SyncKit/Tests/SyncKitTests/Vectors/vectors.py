@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Computes the expected values of EncryptionFormatTests with an implementation independent of the Swift code.
+"""Computes the expected values of EncryptionFormatTests and AgentChannelTests with an implementation independent of the Swift code.
 
 Run (needs the `cryptography` package, version 42 or newer):
 
@@ -52,6 +52,21 @@ print("name1", component("Notes", ""))
 print("name2", component("a.md", "Notes"))
 print("name3", component("Příliš žluťoučký.md", "Složka"))
 print("longest", len(component("a" * 175, "")))
+
+# Agent channel (ADR 0014): one key per direction, the sequence number is the nonce and part of the AAD
+server_salt, client_salt = bytes([0x11]) * 32, bytes([0x22]) * 32
+
+
+def agent_frame(direction, number, message):
+    info = f"N62 agent channel v1\n{direction}\nvault-test".encode()
+    sequence = number.to_bytes(8, "big")
+    cipher = AESGCM(hkdf(key, server_salt + client_salt, info))
+    return bytes([1]) + cipher.encrypt(bytes(4) + sequence, message, b"N62 agent frame v1\n" + sequence)
+
+
+print("agent up 0", agent_frame("client to server", 0, b"ping").hex())
+print("agent up 1", agent_frame("client to server", 1, b"ping").hex())
+print("agent down 0", agent_frame("server to client", 0, b"pong").hex())
 
 # Header
 vault_id = b64u(bytes(range(0x60, 0x70)))

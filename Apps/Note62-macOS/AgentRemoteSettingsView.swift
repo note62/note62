@@ -17,12 +17,13 @@ struct RemoteAgentsSection: View {
 
     private var current: AgentSettings { settings.settings(for: vaultID) }
 
-    /// A remote agent runs on the server that the encrypted synchronization of the open vault talks to.
+    /// Every remote agent runs on the server that the encrypted synchronization of the open vault talks to.
     private var sharesEncryptedSyncServer: Bool {
         guard let account = activeSync.service?.account else { return false }
-        return current.remoteAgents.contains {
-            RemoteAgentTransportNotice.sharesEncryptedSyncServer(address: $0.address, account: account)
-        }
+        return !current.remoteAgents.isEmpty
+            && current.remoteAgents.allSatisfy {
+                RemoteAgentTransportNotice.sharesEncryptedSyncServer(address: $0.address, account: account)
+            }
     }
 
     var body: some View {
@@ -45,14 +46,11 @@ struct RemoteAgentsSection: View {
             if let problem {
                 Text(RemoteAgentText.address(problem)).chromeFont(11.5).foregroundStyle(chrome.danger)
             }
-            if sharesEncryptedSyncServer {
-                Label {
-                    Text(RemoteAgentTransportNotice.encryptedAccount).chromeFont(11.5)
-                } icon: {
-                    AppIconView(.alert).foregroundStyle(.orange)
-                }
-            }
-            Text(RemoteAgentTransportNotice.general).chromeFont(11.5).foregroundStyle(chrome.muted)
+            Text(
+                sharesEncryptedSyncServer
+                    ? RemoteAgentTransportNotice.encrypted : RemoteAgentTransportNotice.general
+            )
+            .chromeFont(11.5).foregroundStyle(chrome.muted)
         } header: {
             Text("Remote Agents")
         } footer: {

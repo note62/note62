@@ -90,6 +90,15 @@ enum TransportMode: Sendable {
     /// readable files to the proxy that is the reason for the encryption.
     case locked(String)
 
+    /// What the connection of a remote agent must be: sealed wherever the transport is, and refused when locked.
+    var agentSecurity: AgentChannelSecurity {
+        switch self {
+        case .off: .plain
+        case .encrypted(let transport): transport.cipher.agentChannelSecurity
+        case .locked: .encrypted(key: nil, vaultID: "")
+        }
+    }
+
     /// Looks at the folder at the start of the server.
     static func load(
         _ files: TransportFiles, settings: TransportSettings = TransportSettings(),

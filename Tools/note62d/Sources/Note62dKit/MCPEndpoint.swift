@@ -22,7 +22,7 @@ final class MCPEndpoint: Sendable {
     }
 
     private let tools: [MCPTool]
-    private let writeTools: @Sendable (AccessToken) -> [MCPTool]
+    private let writeTools: @Sendable (AccessToken, _ address: String) -> [MCPTool]
     private let info: MCPServerInfo
     private let instructions: String
     private let log: @Sendable (String) -> Void
@@ -30,7 +30,8 @@ final class MCPEndpoint: Sendable {
     private let sessions = SessionStore()
 
     init(
-        tools: [MCPTool], writeTools: @escaping @Sendable (AccessToken) -> [MCPTool] = { _ in [] }, info: MCPServerInfo,
+        tools: [MCPTool], writeTools: @escaping @Sendable (AccessToken, String) -> [MCPTool] = { _, _ in [] },
+        info: MCPServerInfo,
         instructions: String, log: @escaping @Sendable (String) -> Void
     ) {
         self.tools = tools
@@ -39,15 +40,16 @@ final class MCPEndpoint: Sendable {
         self.instructions = instructions
         self.log = log
         let probe = AccessToken(name: "probe", secret: "", permission: .write)
-        writeToolNames = Set((tools + writeTools(probe)).filter { !$0.readOnly }.map(\.name))
+        writeToolNames = Set((tools + writeTools(probe, "")).filter { !$0.readOnly }.map(\.name))
     }
 
-    private func makeServer(_ token: AccessToken) -> MCPServer {
-        let available = token.permission == .write ? tools + writeTools(token) : tools.filter(\.readOnly)
+    /// - Parameter address: the address of the vault as this client reaches it (for links in answers).
+    private func makeServer(_ token: AccessToken, address: String) -> MCPServer {
+        let available = token.permission == .write ? tools + writeTools(token, address) : tools.filter(\.readOnly)
         return MCPServer(info: info, instructions: instructions, tools: available, log: log)
     }
 
-    func post(body: Data, token: AccessToken, sessionID: String?) async -> Reply {
+    func post(body: Data, token: AccessToken, sessionID: String?, address: String) async -> Reply {
         let message = JSONValue.parse(body)
         let method = message?["method"]?.stringValue
         let called = message?["params"]?["name"]?.stringValue ?? ""
@@ -60,7 +62,7 @@ final class MCPEndpoint: Sendable {
                     id: message?["id"], code: -32001, message: "This token has only the read permission."))
         }
         if method == "initialize" {
-            return await initialize(body: body, token: token)
+            return await initialize(body: body, token: token, address: address)
         }
         let server: MCPServer
         if let sessionID {
@@ -69,15 +71,15 @@ final class MCPEndpoint: Sendable {
             }
             server = session
         } else {
-            server = makeServer(token)
+            server = makeServer(token, address: address)
         }
         guard let response = await server.handle(line: body) else { return Reply(status: 202, body: nil) }
         return Reply(status: 200, body: response)
     }
 
     /// Opens a session for a legacy client. The session exists only when the handshake succeeded.
-    private func initialize(body: Data, token: AccessToken) async -> Reply {
-        let server = makeServer(token)
+    private func initialize(body: Data, token: AccessToken, address: String) async -> Reply {
+        let server = makeServer(token, address: address)
         guard let response = await server.handle(line: body) else { return Reply(status: 202, body: nil) }
         guard JSONValue.parse(response)?["result"] != nil else { return Reply(status: 200, body: response) }
         let id = UUID().uuidString
