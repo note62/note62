@@ -15,6 +15,20 @@ private func makeController(_ text: String, selection: NSRange? = nil) -> (Edito
 }
 
 @MainActor @Suite struct EditorControllerIOSTests {
+    @Test(arguments: [true, false])
+    func aNoteToBeWrittenInTakesTheKeyboardOfThePhoneUnlessItIsOnlyRead(isEditable: Bool) {
+        let (controller, session) = makeController("# Title\n\n", selection: NSRange(location: 0, length: 0))
+        controller.textView.isEditable = isEditable
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.addSubview(controller.textView)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        session.placeCaret(.end)
+        #expect(controller.textView.selectedRange == NSRange(location: 9, length: 0))
+        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+        #expect(controller.textView.isFirstResponder == (isEditable && isPhone))
+    }
+
     @Test func showsTheTextOfTheSession() {
         let (controller, session) = makeController("# Title\n")
         #expect(controller.textView.text == "# Title\n")

@@ -95,6 +95,10 @@ struct TaskCheckTakeoverModifier: ViewModifier {
             } message: {
                 if notice.refused.contains(.locked) {
                     Text("A task checked in the widget was not written: its note is protected with a password now.")
+                } else if notice.refused.contains(.habitLocked) {
+                    Text("A habit checked in the widget was not written: its note is protected with a password now.")
+                } else if notice.refused.contains(.habitChanged) {
+                    Text("A habit checked in the widget was not written: the habit has changed in the meantime.")
                 } else {
                     Text("A task checked in the widget was not written: the task has changed in the meantime.")
                 }

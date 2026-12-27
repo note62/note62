@@ -42,6 +42,7 @@ struct AgentSettingsSheet: View {
                 AgentPrivacySection(settings: settings, vaultID: vaultID)
                 AgentConversationsSection(settings: settings, vaultID: vaultID)
             }
+            .flatForm()
             .navigationDestination(isPresented: $showsWizard) {
                 AgentWizardForm(session: session, openNote: openNote)
                     .flatBar()

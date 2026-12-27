@@ -190,3 +190,37 @@ import VaultKit
         #expect(buffer.text == "graph TD\n")
     }
 }
+
+/// A header that lost a `---` line gets no second one, however often the note is saved, and keeps its ID.
+extension OpenNoteStableIDTests {
+    @Test func aHeaderThatLostAFenceStaysAsItIsAndKeepsItsID() async throws {
+        let folder = try TempFolder()
+        let whole = "---\ntype: a\nid: c\n---\nBody\n"
+        for broken in ["---\ntype: a\nid: c\nBody\n", "type: a\nid: c\n---\nBody\n"] {
+            try folder.write("A.md", whole)
+            let vault = try Vault.open(at: folder.url)
+            let note = OpenNote(
+                vault: vault, path: "A.md", text: try vault.readNote(at: "A.md"),
+                autosaveDelay: .milliseconds(20), maxDelay: .milliseconds(40), assignsStableID: true)
+            defer { note.close() }
+            let buffer = FakeBuffer()
+            note.editor.attach(buffer)
+            buffer.text = broken
+            for round in 1...3 {
+                buffer.type("\(round)\n", in: note)
+                note.flushNow()
+                let saved = try String(contentsOf: folder.url.appendingPathComponent("A.md"), encoding: .utf8)
+                #expect(saved == buffer.text)
+                #expect(buffer.text.components(separatedBy: "id: ").count == 2, "\(buffer.text)")
+                #expect(buffer.text.hasPrefix(broken))
+            }
+            // The line comes back: the note has the ID it had.
+            buffer.text = whole
+            buffer.type("end\n", in: note)
+            note.flushNow()
+            let saved = try String(contentsOf: folder.url.appendingPathComponent("A.md"), encoding: .utf8)
+            #expect(saved == whole + "end\n")
+            #expect(note.stableID?.id == "c")
+        }
+    }
+}

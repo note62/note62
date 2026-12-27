@@ -33,6 +33,16 @@ enum FrontmatterEditor {
         var text: String
     }
 
+    /// A frontmatter for a note that has none, but not above a damaged one (docs/02).
+    private static func newHeader(
+        _ value: ViewValue, key: String, lines: [TextLine], text: String, style: Style
+    ) throws -> Edited {
+        guard !NoteIdentity.startsWithDamagedHeader(text) else { throw ViewEditError.cannotRepresent(key: key) }
+        let ending = lines.first?.ending.isEmpty == false ? lines[0].ending : "\n"
+        let line = try render(key: key, value: value, style: style)
+        return Edited(text: "---" + ending + line + ending + "---" + ending + text)
+    }
+
     private static func edit(
         _ value: ViewValue?, key: String, expected: PropertyExpectation, text: String, style: Style
     ) throws -> Edited {
@@ -41,9 +51,7 @@ enum FrontmatterEditor {
         guard let frontmatter = document.frontmatter else {
             if case .value(let wanted) = expected, !wanted.isEmpty { throw ViewEditError.stale(key) }
             guard let value else { return Edited(text: text) }
-            let ending = lines.first?.ending.isEmpty == false ? lines[0].ending : "\n"
-            let line = try render(key: key, value: value, style: style)
-            return Edited(text: "---" + ending + line + ending + "---" + ending + text)
+            return try newHeader(value, key: key, lines: lines, text: text, style: style)
         }
         if let error = frontmatter.error {
             throw ViewEditError.invalidFrontmatter(message: error.message, line: error.line, column: error.column)
