@@ -53,6 +53,22 @@
         }
       }
     },
+    "Daily Notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denní poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily Notes"
+          }
+        }
+      }
+    },
     "Synced %@": {
       "localizations": {
         "cs": {
@@ -11765,13 +11781,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Role říká, k čemu složka slouží. Úkoly se podle ní seskupují do oblastí a projektů. Oblastí je každá podsložka složky s rolí Oblasti, projektem každá podsložka složky s rolí Projekty. Denní poznámky se zakládají ve složce s rolí Deník; „Nepoužívat“ denní poznámky vypne (existující soubory se nemění). Role sleduje složku při přejmenování a přesunu."
+            "value": "Role říká, k čemu složka slouží. Úkoly se podle ní seskupují do oblastí a projektů. Oblastí je každá podsložka složky s rolí Oblasti, projektem každá podsložka složky s rolí Projekty. Denní poznámky se zakládají ve složce s rolí Denní poznámky; „Nepoužívat“ denní poznámky vypne (existující soubory se nemění). Role sleduje složku při přejmenování a přesunu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A role says what a folder is for. Tasks are grouped by it into areas and projects. Every subfolder of the folder with the role Areas is an area, every subfolder of the folder with the role Projects is a project. Daily notes are created in the folder with the role Journal; “Don’t use” turns the daily notes off (existing files are not touched). A role follows its folder when it is renamed or moved."
+            "value": "A role says what a folder is for. Tasks are grouped by it into areas and projects. Every subfolder of the folder with the role Areas is an area, every subfolder of the folder with the role Projects is a project. Daily notes are created in the folder with the role Daily Notes; “Don’t use” turns the daily notes off (existing files are not touched). A role follows its folder when it is renamed or moved."
           }
         }
       }
@@ -12380,22 +12396,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Into folder"
-          }
-        }
-      }
-    },
-    "Journal": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deník"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Journal"
           }
         }
       }
