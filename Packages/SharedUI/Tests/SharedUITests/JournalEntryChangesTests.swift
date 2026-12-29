@@ -41,6 +41,13 @@ import VaultKit
         await #expect(throws: JournalError.notFound("Diary/2026-12-29.md")) {
             _ = try await session.journalDateChange(of: day, in: "Diary", to: try date("2021-01-01"))
         }
+        // A rename would drop the question mark: the title is not changed behind the back of the user.
+        try folder.write("Diary/2026-12-29 Why?.md")
+        await session.reload()
+        await #expect(throws: JournalError.invalidName) {
+            _ = try await session.journalDateChange(
+                of: try entry("Diary/2026-12-29 Why?.md"), in: "Diary", to: try date("2021-01-01"))
+        }
     }
 
     @Test func theLinksToTheEntryFollowItsDate() async throws {
@@ -89,10 +96,13 @@ import VaultKit
         let id = "id: 7E9F1C5A-3D8B-4C6E-9F21-5A7B8C9D0E1F"
         let empty = [
             "", " \n\n", "---\n\(id)\n---\n", "---\n\(id)\nplace: Lake\n---\n\n \n", "---\r\n\(id)\r\n---\r\n\r\n",
+            "---\nplace: \"Pier #4\"\n\(id)\n---\n",
         ]
         let kept = [
             "x", "---\n\(id)\n---\n![](attachments/a.png)\n", "---\n\(id)\ntags: [a]\n---\n", "%% hidden %%\n",
-            "---\n\(id)\n# mine\n---\n", "---\n\(id)\n\n", "---\nid: [\n---\n",
+            "---\n\(id)\n# mine\n---\n", "---\n[mine]: x\n---\n", "---\nplace: |\n  Long\n  text\n---\n",
+            "---\nplace: {a: mine}\n---\n", "---\nid: [mine]\n---\n", "---\nplace: Lake # mine\n---\n",
+            "---\n\(id)\n\n", "---\nid: [\n---\n",
         ]
         let path = "Diary/2020-01-01.md"
         for text in empty {
@@ -112,6 +122,12 @@ import VaultKit
             #expect(folder.exists(other))
         }
         #expect(await !session.removeEmptiedJournalEntry(at: "Diary/1999-01-01.md"))
+        // While it is being protected, its encrypted file is about to take its place.
+        try folder.write(path, "")
+        session.pathsBeingLocked.insert(path)
+        #expect(await !session.removeEmptiedJournalEntry(at: path) && folder.exists(path))
+        session.pathsBeingLocked.remove(path)
+        #expect(await session.removeEmptiedJournalEntry(at: path))
     }
 
     @Test func anEntryEmptiedInTheEditorIsRemovedAfterEveryWindowLeftIt() async throws {

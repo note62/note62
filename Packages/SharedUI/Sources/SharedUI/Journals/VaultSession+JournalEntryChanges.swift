@@ -8,7 +8,8 @@ import VaultKit
 extension VaultSession {
     /// The rename that gives an entry another date; `nil` when it has the date already. The date of an entry is the one
     /// in its name: the number is the next one of the new day, a title stays. It is a normal rename, so the caller
-    /// submits the model and the links to the entry are changed, with the preview when other notes change.
+    /// submits the model and the links to the entry are changed, with the preview when other notes change. A title that
+    /// a rename would not keep as it is (another app wrote it with a `?`) is refused with `invalidName`.
     public func journalDateChange(
         of entry: JournalEntry, in journal: String, to date: JournalDate
     ) async throws -> RefactorModel? {
@@ -16,27 +17,36 @@ extension VaultSession {
         guard !vault.isInClosedJournal(entry.path) else { throw JournalError.locked }
         // Entries in subfolders count too, as for a new entry.
         let taken = try await journalEntries(of: journal).map(\.name.fileName)
+        // It may have closed while the names were listed.
+        guard !vault.isInClosedJournal(entry.path) else { throw JournalError.locked }
         guard let model = renameModel(for: entry.path) else { throw JournalError.notFound(entry.path) }
         let name = entry.name.fileName(on: date, among: taken)
         // The rename adds the extensions itself.
         model.name = String(name.dropLast(entry.name.isProtected ? Vault.lockedSuffix.count : 0).dropLast(".md".count))
+        guard Self.fileName(forTitle: model.name) == model.name else { throw JournalError.invalidName }
         return model
     }
 
     /// Removes an entry that was left empty: the view calls it when the person leaves the entry and its text is saved.
     /// Only while nobody has it open, and only when there is no text and no other property than those the app writes.
-    /// What is in a closed journal is not read, so it stays. Returns whether the entry is gone.
+    /// What is in a closed journal is not read, so it stays: a view that closes the journal when the person leaves
+    /// calls this first. Returns whether the entry is gone.
     @discardableResult
     public func removeEmptiedJournalEntry(at path: String) async -> Bool {
         let isInUse = { [self] in
+            // A window that is still reading the entry counts too.
             !Self.editors(ofVault: vault.id, at: path).isEmpty || busyError(for: path) != nil
+                || ([self] + siblingSessions()).contains { $0.note.path == path } || vault.isInClosedJournal(path)
         }
         guard !isInUse() else { return false }
         let (vault, reader) = (vault, JournalReader(vault: vault, keys: locks.sessionHolder))
         let empty = await OffMain.job { Self.isJournalEntry(path, in: vault) ? reader.emptyEntry(at: path) : nil }.value
         guard let empty, !isInUse(), !isStopped else { return false }
         let removed = await OffMain.job { Self.remove(path, ifItHolds: empty, in: vault) }.value
-        if removed { await handle([.changed(path)]) }
+        if removed {
+            for window in [self] + siblingSessions() { window.closeTabsOfVanishedNote(path) }
+            await handle([.changed(path)])
+        }
         return removed
     }
 
@@ -51,8 +61,8 @@ extension VaultSession {
 }
 
 extension JournalReader {
-    /// The properties the app writes into an entry by itself.
-    private static let ownProperties: Set<String> = [Frontmatter.noteIDKey, "place"]
+    /// The properties the app writes into an entry by itself, each on one line.
+    private static let ownProperties = [Frontmatter.noteIDKey, "place"]
     /// A file that is longer than this is not empty.
     private static let maxEmptyBytes = 64 * 1024
 
@@ -68,9 +78,19 @@ extension JournalReader {
         let isBlank = { (text: String) in text.allSatisfy(\.isWhitespace) }
         guard let frontmatter = MarkdownDocument(text).frontmatter else { return isBlank(text) }
         let units = Array(text.utf16).dropFirst(frontmatter.location.range.upperBound)
-        return frontmatter.error == nil && isBlank(String(decoding: units, as: UTF16.self))
-            && frontmatter.entries.allSatisfy { ownProperties.contains($0.key) }
-            // A comment in the YAML was written by somebody.
-            && !frontmatter.yaml.contains("#")
+        guard isBlank(String(decoding: units, as: UTF16.self)), frontmatter.error == nil,
+            frontmatter.noteIDState != .unreadable
+        else { return false }
+        // Whatever else there is (a comment, a list, a text over more lines) was written by somebody.
+        let isPlain = frontmatter.entries.allSatisfy { $0.value == .null || $0.value.scalarText != nil }
+        // A `#` starts a comment, unless it is in the place as the app writes it (`place: "Pier #4"`).
+        let place = frontmatter["place"]?.scalarText.map {
+            FrontmatterEditing.yamlLines(key: "place", value: .text($0))
+        }
+        return isPlain
+            && frontmatter.yaml.split(whereSeparator: \.isNewline).allSatisfy { line in
+                isBlank(String(line)) || place == [String(line)]
+                    || !line.contains("#") && ownProperties.contains { line.hasPrefix($0 + ":") }
+            }
     }
 }
