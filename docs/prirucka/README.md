@@ -14,7 +14,7 @@ Uživatelský a provozní průvodce je zvlášť v [`docs/pruvodce/`](../pruvodc
 | [04 – Šifrování](04-sifrovani.md) | Zamčené poznámky (postkvantové zabalení, ADR 0009), šifrování vaultu (ADR 0007), šifrovaný přenos `note62d` (ADR 0008), klíče, model hrozeb, omezení |
 | [05 – Komunikace](05-komunikace.md) | Synchronizační algoritmus a konflikty, WebDAV a S3, HTTP rozhraní `note62d`, MCP, ACP agenti; sekvenční diagramy |
 | [06 – ADR](06-adr.md) | Přehled rozhodnutí, jejich stav a body čekající na vlastníka |
-| [07 – Stav](07-stav.md) | Co je hotové, co rozpracované (otevřené PR a issue) a co je jen v návrhu |
+| [07 – Stav](07-stav.md) | Co je hotové na Macu, na iPhonu a iPadu a na serveru, co není ověřené na zařízení a co je jen v návrhu |
 | [08 – Rozpory návrhu a kódu](08-rozpory.md) | Seznam míst, kde se číslované dokumenty `docs/` liší od kódu |
 
 ## Značení
