@@ -49,6 +49,22 @@
         }
       }
     },
+    "Check a habit in ${applicationName}": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odškrtni návyk v ${applicationName}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check a habit in ${applicationName}"
+          }
+        }
+      }
+    },
     "Find notes in ${applicationName}": {
       "localizations": {
         "cs": {

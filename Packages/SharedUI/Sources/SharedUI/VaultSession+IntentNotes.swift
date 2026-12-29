@@ -137,7 +137,7 @@ extension VaultSession {
     /// The path of a note an intent may use now.
     /// - Throws: ``NoteIntentFailure/protectionUnclear``, or ``NoteIntentFailure/noteGone`` for a note that is not
     ///   there as a plain note, is protected or lies in an excluded folder (which of them is not said).
-    private func usablePath(of id: IntentNoteID, _ settings: SpotlightSettings) async throws -> String {
+    func usablePath(of id: IntentNoteID, _ settings: SpotlightSettings) async throws -> String {
         let path = await path(of: id)
         guard let closed = foldersClosedToIntents() else { throw NoteIntentFailure.protectionUnclear }
         guard let path, Self.isOffered(path, closed: closed, settings: settings),
@@ -198,14 +198,7 @@ extension VaultSession {
         line: String, to id: IntentNoteID, _ settings: SpotlightSettings, asParagraph: Bool = false
     ) async throws -> String {
         let path = try await usablePath(of: id, settings)
-        let key = VaultPath.normalized(path)
-        var writer = self
-        var edited: OpenNote?
-        for session in [self] + siblingSessions() where edited == nil {
-            edited = ([session.openNote].compactMap { $0 } + session.unsavedClosedNotes)
-                .first { VaultPath.normalized($0.path) == key }
-            if edited != nil { writer = session }
-        }
+        let (writer, edited) = intentWriter(of: path)
         do {
             if let edited {
                 try await Self.savedChange(of: edited) {
@@ -223,6 +216,17 @@ extension VaultSession {
         }
         writer.saveOpenNote()
         return path
+    }
+
+    /// The session that has the note at `path` in an editor, with the editor, else this one.
+    func intentWriter(of path: String) -> (session: VaultSession, note: OpenNote?) {
+        let key = VaultPath.normalized(path)
+        for session in [self] + siblingSessions() {
+            let open = ([session.openNote].compactMap { $0 } + session.unsavedClosedNotes)
+                .first { VaultPath.normalized($0.path) == key }
+            if let open { return (session, open) }
+        }
+        return (self, nil)
     }
 
     /// Makes `change` in the editor of an open note and saves it: the app may sleep before the editor saves by itself.

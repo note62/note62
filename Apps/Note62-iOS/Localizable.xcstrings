@@ -471,6 +471,38 @@
         }
       }
     },
+    "Check ${habit}": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odškrtnout ${habit}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check ${habit}"
+          }
+        }
+      }
+    },
+    "Checks a habit for a day, today when you choose none. A habit with values in its record asks for one.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odškrtne návyk pro vybraný den, bez výběru pro dnešek. Návyk s hodnotami v záznamu se na hodnotu zeptá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checks a habit for a day, today when you choose none. A habit with values in its record asks for one."
+          }
+        }
+      }
+    },
     "Choose at least one day.": {
       "localizations": {
         "cs": {
@@ -1967,6 +1999,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The folder is not there any more, or Shortcuts may not use it."
+          }
+        }
+      }
+    },
+    "The habit is already checked for that day. The value was not written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Návyk je pro ten den už odškrtnutý. Hodnota se nezapsala."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The habit is already checked for that day. The value was not written."
+          }
+        }
+      }
+    },
+    "The habit was checked.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Návyk je odškrtnutý."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The habit was checked."
           }
         }
       }
@@ -3651,6 +3715,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This version cannot keep the ID that links to the note use. Nothing was replaced."
+          }
+        }
+      }
+    },
+    "Value": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hodnota"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Value"
           }
         }
       }
@@ -13663,6 +13743,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Co si z tohoto dne chcete pamatovat?"
+          }
+        }
+      }
+    },
+    "What should be recorded?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Co se má zapsat?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What should be recorded?"
           }
         }
       }
