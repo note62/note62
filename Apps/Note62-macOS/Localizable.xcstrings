@@ -23924,6 +23924,22 @@
         }
       }
     },
+    "Unlock with Password": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknout heslem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock with Password"
+          }
+        }
+      }
+    },
     "Unlock with Touch ID": {
       "localizations": {
         "cs": {
@@ -36314,54 +36330,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "The journal could not be locked": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deník se nepodařilo zamknout"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The journal could not be locked"
-          }
-        }
-      }
-    },
-    "The text of an entry could not be saved, so the journal stays open. Fix the problem and lock the notes again.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text záznamu se nepodařilo uložit, takže deník zůstává otevřený. Odstraňte problém a poznámky zamkněte znovu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The text of an entry could not be saved, so the journal stays open. Fix the problem and lock the notes again."
-          }
-        }
-      }
-    },
-    "This belongs to a protected journal. Open the journal first.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tohle patří do chráněného deníku. Nejdřív deník otevřete."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This belongs to a protected journal. Open the journal first."
           }
         }
       }

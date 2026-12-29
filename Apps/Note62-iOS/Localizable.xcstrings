@@ -12969,6 +12969,22 @@
         }
       }
     },
+    "Unlock with Password": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknout heslem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock with Password"
+          }
+        }
+      }
+    },
     "Unlock with Touch ID": {
       "localizations": {
         "cs": {

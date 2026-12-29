@@ -10,6 +10,9 @@ import VaultKit
 @Suite struct JournalLeavingTests {
     enum Leaving: CaseIterable, Sendable { case toAList, toAnotherNote, byLocking }
 
+    private static let phone = PlatformAbilities(
+        showsViews: true, previewsFiles: true, showsTabs: false, removesEmptiedEntries: true)
+
     private let entry = JournalFixture.entry
 
     /// Opens the note and deletes its text; returns what keeps the editor alive.
@@ -34,7 +37,7 @@ import VaultKit
         let journal = try await JournalFixture(clock: TestClock(), lockAfter: 0)
         let session = journal.session
         defer { session.stop() }
-        session.abilities.removesEmptiedEntries = true
+        session.abilities = Self.phone
         session.openJournal(containing: entry)
         let buffer = try await empty(entry, in: session)
         await leave(session, leaving)
@@ -49,7 +52,7 @@ import VaultKit
         let journal = try await JournalFixture(clock: TestClock(), lockAfter: 0)
         let session = journal.session
         defer { session.stop() }
-        session.abilities.removesEmptiedEntries = true
+        session.abilities = Self.phone
         session.openJournal(containing: entry)
         await journal.show(entry)
         await leave(session, leaving)
@@ -62,7 +65,7 @@ import VaultKit
         let folder = try TempFolder()
         let session = try await journalSession(folder)
         defer { session.stop() }
-        session.abilities.removesEmptiedEntries = true
+        session.abilities = Self.phone
         let path = "Diary/2026-12-29.md"
         try folder.write("Diary/Ideas.md", "Idea\n")
         await session.reload()
@@ -94,7 +97,7 @@ import VaultKit
         let second = try await makeLockSession(folder, services: lockServices())
         defer { second.stop() }
         let path = "Diary/2026-12-29.md"
-        for window in [session, second] { window.abilities.removesEmptiedEntries = true }
+        for window in [session, second] { window.abilities = Self.phone }
         second.open(path)
         #expect(await eventually { second.openNote?.path == path })
         let buffer = try await empty(path, in: session)

@@ -117,6 +117,13 @@ public protocol LockDeviceKeyStore: Sendable {
     /// Returns the cached key or `nil` (also after the biometry set changed and the item was invalidated).
     func load(kid: String) async throws -> Data?
     func remove(kid: String) async throws
+    /// Whether a key of `kid` is stored; never asks the person for anything.
+    func holds(kid: String) async -> Bool
+}
+
+extension LockDeviceKeyStore {
+    /// A store that cannot tell: loading finds out.
+    public func holds(kid: String) async -> Bool { true }
 }
 
 /// Biometric (Face ID / Touch ID / Apple Watch) gate, implemented by the app with LocalAuthentication.
