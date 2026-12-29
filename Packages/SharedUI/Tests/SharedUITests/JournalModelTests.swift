@@ -162,6 +162,7 @@ import VaultKit
 
         // The mark and the protection follow a rename, and come back from the trash.
         try await session.locks.unlock(password: "pw")
+        session.openJournal(containing: "Diary")
         let rename = try #require(session.renameModel(for: "Diary"))
         rename.name = "Private"
         await rename.submit()

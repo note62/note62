@@ -14,6 +14,18 @@ private struct ServiceConflictAccess: ConflictEngineAccess {
     }
 }
 
+extension ConflictEnvironment {
+    /// Decrypts the versions of the file at `paths` (the file and its copy); `nil` while they are locked.
+    func decryptor(for paths: [String]) -> (@Sendable (Data) throws -> Data)? {
+        guard paths.allSatisfy(stillOpen), let decrypt = decrypt() else { return nil }
+        let stillOpen = stillOpen
+        return { data in
+            guard paths.allSatisfy(stillOpen) else { throw LockError.io("the journal is closed") }
+            return try decrypt(data)
+        }
+    }
+}
+
 extension VaultSession {
     /// The model of the conflict window of this vault; `nil` when the app has no synchronization.
     ///
@@ -37,7 +49,7 @@ extension VaultSession {
     func conflictEnvironment() -> ConflictEnvironment {
         let root = vault.rootURL
         let id = vault.id
-        return ConflictEnvironment(
+        var environment = ConflictEnvironment(
             // By the name alone, so that it stays true (safe) whatever happens to the session.
             isLocked: { path in LockedNoteName.holdsLockedText(VaultPath.name(of: path)) },
             decrypt: { [weak self] in
@@ -66,6 +78,8 @@ extension VaultSession {
                 else { return nil }
                 return ConflictFileInfo(size: Int64(size), modified: values.contentModificationDate)
             })
+        environment.stillOpen = { [vault] in !vault.isInClosedJournal($0) }
+        return environment
     }
 
     /// The editors of the note at `path` in every window of the vault: the open ones and those that were closed with
@@ -101,7 +115,7 @@ extension VaultSession {
         init(_ session: VaultSession) { self.session = session }
     }
 
-    /// Calls `react` whenever the vault is locked or unlocked, for as long as `isAlive` says so. The observation is
+    /// Calls `react` whenever the vault is locked or unlocked, or a journal opens or closes, for as long as `isAlive` says so. The observation is
     /// registered again before `react` runs, so there is no moment (while `react` is busy) in which a change of the
     /// lock goes unnoticed.
     static func followLock(
@@ -110,6 +124,7 @@ extension VaultSession {
     ) {
         withObservationTracking {
             _ = locks.state
+            _ = locks.journalRevision
         } onChange: { [weak locks] in
             // The change is reported before it is made: this runs after the current turn has ended.
             Task { @MainActor in

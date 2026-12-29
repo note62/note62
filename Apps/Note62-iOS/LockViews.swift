@@ -24,7 +24,7 @@ struct LockedNoteScreen: View {
                     .accessibilityHidden(true)
                 Text(verbatim: LockedNoteName.stem(VaultPath.name(of: path))).font(.title2.weight(.semibold))
                 Text("This note is locked.").foregroundStyle(palette.muted)
-                UnlockPanelView(session: session)
+                UnlockPanelView(session: session, path: path)
             }
             .padding(24)
             .frame(maxWidth: 380)
@@ -42,9 +42,12 @@ struct UnlockPanelView: View {
     @State private var model: UnlockPanelModel
     @Environment(\.themePalette) private var palette
 
-    init(session: VaultSession, startsWithRecovery: Bool = false) {
+    /// `path`: the locked content the panel stands for; `nil` unlocks the notes and opens no journal.
+    init(session: VaultSession, path: String? = nil, startsWithRecovery: Bool = false) {
         self.session = session
-        _model = State(initialValue: UnlockPanelModel(locks: session.locks, startsWithRecovery: startsWithRecovery))
+        _model = State(
+            initialValue: UnlockPanelModel(
+                session: session, path: path, startsWithRecovery: startsWithRecovery))
     }
 
     private var locks: VaultLockModel { session.locks }

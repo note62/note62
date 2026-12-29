@@ -41,7 +41,10 @@ struct HTMLPreviewPane: View {
                 HTMLRenderView(
                     html: note.text, path: note.path, vaultRoot: session.vault.rootURL,
                     protectedResources: session.protectedResourceLoader,
-                    protectedResourcesAreAvailable: session.locks.state == .unlocked)
+                    protectedResourcesAreAvailable: session.locks.state == .unlocked
+                )
+                // A picture of a journal goes from the page when the journal closes.
+                .id(session.locks.journalRevision)
             }
         }
     }

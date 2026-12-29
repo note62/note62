@@ -28,6 +28,6 @@ public enum NoteEncryption: Equatable, Sendable {
 
 extension VaultSession {
     public func encryption(of info: NoteInfo) -> NoteEncryption {
-        NoteEncryption(isEncrypted: info.isEncrypted, isUnlocked: locks.state == .unlocked)
+        NoteEncryption(isEncrypted: info.isEncrypted, isUnlocked: canRead(info.path))
     }
 }
