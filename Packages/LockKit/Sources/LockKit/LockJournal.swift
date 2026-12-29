@@ -220,10 +220,14 @@ public struct LockPendingMark: Codable, Sendable, Equatable {
     /// Which of the `covered` files the notes read through `!include` when it was planned (paths only). `nil` in a
     /// mark written before this was kept: the recovery then takes any covered file as included.
     public var included: [String]?
+    /// The attachments that move (paths only) and how each looked before anything was changed: the copy left by an
+    /// interrupted run is the whole file only while the original still looks so.
+    public var moved: [String: LockFileStamp]?
 
     public init(
         record: LockJournalRecord, existingTargets: [String], operation: String? = nil, part: Int? = nil,
-        published: [String: LockFileStamp]? = nil, covered: [String: [String]]? = nil, included: [String]? = nil
+        published: [String: LockFileStamp]? = nil, covered: [String: [String]]? = nil, included: [String]? = nil,
+        moved: [String: LockFileStamp]? = nil
     ) {
         self.record = record
         self.existingTargets = existingTargets
@@ -232,6 +236,7 @@ public struct LockPendingMark: Codable, Sendable, Equatable {
         self.published = published
         self.covered = covered
         self.included = included
+        self.moved = moved
     }
 }
 
@@ -418,12 +423,12 @@ public struct LockJournalStorage: Sendable {
     /// a crash recovery never removes those, because this transition did not create them.
     public func beginPending(
         _ record: LockJournalRecord, existingTargets: Set<String> = [], operation: String? = nil, part: Int = 0,
-        covered: [String: [String]]? = nil, included: [String]? = nil
+        covered: [String: [String]]? = nil, included: [String]? = nil, moved: [String: LockFileStamp]? = nil
     ) throws {
         let url = pendingDirectory.appendingPathComponent("\(record.id).json")
         let mark = LockPendingMark(
             record: record, existingTargets: existingTargets.sorted(), operation: operation, part: part,
-            covered: covered, included: included)
+            covered: covered, included: included, moved: moved)
         try LockAtomicFile.write(try LockKeyStorage.encode(mark), to: url)
     }
 

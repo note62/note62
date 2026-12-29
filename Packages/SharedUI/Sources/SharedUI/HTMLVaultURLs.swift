@@ -451,8 +451,8 @@ extension AttachmentProtection {
                 ?? VaultURL.parts(of: VaultURL.unescapingMarkdown(written))
         else { return nil }
         let suffix = safeSuffix(parts.suffix)
-        let folder = VaultPath.parent(of: LockedAttachment.plainPath(of: stored) ?? stored)
-        let segments = (folder.isEmpty ? [] : folder.split(separator: "/").map(String.init)) + [name]
+        let segments = place(name, for: LockedAttachment.plainPath(of: stored) ?? stored)
+            .split(separator: "/").map(String.init)
         return parts.prefix + "/" + segments.map { AttachmentLink.encodedSegment($0) }.joined(separator: "/")
             + suffix
     }

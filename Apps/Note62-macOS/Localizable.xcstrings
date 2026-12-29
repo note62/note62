@@ -1231,6 +1231,22 @@
         }
       }
     },
+    "Files that only entries of a journal use move into its folder (%lld): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory, které používají jen zápisy deníku, se přesunou do jeho složky (%1$lld): %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files that only entries of a journal use move into its folder (%1$lld): %2$@"
+          }
+        }
+      }
+    },
     "Files over 50 MB stay readable (%lld): %@": {
       "localizations": {
         "cs": {

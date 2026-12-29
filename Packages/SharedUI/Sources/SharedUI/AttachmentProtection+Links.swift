@@ -7,6 +7,7 @@ import VaultKit
 extension AttachmentProtection {
     /// Writes the links of the plain note `note` that point to the attachments in `renames` (path to new plain name,
     /// same folder) with the new name. Only the file name inside the link changes; a `#page=3` and everything else stay.
+    /// A new name with a `/` is a path in the vault (the attachment moves): the link is written for that place.
     /// Returns `false` when the note could not be read or written, or when it changed after it was read (it is left
     /// as it was: a concurrent edit is never overwritten). `whileLocking`: the caller holds the note in the lock gate
     /// of the vault. `beforeWrite` runs between reading and writing (tests).
@@ -69,6 +70,15 @@ extension AttachmentProtection {
             if link.isVaultURL {
                 guard let url = redirectedVaultURL(written, to: newName, from: target.path) else { return .invalid }
                 edits[range] = url
+                continue
+            }
+            if newName.contains("/") {
+                let fragment = written[fragmentSeparator(in: written)...]
+                let parts = VaultPath.components(AttachmentLink.relativePath(from: note, to: newName))
+                edits[range] =
+                    (link.isWikilink
+                        ? VaultPath.name(of: newName)
+                        : parts.map(AttachmentLink.encodedSegment).joined(separator: "/")) + fragment
                 continue
             }
             edits[range] = replacingFileName(

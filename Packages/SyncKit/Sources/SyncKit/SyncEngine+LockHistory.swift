@@ -3,13 +3,28 @@ import LockKit
 import VaultKit
 
 extension SyncEngine {
+    /// The encrypted file of an in-place lock. An attachment that moved into the folder of a journal is not at `to` any
+    /// more: the same record names its encrypted copy there (docs/16).
+    func lockedTwin(of item: LockJournalRecord.Item, in record: LockJournalRecord) -> String {
+        func exists(_ path: String) -> Bool {
+            if case .present = initialRemote(path) { return true }
+            return localInfos[path] != nil
+        }
+        let to = VaultPath.normalized(item.to)
+        guard item.isAttachment, !exists(to) else { return to }
+        let copy = record.items.first { $0.mode == .copy && $0.from == item.from }
+        return copy.map { VaultPath.normalized($0.to) }.flatMap { exists($0) ? $0 : nil } ?? to
+    }
+
     /// A lock made on this device: the versions the history still holds of the readable note are sealed (the app does
     /// not reach the history of the synchronization when it locks). Only for a note whose encrypted file is here and the
     /// readable one is not.
-    func sealOwnLock(_ item: LockJournalRecord.Item, support: SyncLockSupport) async {
+    func sealOwnLock(
+        _ item: LockJournalRecord.Item, of record: LockJournalRecord, support: SyncLockSupport
+    ) async {
         let from = VaultPath.normalized(item.from)
-        let to = VaultPath.normalized(item.to)
-        guard to == from + "." + LockedFile.pathExtension, localInfos[from] == nil, localInfos[to] != nil,
+        let to = lockedTwin(of: item, in: record)
+        guard item.to == item.from + "." + LockedFile.pathExtension, localInfos[from] == nil, localInfos[to] != nil,
             await hasKeptCopies(of: from),
             let twin = try? await local.read(localName(to)), LockedFile.looksLocked(twin),
             let kid = try? LockedFile.keyID(of: twin), support.hasKey(kid)
