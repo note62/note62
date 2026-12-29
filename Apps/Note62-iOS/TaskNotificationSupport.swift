@@ -19,13 +19,7 @@ enum TaskNotifications {
     /// A button for a vault that no window shows: there may be no window at all, and the window of the user is not
     /// switched for a button. The vault gets a model of its own, as the background synchronization does.
     private static func openWindowless(_ vaultID: UUID) async -> BackgroundVault? {
-        let model = AppModelFactory.make()
-        model.remembersOpenedVaults = false
-        guard await model.open(recentID: vaultID), let session = model.session else {
-            model.shutdown()
-            return nil
-        }
-        return BackgroundVault(session: session) { model.shutdown() }
+        await AppModelFactory.make().openWindowless(vaultID)
     }
 
     /// Sends what a button changed, under background time. The refresh asked for before sends what is left when the

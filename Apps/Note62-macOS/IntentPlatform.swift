@@ -31,15 +31,7 @@ enum IntentPlatform {
     /// system does not end the app while something is left to be sent.
     static let background = IntentVaults(
         service: TaskNotifications.service,
-        open: { vaultID in
-            let model = MenuBarController.makeWindowless()
-            model.remembersOpenedVaults = false
-            guard await model.open(recentID: vaultID), let session = model.session else {
-                model.shutdown()
-                return nil
-            }
-            return BackgroundVault(session: session) { model.shutdown() }
-        },
+        open: { await MenuBarController.makeWindowless().openWindowless($0) },
         finish: { work in
             let activity = ProcessInfo.processInfo.beginActivity(
                 options: [

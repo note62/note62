@@ -1,6 +1,21 @@
 import Foundation
 import VaultKit
 
+extension AppModel {
+    /// Opens the remembered vault `id` in this model, made for it, without a window: for an App Intent or a button of a
+    /// notification. It does not become the vault used last. Its home page is not opened: a daily note must not be made
+    /// because a shortcut looked something up.
+    /// - Returns: `nil` when the vault did not open; the model is shut down then.
+    public func openWindowless(_ id: UUID) async -> BackgroundVault? {
+        remembersOpenedVaults = false
+        guard await open(recentID: id, start: .restoreTabs), let session else {
+            shutdown()
+            return nil
+        }
+        return BackgroundVault(session: session) { self.shutdown() }
+    }
+}
+
 /// Gives an App Intent that shows nothing the session of its vault (docs/10, "App Intents"): the one of a window that
 /// is ready, else one opened without a window, the way a button of a notification gets it (``TaskNotificationService``).
 ///
