@@ -47,7 +47,8 @@ enum PhotoLocation {
         guard hasLocation(original), let cleaned = try? removed(from: original),
             let first = properties(stored), first == properties(cleaned), let picture = pixels(stored)
         else { return false }
-        return picture == pixels(cleaned)
+        // A video behind a JPEG is no part of the pixels.
+        return picture == pixels(cleaned) && sinceScan(stored) == sinceScan(cleaned)
     }
 
     // MARK: - Reading
@@ -63,6 +64,18 @@ enum PhotoLocation {
     /// The orientation, the date and everything else that is kept.
     private static func properties(_ data: Data) -> NSDictionary? {
         picture(data).flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) }
+    }
+
+    /// The bytes of a JPEG from its compressed picture to the end of the file, with everything that was put behind
+    /// it; the system copies them as they are. `nil` for what is no JPEG.
+    private static func sinceScan(_ data: Data) -> Data? {
+        let bytes = [UInt8](data)
+        guard bytes.starts(with: [0xFF, 0xD8]) else { return nil }
+        var position = 2
+        while position + 4 <= bytes.count, bytes[position] == 0xFF, bytes[position + 1] != 0xDA {
+            position += 2 + ByteOrder.big.number(bytes, at: position + 2, count: 2)
+        }
+        return Data(bytes.dropFirst(position))
     }
 
     private static func pixels(_ data: Data) -> Data? {

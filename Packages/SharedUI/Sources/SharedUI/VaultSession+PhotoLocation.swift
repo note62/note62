@@ -19,6 +19,11 @@ extension VaultSession {
             withMutation(keyPath: \.removesPhotoLocation) {
                 preferences?.set(!newValue, forKey: Self.keepsPhotoLocationKey(vault: vault.id))
             }
+            // The settings of the other windows of the vault show the new value too.
+            for other in Self.attachmentFolderSessions.allObjects
+            where other !== self && other.vault.id == vault.id && other.preferences === preferences {
+                other.withMutation(keyPath: \.removesPhotoLocation) {}
+            }
         }
     }
 

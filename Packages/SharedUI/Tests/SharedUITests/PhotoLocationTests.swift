@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import Observation
 import Testing
 import UniformTypeIdentifiers
 import VaultKit
@@ -141,6 +142,35 @@ import VaultKit
         let stored = try PhotoLocation.removed(from: photo)
         #expect(PhotoLocation.isStoredCopy(stored, of: photo))
         #expect(!PhotoLocation.isStoredCopy(stored, of: try SyntheticPhoto.data(.jpeg, orientation: 3)))
+    }
+
+    @Test func aPhotoWithAnotherVideoBehindItIsNotTheStoredOne() throws {
+        let still = try SyntheticPhoto.data(.jpeg)
+        let first = still + Data("first video".utf8)
+        let stored = try PhotoLocation.removed(from: first)
+        #expect(PhotoLocation.isStoredCopy(stored, of: first))
+        #expect(!PhotoLocation.isStoredCopy(stored, of: still + Data("other video".utf8)))
+    }
+
+    @Test func theSwitchIsSeenByTheOtherWindowsOfTheVault() async throws {
+        let (folder, session) = try await start()
+        defer { session.stop() }
+        let other = VaultSession(
+            vault: session.vault, watcherBackend: .polling(interval: 0.1), preferences: session.preferences)
+        await other.start()
+        defer { other.stop() }
+        let redrawn = Flag()
+        withObservationTracking {
+            _ = other.removesPhotoLocation
+        } onChange: {
+            redrawn.set()
+        }
+
+        session.removesPhotoLocation = false
+
+        #expect(redrawn.isSet)
+        #expect(!other.removesPhotoLocation)
+        withExtendedLifetime(folder) {}
     }
 
     @Test func aSharedPhotoThatIsRefusedWaitsAndIsSaidOnce() async throws {
