@@ -937,22 +937,6 @@
         }
       }
     },
-    "ribbon.label.journals": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deníky"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Journals"
-          }
-        }
-      }
-    },
     "Right after leaving it": {
       "localizations": {
         "cs": {
@@ -1661,16 +1645,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The iPhone offers them when you write a new entry."
-          }
-        }
-      }
-    },
-    "The journal is being changed right now. Try again in a moment.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deník se právě mění. Zkuste to za chvíli znovu."
           }
         }
       }
@@ -37074,6 +37048,32 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ je složka archivu, šablon nebo denních poznámek."
+          }
+        }
+      }
+    },
+    "The journal is being changed right now. Try again in a moment.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník se právě mění. Zkuste to za chvíli znovu."
+          }
+        }
+      }
+    },
+    "ribbon.label.journals": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deníky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journals"
           }
         }
       }

@@ -1,8 +1,8 @@
 import Foundation
-import PreviewKit
 import Testing
 import VaultKit
 
+@testable import PreviewKit
 @testable import SharedUI
 
 @Suite struct NoteExportRulesTests {
@@ -168,6 +168,24 @@ import VaultKit
         #expect(note.isDirty)
         let file = try await exports.make(named: "Plan.md") { try Data(note.text.utf8).write(to: $0) }
         #expect(try String(contentsOf: file, encoding: .utf8) == "saved\nnot saved yet\n")
+    }
+}
+
+@MainActor
+@Suite(.serialized, .timeLimit(.minutes(2))) struct NoteExportPicturesTests {
+    /// A picture that is not decoded in time would be missing in the PDF (#1482); the other formats take the file.
+    @Test func onlyThePDFIsPreparedForPaper() async throws {
+        let folder = try TempFolder()
+        for format in [NoteExportFormat.pdf, .html] {
+            let exporter = PreviewExporter(
+                vaultRoot: folder.url, environment: PreviewEnvironment(), theme: PreviewTheme(), colorScheme: .light)
+            try await format.write(
+                text: "![](photo.jpg)\n", path: "N.md", to: folder.url.appendingPathComponent("file"), using: exporter)
+            let decoding =
+                try await exporter.controller.callJS("return document.querySelector('#content img').decoding")
+                as? String
+            #expect((decoding == "sync") == (format == .pdf))
+        }
     }
 }
 

@@ -279,4 +279,15 @@ private final class WritableLocal: @unchecked Sendable {
         try local.env.write("AGENTS.md", "Nové pravidlo")
         #expect(try await local.instructions().contains("Nové pravidlo"))
     }
+
+    /// The server of the app: the mark of a journal goes with the folder an agent moves (ADR 0015).
+    @Test func moveFolderTakesTheMarkOfAJournalAlong() async throws {
+        let local = try await WritableLocal(writes: true)
+        try local.env.write("Trips/Norway/2026-12-10.md", "entry\n")
+        let store = JournalStore(vault: local.env.vault)
+        try store.create(JournalSettings(path: "Trips/Norway", agents: true), forbidding: [])
+        let result = try await local.call("move_folder", ["from": "Trips", "to": "Travel"])
+        #expect(!result.isError)
+        #expect(store.marks().journals == [JournalSettings(path: "Travel/Norway", agents: true)])
+    }
 }
