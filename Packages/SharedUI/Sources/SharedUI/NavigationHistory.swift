@@ -11,10 +11,29 @@ public enum ViewTarget: Codable, Hashable, Sendable {
     case draft(UUID)
     /// The detail of the habit whose note is at the path (#1052).
     case habit(String)
+    /// The page of the journal whose folder is at the path (ADR 0015).
+    case journal(String)
 
     /// The note of the habit this is the detail of, else nil.
     var habitPath: String? {
         if case .habit(let path) = self { path } else { nil }
+    }
+
+    /// The folder of the journal this is the page of, else nil.
+    var journalPath: String? {
+        if case .journal(let path) = self { path } else { nil }
+    }
+
+    /// The item of the vault this is a view of, else nil.
+    var itemPath: String? { habitPath ?? journalPath }
+
+    /// The same view of the item at another path.
+    func moved(to path: String) -> ViewTarget {
+        switch self {
+        case .habit: .habit(path)
+        case .journal: .journal(path)
+        case .tasks, .saved, .draft: self
+        }
     }
 }
 
@@ -132,8 +151,8 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
     public mutating func replacePath(_ old: String, with new: String) {
         let key = VaultPath.normalized(old)
         for position in entries.indices {
-            if let habit = entries[position].view?.habitPath {
-                if VaultPath.normalized(habit) == key { entries[position].view = .habit(new) }
+            if let view = entries[position].view, let item = view.itemPath {
+                if VaultPath.normalized(item) == key { entries[position].view = view.moved(to: new) }
             } else if entries[position].view == nil, VaultPath.normalized(entries[position].path) == key {
                 entries[position].path = new
             }
@@ -143,8 +162,8 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
     /// Notes or folders were moved: every entry gets the path `transform` gives for it.
     mutating func remapPaths(_ transform: (String) -> String) {
         for position in entries.indices {
-            if let habit = entries[position].view?.habitPath {
-                entries[position].view = .habit(transform(habit))
+            if let view = entries[position].view, let item = view.itemPath {
+                entries[position].view = view.moved(to: transform(item))
             } else if entries[position].view == nil {
                 entries[position].path = transform(entries[position].path)
             }
@@ -199,10 +218,10 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
         return nil
     }
 
-    /// A view is always there (a saved view that is gone shows nothing); a note and the note of a habit have to
-    /// exist.
+    /// A view is always there (a saved view that is gone shows nothing); a note, the note of a habit and
+    /// the folder of a journal have to exist.
     private func has(_ entry: NoteLocation, _ exists: (String) -> Bool) -> Bool {
-        if let habit = entry.view?.habitPath { return exists(habit) }
+        if let item = entry.view?.itemPath { return exists(item) }
         return entry.view != nil || exists(entry.path)
     }
 
@@ -210,7 +229,7 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
     private static func keeps(_ entry: NoteLocation, _ exists: (String) -> Bool) -> Bool {
         switch entry.view {
         case .draft: false
-        case .habit(let path): exists(path)
+        case .habit(let path), .journal(let path): exists(path)
         case .some: true
         case nil: exists(entry.path)
         }

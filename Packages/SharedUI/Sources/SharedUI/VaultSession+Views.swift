@@ -401,6 +401,7 @@ extension VaultSession {
         switch activeTab?.view {
         // The list of habits is in the section of the tasks.
         case .tasks?, .habit?: return .taskView
+        case .journal?: return .journal
         case .saved?, .draft?: return .view(showsTasks: openView?.definition.isTaskView ?? false)
         case nil: return activeTab?.path == nil ? .none : .note
         }

@@ -183,6 +183,7 @@ struct MainWindowView: View {
         .sheet(item: $newItem) { item in
             NewItemSheet(model: item, showHabit: session.showHabit(atPath:)) { newItem = nil }.solidPopover()
         }
+        .journalDialogs(session: session, refactor: $refactor, lockFlow: $lockFlow)
         .focusedSceneValue(\.newItem, $newItem)
         .environment(\.newItemBinding, $newItem)
         .trashBrowser(of: session)
@@ -567,15 +568,6 @@ extension MainWindowView {
     /// What the menu item and ⌃⌘S see: any change of it toggles the docked state (and drops the layer).
     private var dockedBinding: Binding<Bool> {
         Binding(get: { sidebarVisible }, set: { _ in changeSidebar { $0.toggleDocked() } })
-    }
-
-    /// The item the middle column shows; it changes when a note, a view or an attachment is opened (not when only
-    /// the caret line of the note changes).
-    private var contentKey: SidebarContentKey {
-        let tab = session.tabs.first { $0.id == session.activeTabID }
-        return SidebarContentKey(
-            tab: session.activeTabID, path: tab?.path, view: tab?.view, attachment: session.openAttachmentPath,
-            externalFile: session.externalFile?.id)
     }
 
     /// The floating layer of the hidden sidebar, over the note column and to the right of the ribbon.
