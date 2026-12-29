@@ -105,6 +105,20 @@ import VaultKit
         #expect(setup.mailbox.pending().count == 2)
     }
 
+    @Test func twoSameTasksThatCouldNotBeWrittenAreBothWrittenLater() async throws {
+        let setup = try await Setup {
+            try $0.write("Inbox/a.md", "a\n")
+            try LockedFolderStorage(vaultRoot: $0.url).mark("Inbox")
+        }
+        defer { setup.session.stop() }
+        try setup.leave(.task, "- [ ] call")
+        try setup.leave(.task, "- [ ] call")
+        #expect(await setup.intake.drain(into: setup.session) == .init(written: 0, kept: 2))
+        try LockedFolderStorage(vaultRoot: setup.vault.url).unmark("Inbox")
+        #expect(await setup.intake.drain(into: setup.session) == .init(written: 2, kept: 0))
+        #expect(try setup.tasks() == ["- [ ] call", "- [ ] call"])
+    }
+
     @Test func aRecordOfAnotherVaultWaitsAndABrokenOneIsPutAside() async throws {
         let setup = try await Setup()
         defer { setup.session.stop() }
