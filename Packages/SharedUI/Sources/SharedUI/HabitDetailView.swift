@@ -278,17 +278,18 @@ public struct HabitDetailView: View {
         let isShown = Binding(
             get: { shownPeriod == period.start },
             set: { if !$0, shownPeriod == period.start { shownPeriod = nil } })
-        return
+        return Button {
+            shownPeriod = period.start
+        } label: {
             box
-            .onTapGesture { shownPeriod = period.start }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { shownPeriod = period.start }
-            .popover(isPresented: isShown) {
-                Text(verbatim: text)
-                    .font(palette.font(13 * scale))
-                    .padding(12)
-                    .presentationCompactAdaptation(.popover)
-            }
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: isShown) {
+            Text(verbatim: text)
+                .font(palette.font(13 * scale))
+                .padding(12)
+                .presentationCompactAdaptation(.popover)
+        }
         #endif
     }
 
