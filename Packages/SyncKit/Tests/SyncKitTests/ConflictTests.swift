@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VaultKit
 
 @testable import SyncKit
 
@@ -45,6 +46,22 @@ import Testing
         // The three versions are in the history of the device, too.
         let reasons = try await phone.versions.versions(of: "Notes/a.md").map(\.reason)
         #expect(reasons.contains(.conflictLocal) && reasons.contains(.conflictRemote))
+    }
+
+    /// A locked note stays a locked note, and an entry of a journal an entry: `.md` stays before `.n62lock`.
+    @Test func theCopyOfALockedFileKeepsItsWholeExtension() async throws {
+        let mac = TestDevice("Mac", server: server, clock: clock)
+        let phone = TestDevice("Phone", server: server, clock: clock)
+        for path in ["Trip/2026-12-29.md.n62lock", "Trip/attachments/pic.png.n62lock"] {
+            await mac.edit(path, "N62LOCK mac")
+            await phone.edit(path, "N62LOCK phone")
+        }
+        try await mac.sync()
+        let copies = try await phone.sync().conflicts.map(\.copyPath).sorted()
+        try #require(copies.count == 2)
+        #expect(copies[0].hasPrefix("Trip/2026-12-29 (konflikt Phone ") && copies[0].hasSuffix(").md.n62lock"))
+        #expect(JournalEntryName.entry(at: String(copies[0].dropFirst(5))) != nil, "\(copies[0])")
+        #expect(copies[1].hasPrefix("Trip/attachments/pic (konflikt Phone ") && copies[1].hasSuffix(").png.n62lock"))
     }
 
     @Test func theSizesOfTheVersionsAreKnownWithoutLoadingThem() async throws {

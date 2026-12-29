@@ -332,7 +332,7 @@ Když se poznámka změní na dvou zařízeních zároveň, Note62 se nejdřív 
 - **„Ponechat vzdálené“** – vzdálená verze nahradí vaši, vaše zůstane v historii.
 - **„Ponechat moje“** – vaše verze zůstane, vzdálená půjde do koše a zůstane v historii.
 
-Vyřešení jde 30 dní vrátit („Vrátit vyřešení“ v části „Nedávno vyřešené“). Obsah zamčené poznámky se ve srovnání neukazuje, konflikt jde ale vyřešit i tak.
+Vyřešení jde 30 dní vrátit („Vrátit vyřešení“ v části „Nedávno vyřešené“). Obsah zamčené poznámky se ve srovnání neukazuje, konflikt jde ale vyřešit i tak. Kopie zamčené poznámky je také zamčená poznámka: otevřete ji jako každou jinou a kopie záznamu deníku je vidět v deníku.
 
 ### Šifrování dat na serveru
 

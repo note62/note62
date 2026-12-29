@@ -426,13 +426,17 @@ extension SyncEngine {
         let suffix = counter > 1 ? " \(counter)" : ""
         let label = " (konflikt \(device) \(stamp)\(suffix))"
         let parent = VaultPath.parent(of: path)
-        let name = VaultPath.name(of: path)
+        var name = VaultPath.name(of: path)
+        // An encrypted file keeps what it is: `Note.md.n62lock` stays a locked note with `.md.n62lock` at its end.
+        let isLocked = name.lowercased().hasSuffix(Vault.lockedSuffix) && name.count > Vault.lockedSuffix.count
+        let locked = isLocked ? String(name.suffix(Vault.lockedSuffix.count)) : ""
+        name.removeLast(locked.count)
         var stem = name
         var ext = ""
         if let dot = name.lastIndex(of: "."), dot != name.startIndex {
             stem = String(name[..<dot])
             ext = String(name[dot...])
         }
-        return VaultPath.join(parent, stem + label + ext)
+        return VaultPath.join(parent, stem + label + ext + locked)
     }
 }
