@@ -212,6 +212,25 @@ import VaultKit
         #expect(later.journalFailures.isEmpty)
     }
 
+    /// A conversion switches the account to the new place, so it must not leave the marks behind unsaid.
+    @Test func aConversionToAPlaceThatRefusesTheMarksFails() async throws {
+        let hooks = AdapterHooks()
+        hooks.setFault { operation, path in
+            operation == "write" && path.hasPrefix(".note62/journals/") ? .refused : nil
+        }
+        let local = InMemoryLocalStore(clock: TestClock())
+        await local.put("Note.md", "hello")
+        await local.put(Self.mark, "{}")
+        do {
+            _ = try await VaultConversion.transfer(
+                local: local, destination: InMemorySyncAdapter(server: InMemoryRemoteServer(), hooks: hooks),
+                options: SyncOptions(deviceName: "Mac"), storage: InMemoryStateStorage())
+            Issue.record("the conversion succeeded without the mark")
+        } catch VaultConversion.Failure.transferFailed(let failed) {
+            #expect(failed.map(\.path) == [Self.mark])
+        }
+    }
+
     @Test func aMarkThatCouldNotBeDownloadedIsAskedForAgain() async throws {
         let server = InMemoryRemoteServer()
         let hooks = AdapterHooks()
