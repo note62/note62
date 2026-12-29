@@ -105,8 +105,13 @@ extension VaultSession {
     func holdLockedKey() { items.lockedRefactorsRunning += 1 }
     func releaseLockedKey() {
         items.lockedRefactorsRunning -= 1
-        // After the caller is done: a journal that was to close meanwhile closes now.
-        if items.lockedRefactorsRunning == 0 { Task { closeWaitingJournals() } }
+        // After the caller is done: a window that went away meanwhile locks its notes now, and a journal that was to
+        // close closes.
+        guard items.lockedRefactorsRunning == 0 else { return }
+        Task {
+            lockWaitingForKey()
+            closeWaitingJournals()
+        }
     }
 
     /// Locked notes for a refactor or the trash: `nil` while the session is locked (or the vault has no usable key).

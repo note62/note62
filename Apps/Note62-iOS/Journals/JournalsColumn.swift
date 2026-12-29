@@ -60,6 +60,8 @@ struct JournalsColumn: View {
         .navigationTitle("Journals")
         .flatBar()
         .navigationBarTitleDisplayMode(.inline)
+        // A mark that comes from another device or program changes neither the tree nor the index.
+        .task { await model.follow() }
         .task(id: key) { await model.refresh() }
         .journalSettings($settings, session: session) { old, path in
             refreshed += 1

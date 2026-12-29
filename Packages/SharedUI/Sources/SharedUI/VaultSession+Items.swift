@@ -112,6 +112,9 @@ final class ItemTracking {
     /// Plans, applies and undos that hold the key of the locked notes right now: the locking of the notes waits for
     /// them, so that nothing decrypts or writes locked notes after the lock.
     @ObservationIgnored var lockedRefactorsRunning = 0
+    /// The window went away or to the background while the key was held, so its notes could not lock: they lock as
+    /// soon as the key is released (``VaultSession/lockNotesOfClosingWindow()``).
+    @ObservationIgnored var lockWaitsForKey = false
     var lastTrashed: TrashedItem?
     let undoBar = UndoBarVisibility()
     var pathChange = PathChange()
