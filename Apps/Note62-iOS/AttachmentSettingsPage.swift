@@ -4,7 +4,8 @@ import SwiftUI
 import TasksKit
 
 /// Settings › Attachments (#907), as on the Mac: the attachment folders in the list of folders (a setting of the
-/// vault), the search in the text of attachments with the state of the reading, and how an image or a PDF is inserted.
+/// vault), the search in the text of attachments with the state of the reading, how an image or a PDF is inserted, and
+/// whether a photo loses its location (a setting of the vault).
 struct AttachmentSettingsPage: View {
     let session: VaultSession
     @AppStorage(AttachmentSearchPreference.key) private var searchesAttachments =
@@ -48,6 +49,13 @@ struct AttachmentSettingsPage: View {
                 Text("Inserting")
             } footer: {
                 Text("Insert mode touch hint")
+            }
+            Section {
+                Toggle(
+                    "Remove the location from photos",
+                    isOn: Binding(get: { session.removesPhotoLocation }, set: { session.removesPhotoLocation = $0 }))
+            } footer: {
+                Text("Photo location hint")
             }
         }
         .settingsPage("Attachments")

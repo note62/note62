@@ -22,6 +22,8 @@ public struct AttachmentFailure: Equatable, Sendable {
     public let name: String?
     /// The system description of the problem.
     public let message: String
+    /// The photo was refused because its location cannot be removed (docs/05).
+    var isPhotoLocation = false
 }
 
 extension VaultSession {
@@ -275,7 +277,9 @@ extension VaultSession {
         }
     }
 
-    /// Writes `data` under the first free name. A name that was free in the tree but was taken on disk meanwhile
+    /// Writes `data` under the first free name. Every file that is put into the vault from outside comes here (pasted,
+    /// dropped, picked, taken, shared, downloaded, for a readable or a protected note), so this is where a photo loses
+    /// its location (``withoutPhotoLocation(_:name:)``), before it is encrypted. A name that was free in the tree but was taken on disk meanwhile
     /// (a file the watcher has not reported yet, another writer) is skipped; for a protected attachment also one whose
     /// readable name is taken on disk.
     ///
@@ -285,6 +289,7 @@ extension VaultSession {
         _ data: Data, inFolder folder: String, failureName: String, taken: inout Set<String>,
         encryptWith key: LockPublicKey? = nil, makeName: ((String) -> Bool) -> String
     ) -> (plain: String, stored: String)? {
+        guard let data = withoutPhotoLocation(data, name: failureName) else { return nil }
         var content = data
         if let key {
             guard data.count <= LockedAttachment.maximumPlainSize else {
