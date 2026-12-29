@@ -248,6 +248,31 @@ import Testing
         }
     }
 
+    /// A folder that an agent deleted leaves its mark; the journal that comes to its place keeps its own settings (#1481).
+    @Test(arguments: [("Trips", "diary", "Diary"), ("Trips/A", "Life/a", "life/A")])
+    func aMovedJournalReplacesTheMarkOfADeletedOneInAnotherCase(from: String, to: String, left: String) throws {
+        try withVault { vault, folder in
+            let store = JournalStore(vault: vault)
+            try folder.write(from + "/2026-12-29.md", "x")
+            try store.save(JournalSettings(path: from, lockAfter: 0))
+            try store.save(JournalSettings(path: left, lockAfter: 300, agents: true))
+            let duringMove = try store.moving(from: from, to: to) { store.settings(of: to) }
+            let expected = JournalSettings(path: to, lockAfter: 0)
+            #expect(duringMove == expected)
+            #expect(store.marks().journals == [expected])
+
+            // Back again, but the move fails: the mark without its folder is there as before.
+            try store.save(JournalSettings(path: left, lockAfter: 300, agents: true))
+            try store.remove(to)
+            try store.save(JournalSettings(path: from, lockAfter: 0))
+            try folder.write(file(left), #"{"version":1,"path":"\#(left)","lockAfter":300,"color":"red"}"#)
+            let before = store.marks()
+            #expect(throws: Failure.self) { try store.moving(from: from, to: to) { throw Failure() } }
+            #expect(store.marks() == before && before.journals.count == 2)
+            #expect(try text(folder, left).contains("color"))
+        }
+    }
+
     @Test func nothingIsMovedWhenTheMarksCannotFollow() throws {
         try withVault { vault, folder in
             let store = JournalStore(vault: vault)

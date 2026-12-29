@@ -174,10 +174,18 @@ public struct JournalStore: Sendable {
         return first.st_ino != second.st_ino || first.st_dev != second.st_dev
     }
 
+    /// Whether nothing is at `path`, so a mark of it has lost its folder.
+    private func isGone(_ path: String) -> Bool {
+        var status = stat()
+        guard lstat(vault.rootURL.appendingPathComponent(path).path, &status) != 0 else { return false }
+        return errno == ENOENT || errno == ENOTDIR
+    }
+
     private struct MovedMark {
-        let from: String
+        /// The mark to remove after the move; nil for one that only made room.
+        let from: String?
         let path: String
-        /// What the file of the new path held.
+        /// What the file of the path held.
         let before: [String: Any]
     }
 
@@ -201,14 +209,19 @@ public struct JournalStore: Sendable {
             return (from: journal, path: (new + below).joined(separator: "/"))
         }
         guard !journals.isEmpty else { return try body() }
-        // A mark of the very same path has lost its folder and is replaced; any other that stays, also one without its
-        // folder, must not meet the moved journals.
+        // A mark of the very same path, in any case, has lost its folder and is replaced; any other that stays, also one
+        // without its folder, must not meet the moved journals.
         let paths = Set(journals.map { Self.comparable($0.path) })
         let staying = Set(marks.journals.filter { !isMoved($0) }.map { Self.comparable($0.path) }).subtracting(paths)
         let isNested = paths.contains { path in
             staying.contains { Self.isWithin(path, $0) || Self.isWithin($0, path) }
         }
         guard !isNested else { throw JournalMoveError.nested }
+        // In another case it has a file of its own, which would be read in place of the moved one.
+        let newPaths = Set(journals.map(\.path))
+        let left = marks.journals.filter { !isMoved($0) }.map(\.path).filter {
+            paths.contains(Self.comparable($0)) && !newPaths.contains($0) && isGone($0)
+        }
 
         var written: [MovedMark] = []
         func takeBack() {
@@ -225,6 +238,11 @@ public struct JournalStore: Sendable {
                 try write(moved, over: object(of: journal.from.path))
                 written.append(MovedMark(from: journal.from.path, path: moved.path, before: before))
             }
+            for path in left {
+                let before = object(of: path)
+                try delete(path)
+                written.append(MovedMark(from: nil, path: path, before: before))
+            }
         } catch {
             takeBack()
             throw JournalMoveError.marksNotMovable
@@ -239,7 +257,7 @@ public struct JournalStore: Sendable {
             throw error
         }
         // The folder is moved: an old mark that stays names a folder that is not there.
-        for mark in written { try? delete(mark.from) }
+        for from in written.compactMap(\.from) { try? delete(from) }
         return result
     }
 
