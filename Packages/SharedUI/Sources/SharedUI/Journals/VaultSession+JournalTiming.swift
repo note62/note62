@@ -42,8 +42,8 @@ extension VaultSession {
         }
     }
 
-    /// Keeps the journal of the file at `path` open while a view over the window shows the file; until
-    /// ``endShowingFile(_:)``.
+    /// Keeps the journal that `path` is or lies in open while a view of this window shows it: a file over the window,
+    /// or the page of the journal itself (then `path` is the journal). Until ``endShowingFile(_:)``.
     public func beginShowingFile(_ path: String) -> UUID {
         let id = UUID()
         items.shownFiles[id] = path

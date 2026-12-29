@@ -147,6 +147,22 @@ import VaultKit
         #expect(!session.canRead(entry))
     }
 
+    @Test func theShownPageOfTheJournalKeepsItOpen() async throws {
+        let clock = TestClock()
+        let journal = try await JournalFixture(clock: clock, lockAfter: 60)
+        let session = journal.session
+        defer { session.stop() }
+        session.openJournal(containing: "Trip")
+        let page = session.beginShowingFile("Trip")
+        clock.advance(100)
+        session.locks.tick()
+        #expect(session.canRead(entry))
+        session.endShowingFile(page)
+        clock.advance(60)
+        session.locks.tick()
+        #expect(!session.canRead(entry))
+    }
+
     /// The iPhone keeps the note of the editor when the person goes back to the list.
     @Test func aNoteThatIsNotOnScreenDoesNotKeepTheJournalOpen() async throws {
         let clock = TestClock()
