@@ -221,6 +221,7 @@ extension VaultSession {
         locks.willLock = { [weak self] in self?.mayLockNotes() ?? true }
         locks.didUnlock = { [weak self] in self?.notesDidUnlock() }
         locks.didLock = { [weak self] in self?.closeJournalsAfterLock() }
+        locks.didTick = { [weak self] in self?.closeLeftJournals() }
     }
 
     func notesDidUnlock() {

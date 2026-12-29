@@ -120,6 +120,9 @@ struct PhoneTabs: View {
                 memory.record(session.openNotePath, for: .notes)
             }
         }
+        // A list on screen shows no journal, although the note stays in the editor (docs/16).
+        .onChange(of: noteScreens.showsNote(in: tab), initial: true) { _, shown in session.noteIsOnScreen = shown }
+        .onDisappear { session.noteIsOnScreen = true }
         .modifier(KeyboardPresence(isShown: $keyboardShown))
         .sheet(item: $menuSheet, onDismiss: runAfterSheet, content: menuContent)
         .sheet(item: $trashBrowser) { model in

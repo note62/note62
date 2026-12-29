@@ -17,8 +17,11 @@ struct JournalFixture {
 
     let folder: TempFolder
     let session: VaultSession
+    private let services: LockServices
 
-    init(indexed: Bool = false) async throws {
+    /// With a `clock` the notes do not lock by themselves, only the journal.
+    init(indexed: Bool = false, clock: TestClock? = nil, lockAfter: Int = 60) async throws {
+        services = clock.map { lockServices(clock: $0, idle: 0) } ?? lockServices()
         folder = try TempFolder()
         try folder.write("Secret.md", "# Secret\n\n\(secret) [[2026-12-29]]\n")
         try folder.write("Public.md", "# Public\n")
@@ -30,9 +33,10 @@ struct JournalFixture {
         try folder.write("Trip/attachments/common.puml", "title \(secret)\n")
         try folder.writeBytes(
             "Trip/attachments/pad.sketch.png", Array(DrawingFile.embedding(Data(secret.utf8), in: PageImage.png)!))
-        session = try await makeLockSession(folder, services: lockServices(), indexed: indexed)
+        session = try await makeLockSession(folder, services: services, indexed: indexed)
         _ = try await session.locks.setUp(password: "pw", withRecovery: false)
-        try JournalStore(vault: session.vault).create(JournalSettings(path: "Trip"), forbidding: [])
+        try JournalStore(vault: session.vault).create(
+            JournalSettings(path: "Trip", lockAfter: lockAfter), forbidding: [])
         _ = try await session.lockFolder("Trip")
         try await session.lockNote("Secret.md")
         try await session.locks.unlock(password: "pw")
@@ -41,7 +45,7 @@ struct JournalFixture {
     }
 
     func secondWindow() async throws -> VaultSession {
-        let second = try await makeLockSession(folder, services: lockServices())
+        let second = try await makeLockSession(folder, services: services)
         try await second.locks.unlock(password: "pw")
         return second
     }
