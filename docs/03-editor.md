@@ -1,6 +1,6 @@
 # 03 – Editor
 
-Editor zobrazuje čistý Markdown se zvýrazněnou syntaxí. Nic neskrývá a nepřepisuje, jediná výjimka jsou „chipy“ (datum, badge), které se vykreslí jako chip, dokud v nich není kurzor. Soubor obsahuje vždy přesně to, co je vidět.
+Editor zobrazuje čistý Markdown se zvýrazněnou syntaxí. Nic neskrývá a nepřepisuje, výjimky jsou „chipy“ (datum, badge), které se vykreslí jako chip, dokud v nich není kurzor, a nadpis `!record` poznámky s klíčem `habit`, místo kterého se vykreslí „Záznam“, dokud na jeho řádku není kurzor ([07](07-ukoly.md)). Soubor obsahuje vždy přesně to, co je vidět.
 
 ## Základ
 

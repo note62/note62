@@ -18,6 +18,8 @@ typealias PlatformColor = UIColor
 extension NSAttributedString.Key {
     /// Value: the raw value of a `ChipKind`. The text stays in the file; only the drawing differs.
     static let editorChip = NSAttributedString.Key("note62.chip")
+    /// `!record` in the heading of a habit: the value is the word drawn instead of it (docs/07).
+    static let editorRecordHeading = NSAttributedString.Key("note62.recordHeading")
     /// Value: the grey text drawn after the end of a directive line of a table (docs/22). Not part of the text.
     static let editorTableHint = NSAttributedString.Key("note62.tableHint")
 }

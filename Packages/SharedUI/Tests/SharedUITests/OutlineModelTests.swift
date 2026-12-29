@@ -30,6 +30,12 @@ import Testing
         #expect(OutlineModel.items(in: text).map(\.title) == ["Real", "Second"])
     }
 
+    @Test func theRecordOfAHabitIsCalledLog() {
+        let body = "## !record\n\n## !record of May\n"
+        #expect(OutlineModel.items(in: "---\nhabit: 3\n---\n" + body).map(\.title) == ["Log", "!record of May"])
+        #expect(OutlineModel.items(in: body).map(\.title) == ["!record", "!record of May"])
+    }
+
     @Test func showsTheTextWithoutMarkup() {
         let items = OutlineModel.items(
             in: "# **Bold** and `code`\n## See [[Other|the other]] and [link](https://x.y)\n")
