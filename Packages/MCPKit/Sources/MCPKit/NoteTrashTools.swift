@@ -120,13 +120,18 @@ extension NoteWriter {
         }
         let vault = vault
         let policy = policy
-        let restored: String = try await configuration.serializer.exclusively {
-            try Task.checkCancellation()
-            return try vault.restoreFromTrash(item.trashPath, near: item.originalPath) { path in
-                try policy.allowed(path)
-                // A name that is the same with another letter case or Unicode spelling is taken as well.
-                return try policy.entries(like: path).isEmpty
+        let restored: String
+        do {
+            restored = try await configuration.serializer.exclusively {
+                try Task.checkCancellation()
+                return try vault.restoreFromTrash(item.trashPath, near: item.originalPath) { path in
+                    try policy.allowed(path)
+                    // A name that is the same with another letter case or Unicode spelling is taken as well.
+                    return try policy.entries(like: path).isEmpty
+                }
             }
+        } catch let error as VaultError {
+            throw Self.describe(error)
         }
         var done = WriteDone(
             outcome: .applied, path: item.trashPath, destination: restored,

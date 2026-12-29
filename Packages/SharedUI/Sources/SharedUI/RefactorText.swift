@@ -4,6 +4,18 @@ import VaultKit
 
 // Texts of a rename, a move and the trash that both apps show; the app translates them (see `AppStrings.swift`).
 
+/// Texts of what VaultKit refuses when something goes to the trash or comes back.
+enum TrashErrorText {
+    static func message(_ error: Error) -> String {
+        guard case VaultError.journalMarksUnavailable = error else { return (error as NSError).localizedDescription }
+        return String(
+            localized: """
+                The settings of a journal cannot be read or saved, so nothing was moved. Check the access to the vault \
+                and that its files are downloaded, then try again.
+                """)
+    }
+}
+
 /// Texts of the failures of a rename or a move.
 public enum RefactorText {
     public static func message(_ error: RefactorError) -> String {

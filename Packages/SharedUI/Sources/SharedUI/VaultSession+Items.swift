@@ -220,7 +220,7 @@ extension VaultSession {
             for window in windows { window.items.beingTrashed.remove(key) }
             for (window, shown) in detached { if let shown { window.startOpening(shown) } }
             if let failure = error as? VaultError, case .notFound = failure { throw ItemError.notFound(path) }
-            throw ItemError.other((error as NSError).localizedDescription)
+            throw ItemError.other(TrashErrorText.message(error))
         }
         var trashed = TrashedItem(
             path: path, trashPath: trashPath, isFolder: item.isFolder, name: item.displayName,
@@ -324,7 +324,7 @@ extension VaultSession {
                 restored.append(item)
             } catch {
                 left.append(item)
-                let failure = (error as? ItemError) ?? ItemError.other((error as NSError).localizedDescription)
+                let failure = (error as? ItemError) ?? ItemError.other(TrashErrorText.message(error))
                 firstFailure = firstFailure ?? failure
             }
         }
