@@ -40,6 +40,9 @@ enum HabitDetailText {
 
     /// The line under the name: the goal, how far the period is and the state.
     static func summary(_ habit: Habit, locale: Locale) -> String {
+        if let met = metPeriod(habit), let goal = goal(habit.goal, locale: locale) {
+            return goal + ". " + met
+        }
         var parts: [String] = []
         if let goal = goal(habit.goal, locale: locale) {
             // A day has nothing to count.
@@ -59,6 +62,46 @@ enum HabitDetailText {
         return parts.joined(separator: " ")
     }
 
+    /// A met week or month says how often it was done: "2 of 1" reads as a mistake.
+    private static func metPeriod(_ habit: Habit) -> String? {
+        guard habit.status.state == .done, let done = habit.status.progress?.done else { return nil }
+        switch habit.goal {
+        case .perWeek: return String(localized: "Done, \(done)× this week.")
+        case .perMonth: return String(localized: "Done, \(done)× this month.")
+        case .daily, .weekdays, .unreadable: return nil
+        }
+    }
+
+    /// What a box of a week or a month shows on hover or a tap: its range and how often it was done.
+    static func period(_ period: HabitOverviewPeriod, unit: HabitUnit, locale: Locale) -> String {
+        let range = range(period, unit: unit, locale: locale)
+        if period.mark == .beforeStart { return String(localized: "\(range): before the start") }
+        return String(localized: "\(range): done \(period.done)×")
+    }
+
+    /// What VoiceOver says of a box of a week or a month.
+    static func spokenPeriod(_ period: HabitOverviewPeriod, unit: HabitUnit, locale: Locale) -> String {
+        var parts = [range(period, unit: unit, locale: locale)]
+        if period.isRunning {
+            parts.append(unit == .months ? String(localized: "this month") : String(localized: "this week"))
+        }
+        switch period.mark {
+        case .met: parts.append(String(localized: "met"))
+        case .partlyMet: parts.append(String(localized: "partly met"))
+        case .notMet: parts.append(String(localized: "not met"))
+        case .beforeStart: parts.append(String(localized: "before the start"))
+        }
+        if period.mark != .beforeStart { parts.append(String(localized: "done \(period.done)×")) }
+        return parts.joined(separator: ", ")
+    }
+
+    private static func range(_ period: HabitOverviewPeriod, unit: HabitUnit, locale: Locale) -> String {
+        if unit == .months { return month(period.start, locale: locale) }
+        let start = date(period.start, .dateTime.day().month(.abbreviated), locale: locale)
+        let end = date(period.end, .dateTime.day().month(.abbreviated).year(), locale: locale)
+        return start + " – " + end
+    }
+
     static func statistics(_ statistics: HabitStatistics) -> [Figure] {
         let (row, met, finished) = (statistics.inARow, statistics.met, statistics.finished)
         let inARow: String
@@ -76,7 +119,7 @@ enum HabitDetailText {
         }
         return [
             Figure(value: inARow, label: String(localized: "in a row")),
-            Figure(value: String(localized: "\(met) of \(finished)"), label: metLabel),
+            Figure(value: finished == 0 ? "–" : String(localized: "\(met) of \(finished)"), label: metLabel),
             Figure(value: "\(statistics.total)×", label: String(localized: "in total")),
         ]
     }

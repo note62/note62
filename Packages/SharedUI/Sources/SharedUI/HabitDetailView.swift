@@ -5,7 +5,7 @@ import TasksKit
 import ThemeKit
 
 /// The detail of a habit (#1052), the same on the Mac, the iPad and the iPhone: the goal and its state, the
-/// calendar of a month, where a day is added or removed, the last 12 weeks and the statistics.
+/// calendar of a month, where a day is added or removed, the last weeks or months and the statistics.
 ///
 /// The one who shows it gives it `.id(path)`, so that another habit starts at the month of today.
 public struct HabitDetailView: View {
@@ -15,6 +15,10 @@ public struct HabitDetailView: View {
     @Environment(\.locale) private var locale
     /// The text size of the system on iOS; 1 on the Mac.
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+    #if !os(macOS)
+    /// The first day of the period whose box was tapped; there is no hover to show its text.
+    @State private var shownPeriod: TaskDate?
+    #endif
 
     /// - Parameters:
     ///   - path: `Habit.path` of the habit.
@@ -199,12 +203,22 @@ public struct HabitDetailView: View {
         .accessibilityLabel(Text(verbatim: HabitDetailText.day(day, today: today, locale: locale)))
     }
 
-    // MARK: - The last weeks and the statistics
+    // MARK: - The last weeks or months and the statistics
 
     private func overview(_ habit: Habit, _ figures: HabitDetailFigures) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            caption(Text("Last 12 Weeks"))
-            weeks(figures.weeks)
+            switch habit.goal {
+            case .perWeek:
+                caption(Text("Last 52 Weeks"))
+                // A row is a quarter of a year.
+                periods(figures.periods, unit: .weeks, columns: 13)
+            case .perMonth:
+                caption(Text("Last 24 Months"))
+                periods(figures.periods, unit: .months, columns: 12)
+            case .daily, .weekdays, .unreadable:
+                caption(Text("Last 12 Weeks"))
+                weeks(figures.weeks)
+            }
             if case .unreadable = habit.goal {
                 Text(
                     "The goal cannot be read, so there are no statistics. Write for example “every day”, “3x week” or “10x month”."
@@ -231,6 +245,74 @@ public struct HabitDetailView: View {
         }
         // Twelve columns stay on the screen of a phone at the largest text sizes too.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    /// Rows of `columns` boxes, which shrink on a narrow screen instead of breaking the row.
+    private func periods(_ periods: [HabitOverviewPeriod], unit: HabitUnit, columns: Int) -> some View {
+        let width = CGFloat(columns) * 22 + CGFloat(columns - 1) * 5
+        return Grid(horizontalSpacing: 5, verticalSpacing: 5) {
+            ForEach(Array(stride(from: 0, to: periods.count, by: columns)), id: \.self) { row in
+                GridRow {
+                    ForEach(periods[row..<min(row + columns, periods.count)], id: \.start) {
+                        periodBox($0, unit: unit)
+                    }
+                }
+            }
+        }
+        .frame(minWidth: width * 0.7, idealWidth: width, maxWidth: width)
+        // The ring of the running period reaches out of its box.
+        .padding(3)
+    }
+
+    private func periodBox(_ period: HabitOverviewPeriod, unit: HabitUnit) -> some View {
+        let text = HabitDetailText.period(period, unit: unit, locale: locale)
+        let box = periodSquare(period)
+            .aspectRatio(1, contentMode: .fit)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(
+                Text(verbatim: HabitDetailText.spokenPeriod(period, unit: unit, locale: locale)))
+        #if os(macOS)
+        return box.help(Text(verbatim: text))
+        #else
+        let isShown = Binding(
+            get: { shownPeriod == period.start },
+            set: { if !$0, shownPeriod == period.start { shownPeriod = nil } })
+        return
+            box
+            .onTapGesture { shownPeriod = period.start }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { shownPeriod = period.start }
+            .popover(isPresented: isShown) {
+                Text(verbatim: text)
+                    .font(palette.font(13 * scale))
+                    .padding(12)
+                    .presentationCompactAdaptation(.popover)
+            }
+        #endif
+    }
+
+    /// Met is dark, partly met light, not met gray with a dot, before the start only an outline.
+    private func periodSquare(_ period: HabitOverviewPeriod) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        return ZStack {
+            switch period.mark {
+            case .met: shape.fill(palette.success)
+            case .partlyMet: shape.fill(palette.success.opacity(0.4))
+            case .notMet:
+                shape.fill(palette.control)
+                Circle().fill(palette.muted).frame(width: 4, height: 4)
+            case .beforeStart:
+                shape.strokeBorder(palette.muted.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+            }
+        }
+        .overlay {
+            if period.isRunning {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(palette.text, lineWidth: 2)
+                    .padding(-3)
+            }
+        }
     }
 
     /// Done is filled, missed an outline with a cross, empty a small dot: told apart without the colors.

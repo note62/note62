@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@: before the start": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: před začátkem"
+          }
+        }
+      }
+    },
+    "%@: done %lld×": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: splněno %2$lld×"
+          }
+        }
+      }
+    },
     "%lld notes": {
       "localizations": {
         "cs": {
@@ -137,6 +157,16 @@
         }
       }
     },
+    "before the start": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "před začátkem"
+          }
+        }
+      }
+    },
     "Bottom Bar": {
       "localizations": {
         "cs": {
@@ -149,6 +179,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bottom Bar"
+          }
+        }
+      }
+    },
+    "done %lld×": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "splněno %lld×"
+          }
+        }
+      }
+    },
+    "Done, %lld× this month.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Splněno, tento měsíc %lld×."
+          }
+        }
+      }
+    },
+    "Done, %lld× this week.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Splněno, tento týden %lld×."
           }
         }
       }
@@ -201,6 +261,36 @@
         }
       }
     },
+    "Last 24 Months": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posledních 24 měsíců"
+          }
+        }
+      }
+    },
+    "Last 52 Weeks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posledních 52 týdnů"
+          }
+        }
+      }
+    },
+    "met": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "splněno"
+          }
+        }
+      }
+    },
     "Move to Bar": {
       "localizations": {
         "cs": {
@@ -229,6 +319,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Move to Menu"
+          }
+        }
+      }
+    },
+    "not met": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nesplněno"
+          }
+        }
+      }
+    },
+    "partly met": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "splněno částečně"
           }
         }
       }
@@ -929,6 +1039,16 @@
         }
       }
     },
+    "this month": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tento měsíc"
+          }
+        }
+      }
+    },
     "This text will be deleted:\n%@": {
       "localizations": {
         "cs": {
@@ -941,6 +1061,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This text will be deleted:\n%@"
+          }
+        }
+      }
+    },
+    "this week": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tento týden"
           }
         }
       }

@@ -289,7 +289,9 @@ A habit is one note with the key `habit` in its frontmatter. The logic is in `Ta
 
 One view for the Mac, the iPad and the iPhone (`HabitDetailView` in `SharedUI`, design `docs/design/habits.html` on the branch `design/1052-habits`). It gets the path of the habit and a way to open the note; the rows of the list open it; on the Mac also the rows of Today ([09](09-gui.md#habit-detail-1052)).
 
-- **Content:** the name, the goal as words (a week or a month goal with “now 1 of 3”) and the state, a button that opens the note, the calendar of one month, the last 12 weeks and the statistics: in a row, met of the finished periods, in total, in the unit of the goal.
+- **Content:** the name, the goal as words (a week or a month goal with “now 1 of 3”; a met one says “Done, 2× this week”) and the state, a button that opens the note, the calendar of one month, the overview and the statistics: in a row, met of the finished periods, in total, in the unit of the goal.
+- **Overview:** one box is one period of the goal. A week goal shows the last 52 weeks, 13 in a row (a quarter of a year); a month goal the last 24 months, 12 in a row; a goal of days the last 12 weeks of days. The running period is the last box and has a ring. A box is met (dark), partly met (light), not met (gray with a dot) or before the start (a dashed outline, never looks missed); the start is the period of the first recorded day. Its date range and how often it was done show on hover on the Mac and after a tap on the iPhone and the iPad.
+- **Statistics:** “met” shows a dash until the first period is finished.
 - **Calendar:** Monday first. A click on today or a past day adds or removes it; a day to come cannot be chosen. One can go back without a limit and forward up to the month of today, which follows midnight.
 - **Unreadable goal:** a hint instead of the statistics; the calendar works.
 - **A refused check** is reported under the header until it is dismissed.
