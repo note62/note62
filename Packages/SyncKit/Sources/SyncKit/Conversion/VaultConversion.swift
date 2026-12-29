@@ -131,6 +131,8 @@ public enum VaultConversion {
     static func check(_ report: SyncReport) throws {
         if !report.failed.isEmpty { throw Failure.transferFailed(report.failed) }
         if !report.lockJournalFailures.isEmpty { throw Failure.transferFailed(report.lockJournalFailures) }
+        // An ordinary run goes on without the marks; a conversion switches to a place that would lack them.
+        if !report.journalFailures.isEmpty { throw Failure.transferFailed(report.journalFailures) }
         if !report.deferred.isEmpty || !report.lockDeferred.isEmpty { throw Failure.notSettled }
         let untouched =
             report.conflicts.isEmpty

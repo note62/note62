@@ -64,12 +64,14 @@ private final class LockedNames: @unchecked Sendable {
 /// before the path appears in a result.
 ///
 /// Hidden, and indistinguishable from "does not exist": ignored items (`IgnoreRules`), `.note62/`, the trash and
-/// the folders excluded from agents. Locked notes (`*.md.n62lock`) are listed by name only, as docs/16 wants
+/// the folders excluded from agents and the journals closed to them (`JournalAgentAccess`; a mark that cannot be read
+/// closes the whole vault). Locked notes (`*.md.n62lock`) are listed by name only, as docs/16 wants
 /// ("Název souboru zůstává viditelný"), their content is never read, and every tool that would need it says
 /// the note is locked. Locked notes are not in the index, so search, backlinks and tasks never contain them.
 public struct NoteAccess: Sendable {
     let vault: Vault
     let excluded: [String]
+    private let journals: JournalAgentAccess
     private let locks = LockedNames()
 
     public init(configuration: NoteToolsConfiguration) {
@@ -78,11 +80,21 @@ public struct NoteAccess: Sendable {
 
     public init(vault: Vault, excludedFolders: [String]) {
         self.vault = vault
+        journals = JournalAgentAccess(vault: vault)
         excluded = excludedFolders.map { Self.key(VaultPath.components($0).joined(separator: "/")) }
             .filter { !$0.isEmpty }
     }
 
-    var hasExclusions: Bool { !excluded.isEmpty }
+    var hasExclusions: Bool {
+        let closed = journals.closed()
+        return !excluded.isEmpty || !closed.folders.isEmpty || closed.isWholeVault
+    }
+
+    /// Throws what the caller is told while the marks of the journals cannot be read: an empty result would say that
+    /// the vault is empty.
+    func requireReadableJournals() throws {
+        if journals.closed().isWholeVault { throw ToolError(JournalAgentAccess.unreadableMessage) }
+    }
 
     static func isLocked(_ path: String) -> Bool {
         path.lowercased().hasSuffix(".n62lock")
@@ -93,7 +105,7 @@ public struct NoteAccess: Sendable {
     }
 
     func isHidden(_ path: String, isDirectory: Bool = false) -> Bool {
-        if vault.isExcluded(path, isDirectory: isDirectory) { return true }
+        if vault.isExcluded(path, isDirectory: isDirectory) || journals.isClosed(path) { return true }
         // macOS volumes are usually case-insensitive and treat canonically equivalent names as one, so
         // `resources/x.md` opens a file in an excluded `Resources`. Compare in a spelling-free form.
         let comparable = Self.key(path)
@@ -176,6 +188,19 @@ public struct NoteAccess: Sendable {
         let path = try folder(argument)
         guard !path.isEmpty else { throw ToolError("Invalid path.") }
         return path
+    }
+}
+
+extension MCPTool {
+    /// The tool, which fails with the reason while the marks of the journals cannot be read.
+    func needingJournals(_ access: NoteAccess) -> MCPTool {
+        var tool = self
+        let handler = handler
+        tool.handler = { arguments in
+            try access.requireReadableJournals()
+            return try await handler(arguments)
+        }
+        return tool
     }
 }
 
