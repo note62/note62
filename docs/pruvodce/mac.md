@@ -271,14 +271,18 @@ Touch ID heslo nenahrazuje: po změně otisků si aplikace heslo znovu vyžádá
 
 ### Deníky a agenti
 
-Agent v Note62, server MCP a agenti serveru `note62d`:
+Pro nástroje, které agentům dává Note62, server MCP a server `note62d`, a pro pracovní kopii vzdáleného agenta platí:
 
-- **chráněný deník** nikdy nečtou ani nemění,
-- **nechráněný deník** čtou a mění, jen když zapnete „Agenti smějí tento deník číst“.
+- **chráněný deník** agent nikdy nečte ani nemění,
+- **nechráněný deník** čte a mění, jen když zapnete „Agenti smějí tento deník číst“.
 
-Zavřený deník pro ně vypadá jako vyloučená složka včetně příloh: nenajdou ho, nevypíšou a nic do něj nezapíšou. Změna platí hned, i pro agenta, který právě běží. Co už si přečetl, tím ale nezapomene.
+Deník, který agentům zavřete, v nich vypadá jako vyloučená složka včetně příloh: agent ho nenajde, nevypíše a nic do něj nezapíše. Změna platí hned, i pro agenta, který právě běží. Co už si přečetl, tím ale nezapomene.
 
-**Co přepínač nedokáže:** nezabrání programu, který na Macu běží s vašimi právy, aby soubory nechráněného deníku četl přímo. Týká se to lokálních agentů (Claude Code, Codex a dalších), nástroje `n62` i každého editoru. Pokud deník nesmí číst nikdo jiný, ochraňte ho heslem.
+**Co přepínač nedokáže:** nezabrání programu, který na Macu běží s vašimi právy, aby soubory nechráněného deníku četl přímo. Týká se to lokálních agentů (Claude Code, Codex a dalších), nástroje `n62` i každého editoru.
+
+Stejné je to se [vzdálenými agenty](note62d.md#vzdálení-agenti): v pracovní kopii vaultu zavřený deník nemají, ale běží na serveru s právy uživatele, pod kterým běží `note62d`, a soubory nechráněného deníku si mohou přečíst přímo z vaultu na serveru.
+
+Pokud deník nesmí číst nikdo jiný, ochraňte ho heslem.
 
 **„Nastavení některého deníku nejde přečíst“:** aplikace neví, který deník má agentům zavřít, a proto agenti nemají přístup k celému vaultu, dokud se soubor s nastavením nepodaří přečíst. Některý deník může zatím v seznamu chybět a všechny chráněné složky se ptají na odemknutí jako chráněný deník.
 
