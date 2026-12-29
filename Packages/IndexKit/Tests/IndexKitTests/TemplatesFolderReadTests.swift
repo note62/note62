@@ -23,7 +23,7 @@ private final class SettingsCloud: CloudFileSource, @unchecked Sendable {
         defer { try? FileManager.default.removeItem(at: root) }
         let vault = try Vault.open(at: root)
         let index = try VaultIndex.open(vault: vault, directory: root.appendingPathComponent("index"))
-        let isTemplate = index.templateFilter()
+        let isTemplate = index.tasksLeftOutFilter()
         #expect(isTemplate("Templates/a.md"))
         #expect(!isTemplate("templates/a.md"))
     }

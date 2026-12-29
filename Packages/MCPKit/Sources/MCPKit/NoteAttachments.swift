@@ -22,7 +22,7 @@ extension NoteWriter {
         var directory = "attachments"
         if let note {
             guard folder == nil else { throw ToolError("Give 'note' or 'folder', not both.") }
-            try policy.existing(note)
+            try policy.existing(note, writing: false)
             _ = try resolveExisting(note, notFound: "Note not found: \(note)")
             directory = VaultPath.join(VaultPath.parent(of: note), "attachments")
         } else if let folder {
@@ -43,7 +43,7 @@ extension NoteWriter {
 
     private func check(_ place: AttachmentPlace) throws {
         // The note may have been locked, or its folder protected, since the place was chosen.
-        if let note = place.note { try policy.existing(note) }
+        if let note = place.note { try policy.existing(note, writing: false) }
         try policy.allowed(VaultPath.join(place.directory, "x.\(place.fileExtension)"))
     }
 

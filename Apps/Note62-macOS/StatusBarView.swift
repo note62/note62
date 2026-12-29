@@ -63,13 +63,7 @@ struct WindowStatusBar: View {
                 Text("\(counts.lines) lines")
                 Text("\(counts.words) words")
                 Text("\(counts.characters) characters")
-                if mode != .preview {
-                    // The editor does not report moves of the cursor, so the position is read a few times a second.
-                    TimelineView(.periodic(from: .now, by: 0.25)) { _ in
-                        let position = Self.position(in: note.text, at: note.editor.selection.location)
-                        Text("Ln \(position.line), Col \(position.column)")
-                    }
-                }
+                if mode != .preview { CursorPositionText(note: note) }
                 SaveStatusView(status: note.status)
                 if session.root.item(at: note.path)?.kind == .attachment {
                     AttachmentStatusItems(session: session, path: note.path, fileOnly: true, saveStatus: note.status)
@@ -164,23 +158,14 @@ struct WindowStatusBar: View {
         for unit in text.utf8 where unit == UInt8(ascii: "\n") { count += 1 }
         return text.utf8.last == UInt8(ascii: "\n") ? count - 1 : count
     }
+}
 
-    /// The 1-based line and column of an offset (UTF-16 units, like the editor counts them).
-    nonisolated static func position(in text: String, at offset: Int) -> (line: Int, column: Int) {
-        let string = text as NSString
-        let location = min(max(offset, 0), string.length)
-        var line = 1
-        var lineStart = 0
-        var searchFrom = 0
-        while searchFrom < location {
-            let newline = string.range(
-                of: "\n", options: [], range: NSRange(location: searchFrom, length: location - searchFrom))
-            guard newline.location != NSNotFound else { break }
-            line += 1
-            lineStart = NSMaxRange(newline)
-            searchFrom = lineStart
-        }
-        return (line, location - lineStart + 1)
+/// Line and column of the cursor. A view of its own: a move of the cursor renders this text and nothing else.
+private struct CursorPositionText: View {
+    let note: OpenNote
+
+    var body: some View {
+        Text("Ln \(note.cursor.line), Col \(note.cursor.column)")
     }
 }
 
@@ -229,30 +214,36 @@ private struct AgentStatusButton: View {
     let action: () -> Void
 
     var body: some View {
-        // The text and the age in the tooltip move on with the time, also when nothing else changes.
-        TimelineView(.periodic(from: .now, by: 30)) { context in
-            let now = context.date
-            let summary = model.quotaSummary(at: now)
-            let activity = Self.help(model.activity)
-            HStack(spacing: 0) {
-                StatusItemButton(helpText: Self.tooltip(activity, summary, now, model), action: action) {
-                    HStack(spacing: 6) {
-                        AppIconView(Self.symbol(model.activity), size: 12.5).frame(width: 14)
-                        if let text = summary.flatMap({ AgentQuotaText.compact($0, now: now) }) {
-                            Text(verbatim: text)
-                        }
+        // The text and the age in the tooltip move on with the time, also when nothing else changes. An agent that
+        // reported no limits has neither, so nothing ticks.
+        if model.quota == nil {
+            content(at: .now)
+        } else {
+            TimelineView(.periodic(from: .now, by: 30)) { content(at: $0.date) }
+        }
+    }
+
+    private func content(at now: Date) -> some View {
+        let summary = model.quotaSummary(at: now)
+        let activity = Self.help(model.activity)
+        return HStack(spacing: 0) {
+            StatusItemButton(helpText: Self.tooltip(activity, summary, now, model), action: action) {
+                HStack(spacing: 6) {
+                    AppIconView(Self.symbol(model.activity), size: 12.5).frame(width: 14)
+                    if let text = summary.flatMap({ AgentQuotaText.compact($0, now: now) }) {
+                        Text(verbatim: text)
                     }
                 }
-                .accessibilityLabel(Self.tooltip(activity, summary, now, model))
-                if let summary {
-                    StatusItemButton(
-                        helpText: Text(
-                            verbatim: AgentQuotaText.refreshHelp(summary, now: now, canRefresh: model.canRefreshQuota)),
-                        action: { model.refreshQuota() },
-                        label: { AppIconView(.refresh, size: 11.5).frame(width: 12) }
-                    )
-                    .disabled(!model.canRefreshQuota)
-                }
+            }
+            .accessibilityLabel(Self.tooltip(activity, summary, now, model))
+            if let summary {
+                StatusItemButton(
+                    helpText: Text(
+                        verbatim: AgentQuotaText.refreshHelp(summary, now: now, canRefresh: model.canRefreshQuota)),
+                    action: { model.refreshQuota() },
+                    label: { AppIconView(.refresh, size: 11.5).frame(width: 12) }
+                )
+                .disabled(!model.canRefreshQuota)
             }
         }
     }

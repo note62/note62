@@ -437,6 +437,7 @@ private func done(_ model: ConnectServerVaultModel) async -> URL? {
             "notDownloaded": { $0.notDownloaded = ["A.md"] },
             "lockDeferred": { $0.lockDeferred = ["A.md"] },
             "lockJournalFailures": { $0.lockJournalFailures = [failure] },
+            "journalFailures": { $0.journalFailures = [failure] },
         ]
         // What arrived or was done, what waiting cannot bring, and what only describes the run.
         let done = "something that was done, nothing is missing"
@@ -450,6 +451,7 @@ private func done(_ model: ConnectServerVaultModel) async -> URL? {
             "skipped": never, "collisions": never, "listingIssues": never,
             "lockRefused": "only excuses the held files whose deletion this download refused",
             "listingWasComplete": about, "stateWasReset": about, "sharedVaultIDFailure": about,
+            "journalsRefused": about,
         ]
         let fields = Set(Mirror(reflecting: SyncReport()).children.compactMap(\.label))
         #expect(fields == Set(blocking.keys).union(leftOut.keys))

@@ -69,7 +69,12 @@ public func vaultTools(_ configuration: VaultToolsConfiguration) -> [AgentTool] 
     [
         readNoteTool(configuration), searchNotesTool(configuration), listTasksTool(configuration),
         proposeEditTool(configuration), createNoteTool(configuration),
-    ]
+    ].map { tool in
+        AgentTool(spec: tool.spec) { input in
+            try configuration.access.requireReadableJournals()
+            return try await tool.run(input)
+        }
+    }
 }
 
 // MARK: - Arguments
