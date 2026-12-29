@@ -18,7 +18,10 @@ final class ACPToolChanges: @unchecked Sendable {
     /// False once the token of the client is revoked or changed.
     private let authorized: @Sendable () -> Bool
     private let lock = NSLock()
-    /// The paths the running calls asked to change.
+    /// One call with the refresh after it at a time: a call that runs at the same time would otherwise bring the file
+    /// of another one up to date before that one has written it.
+    private let gate = WriteGate()
+    /// The paths the running call asked to change.
     private var touched: Set<String> = []
 
     init(copy: ACPWorkingCopy, maxFileBytes: Int, authorized: @escaping @Sendable () -> Bool) {
@@ -44,15 +47,17 @@ final class ACPToolChanges: @unchecked Sendable {
         var wrapped = tool
         let handler = tool.handler
         wrapped.handler = { [self] arguments in
-            // Also for the tools that change nothing a path stands for (`empty_trash`).
-            guard authorized() else { throw ToolError("The token is no longer valid. Nothing was changed.") }
-            do {
-                let output = try await handler(arguments)
-                await refresh()
-                return output
-            } catch {
-                await refresh()
-                throw error
+            try await gate.exclusively {
+                // Also for the tools that change nothing a path stands for (`empty_trash`).
+                guard authorized() else { throw ToolError("The token is no longer valid. Nothing was changed.") }
+                do {
+                    let output = try await handler(arguments)
+                    await refresh()
+                    return output
+                } catch {
+                    await refresh()
+                    throw error
+                }
             }
         }
         return wrapped
@@ -71,10 +76,6 @@ final class ACPToolChanges: @unchecked Sendable {
 }
 
 extension ACPWorkingCopy {
-    private static func isAt(_ path: String, orBelow folder: String) -> Bool {
-        VaultPath.isDescendant(NoteAccess.key(path), of: NoteAccess.key(folder))
-    }
-
     /// Whether the file of the copy is what the vault gave it.
     private func isAsGiven(_ path: String, _ file: ACPCopyFile, _ base: ACPBaseEntry) -> Bool {
         if base.size == file.size, base.changed == file.changed { return true }
@@ -84,20 +85,14 @@ extension ACPWorkingCopy {
     /// A path at or below `path` that the agent has written, made or removed in its copy and that is not in the vault;
     /// nil when there is none. Of the new files only notes count: nothing else is ever applied.
     func pendingChange(at path: String) -> String? {
-        let scan = scan()
-        if let folder = scan.unreadable.first(where: {
-            $0 == "." || Self.isAt($0, orBelow: path) || Self.isAt(path, orBelow: $0)
-        }) {
-            return folder
-        }
-        for given in basePaths.sorted() where Self.isAt(given, orBelow: path) {
+        let scan = scan(at: path)
+        if let folder = scan.unreadable.first { return folder }
+        for given in basePaths(atOrBelow: path).sorted() {
             guard let file = scan.files[given], let base = base(of: given), isAsGiven(given, file, base) else {
                 return given
             }
         }
-        return scan.files.keys.sorted().first {
-            Self.isAt($0, orBelow: path) && base(of: $0) == nil && $0.lowercased().hasSuffix(".md")
-        }
+        return scan.files.keys.sorted().first { base(of: $0) == nil && $0.lowercased().hasSuffix(".md") }
     }
 
     /// Brings what is at and below `paths` in the copy up to what the vault has now. A file the agent changed meanwhile
@@ -106,14 +101,15 @@ extension ACPWorkingCopy {
         var files: Set<String> = []
         var folders: Set<String> = []
         for path in paths {
-            files.formUnion(basePaths.filter { Self.isAt($0, orBelow: path) })
+            files.formUnion(basePaths(atOrBelow: path))
             files.insert(path)
             walkVault(path, files: &files, folders: &folders)
         }
-        let scan = scan()
+        var found: [String: ACPCopyFile] = [:]
+        for path in paths { found.merge(scan(at: path).files) { first, _ in first } }
         let untouched = files.filter { path in
-            guard let base = base(of: path) else { return scan.files[path] == nil }
-            guard let file = scan.files[path] else { return false }
+            guard let base = base(of: path) else { return found[path] == nil }
+            guard let file = found[path] else { return false }
             return isAsGiven(path, file, base)
         }.sorted()
         // Removals first: a move that only changes the case of a name is one file on some volumes.

@@ -1,4 +1,5 @@
 import Foundation
+import MCPKit
 import VaultKit
 
 #if canImport(Darwin)
@@ -160,32 +161,51 @@ extension ACPWorkingCopy {
         return ACPFileRead(data: data, file: ACPCopyFile(info))
     }
 
-    /// The regular files of the copy now, by their path in the vault. Links are not followed and not listed; neither
-    /// is anything inside a folder that is a link. A folder that cannot be read is reported, not taken for an empty
-    /// one: what cannot be seen must not look deleted (the caller applies no deletion then).
-    func scan() -> ACPScan {
+    /// The files of the copy, or only those at and below `path`, without looking at the rest. Names are matched as
+    /// the tools match them; a link put in the place of a folder leads nowhere.
+    func scan(at path: String = "") -> ACPScan {
         var result = ACPScan()
-        func visit(_ folder: URL, _ path: String) {
+        func kind(_ url: URL, _ path: String, _ info: inout stat) -> mode_t? {
+            guard lstat(url.path, &info) == 0 else {
+                if errno != ENOENT { result.unreadable.append(path) }  // gone while looking is no error
+                return nil
+            }
+            return info.st_mode & S_IFMT
+        }
+        func names(_ folder: URL, _ path: String) -> [String] {
             guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else {
                 result.unreadable.append(path.isEmpty ? "." : path)
-                return
+                return []
             }
-            for name in names {
-                let child = VaultPath.join(path, name)
-                let url = folder.appendingPathComponent(name)
+            return names
+        }
+        func visit(_ url: URL, _ path: String) {
+            var info = stat()
+            switch kind(url, path, &info) {
+            case S_IFDIR:
+                for name in names(url, path) { visit(url.appendingPathComponent(name), VaultPath.join(path, name)) }
+            case S_IFREG: result.files[path] = ACPCopyFile(info)
+            default: return
+            }
+        }
+        var found = [(url: workspace, path: "")]
+        for part in VaultPath.components(path) {
+            let key = NoteAccess.key(part)
+            found = found.flatMap { folder -> [(url: URL, path: String)] in
                 var info = stat()
-                guard lstat(url.path, &info) == 0 else {
-                    if errno != ENOENT { result.unreadable.append(child) }  // gone while looking is no error
-                    continue
-                }
-                switch info.st_mode & S_IFMT {
-                case S_IFDIR: visit(url, child)
-                case S_IFREG: result.files[child] = ACPCopyFile(info)
-                default: continue
+                guard kind(folder.url, folder.path, &info) == S_IFDIR else { return [] }
+                return names(folder.url, folder.path).filter { NoteAccess.key($0) == key }.map {
+                    (folder.url.appendingPathComponent($0), VaultPath.join(folder.path, $0))
                 }
             }
         }
-        visit(workspace, "")
+        for start in found {
+            if start.path.isEmpty {
+                for name in names(start.url, "") { visit(start.url.appendingPathComponent(name), name) }
+            } else {
+                visit(start.url, start.path)
+            }
+        }
         return result
     }
 

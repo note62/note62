@@ -242,6 +242,65 @@ struct ACPSessionToolsTests {
         #expect(copy.base(of: "Edited.md")?.hash == ContentHash.sha256Hex(Data("given\n".utf8)))
     }
 
+    @Test("tool calls running at once each bring the copy up to date with what they wrote")
+    func parallelCalls() async throws {
+        let env = try await Env()
+        try Env.write(env.root, "First.md", "given\n")
+        try Env.write(env.root, "Second.md", "given\n")
+        let policy = try ACPViewPolicy(vault: try Vault.open(at: env.root), serverExclusions: [])
+        let copy = try ACPWorkingCopy(
+            policy: policy, limits: ACPConfiguration(), workDirectory: Self.temporaryFile())
+        defer { copy.remove() }
+        let changes = ACPToolChanges(copy: copy, maxFileBytes: 1_000, authorized: { true })
+        let root = env.root
+        // A call that names its file, then takes `before` milliseconds to write it and `after` to answer.
+        func tool(_ path: String, before: Int, after: Int) -> MCPTool {
+            MCPTool(name: "append_to_note", title: "", description: "", inputSchema: [:], readOnly: false) { _ in
+                try changes.willChange(path)
+                try await Task.sleep(for: .milliseconds(before))
+                try Env.write(root, path, "from a tool\n")
+                try await Task.sleep(for: .milliseconds(after))
+                return ToolOutput([:])
+            }
+        }
+        let first = changes.wrap(tool("First.md", before: 0, after: 200))
+        let second = changes.wrap(tool("Second.md", before: 400, after: 0))
+
+        async let one = first.handler(ToolArguments([:]))
+        try await Task.sleep(for: .milliseconds(50))
+        async let two = second.handler(ToolArguments([:]))
+        _ = try await (one, two)
+
+        for path in ["First.md", "Second.md"] {
+            #expect(try String(contentsOf: copy.url(of: path), encoding: .utf8) == "from a tool\n")
+        }
+    }
+
+    @Test("a change the agent made is found at the path, below it and under another spelling")
+    func pendingChanges() async throws {
+        let env = try await Env()
+        try Env.write(env.root, "Folder/Removed.md", "given\n")
+        try Env.write(env.root, "Linked/Note.md", "given\n")
+        try Env.write(env.root, "Other.md", "given\n")
+        let policy = try ACPViewPolicy(vault: try Vault.open(at: env.root), serverExclusions: [])
+        let copy = try ACPWorkingCopy(
+            policy: policy, limits: ACPConfiguration(), workDirectory: Self.temporaryFile())
+        defer { copy.remove() }
+        for path in ["Folder", "Linked", "Other.md"] { #expect(copy.pendingChange(at: path) == nil) }
+
+        try FileManager.default.removeItem(at: copy.url(of: "Folder/Removed.md"))
+        #expect(copy.pendingChange(at: "Folder") == "Folder/Removed.md")
+        #expect(copy.pendingChange(at: "folder/removed.md") == "Folder/Removed.md")
+        try Env.write(copy.workspace, "New/Made.md", "made\n")
+        #expect(copy.pendingChange(at: "new/made.md") == "New/Made.md")
+        // A link in the place of a folder is not followed.
+        try FileManager.default.removeItem(at: copy.url(of: "Linked"))
+        try FileManager.default.createSymbolicLink(
+            at: copy.url(of: "Linked"), withDestinationURL: env.root.appendingPathComponent("Linked"))
+        #expect(copy.pendingChange(at: "Linked/Note.md") == "Linked/Note.md")
+        #expect(copy.pendingChange(at: "Other.md") == nil)
+    }
+
     @Test("a revoked token stops every write tool")
     func revoked() async throws {
         let env = try await Env()

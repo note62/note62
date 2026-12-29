@@ -148,9 +148,11 @@ public final class LocalWriteSerializer: WriteSerializer {
 /// One write tool call at a time per vault. The calls of the tools read, keep a version and replace the note in several
 /// steps; run in turn, they do not compete with one another for the same note (the check of the replacement still
 /// guards against writers outside the tools, like a sync client).
-actor WriteGate {
+public actor WriteGate {
     private var busy = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    public init() {}
 
     private func acquire() async {
         if busy {
@@ -168,7 +170,7 @@ actor WriteGate {
         }
     }
 
-    nonisolated func exclusively<T>(_ body: () async throws -> T) async rethrows -> T {
+    public nonisolated func exclusively<T>(_ body: () async throws -> T) async rethrows -> T {
         await acquire()
         do {
             let result = try await body()
