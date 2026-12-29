@@ -3,7 +3,7 @@ import SwiftUI
 import VaultKit
 
 /// **New Entry** of a journal (ADR 0015): an empty field, what the user picked in the suggestions and, when the journal
-/// records it, the place. Nothing is written before Done.
+/// records it, the place. Nothing is written into the vault before Done.
 struct NewEntrySheet: View {
     let session: VaultSession
     @Bindable var draft: JournalEntryDraft
@@ -63,7 +63,7 @@ struct NewEntrySheet: View {
         .onAppear { textFocused = true }
         .onChange(of: isClosed) {
             guard isClosed else { return }
-            Task { if await draft.journalClosed() { dismiss() } }
+            write { await draft.journalClosed() }
         }
     }
 
@@ -111,8 +111,15 @@ struct NewEntrySheet: View {
     }
 
     private func finish() {
+        write { await draft.finish() != nil }
+    }
+
+    /// The app may be on its way to the background: the system waits until the entry is written.
+    private func write(_ save: @escaping @MainActor () async -> Bool) {
+        let time = SuspensionDelay()
         Task {
-            if await draft.finish() != nil { dismiss() }
+            if await save() { dismiss() }
+            time.end()
         }
     }
 

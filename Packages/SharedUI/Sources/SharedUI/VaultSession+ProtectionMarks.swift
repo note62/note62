@@ -38,7 +38,10 @@ extension VaultSession {
         let reader = FolderProtection(vault: vault)
         let marks = reader.marks()
         let resolved = marks.resolved(among: marks.isComplete ? [] : allFolders + lockedFolders)
-        if resolved.folders != lockedFolders { lockedFolders = resolved.folders }
+        if resolved.folders != lockedFolders {
+            lockedFolders = resolved.folders
+            sealKeptEntries()
+        }
         if resolved.isUnclear != protection.isUnclear { protection.isUnclear = resolved.isUnclear }
         guard marks != protection.marks else { return }
         protection.marks = marks

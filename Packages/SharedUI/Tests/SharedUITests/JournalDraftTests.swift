@@ -39,6 +39,7 @@ import VaultKit
         draft.text = "A calm day"
         draft.date = try #require(JournalDate("2026-12-05"))
         #expect(session.notesAtRiskOnQuit() == ["Diary"], "the text is nowhere yet")
+        #expect(session.hasUnsavedText())
         await session.finishJournalDraft(draft)
         #expect(session.journalDraft(in: "Diary") == nil && session.notesAtRiskOnQuit().isEmpty)
         #expect(try await entries(session).first == "Diary/2026-12-05.md")

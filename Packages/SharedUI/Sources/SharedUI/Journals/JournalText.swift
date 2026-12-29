@@ -27,6 +27,9 @@ public enum JournalText {
             String(localized: "The picture could not be added, so the entry was not saved. \(failure.message)")
         case .photoUnreadable: String(localized: "A picture could not be read, so it was not added.")
         case .placeNotRecorded: String(localized: "This journal does not record places, so nothing was added.")
+        case .keptEntryIsLocked:
+            String(
+                localized: "An unfinished entry of this journal is encrypted. Unlock the notes, then open New Entry.")
         }
     }
 

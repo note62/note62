@@ -229,14 +229,6 @@ extension VaultSession {
         locks.didTick = { [weak self] in self?.lockDidTick() }
     }
 
-    func notesDidUnlock() {
-        // Unlocked again while unlocked (a reset of the password): what is shown is not dropped yet.
-        if items.closedJournals == nil { items.closedJournals = vault.closedJournals() }
-        if case .locked(let path) = note { loadNote(path) }
-        // A transition that could not be finished without the key (docs/16, journal).
-        if !lockJournal.pending().isEmpty { Task { await recoverLockTransitions() } }
-    }
-
     /// ⌘L: locks all locked notes of the vault (the key leaves the memory). `false` when the open note could not
     /// be saved. In a window that is locked already it tries again to close the journals that stayed open because
     /// another window could not save their text.

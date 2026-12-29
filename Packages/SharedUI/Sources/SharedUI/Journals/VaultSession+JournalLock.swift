@@ -107,6 +107,15 @@ extension VaultSession {
         lockNotesOfClosingWindow()
     }
 
+    func notesDidUnlock() {
+        // Unlocked again while unlocked (a reset of the password): what is shown is not dropped yet.
+        if items.closedJournals == nil { items.closedJournals = vault.closedJournals() }
+        if case .locked(let path) = note { loadNote(path) }
+        sealKeptEntries()
+        // A transition that could not be finished without the key (docs/16, journal).
+        if !lockJournal.pending().isEmpty { Task { await recoverLockTransitions() } }
+    }
+
     /// The notes of this window were locked: its journals close with them. When only the window went away, a journal
     /// that another window shows stays open there.
     func closeJournalsAfterLock() {
