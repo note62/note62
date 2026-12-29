@@ -86,6 +86,14 @@ public struct JournalForm: View {
                     selection: $model.lockAfter, palette: palette)
             }
         }
+        if isProtected, model.path != nil {
+            row("Shortcuts") {
+                Toggle("Offer this journal by name", isOn: $model.shortcuts).toggleStyle(.checkbox)
+                note(
+                    "Shortcuts on this Mac can then add entries to it. The journal stays locked and nothing in it is read."
+                )
+            }
+        }
         row("New Entry") {
             Toggle("Offer photos and places of the day", isOn: $model.suggestions).toggleStyle(.checkbox)
             note("The iPhone offers them when you write a new entry.")

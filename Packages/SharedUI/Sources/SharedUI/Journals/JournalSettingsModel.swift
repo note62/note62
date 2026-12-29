@@ -24,6 +24,8 @@ public final class JournalSettingsModel: Identifiable {
     public var recordPlace: Bool
     /// Agents may read the journal; only without protection.
     public var agents: Bool
+    /// Shortcuts may offer the journal by name, on this device only; matters while it is protected (docs/10).
+    public var shortcuts = false
     /// A new journal is to be protected. The protection of an existing one is the one of its folder
     /// (``Journal/isProtected``) and is turned on and off there, not by this sheet.
     public var protects = false
@@ -53,6 +55,7 @@ public final class JournalSettingsModel: Identifiable {
         suggestions = settings.suggestions
         recordPlace = settings.recordPlace
         agents = settings.agents
+        shortcuts = session.offersInShortcuts(settings.path)
     }
 
     public var canSubmit: Bool { !isWorking && !name.allSatisfy(\.isWhitespace) }
@@ -87,6 +90,7 @@ public final class JournalSettingsModel: Identifiable {
                 return .created(path: made, protect: protects)
             }
             try await session.saveJournalSettings(settings(at: path))
+            session.setOffersInShortcuts(shortcuts, path)
             return await rename(path, in: session)
         } catch {
             self.error = JournalError(error)

@@ -118,14 +118,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// A file or link arrived while the app ran without windows. When the system has not opened one in a moment, the
     /// main window scene is opened; at a cold start the window is already coming up and nothing is opened twice.
-    private static func openMainWindowIfNoneComesUp() {
+    /// `forIntent`: a shortcut that shows a note. The app may have been started in the background, where no window comes
+    /// up at all and none has handed over the action that opens one: after a longer wait it is opened like from Finder.
+    static func openMainWindowIfNoneComesUp(forIntent: Bool = false) {
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1))
+            let hadWindow = MenuBarController.shared.openMainWindow != nil
+            try? await Task.sleep(for: .seconds(forIntent && !hadWindow ? 3 : 1))
             let hasWindow = NSApp.windows.contains {
                 $0.isVisible && ($0.identifier?.rawValue.hasPrefix(WindowID.main) ?? false)
             }
             guard NoteLinkOpener.shared.openModels.isEmpty, !hasWindow else { return }
-            MenuBarController.shared.openMainWindow?()
+            if forIntent {
+                MenuBarController.shared.openMainWindowScene()
+            } else {
+                MenuBarController.shared.openMainWindow?()
+            }
         }
     }
 

@@ -31,6 +31,11 @@ enum NoteLinkWindows {
     /// was handed to another one.
     private static func show(_ model: AppModel) {
         if model.linkFailure == nil, let session = model.session { SceneOpenedNotes.announce(session) }
+        bringForward(model)
+    }
+
+    /// Brings the window of `model` forward when it is not in front.
+    static func bringForward(_ model: AppModel) {
         if let scene = handles[ObjectIdentifier(model)]?.scene { bringForward(scene) }
     }
 

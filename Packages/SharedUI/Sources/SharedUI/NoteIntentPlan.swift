@@ -2,9 +2,8 @@ import Foundation
 import TasksKit
 import VaultKit
 
-// The rules of the App Intents (docs/10, "App Intents"): what text a Shortcut turns into and which note a name
-// means. Pure, so they are tested without the system; `VaultSession+Intents.swift` writes, the app target declares
-// the intents.
+// The rules of the App Intents (docs/10, "App Intents"): what text a Shortcut turns into. Pure, so they are tested
+// without the system; `VaultSession+Intents.swift` writes, the app target declares the intents.
 
 /// Why an intent did nothing.
 public enum NoteIntentFailure: Error, Equatable, Sendable {
@@ -18,14 +17,35 @@ public enum NoteIntentFailure: Error, Equatable, Sendable {
     case protectionUnclear
     /// The daily notes are switched off in this vault.
     case dailyNotesOff
-    /// No note has this name.
-    case notFound(String)
-    /// More notes have this name; `titles` are the first few.
-    case ambiguous(String, titles: [String])
+    /// The note a shortcut remembers is not there, or an intent may not use it (protected, in an excluded folder).
+    case noteGone
+    /// The folder is not there, or an intent may not use it.
+    case folderGone
+    /// The template is not there, or an intent may not use it.
+    case templateGone
+    /// The journal is not there, or an intent may not use it (excluded, or protected and not allowed on this device).
+    case journalGone
+    /// The journal is protected and its public key cannot be read here: nothing is written readable instead.
+    case journalKeysMissing
+    /// The note is open and its text cannot be saved (a conflict nobody settled, a failed write).
+    case notSaved
+    /// The day has a record already, so the value given for it was not written.
+    case habitHasRecord
+    /// The device is locked and the vault cannot be read.
+    case deviceLocked
     /// The notes are still being indexed, so a name cannot be looked up yet.
     case indexNotReady
     /// The data could not be written.
     case failed
+
+    /// The failure as a locked device explains it: the vault could not be opened, read or written, and nothing was
+    /// written. The others have their own reason and would be the same on an unlocked device.
+    public func onDevice(locked: Bool) -> NoteIntentFailure {
+        switch self {
+        case .noVault, .indexNotReady, .failed: locked ? .deviceLocked : self
+        default: self
+        }
+    }
 }
 
 public enum NoteIntentPlanner {
@@ -34,7 +54,6 @@ public enum NoteIntentPlanner {
     /// The note that collects the tasks of the intents, in the Inbox folder (the one the agent tool `add_task` uses).
     public static let tasksNote = "Tasks.md"
     static let titleLimit = 60
-    static let ambiguousListLimit = 5
 
     /// The title of a note made from `text`: its first non-empty line, the Markdown marks of a heading, a list or a
     /// task dropped, shortened. `fallback` when nothing is left.
@@ -52,15 +71,27 @@ public enum NoteIntentPlanner {
         return fallback
     }
 
-    /// The line of an open task for `text` (the line breaks become spaces), with the due date when given. `nil` when
-    /// nothing is left or the result is not an open task for `TasksKit`.
-    public static func taskLine(from text: String, due: TaskDate? = nil) -> String? {
-        let one = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+    /// The line of an open task for `text` (the line breaks become spaces), with the due date, the priority and the tag
+    /// when given. `nil` when nothing is left or the result is not an open task with that tag for `TasksKit`.
+    public static func taskLine(
+        from text: String, due: TaskDate? = nil, priority: TaskPriority? = nil, tag: String? = nil
+    ) -> String? {
+        var one = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }.joined(separator: " ")
-        guard !one.isEmpty, var item = TaskItem.parse(line: "- [ ] " + one), item.state == .open else { return nil }
+        guard !one.isEmpty else { return nil }
+        let tag = tag.map(tagName) ?? ""
+        if !tag.isEmpty { one += " #" + tag }
+        guard var item = TaskItem.parse(line: "- [ ] " + one), item.state == .open else { return nil }
         if let due { item.setDue(TaskDue(date: due)) }
+        if let priority { item.setPriority(priority) }
         guard let checked = TaskItem.parse(line: item.source), checked.state == .open else { return nil }
+        guard tag.isEmpty || checked.tags.contains(where: { $0.lowercased() == tag.lowercased() }) else { return nil }
         return item.source
+    }
+
+    /// A tag as it is written behind `#`: somebody types or says it with `#`, or as more words.
+    static func tagName(_ text: String) -> String {
+        String(text.split(whereSeparator: \.isWhitespace).joined(separator: "-").drop { $0 == "#" })
     }
 
     /// `current` with `line` added as the last line.
@@ -76,36 +107,5 @@ public enum NoteIntentPlanner {
         if body.isEmpty { return heading + "\n" }
         if body.hasPrefix("# ") { return body + "\n" }
         return heading + "\n\n" + body + "\n"
-    }
-
-    /// What a name asked for in "Open a note" means.
-    public enum Match: Equatable, Sendable {
-        case found(String)
-        case ambiguous(titles: [String])
-        case none
-    }
-
-    /// The note `query` names: the one whose title, file name or alias is the query (letter case, accents and
-    /// width are ignored); else the only one that contains it in its title.
-    public static func resolve(_ query: String, in candidates: [QuickOpenCandidate]) -> Match {
-        let key = fold(query)
-        guard !key.isEmpty else { return .none }
-        let exact = candidates.filter { candidate in
-            ([candidate.title, candidate.fileName] + candidate.aliases).contains { fold($0) == key }
-        }
-        if exact.count == 1, let one = exact.first { return .found(one.path) }
-        if exact.count > 1 { return ambiguous(exact) }
-        let partial = candidates.filter { fold($0.title).contains(key) || fold($0.fileName).contains(key) }
-        if partial.count == 1, let one = partial.first { return .found(one.path) }
-        return partial.isEmpty ? .none : ambiguous(partial)
-    }
-
-    private static func ambiguous(_ list: [QuickOpenCandidate]) -> Match {
-        .ambiguous(titles: list.sorted { $0.path < $1.path }.prefix(ambiguousListLimit).map(\.title))
-    }
-
-    private static func fold(_ text: String) -> String {
-        text.trimmingCharacters(in: .whitespacesAndNewlines)
-            .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
     }
 }

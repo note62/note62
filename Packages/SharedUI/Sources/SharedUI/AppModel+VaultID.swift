@@ -173,6 +173,7 @@ extension AppModel {
         [
             VaultIDAdoptionSupport.defaultsStep(defaults),
             VaultIDAdoptionSupport.indexStep(applicationSupport: applicationSupport),
+            vaultIDStep,
         ]
     }
 

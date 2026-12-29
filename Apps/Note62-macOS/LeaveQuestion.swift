@@ -30,6 +30,11 @@ struct WindowCloseGuard: NSViewRepresentable {
 
     func updateNSView(_ view: Probe, context: Context) { view.install() }
 
+    /// The window that shows `model`.
+    static func window(of model: AppModel) -> NSWindow? {
+        NSApp.windows.first { ($0.delegate as? CloseDelegate)?.model === model }
+    }
+
     final class Probe: NSView {
         var model: AppModel?
         private var closeDelegate: CloseDelegate?
@@ -48,7 +53,7 @@ struct WindowCloseGuard: NSViewRepresentable {
     }
 
     final class CloseDelegate: NSObject, NSWindowDelegate {
-        private let model: AppModel
+        fileprivate let model: AppModel
         nonisolated(unsafe) private weak var next: (any NSWindowDelegate)?
 
         init(model: AppModel, next: (any NSWindowDelegate)?) {

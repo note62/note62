@@ -202,6 +202,7 @@ extension VaultIndex {
     ) async throws -> [AttachmentHit] {
         guard let match = FTSQuery.match(query, prefixLast: prefixLast), limit > 0 else { return [] }
         let region = Region(path: folder ?? "", subtree: true)
+        let excerptWords = SnippetBuilder.windowTokens(for: query)
         return try await read { db in
             // Files that are refused, or that no note of the folder uses, are dropped while reading, so that the limit
             // counts what stays; the scan is bounded.
@@ -210,7 +211,7 @@ extension VaultIndex {
                 db,
                 sql: """
                     SELECT a.path, a.name, a.size, a.mtime, a.kind, bm25(attachment_fts) AS rank,
-                      snippet(attachment_fts, 0, char(2), char(3), '…', 16) AS snippet
+                      snippet(attachment_fts, 0, char(2), char(3), '…', \(excerptWords)) AS snippet
                     FROM attachment_fts JOIN attachment_text t ON t.id = attachment_fts.rowid
                     JOIN attachments a ON a.path_key = t.path_key
                     WHERE attachment_fts MATCH ? AND a.kind != 'data' ORDER BY rank, a.path_key LIMIT ?
@@ -253,6 +254,7 @@ extension VaultIndex {
         guard let match = FTSQuery.match(query, prefixLast: prefixLast), limit > 0 else { return [] }
         let region = Region(path: folder ?? "", subtree: true)
         let builder = SnippetBuilder(query: query, prefixLast: prefixLast)
+        let excerptWords = SnippetBuilder.windowTokens(for: query)
         return try await read { db in
             let (condition, arguments) = region.sqlCondition(column: "a.path_key")
             var all: StatementArguments = [match]
@@ -277,13 +279,13 @@ extension VaultIndex {
                     let text =
                         try String.fetchOne(
                             db, sql: "SELECT text FROM attachment_fts WHERE rowid = ?", arguments: [textID]) ?? ""
-                    snippet = builder.snippet(in: text) ?? SnippetBuilder.opening(of: text)
+                    snippet = builder.snippet(in: text) ?? builder.opening(of: text)
                 } else {
                     snippet =
                         try String.fetchOne(
                             db,
                             sql: """
-                                SELECT snippet(attachment_fts, 0, char(2), char(3), '…', 16) FROM attachment_fts
+                                SELECT snippet(attachment_fts, 0, char(2), char(3), '…', \(excerptWords)) FROM attachment_fts
                                 WHERE attachment_fts MATCH ? AND rowid = ?
                                 """, arguments: [match, textID]) ?? ""
                 }

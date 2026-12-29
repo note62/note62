@@ -87,7 +87,7 @@ Development is driven by the plugin [`agentic-dev`](https://github.com/jvaclavov
 | Local time limit | build 20 min, tests of one package 15 min, lint 5 min |
 | CI workflow | `CI` (`.github/workflows/ci.yml`) |
 | Concurrent developers | at most 4 |
-| Concurrent CI runs with macOS | at most 3 – one run has one macOS job, GitHub Free runs at most 5 concurrent macOS jobs, one stays for CI on `main`, and with four concurrent runs GitHub cancels waiting macOS jobs after 15 minutes. PR CI starts by itself on push; the limit applies only to manual runs |
+| Concurrent CI runs with macOS | at most 2 – one run has one macOS job, GitHub Free runs at most 5 concurrent macOS jobs, one stays for CI on `main` and two for the quick macOS compile of pull requests, and with more GitHub cancels waiting macOS jobs after 15 minutes. PR CI starts by itself on push; the limit applies only to manual runs |
 | PR size cap | ~800 added lines, larger issues are split |
 | First review | at most 2 rounds of fixes |
 | Codex | acknowledgement within 5 min, result within 20 min, at most 3 rounds with findings |

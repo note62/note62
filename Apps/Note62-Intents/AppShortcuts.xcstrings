@@ -33,6 +33,70 @@
         }
       }
     },
+    "Append to a note in ${applicationName}": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připiš do poznámky v ${applicationName}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Append to a note in ${applicationName}"
+          }
+        }
+      }
+    },
+    "Check a habit in ${applicationName}": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odškrtni návyk v ${applicationName}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check a habit in ${applicationName}"
+          }
+        }
+      }
+    },
+    "Find notes in ${applicationName}": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Najdi poznámky v ${applicationName}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find notes in ${applicationName}"
+          }
+        }
+      }
+    },
+    "New journal entry in ${applicationName}": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový zápis do deníku v ${applicationName}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New journal entry in ${applicationName}"
+          }
+        }
+      }
+    },
     "New note in ${applicationName}": {
       "localizations": {
         "cs": {
@@ -77,6 +141,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open today’s note in ${applicationName}"
+          }
+        }
+      }
+    },
+    "Tasks for today in ${applicationName}": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dnešní úkoly v ${applicationName}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasks for today in ${applicationName}"
           }
         }
       }

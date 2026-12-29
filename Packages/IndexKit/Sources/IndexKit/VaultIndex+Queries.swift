@@ -123,6 +123,7 @@ extension VaultIndex {
         guard let match = FTSQuery.match(query, prefixLast: prefixLast), limit > 0, offset >= 0 else { return [] }
         let region = Region(path: folder ?? "", subtree: true)
         let builder = SnippetBuilder(query: query, prefixLast: prefixLast)
+        let excerptWords = SnippetBuilder.windowTokens(for: query)
         return try await read { db in
             let (condition, arguments) = region.sqlCondition(column: "n.path_key")
             let sizeLimit = builder == nil ? Int.max : Self.longNoteBytes
@@ -133,7 +134,7 @@ extension VaultIndex {
             let select = """
                 SELECT \(noteColumns), notes_fts.rowid AS fts_id, bm25(notes_fts, 5.0, 1.0) AS rank,
                   CASE WHEN n.size > ? THEN NULL
-                    ELSE snippet(notes_fts, -1, char(2), char(3), '…', 16) END AS snippet
+                    ELSE snippet(notes_fts, -1, char(2), char(3), '…', \(excerptWords)) END AS snippet
                 FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid
                 WHERE notes_fts MATCH ? AND \(condition) ORDER BY rank, n.path_key
                 """
@@ -169,7 +170,7 @@ extension VaultIndex {
                         db,
                         sql: """
                             SELECT CASE WHEN n.size > ? THEN NULL
-                              ELSE snippet(notes_fts, -1, char(2), char(3), '…', 16) END
+                              ELSE snippet(notes_fts, -1, char(2), char(3), '…', \(excerptWords)) END
                             FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid
                             WHERE notes_fts MATCH ? AND notes_fts.rowid = ?
                             """, arguments: [sizeLimit, match, row["fts_id"] as Int64])
@@ -193,7 +194,7 @@ extension VaultIndex {
         if let marked = builder.snippet(in: body) { return marked }
         // The words are only in the title (or the folding of SQLite and ours differ): show the title or the start.
         let title: String = row["title"]
-        return builder.snippet(in: title) ?? SnippetBuilder.opening(of: body)
+        return builder.snippet(in: title) ?? builder.opening(of: body)
     }
 
     // MARK: Links
@@ -568,12 +569,14 @@ enum FTSQuery {
         let terms = terms(input)
         guard !terms.isEmpty else { return nil }
         return terms.enumerated().map { offset, term in
-            let quoted = "\"" + term.text.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+            // A run of characters without spaces becomes a phrase of them, as it is stored (`UnspacedText`).
+            let quoted = "\"" + UnspacedText.separated(term.text).replacingOccurrences(of: "\"", with: "\"\"") + "\""
             return prefixLast && offset == terms.count - 1 && !term.phrase ? quoted + "*" : quoted
         }.joined(separator: " ")
     }
 
-    /// Splits SQLite's snippet at the markers (`char(2)` ... `char(3)`) into text and ranges.
+    /// Splits SQLite's snippet at the markers (`char(2)` ... `char(3)`) into text and ranges, without the separators
+    /// the index puts into the text (`UnspacedText`).
     static func snippet(_ marked: String) -> Snippet {
         var text = ""
         var offsets: [Range<Int>] = []
@@ -584,7 +587,7 @@ enum FTSQuery {
             } else if character == "\u{3}" {
                 if let start = open { offsets.append(start..<text.utf8.count) }
                 open = nil
-            } else {
+            } else if character != Character(UnspacedText.separator) {
                 text.append(character)
             }
         }

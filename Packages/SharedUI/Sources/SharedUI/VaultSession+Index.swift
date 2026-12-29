@@ -475,9 +475,10 @@ extension VaultSession {
     ///
     /// With `key` the note is written encrypted as `Name.md.n62lock` (a locked folder, docs/16); the path of that
     /// file is returned. A plain note of the name takes the name too.
+    /// `willWrite` gets the path and the bytes right before each try; when it throws, nothing is written.
     nonisolated static func writeNewNote(
         vault: Vault, name: String, folder: String, text: String, key: LockPublicKey?, fileExtension: String = "md",
-        verbatim: Data? = nil, id: UUID = UUID()
+        verbatim: Data? = nil, id: UUID = UUID(), willWrite: (String, Data) throws -> Void = { _, _ in }
     ) -> String? {
         let base = fileName(forTitle: name)
         guard !base.isEmpty else { return nil }
@@ -497,8 +498,9 @@ extension VaultSession {
             let path = VaultPath.join(folder, file)
             let locked = vault.rootURL.path + "/" + path + "." + LockedFile.pathExtension
             if FileManager.default.fileExists(atPath: locked) { continue }
-            if key != nil, FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + path) { continue }
+            if FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + path) { continue }
             do {
+                try willWrite(key == nil ? path : path + "." + LockedFile.pathExtension, data)
                 if key != nil {
                     try vault.createFile(data, at: path + "." + LockedFile.pathExtension)
                     return path + "." + LockedFile.pathExtension

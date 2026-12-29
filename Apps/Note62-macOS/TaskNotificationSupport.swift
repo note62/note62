@@ -2,6 +2,12 @@ import AppKit
 import SharedUI
 import SwiftUI
 
+/// The notifications of tasks on the Mac (docs/07): one service for all windows and the App Intents.
+@MainActor
+enum TaskNotifications {
+    static let service = TaskNotificationService.system()
+}
+
 /// Hands the vault of a window to the service that plans the notifications.
 extension View {
     /// The tasks of the vault in this window get notifications.

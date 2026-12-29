@@ -11,6 +11,8 @@ struct Note62Widgets: WidgetBundle {
         HabitsWidget()
         LockScreenWidget()
         QuickButtonsWidget()
+        NewNoteControl()
+        NewTaskControl()
     }
 }
 

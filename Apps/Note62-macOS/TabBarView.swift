@@ -16,6 +16,8 @@ struct TabBarView: View {
     @Binding var agentPanelVisible: Bool
     let isFullScreen: Bool
     @Environment(\.chrome) private var chrome
+    @Environment(\.windowPalettes) private var palettes
+    @Environment(SupportModel.self) private var support
 
     private var tabs: some View {
         HStack(alignment: .bottom, spacing: 0) {
@@ -70,6 +72,9 @@ struct TabBarView: View {
                     .onChange(of: session.tabs.count) { reveal(in: proxy) }
                 }
             }
+            // The reminder of the voluntary support (docs/23): between the tabs and the buttons, which keep their place.
+            SupportBadge(model: support, palette: chrome, panelPalette: palettes.frame)
+                .frame(height: WindowChrome.barHeight - 1)
             HStack(spacing: 0) {
                 tabList
             }
@@ -92,6 +97,10 @@ struct TabBarView: View {
         .background(alignment: .bottom) { ThinDivider(palette: chrome) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Tabs"))
+        .onAppear { support.promptIfDue() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            support.promptIfDue()
+        }
     }
 
     /// The list of all tabs: a long row of tabs scrolls, so the list gets to every one of them.

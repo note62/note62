@@ -71,6 +71,10 @@ public final class AppModel {
     /// Called with the IDs of vaults that stopped being usable from this app: removed from the list, or their folder
     /// is gone or no longer reachable. The host takes their entries out of the system search (Spotlight).
     @ObservationIgnored public var vaultsDidBecomeUnavailable: @MainActor ([UUID]) -> Void = { _ in }
+    /// What the host moves when a vault takes the ID of its server, as the last step of the adoption. When it throws,
+    /// the adoption stays unfinished, so the old ID is not reported to ``vaultsDidBecomeUnavailable``, and the next
+    /// opening of a vault runs it again.
+    @ObservationIgnored public var vaultIDStep: VaultIDAdoption.Step = { _, _ in }
     /// Asks whether the typed text of these notes, which can be written nowhere, is discarded (``mayLeave()``). The
     /// app shows the question; without one the vault stays.
     @ObservationIgnored public var confirmDiscard: @MainActor ([String]) async -> Bool = { _ in false }
@@ -422,11 +426,11 @@ public final class AppModel {
     /// after this model was made).
     /// - Returns: whether that vault is open now.
     @discardableResult
-    public func open(recentID id: UUID) async -> Bool {
+    public func open(recentID id: UUID, start: VaultStart = .byHand) async -> Bool {
         refreshRecents()
         if session?.vault.id == id { return true }
         guard let recent = recents.first(where: { $0.id == id }) else { return false }
-        await open(recent: recent)
+        await open(recent: recent, start: start)
         return session?.vault.id == id
     }
 

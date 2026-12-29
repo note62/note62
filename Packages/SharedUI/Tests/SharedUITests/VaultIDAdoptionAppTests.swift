@@ -163,6 +163,38 @@ import VaultKit
         model.shutdown()
     }
 
+    /// What the host could not move under the new ID must not be cleaned up as something of a removed vault.
+    @Test func aFailedStepOfTheHostRunsAgainBeforeTheOldIDIsReported() async throws {
+        let device = try await Device()
+        let (local, server) = (device.local, device.server)
+        let blocked = device.support.url.appendingPathComponent("blocked")
+        let moved = device.support.url.appendingPathComponent("moved")
+        try Data().write(to: blocked)
+        let step: VaultIDAdoption.Step = { from, to in
+            if FileManager.default.fileExists(atPath: blocked.path) { throw CocoaError(.fileWriteOutOfSpace) }
+            try Data("\(from) \(to)".utf8).write(to: moved)
+        }
+        let model = device.model()
+        model.vaultIDStep = step
+        var gone: [UUID] = []
+        model.vaultsDidBecomeUnavailable = { gone += $0 }
+        await model.open(folder: device.folder.url)
+        #expect(await eventually { model.session?.vault.id == server })
+        #expect(gone.isEmpty)
+        #expect(VaultIDAdoption.pending(applicationSupport: device.support.url).count == 1)
+        model.shutdown()
+
+        try FileManager.default.removeItem(at: blocked)
+        let next = device.model()
+        next.vaultIDStep = step
+        next.vaultsDidBecomeUnavailable = { gone += $0 }
+        await next.open(folder: device.folder.url)
+        #expect(gone == [local])
+        #expect(FileManager.default.contents(atPath: moved.path) == Data("\(local) \(server)".utf8))
+        #expect(VaultIDAdoption.pending(applicationSupport: device.support.url).isEmpty)
+        next.shutdown()
+    }
+
     @Test func theSecretsOfAnAccountTheNewIDKeepsStayWithIt() async throws {
         let (old, new) = (UUID(), UUID())
         let stores = InMemorySyncStores()

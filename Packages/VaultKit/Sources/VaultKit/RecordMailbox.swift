@@ -82,6 +82,14 @@ public struct RecordMailbox<Record: MailboxRecord>: Sendable {
         return Entry(url: final)
     }
 
+    /// Writes `record` in place of the one in `entry`, which keeps its identity, its mark and its turn.
+    public func replace(_ entry: Entry, with record: Record, fileManager: FileManager = .default) throws {
+        let written = try fileManager.attributesOfItem(atPath: entry.url.path)[.modificationDate]
+        try SharedContainer.write(
+            Record.encoder().encode(record), to: entry.url, untilFirstUnlock: Record.isReadableWhenLocked)
+        if let written { try? fileManager.setAttributes([.modificationDate: written], ofItemAtPath: entry.url.path) }
+    }
+
     /// The records waiting, the oldest first (records written in one moment: by name).
     public func pending(fileManager: FileManager = .default) -> [Entry] {
         let urls =
@@ -111,6 +119,11 @@ public struct RecordMailbox<Record: MailboxRecord>: Sendable {
     /// The vault path of the note that was written for `entry`, `nil` when it was not (see ``markDone(_:note:)``).
     public func doneNote(for entry: Entry) -> String? {
         try? String(contentsOf: marker(for: entry), encoding: .utf8)
+    }
+
+    /// Takes the mark of ``markDone(_:note:)`` back: the write it was made for failed.
+    public func clearDone(_ entry: Entry, fileManager: FileManager = .default) throws {
+        try fileManager.removeItem(at: marker(for: entry))
     }
 
     /// Deletes a record that was handled, with its mark.
