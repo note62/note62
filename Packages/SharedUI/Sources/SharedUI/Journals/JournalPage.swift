@@ -44,7 +44,8 @@ public struct JournalPage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.areaBackground)
         .foregroundStyle(palette.text)
-        .task(id: JournalListKey(session)) {
+        .task { await model.follow() }
+        .task(id: JournalListKey(session, model)) {
             await model.refresh()
             if let journal, !journal.isProtected { await model.loadEntryCount(of: journal) }
         }
