@@ -52,8 +52,7 @@ struct SidebarView: View {
     }
 }
 
-/// The bottom of the panel under every section: the trash and, under it, the vault switcher, both as wide as the
-/// panel.
+/// The bottom of the panel under every section: the trash and the vault switcher under it, as wide as the panel.
 private struct SidebarFooter: View {
     let session: VaultSession
     let model: AppModel
@@ -337,9 +336,8 @@ private struct FilesSidebar: View {
         SidebarRow(
             row: row, isSelected: session.isSelected(row.id),
             boldFolder: folderStyle.isBold(isFolder: row.item.isFolder), dimmed: folderStyle.isDimmed(row.id),
-            nameField: nameField(for: row),
-            isLockedFolder: session.isInLockedFolder(row.id),
-            isReadable: session.isReadableInProtected(row.item),
+            nameField: nameField(for: row), isLockedFolder: session.isInLockedFolder(row.id),
+            isReadable: session.isReadableInProtected(row.item), icon: session.noteIcon(of: row.item),
             hasLocalTasks: row.item.isFolder && session.hasLocalTasks(row.id), gitMark: gitMark(for: row)
         ) {
             let modifiers = NSEvent.modifierFlags
@@ -370,7 +368,7 @@ private struct FilesSidebar: View {
         .contextMenu { contextMenu(for: row) }
         .modifier(
             TreeRowDrag(
-                vault: session.vault.id, path: row.id, title: row.item.treeTitle, icon: row.item.treeIcon)
+                vault: session.vault.id, path: row.id, title: row.item.treeTitle, icon: session.noteIcon(of: row.item))
         )
         .dropDestination(for: DraggedItem.self) { items, _ in
             _ = move(items, into: row.item.isFolder ? row.id : VaultPath.parent(of: row.id))
@@ -414,6 +412,7 @@ private struct FilesSidebar: View {
             Divider()
         case .folder:
             Button("New Note…") { newItem?.wrappedValue = session.newItemModel(.note, in: row.id) }
+            Button("New Habit…") { newItem?.wrappedValue = session.newItemModel(.habit, in: row.id) }
             Button("New Folder") {
                 let name = String(localized: "New Folder")
                 Task { await session.createFolder(named: name, in: row.id) }
@@ -512,6 +511,7 @@ struct SidebarRow: View {
     var isLockedFolder = false
     /// A readable file in a protected folder (docs/16).
     var isReadable = false
+    var icon: AppIcon?  // Set for a habit.
     /// A folder with the role "Tasks only in notes" (docs/07).
     var hasLocalTasks = false
     /// The state of the file in Git, or of the files below the folder (docs/09); nil when unchanged.
@@ -547,7 +547,7 @@ struct SidebarRow: View {
             } else {
                 Color.clear.frame(width: 14, height: 20)
             }
-            AppIconView(row.item.treeIcon, size: 13)
+            AppIconView(icon ?? row.item.treeIcon, size: 13)
                 .foregroundStyle(isSelected ? chrome.accentText : (dimColor ?? chrome.parts.treeIcon))
                 .frame(width: 15)
             if let nameField {

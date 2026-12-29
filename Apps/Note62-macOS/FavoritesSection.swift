@@ -133,7 +133,7 @@ private struct FavoriteRow: View {
     private var rowLabel: some View {
         HStack(spacing: 6) {
             // As tall as the two lines of text (name and folder), centered against them.
-            AppIconView(item?.treeIcon ?? .note, size: 20)
+            AppIconView(session.noteIcon(item?.treeIcon ?? .note, atPath: path), size: 20)
                 .foregroundStyle(isSelected ? chrome.accentText : chrome.muted)
                 .frame(width: 22)
                 .accessibilityHidden(true)

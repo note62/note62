@@ -87,7 +87,7 @@ private struct RecentRow: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: 8) {
-                AppIconView(item?.favoriteIcon ?? .note)
+                AppIconView(session.noteIcon(item?.favoriteIcon ?? .note, atPath: note.path))
                     .foregroundStyle(isSelected ? palette.accentText : palette.muted)
                     .iconColumn()
                     .accessibilityHidden(true)
@@ -114,7 +114,7 @@ private struct RecentRow: View {
         .listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
         .listRowSeparator(.hidden)
         .listRowBackground(RowBackground(selected: isSelected))
-        .rowContextMenu(title: name, icon: .note) {
+        .rowContextMenu(title: name, icon: session.noteIcon(.note, atPath: note.path)) {
             Button(action: open) {
                 Label("Open", icon: .note)
             }
