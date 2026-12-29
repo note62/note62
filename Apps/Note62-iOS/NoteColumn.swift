@@ -425,6 +425,8 @@ struct NoteColumn: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .locked(let path):
                 LockedNoteScreen(session: session, path: path)
+                    // The panel opens the journal of its own note.
+                    .id(path)
             case .failed(let path, let failure):
                 FailedNoteView(session: session, path: path, failure: failure)
             }

@@ -65,9 +65,10 @@ extension VaultSession {
 
     // MARK: - Opening
 
-    /// Decrypts and shows a locked note when the vault is unlocked, otherwise the locked state.
+    /// Decrypts and shows a locked note when the vault is unlocked (and its journal open), otherwise the locked
+    /// state.
     func loadLockedNote(_ path: String) {
-        guard let unlocked = locks.currentSession else {
+        guard let unlocked = session(for: path) else {
             noteTask?.cancel()
             closeOpenNote()
             note = .locked(path: path)
@@ -94,6 +95,11 @@ extension VaultSession {
                 } catch { return .failure(NoteFailure(error)) }
             }.value
             guard let self, !Task.isCancelled, self.note.path == path else { return }
+            // Locked again while the note was read: its text is not shown.
+            guard self.session(for: path) != nil else {
+                self.note = .locked(path: path)
+                return
+            }
             switch result {
             case .success(let (text, access)):
                 self.present(text, at: path, access: access, readStartedAt: started)
@@ -151,7 +157,9 @@ extension VaultSession {
             }
             let data = try Data(contentsOf: url)
             // The session is asked for now and not kept: an editor that outlives the lock holds no private key.
-            guard let unlocked = sessions.current else { throw LockError.io("the notes are locked") }
+            guard let unlocked = sessions.current, !vault.isInClosedJournal(path) else {
+                throw LockError.io("the notes are locked")
+            }
             let plain = try unlocked.decrypt(data)
             guard let text = NoteText.decode(plain) else { throw VaultError.notUTF8(path) }
             // Off the main thread: the state the writer checks against moves only when the editor takes this
@@ -191,12 +199,7 @@ extension VaultSession {
     /// be saved, so it stays open (nothing typed is lost).
     func prepareToLock() -> Bool {
         if let open = openNote, isLockedPath(open.path) {
-            // An unresolved conflict keeps the file as it is; the editor must stay to settle it.
-            if open.isDirty && open.conflict != nil { return false }
-            open.flushNow()
-            if case .failed = open.status { return false }
-            // The file was changed by somebody else: the typed text is not written and has to stay in the editor.
-            if open.isDirty, open.conflict != nil || open.writeBlocked { return false }
+            guard saveBeforeLocking(open) else { return false }
             let path = open.path
             noteTask?.cancel()
             closeOpenNote()
@@ -208,6 +211,23 @@ extension VaultSession {
         return true
     }
 
+    /// Writes the text of an editor that is about to be dropped; `false` when it is not on the disk and has to stay.
+    func saveBeforeLocking(_ open: OpenNote) -> Bool {
+        // An unresolved conflict keeps the file as it is; the editor must stay to settle it.
+        if open.isDirty && open.conflict != nil { return false }
+        open.flushNow()
+        if case .failed = open.status { return false }
+        // The file was changed by somebody else: the typed text is not written and has to stay in the editor.
+        return !(open.isDirty && (open.conflict != nil || open.writeBlocked))
+    }
+
+    /// Connects the lock model of the window with what the window has open.
+    func followLocks() {
+        locks.willLock = { [weak self] in self?.mayLockNotes() ?? true }
+        locks.didUnlock = { [weak self] in self?.notesDidUnlock() }
+        locks.didLock = { [weak self] in self?.closeJournalsAfterLock() }
+    }
+
     func notesDidUnlock() {
         if case .locked(let path) = note { loadNote(path) }
         // A transition that could not be finished without the key (docs/16, journal).
@@ -215,9 +235,15 @@ extension VaultSession {
     }
 
     /// ⌘L: locks all locked notes of the vault (the key leaves the memory). `false` when the open note could not
-    /// be saved.
+    /// be saved. In a window that is locked already it tries again to close the journals that stayed open because
+    /// another window could not save their text.
     @discardableResult
-    public func lockNotes() -> Bool { locks.lock() }
+    public func lockNotes() -> Bool {
+        let wasUnlocked = locks.state == .unlocked
+        guard locks.lock() else { return false }
+        if !wasUnlocked { closeJournalsAfterLock() }
+        return true
+    }
 
     // MARK: - Locked folders
 
@@ -253,6 +279,7 @@ extension VaultSession {
     /// keeps the old one and is returned (it is not protected at its new place).
     @discardableResult
     func remapLockedFolders(_ moves: [(from: String, to: String)]) -> [String] {
+        vault.journalGate.move(moves)
         let storage = LockedFolderStorage(vaultRoot: vault.rootURL)
         var failed: [String] = []
         // Marks another window or a synchronization added since the last refresh move too.
@@ -423,6 +450,8 @@ extension VaultSession {
         guard locks.currentSession != nil else {
             throw locks.state == .notConfigured ? NoteLockFailure.notConfigured : NoteLockFailure.notUnlocked
         }
+        // Nothing of a closed journal is written readable: it is opened first.
+        guard !vault.touchesClosedJournal(path) else { throw NoteLockFailure.notUnlocked }
         try requireSupportedSuites(of: Self.lockedNotePaths(in: folder))
         // Unlocking for good removes the mark: new notes in the folder are plain again.
         do { try LockedFolderStorage(vaultRoot: vault.rootURL).unmark(path) } catch {
@@ -439,6 +468,7 @@ extension VaultSession {
         guard let unlocked = locks.currentSession else {
             throw locks.state == .notConfigured ? NoteLockFailure.notConfigured : NoteLockFailure.notUnlocked
         }
+        guard !paths.contains(where: vault.isInClosedJournal) else { throw NoteLockFailure.notUnlocked }
         try requireSupportedSuites(of: paths)
         await locks.recovery?.value
         let reopened = try closeOpenNote(in: paths)

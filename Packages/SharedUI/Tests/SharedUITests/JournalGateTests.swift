@@ -1,0 +1,387 @@
+import EditorKit
+import Foundation
+@_spi(Testing) import LockKit
+import PreviewKit
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+/// A vault with the protected journal `Trip`, the protected note `Secret.md` outside it, and the notes unlocked.
+@MainActor
+struct JournalFixture {
+    static let entry = "Trip/2026-12-29.md.n62lock"
+    static let other = "Trip/2026-12-30.md.n62lock"
+    static let outside = "Secret.md.n62lock"
+    static let picture = "Trip/attachments/pic.png.n62lock"
+
+    let folder: TempFolder
+    let session: VaultSession
+
+    init(indexed: Bool = false) async throws {
+        folder = try TempFolder()
+        try folder.write("Secret.md", "# Secret\n\n\(secret) [[2026-12-29]]\n")
+        try folder.write("Public.md", "# Public\n")
+        try folder.write("Trip/2026-12-29.md", "# Day\n\n\(secret)\n")
+        try folder.write("Trip/2026-12-30.md", "[[Secret]] \(secret)\n")
+        try folder.writeBytes("Trip/attachments/pic.png", imageBytes("a"))
+        try folder.write("Trip/attachments/flow.mmd", "flowchart TD\n  \(secret)\n")
+        try folder.write("Trip/attachments/table.csv", "\(secret),b\n1,2\n")
+        try folder.write("Trip/attachments/common.puml", "title \(secret)\n")
+        try folder.writeBytes(
+            "Trip/attachments/pad.sketch.png", Array(DrawingFile.embedding(Data(secret.utf8), in: PageImage.png)!))
+        session = try await makeLockSession(folder, services: lockServices(), indexed: indexed)
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        try JournalStore(vault: session.vault).create(JournalSettings(path: "Trip"), forbidding: [])
+        _ = try await session.lockFolder("Trip")
+        try await session.lockNote("Secret.md")
+        try await session.locks.unlock(password: "pw")
+        await session.reload()
+        if indexed { await session.waitForIndex() }
+    }
+
+    func secondWindow() async throws -> VaultSession {
+        let second = try await makeLockSession(folder, services: lockServices())
+        try await second.locks.unlock(password: "pw")
+        return second
+    }
+
+    func show(_ path: String, in window: VaultSession? = nil) async {
+        let window = window ?? session
+        window.open(path)
+        #expect(await eventually { window.openNote?.path == path })
+    }
+}
+
+private enum PageImage {
+    static let png = Data(
+        base64Encoded:
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")!
+}
+
+/// Every path that reads protected content stops at a closed journal, although the notes are unlocked (ADR 0015).
+@MainActor
+@Suite struct JournalGateTests {
+    /// The tree, the timeline, the search, the quick switcher, a link, a tab and the history all open a note here.
+    @Test func anEntryOfAClosedJournalIsNotOpened() async throws {
+        let journal = try await JournalFixture()
+        let session = journal.session
+        defer { session.stop() }
+        session.open(JournalFixture.entry)
+        await session.noteTask?.value
+        #expect(session.note == .locked(path: JournalFixture.entry) && session.openNote == nil)
+        #expect(!session.canRead(JournalFixture.entry) && session.canRead(JournalFixture.outside))
+        await journal.show(JournalFixture.outside)
+
+        session.openJournal(containing: JournalFixture.entry)
+        await journal.show(JournalFixture.entry)
+        #expect(session.openNote?.text.contains(secret) == true)
+    }
+
+    /// The attachment view, the page of the preview and the page of an export load protected files here.
+    @Test func anAttachmentOfAClosedJournalIsNotRead() async throws {
+        let journal = try await JournalFixture()
+        let session = journal.session
+        defer { session.stop() }
+        #expect(await session.protectedAttachmentContent(at: JournalFixture.picture) == .locked)
+        #expect(await session.previewResource(forProtectedAttachment: JournalFixture.picture) == .locked)
+        session.openJournal(containing: JournalFixture.entry)
+        #expect(await session.protectedAttachmentContent(at: JournalFixture.picture) == .data(Data(imageBytes("a"))))
+    }
+
+    @Test func aDiagramAndATableOfAClosedJournalAreNotEmbedded() async throws {
+        let journal = try await JournalFixture()
+        let session = journal.session
+        defer { session.stop() }
+        func texts() -> [String: String] {
+            PreviewHost.embedFiles(
+                in: "![[flow.mmd]]\n\n![[table.csv]]\n", from: "Public.md", index: NoteLinkIndex(root: session.root),
+                vault: session.vault, session: session.locks.currentSession
+            ).1
+        }
+        #expect(texts().isEmpty)
+        #expect(session.csvHeader(of: "table.csv", isWikilink: true, from: "Public.md") == nil)
+        session.openJournal(containing: JournalFixture.entry)
+        #expect(texts().count == 2)
+        #expect(session.csvHeader(of: "table.csv", isWikilink: true, from: "Public.md") == [secret, "b"])
+    }
+
+    @Test func anIncludeFromAClosedJournalIsNotRead() async throws {
+        let journal = try await JournalFixture()
+        let session = journal.session
+        defer { session.stop() }
+        let line = "!include Trip/attachments/common.puml"
+        let text = "```plantuml\n\(line)\nA -> B\n```\n"
+        let closed = await session.diagramIncludes(in: text, notePath: "Public.md")
+        #expect(closed[line: line]?.text == nil)
+        session.openJournal(containing: JournalFixture.entry)
+        let open = await session.diagramIncludes(in: text, notePath: "Public.md")
+        #expect(open[line: line]?.text?.contains(secret) == true)
+    }
+
+    @Test func aDrawingOfAClosedJournalIsNotOpened() async throws {
+        let journal = try await JournalFixture()
+        let session = journal.session
+        defer { session.stop() }
+        #expect(await session.drawingToEdit(at: "Trip/attachments/pad.sketch.png") == nil)
+        session.openJournal(containing: JournalFixture.entry)
+        #expect(await session.drawingToEdit(at: "Trip/attachments/pad.sketch.png") != nil)
+    }
+
+    @Test func aFileOfAClosedJournalIsNotPrinted() async throws {
+        let journal = try await JournalFixture()
+        let session = journal.session
+        defer { session.stop() }
+        #expect(!session.canPrintFile(JournalFixture.picture))
+        #expect(await session.printableContent(at: JournalFixture.picture) == .locked)
+        session.openJournal(containing: JournalFixture.entry)
+        #expect(session.canPrintFile(JournalFixture.picture))
+        #expect(await session.printableContent(at: JournalFixture.picture) == .content(.image(Data(imageBytes("a")))))
+    }
+
+    @Test func aConflictOfAClosedJournalIsNotDecrypted() async throws {
+        let journal = try await JournalFixture()
+        let session = journal.session
+        defer { session.stop() }
+        let environment = session.conflictEnvironment()
+        #expect(environment.decryptor(for: [JournalFixture.outside]) != nil)
+        #expect(environment.decryptor(for: [JournalFixture.entry]) == nil)
+        session.openJournal(containing: JournalFixture.entry)
+        let decrypt = try #require(environment.decryptor(for: [JournalFixture.entry]))
+        #expect(dataContains(try decrypt(try fileBytes(journal.folder, JournalFixture.entry)), secret))
+        #expect(session.closeJournal(containing: JournalFixture.entry))
+        #expect(throws: (any Error).self) { try decrypt(try fileBytes(journal.folder, JournalFixture.entry)) }
+    }
+
+    @Test func theInformationOfAnEntrySaysItIsEncrypted() async throws {
+        let journal = try await JournalFixture()
+        let session = journal.session
+        defer { session.stop() }
+        func encryption() throws -> NoteEncryption {
+            session.encryption(of: try #require(session.noteInfo(for: JournalFixture.entry)))
+        }
+        #expect(try encryption() == .encrypted)
+        session.openJournal(containing: JournalFixture.entry)
+        #expect(try encryption() == .unlocked)
+    }
+
+    /// Removing the protection would write the text of a closed journal to the disk.
+    @Test func theProtectionOfAClosedJournalIsNotRemoved() async throws {
+        let journal = try await JournalFixture()
+        let session = journal.session
+        defer { session.stop() }
+        await #expect(throws: NoteLockFailure.notUnlocked) { try await session.unlockFolderPermanently("Trip") }
+        await #expect(throws: NoteLockFailure.notUnlocked) {
+            try await session.unlockNotePermanently(JournalFixture.entry)
+        }
+        #expect(session.isInLockedFolder("Trip") && !journal.folder.exists("Trip/2026-12-29.md"))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aClosedJournalIsNotMovedOrTrashedAndARenameHidesItsText() async throws {
+        let journal = try await JournalFixture(indexed: true)
+        let session = journal.session
+        defer { session.stop() }
+        for path in ["Trip", JournalFixture.entry] {
+            await #expect(throws: RefactorError.closedJournal) {
+                _ = try await session.planRefactor(.rename(path: path, name: "New"))
+            }
+            await #expect(throws: ItemError.closedJournal) { try await session.moveToTrash(path) }
+        }
+        // The link in the entry is fixed, but the dialog shows nothing of its text.
+        let rename = RefactorRequest.rename(path: JournalFixture.outside, name: "Hidden")
+        let closed = try await session.planRefactor(rename)
+        let edit = try #require(closed.plan.edits.first { $0.path == "Trip/2026-12-30.md" })
+        #expect(closed.shownRewrite(of: edit) == nil)
+        session.openJournal(containing: JournalFixture.entry)
+        let open = try await session.planRefactor(rename)
+        #expect(open.shownRewrite(of: try #require(open.plan.edits.first { $0.path == edit.path })) != nil)
+    }
+
+    /// Which folder an unreadable mark names is not known: every protected folder asks.
+    @Test func aDamagedMarkClosesEveryProtectedFolder() async throws {
+        let journal = try await JournalFixture()
+        let session = journal.session
+        defer { session.stop() }
+        try journal.folder.write("Private/One.md", secret)
+        await session.reload()
+        _ = try await session.lockFolder("Private")
+        try await session.locks.unlock(password: "pw")
+        #expect(session.canRead("Private/One.md.n62lock"))
+        try journal.folder.write(".note62/journals/0123456789abcdef0123456789abcdef.json", "{ damaged")
+        #expect(!session.canRead("Private/One.md.n62lock") && session.canRead(JournalFixture.outside))
+    }
+}
+
+/// Opening and closing a journal: who is asked, what is saved first, several windows (ADR 0015).
+@MainActor
+@Suite struct JournalLockTests {
+    @Test func aClosedJournalAsksAlsoWhenTheNotesAreUnlocked() async throws {
+        let journal = try await JournalFixture()
+        let session = journal.session
+        defer { session.stop() }
+        session.open(JournalFixture.entry)
+        let panel = UnlockPanelModel(session: session, path: JournalFixture.entry)
+        panel.password = "wrong"
+        await panel.unlockWithPassword()
+        #expect(panel.error != nil && session.isInClosedJournal(JournalFixture.entry))
+        #expect(session.locks.state == .unlocked)
+        panel.password = "pw"
+        await panel.unlockWithPassword()
+        #expect(panel.error == nil)
+        #expect(await eventually { session.openNote?.path == JournalFixture.entry })
+    }
+
+    @Test func unlockingTheNotesOpensNoJournalAndAnEntryOpensOnlyItsOwn() async throws {
+        let journal = try await JournalFixture()
+        let session = journal.session
+        defer { session.stop() }
+        try journal.folder.write("Work/2026-01-01.md", secret)
+        await session.reload()
+        try JournalStore(vault: session.vault).create(JournalSettings(path: "Work"), forbidding: [])
+        _ = try await session.lockFolder("Work")
+        #expect(session.locks.state == .locked)
+        let panel = UnlockPanelModel(session: session, path: JournalFixture.entry)
+        panel.password = "pw"
+        await panel.unlockWithPassword()
+        #expect(session.canRead(JournalFixture.entry) && session.canRead(JournalFixture.outside))
+        #expect(!session.canRead("Work/2026-01-01.md.n62lock"))
+        session.lockNotes()
+        try await session.locks.unlock(password: "pw")
+        #expect(session.canRead(JournalFixture.outside) && !session.canRead(JournalFixture.entry))
+    }
+
+    @Test func closingSavesTheTextInBothWindowsAndDropsIt() async throws {
+        let journal = try await JournalFixture()
+        let first = journal.session
+        defer { first.stop() }
+        let second = try await journal.secondWindow()
+        defer { second.stop() }
+        first.openJournal(containing: JournalFixture.entry)
+        await journal.show(JournalFixture.entry)
+        await journal.show(JournalFixture.other, in: second)
+        let (a, b) = (FakeBuffer(), FakeBuffer())
+        try type("first-window", in: first, a)
+        try type("second-window", in: second, b)
+
+        #expect(first.closeJournal(containing: JournalFixture.entry))
+
+        #expect(first.openNote == nil && first.note == .locked(path: JournalFixture.entry))
+        #expect(second.openNote == nil && second.note == .locked(path: JournalFixture.other))
+        #expect(first.locks.state == .unlocked && second.locks.state == .unlocked)
+        let key = try #require(first.locks.currentSession)
+        #expect(dataContains(try key.decrypt(try fileBytes(journal.folder, JournalFixture.entry)), "first-window"))
+        #expect(dataContains(try key.decrypt(try fileBytes(journal.folder, JournalFixture.other)), "second-window"))
+        withExtendedLifetime((a, b)) {}
+    }
+
+    @Test func aJournalWhoseTextCannotBeSavedStaysOpenInEveryWindowAndSaysSo() async throws {
+        let journal = try await JournalFixture()
+        let first = journal.session
+        defer { first.stop() }
+        let second = try await journal.secondWindow()
+        defer { second.stop() }
+        first.openJournal(containing: JournalFixture.entry)
+        await journal.show(JournalFixture.other)
+        await journal.show(JournalFixture.entry, in: second)
+        let buffer = FakeBuffer()
+        try type("unsaved", in: second, buffer)
+        // A folder in place of the file: the write fails.
+        try journal.folder.remove(JournalFixture.entry)
+        try FileManager.default.createDirectory(
+            at: journal.folder.url.appendingPathComponent(JournalFixture.entry), withIntermediateDirectories: true)
+
+        #expect(!first.closeJournal(containing: JournalFixture.entry))
+
+        #expect(second.journalNotClosed && second.openNote?.text.contains("unsaved") == true)
+        #expect(first.openNote?.path == JournalFixture.other && first.canRead(JournalFixture.other))
+        withExtendedLifetime(buffer) {}
+    }
+
+    @Test func lockingTheNotesClosesTheJournalInEveryWindow() async throws {
+        let journal = try await JournalFixture()
+        let first = journal.session
+        defer { first.stop() }
+        let second = try await journal.secondWindow()
+        defer { second.stop() }
+        first.openJournal(containing: JournalFixture.entry)
+        await journal.show(JournalFixture.entry, in: second)
+        #expect(first.lockNotes())
+        #expect(second.openNote == nil && !second.canRead(JournalFixture.entry))
+        #expect(second.canRead(JournalFixture.outside))
+    }
+
+    /// The window that locked has no key any more; locking it again tries the journal of the other one again.
+    @Test func lockingAgainClosesAJournalThatStayedOpenInAnotherWindow() async throws {
+        let journal = try await JournalFixture()
+        let first = journal.session
+        defer { first.stop() }
+        let second = try await journal.secondWindow()
+        defer { second.stop() }
+        first.openJournal(containing: JournalFixture.entry)
+        await journal.show(JournalFixture.entry, in: second)
+        let buffer = FakeBuffer()
+        let url = journal.folder.url.appendingPathComponent(JournalFixture.entry)
+        let aside = journal.folder.url.appendingPathComponent("aside.bin")
+        try FileManager.default.moveItem(at: url, to: aside)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        try type("late-words", in: second, buffer)
+        #expect(first.lockNotes() && second.journalNotClosed && second.canRead(JournalFixture.entry))
+
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.moveItem(at: aside, to: url)
+        #expect(first.lockNotes() && !second.canRead(JournalFixture.entry))
+        let key = try #require(second.locks.currentSession)
+        #expect(dataContains(try key.decrypt(try fileBytes(journal.folder, JournalFixture.entry)), "late-words"))
+        withExtendedLifetime(buffer) {}
+    }
+
+    /// The entry is still being decrypted when its journal, or all notes, close again.
+    @Test(arguments: [true, false])
+    func aNoteThatWasBeingReadIsNotShownAfterTheLock(onlyJournal: Bool) async throws {
+        let journal = try await JournalFixture()
+        let session = journal.session
+        defer { session.stop() }
+        session.open(JournalFixture.entry)
+        session.openJournal(containing: JournalFixture.entry)
+        if onlyJournal {
+            #expect(session.closeJournal(containing: JournalFixture.entry))
+        } else {
+            #expect(session.lockNotes())
+        }
+        await session.noteTask?.value
+        #expect(session.openNote == nil && session.note == .locked(path: JournalFixture.entry))
+    }
+
+    @Test func aWindowThatGoesAwayLeavesTheJournalOpenWhereItIsShown() async throws {
+        let journal = try await JournalFixture()
+        let first = journal.session
+        defer { first.stop() }
+        let second = try await journal.secondWindow()
+        first.openJournal(containing: JournalFixture.entry)
+        await journal.show(JournalFixture.entry)
+        second.lockNotesOfClosingWindow()
+        second.stop()
+        #expect(first.openNote?.path == JournalFixture.entry && first.canRead(JournalFixture.entry))
+        first.stop()
+        let third = try await journal.secondWindow()
+        defer { third.stop() }
+        #expect(!third.canRead(JournalFixture.entry))
+    }
+
+    @Test func anOpenJournalStaysOpenWhenItsFolderIsRenamed() async throws {
+        let journal = try await JournalFixture()
+        let session = journal.session
+        defer { session.stop() }
+        session.openJournal(containing: JournalFixture.entry)
+        session.remapLockedFolders([(from: "Trip", to: "Journey")])
+        try JournalStore(vault: session.vault).move(from: "Trip", to: "Journey")
+        #expect(session.canRead("Journey/2026-12-29.md.n62lock"))
+    }
+
+    private func type(_ text: String, in window: VaultSession, _ buffer: FakeBuffer) throws {
+        let note = try #require(window.openNote)
+        note.editor.attach(buffer)
+        buffer.type(text, in: note)
+    }
+}
