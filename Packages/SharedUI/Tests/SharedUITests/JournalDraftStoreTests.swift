@@ -165,6 +165,23 @@ import VaultKit
         #expect(files(support).isEmpty)
     }
 
+    /// The vault closes while Done is writing: the entry is saved, so it must not be offered again.
+    @Test func anEntrySavedWhileTheVaultClosesIsNotKept() async throws {
+        let (folder, support) = (try TempFolder(), try TempFolder())
+        let session = try await journalSession(folder)
+        session.keepsEntryDrafts(in: support.url)
+        let draft = try #require(session.journalEntryDraft(in: "Diary"))
+        await draft.load()
+        draft.text = word
+        let saving = Task { await draft.finish() }
+        while !draft.isWorking { await Task.yield() }
+        session.stop()
+        #expect(!files(support).isEmpty, "kept until it is written")
+        #expect(await saving.value != nil)
+        #expect(filesContaining(word, below: folder.url).count == 1)
+        #expect(files(support).isEmpty)
+    }
+
     // MARK: - A protected journal
 
     @Test func anEntryOfAProtectedJournalIsKeptOnlyEncrypted() async throws {

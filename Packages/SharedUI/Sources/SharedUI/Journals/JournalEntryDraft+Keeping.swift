@@ -93,9 +93,13 @@ extension JournalEntryDraft {
         return store.keep(entry, photos: photos, of: keeping.journal, key: key)
     }
 
-    /// Done or Cancel: nothing of the entry stays outside the vault.
-    func forgetKept() {
-        if keeping.isOwner, !keeping.isOver { session?.items.entryDraftStore?.remove(keeping.journal) }
+    /// Done or Cancel: nothing of the entry stays outside the vault. An entry that `isSaved` goes also when the vault
+    /// closed while it was being written, unless another sheet has taken it over meanwhile.
+    func forgetKept(isSaved: Bool = false) {
+        let mayForget = keeping.isOwner && (!keeping.isOver || isSaved)
+        if mayForget, let store = session?.items.entryDraftStore, store.claim(keeping.journal, for: self) {
+            store.remove(keeping.journal)
+        }
         stopKeeping()
     }
 
