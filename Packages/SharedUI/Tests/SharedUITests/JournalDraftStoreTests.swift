@@ -6,7 +6,7 @@ import VaultKit
 @testable import SharedUI
 
 /// What is typed in New Entry stays on the device until Done or Cancel (docs/09), of a protected journal only
-/// encrypted (docs/16).
+/// encrypted (docs/16), and an entry whose journal is gone can go to another one.
 @MainActor
 @Suite struct JournalDraftStoreTests {
     private let word = "pelikan-typed"
@@ -21,6 +21,18 @@ import VaultKit
             .filter { !support.url.appendingPathComponent($0).hasDirectoryPath && $0.contains("JournalDrafts/") }
             .map { VaultPath.name(of: $0) }
             .filter { $0.contains(".") }
+    }
+
+    /// The journal was renamed or deleted on another device.
+    private func rename(_ journal: String, to new: String, _ session: VaultSession, _ folder: TempFolder) async throws {
+        let store = JournalStore(vault: session.vault)
+        var settings = try #require(await session.journalSettings(of: journal))
+        try FileManager.default.moveItem(
+            at: folder.url.appendingPathComponent(journal), to: folder.url.appendingPathComponent(new))
+        try store.remove(journal)
+        settings.path = new
+        try store.save(settings)
+        await session.reload()
     }
 
     // MARK: - Kept on the device
@@ -294,6 +306,56 @@ import VaultKit
         #expect(folder.exists("Life/Diary"), "not moved")
         #expect(files(support) == ["entry.json" + Vault.lockedSuffix])
         #expect(filesContaining(word, below: support.url).isEmpty)
+    }
+
+    // MARK: - The journal is gone
+
+    @Test func anEntryWhoseJournalWasRenamedElsewhereGoesToTheChosenOne() async throws {
+        let (folder, support) = (try TempFolder(), try TempFolder())
+        let session = try await journalSession(folder)
+        defer { session.stop() }
+        session.keepsEntryDrafts(in: support.url)
+        let draft = try #require(session.journalEntryDraft(in: "Diary"))
+        await draft.load()
+        draft.text = word
+        try await rename("Diary", to: "Years", session, folder)
+        #expect(await draft.finish() == nil)
+        guard case .failed(.notFound) = draft.notice else {
+            Issue.record("\(String(describing: draft.notice))")
+            return
+        }
+        #expect(draft.text == word, "the text stays")
+        #expect(draft.otherJournals.map(\.path).sorted() == ["Other", "Years"])
+        #expect(!folder.exists("Diary"), "the old folder does not come back")
+        #expect(draft.keep() && !files(support).isEmpty)
+        #expect(await draft.finish(in: "Years")?.hasPrefix("Years/") == true)
+        #expect(filesContaining(word, below: folder.url.appendingPathComponent("Years")).count == 1)
+        #expect(files(support).isEmpty)
+    }
+
+    /// The entry was meant for a readable journal first; the chosen one is protected and its keys are not here.
+    @Test func anEntryForAChosenProtectedJournalIsNotKeptReadable() async throws {
+        let (folder, support) = (try TempFolder(), try TempFolder())
+        let session = try await journalSession(folder)
+        defer { session.stop() }
+        session.keepsEntryDrafts(in: support.url)
+        let draft = try #require(session.journalEntryDraft(in: "Diary"))
+        await draft.load()
+        draft.text = "first"
+        try await rename("Diary", to: "Years", session, folder)
+        #expect(await draft.finish() == nil)
+        try LockedFolderStorage(vaultRoot: folder.url).mark("Other")
+        #expect(await draft.finish(in: "Other") == nil)
+        #expect(draft.notice == .failed(.keysUnavailable))
+        draft.text = word
+        #expect(!draft.keep(), "without the keys it is only in the memory")
+        #expect(filesContaining(word, below: support.url).isEmpty)
+
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        #expect(draft.keep())
+        #expect(files(support) == ["entry.json" + Vault.lockedSuffix])
+        #expect(await draft.finish(in: "Other") != nil)
+        #expect(files(support).isEmpty && filesContaining(word, below: folder.url).isEmpty)
     }
 
     // MARK: - Leaving the vault

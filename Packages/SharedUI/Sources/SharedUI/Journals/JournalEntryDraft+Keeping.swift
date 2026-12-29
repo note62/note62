@@ -80,6 +80,9 @@ extension JournalEntryDraft {
         }
         // Without the keys of a protected journal nothing is written.
         guard var key = session.keyForNewNote(in: keeping.journal) else { return false }
+        // The entry may go to another journal in the end; the stricter one of the two counts.
+        guard let targetKey = session.keyForNewNote(in: journal) else { return false }
+        key = key ?? targetKey
         if key != nil { keeping.isSealed = true }
         if keeping.isSealed, key == nil {
             key = session.keyForKeptEntries()

@@ -86,6 +86,8 @@ public final class JournalEntryDraft: Identifiable {
         didSet { contentDidChange() }
     }
     public internal(set) var notice: Notice?
+    /// The journals to choose from when the journal of the entry is not there any more (``finish(in:)``).
+    public private(set) var otherJournals: [Journal] = []
     public private(set) var isWorking = false
     /// The settings of the journal, once ``load()`` has read them.
     public private(set) var settings: JournalSettings?
@@ -220,7 +222,18 @@ public final class JournalEntryDraft: Identifiable {
             return path
         }
         await takeBack(in: session)
+        if case .failed(.notFound) = notice {
+            let gone = VaultPath.normalized(journal)
+            otherJournals = await session.journalList().journals.filter { VaultPath.normalized($0.path) != gone }
+        }
         return nil
+    }
+
+    /// ``finish()`` into another journal, which the user chose because the first one was renamed or deleted elsewhere.
+    public func finish(in journal: String) async -> String? {
+        guard canFinish, let new = session?.newJournalEntry(in: journal, on: date) else { return nil }
+        entry = new
+        return await finish()
     }
 
     private func write(in session: VaultSession) async -> String? {

@@ -21,6 +21,7 @@ struct NewEntrySheet: View {
         NavigationStack {
             Form {
                 text
+                if !draft.otherJournals.isEmpty { otherJournals }
                 if draft.offersSuggestions, JournalSuggestions.isAvailable { suggestions }
                 if draft.recordsPlace {
                     Section("Place") {
@@ -79,6 +80,27 @@ struct NewEntrySheet: View {
         }
     }
 
+    /// The journal is not there any more: where the entry goes instead.
+    private var otherJournals: some View {
+        Section {
+            ForEach(draft.otherJournals) { journal in
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: journal.name)
+                        Text(journal.isProtected ? "Protected with a password" : "Not protected")
+                            .font(.footnote)
+                            .foregroundStyle(palette.muted)
+                    }
+                    Spacer(minLength: 4)
+                    ActionButton(title: "Save Here") { finish(in: journal) }
+                        .accessibilityLabel(Text("Save in “\(journal.name)”"))
+                }
+            }
+        } header: {
+            Text("Save in Another Journal")
+        }
+    }
+
     private var suggestions: some View {
         Section {
             ForEach(draft.picks) { pick in
@@ -112,6 +134,10 @@ struct NewEntrySheet: View {
 
     private func finish() {
         write { await draft.finish() != nil }
+    }
+
+    private func finish(in journal: Journal) {
+        write { await draft.finish(in: journal.path) != nil }
     }
 
     /// The app may be on its way to the background: the system waits until the entry is written.
