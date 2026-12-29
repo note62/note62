@@ -1,12 +1,13 @@
 import Foundation
 
 /// The sections of the left panel that show something the middle column can show too (docs/09): the tree of
-/// files, the views of tasks and the saved views. The other sections (favorites, tags) have no content of their
+/// files, the views of tasks, the saved views and the journals. The other sections (favorites, tags) have no content of their
 /// own in the middle, so they are never a target.
 public enum SidebarArea: Hashable, Sendable {
     case files
     case tasks
     case views
+    case journals
 }
 
 /// What the middle column shows, as far as the left panel cares.
@@ -21,6 +22,8 @@ public enum ActiveContent: Hashable, Sendable {
     case taskView
     /// A saved or new view of the vault; `showsTasks` when it is over tasks (a board of tasks, a calendar).
     case view(showsTasks: Bool)
+    /// The page of a journal.
+    case journal
 
     /// The section of the panel that belongs to the content. `current` is the section the panel shows now (`nil`
     /// when it shows one that is not an area): a view over tasks stays in Tasks when the panel is there, otherwise
@@ -30,6 +33,7 @@ public enum ActiveContent: Hashable, Sendable {
         case .none: nil
         case .note, .attachment: .files
         case .taskView: .tasks
+        case .journal: .journals
         case .view(let showsTasks): showsTasks && current == .tasks ? .tasks : .views
         }
     }

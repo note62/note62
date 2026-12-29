@@ -86,7 +86,7 @@ Tyto hodnoty jsou ve výchozím tématu Note62 ([14](14-temata.md)); okno kolem 
 
 The ribbon has two looks: **icons with labels** (the default, also after an update; 64 pt) and **icons only** (40 pt, the earlier ribbon). The items, their order and what they do are the same in both.
 
-- Every item has a short label on one line, also the lock and the light/dark switch: Home, Files, Favorites, Recent, Search, Tasks, Views, Today, Tags, Lock or Unlock, Light or Dark, Settings. The lock and the switch are named by what a click does. The width does not depend on the language; a test checks that the English and Czech labels fit.
+- Every item has a short label on one line, also the lock and the light/dark switch: Home, Files, Favorites, Recent, Search, Tasks, Views, Today, Journals, Tags, Lock or Unlock, Light or Dark, Settings. The lock and the switch are named by what a click does. The width does not depend on the language; a test checks that the English and Czech labels fit.
 - The selected section keeps its accent tile, now around the icon and the label, both in the accent color and the label semibold. Lit Home and Daily Note icons (#1208) have the accent color of the icon and the label, without the tile.
 - Tooltips with shortcuts are in both looks. VoiceOver reads the full name of an item once (“Daily Note”, not the icon and the label).
 - **Switching:** “Show labels in the sidebar ribbon” in Settings › Appearance (box “Sidebar Ribbon”) and in the context menu of the ribbon. It applies at once in all windows and is remembered on the device (`UserDefaults`, `ribbonShowsLabels`), not in the vault. “Reset Appearance” does not change it.
@@ -136,6 +136,15 @@ Hlavička (40 pt, pod semaforem a s tažením okna): ikony sekce jsou vlevo hned
 ### Recent (Mac and iPad, #1335)
 
 The item **Recent** of the ribbon and of the rail of the iPad, right below Favorites, opens a column with the 15 notes edited last, the newest first. An edit is every change of the content: on this device, through synchronization, by an agent or by another app; opening, renaming or moving a note is not. Daily notes are listed, notes in the Trash are not. A row shows the name, the folder and the time of the edit; a locked note shows what the tree shows (name, lock, folder) and no time. A click and the context menu work as in Favorites (with Add to / Remove from Favorites): on the Mac a click opens the temporary tab, ⌥-click or ⌘-click a new permanent one (see [Karty](#karty)). The time is that of the file, read from the index (`VaultIndex.recentlyEdited`), so no note is opened for the list; a downloaded file has the time the server got it ([06](06-sync.md)). The list follows changes while it is open; on the Mac the rows stay while the pointer moves over the list (and two seconds after it rests), on the iPad while a finger or a pointer is on it. An empty vault shows “No recent notes”. On the iPhone it is a screen of the menu (see [iPhone](#iphone)). It is not the “Recent” of the menu bar window, which lists the notes opened last.
+
+### Journals (Mac, #1289)
+
+The item **Journals** of the ribbon (`book-heart`, after Today) opens the section with the journals of the vault ([ADR 0015](adr/0015-journals.md)).
+
+- **List** (`JournalSidebarList`): the journals by name with the number of entries at the right end; a protected one says “locked” or “unlocked” instead. The last row is **New Journal**. The context menu offers Open and Journal Settings…. When the settings of a journal cannot be read, the list says that a journal may be missing and that agents have no access.
+- **Page of a journal** (`JournalPage`): a click on a journal shows it in the middle column, in a tab like the detail of a habit: the tab of a journal takes the next journal, a journal that a tab shows already is activated, the tab is restored after a restart and follows a rename. It has the name, the button **Settings** and the number of entries. The left panel follows it to Journals.
+- **New Journal and Journal Settings** are one form (`JournalForm`) in a sheet: the name, protection with a password, the time of locking (only with protection), the suggestions for a new entry (offered on the iPhone), the place, and whether agents may read the journal (only without protection, off by default, with the note that Note62 cannot stop a program that runs with the rights of the user). Protection is the one of the folder with its own dialog: for a new journal it follows after Create, in the settings the switch opens it. A new name renames the folder; when links change, the dialog of a rename shows them.
+- When a journal is moved and its settings cannot be moved with it, the window says that it is an ordinary folder now.
 
 ### Editor a náhled vedle sebe
 

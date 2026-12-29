@@ -9,6 +9,7 @@ extension SidebarSection {
         case .files: .files
         case .tasks: .tasks
         case .views: .views
+        case .journals: .journals
         case .favorites, .recent, .tags: nil
         }
     }
@@ -18,6 +19,7 @@ extension SidebarSection {
         case .files: self = .files
         case .tasks: self = .tasks
         case .views: self = .views
+        case .journals: self = .journals
         }
     }
 }

@@ -149,6 +149,7 @@ private struct TabItemView: View {
         switch tab.view {
         case .tasks(let kind): return TaskViewTitle.symbol(kind)
         case .saved: return .table
+        case .journal: return .journal
         case .habit: return .target
         case .draft(let id)?: return session.draftModel(id).map { ViewText.symbol(of: $0.definition.layout) } ?? .table
         case nil: return nil
@@ -165,6 +166,7 @@ private struct TabItemView: View {
         case .habit(let path):
             let file = VaultPath.name(of: path)
             return shortened(file.lowercased().hasSuffix(".md") ? String(file.dropLast(3)) : file, limit: limit)
+        case .journal(let path): return shortened(VaultPath.name(of: path), limit: limit)
         case .draft(let id):
             return shortened(session.draftTitle(id), limit: limit)
         case nil: break

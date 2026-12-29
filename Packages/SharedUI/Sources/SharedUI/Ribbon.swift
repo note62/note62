@@ -28,6 +28,7 @@ public enum RibbonItem: String, CaseIterable, Sendable {
     case tasks
     case views
     case dailyNote
+    case journals
     case tags
     case lockAll
     case unlockAll
@@ -46,6 +47,7 @@ public enum RibbonItem: String, CaseIterable, Sendable {
         case .tasks: String(localized: "ribbon.label.tasks", defaultValue: "Tasks")
         case .views: String(localized: "ribbon.label.views", defaultValue: "Views")
         case .dailyNote: String(localized: "ribbon.label.dailyNote", defaultValue: "Today")
+        case .journals: String(localized: "ribbon.label.journals", defaultValue: "Journals")
         case .tags: String(localized: "ribbon.label.tags", defaultValue: "Tags")
         case .lockAll: String(localized: "ribbon.label.lockAll", defaultValue: "Lock")
         case .unlockAll: String(localized: "ribbon.label.unlockAll", defaultValue: "Unlock")
