@@ -1,6 +1,7 @@
 import Foundation
 import MarkdownKit
 import Observation
+import TasksKit
 
 /// A heading of the note for the outline.
 public struct OutlineItem: Identifiable, Hashable, Sendable {
@@ -91,8 +92,12 @@ public final class OutlineModel {
     /// Headings of `text` in the order of the note. Headings in code blocks, comments and the frontmatter are
     /// not headings for the parser, so they are not listed. Empty headings are left out.
     nonisolated public static func items(in text: String) -> [OutlineItem] {
-        MarkdownDocument(text).headings.compactMap { heading in
-            let title = clean(heading.text)
+        // The heading of a habit record is shown as a word of the app (docs/07).
+        let isHabit = HabitRecord.isHabit(note: text)
+        return MarkdownDocument(text).headings.compactMap { heading in
+            let word = heading.text.trimmingCharacters(in: .whitespaces).lowercased()
+            let isRecord = isHabit && word == HabitRecord.heading
+            let title = isRecord ? String(localized: "Log") : clean(heading.text)
             return title.isEmpty ? nil : OutlineItem(line: heading.location.line, level: heading.level, title: title)
         }
     }
