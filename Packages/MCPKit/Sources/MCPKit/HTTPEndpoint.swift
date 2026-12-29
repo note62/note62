@@ -57,7 +57,8 @@ public struct HTTPResponse: Sendable, Equatable {
 ///
 /// Besides the main token (it serves whatever vault the app serves now, see ``setServerFactory(_:)``) there can be
 /// scoped tokens (``setScope(token:factory:)``): each is bound to one server factory, so a client that holds it keeps
-/// reaching the same vault whatever the app serves meanwhile. Sessions and cancellations never cross scopes.
+/// reaching the same vault whatever the app serves meanwhile. The token of a named client (``setClient(token:factory:)``)
+/// is a scope too, one that stays known while no vault is served. Sessions and cancellations never cross scopes.
 public final class MCPHTTPEndpoint: @unchecked Sendable {
     public typealias ServerFactory = @Sendable () -> MCPServer
 
@@ -79,7 +80,8 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
     private let lock = NSLock()
     private var token: String?
     private var factory: ServerFactory?
-    private var scopes: [String: ServerFactory] = [:]
+    /// `nil` in a scope: the token is known, but there is no vault for it now.
+    private var scopes: [String: ServerFactory?] = [:]
     private struct Running {
         var server: MCPServer
         var id: RequestID?
@@ -116,8 +118,19 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
 
     /// Binds `token` to its own servers (`nil` removes the token). The sessions opened with the token end.
     public func setScope(token: String, factory: ServerFactory?) {
+        replaceScope(token, with: factory.map { .some($0) })
+    }
+
+    /// Lets a named client in with `token`; without a `factory` it is told that no vault is open. The sessions opened
+    /// with the token end. ``setScope(token:factory:)`` with `nil` removes it.
+    public func setClient(token: String, factory: ServerFactory?) {
+        replaceScope(token, with: .some(factory))
+    }
+
+    /// The outer `nil` removes the scope.
+    private func replaceScope(_ token: String, with scope: ServerFactory??) {
         let old = lock.withLock { () -> [MCPServer] in
-            scopes[token] = factory
+            if let scope { scopes.updateValue(scope, forKey: token) } else { scopes.removeValue(forKey: token) }
             let servers =
                 sessions.values.filter { $0.scope == token }.map(\.server)
                 + running.values.filter { $0.scope == token }.map(\.server)
@@ -236,7 +249,7 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
     /// The factory a scope serves with. Call it with the lock held.
     private func factory(for scope: String?) -> ServerFactory? {
         guard let scope else { return factory }
-        return scopes[scope]
+        return scopes[scope] ?? nil
     }
 
     private func newSession(scope: String?) -> (String, MCPServer)? {

@@ -30,12 +30,18 @@ struct AgentVaultHistory: NoteVersionRecorder {
     }
 
     func preserve(path: String, data: Data, tool: String, protecting: [String]) async throws -> String? {
+        try await preserve(path: path, data: data, tool: tool, client: nil, protecting: protecting)
+    }
+
+    func preserve(
+        path: String, data: Data, tool: String, client: String?, protecting: [String]
+    ) async throws -> String? {
         let history = history()
         let hash = ContentHash.sha256Hex(data)
         // The version must be there in full: an entry of the index whose content is missing is no version. Such an
         // entry is dropped once and the text is kept again (the history skips a text that the newest entry has).
         for attempt in 0..<2 {
-            try await history.preserve(path: path, data: data, reason: .replacedByAgent)
+            try await history.preserve(path: path, data: data, reason: .replacedByAgent, client: client)
             guard let version = try await history.versions(of: path).first(where: { $0.hash == hash }) else { break }
             if (try? await history.data(for: version)) == data {
                 _ = try await history.trim(toBytes: maxBytes, protecting: Set(protecting + [version.id]))
@@ -57,7 +63,7 @@ struct AgentVaultHistory: NoteVersionRecorder {
 
     func versions(of path: String) async throws -> [NoteVersionInfo] {
         try await history().versions(of: path).map {
-            NoteVersionInfo(id: $0.id, date: $0.time, size: Int($0.size), reason: $0.reason.rawValue)
+            NoteVersionInfo(id: $0.id, date: $0.time, size: Int($0.size), reason: $0.reason.rawValue, client: $0.client)
         }
     }
 

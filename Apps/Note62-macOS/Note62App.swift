@@ -40,6 +40,7 @@ struct Note62App: App {
                     WindowAppearanceController.shared.start(model: appearance)
                     DockIconController.shared.start(model: appearance)
                     MenuBarController.shared.start(appearance: appearance)
+                    mcp.modelWithoutWindow = { await MenuBarController.shared.modelWithoutWindow() }
                 }
         }
         .defaultSize(width: 1100, height: 700)
@@ -120,6 +121,6 @@ enum McpServerSetup {
             return model
         }
         #endif
-        return McpServerModel(store: KeychainMCPTokenStore())
+        return McpServerModel(store: KeychainMCPTokenStore(), clientStores: KeychainMcpClientTokenStores())
     }
 }

@@ -526,7 +526,7 @@ extension NoteWriter {
                 // The bytes the note had, with the BOM that the plan keeps apart (a restore must give them back).
                 let data = Data(((edit.hadBOM ? "\u{FEFF}" : "") + edit.originalText).utf8)
                 saved = try await configuration.history.preserve(
-                    path: edit.path, data: data, tool: "move_note", protecting: versions)
+                    path: edit.path, data: data, tool: "move_note", client: actor.client, protecting: versions)
             } catch {
                 configuration.log("history failed for move_note: \(error)")
                 throw ToolError("The version history is not available, so nothing was moved.")

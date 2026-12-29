@@ -224,7 +224,8 @@ struct NoteWriter: Sendable {
             let version: String?
             do {
                 version = try await configuration.history.preserve(
-                    path: path, data: Data((prefix + current).utf8), tool: tool, protecting: protecting)
+                    path: path, data: Data((prefix + current).utf8), tool: tool, client: actor.client,
+                    protecting: protecting)
             } catch {
                 configuration.log("history failed for \(tool): \(error)")
                 throw ToolError("The version history is not available, so the note was not changed.")

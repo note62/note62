@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ stops working until you give it the new token. Other clients are not affected.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ přestane fungovat, dokud mu nezadáte nový token. Ostatních klientů se to netýká."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ stops working until you give it the new token. Other clients are not affected."
+          }
+        }
+      }
+    },
     "%@: before the start": {
       "localizations": {
         "cs": {
@@ -475,6 +491,38 @@
         }
       }
     },
+    "Clients with Their Own Token": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klienti s vlastním tokenem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clients with Their Own Token"
+          }
+        }
+      }
+    },
+    "Copy Token": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopírovat token"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Token"
+          }
+        }
+      }
+    },
     "Days per month": {
       "localizations": {
         "cs": {
@@ -549,6 +597,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Splněno, tento týden %lld×."
+          }
+        }
+      }
+    },
+    "Enter a name.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zadejte název."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a name."
+          }
+        }
+      }
+    },
+    "For a program such as Raycast. It reaches the same notes as the external agents, nothing more, and can be removed alone. Its name is in the log of changes and in the version history. The tokens are only in the Keychain of this Mac.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro program, jako je Raycast. Dostane se ke stejným poznámkám jako externí agenti, k ničemu navíc, a jde odebrat samostatně. Jeho název je v záznamu změn a v historii verzí. Tokeny jsou jen v Klíčence tohoto Macu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For a program such as Raycast. It reaches the same notes as the external agents, nothing more, and can be removed alone. Its name is in the log of changes and in the version history. The tokens are only in the Keychain of this Mac."
+          }
+        }
+      }
+    },
+    "Its token stops working at once. Other clients are not affected.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeho token hned přestane platit. Ostatních klientů se to netýká."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its token stops working at once. Other clients are not affected."
           }
         }
       }
@@ -873,6 +969,22 @@
         }
       }
     },
+    "Remove %@?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat %@?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@?"
+          }
+        }
+      }
+    },
     "Place": {
       "localizations": {
         "cs": {
@@ -943,6 +1055,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove the entry of “%@” for %@?"
+          }
+        }
+      }
+    },
+    "Replaced by %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahradil %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaced by %@"
           }
         }
       }
@@ -1753,6 +1881,22 @@
         }
       }
     },
+    "The token cannot be read from the Keychain. Create a new one.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token nejde přečíst z Klíčenky. Vytvořte nový."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token cannot be read from the Keychain. Create a new one."
+          }
+        }
+      }
+    },
     "The settings could not be moved with the folder, so it is an ordinary folder now and agents may read it unless it is protected: %@": {
       "localizations": {
         "cs": {
@@ -1837,6 +1981,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "tento měsíc"
+          }
+        }
+      }
+    },
+    "This name is already used. Choose another one.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento název už se používá. Zvolte jiný."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This name is already used. Choose another one."
           }
         }
       }

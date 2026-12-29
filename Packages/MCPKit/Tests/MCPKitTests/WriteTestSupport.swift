@@ -41,6 +41,7 @@ final class MemoryHistory: NoteVersionRecorder, @unchecked Sendable {
         var data: Data
         var tool: String
         var id: String
+        var client: String?
     }
 
     private let lock = NSLock()
@@ -49,6 +50,7 @@ final class MemoryHistory: NoteVersionRecorder, @unchecked Sendable {
     private var failing = false
 
     var versions: [Saved] { lock.withLock { stored } }
+    var clients: [String?] { versions.map(\.client) }
     var fails: Bool {
         get { lock.withLock { failing } }
         set { lock.withLock { failing = newValue } }
@@ -59,12 +61,18 @@ final class MemoryHistory: NoteVersionRecorder, @unchecked Sendable {
     }
 
     func preserve(path: String, data: Data, tool: String, protecting: [String]) async throws -> String? {
+        try await preserve(path: path, data: data, tool: tool, client: nil, protecting: protecting)
+    }
+
+    func preserve(
+        path: String, data: Data, tool: String, client: String?, protecting: [String]
+    ) async throws -> String? {
         let (run, fail) = lock.withLock { (hook, failing) }
         if fail { throw MemoryAudit.Failure() }
         run?(path)
         return lock.withLock {
             let id = "v\(stored.count + 1)"
-            stored.append(Saved(path: path, data: data, tool: tool, id: id))
+            stored.append(Saved(path: path, data: data, tool: tool, id: id, client: client))
             protected.append(protecting)
             return id
         }
@@ -85,7 +93,8 @@ final class MemoryHistory: NoteVersionRecorder, @unchecked Sendable {
     func versions(of path: String) async throws -> [NoteVersionInfo] {
         lock.withLock {
             stored.filter { $0.path == path }.reversed().map {
-                NoteVersionInfo(id: $0.id, date: WriteEnv.now, size: $0.data.count, reason: "replacedByAgent")
+                NoteVersionInfo(
+                    id: $0.id, date: WriteEnv.now, size: $0.data.count, reason: "replacedByAgent", client: $0.client)
             }
         }
     }

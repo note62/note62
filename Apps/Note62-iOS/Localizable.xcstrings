@@ -725,6 +725,22 @@
         }
       }
     },
+    "Replaced by %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahradil %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaced by %@"
+          }
+        }
+      }
+    },
     "Some files stay readable (they could not be encrypted, or notes outside the folder use them): %@": {
       "localizations": {
         "cs": {

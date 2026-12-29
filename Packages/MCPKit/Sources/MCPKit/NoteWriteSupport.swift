@@ -83,6 +83,11 @@ public protocol NoteVersionRecorder: Sendable {
     /// operation (a move keeps the text of every note it rewrites) and must not be dropped to make room.
     func preserve(path: String, data: Data, tool: String, protecting: [String]) async throws -> String?
 
+    /// The same for a write of a named client, whose name is kept with the version (``NoteVersionInfo/client``).
+    func preserve(
+        path: String, data: Data, tool: String, client: String?, protecting: [String]
+    ) async throws -> String?
+
     /// Forgets every version of the note: it was locked while its text was being kept.
     func forget(path: String) async throws
 
@@ -103,16 +108,25 @@ public struct NoteVersionInfo: Sendable, Equatable {
     public var size: Int
     /// Why the version was saved (`saved`, `replacedByAgent`, `replacedByRemote` …).
     public var reason: String
+    /// The named client whose write replaced this text; `nil` for an agent and for every other reason.
+    public var client: String?
 
-    public init(id: String, date: Date, size: Int, reason: String) {
+    public init(id: String, date: Date, size: Int, reason: String, client: String? = nil) {
         self.id = id
         self.date = date
         self.size = size
         self.reason = reason
+        self.client = client
     }
 }
 
 extension NoteVersionRecorder {
+    public func preserve(
+        path: String, data: Data, tool: String, client: String?, protecting: [String]
+    ) async throws -> String? {
+        try await preserve(path: path, data: data, tool: tool, protecting: protecting)
+    }
+
     public func versions(of path: String) async throws -> [NoteVersionInfo] {
         throw ToolError("The version history cannot be read here.")
     }
@@ -188,11 +202,17 @@ public struct WriteActor: Sendable, Equatable {
     public var name: String
     /// Writes go to the inbox as notes with a diff instead of changing the vault (docs/13, "jen návrhy").
     public var proposalsOnly: Bool
+    /// The name was given to a program by the user (``MCPNamedClient``), so the version history shows it.
+    public var isNamedClient: Bool
 
-    public init(name: String, proposalsOnly: Bool = false) {
+    public init(name: String, proposalsOnly: Bool = false, isNamedClient: Bool = false) {
         self.name = name
         self.proposalsOnly = proposalsOnly
+        self.isNamedClient = isNamedClient
     }
+
+    /// What the history keeps with a version.
+    var client: String? { isNamedClient ? name : nil }
 }
 
 /// What the write tools work on and the limits they keep.
