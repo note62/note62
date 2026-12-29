@@ -53,6 +53,7 @@ struct OverviewEnv {
               - [x] step done:2026-12-10
             - [x] finished done:2026-12-10
             - [x] finished before done:2026-12-09
+            - [x] finished in a zone ahead done:2026-12-11
 
             """
         try write("Work/Plan.md", age: 5, "---\nid: \(planID)\n---\n# The plan\nneedle\n\n## Plan\n" + tasks)

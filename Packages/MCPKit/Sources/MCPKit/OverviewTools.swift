@@ -123,7 +123,12 @@ func countTasksTool(_ configuration: NoteToolsConfiguration, _ access: NoteAcces
         let due = try await configuration.index.tasks(TaskQuery(view: .today), context: context)
         var doneToday = TaskQuery(view: .done)
         doneToday.doneDays = 1
-        let done = try await configuration.index.tasks(doneToday, context: context)
+        // The view also shows tasks done on a later day, in a time zone ahead.
+        let done = try await configuration.index.tasks(doneToday, context: context).map { group in
+            var group = group
+            group.tasks.removeAll { $0.task.completedOn != context.today }
+            return group
+        }
         return ToolOutput([
             "today": .string(context.today.description),
             "dueToday": .int(count(due.filter { $0.kind == .today })),
