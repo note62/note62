@@ -52,8 +52,7 @@ struct SidebarView: View {
     }
 }
 
-/// The bottom of the panel under every section: the trash and, under it, the vault switcher, both as wide as the
-/// panel.
+/// The bottom of the panel under every section: the trash and the vault switcher under it, as wide as the panel.
 private struct SidebarFooter: View {
     let session: VaultSession
     let model: AppModel
