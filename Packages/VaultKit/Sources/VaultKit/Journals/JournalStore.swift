@@ -1,0 +1,253 @@
+import Foundation
+
+#if canImport(CryptoKit)
+import CryptoKit
+#else
+import Crypto
+#endif
+
+/// The settings of one journal (ADR 0015): a folder of the vault marked as a journal. Whether it is protected is not
+/// here: a journal is protected when its folder is (docs/16).
+public struct JournalSettings: Sendable, Equatable {
+    /// The choices of `lockAfter`, in seconds.
+    public static let lockChoices = [0, 60, 300]
+
+    /// The folder, without leading or trailing slash.
+    public var path: String
+    /// How long after it was left a protected journal closes.
+    public var lockAfter: Int
+    public var suggestions: Bool
+    public var recordPlace: Bool
+    /// Whether agents may read an unprotected journal.
+    public var agents: Bool
+
+    public init(
+        path: String, lockAfter: Int = 60, suggestions: Bool = true, recordPlace: Bool = false, agents: Bool = false
+    ) {
+        self.path = VaultPath.components(path).joined(separator: "/")
+        self.lockAfter = lockAfter
+        self.suggestions = suggestions
+        self.recordPlace = recordPlace
+        self.agents = agents
+    }
+}
+
+/// What `.note62/journals/` says.
+public struct JournalMarks: Sendable, Equatable {
+    /// The journals, by path.
+    public var journals: [JournalSettings]
+    /// A mark cannot be read or understood. Which folder it closes to agents is unknown, so they get none (ADR 0015).
+    public var isDamaged: Bool
+
+    public init(journals: [JournalSettings], isDamaged: Bool) {
+        self.journals = journals
+        self.isDamaged = isDamaged
+    }
+}
+
+/// The marks of the journals: one file `.note62/journals/<id>.json` per journal, where the id is derived from the
+/// path like that of a locked folder, so two devices that mark folders offline never write the same file.
+public struct JournalStore: Sendable {
+    private static let components = [Vault.metadataFolderName, "journals"]
+    private static let maximumSize = 64_000
+    private static let version = 1
+
+    private let vault: Vault
+
+    public init(vault: Vault) {
+        self.vault = vault
+    }
+
+    /// The file name stem of a journal: the first 16 bytes of SHA-256 over the path, as hex.
+    public static func identifier(for path: String) -> String {
+        let normalized = VaultPath.components(path).joined(separator: "/")
+        return SHA256.hash(data: Data(normalized.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
+    // MARK: - Reading
+
+    public func marks() -> JournalMarks {
+        let folder = vault.rootURL.appendingPathComponent(Self.components.joined(separator: "/"))
+        let names: [String]
+        do {
+            names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        } catch {
+            // Only a confirmed absence: a folder that cannot be reached also looks as if it did not exist.
+            var status = stat()
+            let isMissing = lstat(folder.path, &status) != 0 && errno == ENOENT
+            return JournalMarks(journals: [], isDamaged: !isMissing)
+        }
+        var journals: [JournalSettings] = []
+        var isDamaged = false
+        for name in names {
+            // A file of iCloud that is not downloaded stands as a hidden placeholder.
+            if name.hasPrefix(".") {
+                if name.hasSuffix(".json.icloud") { isDamaged = true }
+                continue
+            }
+            guard name.hasSuffix(".json") else { continue }
+            let stored = (try? read(name)).flatMap(Self.settings)
+            if let stored, name == Self.identifier(for: stored.path) + ".json" {
+                journals.append(stored)
+            } else {
+                isDamaged = true
+            }
+        }
+        return JournalMarks(journals: journals.sorted { $0.path < $1.path }, isDamaged: isDamaged)
+    }
+
+    /// The journal of the folder `path`.
+    public func settings(of path: String) -> JournalSettings? {
+        let wanted = Self.comparable(path)
+        return marks().journals.first { Self.comparable($0.path) == wanted }
+    }
+
+    /// The journal `path` lies in, or is.
+    public func settings(containing path: String) -> JournalSettings? {
+        let path = Self.comparable(path)
+        return marks().journals.first { Self.isWithin(path, Self.comparable($0.path)) }
+    }
+
+    // MARK: - Writing
+
+    /// Marks the folder as a journal. Journals cannot be nested and cannot be the root, the trash, the metadata
+    /// folder or one of `folders` (the archive, the templates, the daily notes).
+    ///
+    /// - Throws: ``VaultError/invalidPath(_:)`` for a folder that cannot be a journal.
+    public func create(_ settings: JournalSettings, forbidding folders: [String]) throws {
+        let path = Self.comparable(settings.path)
+        let reserved = [Vault.trashFolderName, Vault.metadataFolderName].map(Self.comparable)
+        guard !path.isEmpty, !reserved.contains(where: { Self.isWithin(path, $0) }),
+            !folders.map(Self.comparable).contains(path),
+            !marks().journals.map({ Self.comparable($0.path) })
+                .contains(where: { Self.isWithin(path, $0) || Self.isWithin($0, path) })
+        else { throw VaultError.invalidPath(settings.path) }
+        try save(settings)
+    }
+
+    /// Writes the settings of a journal; keys of the file this version does not know stay.
+    public func save(_ settings: JournalSettings) throws {
+        guard !settings.path.isEmpty, JournalSettings.lockChoices.contains(settings.lockAfter) else {
+            throw VaultError.invalidPath(settings.path)
+        }
+        try write(settings, over: object(of: settings.path))
+    }
+
+    /// Removes the mark of the folder and of every folder below it.
+    public func remove(_ path: String) throws {
+        let path = Self.comparable(path)
+        for journal in marks().journals where Self.isWithin(Self.comparable(journal.path), path) {
+            try delete(journal.path)
+        }
+    }
+
+    /// Takes the marks of the folder and of the folders below it along with a rename or a move.
+    public func move(from source: String, to destination: String) throws {
+        let old = VaultPath.components(source)
+        let new = VaultPath.components(destination)
+        let comparableSource = Self.comparable(source)
+        for journal in marks().journals where Self.isWithin(Self.comparable(journal.path), comparableSource) {
+            var moved = journal
+            moved.path = (new + VaultPath.components(journal.path).dropFirst(old.count)).joined(separator: "/")
+            guard moved.path != journal.path else { continue }
+            // The new mark first: an interruption leaves one too many, never none.
+            try write(moved, over: object(of: journal.path))
+            try delete(journal.path)
+        }
+    }
+
+    // MARK: - Merging
+
+    /// Two changes of one mark on two devices, merged into the more careful one: the switches are on only when both
+    /// say so, the shorter time holds. Nil when either cannot be understood.
+    public static func merged(_ first: Data, _ second: Data) -> Data? {
+        guard let a = settings(first), let b = settings(second),
+            let objectA = try? JSONSerialization.jsonObject(with: first) as? [String: Any],
+            let objectB = try? JSONSerialization.jsonObject(with: second) as? [String: Any]
+        else { return nil }
+        // The order of the two devices must not matter for the keys this version does not know either.
+        let isOrdered = first.lexicographicallyPrecedes(second)
+        var object = objectA.merging(objectB) { x, y in isOrdered ? x : y }
+        object["path"] = min(a.path, b.path)
+        object["lockAfter"] = min(a.lockAfter, b.lockAfter)
+        object["suggestions"] = a.suggestions && b.suggestions
+        object["recordPlace"] = a.recordPlace && b.recordPlace
+        object["agents"] = a.agents && b.agents
+        return try? encode(object)
+    }
+
+    // MARK: - Files
+
+    private static func comparable(_ path: String) -> String {
+        VaultPath.components(path).map(VaultPath.folded).joined(separator: "/")
+    }
+
+    private static func isWithin(_ path: String, _ folder: String) -> Bool {
+        // By Unicode scalars, like VaultKit splits paths.
+        path.unicodeScalars.elementsEqual(folder.unicodeScalars)
+            || path.unicodeScalars.starts(with: (folder + "/").unicodeScalars)
+    }
+
+    private static func settings(_ data: Data) -> JournalSettings? {
+        struct Stored: Decodable {
+            var version: Int
+            var path: String
+            var lockAfter: Int?
+            var suggestions: Bool?
+            var recordPlace: Bool?
+            var agents: Bool?
+        }
+        guard let stored = try? JSONDecoder().decode(Stored.self, from: data), stored.version == version else {
+            return nil
+        }
+        let defaults = JournalSettings(path: stored.path)
+        let settings = JournalSettings(
+            path: stored.path, lockAfter: stored.lockAfter ?? defaults.lockAfter,
+            suggestions: stored.suggestions ?? defaults.suggestions,
+            recordPlace: stored.recordPlace ?? defaults.recordPlace, agents: stored.agents ?? defaults.agents)
+        guard !settings.path.isEmpty, JournalSettings.lockChoices.contains(settings.lockAfter) else { return nil }
+        return settings
+    }
+
+    private static func encode(_ object: [String: Any]) throws -> Data {
+        try JSONSerialization.data(
+            withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+            + Data("\n".utf8)
+    }
+
+    private func read(_ name: String) throws -> Data {
+        let components = Self.components + [name]
+        return try vault.readFileData(
+            components: components, path: components.joined(separator: "/"), maxBytes: Self.maximumSize)
+    }
+
+    private func object(of path: String) -> [String: Any] {
+        let data = try? read(Self.identifier(for: path) + ".json")
+        return data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+    }
+
+    private func write(_ settings: JournalSettings, over existing: [String: Any]) throws {
+        var object = existing
+        object["version"] = Self.version
+        object["path"] = settings.path
+        object["lockAfter"] = settings.lockAfter
+        object["suggestions"] = settings.suggestions
+        object["recordPlace"] = settings.recordPlace
+        object["agents"] = settings.agents
+        let name = Self.identifier(for: settings.path) + ".json"
+        let path = (Self.components + [name]).joined(separator: "/")
+        let directory = try vault.openDirectory(Self.components, create: true, path: path)
+        defer { close(directory) }
+        try AtomicFile.write(try Self.encode(object), inDirectory: directory, name: name, path: path)
+    }
+
+    private func delete(_ journal: String) throws {
+        let name = Self.identifier(for: journal) + ".json"
+        let path = (Self.components + [name]).joined(separator: "/")
+        let directory = try vault.openDirectory(Self.components, create: false, path: path)
+        defer { close(directory) }
+        guard unlinkat(directory, name, 0) == 0 || errno == ENOENT else {
+            throw VaultError.io(path: path, message: String(cString: strerror(errno)))
+        }
+    }
+}
