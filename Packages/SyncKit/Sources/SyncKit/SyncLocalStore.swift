@@ -139,9 +139,9 @@ public struct VaultLocalStore: SyncLocalStore {
     }
 
     /// A file of `.note62/` that the store reads and writes itself, because the vault hides that folder: the lock
-    /// state and journal (with lock support) and the CSS snippets.
+    /// state and journal (with lock support), the CSS snippets and the marks of the journals.
     private func isMetadata(_ path: String) -> Bool {
-        isJournal(path) || SnippetPaths.isSnippet(path)
+        isJournal(path) || SnippetPaths.isSnippet(path) || JournalPaths.isMark(path)
     }
 
     /// The URL of a journal file, or `nil` when the journal folder (or a parent) is a symbolic link.
@@ -154,25 +154,28 @@ public struct VaultLocalStore: SyncLocalStore {
             if type == .typeSymbolicLink { throw VaultError.symbolicLink(path) }
         }
         let file = url.appendingPathComponent(VaultPath.name(of: path))
-        // A snippet that is a link could carry a file from outside the vault (the app skips it, too).
+        // A snippet or a mark that is a link could carry a file from outside the vault (the app skips it, too).
         let fileType = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.type] as? FileAttributeType
-        if SnippetPaths.isSnippet(path), fileType == .typeSymbolicLink { throw VaultError.symbolicLink(path) }
+        if SnippetPaths.isSnippet(path) || JournalPaths.isMark(path), fileType == .typeSymbolicLink {
+            throw VaultError.symbolicLink(path)
+        }
         return file
     }
 
-    /// The journal files, and the journal folders that exist but could not be listed. A folder that is not there
-    /// has no files; one that cannot be read must not look empty, or the engine would take its records for deleted
-    /// and delete them on the server.
-    private func journalFiles() -> (files: [LocalFileInfo], unreadable: [String]) {
-        guard syncsLockJournal else { return ([], []) }
+    /// The lock files (with lock support) and the marks of the journals, and their folders that exist but could not
+    /// be listed. A folder that is not there has no files; one that cannot be read must not look empty, or the engine
+    /// would take its files for deleted and delete them on the server.
+    private func hiddenFiles() -> (files: [LocalFileInfo], unreadable: [String]) {
         var files: [LocalFileInfo] = []
         var unreadable: [String] = []
-        if let info = journalInfo(LockStatePaths.index) {
+        if !syncsLockJournal {
+            // The index of the lock state is the store's only with lock support.
+        } else if let info = journalInfo(LockStatePaths.index) {
             files.append(info)
         } else if isPlaceholder(LockStatePaths.index) {
             unreadable.append(LockStatePaths.index)
         }
-        for relative in LockStatePaths.folders {
+        for relative in (syncsLockJournal ? LockStatePaths.folders : []) + [JournalPaths.folder] {
             guard let url = try? journalURL(relative + "x.json").deletingLastPathComponent() else {
                 unreadable.append(relative)
                 continue
@@ -188,14 +191,15 @@ public struct VaultLocalStore: SyncLocalStore {
             // A record that is only a placeholder must not look deleted: it is downloaded and the run waits.
             let present = Set(names)
             for name in names {
-                guard let real = CloudPlaceholder.realName(of: name), LockStatePaths.isSynced(relative + real),
+                guard let real = CloudPlaceholder.realName(of: name), isMetadata(relative + real),
                     !present.contains(real)
                 else { continue }
                 vault.cloud.requestDownload(of: url.appendingPathComponent(real))
                 unreadable.append(relative + real)
             }
-            for name in names.sorted() where LockStatePaths.isSynced(relative + name) {
-                if let info = journalInfo(relative + name) { files.append(info) }
+            for name in names.sorted() where isMetadata(relative + name) {
+                let path = relative + name
+                if let info = JournalPaths.isMark(path) ? snippetInfo(path) : journalInfo(path) { files.append(info) }
             }
         }
         return (files, unreadable)
@@ -227,7 +231,8 @@ public struct VaultLocalStore: SyncLocalStore {
             modified: (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)
     }
 
-    /// A snippet as the scan lists it: a link is "too large" (see ``snippetFiles()``), a missing file is `nil`.
+    /// A snippet or a mark as the scan lists it: a link is "too large", so it is left alone, not deleted; a missing
+    /// file is `nil`.
     private func snippetInfo(_ path: String) -> LocalFileInfo? {
         guard (try? journalURL(path)) != nil else { return LocalFileInfo(path: path, size: Int64.max, modified: 0) }
         return journalInfo(path)
@@ -244,13 +249,13 @@ public struct VaultLocalStore: SyncLocalStore {
                 path: $0.path, size: $0.isDownloaded || $0.size > 0 ? $0.size : -1,
                 modified: $0.modified?.timeIntervalSince1970 ?? 0, isDownloaded: $0.isDownloaded)
         }
-        let journal = journalFiles()
+        let hidden = hiddenFiles()
         let snippets = SnippetPaths.scan(in: vault.rootURL, ignoring: isIgnoredByRules)
         // Asks for the download of the placeholders among them, or no later run would be complete either.
         for path in snippets.unreadable { _ = isPlaceholder(path) }
         let complete = try Self.requireComplete(
-            files + journal.files + snippets.files,
-            unreadable: tree.issues.filter { $0.kind == .unreadable }.map(\.path) + journal.unreadable
+            files + hidden.files + snippets.files,
+            unreadable: tree.issues.filter { $0.kind == .unreadable }.map(\.path) + hidden.unreadable
                 + snippets.unreadable)
         return (complete, Self.folders(below: tree.root))
     }
@@ -312,7 +317,7 @@ public struct VaultLocalStore: SyncLocalStore {
     }
 
     public func stat(_ path: String) async throws -> LocalFileInfo? {
-        if SnippetPaths.isSnippet(path) { return snippetInfo(path) }
+        if SnippetPaths.isSnippet(path) || JournalPaths.isMark(path) { return snippetInfo(path) }
         if isJournal(path) { return journalInfo(path) }
         let url = try vault.url(for: path)
         let downloaded = vault.isDownloaded(path)

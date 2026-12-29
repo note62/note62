@@ -61,6 +61,8 @@ public struct TrashedItem: Sendable, Equatable {
     var others: [TrashedItem] = []
     /// Which file went to the trash: a late undo must not take back another one that got its name there.
     var file: TrashedFile?
+    /// The journals among the item: the trash takes their marks away, the undo gives them back.
+    var journals: [JournalSettings] = []
 
     /// How many items the step moved.
     public var itemCount: Int { 1 + others.count }
@@ -110,6 +112,8 @@ final class ItemTracking {
     var lastTrashed: TrashedItem?
     let undoBar = UndoBarVisibility()
     var pathChange = PathChange()
+    /// ``VaultSession/unmarkedJournals``.
+    var unmarkedJournals: [String] = []
     /// The selected items of the tree (``VaultSession/selectedPaths``).
     var treeSelection = TreeSelection()
     /// Items (normalized paths) that are being moved to the trash right now, in every window of the vault: nothing
@@ -220,6 +224,7 @@ extension VaultSession {
         var trashed = TrashedItem(
             path: path, trashPath: trashPath, isFolder: item.isFolder, name: item.displayName,
             roles: rolesBelow, file: TrashedFile(at: trashPath, in: vault))
+        trashed.journals = await OffMain.job { Self.takeJournals(under: path, in: vault) }.value
         // The protected attachments follow the notes; one that cannot be moved stays where it is.
         for attachment in attachments {
             guard let moved = try? await OffMain.job({ try vault.moveToTrash(attachment, at: moment) }).value else {
@@ -334,6 +339,8 @@ extension VaultSession {
                 dismissLastTrashed()
             }
         }
+        let lostJournals = journalsWithoutMark(among: restored)
+        if !lostJournals.isEmpty { unmarkedJournals = lostJournals }
         await reload()
         await handle(
             restored.flatMap {
@@ -359,8 +366,12 @@ extension VaultSession {
         if let file = trashed.file, file != TrashedFile(at: trashed.trashPath, in: vault) {
             throw ItemError.notFound(trashed.trashPath)
         }
+        let journals = giveBackJournals(trashed.journals, in: vault)
+        var isBack = false
+        defer { if !isBack { takeBackJournals(journals, in: vault) } }
         do {
             try vault.restoreFromTrash(trashed.trashPath, to: trashed.path, roles: roles)
+            isBack = true
         } catch VaultError.alreadyExists {
             throw ItemError.restoreTargetExists(trashed.path)
         } catch VaultError.notFound {
@@ -394,9 +405,18 @@ extension VaultSession {
             for number in 1..<1000 {
                 let path = VaultPath.join(folder, number == 1 ? base : "\(base) \(number)")
                 if FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + path) { continue }
-                do { try vault.createDirectory(at: path) } catch {
+                do {
+                    if !folder.isEmpty { try vault.createDirectory(at: folder) }
+                    // Exclusively: a folder that another window made a moment ago is not taken for this one.
+                    try FileManager.default.createDirectory(
+                        at: vault.url(for: path), withIntermediateDirectories: false)
+                } catch CocoaError.fileWriteFileExists {
+                    continue
+                } catch {
                     return .failure(.other((error as NSError).localizedDescription))
                 }
+                // A journal deleted outside Note62 does not come to life in a new folder of its name.
+                _ = Self.takeJournals(under: path, in: vault)
                 return .success(path)
             }
             return .failure(.alreadyExists(VaultPath.join(folder, base)))

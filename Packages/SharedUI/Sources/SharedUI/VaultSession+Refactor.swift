@@ -156,6 +156,9 @@ extension VaultSession {
         } catch {
             throw RefactorError.other((error as NSError).localizedDescription)
         }
+        if root.item(at: source)?.isFolder == true, let move = plan.moves.first(where: { $0.reason == .requested }) {
+            try refuseJournalMove(from: move.from, to: move.to)
+        }
         // The notes may have been locked while the plan was made: its pieces of locked text are not shown then.
         if plan.usesLockedNotes, locks.currentSession == nil {
             throw RefactorError.lockedNote
@@ -396,6 +399,9 @@ extension VaultSession {
         moves: [(from: String, to: String)], edited: [String], lockedEdited: [String] = [], indexer: VaultIndexer,
         rewrites: LinkChangeReceipt?, shown: ShownState
     ) async -> Int {
+        // Before anything looks at the new paths: a list of journals that follows the tree finds the marks there.
+        let lostJournals = remapJournals(moves)
+        if !lostJournals.isEmpty { unmarkedJournals = lostJournals }
         if let rewrites { try? await indexer.recordRewrites(rewrites) }
         for move in moves { _ = try? await indexer.recordMove(from: move.from, to: move.to) }
         _ = try? await indexer.apply(edited.map { .changed($0) })

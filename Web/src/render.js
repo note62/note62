@@ -12,7 +12,7 @@ import katexPlugin from "@vscode/markdown-it-katex";
 
 import commentsPlugin from "./plugins/comments.js";
 import lineMarksPlugin from "./plugins/linemarks.js";
-import srcPosPlugin from "./plugins/srcpos.js";
+import srcPosPlugin, { replaceContent } from "./plugins/srcpos.js";
 import wikilinksPlugin from "./plugins/wikilinks.js";
 import calloutsPlugin from "./plugins/callouts.js";
 import tasksPlugin from "./plugins/tasks.js";
@@ -107,6 +107,7 @@ function create({ nested, srcPos = false }) {
   }
   if (!nested) {
     md.use(interop(anchor), { slugify, tabIndex: false, getTokensText: (children) => headingText({ children }) });
+    recordHeading(md); // after anchor (the id stays `record`), before the table of contents reads the text
     const toc = tocHeadings(md);
     md.use(interop(tocDoneRight), { placeholder: "\\$\\{toc\\}", level: TOC_LEVEL, listType: "ul", ...toc.options });
     toc.attach();
@@ -184,6 +185,28 @@ export function extractFragment(md, text, fragment) {
     }
   }
   return start < 0 ? null : lines.slice(start).join("\n");
+}
+
+/** Whether the frontmatter (without its fences) has the key `habit`, at its top level. */
+export function isHabit(frontmatter) {
+  return frontmatter !== null && /^(habit|"habit"|'habit')[ \t]*:([ \t].*)?$/m.test(frontmatter);
+}
+
+/**
+ * The heading `!record` of a habit (docs/07) is shown as a word of the language of the app. Only what is shown
+ * changes: the ids, and so the links to the heading, are made from the text of the note.
+ */
+function recordHeading(md) {
+  md.core.ruler.push("note62_record_heading", (state) => {
+    if (!state.env || !state.env.habit) return;
+    const t = state.tokens;
+    for (let i = 0; i + 1 < t.length; i++) {
+      if (t[i].type !== "heading_open" || t[i + 1].type !== "inline") continue;
+      const [text, ...rest] = (t[i + 1].children || []).filter((c) => c.type !== "text" || c.content !== "");
+      if (rest.length || !text || text.type !== "text" || text.content.trim().toLowerCase() !== "!record") continue;
+      replaceContent(text, (state.env.labels && state.env.labels.habitRecord) || "Log");
+    }
+  });
 }
 
 const TOC_LEVEL = 2;
@@ -346,7 +369,7 @@ export function renderMarkdown(text, env = {}) {
   const md = env.srcPos ? (positioned ||= create({ nested: false, srcPos: true })) : (shared ||= create({ nested: false }));
   const { body, frontmatter } = prepare(text);
   // embedSeq numbers the transclusions of this render: their ids get a unique prefix
-  const html = md.render(body, { ...env, embedSeq: { n: 0 } });
+  const html = md.render(body, { ...env, habit: isHabit(frontmatter), embedSeq: { n: 0 } });
   return (frontmatter !== null ? frontmatterHTML(frontmatter, env.labels) : "") + html;
 }
 

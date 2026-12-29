@@ -20,6 +20,18 @@ public enum HabitGoal: Sendable, Hashable {
         self = HabitGoal.times(words) ?? HabitGoal.every(words) ?? .unreadable(text)
     }
 
+    /// The value of the key as the app writes it; ``init(_:)`` reads it back as the same goal.
+    public var text: String {
+        switch self {
+        case .daily: "every day"
+        case .weekdays(let days): "every " + days.map(\.rawValue).joined(separator: ",")
+        case .perWeek(1): "every week"
+        case .perWeek(let count): "\(count)x week"
+        case .perMonth(let count): "\(count)x month"
+        case .unreadable(let text): text
+        }
+    }
+
     /// The goal of the note, nil when its frontmatter has no key `habit` (the note is no habit).
     public static func of(note: String) -> HabitGoal? {
         let lines = splitLines(note)

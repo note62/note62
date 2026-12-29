@@ -100,12 +100,13 @@ final class HabitDetailModel {
     }
 
     /// Why the last check was not written.
-    var failureMessage: String? {
-        switch session.habitFailure {
-        case nil: nil
+    var failureMessage: String? { session.habitFailure.map(Self.message) }
+
+    static func message(_ failure: TaskEditFailure) -> String {
+        switch failure {
         // The message of a refused task speaks of dates in its text.
         case .refused: String(localized: "The day could not be saved.")
-        case let failure?: TaskEditFailureText.message(failure)
+        default: TaskEditFailureText.message(failure)
         }
     }
 
