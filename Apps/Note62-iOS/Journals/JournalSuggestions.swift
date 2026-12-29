@@ -27,7 +27,8 @@ extension View {
         isPresented: Binding<Bool>, picked: @escaping @MainActor (JournalSuggestion) -> Void
     ) -> some View {
         #if canImport(JournalingSuggestions)
-        journalingSuggestionsPicker(isPresented: isPresented) { suggestion in
+        journalingSuggestionsPicker(isPresented: isPresented) { @Sendable suggestion in
+            // Read off the main actor: the suggestion of the system may not be handed from one to the other.
             await picked(JournalSuggestion(reading: suggestion))
         }
         #else
