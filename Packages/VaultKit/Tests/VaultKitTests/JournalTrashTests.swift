@@ -222,6 +222,23 @@ import Testing
         }
     }
 
+    @Test(
+        .enabled(if: geteuid() != 0, "root ignores the permissions"), arguments: [Self.store, ".note62/journals"])
+    func aFolderOfMarksThatCannotBeReadStopsTheRestore(marks: String) throws {
+        try withJournal { vault, folder, journals in
+            let trashed = try vault.moveToTrash("Trip")
+            chmod(folder.path(marks), 0)
+            defer { chmod(folder.path(marks), 0o700) }
+            #expect(throws: VaultError.self) { try vault.restoreFromTrash(trashed + "/a.md", to: "Trip/a.md") }
+            #expect(throws: VaultError.self) { try vault.restoreFromTrash(trashed, to: "Trip") }
+            #expect(!folder.exists("Trip") && folder.exists(trashed + "/a.md"))
+
+            chmod(folder.path(marks), 0o700)
+            try vault.restoreFromTrash(trashed, to: "Trip")
+            #expect(journals.marks().journals == [Self.trip])
+        }
+    }
+
     @Test func theMarksOfTheTrashAreNoItems() throws {
         try withJournal { vault, folder, _ in
             _ = try vault.moveToTrash("Trip")

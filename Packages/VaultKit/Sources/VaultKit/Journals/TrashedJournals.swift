@@ -17,13 +17,13 @@ extension JournalStore {
         JournalStore(vault: vault, components: [Vault.trashFolderName, TrashLedger.journalsName])
     }
 
-    /// Whether there is any mark, readable or not.
-    var hasFiles: Bool { !fileNames().isEmpty }
+    /// Whether there is any mark, readable or not. A folder that cannot be listed may have one.
+    var hasFiles: Bool { fileNames() != [] }
 
     /// Whether the mark of exactly this path is there and cannot be understood (or is not downloaded).
     func isUnreadable(_ path: String) -> Bool {
         let name = Self.identifier(for: path) + ".json"
-        let names = fileNames()
+        guard let names = fileNames() else { return true }
         guard names.contains(name) || names.contains("." + name + ".icloud") else { return false }
         return !marks().journals.contains { $0.path == VaultPath.components(path).joined(separator: "/") }
     }
@@ -63,7 +63,7 @@ extension JournalStore {
     /// Removes every file and the folder of the marks (only when it is empty).
     func removeAllFiles() {
         guard let directory = try? vault.openDirectory(components, create: false, path: "") else { return }
-        for name in fileNames() { _ = unlinkat(directory, name, 0) }
+        for name in fileNames() ?? [] { _ = unlinkat(directory, name, 0) }
         close(directory)
         removeEmptyFolder()
     }
@@ -76,9 +76,12 @@ extension JournalStore {
         _ = unlinkat(parent, components[components.count - 1], AT_REMOVEDIR)
     }
 
-    private func fileNames() -> [String] {
-        let folder = vault.rootURL.appendingPathComponent(components.joined(separator: "/"))
-        return (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+    /// The files of the folder; `nil` when it is there and cannot be listed.
+    func fileNames() -> [String]? {
+        let folder = vault.rootURL.appendingPathComponent(components.joined(separator: "/")).path
+        if let names = try? FileManager.default.contentsOfDirectory(atPath: folder) { return names }
+        var status = stat()
+        return lstat(folder, &status) != 0 && errno == ENOENT ? [] : nil
     }
 }
 
@@ -219,6 +222,9 @@ extension Vault {
     /// Where the mark of a journal that comes to `path` is written; `nil` when it needs none, because the place is a
     /// journal, or lies in one, whose settings stay.
     private func placeForMark(of path: String, live: JournalStore) throws -> String? {
+        guard live.fileNames() != nil else {
+            throw VaultError.io(path: path, message: "The settings of the journals cannot be read.")
+        }
         let target = JournalStore.comparable(path)
         if let there = live.marks().journals.first(where: {
             JournalStore.isWithin(target, JournalStore.comparable($0.path))
