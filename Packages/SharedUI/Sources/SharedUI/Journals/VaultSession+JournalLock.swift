@@ -87,12 +87,24 @@ extension VaultSession {
         return true
     }
 
-    /// Locks the notes because the window goes away: a journal that another window shows stays open there.
+    /// Locks the notes because the window goes away: a journal that another window shows stays open there. A rename, a
+    /// move or an undo that holds the key right now finishes first: the notes lock as soon as it releases the key
+    /// (``lockWaitingForKey()``), since nobody is there to lock them again.
     @discardableResult
     public func lockNotesOfClosingWindow() -> Bool {
         items.windowIsClosing = true
         defer { items.windowIsClosing = false }
-        return locks.lock()
+        let keyIsHeld = items.lockedRefactorsRunning > 0
+        let locked = locks.lock()
+        items.lockWaitsForKey = !locked && keyIsHeld
+        return locked
+    }
+
+    /// The key was released: locks the notes of a window that went away or to the background meanwhile.
+    func lockWaitingForKey() {
+        guard items.lockWaitsForKey, items.lockedRefactorsRunning == 0 else { return }
+        items.lockWaitsForKey = false
+        lockNotesOfClosingWindow()
     }
 
     /// The notes of this window were locked: its journals close with them. When only the window went away, a journal
