@@ -69,6 +69,38 @@
         }
       }
     },
+    "Files over 50 MB stay readable (%lld): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory nad 50 MB zůstanou čitelné (%1$lld): %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files over 50 MB stay readable (%1$lld): %2$@"
+          }
+        }
+      }
+    },
+    "Files that notes outside the folder use stay readable (%lld): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory, které používají poznámky mimo složku, zůstanou čitelné (%1$lld): %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files that notes outside the folder use stay readable (%1$lld): %2$@"
+          }
+        }
+      }
+    },
     "Not encrypted in a protected folder": {
       "localizations": {
         "cs": {
@@ -91,38 +123,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notes to encrypt: %1$lld. Other files to encrypt: %2$lld."
-          }
-        }
-      }
-    },
-    "Files that notes outside the folder use stay readable (%lld): %@": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Soubory, které používají poznámky mimo složku, zůstanou čitelné (%1$lld): %2$@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Files that notes outside the folder use stay readable (%1$lld): %2$@"
-          }
-        }
-      }
-    },
-    "Files over 50 MB stay readable (%lld): %@": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Soubory nad 50 MB zůstanou čitelné (%1$lld): %2$@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Files over 50 MB stay readable (%1$lld): %2$@"
           }
         }
       }
@@ -233,6 +233,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sync Needs Your Decision"
+          }
+        }
+      }
+    },
+    "The file was stored, but the note that should link it could not be made.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor je uložený, ale poznámku s odkazem na něj se nepodařilo vytvořit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file was stored, but the note that should link it could not be made."
           }
         }
       }
@@ -587,6 +603,38 @@
         }
       }
     },
+    "The connection to a remote agent is protected by TLS only, unless it runs on the server of the encrypted synchronization of the vault. Whoever ends TLS on the way (a reverse proxy, the inspection of a network) can otherwise read the notes the agent works with.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spojení se vzdáleným agentem chrání jen TLS, pokud agent neběží na serveru šifrované synchronizace vaultu. Kdo cestou TLS ukončuje (reverzní proxy, inspekce provozu v síti), může jinak číst poznámky, se kterými agent pracuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection to a remote agent is protected by TLS only, unless it runs on the server of the encrypted synchronization of the vault. Whoever ends TLS on the way (a reverse proxy, the inspection of a network) can otherwise read the notes the agent works with."
+          }
+        }
+      }
+    },
+    "The key of the encrypted vault is not on this device. Set up the synchronization again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč šifrovaného vaultu na tomto zařízení není. Nastavte synchronizaci znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The key of the encrypted vault is not on this device. Set up the synchronization again."
+          }
+        }
+      }
+    },
     "The notes and files are decrypted and stored as readable files again.": {
       "localizations": {
         "cs": {
@@ -625,6 +673,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "These were moved into a protected folder but are not encrypted (they could not be, or notes outside the folder use them): %@"
+          }
+        }
+      }
+    },
+    "This agent runs on the server of your encrypted synchronization: the connection is encrypted with the key of the vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento agent běží na serveru vaší šifrované synchronizace: spojení je šifrované klíčem vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent runs on the server of your encrypted synchronization: the connection is encrypted with the key of the vault."
           }
         }
       }
@@ -20535,7 +20599,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value" : "The note is being downloaded. It opens when it is on this device."
+            "value": "The note is being downloaded. It opens when it is on this device."
           }
         }
       }
@@ -27516,38 +27580,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The server does not hold an encrypted vault. Nothing was uploaded."
-          }
-        }
-      }
-    },
-    "The connection to a remote agent is protected by TLS only. The encryption of the vault and the encrypted transport of the synchronization do not apply to it: whoever ends TLS on the way (a reverse proxy, the inspection of a network) can read the notes the agent works with.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spojení se vzdáleným agentem chrání jen TLS. Šifrování vaultu ani šifrovaný přenos synchronizace se na něj nevztahují: kdo cestou TLS ukončuje (reverzní proxy, inspekce sítě), může číst poznámky, se kterými agent pracuje."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The connection to a remote agent is protected by TLS only. The encryption of the vault and the encrypted transport of the synchronization do not apply to it: whoever ends TLS on the way (a reverse proxy, the inspection of a network) can read the notes the agent works with."
-          }
-        }
-      }
-    },
-    "The synchronization with this server is encrypted, but this connection is not: the agent receives and sends the notes readable, protected by TLS only.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Synchronizace s tímto serverem je šifrovaná, toto spojení ale ne: agent přijímá a posílá poznámky čitelné, chráněné jen TLS."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The synchronization with this server is encrypted, but this connection is not: the agent receives and sends the notes readable, protected by TLS only."
           }
         }
       }

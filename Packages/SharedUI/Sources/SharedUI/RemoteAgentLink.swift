@@ -30,6 +30,15 @@ extension AgentSettingsModel {
         let network = remoteEnvironment
         return ACPRemoteLink(
             endpoint: endpoint, token: remoteTokenProvider(agent: id, for: vault, endpoint: endpoint),
-            connector: network.connector, options: network.options, sleep: network.sleep)
+            connector: sealed(network.connector, vault: vault, endpoint: endpoint), options: network.options,
+            sleep: network.sleep)
+    }
+
+    /// The connector for one agent of one vault: it seals the messages where they have to be.
+    func sealed(
+        _ connector: any ACPRemoteSocketConnector, vault: UUID?, endpoint: ACPRemoteEndpoint
+    ) -> any ACPRemoteSocketConnector {
+        let provider = remoteSecurity
+        return SealedRemoteSocketConnector(base: connector) { await provider(vault, endpoint) }
     }
 }

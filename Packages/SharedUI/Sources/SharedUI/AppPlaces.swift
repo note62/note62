@@ -26,8 +26,35 @@ public enum AppPlace: Hashable, CaseIterable, Sendable {
 
     /// The place to show when the home page or the daily notes are turned off: Notes instead of a place that is gone.
     public func available(hasHomePage: Bool, dailyNotes: Bool) -> AppPlace {
-        let bar = Self.shown(hasHomePage: hasHomePage, dailyNotes: dailyNotes)
-        return bar.contains(self) || Self.menu.contains(self) ? self : .notes
+        isOffered(hasHomePage: hasHomePage, dailyNotes: dailyNotes) ? self : .notes
+    }
+
+    /// Whether the vault has the place at all, in the bar or in the menu.
+    public func isOffered(hasHomePage: Bool, dailyNotes: Bool) -> Bool {
+        switch self {
+        case .home: hasHomePage
+        case .today: dailyNotes
+        case .notes, .tasks, .favorites, .search, .recent, .tags: true
+        }
+    }
+
+    /// The name of the place in the stored choice of the bottom bar (``PhoneBarChoice``).
+    public var key: String {
+        switch self {
+        case .home: "home"
+        case .today: "today"
+        case .notes: "notes"
+        case .tasks: "tasks"
+        case .favorites: "favorites"
+        case .search: "search"
+        case .recent: "recent"
+        case .tags: "tags"
+        }
+    }
+
+    public init?(key: String) {
+        guard let place = Self.allCases.first(where: { $0.key == key }) else { return nil }
+        self = place
     }
 
     /// What a scene keeps of the place: only Search and Tags come back after a restart (docs/09).

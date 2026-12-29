@@ -17,6 +17,7 @@ let usage = """
            note62d restore <path> [--version <id>] [--vault <name>] [--config <file>]
            note62d tokens list [--config <file>]
            note62d tokens add <name> [--permission read|write|propose] [--vault <name>]... [--scope mcp|dav|acp]...
+           note62d tokens add <name> --scope upload --folder <folder> [--note] [--vault <name>]
            note62d tokens revoke <name>
            note62d feeds token
            note62d encryption init|password [--password-file <file>] [--vault <name>] [--config <file>]
@@ -55,6 +56,11 @@ let usage = """
     NOTE62D_HEALTHZ_PUBLIC, NOTE62D_REQUESTS_PER_MINUTE, NOTE62D_DAV_REQUESTS_PER_MINUTE, NOTE62D_FAILED_LOGINS,
     NOTE62D_TRUSTED_PROXIES. Several vaults need the file ([[vaults]]). See docs/13-headless.md.
     """
+
+// The command of an agent of this server for its tools: no configuration is read.
+if CommandLine.arguments.dropFirst() == ["mcp-bridge"] {
+    exit(await SessionToolsBridge.run() ? 0 : 2)
+}
 
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data((message + "\n").utf8))
@@ -104,6 +110,8 @@ var tokenName: String?
 var tokenPermission = "read"
 var tokenVaults: [String] = []
 var tokenScopes: [String] = []
+var tokenFolder: String?
+var tokenNote = false
 var encryptionAction: String?
 var passwordFile: String?
 var checkSQLite = false
@@ -149,6 +157,11 @@ while let argument = arguments.popFirst() {
     case "--scope" where command == "tokens":
         guard let value = arguments.popFirst() else { fail("--scope needs a value") }
         tokenScopes.append(value)
+    case "--folder" where command == "tokens":
+        guard let value = arguments.popFirst() else { fail("--folder needs a value") }
+        tokenFolder = value
+    case "--note" where command == "tokens":
+        tokenNote = true
     case "--vault":
         guard let value = arguments.popFirst() else { fail("--vault needs a value") }
         vaultName = value
@@ -239,7 +252,9 @@ do {
         guard let tokenName else { fail("tokens \(tokenAction) needs a name") }
         if tokenAction == "add" {
             let secret = try TokenCommands.add(
-                NewToken(name: tokenName, permission: tokenPermission, vaults: tokenVaults, scopes: tokenScopes),
+                NewToken(
+                    name: tokenName, permission: tokenPermission, vaults: tokenVaults, scopes: tokenScopes,
+                    folder: tokenFolder, note: tokenNote),
                 store: store,
                 configuration: configuration)
             print("Token '\(tokenName)' made. The secret is shown now and kept nowhere (only its digest is):")

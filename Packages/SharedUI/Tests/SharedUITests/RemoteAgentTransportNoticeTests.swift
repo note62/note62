@@ -3,7 +3,7 @@ import Testing
 
 @testable import SharedUI
 
-/// When the settings of a remote agent warn that the encrypted synchronization of the same server does not cover it.
+/// Which remote agents run on the server of the encrypted synchronization (their connection is encrypted).
 struct RemoteAgentTransportNoticeTests {
     private func account(url: String, encrypted: Bool = true, kind: SyncAdapterKind = .webDAV) -> SyncAccount {
         SyncAccount(kind: kind, webDAVURL: url, isEncrypted: encrypted)
@@ -40,8 +40,8 @@ struct RemoteAgentTransportNoticeTests {
         #expect(!RemoteAgentTransportNotice.sharesEncryptedSyncServer(address: "not an address", account: encrypted))
     }
 
-    @Test func theTextsNameTlsAndTheLimitOfTheEncryption() {
+    @Test func theTextsSayWhatProtectsTheConnection() {
         #expect(RemoteAgentTransportNotice.general.contains("TLS"))
-        #expect(RemoteAgentTransportNotice.encryptedAccount.contains("TLS"))
+        #expect(RemoteAgentTransportNotice.encrypted.contains("encrypted"))
     }
 }

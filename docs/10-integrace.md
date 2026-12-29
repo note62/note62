@@ -81,7 +81,7 @@ When two windows of the iPad show different vaults, the widgets show the vault o
 
 ### Widget Today on the iPhone and the iPad (#1354, part 1)
 
-The first of the widgets: **Today** in the sizes small, medium and large. The lock screen is not built yet; the widget Habits is described below.
+The first of the widgets: **Today** in the sizes small, medium and large. The widget Habits and the widgets of the lock screen are described below.
 
 - **Content:** the number of overdue tasks and tasks of today, and as many of them as fit, overdue first: a small box with the state, the priority, the text and the due time. The colors are those of the theme of the app, light and dark.
 - **Checking:** a tap on the box checks the task in every size. The box is checked at once and the row is marked as not yet written (struck through, a clock, VoiceOver "Done, not yet saved"). The intent always leaves a record first (below). From iOS 27 it runs in the app in the background (`allowedExecutionTargets` `.main`; only in a build made with the SDK of iOS 27, Xcode 27 or newer, which the CI of Xcode 26 does not have, so its builds behave as on iOS 26, also for habits): the app writes the note at once, opening the vault without a window when none shows it, and sends the change. On iOS 26 it runs in the widget extension and the note is written when Note62 is opened next, or in its background refresh; so it is on iOS 27 when the vault cannot be opened. A checked box cannot be unchecked in the widget.
@@ -100,6 +100,14 @@ Sizes small, medium and large. It lists **every habit planned today**, also the 
 - **Checking:** a tap on the box checks today, never unchecks. It leaves the same record as a task, with the day of the tap instead of a line, so a tap before midnight that is written after it keeps its day. Until then the box is checked, the row shows a clock instead of the progress. Writing, the intent on iOS 27 and the refusals are those of the tasks (below): a locked note and a note that is no habit any more are not written and the app says so; a day that is checked already needs nothing.
 - **Snapshot:** the habits are in `widget-today.json` with the tasks, at most 20, those planned on the day of writing first. The app judges each of the days the snapshot knows, with the words in its language, so the widget has no rules of goals and the states change at midnight without the app. Habits of locked notes are never in it.
 - **Tap:** in the medium and large size a habit opens its note; a note without a stable ID and the small widget open the app.
+
+### Widgets of the lock screen on the iPhone and the iPad (#1354, part 4)
+
+One widget, **Tasks Today**, in three forms: a circle with the number of tasks for today, a line with the same number, and a rectangle with the number, the next task and its time. The number is that of the widget Today: overdue tasks and tasks of today, without those checked in a widget. The next task goes by time among those not checked: the first task of today whose time is still ahead, else a task of today without a time, else an overdue one of an earlier day; a task of today whose time has passed comes only when nothing else is left. The widget changes by itself when a time passes and at midnight. A check in Today reloads it at once, also while the app is not running.
+
+- It reads the snapshot of Today, whose format it does not change. The system draws it in one color, so it takes no colors of the theme. It checks nothing; a tap on the rectangle opens the note of the next task, else the app.
+- The text of a task and its time are privacy sensitive: they are redacted when the person does not allow such content on the locked device. The circle and the line have only the number. Tasks of locked notes are never in the snapshot.
+- When the snapshot does not reach the day or the app has written none, it asks to open Note62.
 
 ### Checks made in a widget: records and takeover (#1354, part 2)
 

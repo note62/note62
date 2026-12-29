@@ -40,7 +40,7 @@ extension VaultSession {
         let noteName = LockedNoteName.stem(VaultPath.name(of: note))
         var key: LockPublicKey?
         // Also a readable note that reached a protected folder from outside: nothing readable is written there.
-        if takesNoAttachments(note) {
+        if isProtectedNote(note) {
             locks.refresh()
             guard let publicKey = try? locks.publicKey() else {
                 attachmentFailure = AttachmentFailure(
@@ -208,7 +208,7 @@ extension VaultSession {
     }
 
     /// Stores a drawing that may not replace its file `path` under the next free name beside it.
-    func storeDrawingCopy(_ data: Data, of path: String) -> String? {
+    func storeDrawingCopy(_ data: Data, of path: String, encryptWith key: LockPublicKey? = nil) -> String? {
         let folder = VaultPath.parent(of: path)
         var stem = VaultPath.name(of: path)
         let suffix = "." + DrawingFile.fileExtension
@@ -216,9 +216,26 @@ extension VaultSession {
             stem.lowercased().hasSuffix(suffix)
             ? String(stem.dropLast(suffix.count)) : (stem as NSString).deletingPathExtension
         var taken = root.fileNames
-        return create(data, inFolder: folder, failureName: stem, taken: &taken) { isTaken in
+        return create(data, inFolder: folder, failureName: stem, taken: &taken, encryptWith: key) { isTaken in
             AttachmentNaming.firstFree(stem: stem, fileExtension: DrawingFile.fileExtension, isTaken: isTaken)
         }?.plain
+    }
+
+    /// Stores a file that is encrypted already, under the attachments of `original` (a note, or a folder ending
+    /// with `/`). Returns the plain path its link names; no key is needed.
+    func storeSealed(_ data: Data, extension fileExtension: String, name: String, beside original: String) -> String? {
+        let parent = original.hasSuffix("/") ? String(original.dropLast()) : VaultPath.parent(of: original)
+        let folder = VaultPath.join(parent, AttachmentNaming.folderName)
+        let sealed = fileExtension + "." + LockedFile.pathExtension
+        var taken = root.fileNames
+        let date = now()
+        let stored = create(data, inFolder: folder, failureName: name, taken: &taken) { isTaken in
+            AttachmentNaming.uniqueName(base: name, fileExtension: sealed, date: date) { candidate in
+                // Neither the file nor a readable one of the name the link uses.
+                isTaken(candidate) || existsOnDisk(VaultPath.join(folder, String(candidate.dropLast(8))))
+            }
+        }
+        return stored.flatMap { LockedAttachment.plainPath(of: $0.stored) }
     }
 
     // MARK: - Helpers
@@ -263,7 +280,7 @@ extension VaultSession {
     ///
     /// With `key` the attachment is encrypted and stored as `<name>.n62lock` (docs/16); the result has the plain path (what a
     /// link says) and the stored one (what is in the tree). A file over ``LockedAttachment/maximumPlainSize`` is refused then.
-    private func create(
+    func create(
         _ data: Data, inFolder folder: String, failureName: String, taken: inout Set<String>,
         encryptWith key: LockPublicKey? = nil, makeName: ((String) -> Bool) -> String
     ) -> (plain: String, stored: String)? {
@@ -318,7 +335,7 @@ extension VaultSession {
     }
 
     /// Shows a file that was just written in the tree without waiting for the watcher.
-    private func addToTree(_ path: String) {
+    func addToTree(_ path: String) {
         let item = TreeItem(
             id: path, name: VaultPath.name(of: path),
             kind: (path as NSString).pathExtension.lowercased() == "md"

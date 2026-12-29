@@ -7,6 +7,7 @@ import NIOCore
 extension NoteServer {
     static let acpVersionHeader = HTTPField.Name("X-Note62-ACP")!
     static let acpAgentHeader = HTTPField.Name("X-Note62-Agent")!
+    static let acpEncryptionHeader = HTTPField.Name(ACPWire.encryptionHeader)!
     /// The path of the remote agent below the address of a vault (docs/08).
     static let acpPath = [DAVStore.reservedName, "acp"]
 
@@ -78,6 +79,23 @@ extension NoteServer {
             metrics.request(.acp, status: 403)
             return refuse(context, 4403, "no such agent")
         }
+        // Neither side takes the other's word: the vault decides, and a client that expects something else is refused.
+        let encrypted: Bool
+        switch service.agentSecurity {
+        case .plain: encrypted = false
+        case .encrypted(let key, _):
+            // A locked vault is an outage, never a plain connection.
+            guard key != nil else {
+                metrics.request(.acp, status: 503)
+                return refuse(context, 1013, "the vault is not served")
+            }
+            encrypted = true
+        }
+        guard (request.headers[Self.acpEncryptionHeader] != nil) == encrypted else {
+            metrics.request(.acp, status: 426)
+            context.agent.set(.incompatible)
+            return .upgrade()
+        }
         guard let reservations = await agents.reserve(token.name) else {
             metrics.request(.acp, status: 429)
             return refuse(context, 4429, "too many connections")
@@ -85,7 +103,8 @@ extension NoteServer {
         context.agent.set(
             .session(
                 ACPSessionRequest(
-                    host: agents, service: service, token: token, agent: agent, reservations: reservations,
+                    host: agents, service: service, token: token, agent: agent, listeningHost: configuration.host,
+                    security: service.agentSecurity, reservations: reservations,
                     recheckInterval: agents.recheckInterval)))
         metrics.request(.acp, status: 101)
         return .upgrade()
@@ -107,6 +126,12 @@ extension NoteServer {
             // never comes. The real fix (reading on past the upgrade response) belongs to the client library.
             try? await Task.sleep(for: .milliseconds(50))
             await closeSocket(outbound, code, reason)
+        case .incompatible:
+            try? await Task.sleep(for: .milliseconds(50))  // the same workaround
+            try? await outbound.write(.text(ACPWire.incompatibleHello))
+            // The client closes by itself; the close is for one that does not.
+            try? await Task.sleep(for: .milliseconds(500))
+            await closeSocket(outbound, ACPCloseCode.policy, "update Note62 and the server together")
         case .session(let request):
             try await ACPSession(request: request).run(inbound, outbound)
         }

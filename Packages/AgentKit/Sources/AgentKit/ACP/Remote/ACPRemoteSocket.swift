@@ -13,10 +13,17 @@ public protocol ACPRemoteSocket: Sendable {
     /// upgrade is thrown here too, by the first call).
     func receive() async throws -> ACPRemoteFrame
     func send(_ text: String) async throws
+    /// A binary message (an encrypted connection sends nothing else).
+    func send(_ data: Data) async throws
     /// Sends a ping and returns when the pong came; throws when it did not come in time or the connection is gone.
     func ping() async throws
     /// Closes the connection with the code. Safe to call more than once, from any task.
     func close(code: Int)
+}
+
+extension ACPRemoteSocket {
+    /// A socket that only knows text.
+    public func send(_ data: Data) async throws { throw ACPRemoteSocketError.failed }
 }
 
 /// Opens a WebSocket.
@@ -102,6 +109,10 @@ public final class URLSessionACPRemoteSocketConnector: ACPRemoteSocketConnector,
 
         func send(_ text: String) async throws {
             do { try await task.send(.string(text)) } catch { throw mapped(error) }
+        }
+
+        func send(_ data: Data) async throws {
+            do { try await task.send(.data(data)) } catch { throw mapped(error) }
         }
 
         func ping() async throws {

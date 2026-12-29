@@ -6,12 +6,12 @@ extension VaultSession {
     /// Whether today's daily note takes no attachment: it is protected, or lies in a protected folder.
     var isDailyNoteProtected: Bool {
         let path = DailyNote.path(for: now(), settings: settings)
-        return root.item(at: path + "." + LockedFile.pathExtension) != nil || takesNoAttachments(path)
+        return root.item(at: path + "." + LockedFile.pathExtension) != nil || isProtectedNote(path)
     }
 
     /// Whether the note at `path` can be chosen as the destination of a scan.
     public func acceptsScan(_ path: String) -> Bool {
-        root.item(at: path)?.kind == .note && !takesNoAttachments(path)
+        root.item(at: path)?.kind == .note && !isProtectedNote(path)
             && root.item(at: path + "." + LockedFile.pathExtension) == nil
     }
 

@@ -15,6 +15,8 @@ import VaultKit
 ///
 /// - `POST /mcp` – MCP over Streamable HTTP, bearer token (``MCPEndpoint``),
 /// - `GET /ical/<token>/tasks.ics` and `tasks-vtodo.ics` – the iCal feeds (``CalendarEndpoint``),
+/// - `PUT /upload/<key>` – one file sent with a one-time link of the MCP tool `request_upload`,
+/// - `PUT /upload?name=…` – a file added by a service with its upload key,
 /// - `/dav/…` – the WebDAV sync server and its extensions (``DAVEndpoint``),
 /// - `GET /healthz` – is the server up and has it indexed its vaults (not per vault),
 /// - `GET /metrics` – Prometheus metrics of the instance, off by default and protected by a token of its own.
@@ -35,6 +37,8 @@ public final class NoteServer: Sendable {
     /// The tokens of the configuration and of the token store.
     let registry: TokenRegistry
     let limiter: RateLimiter
+    /// The open upload links of every vault.
+    let uploads: UploadLinks
     let metrics = ServerMetrics()
     let clientAddress: ClientAddress
     let peerAddress: @Sendable (Request, SocketAddress?) -> String?
@@ -74,6 +78,8 @@ public final class NoteServer: Sendable {
         var acpObserveResources: (@Sendable (AnyObject) -> Void)?
         /// The key derivation a header may have when a client replaces it (the tests use a cheap one).
         var encryptionPolicy: VaultEncryptionPolicy = .standard
+        /// The time the upload links expire by.
+        var uploadClock: @Sendable () -> Date = { Date() }
     }
 
     init(
@@ -84,7 +90,10 @@ public final class NoteServer: Sendable {
         self.log = log
         let registry = try TokenRegistry(configuration: configuration, interval: hooks.registryInterval, log: log)
         self.registry = registry
-        limiter = RateLimiter(configuration: configuration.rateLimit)
+        let limiter = RateLimiter(configuration: configuration.rateLimit)
+        self.limiter = limiter
+        let uploads = UploadLinks(limits: configuration.uploads, clock: hooks.uploadClock)
+        self.uploads = uploads
         clientAddress = ClientAddress(trustedProxies: configuration.rateLimit.trustedProxies)
         peerAddress = hooks.peerAddress ?? { _, address in address?.ipAddress }
         // The vaults are checked against one another before anything is created or opened: two vaults that would
@@ -111,7 +120,8 @@ public final class NoteServer: Sendable {
         let services = try opened.map {
             try VaultService(
                 configuration: $0.configuration, vault: $0.vault, indexDirectory: $0.index, stateDirectory: $0.state,
-                server: configuration, registry: registry, extraTools: extraTools,
+                server: configuration, registry: registry, uploads: uploads, limiter: limiter,
+                extraTools: extraTools,
                 inotifyLimit: hooks.inotifyLimit, encryptionPolicy: hooks.encryptionPolicy, log: log)
         }
         self.services = services
@@ -160,7 +170,8 @@ public final class NoteServer: Sendable {
                 // A message of the remote agent is one frame, up to the largest message of the protocol.
                 configuration: .init(ws: .init(maxFrameSize: ACPConfiguration.maxMessageBytes + 4096))),
             configuration: .init(
-                address: .hostname(configuration.host, port: configuration.port), serverName: "note62d"))
+                address: .hostname(configuration.host, port: configuration.port), serverName: "note62d"),
+            onServerRunning: { [agents] channel in agents.listeningPort = channel.localAddress?.port })
     }
 
     /// Indexes every vault, then follows their changes until the task is cancelled. A vault that fails is marked
@@ -300,6 +311,7 @@ public final class NoteServer: Sendable {
         case "dav": return .dav
         case DAVStore.reservedName where rest == Self.acpPath: return .acp
         case "ical" where rest.count == 3: return .ical
+        case "upload" where rest.count <= 2: return .upload
         default: return .other
         }
     }
@@ -324,6 +336,8 @@ public final class NoteServer: Sendable {
             return await davRequest(request, route, prefix: prefix)
         case .acp:
             return agentRequest(request, route)
+        case .upload:
+            return await uploadRequest(request, route, client: client)
         case .ical where method == .get:
             return try await feed(request, route, secret: route.rest[1], file: route.rest[2], client: client)
         default:
@@ -403,6 +417,9 @@ public final class NoteServer: Sendable {
     }
 
     private func mcpRequest(_ request: Request, _ route: Route) async throws -> Response {
+        if let service = route.service, let session = toolSession(request, route) {
+            return try await mcpRequest(request, route, service, session.token, session.endpoint)
+        }
         switch request.method {
         case .post:
             guard
@@ -413,20 +430,7 @@ public final class NoteServer: Sendable {
             guard let (service, token) = authenticated(request, route, basic: false) else {
                 return refusal(request, route, basic: false)
             }
-            if let limited = admit(token, scope: .mcp) { return limited }
-            guard case .ready = await service.state.phase else { return notReady() }
-            let buffer = try await request.body.collect(upTo: Self.maxBodyBytes)
-            let reply = await service.mcp.post(
-                body: Data(buffer.readableBytesView), token: token, sessionID: request.headers[Self.sessionHeader])
-            var headers = HTTPFields()
-            if let id = reply.sessionID { headers[Self.sessionHeader] = id }
-            guard let body = reply.body else {
-                return Response(status: HTTPResponse.Status(code: reply.status), headers: headers)
-            }
-            headers[.contentType] = "application/json"
-            return Response(
-                status: HTTPResponse.Status(code: reply.status), headers: headers,
-                body: .init(byteBuffer: ByteBuffer(bytes: body)))
+            return try await mcpRequest(request, route, service, token, service.mcp)
         case .get:
             // The server never opens a stream of its own (the transport allows that).
             guard let (_, token) = authenticated(request, route, basic: false) else {
@@ -445,6 +449,34 @@ public final class NoteServer: Sendable {
         default:
             return Response(status: .notFound)
         }
+    }
+
+    /// The running agent session whose token the request carries (docs/13, "Note62 tools").
+    func toolSession(_ request: Request, _ route: Route) -> ACPToolSession? {
+        guard let vault = route.service?.name else { return nil }
+        return agents.toolSessions.session(authorization: request.headers[.authorization], vault: vault)
+    }
+
+    /// A POST of an authenticated client to the tools of `endpoint`.
+    private func mcpRequest(
+        _ request: Request, _ route: Route, _ service: VaultService, _ token: AccessToken, _ endpoint: MCPEndpoint
+    ) async throws -> Response {
+        guard request.method == .post else { return Response(status: .methodNotAllowed, headers: [.allow: "POST"]) }
+        if let limited = admit(token, scope: .mcp) { return limited }
+        guard case .ready = await service.state.phase else { return notReady() }
+        let buffer = try await request.body.collect(upTo: Self.maxBodyBytes)
+        let reply = await endpoint.post(
+            body: Data(buffer.readableBytesView), token: token, sessionID: request.headers[Self.sessionHeader],
+            address: publicAddress(of: request, route))
+        var headers = HTTPFields()
+        if let id = reply.sessionID { headers[Self.sessionHeader] = id }
+        guard let body = reply.body else {
+            return Response(status: HTTPResponse.Status(code: reply.status), headers: headers)
+        }
+        headers[.contentType] = "application/json"
+        return Response(
+            status: HTTPResponse.Status(code: reply.status), headers: headers,
+            body: .init(byteBuffer: ByteBuffer(bytes: body)))
     }
 
     private func davRequest(

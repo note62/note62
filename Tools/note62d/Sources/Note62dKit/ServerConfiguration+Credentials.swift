@@ -57,6 +57,9 @@ extension ServerConfiguration {
             guard let scope = AccessToken.Scope(rawValue: name) else {
                 throw ConfigurationError("Token '\(token)': unknown scope '\(name)' (use mcp, dav or acp).")
             }
+            guard scope != .upload else {
+                throw ConfigurationError("Token '\(token)': an upload key is made with 'note62d tokens add' only.")
+            }
             result.insert(scope)
         }
         return result
