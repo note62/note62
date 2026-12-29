@@ -343,6 +343,32 @@
         }
       }
     },
+    "Its folder was moved or deleted, or its settings cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeho složka byla přesunutá nebo smazaná, nebo nejde přečíst jeho nastavení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its folder was moved or deleted, or its settings cannot be read."
+          }
+        }
+      }
+    },
+    "Journal Settings": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení deníku"
+          }
+        }
+      }
+    },
     "Journal settings not synchronized": {
       "localizations": {
         "cs": {
@@ -371,32 +397,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Every week"
-          }
-        }
-      }
-    },
-    "Its folder was moved or deleted, or its settings cannot be read.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jeho složka byla přesunutá nebo smazaná, nebo nejde přečíst jeho nastavení."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Its folder was moved or deleted, or its settings cannot be read."
-          }
-        }
-      }
-    },
-    "Journal Settings": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nastavení deníku"
           }
         }
       }
@@ -1369,6 +1369,22 @@
         }
       }
     },
+    "The server does not accept the settings of journals. Update Note62 on the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server nepřijímá nastavení deníků. Aktualizujte Note62 na serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server does not accept the settings of journals. Update Note62 on the server."
+          }
+        }
+      }
+    },
     "The settings could not be moved with the folder, so it is an ordinary folder now and agents may read it unless it is protected: %@": {
       "localizations": {
         "cs": {
@@ -1385,22 +1401,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nastavení některého deníku nejde přečíst"
-          }
-        }
-      }
-    },
-    "The server does not accept the settings of journals. Update Note62 on the server.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server nepřijímá nastavení deníků. Aktualizujte Note62 na serveru."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server does not accept the settings of journals. Update Note62 on the server."
           }
         }
       }

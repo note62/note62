@@ -12,6 +12,8 @@ struct JournalListKey: Equatable {
     let protected: Set<String>
     let revision: Int
     let marks: Int
+    /// What was read: two readings may overlap, and only the last one fills the list.
+    let journals: [Journal]
 
     @MainActor init(_ session: VaultSession, _ model: JournalsModel) {
         self.session = ObjectIdentifier(session)
@@ -19,6 +21,7 @@ struct JournalListKey: Equatable {
         protected = session.lockedFolders
         revision = session.indexRevision
         marks = model.marksRevision
+        journals = model.journals
     }
 }
 

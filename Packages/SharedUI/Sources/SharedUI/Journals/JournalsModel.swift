@@ -36,19 +36,17 @@ public final class JournalsModel {
         if !entryCounts.keys.allSatisfy(known.contains) { entryCounts = entryCounts.filter { known.contains($0.key) } }
     }
 
-    /// Reads the list again whenever the marks change on the disk (a synchronization, an agent, another window), until
-    /// the task is cancelled; for as long as the list or a journal is shown. The vault watcher never reports
-    /// `.note62/`, so the few small files are compared at an interval.
+    /// Keeps the list as the disk has it (a synchronization, an agent, another program), until the task is cancelled; for
+    /// as long as the list or a journal is shown. The vault watcher never reports `.note62/`, and an empty folder that
+    /// goes changes nothing in the index, so the few marks and their folders are looked at again at an interval.
     public func follow(interval: Duration = .seconds(2)) async {
         guard let vault = session?.vault else { return }
         var last: JournalMarks?
         while !Task.isCancelled {
             let marks = await Task.detached(priority: .utility) { JournalStore(vault: vault).marks() }.value
-            if marks != last {
-                if last != nil { marksRevision += 1 }
-                last = marks
-                await refresh()
-            }
+            if let last, marks != last { marksRevision += 1 }
+            last = marks
+            await refresh()
             try? await Task.sleep(for: interval)
         }
     }
