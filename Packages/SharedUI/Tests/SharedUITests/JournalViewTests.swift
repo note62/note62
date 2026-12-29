@@ -91,6 +91,24 @@ import VaultKit
         #expect(new.isProtected(in: session) && !new.cannotUnprotect(in: session))
     }
 
+    /// The numbers are loaded by a task with this key. When another reading fills the list, it must run again.
+    @Test func theNumbersAreLoadedAgainWhenTheListWasFilled() async throws {
+        let folder = try TempFolder()
+        try folder.write("Trip/2026-12-25.md", "x")
+        try JournalStore(vault: try Vault.open(at: folder.url)).save(JournalSettings(path: "Trip"))
+        let session = try await session(folder)
+        defer { session.stop() }
+        await session.waitForIndex()
+        let model = JournalsModel(session: session)
+        let before = JournalListKey(session, model)
+        await model.refresh()
+        let filled = JournalListKey(session, model)
+        #expect(filled != before)
+        await model.refresh()
+        await model.loadEntryCount(of: try #require(model.journals.first))
+        #expect(JournalListKey(session, model) == filled, "it does not run for ever")
+    }
+
     @Test func theListAndThePageShowTheJournals() async throws {
         let folder = try TempFolder()
         let store = JournalStore(vault: try Vault.open(at: folder.url))

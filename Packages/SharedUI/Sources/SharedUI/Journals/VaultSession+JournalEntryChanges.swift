@@ -9,7 +9,7 @@ extension VaultSession {
     /// The rename that gives an entry another date; `nil` when it has the date already. The date of an entry is the one
     /// in its name: the number is the next one of the new day, a title stays. It is a normal rename, so the caller
     /// submits the model and the links to the entry are changed, with the preview when other notes change. A title that
-    /// a rename would not keep as it is (another app wrote it with a `?`) is refused with `invalidName`.
+    /// a rename would not keep as it is (a `?` from another app, or `.md` at its end) is refused with `invalidName`.
     public func journalDateChange(
         of entry: JournalEntry, in journal: String, to date: JournalDate
     ) async throws -> RefactorModel? {
@@ -22,8 +22,11 @@ extension VaultSession {
         guard let model = renameModel(for: entry.path) else { throw JournalError.notFound(entry.path) }
         let name = entry.name.fileName(on: date, among: taken)
         // The rename adds the extensions itself.
-        model.name = String(name.dropLast(entry.name.isProtected ? Vault.lockedSuffix.count : 0).dropLast(".md".count))
-        guard Self.fileName(forTitle: model.name) == model.name else { throw JournalError.invalidName }
+        let plain = name.dropLast(entry.name.isProtected ? Vault.lockedSuffix.count : 0)
+        model.name = String(plain.dropLast(".md".count))
+        guard let item = root.item(at: entry.path), let renamed = try? Self.itemName(model.name, like: item),
+            renamed == plain
+        else { throw JournalError.invalidName }
         return model
     }
 
@@ -33,6 +36,11 @@ extension VaultSession {
     /// calls this first. Returns whether the entry is gone.
     @discardableResult
     public func removeEmptiedJournalEntry(at path: String) async -> Bool {
+        await removeEmptiedJournalEntry(at: path, beforeRemoval: {})
+    }
+
+    /// `beforeRemoval` runs after the last check, right before the file goes (tests).
+    func removeEmptiedJournalEntry(at path: String, beforeRemoval: @MainActor () -> Void) async -> Bool {
         let isInUse = { [self] in
             // A window that is still reading the entry counts too.
             !Self.editors(ofVault: vault.id, at: path).isEmpty || busyError(for: path) != nil
@@ -42,9 +50,15 @@ extension VaultSession {
         let (vault, reader) = (vault, JournalReader(vault: vault, keys: locks.sessionHolder))
         let empty = await OffMain.job { Self.isJournalEntry(path, in: vault) ? reader.emptyEntry(at: path) : nil }.value
         guard let empty, !isInUse(), !isStopped else { return false }
+        // Until it is gone and the windows know it, nothing opens the entry (like ``trashItem(_:)``).
+        let windows = [self] + siblingSessions()
+        let key = VaultPath.normalized(path)
+        for window in windows { window.items.beingTrashed.insert(key) }
+        defer { for window in windows { window.items.beingTrashed.remove(key) } }
+        beforeRemoval()
         let removed = await OffMain.job { Self.remove(path, ifItHolds: empty, in: vault) }.value
         if removed {
-            for window in [self] + siblingSessions() { window.closeTabsOfVanishedNote(path) }
+            for window in windows { window.closeTabsOfVanishedNote(path) }
             await handle([.changed(path)])
         }
         return removed
@@ -87,10 +101,11 @@ extension JournalReader {
         let place = frontmatter["place"]?.scalarText.map {
             FrontmatterEditing.yamlLines(key: "place", value: .text($0))
         }
-        return isPlain
-            && frontmatter.yaml.split(whereSeparator: \.isNewline).allSatisfy { line in
-                isBlank(String(line)) || place == [String(line)]
-                    || !line.contains("#") && ownProperties.contains { line.hasPrefix($0 + ":") }
+        // Every property has one line: a line more belongs to a value over more lines, whatever it looks like.
+        let lines = frontmatter.yaml.split(whereSeparator: \.isNewline).map(String.init).filter { !isBlank($0) }
+        return isPlain && lines.count == frontmatter.entries.count
+            && lines.allSatisfy { line in
+                place == [line] || !line.contains("#") && ownProperties.contains { line.hasPrefix($0 + ":") }
             }
     }
 }
