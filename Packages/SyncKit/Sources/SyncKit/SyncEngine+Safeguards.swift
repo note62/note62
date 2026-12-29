@@ -37,7 +37,7 @@ extension SyncEngine {
             return true
         }.count
         let created = Set(localInfos.keys).union(notDownloaded.keys)
-            .filter { state.entries[$0] == nil && !LockStatePaths.isSynced($0) }.count
+            .filter { state.entries[$0] == nil && !SyncedMetadata.isConfiguration($0) }.count
         let missing = max(0, gone - created)
         if missing >= 10 && missing * 2 >= tracked.count {
             throw SyncError.suspiciousLocalDeletion(missing: missing, known: tracked.count)
@@ -45,8 +45,8 @@ extension SyncEngine {
     }
 
     /// What the mass-deletion safeguards count: what this run synchronizes, and files that are not downloaded (they
-    /// are present), never the journal records.
+    /// are present), never the lock records or the marks of journals.
     func isGuarded(_ path: String) -> Bool {
-        inScope(path) && (!skippedPaths.contains(path) || notDownloaded[path] != nil) && !LockStatePaths.isSynced(path)
+        inScope(path) && (!skippedPaths.contains(path) || notDownloaded[path] != nil) && !SyncedMetadata.isConfiguration(path)
     }
 }
