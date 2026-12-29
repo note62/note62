@@ -25,6 +25,8 @@ public enum NoteIntentFailure: Error, Equatable, Sendable {
     case templateGone
     /// The note is open and its text cannot be saved (a conflict nobody settled, a failed write).
     case notSaved
+    /// The day has a record already, so the value given for it was not written.
+    case habitHasRecord
     /// The device is locked and the vault cannot be read.
     case deviceLocked
     /// The notes are still being indexed, so a name cannot be looked up yet.

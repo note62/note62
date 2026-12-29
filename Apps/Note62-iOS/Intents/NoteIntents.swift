@@ -159,5 +159,8 @@ struct NoteShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: TasksForTodayIntent(), phrases: ["Tasks for today in \(.applicationName)"],
             shortTitle: "Tasks for Today", systemImageName: "checklist")
+        AppShortcut(
+            intent: RecordHabitIntent(), phrases: ["Check a habit in \(.applicationName)"], shortTitle: "Check Habit",
+            systemImageName: "checkmark.seal")
     }
 }

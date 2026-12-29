@@ -139,13 +139,18 @@ extension VaultSession {
     /// Checks or unchecks a day of a habit (today by default; never a day to come). The line of the record changes
     /// like a task in a view does: an open note in its editor (one edit that can be undone, so its unsaved changes
     /// are kept), any other note on disk, only while it is still the text that was read. A locked note is never
-    /// written. Returns whether the note holds what was asked for; if not, ``habitFailure`` says why.
+    /// written. `comment` follows the date of a new check. Returns whether the note holds what was asked for; if not,
+    /// ``habitFailure`` says why.
     @discardableResult
-    public func setHabit(atPath path: String, checked: Bool, on day: TaskDate? = nil) -> Bool {
-        setHabit(atPath: path, checked: checked, on: day, expecting: nil)
+    public func setHabit(
+        atPath path: String, checked: Bool, on day: TaskDate? = nil, comment: String = ""
+    ) -> Bool {
+        setHabit(atPath: path, checked: checked, on: day, comment: comment, expecting: nil)
     }
 
-    private func setHabit(atPath path: String, checked: Bool, on day: TaskDate?, expecting notes: [String]?) -> Bool {
+    private func setHabit(
+        atPath path: String, checked: Bool, on day: TaskDate?, comment: String = "", expecting notes: [String]?
+    ) -> Bool {
         let store = enrichmentJob.habits
         store.failure = nil
         guard let today = habitToday else { return false }
@@ -160,7 +165,8 @@ extension VaultSession {
             return false
         }
         do {
-            let text = try writeHabit(atPath: path, checked: checked, on: day, expecting: notes)
+            let text = try writeHabit(
+                atPath: path, checked: checked, on: day, comment: comment, expecting: notes)
             store.generation += 1
             let changed = Habit(path: path, text: text, today: today)
             if let changed, let index = store.habits.firstIndex(where: { $0.path == path }) {
@@ -184,7 +190,7 @@ extension VaultSession {
 
     /// Returns the text of the note after the change.
     private func writeHabit(
-        atPath path: String, checked: Bool, on day: TaskDate, expecting notes: [String]?
+        atPath path: String, checked: Bool, on day: TaskDate, comment: String, expecting notes: [String]?
     ) throws -> String {
         let change = { (text: String) throws -> String in
             // The note may not be a habit any more: nothing is added to it.
@@ -193,7 +199,9 @@ extension VaultSession {
             if let notes, HabitRecord(note: text).entries.filter({ $0.date == day }).map(\.note) != notes {
                 throw ViewEditError.stale(path)
             }
-            let updated = checked ? HabitRecord.checking(day, in: text) : HabitRecord.unchecking(day, in: text)
+            let updated =
+                checked
+                ? HabitRecord.checking(day, comment: comment, in: text) : HabitRecord.unchecking(day, in: text)
             guard let updated else { throw ViewEditError.taskEditFailed("The day could not be saved") }
             return updated
         }
