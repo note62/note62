@@ -18,6 +18,8 @@ struct HabitDetailFigures: Equatable, Sendable {
     let statistics: HabitStatistics
     /// The overview of the last weeks, the oldest first.
     let weeks: [[HabitOverviewDay]]
+    /// The boxes of a goal counted in weeks or months; empty for a goal of days.
+    let periods: [HabitOverviewPeriod]
     /// The weeks of the shown month from Monday; nil is a day of a neighbouring month.
     let month: [[HabitOverviewDay?]]
 
@@ -26,6 +28,7 @@ struct HabitDetailFigures: Equatable, Sendable {
         let (goal, days, today) = (request.goal, request.days, request.today)
         statistics = HabitStatistics(goal: goal, days: days, today: today)
         weeks = HabitOverviewDay.weeks(goal: goal, days: days, today: today)
+        periods = HabitOverviewPeriod.last(goal: goal, days: days, today: today)
         let grid = MonthGrid.weeks(of: request.month, firstWeekday: 2).filter { $0.contains(where: \.inMonth) }
         let inMonth = grid.joined().filter(\.inMonth).map(\.date)
         let marked =
@@ -48,6 +51,8 @@ final class HabitDetailModel {
     /// Nil is the month of today, which it keeps following over midnight.
     private var chosenMonth: TaskDate?
     private(set) var figures: HabitDetailFigures?
+    /// The question before a day is removed.
+    var removal: HabitRemoval?
 
     init(session: VaultSession, path: String) {
         self.session = session
@@ -88,10 +93,10 @@ final class HabitDetailModel {
         if computed.request == self.request { figures = computed }
     }
 
-    /// Adds the day to the record or removes it; a day to come is left alone.
+    /// Adds the day to the record or asks to remove it; a day to come is left alone.
     func toggle(_ day: TaskDate) {
         guard let habit, let today, day <= today else { return }
-        session.setHabit(atPath: path, checked: !habit.days.contains(day), on: day)
+        removal = session.toggleHabit(atPath: path, checked: !habit.days.contains(day), on: day)
     }
 
     /// Why the last check was not written.
