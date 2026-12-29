@@ -5,6 +5,7 @@ import VaultKit
 /// **New Entry** of a journal (ADR 0015): an empty field, what the user picked in the suggestions and, when the journal
 /// records it, the place. Nothing is written before Done.
 struct NewEntrySheet: View {
+    let session: VaultSession
     @Bindable var draft: JournalEntryDraft
     @State private var picksSuggestion = false
     @State private var asksToDiscard = false
@@ -12,6 +13,9 @@ struct NewEntrySheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.themePalette) private var palette
+
+    /// The journal is protected and closed: what is written here may not stay on screen.
+    private var isClosed: Bool { session.isInLockedFolder(draft.journal) && !session.canRead(draft.journal) }
 
     var body: some View {
         NavigationStack {
@@ -29,7 +33,7 @@ struct NewEntrySheet: View {
             }
             .disabled(draft.isWorking)
             .flatForm()
-            .navigationTitle(Text(verbatim: JournalText.day(draft.date, locale: locale)))
+            .navigationTitle(Text(verbatim: JournalText.day(draft.date, today: JournalDate(.now), locale: locale)))
             .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -52,6 +56,7 @@ struct NewEntrySheet: View {
         .journalSuggestions(isPresented: $picksSuggestion) { draft.add($0) }
         .task { await draft.load() }
         .onAppear { textFocused = true }
+        .onChange(of: isClosed) { if isClosed { close() } }
     }
 
     private var text: some View {
@@ -101,6 +106,12 @@ struct NewEntrySheet: View {
         Task {
             if await draft.finish() != nil { dismiss() }
         }
+    }
+
+    /// The journal has closed: what is written is saved first, encrypted, as in an entry that is open. When it cannot be
+    /// saved, the sheet stays and says why.
+    private func close() {
+        if draft.canFinish { finish() } else if !draft.isWorking { discard() }
     }
 
     private func discard() {

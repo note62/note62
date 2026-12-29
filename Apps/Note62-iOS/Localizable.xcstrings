@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ is locked": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ je zamčený"
+          }
+        }
+      }
+    },
     "%@: before the start": {
       "localizations": {
         "cs": {
@@ -66,6 +76,58 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld notes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld photos": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld fotka"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld fotky"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld fotky"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld fotek"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photo"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photos"
                 }
               }
             }
@@ -205,6 +267,58 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld today"
+          }
+        }
+      }
+    },
+    "%lld years ago": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Před rokem"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Před %lld lety"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Před %lld roku"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Před %lld lety"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "A year ago"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld years ago"
+                }
+              }
+            }
           }
         }
       }
@@ -367,6 +481,16 @@
         }
       }
     },
+    "Empty entry": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prázdný zápis"
+          }
+        }
+      }
+    },
     "Every week": {
       "localizations": {
         "cs": {
@@ -415,6 +539,68 @@
         }
       }
     },
+    "Locks %lld minutes after you leave it": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zamkne se minutu po odchodu"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zamkne se %lld minuty po odchodu"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zamkne se %lld minuty po odchodu"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zamkne se %lld minut po odchodu"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Locks 1 minute after you leave it"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Locks %lld minutes after you leave it"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Locks right after you leave it": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamkne se hned po odchodu"
+          }
+        }
+      }
+    },
     "New Habit": {
       "localizations": {
         "cs": {
@@ -459,6 +645,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notes to encrypt: %1$lld. Other files to encrypt: %2$lld."
+          }
+        }
+      }
+    },
+    "Nothing here yet. The first entry can be a single sentence.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatím prázdný. První zápis může mít klidně jednu větu."
           }
         }
       }
@@ -1383,6 +1579,16 @@
         }
       }
     },
+    "The entries are encrypted on the disk. AI does not read them.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zápisy jsou na disku zašifrované. AI je nečte."
+          }
+        }
+      }
+    },
     "The entry was changed elsewhere meanwhile. Your text was not written into it.": {
       "localizations": {
         "cs": {
@@ -1553,6 +1759,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "This belongs to a protected journal. Open the journal first."
+          }
+        }
+      }
+    },
+    "This entry cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento zápis nejde přečíst."
+          }
+        }
+      }
+    },
+    "This entry is locked.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento zápis je zamčený."
           }
         }
       }
@@ -28369,26 +28595,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deník nejde přečíst"
-          }
-        }
-      }
-    },
-    "No entries yet": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zatím žádný zápis"
-          }
-        }
-      }
-    },
-    "The first entry can be a single sentence.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "První zápis může mít klidně jednu větu."
           }
         }
       }

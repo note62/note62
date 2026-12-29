@@ -323,34 +323,6 @@ extension PhoneTabs {
     }
 }
 
-/// The note pushed by a place: the editor when the place is on screen, a blank page while another one is.
-struct PhoneNoteDestination: View {
-    let session: VaultSession
-    let host: PreviewHost
-    @Binding var mode: ViewMode
-    let isActive: Bool
-    /// Why the undo of a rename from the title menu could not be done.
-    @State private var failure: String?
-
-    var body: some View {
-        if isActive {
-            NoteOrView(session: session, host: host, mode: $mode)
-                // Outside the Notes tab there is no `ItemManagement`: the way back from a rename is offered here.
-                .overlay(alignment: .bottom) { RefactorUndoBar(session: session) { failure = $0 } }
-                .alert(
-                    "The change could not be made",
-                    isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
-                ) {
-                    Button("OK", role: .cancel) {}
-                } message: {
-                    Text(failure ?? "")
-                }
-        } else {
-            PhoneNotePlaceholder()
-        }
-    }
-}
-
 /// Tasks: the views of the Mac; a tap on a task opens its note on the line of the task.
 struct PhoneTasksTab: View {
     let session: VaultSession

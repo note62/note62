@@ -39,12 +39,15 @@ struct LockedNoteScreen: View {
 /// that unlocks all locked notes.
 struct UnlockPanelView: View {
     let session: VaultSession
+    private let asksAtOnce: Bool
     @State private var model: UnlockPanelModel
     @Environment(\.themePalette) private var palette
 
     /// `path`: the locked content the panel stands for; `nil` unlocks the notes and opens no journal.
-    init(session: VaultSession, path: String? = nil, startsWithRecovery: Bool = false) {
+    /// `asksAtOnce`: Face ID comes without a tap.
+    init(session: VaultSession, path: String? = nil, startsWithRecovery: Bool = false, asksAtOnce: Bool = true) {
         self.session = session
+        self.asksAtOnce = asksAtOnce
         _model = State(
             initialValue: UnlockPanelModel(
                 session: session, path: path, startsWithRecovery: startsWithRecovery))
@@ -67,7 +70,7 @@ struct UnlockPanelView: View {
         .onAppear { locks.refresh() }
         // Face ID is asked for at once when the screen comes up, as the system apps do, but not in the flow of the
         // recovery key. A failure only leaves the password field, and the hint says why.
-        .task { await model.unlockWithBiometricsOnShow() }
+        .task(id: asksAtOnce) { if asksAtOnce { await model.unlockWithBiometricsOnShow() } }
     }
 
     @ViewBuilder private var content: some View {
