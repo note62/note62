@@ -83,22 +83,6 @@
         }
       }
     },
-    "Daily Notes": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Denní poznámky"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Daily Notes"
-          }
-        }
-      }
-    },
     "done %lld×": {
       "localizations": {
         "cs": {
@@ -125,22 +109,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Splněno, tento týden %lld×."
-          }
-        }
-      }
-    },
-    "Files of this folder that are in the trash stay as they are.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Soubory z této složky, které jsou v koši, zůstanou, jak jsou."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Files of this folder that are in the trash stay as they are."
           }
         }
       }
@@ -195,6 +163,80 @@
         }
       }
     },
+    "partly met": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "splněno částečně"
+          }
+        }
+      }
+    },
+    "Remove Entry": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odstranit záznam"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Entry"
+          }
+        }
+      }
+    },
+    "Remove the entry of “%@” for %@?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odstranit záznam „%1$@“ ze dne %2$@?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the entry of “%@” for %@?"
+          }
+        }
+      }
+    },
+    "Daily Notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denní poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily Notes"
+          }
+        }
+      }
+    },
+    "Files of this folder that are in the trash stay as they are.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory z této složky, které jsou v koši, zůstanou, jak jsou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files of this folder that are in the trash stay as they are."
+          }
+        }
+      }
+    },
     "Notes to encrypt: %lld. Other files to encrypt: %lld.": {
       "localizations": {
         "cs": {
@@ -207,16 +249,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notes to encrypt: %1$lld. Other files to encrypt: %2$lld."
-          }
-        }
-      }
-    },
-    "partly met": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "splněno částečně"
           }
         }
       }
@@ -279,38 +311,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Files over 50 MB stay readable (%1$lld): %2$@"
-          }
-        }
-      }
-    },
-    "Remove Entry": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odstranit záznam"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove Entry"
-          }
-        }
-      }
-    },
-    "Remove the entry of “%@” for %@?": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odstranit záznam „%1$@“ ze dne %2$@?"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove the entry of “%@” for %@?"
           }
         }
       }
