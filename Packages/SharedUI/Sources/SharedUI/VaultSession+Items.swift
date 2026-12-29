@@ -122,6 +122,9 @@ final class ItemTracking {
     var unmarkedJournals: [String] = []
     /// The entries that are being written in the pages of the journals (``VaultSession/journalDraft(in:)``).
     var journalDrafts: [NewJournalEntryModel] = []
+    /// The open sheets of New Entry (iPhone and iPad), and where what is typed in them is kept.
+    @ObservationIgnored var entryDrafts: [OpenEntryDraft] = []
+    @ObservationIgnored var entryDraftStore: JournalDraftStore?
     /// The selected items of the tree (``VaultSession/selectedPaths``).
     var treeSelection = TreeSelection()
     /// Items (normalized paths) that are being moved to the trash right now, in every window of the vault: nothing

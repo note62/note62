@@ -39,6 +39,8 @@ public struct ShareStaging: Sendable {
     public let directory: URL
     public private(set) var files: [ShareClipFile] = []
     private var total = 0
+    /// The number of the next folder; one of a dropped file is not used again.
+    private var next = 0
 
     init(directory: URL) {
         self.directory = directory
@@ -55,7 +57,7 @@ public struct ShareStaging: Sendable {
         guard size <= ShareClip.maximumFileSize else { throw ShareFileRefusal.tooLarge }
         guard total + size <= ShareClip.maximumTotalSize else { throw ShareFileRefusal.tooLargeTogether }
         // A folder for every file, so two files of one name do not meet.
-        let number = String(files.count)
+        let number = String(next)
         let folder = directory.appending(path: number, directoryHint: .isDirectory)
         let name = source.lastPathComponent
         do {
@@ -70,8 +72,18 @@ public struct ShareStaging: Sendable {
             try? FileManager.default.removeItem(at: folder)
             throw error
         }
+        next += 1
         total += size
         files.append(ShareClipFile(path: number + "/" + name, photo: photo))
+    }
+
+    /// Removes the files `isDropped` says yes to, with their copies.
+    mutating func drop(where isDropped: (ShareClipFile) -> Bool) {
+        for file in files where isDropped(file) {
+            let folder = directory.appending(path: file.path).deletingLastPathComponent()
+            try? FileManager.default.removeItem(at: folder)
+            files.removeAll { $0 == file }
+        }
     }
 
     /// Removes what was copied (Cancel).

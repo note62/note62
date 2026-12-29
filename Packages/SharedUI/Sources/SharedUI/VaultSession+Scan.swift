@@ -6,6 +6,22 @@ import os
 // Scanning the vault off the main thread and applying watcher batches to the tree of a `VaultSession`.
 
 extension VaultSession {
+    /// Rescans the whole vault.
+    public func reload() async {
+        let vault = vault
+        let result = await OffMain.job { Self.scanAll(vault) }.value
+        refreshLockedFolders()
+        switch result {
+        case .success(let tree):
+            scanFailure = nil
+            setRoot(tree)
+        case .failure(let message):
+            scanFailure = message
+        }
+        // A mark that cannot be read is recognized by the folders of the vault, which are known only now.
+        if !protection.marks.isComplete { refreshLockedFolders() }
+    }
+
     /// A change of a diagram file, of a folder (it may hold one) or lost events.
     nonisolated static func mayTouchDiagram(_ change: VaultChange) -> Bool {
         switch change {

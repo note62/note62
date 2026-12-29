@@ -29,6 +29,8 @@ public final class TaskCheckIntake {
         public var refused: [Refusal] = []
         /// Records left for a later run (another vault, a failed write, a note that could not be saved).
         public var kept = 0
+        /// A record waits for a note that is not downloaded; iCloud was asked for it, so another run may write it soon.
+        public var awaitsDownload = false
     }
 
     private enum Outcome {
@@ -37,6 +39,8 @@ public final class TaskCheckIntake {
         case done
         case refused(Refusal)
         case kept
+        /// The note is not on this device now.
+        case notDownloaded
     }
 
     private static let log = Logger(subsystem: "app.note62", category: "task-checks")
@@ -86,14 +90,16 @@ public final class TaskCheckIntake {
                 result.kept += 1
                 continue
             }
-            switch await apply(check, to: session) {
+            let outcome = await apply(check, to: session)
+            switch outcome {
             case .written:
                 result.written += 1
             case .done:
                 break
             case .refused(let reason):
                 result.refused.append(reason)
-            case .kept:
+            case .kept, .notDownloaded:
+                if case .notDownloaded = outcome { result.awaitsDownload = true }
                 result.kept += 1
                 continue
             }
@@ -149,12 +155,21 @@ public final class TaskCheckIntake {
     /// Where the note of the record is now.
     private func locate(_ check: TaskCheck, in session: VaultSession) async -> Location {
         let access = AgentNoteAccess(vault: session.vault, closesJournals: false)
+        let isHere = session.vault.isDownloaded(check.path)
         // A file that cannot be read now says nothing about the check: the record waits.
-        guard !isUnreadable(check.path, in: session) else { return .stop(.kept) }
-        if access.canUseNow(check.path), isNote(of: check, at: check.path, in: session) { return .at(check.path) }
+        guard !isHere || !isUnreadable(check.path, in: session) else { return .stop(.kept) }
+        if isHere, access.canUseNow(check.path), isNote(of: check, at: check.path, in: session) {
+            return .at(check.path)
+        }
         // Renamed or moved, maybe with another note at its old path now: the stable ID still finds it.
         let found =
             if let id = check.note { try? await session.index?.note(stableID: id) } else { IndexedNote?.none }
+        // The note itself is away, or nothing else tells where it is: the record waits for it.
+        let wanted = found?.path ?? check.path
+        guard session.vault.isDownloaded(wanted) else {
+            session.vault.requestDownload(wanted)
+            return .stop(.notDownloaded)
+        }
         if let found, isUnreadable(found.path, in: session) { return .stop(.kept) }
         guard let found, access.canUseNow(found.path) else {
             let isHabit = check.day != nil

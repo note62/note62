@@ -3,7 +3,7 @@ import SwiftUI
 import VaultKit
 
 /// **New Entry** of a journal (ADR 0015): an empty field, what the user picked in the suggestions and, when the journal
-/// records it, the place. Nothing is written before Done.
+/// records it, the place. Nothing is written into the vault before Done.
 struct NewEntrySheet: View {
     let session: VaultSession
     @Bindable var draft: JournalEntryDraft
@@ -21,6 +21,7 @@ struct NewEntrySheet: View {
         NavigationStack {
             Form {
                 text
+                if !draft.otherJournals.isEmpty { otherJournals }
                 if draft.offersSuggestions, JournalSuggestions.isAvailable { suggestions }
                 if draft.recordsPlace {
                     Section("Place") {
@@ -63,7 +64,7 @@ struct NewEntrySheet: View {
         .onAppear { textFocused = true }
         .onChange(of: isClosed) {
             guard isClosed else { return }
-            Task { if await draft.journalClosed() { dismiss() } }
+            write { await draft.journalClosed() }
         }
     }
 
@@ -76,6 +77,27 @@ struct NewEntrySheet: View {
             if let notice = draft.notice {
                 Label(JournalText.message(notice), icon: .alert).foregroundStyle(palette.danger)
             }
+        }
+    }
+
+    /// The journal is not there any more: where the entry goes instead.
+    private var otherJournals: some View {
+        Section {
+            ForEach(draft.otherJournals) { journal in
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: journal.name)
+                        Text(journal.isProtected ? "Protected with a password" : "Not protected")
+                            .font(.footnote)
+                            .foregroundStyle(palette.muted)
+                    }
+                    Spacer(minLength: 4)
+                    ActionButton(title: "Save Here") { finish(in: journal) }
+                        .accessibilityLabel(Text("Save in “\(journal.name)”"))
+                }
+            }
+        } header: {
+            Text("Save in Another Journal")
         }
     }
 
@@ -111,8 +133,19 @@ struct NewEntrySheet: View {
     }
 
     private func finish() {
+        write { await draft.finish() != nil }
+    }
+
+    private func finish(in journal: Journal) {
+        write { await draft.finish(in: journal.path) != nil }
+    }
+
+    /// The app may be on its way to the background: the system waits until the entry is written.
+    private func write(_ save: @escaping @MainActor () async -> Bool) {
+        let time = SuspensionDelay()
         Task {
-            if await draft.finish() != nil { dismiss() }
+            if await save() { dismiss() }
+            time.end()
         }
     }
 

@@ -229,14 +229,6 @@ extension VaultSession {
         locks.didTick = { [weak self] in self?.lockDidTick() }
     }
 
-    func notesDidUnlock() {
-        // Unlocked again while unlocked (a reset of the password): what is shown is not dropped yet.
-        if items.closedJournals == nil { items.closedJournals = vault.closedJournals() }
-        if case .locked(let path) = note { loadNote(path) }
-        // A transition that could not be finished without the key (docs/16, journal).
-        if !lockJournal.pending().isEmpty { Task { await recoverLockTransitions() } }
-    }
-
     /// ⌘L: locks all locked notes of the vault (the key leaves the memory). `false` when the open note could not
     /// be saved. In a window that is locked already it tries again to close the journals that stayed open because
     /// another window could not save their text.
@@ -250,12 +242,6 @@ extension VaultSession {
 
     // MARK: - Locked folders
 
-    /// Reads the marks of the locked folders again (another device or `n62` may have changed them).
-    func refreshLockedFolders() {
-        let marked = Set(LockedFolderStorage(vaultRoot: vault.rootURL).paths())
-        if marked != lockedFolders { lockedFolders = marked }
-    }
-
     /// The locked folders, read from the disk now.
     var markedFolders: Set<String> {
         refreshLockedFolders()
@@ -268,9 +254,11 @@ extension VaultSession {
     }
 
     /// What a new note in `folder` needs: `.some(nil)` for a plain folder, the public key for a locked one, `nil`
-    /// when the folder is locked but the keys cannot be read (nothing may be written as plain text then).
+    /// when the folder is locked but the keys cannot be read, or when it is not known whether it is locked (nothing may
+    /// be written as plain text then).
     func keyForNewNote(in folder: String) -> LockPublicKey?? {
         refreshLockedFolders()
+        guard !isProtectionUnclear(of: folder) else { return nil }
         guard isInLockedFolder(folder) else { return .some(nil) }
         locks.refresh()
         guard let key = try? locks.publicKey(), key.suite.isSupportedHere else { return nil }
@@ -292,7 +280,7 @@ extension VaultSession {
             guard target != folder else { continue }
             do {
                 try storage.mark(target)
-                try storage.unmark(folder)
+                try removeProtectionMarks(of: folder)
             } catch {
                 failed.append(target)
             }
@@ -403,9 +391,9 @@ extension VaultSession {
         let unlocked = locks.currentSession
         // The attachments are looked at on the saved notes, off the main thread.
         let plan = await OffMain.job {
-            AttachmentProtection.planProtection(vault: vault, tree: tree, notes: paths, files: files)
+            AttachmentProtection.planLocking(vault: vault, tree: tree, notes: paths, files: files, session: unlocked)
         }.value
-        let names = shared == .copy ? copyNames(for: plan.shared) : [:]
+        let names = shared == .copy ? copyNames(for: plan) : [:]
         // An attachment that only these notes use is encrypted and removed: its editor (a diagram file) is settled
         // first, as the editor of a note is, so that its text is not written as a readable copy afterwards.
         let attachmentEditor: String?
@@ -459,7 +447,7 @@ extension VaultSession {
         // Unlocking for good removes the mark: new notes in the folder are plain again.
         let wasMarked = markedFolders.contains(path)
         let journals = vault.protectedJournals(touching: path)
-        do { try LockedFolderStorage(vaultRoot: vault.rootURL).unmark(path) } catch {
+        do { try removeProtectionMarks(of: path) } catch {
             throw NoteLockFailure.failed("the mark of the locked folder cannot be removed")
         }
         refreshLockedFolders()
@@ -587,7 +575,7 @@ extension VaultSession {
         if let reopen {
             // The note that was open: its new file (or the old one when it failed) is shown again. An attachment
             // that was encrypted is shown as the protected file it is now.
-            let protected = reopen + Vault.lockedSuffix
+            let protected = attachments.moved[reopen] ?? reopen + Vault.lockedSuffix
             if attachments.protected.contains(protected) {
                 select(protected)
             } else {

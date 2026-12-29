@@ -68,7 +68,7 @@ public struct JournalAgentAccess: Sendable {
     // MARK: - Reading
 
     private static let marks = Vault.metadataFolderName + "/journals"
-    private static let protected = Vault.metadataFolderName + "/locked-folders"
+    private static let protected = FolderProtection.folder
 
     func read(_ marks: JournalMarks) -> Closed {
         guard !marks.isDamaged else { return Closed(folders: marks.journals.map(\.path), isWholeVault: true) }
@@ -84,22 +84,8 @@ public struct JournalAgentAccess: Sendable {
     /// The folders protected with the password (docs/16), or `nil` when that cannot be told: every journal counts as
     /// protected then.
     func protectedFolders() -> [String]? {
-        struct Mark: Decodable { var path: String }
-        let folder = url(Self.protected)
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else {
-            return stamp(Self.protected) == nil ? [] : nil
-        }
-        var paths: [String] = []
-        for name in names {
-            // A file of iCloud that is not downloaded stands as a hidden placeholder.
-            if name.hasPrefix("."), name.hasSuffix(".json.icloud") { return nil }
-            guard name.lowercased().hasSuffix(".json"), !name.hasPrefix(".") else { continue }
-            guard let data = try? Data(contentsOf: folder.appendingPathComponent(name)),
-                let mark = try? JSONDecoder().decode(Mark.self, from: data), !VaultPath.components(mark.path).isEmpty
-            else { return nil }
-            paths.append(mark.path)
-        }
-        return paths
+        let marks = FolderProtection(vault: vault).marks()
+        return marks.isComplete ? marks.folders : nil
     }
 
     static func isWithin(_ path: String, _ folder: String) -> Bool {

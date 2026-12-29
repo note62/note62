@@ -13,6 +13,8 @@ enum TaskCheckTakeover {
         TaskCheckIntake(mailbox: $0) { await TaskNotifications.service.sendWritten($0) }
     }
     private static var watch: TaskCheckMailbox.Watch?
+    /// Nothing in the mailbox changes when a note that was asked for is downloaded.
+    private static var retry: Task<Void, Never>?
     /// The vault of the window that was active last.
     private static weak var session: VaultSession?
 
@@ -45,6 +47,16 @@ enum TaskCheckTakeover {
             }
         }
         let result = await intake.drain(into: session)
+        retry?.cancel()
+        retry =
+            !result.awaitsDownload
+            ? nil
+            : Task {
+                try? await Task.sleep(for: .seconds(20))
+                guard !Task.isCancelled else { return }
+                retry = nil
+                TaskCheckNotice.shared.add(await run(TaskCheckTakeover.session))
+            }
         // The widget shows what the note says now, also a task that was not written.
         if result.written > 0 || !result.refused.isEmpty {
             await WidgetSnapshots.shared.updateInBackground(session: session)

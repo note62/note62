@@ -1,6 +1,38 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "It could not be saved now. It is kept on this device and becomes a note of the Inbox as soon as possible.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teď to nejde uložit. Zůstává to v tomto zařízení a stane se to poznámkou v Inboxu, jakmile to půjde."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It could not be saved now. It is kept on this device and becomes a note of the Inbox as soon as possible."
+          }
+        }
+      }
+    },
+    "“%@” waits: the folder “%@” is protected and takes no files. Remove the protection or choose another folder.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ čeká: složka „%2$@“ je chráněná a soubory nepřijímá. Zrušte ochranu, nebo zvolte jinou složku."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” waits: the folder “%2$@” is protected and takes no files. Remove the protection or choose another folder."
+          }
+        }
+      }
+    },
     "%@ stops working until you give it the new token. Other clients are not affected.": {
       "localizations": {
         "cs": {
@@ -417,6 +449,16 @@
         }
       }
     },
+    "An unfinished entry of this journal is encrypted. Unlock the notes, then open New Entry.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozepsaný zápis tohoto deníku je zašifrovaný. Odemkněte poznámky a znovu otevřete Nový zápis."
+          }
+        }
+      }
+    },
     "before the start": {
       "localizations": {
         "cs": {
@@ -629,6 +671,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "For a program such as Raycast. It reads the same notes as the external agents, nothing more, and can be removed alone. Its name is in the log of changes and in the version history. The tokens are only in the Keychain of this Mac."
+          }
+        }
+      }
+    },
+    "It is not known yet which folders are protected, so nothing was written. Try again in a moment.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatím není známo, které složky jsou chráněné, proto se nic nezapsalo. Zkuste to za chvíli znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is not known yet which folders are protected, so nothing was written. Try again in a moment."
+          }
+        }
+      }
+    },
+    "It is not known yet which folders are protected. What you shared waits and is stored once it is known.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatím není známo, které složky jsou chráněné. Co jste sdíleli, počká a uloží se, až to bude jasné."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is not known yet which folders are protected. What you shared waits and is stored once it is known."
           }
         }
       }
@@ -965,6 +1039,22 @@
         }
       }
     },
+    "Nothing was written": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nic se nezapsalo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was written"
+          }
+        }
+      }
+    },
     "Offer photos and places of the day": {
       "localizations": {
         "cs": {
@@ -1227,6 +1317,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "V zamčené složce bez šifrování"
+          }
+        }
+      }
+    },
+    "Files that only entries of a journal use move into its folder (%lld): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory, které používají jen zápisy deníku, se přesunou do jeho složky (%1$lld): %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files that only entries of a journal use move into its folder (%1$lld): %2$@"
           }
         }
       }

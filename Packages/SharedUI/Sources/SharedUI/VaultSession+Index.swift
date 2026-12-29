@@ -396,7 +396,7 @@ extension VaultSession {
         guard !isHeldByMove(folder) else { return nil }
         let vault = vault
         // A locked folder: the note is written encrypted, and never as plain text when the keys cannot be read.
-        guard let key = keyForNewNote(in: folder) else { return nil }
+        guard let key = keyToCreate(in: folder) else { return nil }
         let path = await OffMain.job {
             Self.writeNewNote(vault: vault, name: name, folder: folder, text: text, key: key)
         }.value
@@ -411,7 +411,7 @@ extension VaultSession {
     /// written. In a locked folder it is encrypted from the start (`Name.puml.n62lock`, docs/16).
     @discardableResult
     public func createDiagram(_ language: DiagramFile, named name: String, in folder: String = "") async -> String? {
-        guard !isHeldByMove(folder), let key = keyForNewNote(in: folder) else { return nil }
+        guard !isHeldByMove(folder), let key = keyToCreate(in: folder) else { return nil }
         let vault = vault
         let path = await OffMain.job {
             Self.writeNewDiagram(vault: vault, language: language, name: name, folder: folder, key: key)

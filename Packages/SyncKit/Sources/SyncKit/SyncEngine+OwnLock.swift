@@ -9,10 +9,12 @@ extension SyncEngine {
     /// next to the encrypted one. The other version is kept encrypted as a conflict copy and the readable file on
     /// the server is deleted (only if it is still that version). A server version that equals the base is left to
     /// the ordinary decision (a plain deletion).
-    func applyOwnLock(_ item: LockJournalRecord.Item, support: SyncLockSupport) async throws {
+    func applyOwnLock(
+        _ item: LockJournalRecord.Item, of record: LockJournalRecord, support: SyncLockSupport
+    ) async throws {
         let from = VaultPath.normalized(item.from)
-        let to = VaultPath.normalized(item.to)
-        guard to == from + "." + LockedFile.pathExtension, inScope(from), !skippedPaths.contains(from),
+        let to = lockedTwin(of: item, in: record)
+        guard item.to == item.from + "." + LockedFile.pathExtension, inScope(from), !skippedPaths.contains(from),
             !handled.contains(from)
         else { return }
         // The cheap check first (this runs for every item of every lock record): the readable file is on the server.

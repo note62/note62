@@ -144,7 +144,9 @@ public final class WidgetSnapshotWriter {
         if !session.isStopped {
             change(of: session.vault.id) { old in
                 let listed = Set(old.items.map(\.path) + old.unlisted.map(\.path) + (old.habits ?? []).map(\.path))
-                return old.removing(paths: listed.filter { !Self.isPlain($0, in: session) })
+                let hidden = listed.filter { !Self.isPlain($0, in: session) }
+                let away = hidden.filter { Self.isAway($0, in: session) }
+                return old.removing(paths: hidden.subtracting(away)).unlisting(paths: away)
             }
         }
         let date = now()
@@ -176,20 +178,34 @@ public final class WidgetSnapshotWriter {
             plain[path] = result
             return result
         }
+        // A note that is not downloaded cannot be asked whether it is locked: nothing of it is listed, its tasks are only
+        // counted, as the index knew them last.
+        var away: [String: Bool] = [:]
+        func isCounted(_ path: String) -> Bool {
+            if isReadable(path) { return true }
+            if let known = away[path] { return known }
+            let result = Self.isAway(path, in: session)
+            away[path] = result
+            return result
+        }
         // A task rescheduled between the two reads is in both: the later one holds.
         var seen: Set<String> = []
         let tasks = Array(
             (today + coming).flatMap(\.tasks).reversed()
-                .filter { $0.task.due != nil && seen.insert($0.id).inserted && isReadable($0.notePath) }
+                .filter { $0.task.due != nil && seen.insert($0.id).inserted && isCounted($0.notePath) }
                 .reversed())
         let written = context.today.description
         var earlier = 0
         var days: [String: Int] = [:]
         var unlisted: [String: WidgetSnapshot.Unlisted] = [:]
-        for (position, task) in tasks.enumerated() {
+        var listed: [IndexedTask] = []
+        for task in tasks {
             guard let day = task.task.due?.date.description else { continue }
             if day < written { earlier += 1 } else { days[day, default: 0] += 1 }
-            guard position >= WidgetSnapshot.itemLimit else { continue }
+            if listed.count < WidgetSnapshot.itemLimit, isReadable(task.notePath) {
+                listed.append(task)
+                continue
+            }
             let key = day < written ? WidgetSnapshot.earlierKey : day
             let path = VaultPath.normalized(task.notePath)
             unlisted[path, default: .init(path: path, note: task.noteStableID, days: [:])].days[key, default: 0] += 1
@@ -199,7 +215,7 @@ public final class WidgetSnapshotWriter {
         let palette = colors()
         let snapshot = WidgetSnapshot(
             vaultID: session.vault.id, written: written, through: through.description,
-            items: tasks.prefix(WidgetSnapshot.itemLimit).compactMap { Self.item($0, vaultID: session.vault.id) },
+            items: listed.compactMap { Self.item($0, vaultID: session.vault.id) },
             earlier: earlier, days: days, unlisted: unlisted.values.sorted { $0.path < $1.path }, light: palette.light,
             dark: palette.dark, habits: habits)
         // Only a change costs a reload of the widgets.
@@ -223,8 +239,17 @@ public final class WidgetSnapshotWriter {
     /// A plain note on the disk now, and not on its way to be locked. The rule is the one of the agent
     /// (`AgentNoteAccess`): the name, a `.n62lock` twin and the content of the file.
     private static func isPlain(_ path: String, in session: VaultSession) -> Bool {
-        !session.vault.lockGate.isLocking(path)
+        !session.vault.lockGate.isLocking(path) && session.vault.isDownloaded(path)
             && AgentNoteAccess(vault: session.vault, closesJournals: false).canUseNow(path)
+    }
+
+    /// A note that is a plain one by its name and place, and whose content is not on this device now.
+    private static func isAway(_ path: String, in session: VaultSession) -> Bool {
+        let folder = VaultPath.parent(of: path)
+        return !session.vault.isDownloaded(path) && !session.vault.lockGate.isLocking(path)
+            && !session.isInLockedFolder(folder) && !session.isProtectionUnclear(of: folder)
+            && session.root.item(at: path + Vault.lockedSuffix) == nil
+            && AgentNoteAccess(vault: session.vault, closesJournals: false).canUse(path)
     }
 
     private static func item(_ task: IndexedTask, vaultID: UUID) -> WidgetSnapshot.Item? {

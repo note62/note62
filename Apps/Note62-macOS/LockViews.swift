@@ -281,6 +281,16 @@ private struct LockLifecycle: ViewModifier {
                 Text("The open note could not be saved, so it stays open. Fix the problem and lock again with ⌘L.")
             }
             .alert(
+                "Nothing was written",
+                isPresented: Binding(
+                    get: { session.writeRefusal != nil }, set: { if !$0 { session.writeRefusal = nil } }),
+                presenting: session.writeRefusal
+            ) { _ in
+                Button("OK") {}
+            } message: {
+                Text($0)
+            }
+            .alert(
                 "Some folders are not protected",
                 isPresented: Binding(
                     get: { !session.unmarkedFolders.isEmpty },

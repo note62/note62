@@ -226,6 +226,21 @@ private struct Setup {
         #expect(try setup.text().contains("- [ ] call"))
     }
 
+    /// The other note at the old path is not downloaded: nothing waits for it.
+    @Test func aMovedNoteIsCheckedWhileTheOneAtItsOldPathIsAway() async throws {
+        let setup = try await Setup("---\nid: \(id)\n---\n- [ ] call\n")
+        setup.session.stop()
+        try FileManager.default.moveItem(
+            at: setup.vault.url.appending(path: "A.md"), to: setup.vault.url.appending(path: "B.md"))
+        try Data().write(to: setup.vault.url.appending(path: CloudPlaceholder.name(for: "A.md")))
+        let session = try await makeIndexedSession(setup.vault)
+        defer { session.stop() }
+        try setup.check("- [ ] call", line: 3, note: id, vaultID: session.vault.id)
+        let result = await setup.intake.drain(into: session)
+        #expect(result.written == 1 && !result.awaitsDownload)
+        #expect(try setup.text("B.md").contains("- [x] call"))
+    }
+
     @Test func aRunAskedForDuringAnotherIsNotDropped() async throws {
         let first = try await Setup("- [ ] other\n")
         let second = try await Setup("- [ ] call\n")

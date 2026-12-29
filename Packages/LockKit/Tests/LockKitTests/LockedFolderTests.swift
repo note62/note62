@@ -28,6 +28,19 @@ import Testing
         #expect(storage.paths().isEmpty, "all marks below Work are gone")
     }
 
+    @Test func aCopyOfAMarkGoesWithIt() throws {
+        let root = try Fixtures.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = LockedFolderStorage(vaultRoot: root)
+        try storage.mark("Private")
+        try storage.mark("Work")
+        let folder = root.appendingPathComponent(".note62/locked-folders")
+        try Data(#"{"version":1,"path":"Private"}"#.utf8).write(to: folder.appendingPathComponent("copy 2.json"))
+        try storage.unmark("Private")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 1)
+        #expect(storage.paths() == ["Work"])
+    }
+
     @Test func aDamagedFileIsSkipped() throws {
         let root = try Fixtures.temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }

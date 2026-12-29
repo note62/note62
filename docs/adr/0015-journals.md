@@ -64,6 +64,16 @@ There is one password, one key and one `LockSession` per vault; a journal does n
 
 This protects against somebody who looks at an unlocked app. It is not a second encryption layer: while the session is unlocked, its key can decrypt the journal.
 
+**Attachments of a protected journal.** An attachment that only entries of the journal use lies in the folder of the journal and closes with it.
+
+- When the protection is turned on, such attachments from elsewhere in the vault move into `attachments/` in the folder of the journal, where new entries keep their photos, and the app changes the links in the entries. The dialog names them.
+- An attachment that a note outside the journal uses stays where it is; the journal gets its encrypted copy, or the link stays when the person chose so. Entries of two journals count as notes outside each other. When it cannot be told who uses the attachment (a part of the vault or a note cannot be read, a locked note while the notes are locked), it stays too, encrypted where it is.
+- A file that a diagram includes by its path stays where it is.
+- What is added to an entry of a protected journal later is stored in the journal, encrypted. A link typed by hand to a file elsewhere moves nothing until the protection is turned on again.
+- Turning the protection off moves nothing back.
+
+How the move survives an end of the app in the middle is in docs/16.
+
 ## Tasks, counts, notifications
 
 The journal folders join `VaultIndex.overviewConditions`, the one place of docs/07, read at every query like the role "Tasks only in notes" and with no exception for a view that names the folder. That covers the sidebar counts, the task views with their kanban and calendar, notifications, widgets, habits, the tools of the agent and of MCP, and the calendar feed of note62d.
@@ -161,3 +171,4 @@ Decided on 29 December 2026 (issue #1289).
 6. The switch for agents stays; its description says that it cannot stop programs with the rights of the user and recommends protection.
 7. A protected journal can be exported as PDF after a confirmation.
 8. New vaults from the PARA template create the folder of daily notes as "Denní poznámky" (Czech) and "Daily Notes" (English) instead of "Deník" and "Journal"; existing vaults do not change.
+9. When the protection of a journal is turned on, the attachments that only its entries use move into its folder and close with it; the app changes the links. Turning the protection off moves nothing back.

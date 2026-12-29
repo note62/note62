@@ -114,6 +114,28 @@ private final class RefusingCredentials: SyncCredentialStore, @unchecked Sendabl
         model.shutdown()
     }
 
+    /// The same for an entry in the field of New Entry on the page of a journal, which is no note yet.
+    @Test(.timeLimit(.minutes(1)))
+    func anEntryTypedDuringTheCopyKeepsTheWindow() async throws {
+        let device = try await Device()
+        try device.folder.write("Diary/2026-12-01.md", "Old\n")
+        try JournalStore(vault: try Vault.open(at: device.folder.url)).save(JournalSettings(path: "Diary"))
+        let credentials = RefusingCredentials(device.secrets, refuses: false)
+        let model = device.model(credentials: credentials)
+        credentials.beforeWrite = { @MainActor in
+            guard await eventually({ model.session != nil }), let session = model.session else { return }
+            session.beginJournalEntry(in: "Diary")
+            session.journalDraft(in: "Diary")?.text = "typed text"
+        }
+        await model.open(folder: device.folder.url)
+        let session = try #require(model.session)
+        #expect(await eventually { session.sync?.vaultIDAdoptionIssue != nil || session.isStopped })
+        #expect(session.sync?.vaultIDAdoptionIssue == .waiting(.unsavedText))
+        #expect(model.session === session && !session.isStopped)
+        #expect(session.journalDraft(in: "Diary")?.text == "typed text")
+        model.shutdown()
+    }
+
     @Test func aFailureAfterTheVaultClosedIsShownAndNotRetriedInALoop() async throws {
         let device = try await Device()
         // The journal cannot be written: a file is where its folder goes.

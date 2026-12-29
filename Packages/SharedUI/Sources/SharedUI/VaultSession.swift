@@ -112,6 +112,10 @@ public final class VaultSession {
     public let locks: VaultLockModel
     /// The folders marked as locked (docs/16): notes created in or moved into them are locked right away.
     public internal(set) var lockedFolders: Set<String> = []
+    /// What the marks of the protected folders said last, and whether some could not be read.
+    var protection = ProtectionReading()
+    /// Why something was not written that has no place of its own to say so (the app shows it once and clears it).
+    public var writeRefusal: String?
     /// Notes moved into a locked folder that could not be locked (plain files); the app tells the user and clears it.
     public var unprotectedMovedNotes: [String] = []
     /// Folders that were renamed or moved and whose protection mark could not be written at the new place.
@@ -152,7 +156,7 @@ public final class VaultSession {
     /// True until the first scan is done.
     public private(set) var isLoading = true
     /// Set when the vault could not be scanned (the folder was moved away, ...).
-    public private(set) var scanFailure: String?
+    public internal(set) var scanFailure: String?
     /// True when the file system watcher could not start; the tree then updates only on ``reload()``.
     public private(set) var watcherFailed = false
     /// The search index (`nil` until it is open). Reading it never blocks the main thread.
@@ -387,6 +391,7 @@ public final class VaultSession {
         persistWorkspace()
         // Before the note is closed and the notes are locked: what protects a drawing is judged as it was drawn.
         for keep in openDrawings.values { keep() }
+        closeEntryDrafts()
         openNote?.close(finally: true)
         for kept in unsavedClosedNotes { kept.close(finally: true) }
         unsavedClosedNotes = []
@@ -410,20 +415,6 @@ public final class VaultSession {
         indexEvents = nil
         finishChangeObservers()
         stopPeriodicWatches()
-    }
-
-    /// Rescans the whole vault.
-    public func reload() async {
-        let vault = vault
-        let result = await OffMain.job { Self.scanAll(vault) }.value
-        refreshLockedFolders()
-        switch result {
-        case .success(let tree):
-            scanFailure = nil
-            setRoot(tree)
-        case .failure(let message):
-            scanFailure = message
-        }
     }
 
     // MARK: - Tree state

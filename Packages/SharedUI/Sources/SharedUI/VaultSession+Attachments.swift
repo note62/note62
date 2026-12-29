@@ -41,8 +41,12 @@ extension VaultSession {
         let folder = VaultPath.join(VaultPath.parent(of: note), AttachmentNaming.folderName)
         let noteName = LockedNoteName.stem(VaultPath.name(of: note))
         var key: LockPublicKey?
-        // Also a readable note that reached a protected folder from outside: nothing readable is written there.
-        if isProtectedNote(note) {
+        let protection = protectionOfAttachments(of: note)
+        guard protection != .unknown else {
+            attachmentFailure = AttachmentFailure(name: nil, message: Self.unclearProtectionMessage)
+            return []
+        }
+        if protection == .encrypted {
             locks.refresh()
             guard let publicKey = try? locks.publicKey() else {
                 attachmentFailure = AttachmentFailure(
@@ -141,8 +145,7 @@ extension VaultSession {
     /// that exists gets `-2`, `-3`, ... before the extension. Returns the vault paths of the copies (plain names for protected ones); the selection is the stored file.
     @discardableResult
     public func importFiles(_ urls: [URL], intoFolder folder: String) -> [String] {
-        guard folder.isEmpty || root.item(at: folder)?.isFolder == true else { return [] }
-        refreshLockedFolders()
+        guard folder.isEmpty || root.item(at: folder)?.isFolder == true, mayWriteFiles(into: folder) else { return [] }
         var taken = Set<String>()
         for child in root.item(at: folder)?.children ?? [] {
             taken.insert(VaultPath.folded(child.name))
@@ -213,6 +216,7 @@ extension VaultSession {
     /// Stores a drawing that may not replace its file `path` under the next free name beside it.
     func storeDrawingCopy(_ data: Data, of path: String, encryptWith key: LockPublicKey? = nil) -> String? {
         let folder = VaultPath.parent(of: path)
+        guard key != nil || mayWriteFiles(into: folder) else { return nil }
         var stem = VaultPath.name(of: path)
         let suffix = "." + DrawingFile.fileExtension
         stem =

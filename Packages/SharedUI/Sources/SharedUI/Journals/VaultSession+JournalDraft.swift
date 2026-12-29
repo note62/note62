@@ -61,6 +61,7 @@ extension VaultSession {
 
     /// The fields follow their journal to its new place.
     func remapJournalDrafts(_ moves: [(from: String, to: String)]) {
+        followEntryDrafts(moves)
         for (index, draft) in items.journalDrafts.enumerated() {
             let journal = Self.moved(draft.journal, by: moves)
             guard journal != draft.journal else { continue }

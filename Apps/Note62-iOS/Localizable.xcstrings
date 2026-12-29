@@ -1,6 +1,38 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "It could not be saved now. It is kept on this device and becomes a note of the Inbox as soon as possible.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teď to nejde uložit. Zůstává to v tomto zařízení a stane se to poznámkou v Inboxu, jakmile to půjde."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It could not be saved now. It is kept on this device and becomes a note of the Inbox as soon as possible."
+          }
+        }
+      }
+    },
+    "“%@” waits: the folder “%@” is protected and takes no files. Remove the protection or choose another folder.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ čeká: složka „%2$@“ je chráněná a soubory nepřijímá. Zrušte ochranu, nebo zvolte jinou složku."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” waits: the folder “%2$@” is protected and takes no files. Remove the protection or choose another folder."
+          }
+        }
+      }
+    },
     "%@ is locked": {
       "localizations": {
         "cs": {
@@ -397,6 +429,16 @@
         }
       }
     },
+    "An unfinished entry of this journal is encrypted. Unlock the notes, then open New Entry.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozepsaný zápis tohoto deníku je zašifrovaný. Odemkněte poznámky a znovu otevřete Nový zápis."
+          }
+        }
+      }
+    },
     "before the start": {
       "localizations": {
         "cs": {
@@ -539,6 +581,38 @@
         }
       }
     },
+    "It is not known yet which folders are protected, so nothing was written. Try again in a moment.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatím není známo, které složky jsou chráněné, proto se nic nezapsalo. Zkuste to za chvíli znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is not known yet which folders are protected, so nothing was written. Try again in a moment."
+          }
+        }
+      }
+    },
+    "It is not known yet which folders are protected. What you shared waits and is stored once it is known.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatím není známo, které složky jsou chráněné. Co jste sdíleli, počká a uloží se, až to bude jasné."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is not known yet which folders are protected. What you shared waits and is stored once it is known."
+          }
+        }
+      }
+    },
     "Journal settings not synchronized": {
       "localizations": {
         "cs": {
@@ -659,6 +733,16 @@
         }
       }
     },
+    "Not protected": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nechráněno"
+          }
+        }
+      }
+    },
     "Notes to encrypt: %lld. Other files to encrypt: %lld.": {
       "localizations": {
         "cs": {
@@ -681,6 +765,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zatím prázdný. První zápis může mít klidně jednu větu."
+          }
+        }
+      }
+    },
+    "Nothing was written": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nic se nezapsalo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was written"
           }
         }
       }
@@ -715,6 +815,16 @@
         }
       }
     },
+    "Protected with a password": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chráněno heslem"
+          }
+        }
+      }
+    },
     "Readable files: %lld": {
       "localizations": {
         "cs": {
@@ -741,6 +851,36 @@
         }
       }
     },
+    "Save Here": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložit sem"
+          }
+        }
+      }
+    },
+    "Save in Another Journal": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložit do jiného deníku"
+          }
+        }
+      }
+    },
+    "Save in “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložit do deníku „%@“"
+          }
+        }
+      }
+    },
     "Some files stay readable (they could not be encrypted, or notes outside the folder use them): %@": {
       "localizations": {
         "cs": {
@@ -763,6 +903,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Files that notes outside the folder use stay readable (%1$lld): %2$@"
+          }
+        }
+      }
+    },
+    "Files that only entries of a journal use move into its folder (%lld): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory, které používají jen zápisy deníku, se přesunou do jeho složky (%1$lld): %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files that only entries of a journal use move into its folder (%1$lld): %2$@"
           }
         }
       }
@@ -27627,18 +27783,18 @@
         }
       }
     },
-    "An unfinished scan was saved": {
+    "A scan or a photo that waited was saved": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nedokončený sken byl uložen"
+            "value": "Čekající sken nebo fotka se uložily"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "An unfinished scan was saved"
+            "value": "A scan or a photo that waited was saved"
           }
         }
       }
