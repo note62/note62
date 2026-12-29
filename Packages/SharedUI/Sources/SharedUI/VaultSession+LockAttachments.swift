@@ -122,7 +122,12 @@ extension VaultSession {
     public func attachmentPlan(forLockingFolder path: String) async -> AttachmentProtectionPlan {
         guard let folder = root.item(at: path), folder.isFolder else { return AttachmentProtectionPlan() }
         let notes = AttachmentProtection.notes(in: folder, where: { !$0.isLocked }).map(\.id)
-        return await attachmentPlan(forLocking: notes)
+        let vault = vault
+        let tree = root
+        return await OffMain.job {
+            let files = AttachmentProtection.readableFiles(in: path, of: tree)
+            return AttachmentProtection.planProtection(vault: vault, tree: tree, notes: notes, files: files)
+        }.value
     }
 
     /// The names of the encrypted copies of the shared attachments: unique in the whole vault, in the folder of the
@@ -230,7 +235,7 @@ extension VaultSession {
         // touched, the user starts again with a fresh plan.
         // Nor on an inventory that is not complete: an attachment may be used by a note in a folder that cannot be read.
         guard let before = freshTree(job) else {
-            return .done(job.paths.map { ($0, .failure(.vaultNotFullyRead)) }, AttachmentProtectionReport())
+            return .done(job.paths.map { ($0, .failure(.vaultNotFullyRead)) }, untouched(job, .incompleteInventory))
         }
         // Nor on a classification that is out of date: an attachment that another note links to now is not
         // exclusive any more (it would be taken away from that note without the offer of a copy).
@@ -238,7 +243,9 @@ extension VaultSession {
             paths: job.plan.exclusive, vault: job.vault, tree: before, locking: job.paths
         ).isEmpty
         if stale || job.paths.contains(where: { !isCovered($0, by: job, tree: before) }) {
-            return .done(job.paths.map { ($0, .failure(.sourceChanged($0))) }, AttachmentProtectionReport())
+            return .done(
+                job.paths.map { ($0, .failure(.sourceChanged($0))) },
+                untouched(job, stale ? .sharedMeanwhile : .sourceChanged))
         }
         let records: [LockJournalRecord]
         do {
@@ -253,12 +260,22 @@ extension VaultSession {
         }
     }
 
+    /// The report of a run that changed nothing: without it a folder with no notes would look protected.
+    private nonisolated static func untouched(
+        _ job: LockJobInput, _ reason: AttachmentIssue.Reason
+    ) -> AttachmentProtectionReport {
+        var report = AttachmentProtectionReport()
+        report.issues = job.plan.exclusive.map { AttachmentIssue(path: $0, reason: reason) }
+        return report
+    }
+
     nonisolated static func performLock(
         _ job: LockJobInput, journal: LockJournalStorage, records: [LockJournalRecord]
     ) -> LockJobResult {
         var report = AttachmentProtectionReport()
         var failed = Set<String>()
         copySharedAttachments(job, into: &report)
+        report.keptReadable.append(contentsOf: job.plan.usedOutside)
         for path in job.plan.tooLarge { report.issues.append(AttachmentIssue(path: path, reason: .tooLarge)) }
         // Looked at again right before the files go (the copies and the redirects took a while): an attachment that
         // another note links to meanwhile stays readable and is reported, never encrypted away from that note.
@@ -404,6 +421,14 @@ extension VaultSession {
         // The session may have been locked while the file was read: the text does not outlive it.
         guard locks.currentSession != nil, let data else { return locks.currentSession == nil ? .locked : .failed }
         return .data(data)
+    }
+
+    /// What a page of this vault loads protected files with; it holds no key and no session.
+    public var protectedResourceLoader: ProtectedResourceLoader {
+        { [weak self] path in
+            guard let self else { return .failed }
+            return await self.previewResource(forProtectedAttachment: path)
+        }
     }
 
     /// What the preview serves for a protected attachment (`PreviewController.protectedResourceLoader`).

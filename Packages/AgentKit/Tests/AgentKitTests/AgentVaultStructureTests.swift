@@ -35,7 +35,7 @@ struct AgentVaultStructureTests {
         #expect(block.hasPrefix(AgentVaultStructure.startMarker) && block.hasSuffix(AgentVaultStructure.endMarker))
         for expected in [
             "## Vault structure (Note62)", "| `Inbox/` | Inbox |", "| `Projects/` | Projects |", "| `Areas/` | Areas |",
-            "| `Resources/` | Resources |", "| `Archive/` | Archive |", "| `Journal/` | Journal |",
+            "| `Resources/` | Resources |", "| `Archive/` | Archive |", "| `Journal/` | Daily notes |",
             "| `Templates/` | Templates |", "### Where to put a new task", "1. the note the task belongs to",
             "2. the note of the project (`Projects/`) or the index note of the area (`Areas/`)",
             "3. the inbox (`Inbox/`)", "section \u{201C}Tasks\u{201D}", "### Projects", "`Projects/Project name.md`",
@@ -50,7 +50,7 @@ struct AgentVaultStructureTests {
         let block = AgentVaultStructure.block(layout: full, language: .czech)
         for expected in [
             "## Struktura vaultu (Note62)", "| Složka | Role |", "| `Areas/` | Oblasti |",
-            "| Projekty |", "| Zdroje |", "| Archiv |", "| Deník |", "| Šablony |", "### Kam zapsat nový úkol",
+            "| Projekty |", "| Zdroje |", "| Archiv |", "| Denní poznámky |", "| Šablony |", "### Kam zapsat nový úkol",
             "poznámka, ke které úkol patří", "sekce „Tasks“", "### Projekt", "`area: <oblast>`", "až po mém potvrzení",
             "### Revize", "úkoly po termínu", "Nic přitom nemaž ani nepřesouvej",
         ] {

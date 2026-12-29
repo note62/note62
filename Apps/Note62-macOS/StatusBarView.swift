@@ -36,10 +36,10 @@ struct WindowStatusBar: View {
     }
 
     /// The name of the format of the open file: the language of a diagram file, Markdown otherwise.
-    static func format(of path: String) -> String {
-        if CSVFile.isCSV(path) { return "CSV" }
-        if let data = DataFile(fileName: path) { return data.formatName }
-        return switch DiagramFile(fileName: path) {
+    static func format(of note: OpenNote) -> String {
+        if note.isCSV { return "CSV" }
+        if let data = note.dataFile { return data.formatName }
+        return switch note.diagram {
         case .mermaid: "Mermaid"
         case .plantuml: "PlantUML"
         case nil: "Markdown"
@@ -49,7 +49,7 @@ struct WindowStatusBar: View {
     var body: some View {
         HStack(spacing: 12) {
             if let note {
-                Text(verbatim: Self.format(of: note.path))
+                Text(verbatim: Self.format(of: note))
                 if showsBacklinks(of: note) {
                     StatusItemButton(
                         help: "Show the backlinks of the note", action: { showCard(.links) },
