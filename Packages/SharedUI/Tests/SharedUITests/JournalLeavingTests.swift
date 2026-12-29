@@ -85,7 +85,9 @@ import VaultKit
     }
 
     /// Only the page still holds a journal: what left the editor is dealt with.
-    private func isDealtWith(_ session: VaultSession) -> Bool { session.items.shownFiles.count == 1 }
+    private func isDealtWith(_ session: VaultSession) -> Bool {
+        session.items.entriesBeingLeft.isEmpty && session.items.shownFiles.count == 1
+    }
 
     enum LeavingATab: CaseIterable, Sendable {
         case toItsJournal, toAnotherTab, toAnotherNote, byClosingTheTab, byLocking
