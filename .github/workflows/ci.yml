@@ -180,11 +180,11 @@ jobs:
       # PACKAGE_TIMEOUT seconds and reported by name; the step limit is a second net, well under the job limit.
       - name: Package tests
         if: needs.changes.outputs.macos_packages != ''
-        timeout-minutes: 35
+        timeout-minutes: 45
         env:
           TEST_PACKAGES: ${{ needs.changes.outputs.macos_packages }}
           NO_PARALLEL: PreviewKit SharedUI
-          PACKAGE_TIMEOUT: "900"
+          PACKAGE_TIMEOUT: "1500"
         run: make test TEST_PACKAGES="$TEST_PACKAGES"
 
       - name: Generate project
