@@ -73,6 +73,58 @@
         }
       }
     },
+    "%lld steps": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld kroky"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld kroku"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld krok"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld kroků"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld step"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld steps"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld words": {
       "localizations": {
         "cs": {
@@ -205,6 +257,16 @@
         }
       }
     },
+    "A picture could not be read, so it was not added.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obrázek nejde přečíst, takže se nepřidal."
+          }
+        }
+      }
+    },
     "A template cannot be a habit.": {
       "localizations": {
         "cs": {
@@ -295,6 +357,16 @@
         }
       }
     },
+    "Discard the entry?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zahodit zápis?"
+          }
+        }
+      }
+    },
     "Every week": {
       "localizations": {
         "cs": {
@@ -327,22 +399,6 @@
         }
       }
     },
-    "Journal settings not synchronized": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nastavení deníků se nesynchronizovalo"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Journal settings not synchronized"
-          }
-        }
-      }
-    },
     "How often": {
       "localizations": {
         "cs": {
@@ -355,6 +411,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "How often"
+          }
+        }
+      }
+    },
+    "Journal settings not synchronized": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení deníků se nesynchronizovalo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journal settings not synchronized"
           }
         }
       }
@@ -403,6 +475,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notes to encrypt: %1$lld. Other files to encrypt: %2$lld."
+          }
+        }
+      }
+    },
+    "Only what you pick is added.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vloží se jen to, co vyberete."
+          }
+        }
+      }
+    },
+    "Place": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Místo"
           }
         }
       }
@@ -709,6 +801,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "V zamčené složce bez šifrování"
+          }
+        }
+      }
+    },
+    "Suggestions…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Návrhy…"
           }
         }
       }
@@ -1333,6 +1435,16 @@
         }
       }
     },
+    "The picture could not be added, so the entry was not saved. %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obrázek se nepodařilo přidat, takže se zápis neuložil. %@"
+          }
+        }
+      }
+    },
     "The server does not accept the settings of journals. Update Note62 on the server.": {
       "localizations": {
         "cs": {
@@ -1425,6 +1537,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The file was stored, but the note that should link it could not be made."
+          }
+        }
+      }
+    },
+    "This journal does not record places, so nothing was added.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento deník nezapisuje místa, takže se nic nepřidalo."
           }
         }
       }
@@ -12873,6 +12995,16 @@
         }
       }
     },
+    "What do you want to remember about this day?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Co si z tohoto dne chcete pamatovat?"
+          }
+        }
+      }
+    },
     "Without the password and this key, the encrypted data on the server are lost.": {
       "localizations": {
         "cs": {
@@ -12901,6 +13033,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Words, `tag:` and `path:` are searched in the index."
+          }
+        }
+      }
+    },
+    "Workout": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cvičení"
           }
         }
       }

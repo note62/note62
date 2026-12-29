@@ -41,7 +41,10 @@ private struct JournalSettingsSheet: View {
                 name
                 privacy
                 Section("New Entry") {
-                    Toggle("Offer photos and places of the day", isOn: $model.suggestions)
+                    // Without them in this build the switch would do nothing; its value stays as it is.
+                    if JournalSuggestions.isAvailable {
+                        Toggle("Offer photos and places of the day", isOn: $model.suggestions)
+                    }
                     Toggle("Record the place", isOn: $model.recordPlace)
                 }
                 if !isProtected { agents }

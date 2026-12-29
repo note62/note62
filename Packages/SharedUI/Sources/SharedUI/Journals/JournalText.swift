@@ -19,6 +19,25 @@ public enum JournalText {
         }
     }
 
+    public static func message(_ notice: JournalEntryDraft.Notice) -> String {
+        switch notice {
+        case .failed(let error): message(error)
+        case .photoNotStored(let failure):
+            String(localized: "The picture could not be added, so the entry was not saved. \(failure.message)")
+        case .photoUnreadable: String(localized: "A picture could not be read, so it was not added.")
+        case .placeNotRecorded: String(localized: "This journal does not record places, so nothing was added.")
+        }
+    }
+
+    /// The name of a place: the part of the city and the city, each only when it is known.
+    public static func place(partOfCity: String?, city: String?) -> String? {
+        var parts: [String] = []
+        for part in [partOfCity, city].compactMap(\.self) where !part.isEmpty && !parts.contains(part) {
+            parts.append(part)
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
     /// The name of an entry in a list: its day, with the number of a further entry of that day or with the title that
     /// follows the date in the name of the file.
     public static func title(of entry: JournalEntry, locale: Locale = .current) -> String {
@@ -35,7 +54,7 @@ public enum JournalText {
     }
 
     /// The day in full. The date has no time zone, so none may move it.
-    static func day(_ date: JournalDate, locale: Locale) -> String {
+    public static func day(_ date: JournalDate, locale: Locale) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
         calendar.locale = locale
