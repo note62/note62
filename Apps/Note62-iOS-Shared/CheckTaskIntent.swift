@@ -1,5 +1,6 @@
 import AppIntents
 import VaultKit
+import WidgetKit
 
 /// The box of a task in the widget Today (ADR 0013): leaves the check in the mailbox of the shared container, from
 /// which the app writes the note. Compiled into the app and the widgets: from iOS 27 the system runs it in the app,
@@ -46,6 +47,8 @@ struct CheckTaskIntent: AppIntent {
         // The record first: whatever happens to the app now, the check is not lost.
         try mailbox.submit(check)
         await Self.takeOver?(shown)
+        // The system reloads the widget that was tapped only; the lock screen counts the same tasks.
+        WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.lockScreenKind)
         return .result()
     }
 }

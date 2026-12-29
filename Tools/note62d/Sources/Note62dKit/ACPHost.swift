@@ -16,6 +16,17 @@ final class ACPHost: @unchecked Sendable {
     var recheckInterval: Duration = .seconds(5)
     /// Told the resources object of every session (a test watches that it is released).
     var resourcesObserver: (@Sendable (AnyObject) -> Void)?
+    let toolSessions = ACPToolSessions()
+    /// The program an agent starts for the tools: this server (`note62d mcp-bridge`).
+    var bridgeCommand = Bundle.main.executablePath ?? "note62d"
+    private let listening = NSLock()
+    private var port: Int?
+
+    /// The port the server listens on, known once it does.
+    var listeningPort: Int? {
+        get { listening.withLock { port } }
+        set { listening.withLock { port = newValue } }
+    }
 
     /// - Parameters:
     ///   - vaultRoots: the folders of the vaults; the folder of the working copies must not lie in one of them.
