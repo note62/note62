@@ -180,7 +180,9 @@ private struct ClosedJournal: View {
         ScrollView {
             VStack(spacing: 14) {
                 AppIconView(.lock, size: 48.5).foregroundStyle(palette.muted).accessibilityHidden(true)
-                Text("\(VaultPath.name(of: path)) is locked").font(.title2.weight(.semibold)).multilineTextAlignment(.center)
+                Text("\(VaultPath.name(of: path)) is locked")
+                    .font(.title2.weight(.semibold))
+                    .multilineTextAlignment(.center)
                 Text("The entries are encrypted on the disk. AI does not read them.")
                     .foregroundStyle(palette.muted)
                     .multilineTextAlignment(.center)

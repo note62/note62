@@ -107,9 +107,15 @@ extension VaultSession {
     /// window holds unsaved text of it. Returns whether it is gone.
     func removeUntouchedJournalEntry(_ entry: NewJournalEntry) async -> Bool {
         guard let data = entry.data, !isBeingWritten(entry.path), !isHeldByMove(entry.path) else { return false }
+        return await removeFile(entry.path, ifItHolds: data)
+    }
+
+    /// Removes a file that was just made, unless something else is in it now.
+    @discardableResult
+    func removeFile(_ path: String, ifItHolds data: Data) async -> Bool {
         let vault = vault
-        let removed = await OffMain.job { Self.remove(entry.path, ifItHolds: data, in: vault) }.value
-        if removed { await handle([.changed(entry.path)]) }
+        let removed = await OffMain.job { Self.remove(path, ifItHolds: data, in: vault) }.value
+        if removed { await handle([.changed(path)]) }
         return removed
     }
 
