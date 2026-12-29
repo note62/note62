@@ -333,6 +333,31 @@ import VaultKit
         #expect(files(support).isEmpty)
     }
 
+    /// The entry was meant for a readable journal first; the chosen one is protected and its keys are not here.
+    @Test func anEntryForAChosenProtectedJournalIsNotKeptReadable() async throws {
+        let (folder, support) = (try TempFolder(), try TempFolder())
+        let session = try await journalSession(folder)
+        defer { session.stop() }
+        session.keepsEntryDrafts(in: support.url)
+        let draft = try #require(session.journalEntryDraft(in: "Diary"))
+        await draft.load()
+        draft.text = "first"
+        try await rename("Diary", to: "Years", session, folder)
+        #expect(await draft.finish() == nil)
+        try LockedFolderStorage(vaultRoot: folder.url).mark("Other")
+        #expect(await draft.finish(in: "Other") == nil)
+        #expect(draft.notice == .failed(.keysUnavailable))
+        draft.text = word
+        #expect(!draft.keep(), "without the keys it is only in the memory")
+        #expect(filesContaining(word, below: support.url).isEmpty)
+
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        #expect(draft.keep())
+        #expect(files(support) == ["entry.json" + Vault.lockedSuffix])
+        #expect(await draft.finish(in: "Other") != nil)
+        #expect(files(support).isEmpty && filesContaining(word, below: folder.url).isEmpty)
+    }
+
     // MARK: - Leaving the vault
 
     private func model(_ support: TempFolder?) -> AppModel {
