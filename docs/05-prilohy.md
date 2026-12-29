@@ -112,7 +112,7 @@ Soubory `.json`, `.yaml`, `.yml`, `.xml`, `.html` a `.htm` (bez ohledu na veliko
 
 **Hledání:** fulltextové hledání bere i obsah souborů JSON, YAML, XML a HTML (`.json`, `.yaml`, `.yml`, `.xml`, `.html`, `.htm`); výsledek se otevře v záložce souboru. Do odkazů, úkolů a štítků tyto soubory nepatří (viz [17](17-hledani-a-ai.md)).
 
-Zatím chybí (další část #832): registrace typů pro „Otevřít v“ ve Finderu.
+**„Otevřít v“ ve Finderu:** přímá verze pro Mac je u těchto typů (a u `.md`, `.csv` a souborů diagramů) zapsaná jako další editor (`CFBundleDocumentTypes` v `Apps/Note62-macOS-Direct/Info.plist`).
 
 ## Správa příloh
 

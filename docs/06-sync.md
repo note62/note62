@@ -276,9 +276,9 @@ Pro uživatele, kteří nechtějí žádný vlastní server. Implementuje se až
 Šifrovaný přenos je pro případ, kdy uživatel serveru věří, ale cestě k němu ne: mezi klientem a serverem stojí prostředník, který TLS ukončuje a obsah vidí (TLS inspekce v síti, reverzní proxy cizího provozovatele). Server se klientům jeví jako šifrované úložiště podle ADR 0007 (hlavička `n62-vault.json`, zašifrované názvy a obsah), při zápisu obsah dešifruje a ukládá čitelně; klient se připojí stejnou cestou jako k šifrovanému úložišti a jeho kód se nemění. Klíč a hlavičku nastavuje majitel u serveru (`note62d encryption init`, heslo nikdy nejde po síti); změna hesla z aplikace mění jen hlavičku, kterou server přijme, jen když patří k témuž vaultu.
 
 - **Chrání** obsah a názvy synchronizovaných souborů před prostředníkem na cestě.
-- **Nechrání** data na serveru (ukradený disk, záloha, kompromitovaný server: drží klíč i čitelná data), **MCP, iCal a vzdálené agenty** (jdou jen přes TLS; z nedůvěryhodné sítě je nepoužívat; aplikace by na to měla u vzdáleného agenta upozornit), přístupový token (prostředník ho vidí a může mazat soubory nebo vracet staré verze, obsah ale číst ani podvrhnout nemůže; zmírňuje koš a historie verzí na serveru) a zařízení v nedůvěryhodné síti (má čitelnou kopii vaultu a klíč).
+- **Nechrání** data na serveru (ukradený disk, záloha, kompromitovaný server: drží klíč i čitelná data), **MCP a iCal** (jdou jen přes TLS; z nedůvěryhodné sítě je nepoužívat; spojení se vzdáleným agentem na tomto serveru se šifruje zvlášť, [ADR 0014](adr/0014-agent-channel-encryption.md)), přístupový token (prostředník ho vidí a může mazat soubory nebo vracet staré verze, obsah ale číst ani podvrhnout nemůže; zmírňuje koš a historie verzí na serveru) a zařízení v nedůvěryhodné síti (má čitelnou kopii vaultu a klíč).
 - Klient bez šifrování (`PlaintextGuardAdapter`) takový server odmítne jako šifrovaný; zařízení, která se synchronizovala bez šifrování, se převedou zadáním hesla („Server teď vyžaduje šifrování“): účet, přihlašovací údaje i uložený stav zůstávají a přenese se jen to, co se změnilo. Po `note62d encryption disable` šifrovaný účet nic čitelně nenahraje; na čitelný přenos přejde jen uživatelovým krokem (odebrat přihlašovací údaje a nastavit znovu), viz [ADR 0008](adr/0008-sifrovany-prenos-note62d.md), bod 7.
-- **Stav:** server (`Tools/note62d`) hotový; upozornění u vzdáleného agenta v aplikaci a postup přechodu zařízení jsou úkol aplikace (část 2 ADR 0007).
+- **Stav:** server (`Tools/note62d`) i aplikace (přechod zařízení, údaj u vzdáleného agenta) jsou hotové; ověření v provozu zbývá (#311).
 
 ## Historie verzí
 
@@ -297,4 +297,4 @@ Pro uživatele, kteří nechtějí žádný vlastní server. Implementuje se až
 
 - Soubor nad 100 MiB se nesynchronizuje (pevný limit `maximumFileSize` ve `SyncOptions`, v aplikaci zatím nenastavitelný).
 - Při opakované chybě (síť, 5xx) exponenciální odklad. Při chybě autentizace zastavení a oznámení.
-- Velké první nahrání: průběh, pauza a pokračování po přerušení zatím nejsou (engine nemá API průběhu).
+- Velké první nahrání: přerušený běh nechá uložený stav a další na něj naváže. Engine hlásí průběh (`progress` v `SyncEngine`), aplikace ho ukazuje jen při převodu vaultu a při prvním stažení připojeného vaultu; průběh běžného nahrávání a pauza zatím nejsou.

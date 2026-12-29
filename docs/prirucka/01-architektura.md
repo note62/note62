@@ -1,6 +1,6 @@
 # 01 – Architektura
 
-Note62 je sada Swift balíčků (`Packages/`), nad kterými stojí tři cíle aplikace (`Apps/`, definované v `project.yml`) a čtyři nástroje pro příkazovou řádku a server (`Tools/`). Náhled poznámky je JavaScriptová aplikace (`Web/`), která se sestaví do prostředků balíčku `PreviewKit`.
+Note62 je sada Swift balíčků (`Packages/`), nad kterými stojí tři cíle aplikace (`Apps/`, definované v `project.yml`) a pět nástrojů pro příkazovou řádku a server (`Tools/`). Náhled poznámky je JavaScriptová aplikace (`Web/`), která se sestaví do prostředků balíčku `PreviewKit`.
 
 ## Vrstvy
 
@@ -9,12 +9,13 @@ flowchart TB
     subgraph apps["Aplikace (Apps/)"]
         mac["Note62-macOS<br/>(sandbox, Mac App Store zrušen)"]
         direct["Note62-macOS-Direct<br/>(bez sandboxu, Sparkle)"]
-        ios["Note62-iOS<br/>(rozpracováno)"]
+        ios["Note62-iOS<br/>(iPhone a iPad)"]
     end
     subgraph tools["Nástroje (Tools/)"]
         d["note62d<br/>(server, Linux/kontejner)"]
         n62["n62 (CLI)"]
         mcp["note62-mcp (MCP přes stdio)"]
+        bridge["note62-mcp-bridge<br/>(most stdio → MCP aplikace)"]
         gen["gen-vault (testovací vault)"]
     end
     subgraph ui["UI a modely obrazovek"]
@@ -22,6 +23,7 @@ flowchart TB
         editor["EditorKit"]
         preview["PreviewKit"]
         theme["ThemeKit"]
+        icon["IconKit"]
     end
     subgraph services["Služby"]
         sync["SyncKit"]
@@ -30,6 +32,7 @@ flowchart TB
         mcpkit["MCPKit"]
         views["ViewsKit"]
         index["IndexKit"]
+        git["GitKit (jen Mac)"]
     end
     subgraph core["Jádro"]
         vault["VaultKit"]
@@ -46,8 +49,8 @@ flowchart TB
 ```
 
 - **Jádro** pracuje se soubory a textem a nemá UI: vault na disku (`VaultKit`), Markdown (`MarkdownKit`), úkoly (`TasksKit`), kryptografie zamčených poznámek (`LockKit`).
-- **Služby** stojí nad jádrem: index a hledání (`IndexKit`), synchronizace a šifrování vaultu (`SyncKit`), pohledy (`ViewsKit`), MCP server (`MCPKit`), agenti (`AgentKit`), rychlé akce AI (`IntelligenceKit`).
-- **UI**: editor (`EditorKit`), náhled ve `WKWebView` (`PreviewKit`), témata (`ThemeKit`) a sdílené modely obrazovek obou aplikací (`SharedUI`). Samotné obrazovky (SwiftUI `View`) jsou v `Apps/`; `SharedUI` obsahuje hlavně `@Observable` modely a jediný sdílený pohled `NoteWorkspace` (editor a náhled jedné poznámky).
+- **Služby** stojí nad jádrem: index a hledání (`IndexKit`), synchronizace a šifrování vaultu (`SyncKit`), pohledy (`ViewsKit`), MCP server (`MCPKit`), agenti (`AgentKit`), rychlé akce AI (`IntelligenceKit`), čtení stavu Gitu (`GitKit`, jen Mac).
+- **UI**: editor (`EditorKit`), náhled ve `WKWebView` (`PreviewKit`), témata (`ThemeKit`), ikony Lucide (`IconKit`) a sdílené modely obrazovek obou aplikací (`SharedUI`). Samotné obrazovky (SwiftUI `View`) jsou v `Apps/`; `SharedUI` obsahuje hlavně `@Observable` modely a sdílené pohledy, hlavně `NoteWorkspace` (editor a náhled jedné poznámky).
 - **Nástroje** používají jen balíčky jádra a služeb, nikdy UI.
 
 ## Balíčky a směr závislostí
@@ -62,6 +65,8 @@ flowchart BT
     LockKit --> SC[(swift-crypto)]
     ThemeKit --> ZIP[(ZIPFoundation)]
     PreviewKit
+    IconKit
+    GitKit --> LG[(libgit2)]
     IndexKit --> VaultKit & MarkdownKit & TasksKit
     IndexKit --> GRDB[(GRDB)] & SC
     SyncKit --> VaultKit & LockKit & SC
@@ -70,7 +75,7 @@ flowchart BT
     MCPKit --> VaultKit & IndexKit & TasksKit
     AgentKit --> VaultKit & IndexKit & TasksKit
     IntelligenceKit --> AgentKit & MarkdownKit & TasksKit
-    SharedUI --> VaultKit & EditorKit & IndexKit & MarkdownKit & PreviewKit & TasksKit & ViewsKit & LockKit & MCPKit & ThemeKit & SyncKit & AgentKit & IntelligenceKit
+    SharedUI --> VaultKit & EditorKit & IndexKit & MarkdownKit & PreviewKit & TasksKit & ViewsKit & LockKit & MCPKit & ThemeKit & SyncKit & AgentKit & IntelligenceKit & IconKit
 ```
 
 | Balíček | Lokální závislosti cíle | Externí | Platformy | Linux v CI |
@@ -88,7 +93,9 @@ flowchart BT
 | `MCPKit` | VaultKit, IndexKit, TasksKit | – | macOS 26, iOS 26 | ano |
 | `AgentKit` | VaultKit, IndexKit, TasksKit | – | macOS 26, iOS 26 | ano |
 | `IntelligenceKit` | AgentKit, MarkdownKit, TasksKit | – | macOS 26, iOS 26 | ano |
-| `SharedUI` | všech 13 ostatních | – | macOS 26, iOS 26 | ne (`apple-only`) |
+| `IconKit` | – | – (ikony Lucide v prostředcích) | macOS 26, iOS 26 | ano (jen výčet `AppIcon`) |
+| `GitKit` | – | libgit2 (`make libgit2`, `docs/11-distribuce.md`) | macOS 26 | ne (`apple-only`) |
+| `SharedUI` | všechny ostatní kromě `GitKit` | – | macOS 26, iOS 26 | ne (`apple-only`) |
 
 Sloupec „Linux v CI“ je výstup `python3 scripts/packages.py list --platform linux`: na Linuxu se sestavují a testují všechny balíčky bez značky `// ci: apple-only` v `Package.swift` a všechny nástroje.
 
@@ -104,9 +111,9 @@ Projekt Xcode se generuje XcodeGenem z `project.yml` (`make generate`) a do repa
 
 | Cíl | Platforma | Bundle ID | Balíčky | Zvláštnosti |
 | --- | --- | --- | --- | --- |
-| `Note62-macOS` | macOS 26.0 | `com.note62.app` | všech 14 | App Sandbox (`Apps/Note62-macOS/Note62.entitlements`): soubory vybrané uživatelem, záložky v rozsahu aplikace, síť klient i server. Lokální ACP agenty spustit nejde (viz [05](05-komunikace.md#acp-agenti)). |
-| `Note62-macOS-Direct` | macOS 26.0 | `com.note62.app.direct` | všech 14 + Sparkle `exactVersion: 2.10.1` | `ENABLE_APP_SANDBOX: NO`, příznak kompilace `NOTE62_DIRECT`, prázdné entitlements (`Apps/Note62-macOS-Direct/Note62-Direct.entitlements`), aktualizace přes Sparkle (`Apps/Note62-macOS-Direct/Info.plist`, `Apps/Note62-macOS/AppUpdater.swift`). Zdrojáky sdílí s `Note62-macOS`. |
-| `Note62-iOS` | iOS 26.0, iPhone a iPad (`TARGETED_DEVICE_FAMILY: "1,2"`) | `com.note62.app` | všechny kromě `MCPKit` | Bez lokálních ACP agentů a serveru MCP. Co umí, je v [07 – Stav](07-stav.md#ios-a-ipados). |
+| `Note62-macOS` | macOS 26.0 | `com.note62.app` | všech 16 | App Sandbox (`Apps/Note62-macOS/Note62.entitlements`): soubory vybrané uživatelem, záložky v rozsahu aplikace, síť klient i server. Lokální ACP agenty spustit nejde (viz [05](05-komunikace.md#acp-agenti)). |
+| `Note62-macOS-Direct` | macOS 26.0 | `com.note62.app.direct` | všech 16 + Sparkle `exactVersion: 2.10.1` | `ENABLE_APP_SANDBOX: NO`, příznak kompilace `NOTE62_DIRECT`, prázdné entitlements (`Apps/Note62-macOS-Direct/Note62-Direct.entitlements`), aktualizace přes Sparkle (`Apps/Note62-macOS-Direct/Info.plist`, `Apps/Note62-macOS/AppUpdater.swift`). Zdrojáky sdílí s `Note62-macOS`. |
+| `Note62-iOS` | iOS 26.0, iPhone a iPad (`TARGETED_DEVICE_FAMILY: "1,2"`) | `com.note62.app` | všechny kromě `MCPKit` a `GitKit` | Bez lokálních ACP agentů a serveru MCP. Co umí, je v [07 – Stav](07-stav.md#ios-a-ipados). |
 
 Vedle aplikací má `project.yml` rozšíření: `Note62-ShareExtension` a `Note62-DockTile` pro Mac, `Note62-iOS-ShareExtension` a `Note62-iOS-Widgets` pro iPhone a iPad, a pomocný program `Note62-MCPBridge`.
 
@@ -119,9 +126,10 @@ Podepisování je ve výchozím stavu vypnuté (`make` předává `CODE_SIGNING_
 | `Tools/note62d` | Server bez GUI: MCP přes HTTP (čtení i zápis), iCal kanály úkolů, WebDAV server pro synchronizaci aplikace, režim šifrovaného přenosu. Běží v kontejneru (Linux, `amd64` i `arm64`) nebo jako služba systemd. | Hummingbird `2.0.0..<3.0.0`, hummingbird-websocket `2.0.0..<3.0.0`, GRDB 7, MCPKit, VaultKit, IndexKit, TasksKit, SyncKit | [02](02-komponenty.md#note62d), [05](05-komunikace.md#http-rozhraní-note62d), [průvodce provozem](../pruvodce/note62d.md) |
 | `Tools/n62` | CLI: indexace, hledání, úkoly, rozbité odkazy, zamčení a odemčení souboru | swift-argument-parser `1.5.0..<2.0.0`, VaultKit, IndexKit, TasksKit, LockKit | [02](02-komponenty.md#n62), `Tools/n62/README.md` |
 | `Tools/note62-mcp` | MCP server jen pro čtení přes stdio (pro klienty, kteří spouštějí server jako proces) | MCPKit, VaultKit, IndexKit | [02](02-komponenty.md#note62-mcp) |
+| `Tools/note62-mcp-bridge` | Most pro agenty, kteří spouštějí MCP server jako proces: předává zprávy ze stdio serveru MCP v aplikaci (přibalený v přímé verzi jako `Note62-MCPBridge`) | MCPKit | [08](../08-agent.md) |
 | `Tools/gen-vault` | Deterministický generátor testovacího vaultu (měření výkonu) | – | [02](02-komponenty.md#gen-vault) |
 
-Všechny nástroje mají v manifestu `platforms: [.macOS(.v15)]` a na Linuxu se sestavují v CI.
+Nástroje kromě `note62-mcp-bridge` (staví se jen z `project.yml`) mají v manifestu `platforms: [.macOS(.v15)]` a na Linuxu se sestavují v CI.
 
 ## Technologie
 
