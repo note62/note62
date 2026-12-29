@@ -437,7 +437,7 @@ final class DAVStore: Sendable {
             defer { folderVersions.record(existing.isDirectory, parts) }
             if onlyIfEmpty { return try removeEmptyFolder(url, isDirectory: existing.isDirectory) }
             do {
-                try FileManager.default.removeItem(at: url)
+                try removeKeepingJournals(url, parts)
             } catch {
                 throw Failure.io("delete")
             }

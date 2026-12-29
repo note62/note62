@@ -65,15 +65,19 @@ private struct AgentTrashItem {
 
 extension NoteWriter {
     /// What of the trash agents may see: not the encrypted files of locked notes, nothing that came from a protected
-    /// folder, from a folder hidden from agents or from a place where a locked note has the name.
+    /// folder, from a folder hidden from agents or from a place where a locked note has the name, and nothing of a journal
+    /// that was closed to agents when it went to the trash (ADR 0015).
     fileprivate func visibleTrash() throws -> (items: [AgentTrashItem], hidden: Int) {
         var items: [AgentTrashItem] = []
         var hidden = 0
+        let journals = JournalAgentAccess(vault: vault).closedInTrash()
         for entry in try vault.listTrash(now: configuration.notes.clock()) {
             let original = entry.origin ?? VaultPath.components(entry.path).dropFirst().joined(separator: "/")
             let name = VaultPath.name(of: entry.path)
             guard entry.kind == .file, !NoteAccess.isLocked(name),
-                (try? policy.allowed(original, writing: false)) != nil
+                (try? policy.allowed(original, writing: false)) != nil, !journals.contains(original),
+                // What nobody noted the place of could be of any journal.
+                entry.origin != nil || journals.folders.isEmpty
             else {
                 hidden += 1
                 continue
@@ -118,21 +122,11 @@ extension NoteWriter {
         let policy = policy
         let restored: String = try await configuration.serializer.exclusively {
             try Task.checkCancellation()
-            for counter in 0..<1000 {
-                let path = counter == 0 ? item.originalPath : Self.restoredName(item.originalPath, counter)
+            return try vault.restoreFromTrash(item.trashPath, near: item.originalPath) { path in
                 try policy.allowed(path)
                 // A name that is the same with another letter case or Unicode spelling is taken as well.
-                if try !policy.entries(like: path).isEmpty { continue }
-                do {
-                    // One atomic rename that never replaces: a name that is taken (also a moment ago) is skipped.
-                    try vault.restoreFromTrash(item.trashPath, to: path)
-                    vault.removeEmptyTrashFolders()
-                    return path
-                } catch VaultError.alreadyExists {
-                    continue
-                }
+                return try policy.entries(like: path).isEmpty
             }
-            throw VaultError.noFreeName(item.originalPath)
         }
         var done = WriteDone(
             outcome: .applied, path: item.trashPath, destination: restored,
@@ -166,20 +160,6 @@ extension NoteWriter {
         if result.failure != nil { done.extra["warning"] = "Some items could not be deleted." }
         return done
     }
-
-    /// `name (obnoveno).ext`, `name (obnoveno 2).ext`: the name the app gives to a file that comes back to a taken place.
-    fileprivate static func restoredName(_ path: String, _ counter: Int) -> String {
-        var parts = VaultPath.components(path)
-        let name = parts.popLast() ?? path
-        let label = counter == 1 ? " (obnoveno)" : " (obnoveno \(counter))"
-        let renamed: String
-        if let dot = name.unicodeScalars.lastIndex(of: "."), dot != name.unicodeScalars.startIndex {
-            renamed = String(name.unicodeScalars[..<dot]) + label + String(name.unicodeScalars[dot...])
-        } else {
-            renamed = name + label
-        }
-        return (parts + [renamed]).joined(separator: "/")
-    }
 }
 
 func listTrashTool(_ writer: NoteWriter) -> MCPTool {
@@ -187,7 +167,8 @@ func listTrashTool(_ writer: NoteWriter) -> MCPTool {
         name: "list_trash", title: "List the trash",
         description:
             "Lists files in the trash of the vault (newest first, a page at a time), with the path they had before. "
-            + "Items of locked notes and protected folders are not shown. Restore one with restore_from_trash. "
+            + "Items of locked notes, protected folders and closed journals are not shown. "
+            + "Restore one with restore_from_trash. "
             + "A long list continues with the 'nextCursor'.",
         inputSchema: objectSchema([
             "limit": Paging.limitProperty(writer.configuration.notes), "cursor": Paging.cursorProperty,
