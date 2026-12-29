@@ -140,16 +140,21 @@ Four buttons: **New Note**, **New Task**, **New Scan** and **Open Note62**. They
 | Najít poznámky | dotaz → seznam poznámek (pro další kroky ve Zkratkách) |
 | Úkoly na dnes | → seznam úkolů jako text |
 
-- `AppEntity` pro poznámky a úkoly, takže je Zkratky a Siri znají jménem (zatím ne: „Otevřít poznámku“ bere název jako text).
-- App Shortcuts s frázemi („Přidej úkol do Note62“) – Siri v češtině je omezená, fráze tedy anglicky i česky podle dostupnosti (neověřeno).
+- `AppEntity` pro poznámky a úkoly, takže je Zkratky a Siri znají jménem (poznámky hotové, úkoly zatím ne).
+- App Shortcuts s frázemi („Přidej úkol do Note62“) anglicky i česky. Siri česky neumí ([seznam jazyků](https://www.apple.com/ios/feature-availability/), ověřeno 29. 12. 2026), české názvy a fráze proto platí v aplikaci Zkratky a ve Spotlightu, hlasem jen v jazyce, který Siri podporuje. Fráze neobsahují názvy poznámek.
 - Akční tlačítko na iPhonu a ovládací prvky v Control Center: Rychlé zachycení.
 
 ### Stav na iOS
 
-- Hotové záměry: Nová poznámka, Přidat do Inboxu, Přidat úkol (text, volitelný termín), Otevřít dnešní poznámku, Otevřít poznámku (název, alias nebo jedinečná část názvu). `AppShortcutsProvider` je v `Apps/Note62-iOS/Intents/`, fráze jsou v `AppShortcuts.xcstrings` (cs, en).
-- Záměry běží v aplikaci (`openAppWhenRun`), zapisují přes `VaultSession` otevřeného vaultu, žádná druhá cesta zápisu. Nová poznámka a Inbox míří do složky s rolí Inbox (jinak `Inbox/`), úkol na konec `Tasks.md` v ní (jako agentní nástroj `add_task`).
-- Do zamčené složky ani zamčené poznámky záměr nikdy nezapíše prostý text. Název poznámky, který odpovídá víc poznámkám, skončí chybou se seznamem prvních několika.
-- Pravidla (titulek z textu, řádek úkolu, hledání poznámky podle názvu) jsou v `NoteIntentPlanner`, provedení ve `VaultSession+Intents.swift`; obojí má testy bez systémových služeb.
+- Hotové záměry: Nová poznámka, Přidat do Inboxu, Přidat úkol (text, volitelný termín), Otevřít dnešní poznámku, Otevřít poznámku a Připsat do poznámky (poznámka ze seznamu nebo z hledání). `AppShortcutsProvider` je v `Apps/Note62-iOS/Intents/`, fráze jsou v `AppShortcuts.xcstrings` (cs, en).
+- Záměry běží v procesu aplikace a zapisují přes `VaultSession`, žádná druhá cesta zápisu. Nová poznámka a Inbox míří do složky s rolí Inbox (jinak `Inbox/`), úkol na konec `Tasks.md` v ní (jako agentní nástroj `add_task`). Vlastní rozšíření App Intents není: z rozšíření se dá dostat jen k App Group, ne k vaultu.
+- **On screen or in the background (#1508):** an intent that shows a note opens the app; Add to Inbox, Add Task and Append to Note run in the background (`supportedModes` `.background`). They use the window that has the vault, else the vault used last is opened without a window, as for a button of a notification (`IntentVaults`). A window that opens the same vault meanwhile has its own session and shares the one synchronization.
+- **Time:** iOS 26 gives an intent 30 seconds (more only from iOS 27, `LongRunningIntent`). An intent waits for the vault about 15 seconds, then it says so and writes nothing. The result comes right after the write; the synchronization, the reminders and the widgets follow, so a slow server does not make a written note look like a failure that somebody repeats.
+- **Notes by name (`NoteEntity`):** the list starts with the notes opened last, the search ranks like Quick Open (title, alias, path). A shortcut remembers the stable ID of the note, so it finds the note after a rename or a move; a note without an ID, or with an ID another note has too, is remembered by its path. A note that is gone gives an error, nothing is looked up by its name.
+- **Never offered, opened or written:** protected notes and folders (so also journals with a lock, open or closed), hidden folders and the folders excluded from Spotlight (its main switch does not matter here). While it is not known which folders are protected (a mark is not downloaded), no note is offered and nothing is written. The rules are asked again when a finished shortcut runs.
+- **Locked device:** names of notes are given only on the unlocked device, and Append to Note asks to unlock it. Add to Inbox and Add Task run on the locked device too; they say nothing about the content of the vault.
+- Do zamčené složky ani zamčené poznámky záměr nikdy nezapíše prostý text.
+- Pravidla (titulek z textu, řádek úkolu) jsou v `NoteIntentPlanner`, nabízené poznámky ve `VaultSession+IntentNotes.swift`, provedení ve `VaultSession+Intents.swift`, běh bez okna v `IntentVaults`; vše má testy bez systémových služeb.
 
 ## Spotlight
 

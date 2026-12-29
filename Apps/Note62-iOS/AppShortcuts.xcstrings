@@ -33,6 +33,22 @@
         }
       }
     },
+    "Append to a note in ${applicationName}": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připiš do poznámky v ${applicationName}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Append to a note in ${applicationName}"
+          }
+        }
+      }
+    },
     "New note in ${applicationName}": {
       "localizations": {
         "cs": {

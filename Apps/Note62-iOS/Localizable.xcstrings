@@ -429,6 +429,54 @@
         }
       }
     },
+    "Adds a text to the end of a note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidá text na konec poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds a text to the end of a note."
+          }
+        }
+      }
+    },
+    "Append ${text} to ${note}": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připsat ${text} do poznámky ${note}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Append ${text} to ${note}"
+          }
+        }
+      }
+    },
+    "Append to Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připsat do poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Append to Note"
+          }
+        }
+      }
+    },
     "An unfinished entry of this journal is encrypted. Unlock the notes, then open New Entry.": {
       "localizations": {
         "cs": {
@@ -791,6 +839,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vloží se jen to, co vyberete."
+          }
+        }
+      }
+    },
+    "Open ${note}": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít poznámku ${note}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open ${note}"
+          }
+        }
+      }
+    },
+    "Opens a note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevře poznámku."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens a note."
           }
         }
       }
@@ -1849,6 +1929,38 @@
         }
       }
     },
+    "The note is not there any more, or Shortcuts may not use it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka už neexistuje, nebo ji Zkratky nesmějí použít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is not there any more, or Shortcuts may not use it."
+          }
+        }
+      }
+    },
+    "The note is open and cannot be saved. Open it in Note62 and try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka je otevřená a nejde uložit. Otevřete ji v Note62 a zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is open and cannot be saved. Open it in Note62 and try again."
+          }
+        }
+      }
+    },
     "The picture could not be added, so the entry was not saved. %@": {
       "localizations": {
         "cs": {
@@ -1887,6 +1999,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The text of an entry could not be saved, so the journal stays open. Fix the problem and lock the notes again."
+          }
+        }
+      }
+    },
+    "The text was added to the note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text je připsaný do poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text was added to the note."
           }
         }
       }
@@ -7717,22 +7845,6 @@
         }
       }
     },
-    "More notes fit “%@”: %@.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Názvu „%@“ odpovídá víc poznámek: %@."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "More notes fit “%@”: %@."
-          }
-        }
-      }
-    },
     "Move": {
       "localizations": {
         "cs": {
@@ -8197,22 +8309,6 @@
         }
       }
     },
-    "No note is called “%@”.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Žádná poznámka se nejmenuje „%@“."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No note is called “%@”."
-          }
-        }
-      }
-    },
     "No note selected": {
       "localizations": {
         "cs": {
@@ -8481,22 +8577,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not there any more"
-          }
-        }
-      }
-    },
-    "Note Name": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Název poznámky"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Note Name"
           }
         }
       }
@@ -8913,22 +8993,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opens the note on the line of the task"
-          }
-        }
-      }
-    },
-    "Opens the note with this name.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otevře poznámku s tímto názvem."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opens the note with this name."
           }
         }
       }

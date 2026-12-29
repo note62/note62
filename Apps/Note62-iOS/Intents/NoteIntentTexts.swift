@@ -13,28 +13,51 @@ struct NoteIntentError: Error, CustomLocalizedStringResourceConvertible {
         case .protectionUnclear:
             "It is not known yet which folders are protected, so nothing was written. Try again in a moment."
         case .dailyNotesOff: "Daily notes are switched off in this vault."
-        case .notFound(let name): "No note is called “\(name)”."
-        case .ambiguous(let name, let titles): "More notes fit “\(name)”: \(titles.joined(separator: ", "))."
+        case .noteGone: "The note is not there any more, or Shortcuts may not use it."
+        case .notSaved: "The note is open and cannot be saved. Open it in Note62 and try again."
         case .indexNotReady: "The notes are still being indexed. Try again in a moment."
         case .failed: "The note could not be written."
         }
     }
 }
 
-/// Runs an intent action and turns what it throws into a ``NoteIntentError``. `needsIndex`: the action looks notes up
-/// by name. `opensNote`: the action shows a note, so the navigation of the app follows it (on the phone it has to
+/// Runs an intent action in a window and turns what it throws into a ``NoteIntentError``. `vault`: the vault of the note
+/// the action is about, `nil` for the one the window has. `opensNote`: the action shows a note, so the navigation of the app follows it (on the phone it has to
 /// leave the list for the editor, like for a note opened by a restored window). A cancelled intent writes nothing and
 /// opens nothing: the cancellation is checked before the action and again before the navigation.
 @MainActor
 func performNoteIntent<T>(
-    needsIndex: Bool = false, opensNote: Bool = false, _ action: (VaultSession) async throws -> T
+    vault: UUID? = nil, opensNote: Bool = false, _ action: (VaultSession) async throws -> T
 ) async throws -> T {
     do {
-        let session = try await NoteIntentHost.session(needsIndex: needsIndex)
+        let session: VaultSession
+        if let vault {
+            session = try await NoteIntentHost.session(of: vault)
+        } else {
+            session = try await NoteIntentHost.session(needsIndex: false)
+        }
         try Task.checkCancellation()
         let result = try await action(session)
-        if opensNote { SceneOpenedNotes.announce(session) }
+        if opensNote {
+            SceneOpenedNotes.announce(session)
+            NoteIntentHost.bringForward(session)
+        }
         return result
+    } catch let failure as NoteIntentFailure {
+        throw NoteIntentError(failure: failure)
+    }
+}
+
+/// Runs an intent action that shows nothing, without bringing the app to the front (``IntentVaults``), and turns what it
+/// throws into a ``NoteIntentError``. `vault`: `nil` for the vault used last. `needsIndex`: the action looks notes up.
+@MainActor
+func performInBackground<T>(
+    vault: UUID? = nil, needsIndex: Bool = false, writes: Bool,
+    _ action: @MainActor (VaultSession) async throws -> T
+) async throws -> T {
+    do {
+        guard let vault = vault ?? NoteIntentHost.currentVaultID else { throw NoteIntentFailure.noVault }
+        return try await NoteIntentHost.background.run(in: vault, needsIndex: needsIndex, writes: writes, action)
     } catch let failure as NoteIntentFailure {
         throw NoteIntentError(failure: failure)
     }

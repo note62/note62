@@ -225,7 +225,7 @@ public final class TaskNotificationService {
         await withWindowless(session) {}
     }
 
-    private func withWindowless(_ session: VaultSession, _ work: () async -> Void) async {
+    func withWindowless(_ session: VaultSession, _ work: () async -> Void) async {
         windowless.insert(ObjectIdentifier(session))
         attach(session)
         await work()
@@ -444,7 +444,7 @@ public final class TaskNotificationService {
     }
 
     /// The session that answers for the vault: the one of the window used last, otherwise the one attached first.
-    private func session(of vaultID: UUID) -> VaultSession? {
+    func session(of vaultID: UUID) -> VaultSession? {
         if let activeSession, activeSession.vault.id == vaultID, sessions[ObjectIdentifier(activeSession)] != nil {
             return activeSession
         }

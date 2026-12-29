@@ -41,7 +41,7 @@
 | TextKit 2: výkon zvýraznění v dlouhé poznámce, popover u kurzoru | prototyp editoru, 1 MB soubor |
 | Podmíněné zápisy (`If-Match`) u S3-kompatibilních služeb (Garage aj.) | integrační test |
 | Velikost záznamu CloudKit pro malé soubory v `encryptedValues` | prototyp sync |
-| Siri / App Shortcuts v češtině | test na zařízení |
+| App Shortcuts v češtině ve Zkratkách a Spotlightu (Siri česky neumí, viz [10](10-integrace.md)); zamčené zařízení a běh na pozadí | test na zařízení |
 | Čeština v rozpoznávání textu Vision a v přepisu řeči v zařízení | test na zařízení s aktuálním systémem |
 | Embeddingy pro češtinu: `NLContextualEmbedding` vs. malý model v Core ML | kvalita hledání na testovacím vaultu, velikost, rychlost |
 | Swift na Linuxu arm64: GRDB, Hummingbird, paměť v kontejneru | build v Dockeru, měření v CI (`note62d measure`) |

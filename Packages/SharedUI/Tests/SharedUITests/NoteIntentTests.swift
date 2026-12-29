@@ -35,26 +35,6 @@ import VaultKit
         #expect(NoteIntentPlanner.noteText(title: "T", text: "body") == "# T\n\nbody\n")
         #expect(NoteIntentPlanner.noteText(title: "T", text: "# Own\nbody") == "# Own\nbody\n")
     }
-
-    private let notes = [
-        QuickOpenCandidate(path: "Garden/Plants.md", title: "Plants"),
-        QuickOpenCandidate(path: "Garden/Plant care.md", title: "Plant care", aliases: ["Watering"]),
-        QuickOpenCandidate(path: "Café.md", title: "Café"),
-        QuickOpenCandidate(path: "Work/Plants.md", title: "Plants"),
-    ]
-
-    @Test func aNameFindsTheNoteByTitleFileNameOrAliasIgnoringCaseAndAccents() {
-        #expect(NoteIntentPlanner.resolve("watering", in: notes) == .found("Garden/Plant care.md"))
-        #expect(NoteIntentPlanner.resolve("CAFE", in: notes) == .found("Café.md"))
-        #expect(NoteIntentPlanner.resolve("care", in: notes) == .found("Garden/Plant care.md"))
-    }
-
-    @Test func aNameThatFitsSeveralNotesOrNoneSaysSo() {
-        #expect(NoteIntentPlanner.resolve("plants", in: notes) == .ambiguous(titles: ["Plants", "Plants"]))
-        #expect(NoteIntentPlanner.resolve("plan", in: notes) == .ambiguous(titles: ["Plant care", "Plants", "Plants"]))
-        #expect(NoteIntentPlanner.resolve("zzz", in: notes) == .none)
-        #expect(NoteIntentPlanner.resolve("  ", in: notes) == .none)
-    }
 }
 
 @MainActor
@@ -128,26 +108,6 @@ import VaultKit
         #expect(try withoutNewID(read(folder, path)) == "# Trip\n\npack the bag\n")
         #expect(await eventually { session.openNote?.path == path })
         await #expect(throws: NoteIntentFailure.empty) { try await session.intentCreateNote(title: " ", text: "") }
-    }
-
-    @Test func openNoteByNameAndTheFailuresOfIt() async throws {
-        let folder = try TempFolder()
-        try folder.write("Garden.md", "# Garden\n")
-        try folder.write("Plant care.md", "# Plant care\n")
-        try folder.write("Plants.md", "# Plants\n")
-        let session = try await makeSession(folder)
-        defer { session.stop() }
-        #expect(try await session.intentOpenNote(named: "garden") == "Garden.md")
-        #expect(await eventually { session.openNote?.path == "Garden.md" })
-        await #expect(throws: NoteIntentFailure.notFound("nothing")) {
-            try await session.intentOpenNote(named: "nothing")
-        }
-        do {
-            _ = try await session.intentOpenNote(named: "plan")
-            Issue.record("expected an ambiguous name")
-        } catch let failure as NoteIntentFailure {
-            #expect(failure == .ambiguous("plan", titles: ["Plant care", "Plants"]))
-        }
     }
 
     @Test func theDailyNoteOpensAndSwitchedOffDailyNotesSayThatInstead() async throws {
