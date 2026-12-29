@@ -25,10 +25,21 @@ public enum NoteIntentFailure: Error, Equatable, Sendable {
     case templateGone
     /// The note is open and its text cannot be saved (a conflict nobody settled, a failed write).
     case notSaved
+    /// The device is locked and the vault cannot be read.
+    case deviceLocked
     /// The notes are still being indexed, so a name cannot be looked up yet.
     case indexNotReady
     /// The data could not be written.
     case failed
+
+    /// The failure as a locked device explains it: the vault could not be opened, read or written, and nothing was
+    /// written. The others have their own reason and would be the same on an unlocked device.
+    public func onDevice(locked: Bool) -> NoteIntentFailure {
+        switch self {
+        case .noVault, .indexNotReady, .failed: locked ? .deviceLocked : self
+        default: self
+        }
+    }
 }
 
 public enum NoteIntentPlanner {

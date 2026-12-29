@@ -901,6 +901,22 @@
         }
       }
     },
+    "Saved. Note62 adds it after you unlock the device.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uloženo. Note62 to přidá, až zařízení odemknete."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. Note62 adds it after you unlock the device."
+          }
+        }
+      }
+    },
     "Some files stay readable (they could not be encrypted, or notes outside the folder use them): %@": {
       "localizations": {
         "cs": {
@@ -2239,6 +2255,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vyhledávací index tohoto vaultu selhal."
+          }
+        }
+      }
+    },
+    "Unlock the device and try again. Nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemkněte zařízení a zkuste to znovu. Nic se nezapsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock the device and try again. Nothing was written."
           }
         }
       }

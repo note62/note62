@@ -1,5 +1,7 @@
 import AppIntents
 import SharedUI
+import UIKit
+import VaultKit
 
 /// An intent that did nothing, with a message Shortcuts and Siri show.
 struct NoteIntentError: Error, CustomLocalizedStringResourceConvertible {
@@ -17,6 +19,7 @@ struct NoteIntentError: Error, CustomLocalizedStringResourceConvertible {
         case .folderGone: "The folder is not there any more, or Shortcuts may not use it."
         case .templateGone: "The template is not there any more, or Shortcuts may not use it."
         case .notSaved: "The note is open and cannot be saved. Open it in Note62 and try again."
+        case .deviceLocked: "Unlock the device and try again. Nothing was written."
         case .indexNotReady: "The notes are still being indexed. Try again in a moment."
         case .failed: "The note could not be written."
         }
@@ -58,6 +61,24 @@ func performInBackground<T>(
         guard let vault = vault ?? NoteIntentHost.currentVaultID else { throw NoteIntentFailure.noVault }
         return try await NoteIntentHost.background.run(in: vault, needsIndex: needsIndex, writes: writes, action)
     } catch let failure as NoteIntentFailure {
-        throw NoteIntentError(failure: failure)
+        throw NoteIntentError(failure: failure.onDevice(locked: !UIApplication.shared.isProtectedDataAvailable))
+    }
+}
+
+/// ``performInBackground(vault:needsIndex:writes:_:)`` for what goes to the Inbox: when the device is locked and the
+/// vault cannot be read, `text` waits for the app (``IntentTakeover``).
+/// - Returns: whether it waits.
+@MainActor
+func performOrLeave(
+    _ kind: IntentRecord.Kind, _ text: String, _ action: @MainActor (VaultSession) async throws -> Void
+) async throws -> Bool {
+    let vault = NoteIntentHost.currentVaultID
+    do {
+        try await performInBackground(vault: vault, writes: true, action)
+        return false
+    } catch let error as NoteIntentError where error.failure == .deviceLocked {
+        guard let vault else { throw NoteIntentError(failure: .noVault) }
+        try IntentTakeover.leave(kind, text, vault: vault)
+        return true
     }
 }
