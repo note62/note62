@@ -4,7 +4,7 @@ Návody pro uživatele a pro provoz serveru. Popisují stav na větvi `main`; co
 
 | Průvodce | Pro koho |
 | --- | --- |
-| [Note62 na Macu](mac.md) | uživatel aplikace: první spuštění, vault, editor, náhled, hledání, úkoly, pohledy, zamykání, synchronizace a šifrování, agenti, koš |
+| [Note62 na Macu](mac.md) | uživatel aplikace: první spuštění, vault, editor, náhled, hledání, úkoly, pohledy, zamykání, deníky, synchronizace a šifrování, agenti, koš |
 | [Klávesové zkratky](zkratky.md) | přehled zkratek Macu na jednom místě |
 | [Provoz note62d](note62d.md) | správce serveru: nasazení v kontejneru, konfigurace, tokeny, synchronizace, šifrovaný přenos, zálohy |
 

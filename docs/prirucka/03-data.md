@@ -8,7 +8,7 @@ Kde Note62 ukládá data, v jakém formátu a kdo je zapisuje. Popis pole po pol
 flowchart LR
     subgraph vault["Vault (složka uživatele)"]
         notes["*.md, přílohy,<br/>*.md.n62lock"]
-        meta[".note62/<br/>vault.json, settings.json,<br/>lock-keys/, locked.json,<br/>locked-folders/, views/, themes/"]
+        meta[".note62/<br/>vault.json, settings.json,<br/>lock-keys/, locked.json,<br/>locked-folders/, journals/,<br/>views/, themes/"]
         trash[".trash/<br/>+ .trash-times.json/.log"]
     end
     subgraph support["Application Support/Note62/(vaultID)/ – jen toto zařízení"]
@@ -163,6 +163,7 @@ Co v ní na `main` vytváří kód:
 | `locked.json` | LockKit | `{"version":1,"primaryKid":"<kid>"}` |
 | `locked.json.lock` | aplikace a `n62` při prvním nastavení zámků (`KeySetupLock`, `Packages/SharedUI/Sources/SharedUI/VaultLockModel.swift`) | dočasný soubor `flock` |
 | `locked-folders/<id>.json` | LockKit (`LockedFolders.swift`) | `{"version":1,"path":"<čitelná cesta>"}`, `id` = prvních 16 B SHA-256 normalizované cesty hexadecimálně |
+| `journals/<id>.json` | VaultKit (`Journals/JournalStore.swift`) | nastavení deníku, viz [níže](#journalsidjson) |
 | `views/<název>.json` | ViewsKit (`SavedViews.swift`) | `{"formatVersion":1,"name":…,"definition":"<text definice>"}`; zápis atomicky, bez symbolických odkazů |
 | `lock-journal/*.json`, `lock-journal/acks/*.json` | aplikace a synchronizace (`LockJournal.swift`) | záznamy přechodů zámku a jejich potvrzení ([níže](#žurnál-zámků)) |
 | `lock-pending/`, `lock-erased/`, `lock-transition.lock` | aplikace a synchronizace, jen na zařízení | rozepsané přechody zámku, zašifrované zálohy smazaných čitelných souborů (30 dní) a zámek `flock` ([16](../16-zamcene-poznamky.md#stav-žurnálu-a-příloh-f2-5)) |
@@ -172,6 +173,28 @@ Co v ní na `main` vytváří kód:
 | `vault.json.lock`, `trash.lock`, `move.lock` | VaultKit | dočasné soubory `flock`, mažou se při uvolnění |
 
 Vlastní témata jsou mimo vault, v `Application Support/Note62/Themes/` (`.note62/themes` se od #919 nečte). Soubory `workspace-<zařízení>.json` a `templates/` kód nevytváří: stav oken je v UserDefaults a šablony jsou ve složce `Templates` vaultu.
+
+### `journals/<id>.json`
+
+Značka, která dělá ze složky deník ([ADR 0015](../adr/0015-journals.md)). Jeden soubor na deník, `id` jako u `locked-folders/`.
+
+```json
+{ "version": 1, "path": "Cesta", "lockAfter": 60, "suggestions": true, "recordPlace": false, "agents": false }
+```
+
+| Pole | Typ | Význam |
+| --- | --- | --- |
+| `path` | String | složka deníku; její název je název deníku |
+| `lockAfter` | Int | za kolik sekund po odchodu se chráněný deník zavře: `0`, `60`, `300` |
+| `suggestions` | Bool | nabízet návrhy pro nový zápis (iPhone a iPad) |
+| `recordPlace` | Bool | zapisovat místo |
+| `agents` | Bool | agenti smějí číst nechráněný deník |
+
+- Ochrana tu není: deník je chráněný, když je jeho složka v `locked-folders/`.
+- Značka bez existující složky není deník. Aplikace ji přesouvá se složkou, při smazání jde se složkou do koše (`.trash/.trash-journals/`) a při obnovení se vrátí. Přejmenování mimo Note62 ji od složky odpojí.
+- Neznámá `version` nebo soubor, který nejde přečíst, zavře agentům celý vault (`JournalAgentAccess`).
+- Synchronizuje se. Dvě změny jedné značky se sloučí na opatrnější (`agents` a `recordPlace` jen když platí na obou stranách, kratší `lockAfter`), konfliktní kopie nevzniká.
+- Zápis deníku je `.md` nebo `.md.n62lock` ve složce (kromě `attachments/`), jehož název začíná `YYYY-MM-DD` a pokračuje mezerou nebo ničím (`JournalEntryName.swift`).
 
 ### `vault.json`
 

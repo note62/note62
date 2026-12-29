@@ -57,15 +57,20 @@ Sdílení a widgety potřebují App Group. Ve výchozím stavu je vypnutá (`NOT
 
 **Proti Macu chybí:** karty, hledání podle významu, úryvky CSS, zakládání a úprava pohledů, Git a přehled odložených zámků po synchronizaci. Text příloh se na iPhonu a iPadu prohledává, jen když se to zapne v nastavení.
 
-### Deníky – rozpracováno
+### Deníky
 
-Na `main` je základ podle [ADR 0015](../adr/0015-journals.md), **bez obrazovek**: v aplikaci zatím deník založit nejde.
+Deník je složka se značkou v `.note62/journals/` ([ADR 0015](../adr/0015-journals.md), [#1289](https://github.com/note62/note62/issues/1289)). Popis pro uživatele je v [průvodci](../pruvodce/mac.md#deníky).
 
-- Značky deníků `.note62/journals/` a názvy záznamů (`VaultKit/Journals/`), jejich synchronizace včetně `note62d` a přesun značky se složkou.
-- Úkoly z deníků nejsou v přehledech a počtech, agenti a MCP do zavřeného deníku nevidí (`VaultKit/Journals/JournalAgentAccess.swift`).
-- Modely pro obrazovky: seznam, založení, nastavení, nový záznam (`SharedUI/Journals/`).
+| Oblast | Co funguje | Hlavní kód |
+| --- | --- | --- |
+| Značky | nastavení deníku, jejich synchronizace včetně `note62d`, přesun, přejmenování a koš se složkou | `VaultKit/Journals/`, `SyncKit` |
+| Zámek | chráněný deník se otvírá zvlášť a zavře se sám po odchodu | `SharedUI/Journals/JournalGate.swift`, `VaultSession+JournalLock.swift`, `+JournalTiming.swift` |
+| Mac | seznam, nový deník, nastavení, časová osa, nový zápis | `SharedUI/Journals/`, `Apps/Note62-macOS/JournalViews.swift` |
+| iPhone a iPad | totéž, místo podle polohy a návrhy pro nový zápis (jen v aplikaci podepsané pro Journaling Suggestions, [11](../11-distribuce.md#journaling-suggestions-owner-once)) | `SharedUI/Journals/`, `Apps/Note62-iOS/Journals/` |
+| Export | celý deník do jednoho PDF, chráněný jen otevřený a po potvrzení | `SharedUI/Journals/`, `PreviewKit` |
+| Úkoly a agenti | úkoly zápisů nejsou v přehledech a počtech, agenti a MCP do zavřeného deníku nevidí | `VaultKit/Journals/JournalAgentAccess.swift` |
 
-Chybí vlastní zámek deníku, obrazovky na Macu a iOS, návrhy záznamů a export deníku. Průběh je v [#1289](https://github.com/note62/note62/issues/1289).
+Neověřeno na skutečném zařízení: Touch ID a Face ID u zavřeného deníku.
 
 ### Server a nástroje
 

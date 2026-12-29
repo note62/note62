@@ -18,6 +18,7 @@ Záznamy rozhodnutí jsou v [`docs/adr/`](../adr/). Tabulka shrnuje jejich stav,
 | [0012](../adr/0012-argon2id.md) | Argon2id jako KDF hesla zamčených poznámek | rozhodnuto vlastníkem a provedeno (issue #600, #621) | Implementováno: `LockKit/Argon2id.swift`, používá ho i šifrování vaultu; PBKDF2 se nečte. |
 | [0013](../adr/0013-widget-checking.md) | Odškrtnutí úkolu a návyku ve widgetu | přijato (issue #1354) | Implementováno: `Apps/Note62-iOS-Widgets`, `Apps/Note62-iOS/TaskCheckTakeover.swift`. |
 | [0014](../adr/0014-agent-channel-encryption.md) | Šifrování spojení se vzdáleným agentem | přijato (issue #1090) | Implementováno: `AgentChannel` v SyncKit, `note62d` i aplikace. |
+| [0015](../adr/0015-journals.md) | Deníky | přijato (rozhodnutí vlastníka, issue #1289) | Implementováno: značky a jejich synchronizace, zámek jednoho deníku, agenti a úkoly, obrazovky na Macu, iPhonu a iPadu, návrhy pro nový zápis (iPhone a iPad, jen s oprávněním Journaling Suggestions) a export deníku do PDF. |
 
 ## Body čekající na potvrzení vlastníkem
 
