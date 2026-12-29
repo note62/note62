@@ -196,21 +196,45 @@ extension VaultSession {
     ) async throws -> String {
         let path = try await usablePath(of: id, settings)
         let key = VaultPath.normalized(path)
-        let editing = ([self] + siblingSessions()).first { session in
-            ([session.openNote].compactMap { $0 } + session.unsavedClosedNotes)
-                .contains { VaultPath.normalized($0.path) == key }
+        var writer = self
+        var edited: OpenNote?
+        for session in [self] + siblingSessions() where edited == nil {
+            edited = ([session.openNote].compactMap { $0 } + session.unsavedClosedNotes)
+                .first { VaultPath.normalized($0.path) == key }
+            if edited != nil { writer = session }
         }
-        let writer = editing ?? self
         do {
-            try await writer.appendLine(line, to: path, asParagraph: asParagraph)
+            if let edited {
+                try await Self.savedChange(of: edited) {
+                    try await writer.appendLine(line, to: path, asParagraph: asParagraph)
+                }
+            } else {
+                try await appendLine(line, to: path, asParagraph: asParagraph)
+            }
+        } catch let failure as NoteIntentFailure {
+            throw failure
         } catch QuickCaptureError.locked {
             throw NoteIntentFailure.locked
         } catch {
             throw NoteIntentFailure.failed
         }
-        // The app may sleep before the editor saves by itself.
         writer.saveOpenNote()
         return path
+    }
+
+    /// Makes `change` in the editor of an open note and saves it: the app may sleep before the editor saves by itself.
+    /// A change that did not reach the file is taken back, so that a shortcut run again does not add it twice.
+    /// - Throws: ``NoteIntentFailure/notSaved`` when the note cannot be saved; its text is as it was then.
+    static func savedChange(of note: OpenNote, _ change: () async throws -> Void) async throws {
+        note.flushNow()
+        guard !note.isDirty, note.conflict == nil, !note.writeBlocked else { throw NoteIntentFailure.notSaved }
+        let before = note.editor.text
+        try await change()
+        let changed = note.editor.text
+        note.flushNow()
+        guard note.isDirty else { return }
+        if note.editor.text == changed { note.editor.applyTextChange(to: before) }
+        throw NoteIntentFailure.notSaved
     }
 
     /// Opens a note a shortcut remembers.

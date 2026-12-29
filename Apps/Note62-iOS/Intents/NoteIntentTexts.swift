@@ -16,6 +16,7 @@ struct NoteIntentError: Error, CustomLocalizedStringResourceConvertible {
         case .noteGone: "The note is not there any more, or Shortcuts may not use it."
         case .folderGone: "The folder is not there any more, or Shortcuts may not use it."
         case .templateGone: "The template is not there any more, or Shortcuts may not use it."
+        case .notSaved: "The note is open and cannot be saved. Open it in Note62 and try again."
         case .indexNotReady: "The notes are still being indexed. Try again in a moment."
         case .failed: "The note could not be written."
         }

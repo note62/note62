@@ -111,6 +111,54 @@ import VaultKit
         }
     }
 
+    @Test func anOpenNoteWithAConflictTakesNothingAndSaysSo() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        try folder.write("Inbox/Tasks.md", "- [ ] a\n")
+        let session = VaultSession(
+            vault: try Vault.open(at: folder.url), watcherBackend: .polling(interval: 60), autosaveDelay: .seconds(60))
+        await session.start()
+        defer { session.stop() }
+        for path in ["A.md", "Inbox/Tasks.md"] {
+            session.open(path)
+            #expect(await eventually { session.openNote?.path == path })
+            let note = try #require(session.openNote)
+            note.editor.applyTextChange(to: "mine\n")
+            try folder.write(path, "theirs\n")
+            await #expect(throws: NoteIntentFailure.notSaved) {
+                if path == "A.md" {
+                    try await session.intentAppend("sent", to: .path(vault: session.vault.id, path: path))
+                } else {
+                    try await session.intentAddTask("sent")
+                }
+            }
+            #expect(note.conflict != nil && !note.editor.text.contains("sent"))
+            #expect(try session.vault.readNote(at: path) == "theirs\n")
+            note.editor.applyTextChange(to: "theirs\n")
+        }
+    }
+
+    @Test func aFailedSaveTakesTheTextBack() async throws {
+        let folder = try TempFolder()
+        try folder.write("Sub/A.md", "# A\n")
+        let session = VaultSession(
+            vault: try Vault.open(at: folder.url), watcherBackend: .polling(interval: 60), autosaveDelay: .seconds(60))
+        await session.start()
+        defer { session.stop() }
+        session.open("Sub/A.md")
+        #expect(await eventually { session.openNote?.path == "Sub/A.md" })
+        let note = try #require(session.openNote)
+        let before = note.editor.text
+        let place = folder.url.appendingPathComponent("Sub").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: place)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: place) }
+        await #expect(throws: NoteIntentFailure.notSaved) {
+            try await session.intentAppend("sent", to: .path(vault: session.vault.id, path: "Sub/A.md"))
+        }
+        #expect(note.editor.text == before)
+        #expect(try session.vault.readNote(at: "Sub/A.md") == "# A\n")
+    }
+
     @Test func textIsAppendedAsAParagraphAndEmptyTextWritesNothing() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "# A\nfirst")

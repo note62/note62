@@ -23,6 +23,8 @@ public enum NoteIntentFailure: Error, Equatable, Sendable {
     case folderGone
     /// The template is not there, or an intent may not use it.
     case templateGone
+    /// The note is open and its text cannot be saved (a conflict nobody settled, a failed write).
+    case notSaved
     /// The notes are still being indexed, so a name cannot be looked up yet.
     case indexNotReady
     /// The data could not be written.
