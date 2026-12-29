@@ -43,7 +43,7 @@ extension NoteServer {
     /// Whether the request carries a secret that is valid for what it asks for (to let it through a lockout).
     func secretIsValid(_ request: Request, _ route: Route, _ kind: EndpointKind) async -> Bool {
         switch kind {
-        case .mcp: return authenticated(request, route, basic: false) != nil
+        case .mcp: return toolSession(request, route) != nil || authenticated(request, route, basic: false) != nil
         case .dav: return authenticated(request, route, basic: true) != nil
         case .acp: return authenticatedAgent(request, route) != nil
         case .upload:

@@ -57,6 +57,11 @@ let usage = """
     NOTE62D_TRUSTED_PROXIES. Several vaults need the file ([[vaults]]). See docs/13-headless.md.
     """
 
+// The command of an agent of this server for its tools: no configuration is read.
+if CommandLine.arguments.dropFirst() == ["mcp-bridge"] {
+    exit(await SessionToolsBridge.run() ? 0 : 2)
+}
+
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data((message + "\n").utf8))
     exit(2)
