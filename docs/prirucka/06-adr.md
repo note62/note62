@@ -10,11 +10,15 @@ Záznamy rozhodnutí jsou v [`docs/adr/`](../adr/). Tabulka shrnuje jejich stav,
 | [0004](../adr/0004-sandbox-agent.md) | Sandbox Mac App Store a spuštění CLI agenta (prototyp P4) | návrh k potvrzení (issue #12) | Částečně: přímá verze bez sandboxu existuje (`Note62-macOS-Direct`) a spouští agenty přes `Process`. Volitelná cesta přes `NSUserUnixTask` v App Store verzi implementovaná není a po zrušení Mac App Store už nebude (#739); sandboxovaný build lokální agenty odmítne. MCP pro agenta řeší smyčkový HTTP server (otevřená otázka ADR). |
 | [0005](../adr/0005-linux.md) | Swift na Linuxu: GRDB, Hummingbird, inotify (prototyp P5) | navrženo (issue #13); bod 6 „rozhodnuto vlastníkem“ (vlastní SQLite) | Implementováno: `note62d` na Hummingbird 2, vlastní SQLite 3.55.0 v image, `InotifyWatcher`, Linux job v CI. |
 | [0006](../adr/0006-s3.md) | S3 adaptér: podpis, podmíněné zápisy, přesun | návrh (issue #50) | Implementováno: `S3Adapter`, vlastní SigV4, sonda; CI proti Garage. AWS S3 a další služby neověřené. |
-| [0007](../adr/0007-sifrovani-vaultu.md) | Šifrování vaultu na straně klienta | návrh, k potvrzení vlastníkem (issue #198) | Implementováno: jádro v SyncKit (#274) a nastavení na Macu (#305). iOS rozpracované (#315). |
+| [0007](../adr/0007-sifrovani-vaultu.md) | Šifrování vaultu na straně klienta | návrh, k potvrzení vlastníkem (issue #198) | Implementováno: jádro v SyncKit (#274), nastavení na Macu (#305) i iOS a volitelné sdílení klíče přes iCloud Keychain. |
 | [0008](../adr/0008-sifrovany-prenos-note62d.md) | `note62d` v režimu šifrovaného přenosu | návrh, k potvrzení vlastníkem (issue #308) | Implementováno: server (#310) a převod zařízení, výzva k heslu a upozornění u vzdáleného agenta v aplikaci (#314). Ověření v provozu zbývá (#311). |
 | [0009](../adr/0009-postkvantove-baleni-klice.md) | Zamčené poznámky – hybridní postkvantové zabalení datového klíče (X-Wing) | navrženo; swift-crypto 4 pro Linux potvrzeno (issue #307, #603) | Implementováno jádro (#322): sada `HPKE-XWING` v LockKit, nové páry hybridní (minimum macOS 26 / iOS 26), starší klasické páry se dál čtou a nastavení na ně upozorní, `n62 lock` totéž. Převod stávajících párů (`LockKeyFile.upgradingToHybrid`) existuje jen v knihovně, UI ani `n62` ho nevolají. Na Linuxu je hybridní sada přes swift-crypto 4 (#603). |
-| [0011](../adr/0011-ikony-lucide.md) | Ikony jen z Lucide | přijato (rozhodnutí vlastníka, issue #504) | Zatím ne: kód kreslí SF Symbols, převod je issue #504. |
-| [0015](../adr/0015-journals.md) | Deníky | přijato (rozhodnutí vlastníka, issue #1289) | Částečně: značky, synchronizace, zámek jednoho deníku, agenti, úkoly a obrazovky na Macu (seznam, nastavení, časová osa, nový zápis). Zbývají další části podle rozdělení v ADR. |
+| [0010](../adr/0010-graphviz-markmap.md) | Graphviz a Markmap v náhledu, WebAssembly a CSP | přijato (issue #401) | Implementováno: `Web/` a `PreviewKit`. |
+| [0011](../adr/0011-ikony-lucide.md) | Ikony jen z Lucide | přijato (rozhodnutí vlastníka, issue #504) | Implementováno: ikony kreslí `IconKit` podle výčtu `AppIcon`, SF Symbols kód nepoužívá. |
+| [0012](../adr/0012-argon2id.md) | Argon2id jako KDF hesla zamčených poznámek | rozhodnuto vlastníkem a provedeno (issue #600, #621) | Implementováno: `LockKit/Argon2id.swift`, používá ho i šifrování vaultu; PBKDF2 se nečte. |
+| [0013](../adr/0013-widget-checking.md) | Odškrtnutí úkolu a návyku ve widgetu | přijato (issue #1354) | Implementováno: `Apps/Note62-iOS-Widgets`, `Apps/Note62-iOS/TaskCheckTakeover.swift`. |
+| [0014](../adr/0014-agent-channel-encryption.md) | Šifrování spojení se vzdáleným agentem | přijato (issue #1090) | Implementováno: `AgentChannel` v SyncKit, `note62d` i aplikace. |
+| [0015](../adr/0015-journals.md) | Deníky | přijato (rozhodnutí vlastníka, issue #1289) | Implementováno: značky a jejich synchronizace, zámek jednoho deníku, agenti a úkoly, obrazovky na Macu, iPhonu a iPadu, návrhy pro nový zápis (iPhone a iPad, jen s oprávněním Journaling Suggestions) a export deníku do PDF. |
 
 ## Body čekající na potvrzení vlastníkem
 
@@ -38,7 +42,7 @@ Oddíl „Rozhodnutí k potvrzení vlastníkem“ v ADR uvádí 17 bodů; do pot
 7. Limit názvu 175 B UTF-8 (S3 klíč do 1024 B).
 8. Zapnutí jen na prázdném úložišti.
 9. Změna hesla neodvolá klíč vaultu.
-10. Klíč v Keychainu jen na zařízení, bez iCloud Keychain (souvisí #306).
+10. Klíč v Keychainu ve výchozím stavu jen na zařízení; sdílení přes iCloud Keychain je volba uživatele (#306).
 11. Síla hesla aspoň 12 znaků a 5 různých.
 12. Šifrování nejde vypnout.
 13. Synchronizace po založení čeká na potvrzení uloženého klíče pro obnovení.

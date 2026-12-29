@@ -192,7 +192,7 @@ Lokální ACP agent (Claude Code a další) běží v Note62 **s plnými právy,
 - **Stará historie:** záznamy konverzací se dají načíst dál. Hlášky a karty, které zmizely (odmítnutý zápis, režim, změny mimo ACP, karta oprávnění), se do historie nikdy neukládaly, a kdyby je záznam nesl, dekódování je zahodí (`Lossy`) a zbytek konverzace se načte; upozornění „Úroveň oprávnění se změnila“ ze starších záznamů se zobrazí dál.
 - **Vzdálený agent (`note62d`, #499):** má také plná práva. Klient odpovídá na žádosti o oprávnění stejně jako u lokálního agenta (povolí), server úroveň oprávnění ani vyloučené složky nevynucuje a kontrolu příkazů nemá; vyloučené složky se vzdálenému agentovi jen neposílají jako kontext. Agent na serveru běží s právy uživatele, pod kterým běží server (viz „Vzdálení agenti“ a [13](13-headless.md#vzdálení-acp-agenti)).
 
-## MCP server Note62 (návrh)
+## MCP server Note62
 
 Rozhodnuto: MCP server je **jen lokální** (v aplikaci a v `note62d`), bez cloudového či vzdáleného prostředníka.
 

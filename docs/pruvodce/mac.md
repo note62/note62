@@ -87,7 +87,7 @@ Klávesové zkratky editoru jsou v [přehledu zkratek](zkratky.md#editor). Čís
 
 Přepínač nahoře u poznámky nebo zkratky: ⌘E přepíná Editor / Náhled, ⇧⌘E Editor / Vedle sebe. Při zobrazení vedle sebe se náhled posouvá s editorem.
 
-Náhled vykreslí callouty (`> [!tip]`), zaškrtávací úkoly (kliknutím se přepnou i v souboru), tabulky, poznámky pod čarou, matematiku (KaTeX), diagramy Mermaid, PlantUML, Graphviz (blok `dot`) a myšlenkové mapy (blok `markmap`), vložené poznámky (`![[poznámka]]`), obsah (`${toc}`), bloky `tasks` a `view` („Otevřít jako pohled“) a vlastnosti z frontmatteru. Obrázky z internetu se nenačítají.
+Náhled vykreslí callouty (`> [!tip]`), zaškrtávací úkoly (kliknutím se přepnou i v souboru), tabulky, poznámky pod čarou, matematiku (KaTeX), diagramy Mermaid, PlantUML, Graphviz (blok `dot`) a myšlenkové mapy (blok `markmap`), vložené poznámky (`![[poznámka]]`), obsah (`${toc}`), bloky `tasks` a `view` („Otevřít jako pohled“) a vlastnosti z frontmatteru. Obrázky z internetu se samy nenačítají: pruh nad poznámkou je nabídne zobrazit nebo stáhnout do vaultu.
 
 **Export:** Soubor › „Exportovat do HTML…“, „Exportovat do PDF…“, „Tisk…“ (⌘P).
 
@@ -120,13 +120,13 @@ Kliknutí na tag v seznamu Tagy (ikona „Tagy“ v liště) hledá `tag:název`
 
 | Část | Význam |
 | --- | --- |
-| `[ ]`, `[@]`, `[x]`, `[-]` | otevřený, rozpracovaný, hotový, zrušený |
+| `[ ]`, `[@]`, `[~]`, `[x]`, `[-]` | otevřený, rozpracovaný, odložený, hotový, zrušený |
 | `@YYYY-MM-DD` a volitelně ` HH:MM` | termín |
 | `!`, `!!`, `!!!` | priorita nízká, střední, vysoká |
 | `every day`, `every 2 weeks`, `every mon,thu` | opakování (anglicky); po dokončení se nad úkol vloží nový s dalším termínem |
 | `#tag` | tag |
 
-V editoru: ⌘↩ přepne hotovo, ⇧⌘. rozpracováno, ⇧⌘- zrušeno.
+V editoru: ⌘↩ přepne hotovo, ⇧⌘. rozpracováno, ⇧⌘, odloženo, ⇧⌘- zrušeno.
 
 **Pohledy úkolů** (ikona „Úkoly“): „Dnes“, „Po termínu“, „Rozpracované“, „Nadcházející“, „Bez termínu“, „Hotovo“, „Podle oblastí“, k tomu „Kanban“ a „Kalendář“. Filtry „Složka“, „Tag“, „Priorita“; „Seskupit podle“ „Nic“ / „Oblast“ / „Projekt“ (oblasti a projekty podle [rolí složek](#denní-poznámky-šablony-a-role-složek)). U řádku: „Upravit text“, „Změnit termín…“, změna stavu a priority, „Otevřít poznámku“.
 
@@ -158,7 +158,7 @@ Pohled ukazuje poznámky nebo úkoly jako tabulku, nástěnku (kanban) nebo kale
 - **Denní poznámka:** ⌘D (nebo ikona „Denní poznámka“) otevře dnešní poznámku ve složce `Journal` (nebo ve složce s rolí Denní poznámky) s názvem `YYYY-MM-DD`; ⌥⌘← a ⌥⌘→ přejdou na předchozí a další den.
 - **Šablony** jsou poznámky ve složce `Templates`. Proměnné: `{{title}}`, `{{date}}`, `{{date:FORMÁT}}`, `{{time}}`, `{{yesterday}}`, `{{tomorrow}}`, `{{cursor}}` (sem se postaví kurzor).
 - Složky a formáty se dají změnit v souboru `.note62/settings.json` (klíče `dailyFolder`, `dailyFormat`, `dailyTemplate`, `templatesFolder`; viz [technická příručka](../prirucka/03-data.md#settingsjson)); aplikace pro ně nastavení nemá.
-- **Role složek** (Nastavení › Složky a role): Inbox, Projekty, Oblasti, Zdroje, Archiv, Denní poznámky. Každou roli přiřadíte složce, nebo necháte „Nepřiřazeno“; Denní poznámky jdou vypnout volbou „Nepoužívat“ (zmizí denní poznámky). „Vytvořit strukturu PARA“ založí chybějící složky. Akce pro přesun do archivu zatím není (#298).
+- **Role složek** (Nastavení › Složky a role): Inbox, Projekty, Oblasti, Zdroje, Archiv, Denní poznámky. Každou roli přiřadíte složce, nebo necháte „Nepřiřazeno“; Denní poznámky jdou vypnout volbou „Nepoužívat“ (zmizí denní poznámky). „Vytvořit strukturu PARA“ založí chybějící složky. Poznámku do archivu přesune „Archivovat“ v kontextovém menu.
 
 ## Zamčené poznámky
 
@@ -176,7 +176,7 @@ Zamčená poznámka je na disku zašifrovaná (soubor `Název.md.n62lock`). Otev
 
 **Zapomenuté heslo:** „Zapomněli jste heslo?“ u odemknutí nebo Nastavení › Zabezpečení › „Obnovit heslo klíčem pro obnovení…“ – zadáte 24 slov a nové heslo. Klíč pro obnovení vytvoříte i dodatečně („Vytvořit klíč pro obnovení…“). Bez hesla i klíče pro obnovení se zamčené poznámky otevřít nedají.
 
-**Ochrana klíčů:** Nastavení › Zabezpečení › „Ochrana klíčů“ ukazuje, jak je chráněný klíč, kterým se zamykají nové poznámky. Když zamykáte poprvé, vznikne na macOS 26 a novějším pár klíčů s postkvantovou ochranou („Ochrana klíčů tohoto vaultu je postkvantová (X-Wing).“). Na starších systémech vznikne pár s klasickou ochranou X25519 a nastavení upozorní, že ji může prolomit budoucí kvantový počítač. Převod vaultu s klasickou ochranou na postkvantovou v aplikaci zatím není („Přechod na postkvantovou ochranu zatím není k dispozici.“). Vault s postkvantovou ochranou neotevře Mac se systémem starším než macOS 26 ani starší verze Note62: aplikace hlásí „Tento vault používá novější ochranu klíčů, kterou tento systém neumí…“ a nic nezmění.
+**Ochrana klíčů:** Nastavení › Zabezpečení › „Ochrana klíčů“ ukazuje, jak je chráněný klíč, kterým se zamykají nové poznámky. Když zamykáte poprvé, vznikne pár klíčů s postkvantovou ochranou („Ochrana klíčů tohoto vaultu je postkvantová (X-Wing).“). Vault založený starší verzí může mít klasickou ochranu X25519; nastavení pak upozorní, že ji může prolomit budoucí kvantový počítač. Převod vaultu s klasickou ochranou na postkvantovou v aplikaci zatím není („Přechod na postkvantovou ochranu zatím není k dispozici.“). Vault s postkvantovou ochranou neotevřou starší verze Note62.
 
 **Zrušení ochrany:** „Zrušit ochranu heslem…“ – poznámky se dešifrují a znovu uloží jako běžné soubory Markdown.
 
@@ -221,6 +221,16 @@ Když máte zápis ze stejného dne v některém dřívějším roce, je nahoře
 - **Odchod bez „Hotovo“:** když přejdete jinam nebo se deník zamkne, rozepsaný text se uloží jako zápis. Když se uložit nedá, zůstane v poli i s důvodem. „Zrušit“ se před zahozením textu zeptá.
 - **Prázdný zápis:** když z uloženého zápisu smažete všechen text a odejdete z něj, aplikace ho odstraní.
 
+### Export deníku do PDF
+
+„Exportovat do PDF…“ v kontextové nabídce deníku v seznamu uloží všechny zápisy do jednoho PDF, podle dnů a i s fotkami. Když máte otevřenou stránku deníku, je stejná volba v nabídce Soubor a v paletě příkazů.
+
+Chráněný deník jde exportovat, jen když je otevřený, a aplikace se předem zeptá: **PDF není šifrované** a přečte ho každý, kdo soubor dostane. Když se deník během exportu zamkne, export se zastaví a žádný soubor nevznikne.
+
+### Smazání a obnovení deníku
+
+Smazaný deník je v [koši](#koš) i se svým nastavením. Obnovením se vrátí jako deník, chráněný zůstane chráněný. Stačí obnovit jediný zápis: vznikne s ním znovu i deník a další zápisy se vracejí do něj. Když je na jeho místě mezitím obyčejná složka stejného názvu, vrátí se deník vedle ní jako „název (obnoveno)“.
+
 ### Nastavení deníku
 
 Otevřete ho tlačítkem „Nastavení“ na stránce deníku, nebo v seznamu z kontextové nabídky („Nastavení deníku…“).
@@ -230,7 +240,7 @@ Otevřete ho tlačítkem „Nastavení“ na stránce deníku, nebo v seznamu z 
 | Název | Stejně se jmenuje i složka. Přejmenování deníku přejmenuje složku a opraví odkazy v ostatních poznámkách. |
 | „Chránit heslem“ | Zašifruje celou složku, viz [Ochrana deníku](#ochrana-deníku). Výchozí je vypnuto. |
 | „Zamknout“ | Jen u chráněného deníku: „Hned po odchodu“, „Po 1 minutě“ (výchozí) nebo „Po 5 minutách“. |
-| „Nabídnout fotky a místa z toho dne“ | Návrhy pro nový zápis. Nabízí je iPhone, Mac ne. |
+| „Nabídnout fotky a místa z toho dne“ | Návrhy pro nový zápis. Nabízí je iPhone a iPad, pokud je k tomu aplikace podepsaná ([docs/11](../11-distribuce.md#journaling-suggestions-owner-once)); Mac ne. |
 | „Zapisovat místo“ | Uloží k zápisu místo, kde vznikl. Výchozí je vypnuto. |
 | „Agenti smějí tento deník číst“ | Jen u nechráněného deníku, viz [Deníky a agenti](#deníky-a-agenti). Výchozí je vypnuto. |
 
@@ -343,7 +353,7 @@ Do pole „Zeptejte se agenta…“ napište otázku; agent vidí otevřenou poz
 - **Vault:** nastavení agenta platí pro vault okna, ve kterém jsi byl naposledy (říká to pruh nad obsahem sekce), a zůstává jen na tomto Macu.
 - **„Agent v panelu“:** lokální agenti přes protokol ACP – Claude (Claude Code), ChatGPT (Codex), Gemini (Antigravity), Copilot (GitHub Copilot CLI) nebo vlastní příkaz („Přidat příkaz“). Program musí být nainstalovaný („Nalezeno“ / „Nenalezeno“). Ve verzi z App Store: „V této verzi není k dispozici“. Pozor: ChatGPT (Codex) může spouštět příkazy bez ptaní.
 - **„Přímé API“:** Anthropic (Claude), OpenAI, Google Gemini, Ollama (jen na tomto počítači). Klíč API se ukládá do Klíčenky.
-- **„Vzdálení agenti“:** adresa `wss://…`, agent na serveru, token, „Otestovat spojení“. Server pro ně umí `note62d` (viz [provoz note62d](note62d.md#vzdálení-agenti)). V panelu je zatím vybrat nejde (rozpracováno, #302).
+- **„Vzdálení agenti“:** adresa `wss://…`, agent na serveru, token, „Otestovat spojení“. Server pro ně umí `note62d` (viz [provoz note62d](note62d.md#vzdálení-agenti)). Zapnutého agenta pak vyberete v panelu.
 - **„Pravidla vaultu“:** tlačítko „Upravit pokyny pro agenty“ otevře `AGENTS.md` v kořeni vaultu (když ho nemáš, vytvoří ho a otevře). Platí pro všechny agenty a synchronizuje se jako každá poznámka.
 - **„Soukromí“:** složky vyloučené pro agenty – agent je nevidí ani přes server MCP. Deníky mají [vlastní přepínač](#deníky-a-agenti). Seznam se zapisuje i do bloku v `AGENTS.md` v kořeni vaultu (zbytek souboru se nemění).
 
